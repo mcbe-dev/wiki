@@ -6,6 +6,10 @@ sources:
   - private-research
   - ms-learn
   - bedrock-wiki
+  - seminar-ms-scripting-samples
+  - seminar-scriptapi-addon-template
+  - seminar-worldedit-be
+  - seminar-maos
 ---
 
 Script API는 Mojang 수정판 QuickJS 위에서 `@minecraft/server`, `@minecraft/server-ui`, `@minecraft/server-net`, `@minecraft/server-admin`, `@minecraft/server-gametest`, `@minecraft/debug-utilities`, `@minecraft/server-graphics`, `@minecraft/server-editor` 모듈로 노출된다. 이 페이지는 핵심 규칙 16개, 시작 방법, 실행 모델을 모은다. 공식 개념 문서는 Script API가 비헤이비어 팩의 `script` 모듈로 로드되며 월드 조작 코드가 서버 틱 안에서 실행된다고 설명한다(출처: ms-learn, bedrock-wiki).
@@ -213,6 +217,15 @@ V2는 promise 처리도 바꿨다. V1은 틱 끝에 한 번만 promise를 해소
 
 `@minecraft/common`은 오류 클래스와 인터페이스 같은 기초 요소만 담고, `dependencies`에 적지 않아도 import할 수 있다. `server-editor`와 `server-editor-bindings`는 에디터 프로젝트로 만든 월드에서만 쓸 수 있고 후자는 문서화되지 않았다. `server-gametest`는 정식(stable) 버전이 없고 콘텐츠 제작자용이 아니다. 옛 alpha 1.x 계열은 `mojang-minecraft`, `mojang-gametest` 이름으로만 import되고 쓰지 않는다(출처: bedrock-wiki).
 
+## 공개 저장소의 프로젝트 구성과 빌드 사례
+
+세미나에서 공유된 저장소들이 실제로 쓰는 프로젝트 구성이다. 어느 방식이든 게임이 읽는 것은 `scripts/` 아래의 JS와 매니페스트뿐이므로, 차이는 TS를 어떻게 JS로 바꾸고 팩을 어디로 옮기느냐에 있다.
+
+- **Microsoft ts-starter (`@minecraft/core-build-tasks`, just-scripts)**: `just.config.ts`가 `build`(tsc 타입 검사 후 esbuild 번들), `local-deploy`(스크립트·BP·RP 파일을 지켜보다 정리, 빌드, 복사를 다시 함), `mcaddon`(`dist/packages/<이름>.mcaddon` 생성) 작업을 만든다. `.env`의 `PROJECT_NAME`이 `behavior_packs/<이름>`, `resource_packs/<이름>` 폴더를 고르고 `MINECRAFT_PRODUCT`(샘플 기본값 `BedrockGDK`)와 `CUSTOM_DEPLOYMENT_PATH`가 복사할 곳을 정한다. 번들 옵션은 `@minecraft/server`, `@minecraft/server-ui`를 `external`로 두고 소스맵을 `dist/debug`에 쓴다. `--production`으로 빌드하면 esbuild `dropLabels: ['dev']`가 `dev:` 레이블을 붙인 문장을 지운다 `{단일 보고}`(출처: seminar-ms-scripting-samples, `ts-starter/just.config.ts`).
+- **tsdown 템플릿**: tsdown(rolldown 기반)이 `src/main.ts`를 `scripts/`로 묶는다. `deps.neverBundle: /^@minecraft\/(?!vanilla-data|math)/`로 게임이 제공하는 `@minecraft/*` 모듈은 바깥에 두고, npm에만 있는 `@minecraft/vanilla-data`와 `@minecraft/math`는 번들에 넣는다. `tsconfig`는 `noLib`, `types: ["@bedrock-apis/env-types"]`, `noEmit`이라 타입 검사만 하고 출력은 tsdown이 맡는다. `package.json`의 `files`(매니페스트, `scripts`, `LICENSE`)가 곧 배포 목록이어서, GitHub 릴리스가 게시되면 워크플로가 `jq`로 이 목록과 매니페스트의 팩 이름을 읽어 `.mcpack`과 같은 내용의 `.zip`을 릴리스에 올린다. `mklink.bat`은 저장소 폴더를 `%APPDATA%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_behavior_packs\<폴더 이름>`에 심볼릭 링크로 건다. 디버거 설정은 `localRoot: src`, `sourceMapRoot: scripts`, 포트 19144의 `listen` 모드다 `{단일 보고}`(출처: seminar-scriptapi-addon-template).
+- **WorldEdit-BE (esbuild, 번들 없음)**: 매니페스트 원본은 `mc_manifest.json` 하나다. 헤더에 `bp_name`, `rp_name`, `bp_uuid`, `rp_uuid`를 나란히 두고 의존성을 `bp_dependencies`, `bp_gametest_dependencies`, `bp_server_dependencies`(server-admin), `bp_editor_dependencies`(server-editor)로 나눠, 빌드 스크립트가 고른 변형에 맞춰 BP와 RP 매니페스트를 쓴다. esbuild는 `bundle: false`, `format: esm`, `target: es2020`으로 파일마다 따로 변환하고, 플러그인이 폴더 import를 `<폴더>/index.js`로, tsconfig 경로 별칭을 상대 경로로 바꾼다(게임은 폴더 import를 못 읽는다). 빌드 대상은 `release`(`.mcaddon`), `debug`(`.beta` 접미사), `server`(BP·RP와 `variables.json`을 담은 `.server.zip`), `--editor`(Editor 진입 파일을 import하는 `.editor` 변형)다. 번역은 PO 파일을 `.lang`으로 바꾸며 BP에는 `pack.description`만 넣는다 `{단일 보고}`(출처: seminar-worldedit-be, `build.mjs`, `tools/po2lang.mjs`).
+- **tsc만 쓰는 구성(Maos)**: 소스는 BP 안의 `dev/`에 두고 `tsc`(`target es2021`, `module es6`)가 BP 루트로 JS를 낸다. npm 스크립트가 Windows `xcopy /exclude`로 `node_modules`, `dev`, IDE 폴더를 빼고 BDS의 `development_behavior_packs`로 복사한다. 번들러가 없으므로 import 경로 규칙(상대 경로, `.js` 확장자)을 소스에서 직접 지켜야 한다 `{단일 보고}`(출처: seminar-maos, `Maos BP/package.json`).
+
 ## 커뮤니티 노트
 
 
@@ -334,4 +347,3 @@ V2는 promise 처리도 바꿨다. V1은 틱 끝에 한 번만 promise를 해소
 
 - Windows 1.26.65.1 Creator 설정의 watchdog 기본값은 slow 10 ms, spike 100 ms, hang 10초다 `{코드}`. 틱이 약 10,000 ms를 넘거나 긴 동기 작업(예: 큰 IPC 직렬화 ~11 KB+)이면 watchdog이 `InternalError: interrupted`로 스크립트/월드를 종료한다. `system.beforeEvents.watchdogTerminate`에서 `event.cancel = true`로 월드 종료 대신 스크립트 엔진만 종료(beta, `event.terminateReason`). `@minecraft/debug-utilities` beta에 `disableWatchdogTimingWarnings`(이름만 `disableWatchdog`인 함수는 없다 `{코드}`). Creator 설정의 watchdog 옵션도 영향. BDS 메모리 watchdog은 `server.properties`의 `script-watchdog-memory-limit=0`으로 끔(Realms 불가).
 - 크래시 원인 구분: watchdog 메시지가 있는 크래시는 스크립트 쪽 원인이고, watchdog 없이 게임이 꺼지면 엔진 쪽 원인이다. 스크립트로 약 3024개 블록을 놓은 뒤 크래시가 난 사례는 특정 블록 하나가 원인이었고, 찾는 데 IDA/Ghidra 분석이 필요했다.
-

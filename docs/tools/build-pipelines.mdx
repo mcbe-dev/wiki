@@ -8,6 +8,7 @@ sources:
   - jsonte
   - bedrock-boost
   - ms-learn
+  - java-to-bedrock
 ---
 
 애드온을 BP/RP 소스에서 게임용 팩으로 만드는 빌드 도구와 템플릿 언어, 배포 경로를 다룬다. 작은 애드온은 도구 없이 `development_behavior_packs`에 직접 넣어도 되지만, 필터로 JSON을 생성하거나 TypeScript를 번들하거나 여러 환경에 내보내려면 컴파일러가 필요하다.
@@ -356,6 +357,11 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **변환기**
   - Modmorpher(Java 모드를 Bedrock으로, AI가 만든 매핑): github.com/indozilla1234/modmorpher
   - Java-to-Bedrock 변환기(bbmodel, GeckoLib, ItemsAdder, ModelEngine, OptiFine CIT, Geyser 매핑. attachable은 약함): `https://github.com/boredape874/Java-to-bedrock` . 같은 저장소에 한국어 Java 포팅 가이드(`JE_TO_BE_PORTING_GUIDE.md`)가 있다.
+    - 가이드가 정리한 변환 규칙 (출처: java-to-bedrock) `{단일 보고}`: 텍스처 폴더는 `block`이 `blocks`, `item`이 `items`, `particle`이 `particles`, `gui`가 `ui`(또는 JSON UI 전용 경로)로 바뀐다. `pack.mcmeta`에서는 설명만 manifest로 옮기고, 다른 팩을 dependency로 걸 때는 상대 팩의 `header.uuid`를 쓴다(`modules`의 uuid를 쓰면 연결이 깨진다).
+    - 애니메이션 텍스처의 `.mcmeta`는 `flipbook_textures.json` 항목이 된다. `frametime`이 `ticks_per_frame`, `interpolate`가 `blend_frames`이고, `atlas_tile`은 `terrain_texture.json`의 짧은 이름과 같아야 한다. 프레임마다 시간이 다른 Java 애니메이션은 하나의 `ticks_per_frame`로 정확히 옮겨지지 않아 프레임 번호를 반복해 흉내 낸다.
+    - PBR: texture_set에는 `color`가 꼭 있어야 하고, `normal`과 `heightmap`, MER과 MERS는 함께 쓸 수 없으며, 이미지들은 같은 RP에 있어야 하고, 같은 이름의 `.tga`와 `.png`가 있으면 `.tga`가 쓰인다. LabPBR의 `_n`, `_s`는 normal과 MER 후보로, OptiFine 발광 텍스처는 MER의 초록 채널로 옮긴다.
+    - 대응이 없는 것: CustomModelData는 아이템 ID를 따로 만들어 나누고, blockstate의 variant와 multipart는 퍼뮤테이션으로 옮기며, CTM(연결 텍스처)은 직접 대응이 없다. 블록은 16x16x16 큐브까지는 블록 큐브, 30x30x30 안은 커스텀 지오메트리이고, 그보다 크면 엔티티나 구조물로 돌린다. 이름 키는 `block.x.y`가 `tile.x:y.name`, `item.x.y`가 `item.x:y`가 된다.
+    - ModelEngine의 특수 본(`hitbox`, `shadow`, `b_*`, `ob_*`, `mount`, `p_*`, 손 아이템과 이름표 본 등)과 ItemsAdder의 본 종류(`hitbox`, `mount`, `locator`, 손·모자 피벗 등)는 화면용 지오메트리에서 빼고 따로 보존한다. Geyser 대상이면 CustomModelData를 Geyser 커스텀 매핑(v2)에 연결한다.
 - **scriptup** (npm `@nano191225/scriptup`, github.com/Nano191225/scriptup): `scriptup new`, `build --release`, `build --watch --bundle`, `--lib`. npm 패키지는 번들해야 하고, Node 내장 모듈(fs, path, net)은 런타임에 없다. package.json 주변(깊이 3)을 훑어 manifest.json을 찾는다.
 - **ADDON-BASE** (`https://github.com/LeeTrongjNghiax/ADDON-BASE`): Marketplace식 가이드라인에 맞춘 제출 전 파이프라인이다. `your_namespace`를 치환하고, Gemini API 키로 en lang 파일을 다른 언어로 번역하고, 개발용 파일을 빼고, TypeScript를 `index.js` 하나로 번들·minify하고, dev/live 환경으로 복사한다.
 - **Localizator for MCBE (LFMC)** (`https://zanesu154-rgb.github.io/tianji-turn-addon/` , 소스 `https://github.com/zanesu154-rgb/tianji-turn-addon`): 스크립트, 명령, JSON UI, NPC 대화, 월드 데이터에 하드코딩된 플레이어용 문구를 뽑아 lang 키로 바꾸고 `.lang`을 생성하는 무료 오픈소스 브라우저 도구다. 중복 묶기, 바닐라 키 재사용, 이전 번역 가져오기를 지원하고 로컬에서 돈다.

@@ -6,6 +6,10 @@ sources:
   - minecraft-changelog-26-70
   - private-research
   - ms-learn
+  - seminar-bedrock-utils
+  - seminar-crab-engine
+  - seminar-traffic-kor
+  - seminar-maos
 ---
 
 ## Dynamic properties
@@ -148,3 +152,10 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Very large data** (millions of blocks): Items/books are unrealistic. Console log dumps, structure linking, and for BDS a server-net external DB (a case where moving to an external sqlite fixed the TPS drop). There is no file write API. Export data by saving an entity holding DPs as a structure or copying the content log.
 - **Hidden data in stackable items**: Encode numbers in lore with format codes (`§0` sequences) or record an expiry tick (`system.currentTick + N`) (they do not stack if the values differ). There is also the opinion that lore is fragile for data storage.
 - **In-memory state**: Module-scope Maps/variables vanish on `/reload` and shutdown (kept until leaving or reloading the world). A global `let` is shared by all players (one BP per server). Do not store state on player objects; use a `player.id` keyed Map (a WeakMap is also possible).
+
+#### Storage implementations in public repositories
+
+- **ItemStack as short JSON (bedrock-utils vault-db)** `{single report}`: Each item is shortened to one-letter keys such as `{t: typeId, a: amount, n: nameTag, k: keepOnDeath, l: lore, e: [{id, lvl}], d: durability.damage}` and the array is passed to `JSON.stringify`. The string is cut into 30,000-character pieces: the first goes under the original key and the rest under `<key>__1`, `<key>__2` and so on, with the piece count in `<key>__n` and whether it was an array in `<key>__arr`. On rewrite, old pieces numbered higher than the new count are deleted. Each enchantment is restored inside its own try. This method also cannot avoid the NBT loss described above (shulker contents and so on) (source: seminar-bedrock-utils, `systems/drops-in-inventory/vault-db.js`).
+- **JSON in scoreboard participant names (CRAB-ENGINE, older method)** `{single report}`: One table is one objective; the JSON string is cut into 32,000-character pieces, each stored as a fake participant name with the piece number as its score. Reading joins the names in score order, and saving removes and recreates the objective and writes everything again (at most 100 pieces). It shifts character codes by a fixed amount as "encryption", which is no protection. Another store in the same engine puts a whole JSON object into one world DP and rewrites all of it on every key change. As the selection criteria above say, scoreboards are easily cleared and edited by commands, so DP is better for new code (source: seminar-crab-engine, `scripts/db/Database.ts`, `scripts/db/chickenDB.ts`).
+- **Settings in entity properties (Traffic Kor)** `{single report}`: The signal controller entity holds green, yellow, all-red and walk times, the group number, the cycle second and the enabled flag all as int/bool properties in BP `description.properties` (for example green 5 to 120, group 1 to 99, cycle 0 to 511), and the settings form clamps input to the same ranges before `setProperty`. The values are saved, moved and removed with the entity, the engine checks the ranges, and properties with `client_sync` are read directly by RP Molang (`q.property`) to switch models and textures. Signals get `setProperty` only when the value changes (source: seminar-traffic-kor, `Traffic_Kor_BP/entities/controller.json`, `scripts/index.js`).
+- **A system entity for storage (Maos)** `{single report}`: One entity named `system` lives in the world and global state is saved as JSON in that entity's DP. The tick function is registered only after world initialization, retrying every tick until the entity is found. This pattern predates world DP; in new code `world.setDynamicProperty` is enough (source: seminar-maos, `dev/system.ts`).

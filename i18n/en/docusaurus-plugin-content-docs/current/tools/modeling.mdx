@@ -5,6 +5,14 @@ sidebar_position: 6
 sources:
   - private-research
   - blockbench
+  - blockbench-mcp-plugin
+  - goldstar
+  - batch-icon-generator
+  - pixel-tag-generator
+  - aseprite-korean
+  - kenney-particle-pack
+  - pixel-fx-designer
+  - forbe
 ---
 
 This page covers tools for making models, animations, particles and textures. Bedrock models are `.geo.json`, animations are `.animation.json` and textures are PNG/TGA. This page centers on Blockbench and also covers the Blender add-on Mcblend, particle editors, and texture and shader tools.
@@ -104,6 +112,10 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Bendables** (`https://www.diamondproduction.net/bendables`): player/entity models with bending joints.
 - **Bake IK** (Nusiq): a tool that bakes inverse kinematics (IK) for procedural animation such as spider legs or robot arms. `{single report}`
 - **Other model tools**: Modelbench (for Mine-imator), FMBE (Fancy Model Block Entities), a modern version of MBE that uses bones and animations.
+- **Blockbench MCP plugin** (jasonjgardner, `https://github.com/jasonjgardner/blockbench-mcp-plugin`): an MCP server that lets an AI client drive Blockbench (source: blockbench-mcp-plugin) `{single report}`.
+  - The desktop plugin opens an HTTP server (default `http://localhost:3000/bb-mcp`; by default it accepts connections from this computer only and checks Origin and Host). The `risky_eval` tool, which runs any JavaScript a client sends, can be turned off in settings. The official Blockbench plugin repository does not accept plugins that use AI features, so this plugin is distributed separately.
+  - From 1.9 there is a separate stdio server (headless) that edits `.bbmodel` files directly without Blockbench. `--root` must set the folder it may touch, and passing the `revision` from a read as `expected_revision` on write keeps several agents from overwriting the same file. The validation tool checks slivers, floating parts, parts passing through each other, broken left/right symmetry and block size limits. The render tools use WebGPU, so they need Node 23.6 or newer and a GPU.
+  - 'Disclose AI Usage' (on by default) records `ai_used` and `ai_agents` properties in the `.bbmodel` of an edited project. Normal maps for free-format models use the OpenGL convention (green up), and Blockbench flips the green channel only for Bedrock formats. This matches the note in [VV and RTX](../rendering/vibrant-visuals-and-rtx.mdx) that Bedrock normal maps use the DirectX convention `{community confirmed}`.
 
 #### Mcblend (Nusiq, Blender add-on)
 - **Blender compatibility**: tested only on the latest Blender LTS.
@@ -159,6 +171,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
   - Rust was chosen because the renderer uses wgpu and Go had no good library for it. A hybrid of a Go particle simulation and Molang compiled to wasm topped out near 60 fps, because passing data from Go to Rust was slow and Go in wasm runs in a slower runtime. The full Rust version reaches about 120 fps.
 - **ORE**: a web node-based particle editor (`https://blank2092.github.io/ORE`, source `https://github.com/blank2092/ORE`). Exports JSON and mcpack.
 - **Unreleased particle path tool**: generates `minecraft:particle_motion_parametric`.
+- **Particle texture source**: the Kenney Particle Pack (`https://kenney.nl/assets/particle-pack`, CC0, 80 images, 512x512 tiles) can be used in commercial packs too. Scale them down to a small power-of-two size per the texture rules in [Particles](../rendering/particles.mdx) before use `{single report}` (source: kenney-particle-pack).
+- **Pixel FX Designer** (CodeManu, `https://codemanu.itch.io/particle-fx-designer`, Windows and macOS, paid): makes pixel-art-style particle animations and exports PNG sprite sheets or GIFs. It imports palettes of up to 256 colours and supports dithering and seamless loops. It is not a Minecraft tool, so you move the sheet into a flipbook particle or frame texture yourself (inferred) `{single report}` (source: pixel-fx-designer).
 
 ---
 
@@ -166,9 +180,13 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 ### Texture, graphics and shader tools
 
 - **Goldstar** (`https://github.com/iMasterProX/goldstar`): a Python program that turns Blockbench models and textures into ready-to-use RP and BP (entities). Useful when you make many custom entities (author's description).
+  - Reading the code, it is a Python Tk GUI that manages 11 development packs from `BLF_CustomArmor` to `BLF_CustomWeapon`. A custom entity name is lowercase letters, digits and underscores, up to 20 characters, and the default namespace is `blf`. It copies template files, renames them, and fills in the spawn egg texture and `item_texture.json`. Optionally it also makes a test BP with an immovable 1-HP entity (collision 0.6x1.8), an item that places it, and four wearable test items (source: goldstar) `{single report}`.
 - **batch_icon_generator** (`https://github.com/iMasterProX/batch_icon_generator`): a Blockbench plugin that exports icon images from models in bulk (author's description).
+  - Reading the code, it applies the texture to a `.geo.json`, captures it orthographically, keeps the background transparent, crops to the content, adds 8% padding (at least 2px) and centres it in a square. Sizes are 16 to 256px (default 32), scaled with nearest neighbour. It finds textures including variants like `name.png`, `name/*.png` and `name2.png`. The default output is `textures/items/name.icon.png`, and it adds entries to `item_texture.json` while skipping keys that already exist (source: batch-icon-generator) `{single report}`.
 - **Indigo Player Entity Merger** (`https://indigo-tools.github.io/Indigo-Player-Entity-Merger/`): merges the RP `player.entity.json` of two packs into one. The vanilla original is at `C:\XboxGames\Minecraft for Windows\Content\data\resource_packs\vanilla_<version>\entity\player.entity.json`.
 - **glyphtool** (`https://mefrreex.github.io/glyphtool/`): splits a glyph sheet into a 16x16 grid, and clicking a cell copies the Unicode character for that glyph so you can paste it in game.
+- **Pixel Tag Generator** (BE_STUDIO, `https://github.com/boredape874/pixel_tag_generator`): a web tool that makes small pixel images such as title and rank tags and puts them into a glyph sheet. Cells are 16, 32 or 64px and a sheet is 16 cells on a side. The character code is the page number shifted up 8 bits plus the cell index, so a cell of `glyph_E1.png` becomes `\uE1xx`. It has about 1,500 presets, and exporting an mcpack keeps the UUID and bumps the version. Put the resulting sheet in RP `font/glyph_XX.png` (source: pixel-tag-generator) `{single report}`.
+- **forbe glyph sheet editor** (`https://github.com/boredape874/forbe`, a Korean tool added to a fork of the Birdflop website): opens a sheet PNG for a page from `glyph_E0` to `glyph_F8` (U+E000 to U+F8FF), lets you pick one of the 256 cells in the 16×16 grid, draw text into it, replace it with an image or clear it, and copies that cell's PUA character. It recommends E2 to F8 for new work because E0 and E1 can overlap vanilla emoji, and the downloaded PNG goes in the RP's `font/glyph_XX.png` `{single report}` (source: forbe).
 - **Sky cubemap images**: split a 2:1 360-degree panorama into six faces with `https://jaxry.github.io/panorama-to-cubemap/`. Find panoramas by searching for hdri or equirectangular, for example on Poly Haven HDRI (`https://polyhaven.com/hdris`). The face order is under [Cubemaps](../rendering/vv-settings.mdx#cubemaps-hdr-main-menu-panorama).
 - **Vanilla sound preview**: playsoundlist (`https://playsoundlist.xyz/`) plays vanilla sound events with adjustable pitch.
 - **Texture Set Manager** (Microsoft Store `https://apps.microsoft.com/detail/9p9hp6zl1981` , `https://github.com/Cubeir/Texture-Set-Manager`): creates `texture_set`s for RTX/VV in bulk. Making SSS on leaves makes them sparkle (unresolved).
@@ -192,6 +210,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
   - looptile (`https://github.com/3merillon/looptile`, tiling textures and caustics)
   - GIMP (MER TGA), Krita, Ibispaint (mobile MER)
   - Pixel art editors: Aseprite (free if you compile it yourself), LibreSprite, Pixel Studio, ibisPaint X (up to 256x256), Pixel Station, isopix, Resprite (the free version exports once a day), Piskel, PixiEditor, paint.net, Photopea, Windows 11 Paint.
+    - The Aseprite Korean UI comes as two extensions (language `ko`, and a theme with a Korean font) (`https://github.com/ImBada/Aseprite-Korean`). Install them in Preferences > Extensions and pick the theme and the language. The built-in file dialog conflicts with Hangul, so it recommends the operating system dialog (source: aseprite-korean) `{single report}`.
   - Audio: to convert wav to ogg, use Audacity or freeconvert.com. Refer to the Blockbench style guide too. Shading and palette advice is in [Textures and atlases](../rendering/textures-and-atlases.mdx).
   - PC performance: turn on NVIDIA Threaded Optimization and Prefer Maximum Performance, and check that the dGPU is used.
 - **Learning material**: The Book of Shaders, learnopengl, the Bedrock Graphics server, the poggy deferred table (`https://poggy.org/Main/Wiki/deferred_table.html`), smokey-pbr (`https://smokeystack.dev/projects/smokey-pbr`).

@@ -8,6 +8,7 @@ sources:
   - jsonte
   - bedrock-boost
   - ms-learn
+  - java-to-bedrock
 ---
 
 This page covers the build tools, template languages and deployment paths that turn add-on BP/RP sources into game-ready packs. A small add-on can be put straight into `development_behavior_packs` without tools, but a compiler is needed to generate JSON with filters, bundle TypeScript, or export to several environments.
@@ -356,6 +357,11 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Converters**
   - Modmorpher (Java mods to Bedrock, AI-made mappings): github.com/indozilla1234/modmorpher
   - A Java-to-Bedrock converter (bbmodel, GeckoLib, ItemsAdder, ModelEngine, OptiFine CIT, Geyser mappings. Weak on attachables): `https://github.com/boredape874/Java-to-bedrock` . The same repository has a Korean-language Java porting guide (`JE_TO_BE_PORTING_GUIDE.md`).
+    - Conversion rules the guide lists (source: java-to-bedrock) `{single report}`: texture folders change from `block` to `blocks`, `item` to `items`, `particle` to `particles`, and `gui` to `ui` (or a JSON UI path). From `pack.mcmeta` only the description goes into the manifest, and a dependency on another pack uses that pack's `header.uuid` (using a `modules` uuid breaks the link).
+    - The `.mcmeta` of an animated texture becomes a `flipbook_textures.json` entry. `frametime` becomes `ticks_per_frame`, `interpolate` becomes `blend_frames`, and `atlas_tile` must equal the short name in `terrain_texture.json`. A Java animation with different times per frame does not map exactly onto a single `ticks_per_frame`, so it is imitated by repeating frame indices.
+    - PBR: a texture_set must have `color`, `normal` and `heightmap` cannot be used together, nor MER and MERS, the images must be in the same RP, and when a `.tga` and a `.png` share a name the `.tga` is used. LabPBR `_n` and `_s` become normal and MER candidates, and OptiFine emissive textures go to the MER green channel.
+    - Things without a direct match: CustomModelData is split into separate item IDs, blockstate variants and multipart become permutations, and CTM (connected textures) has no direct equivalent. A block up to a 16x16x16 cube stays a block cube, within 30x30x30 it becomes custom geometry, and anything larger goes to an entity or structure. Name keys change from `block.x.y` to `tile.x:y.name` and from `item.x.y` to `item.x:y`.
+    - ModelEngine's special bones (`hitbox`, `shadow`, `b_*`, `ob_*`, `mount`, `p_*`, hand item and name tag bones, and so on) and ItemsAdder's bone types (`hitbox`, `mount`, `locator`, hand and hat pivots, and so on) are left out of the visible geometry and kept separately. For Geyser targets, CustomModelData is linked to Geyser custom mappings (v2).
 - **scriptup** (npm `@nano191225/scriptup`, github.com/Nano191225/scriptup): `scriptup new`, `build --release`, `build --watch --bundle`, `--lib`. npm packages must be bundled, and Node built-in modules (fs, path, net) do not exist at runtime. It scans around package.json (depth 3) to find manifest.json.
 - **ADDON-BASE** (`https://github.com/LeeTrongjNghiax/ADDON-BASE`): a pre-submission pipeline for Marketplace-style guidelines. It replaces `your_namespace`, translates the en lang file into other languages with a Gemini API key, strips development files, bundles and minifies TypeScript into one `index.js`, and copies to dev/live environments.
 - **Localizator for MCBE (LFMC)** (`https://zanesu154-rgb.github.io/tianji-turn-addon/` , source `https://github.com/zanesu154-rgb/tianji-turn-addon`): a free open-source browser tool that extracts player-facing text hard-coded in scripts, commands, JSON UI, NPC dialogue and world data, replaces it with lang keys and generates `.lang` files. It groups duplicates, reuses vanilla keys, imports earlier translations and runs locally.

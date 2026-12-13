@@ -2,7 +2,7 @@
 title: 어태처블과 아이템 렌더링
 description: 3D 아이템을 손과 몸에 붙이는 어태처블의 구성, 바인딩, 위치 맞추기, 활·석궁, 갑옷, 광택, 파티클, 아이템 텍스처 크기
 sidebar_position: 2
-sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
+sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook]
 ---
 
 # 어태처블과 아이템 렌더링
@@ -28,6 +28,8 @@ sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
 - Blockbench에서는 루트 폴더 우클릭, Edit binding, item slot 순서다.
 - 바인딩이 어긋나 보이면 아이템 본들을 감싸는 루트 본을 추가한다. 어태처블 본 구조는 플레이어의 손 본을 따라야 한다. `q.item_slot_to_bone_name('leftArm')`처럼 플레이어 지오메트리(`humanoid.geo.json`)의 본 이름에 바인딩할 수도 있다.
 - 아이템이 플레이어 발밑이나 가운데에 렌더링되면 손 바인딩이 없는 것이다(바닐라 활 샘플 참고). 애니메이션 파일도 필요하다.
+- 장비별로 바인딩할 본: 투구 `'head'`, 흉갑 `'body'`(팔 부분은 `'rightArm'`, `'leftArm'`), 레깅스 `'belt'`와 다리, 부츠 `'rightLeg'`, `'leftLeg'`, 아이템 `'rightItem'`, `'leftItem'`. 값은 Molang이라 따옴표로 감싼다. `c.item_slot`에는 다리와 발 갑옷 슬롯 값이 없으므로 갑옷에는 `q.item_slot_to_bone_name(c.item_slot)` 대신 본 이름을 직접 적는다 (출처: bedrock-notebook) `{단일 보고}`.
+- 어태처블 파일이 없는 아이템과 블록에 게임이 만들어 주는 자동 어태처블은 엔티티 지오메트리의 본만 본다. 손 슬롯은 `rightItem`이 있어야 그려지고, 주 손은 `rightArm`과 `rightItem`, 보조손은 `leftArm`, `leftItem`에 `rightItem`까지 있어야 한다(부모 관계는 상관없다). 머리 슬롯에 무언가를 쓰고 있는데 `head` 본이 없으면 손 아이템도 그려지지 않는다. 머리 슬롯 자동 어태처블로 그려지는 블록은 `minecraft:pumpkin`, `minecraft:carved_pumpkin`뿐이다. 클라이언트 엔티티의 `enable_attachables`, `hide_armor`는 데이터 기반 어태처블에만, `held_item_ignores_lighting`은 손의 자동 어태처블에만 듣는다 (출처: bedrock-notebook) `{단일 보고}`. 마지막 것은 아래 조명 끄기 절의 관찰과 맞는다 `{커뮤니티 확인}`.
 
 ## 위치 맞추기
 
@@ -202,6 +204,7 @@ sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
 
 - 투명화한 플레이어의 어태처블은 렌더 컨트롤러 조건 `!query.is_invisible`로 숨긴다.
 - 모델을 동적으로 바꾼 뒤 들고 있는 아이템이 `rightItem`에 바인딩되지 않는 문제가 보고됐다(버그로 의심, 미해결).
+  - 원인 설명과 우회책: 실행 중에 모델을 바꿔도 게임은 아이템과 어태처블 본 위치를 처음 모델의 로케이터에서 계속 읽는다. 렌더 컨트롤러 목록의 0번에 늘 켜 두는 컨트롤러(예: `controller.render.entity.track_locators`)를 넣고, `part_visibility`로 모든 본을 숨기면 게임이 활성 로케이터 위치를 놓치지 않는다고 한다 (출처: bedrock-notebook) `{단일 보고}`.
 - 애니메이션 이름이 다른 팩과 충돌하면 팩 순서가 최상위가 아닐 때 주먹질·채굴 애니메이션이 깨진다.
 - 어태처블 안에서는 `c.is_first_person`을 쓴다. 위치는 Blockbench 본 바인딩과 미리보기로 잡는다.
 - 아이템 아이콘은 완전 투명 픽셀만 되고 반투명은 안 되며, 어태처블은 반투명도 된다.

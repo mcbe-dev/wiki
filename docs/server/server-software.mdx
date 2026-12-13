@@ -8,6 +8,16 @@ sources:
   - ms-learn
   - dragonfly
   - gophertunnel
+  - betterpmmp
+  - pmmp-devtools
+  - better-pm-ac
+  - betteraltay
+  - pocketmine-mp-legacy
+  - bedrockprotocol-cpp
+  - brb-server
+  - bedrock-portal
+  - geysermc-mappings
+  - bedrock-voice-chat
 ---
 
 ## 개념: 두 가지 서버
@@ -188,19 +198,30 @@ server-authoritative-block-breaking=false
   - PocketMine: 애드온과 attachable을 지원하지 않고 RP만 된다. JSON UI는 RP로 동작하고 폼은 FormAPI 플러그인이 필요하다(제목 텍스트 바인딩으로 표시 위치를 제한한다). 커스텀 아이템은 Customies 플러그인.
   - 한국 커뮤니티에 공유된 PocketMine 계열 프로젝트(2026-03~08, 작성자 설명) `{단일 보고}`:
     - BetterPMMP(`https://github.com/jv2w/BetterPMMP`): PMMP를 바탕으로 버전업 스크립트(원본 PMMP가 바뀌면 바로 따라감), BDS식 `/reload`로 플러그인 하나를 다시 읽는 핫 리로드, 구조와 로그 정리를 더한 확장 프로젝트다. 작성자는 원본 PMMP가 아카이브된 뒤 직접 업데이트하겠다고 했다(2026-07).
+      - 저장소 기준 내용 `{코드}`: PocketMine-MP 5.44.3을 바탕으로 하고 소스(`source/src/PocketMine.php`)에서 바로 실행하며, `/restart`와 재시작 루프, 기본 꺼진 텔레메트리를 더했다. 프로토콜 2168(1.26.40)을 Mojang 스키마로 구현하고 캡처와 다른 곳을 고쳤다([스키마와 실제 바이트가 다른 곳](protocol-basics.mdx#스키마와-실제-바이트가-다른-곳)). (출처: betterpmmp)
+      - 성능 기능 `{단일 보고}`: 플레이어가 누른 블록이 그대로면 그 블록은 다시 보내지 않고, 클라이언트 예측을 덮어써야 하는 이웃 블록만 보낸다. 빛을 고정한 월드는 `LightPopulationTask`를 건너뛴다. 월드마다 시야 거리와 청크 틱 반경, 서브청크당 틱 블록 수를 정하고 0이면 무작위 틱을 끈다. 압축은 Snappy(PHP snappy 확장 필요)를 고를 수 있고, `network.compression-level` 기본값을 6에서 1로 내려 CPU를 아끼는 대신 페이로드가 10~15% 커진다. `better-pmmp:` 설정 아래에 빈 월드 얼리기(`world.freeze-empty-worlds`, 100틱에 1틱만 진행), 상호작용 스팸 창(`network.interaction-spam-window`, 원본 100ms 대신 20ms), 이동 이벤트와 이동 방송 주기, 경험치 구슬, 철문 손 상호작용 같은 키가 있다. 효과 수치는 작성자 주장이다. (출처: betterpmmp)
     - vanilla_pmmp_plugins: 바닐라 몹(바닐라와 같은 스폰 규칙), 낚시, 방패, 상호작용 블록을 PMMP에 채우는 플러그인 묶음이다. pmmp DevTools(`https://github.com/pmmp/DevTools`)를 먼저 `plugins`에 넣는다.
+      - DevTools가 주는 것 `{코드}`: `/genplugin`(플러그인 뼈대 생성), `/makeplugin`(폴더 플러그인을 phar로, `*`는 전부), `/extractplugin`(phar 풀기), `/checkperm`, `/listperms`, `/handlers`, `/handlersbyplugin`(이벤트 핸들러 목록)과 phar로 묶지 않은 폴더 플러그인을 읽는 로더다. 서버 없이 phar를 만들 때는 `ConsoleScript.php`를 `phar.readonly=0`으로 실행하고 `--make`, `--relative`, `--stub`, `--out`을 준다. API 5.0.0용이다. (출처: pmmp-devtools)
     - Better-pm-AC(`https://github.com/boredape874/Better-pm-AC`): Go와 gophertunnel로 만든 안티치트 프록시다. 서버 앞에 두어 Speed, Aim 같은 핵을 막는다.
+      - 구조와 검사 목록, 물리 상수는 [보안, 크래셔, 안티치트, 프록시](protocol-basics.mdx#보안-크래셔-안티치트-프록시)에 있다. (출처: better-pm-ac)
     - 지원이 끝난 PocketMine 3·4 계열을 아직 고치는 포크가 있다(`https://github.com/Benedikt05/BetterAltay`, `https://github.com/Benedikt05/PocketMine-MP/tree/1.26.40`).
+      - BetterAltay `{코드}`: PocketMine-MP 3.28.0/Altay(API 3) 포크로 1.26.70(`CURRENT_PROTOCOL` 2259, README 배지는 2250)을 지원한다. PHP로 서버 데이터 기반 UI(DDUI) 폼을 만드는 `pocketmine\ddui` API(값을 관찰하는 Observable, 라벨·헤더·버튼·토글·텍스트 필드·슬라이더·드롭다운, 보이기·비활성)를 넣었다. 서버 쪽 검사는 [DDUI 폼의 서버 쪽 검사](camera-and-input.mdx#ddui-폼의-서버-쪽-검사)에 있다. (출처: betteraltay)
+      - Benedikt05/PocketMine-MP의 `pm4` 브랜치는 "PocketMine-MP Legacy" 4.40.0으로 PM4 계열을 이어 간다 `{코드}`. (출처: pocketmine-mp-legacy)
     - C++ 프로토콜 라이브러리 BedrockProtocol-Cpp(`https://github.com/jv2w/BedrockProtocol-Cpp`)도 공유됐다.
+      - PHP BedrockProtocol을 C++20으로 옮긴 것이다(LGPL-3.0). 원본이 1.26.30에서 멈춘 뒤 새 형식은 gophertunnel에서 가져왔고, 패킷 229개, 1.26.45(2169)를 겨냥한다. Endstone 플러그인용 다리가 있어 보내고 받는 패킷을 보기, 고치기, 취소하기, 직접 보내기를 할 수 있다. 2168의 두 레이아웃과 스키마 결함 정리는 [다중 버전 번역 계층](protocol-basics.mdx#다중-버전-번역-계층)에 있다 `{코드}`. (출처: bedrockprotocol-cpp)
   - Dragonfly: 커스텀 검 공격 데미지 표시를 upstream PR로 고쳤다. 한 프로세스에서 여러 월드를 돌리고, 월 5,000원 호스트에서 70명을 받았다는 보고와 BDS식 넉백을 구현한 사례가 있다. 기본 명령과 게임모드가 없고 "돌아가지만 정확하지 않다"는 평이다. Cobblemon풍 dragonfly 서버가 100명을 받았는데(커스텀 모델과 RP), 팩을 받지 못한 클라이언트는 캐시를 지워 해결했고, Cobblemon 에셋을 Python으로 변환한 뒤 모델 약 300개를 손으로 고쳤다. 서버 코어 라이브러리 BRB: `https://github.com/shawtymarco/BRB` `{단일 보고}`
+    - BRB 저장소 내용 `{코드}`: 라이브러리라기보다 Dragonfly로 만든 BedWars·BuildFFA 서버 전체다. TypeScript Discord 봇, MongoDB, Tebex 연동을 docker-compose로 함께 띄우고, 다중 버전은 legacy-version 리스너로 받으며([다중 버전 번역 계층](protocol-basics.mdx#다중-버전-번역-계층)), 패킷 훅은 리스너를 감싸는 intercept 라이브러리로 건다. 계정 연동은 게임 안 `/link`가 만든 코드를 봇이 JWT로 보호된 HTTP API(`POST /api/verify`)로 확인하는 방식이다. 타격음을 없애는 리소스 팩도 들어 있다. 라이선스가 없는 저장소다. (출처: brb-server)
   - Quark(`https://github.com/Bedrock-Phanatics/Quark`): PMMP API5 호환을 내세운 고성능 PHP 서버다. PocketMine-MP에서 Axolotl을 거쳐 나온 포크이고 PocketMine 중단 뒤 공개됐다. 유지보수자는 PocketMine 최적화, 레드스톤과 호퍼 지원, 더 새로운 API, 일부를 Zig 확장으로 옮긴 것, 선택적인 더 빠른 월드 포맷을 내세운다(유지보수자 본인 주장). PocketMine과의 차이: `https://github.com/Bedrock-Phanatics/Quark/blob/main/docs/MIGRATING-FROM-POCKETMINE-5.md`
   - Sculith(`https://github.com/SKYRPG8957/Sculith/`): Java와 Bedrock 클라이언트가 함께 들어오는 것을 목표로 개발 중인 서버다. 같은 맥락에서 PumpkinMC는 업데이트가 느리다는 평이 있다 `{단일 보고}`.
   - featured 서버 구성 `{미검증}`: Lifeboat는 PocketMine 포크, CubeCraft는 Java 기반이라는 말이 있고, "그 밖은 모두 BDS"라는 주장과 새 공식 서버가 BDS 기반이라는 말은 확인되지 않았다.
 - **BDS 자체**: 플러그인 시스템이 없고 애드온만 돈다. BDS 래퍼(Node나 Python)는 콘솔 출력을 읽고 scriptevent를 넣어 줄 수 있다. 그 밖에 BDS에서 외부로 명령을 보내려면 server-net HTTP나 로그 tailing 헬퍼를 쓴다.
 - **Friend connect**: MCXboxBroadcast(https://github.com/MCXboxBroadcast/Broadcaster, 독립 jar 또는 Geyser 확장)는 Xbox로 방송하고 플레이어를 실제 서버로 전송한다. `bedrock-portal`과 `bedrock-protocol` npm으로 직접 만들 수도 있다. 콘솔 플레이어에게는 friend connect가 가장 좋은 방법이다(2026-05).
+  - bedrock-portal의 동작 `{코드}`: Xbox 멀티플레이어 세션 디렉터리(MPSD)에 Minecraft 서비스 구성 ID와 `MinecraftLobby` 템플릿으로 세션을 만들고, 세션 속성에 NetherNet 접속 정보(`SupportedConnections`의 연결 종류 7과 NetherNet ID, 전송 계층 2), 참여 가능 범위, 방송 설정을 넣는다. 세션 멤버마다 nonce를 두고 들어오는 클라이언트 데이터의 `Nonce`와 맞춘다. 친구가 세션으로 들어오면 자체 NetherNet 서버가 빈 리소스팩 정보와 스택, StartGame을 보낸 뒤 청크 반경 요청이 오면 `Transfer`로 실제 서버 주소를 보낸다. 폼에서 고른 서버로 보내는 모듈과 친구 자동 추가 모듈이 있고, 실시간 알림은 Xbox RTA로 받는다. 조사 시점에 프로토콜 2259를 쓴다. (출처: bedrock-portal)
 - **Geyser**: 2026-09-25 기준 Bedrock 26.30~26.51과 Java 26.2를 지원한다. Spigot에서는 `plugins/`에 넣고 `plugins/Geyser-Spigot/config.yml`을 고친다. UDP 19132를 연다. Standalone은 Java 21 이상이 필요하고 `bedrock.port`, `java.address`, `java.port`를 설정한다. Floodgate를 쓰면 Java 계정 없이 들어온다. Geyser가 낡으면 "Outdated client"가 뜬다. 이동과 블록 끼임은 GeyserMovementFix 플러그인으로 고친다. Geyser와 Hydraulic식 번역 계층으로 Java 모드를 Bedrock에서 돌리는 실험이 있다(2026-11).
+  - GeyserMC/mappings `{코드}`: Java 26.3과 Bedrock 1.26.70 사이 대응표를 생성해 둔 저장소다(MIT). `items.json`은 아이템마다 Bedrock 식별자, 블록 아이템의 블록 런타임 ID 범위, `bedrock_data`, 블록 여부, 엔티티 설치 여부를 담고(1658개), `biomes.json`은 Bedrock 숫자 바이옴 ID, 파티클은 Bedrock 이름이나 Geyser 전용 처리, `sounds.json`은 Java 소리 이름의 Bedrock 대응, 효과는 소리 이벤트와 레벨, 지도 장식은 ID와 색을 담는다. `util.json`에는 위험한 블록 엔티티와 운영자 전용 블록, `interactions.json`에는 항상 아이템을 쓰는 상호작용과 건축 권한이 필요한 상호작용 목록이 있고, 블록 상태와 충돌 상자는 NBT 파일이다. 직접 번역 계층을 만들 때 참고할 수 있는 표다. (출처: geysermc-mappings)
 - **투표**: 서버 리스트 사이트의 API를 쓴다(예: https://github.com/ItzCandra23/BedrockVote).
 - **VoiceCraft 근접 음성 채팅** (github.com/AvionBlock/VoiceCraft): v1.1.0(2025-12-18), v1.3.0(2026-01-04). 전면 재작성됐고 API 시스템이 있다. 30명 이상을 쉽게 처리하며 TPS가 떨어지기 전까지 500명 이상을 주장한다. 모바일 호스팅도 된다.
+- **Bedrock Voice Chat의 구조** `{코드}`: 세 부분으로 나뉜다. BDS 행동 팩이 `@minecraft/server-net`과 `@minecraft/server-admin`을 써서 `config/default/variables.json`의 접근 토큰, 서버 주소, 최소 인원을 읽고(`permissions.json`에서 두 모듈을 허용해야 한다), 주기적으로 플레이어 위치를 음성 서버의 `/api/position`에 `X-MC-Access-Token` 헤더와 함께 POST한다. 나간 플레이어는 연결 끊김 표시로 한 번 더 보낸다. Rust 음성 서버가 위치로 거리를 계산하고, 플레이어마다 데스크톱 앱이 Opus 음성을 QUIC과 mTLS로 주고받는다. server-net이 없는 Realms용 모드에서는 앱이 로컬 Bedrock 프록시가 되어 명령과 채팅으로 오가는 메시지를 읽고, 서버로 가는 제어 채팅은 `chatSend` 취소로 숨긴다. 서버는 Prometheus `/metrics`와 statsd(8125)를 내보낸다. 소스 공개형 제한 라이선스다. (출처: bedrock-voice-chat)
 - **채팅 브리지**: BedrockBridge(MCPEDL). 같은 Node 앱으로 BDS와 외부 채팅 서비스를 잇기도 한다.
 
 ## 한국 서버 커뮤니티

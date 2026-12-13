@@ -6,6 +6,9 @@ sources:
   - npm-minecraft-server
   - private-research
   - ms-learn
+  - seminar-ssakspirit-scriptapi
+  - seminar-maos
+  - seminar-lkd-space
 ---
 
 ## 엔티티와 플레이어
@@ -266,3 +269,8 @@ JSON이나 등록을 바꾸면 월드를 나갔다 다시 들어와야 반영되
 - **버그(2026-04)**: 커스텀 아이템/블록의 `LootItem.name` undefined(MCPE-238050), `LootItem`에 `conditions` 없음(MCPE-238052), `LootPool.rolls`/`bonusRolls`가 쓸 만한 `NumberRange`를 주지 않음(MCPE-238055/238056); LootItemConditions는 동작. 복제한 ItemStack의 dyeable 컴포넌트 크래시는 수정됨(MCPE-237909). `Dimension#spawnXP`는 없다.
 - **바닐라 블록 드롭(묘목 확률 등)** 은 루트 테이블로 바꿀 수 없어 파괴를 감지하고 확률을 계산해 아이템을 스폰한다. `/replaceitem block`으로 블록이 떨어뜨릴 내용을 바꿀 수 있다는 언급. 커스텀 블록 드롭을 막으려면 빈 루트 테이블 + 스크립트 드롭.
 
+### 공개 저장소에서 본 엔티티 기법
+
+- **플레이어 크기 바꾸기(스케일 읽기 전용 우회)** `{단일 보고}`: 슬라이더 값 1~100(기본 10, 크기 = 값/10)을 플레이어 DP에 두고, 5틱마다 그 값으로 플레이어 JSON 이벤트 `set_scale_<값>`을 부른다. 이벤트는 값이 바뀌었을 때만 부르도록 마지막 값을 `player.id` 키 Map에 기억한다. 크기에 맞춘 이동은 효과로 흉내 낸다: 작으면 slowness, 크면 speed와 jump_boost를 지속 10틱으로 5틱마다 다시 걸어(지속이 주기보다 길어 끊기지 않음) 크기가 1로 돌아오면 저절로 풀리게 한다. 이벤트 100개를 가진 player.json은 저장소에 없어 직접 만들어야 한다(출처: seminar-ssakspirit-scriptapi, `playerScale.js`).
+- **엔티티 없는 투사체(Maos)** `{단일 보고}`: 투사체를 엔티티로 소환하지 않고 위치, 방향, 틱당 이동 거리, 남은 수명, 관통 횟수를 담은 JS 객체 목록으로 매 틱 계산한다. 이전 위치와 다음 위치 사이에서 선분이 지나는 블록 경계 교점을 구해 그 블록들을 검사하고(같은 틱 안에서는 블록 좌표 키 Map으로 `getBlock` 결과를 캐시), 블록 유형별로 남은 관통 횟수를 깎는다. 엔티티 판정은 선분 중점에서 `getEntities({location, maxDistance: 길이/2 + 반경 + 1, excludeTags})`로 후보를 줄인 뒤 선분까지 거리로 정밀 판정하고, 지난 틱에 맞은 엔티티 id를 기억해 같은 대상을 두 번 맞히지 않는다. 모습은 파티클과 `MolangVariableMap`(색·개수 변수)으로 그린다. `isAir`, `isLiquid`만으로 막힘을 판정하면 Bedrock의 고체 판정과 어긋나는 블록이 있다는 제작자 메모가 있다(출처: seminar-maos, `dev/tick/projectileTick.ts`, `dev/utils/projectileUtils.ts`).
+- **시선 기준 로컬 좌표(`^ ^ ^` 흉내)** `{단일 보고}`: 앞 = `normalize(viewDirection)`, 오른쪽 = `normalize(앞 × (0,1,0))`, 위 = `앞 × 오른쪽`(부호 주의)으로 기저를 만들고 로컬 벡터의 성분을 곱해 더하면 시선 기준 오프셋이 된다. 이 모듈은 x를 앞, z를 오른쪽으로 쓰므로 Minecraft 축(+z가 뒤)과 다르다. 바로 위나 아래를 보면 외적이 0이 되어 기저가 무너지므로 그때는 따로 처리해야 한다(출처: seminar-lkd-space, `space.ts`).

@@ -10,6 +10,9 @@ sources:
   - bedrock-samples
   - repo-guide
   - bedrock-dot-dev-docs
+  - seminar-psybox
+  - seminar-traffic-kor
+  - bedrock-notebook
 
 ---
 
@@ -263,6 +266,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - Canceling the vanilla death animation: use damage_sensor `has_damage fatal`, `deals_damage: "no"` (booleans are ignored, see above) and an event, or cancel with scripts and then `entity.remove()`. The tilting effect when a mob dies cannot be removed easily.
 - Experience drop: `"minecraft:experience_reward": {"on_death": "query.last_hit_by_player?5:0"}`. Rather than spawning many xp_orbs, it is easier to spawn and kill an entity that reads the experience from a property.
 - Effect immunity is done with `minecraft:mob_effect_immunity` `{"mob_effects":["poison"]}` (see nautilus). The amplifier of an effect applied by an attack cannot be set with JSON, so use scripts.
+- **Negative amplifier** `{single report}`: Giving an effect with a negative amplifier through `minecraft:projectile` or `minecraft:spell_effects` reverses some effects. Speed and slowness swap, as do mining fatigue and haste. Jump boost lowers jump height (usable to stop jumping), and levitation pushes down. Resistance increases damage, and health boost makes the target lose health instantly or die. Hunger stops hunger loss, and saturation drains hunger at the same rate. The rest are unchanged. After relogging the negative sign is dropped, leaving a positive effect of the same level (source: bedrock-notebook).
 - A mob that does not hurt players but is not passive still lands hits with damage 0, so use a strong Weakness or a reach multiplier of 0 like the creeper.
 - Combat notes: a critical hit is 1.5 times and Bane of Arthropods applies to the `arthropod` family. `minecraft:cannot_be_attacked` was added in 1.21.50.25. Daytime burning is blocked by the fire resistance effect or a glass helmet. There is a report that the hearts of a mount with health above 80 are cut off at 4 rows in multiplayer and absorption hearts are capped at 8 cells. `{single report}`
 
@@ -365,6 +369,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
 - `rail_movement` entities are lifted above rails, so fit them with `tryTeleport` with the keep-velocity option. `minecraft:dimension_bound` for portal blocking affects both dimensions.
 - To let a custom entity walk on brittle ice without breaking it, one answer gives it `minecraft:can_stand_on_brittle_ice`. The bedrock-samples entity files do not use it yet. `{single report}`
+- Making vehicles climb slabs and stairs `{single report}`: psybox checks each registered vehicle entity every 2 ticks, finds the first non-air block downward from its feet, and if a neighbor in one of four directions is "a slab one step higher with air above it" (or a step down from a slab to air, or a step from a bottom slab to a top slab (`top_slot_bit`)), it applies `applyImpulse` in that direction. The force factor shrinks toward 0 with `cos` when the vehicle yaw is nearly perpendicular to the slope (within 20 degrees) and is 2 otherwise, a downward y force equal to the vehicle's weight is added, and nothing is pushed when the speed along the direction is almost zero. For stairs, the stair block's direction state gives the climbing direction (the repository uses another add-on's stair state `weirdo_direction` 0 to 3). At the same time it triggers the entity events `phy_front`, `phy_back`, with a `_rotation` suffix, and `phy_normal` to switch tilt animations (source: seminar-psybox, `src/physics.ts`).
 
 ## 7. Riding (rideable) and seats
 
@@ -669,6 +674,8 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - Per-player screen filter: put a hidden entity above each player's head, tag it with the player ID, and find it with `dim.getEntities({location, maxDistance: 12, families: ['xfiltersdemo:filter'], tags: [...]})`, so each player has their own filter (applies only to the gameplay screen).
 - Auction house pattern: put item stacks in a chest entity and save it as a structure (`structureManager.createFromWorld(id, dim, loc, loc, {saveMode: StructureSaveMode.World, includeBlocks:false, includeEntities:true})`), and keep display info for the UI separately.
 - A weeping angel entity can use the `look` component of the creaking instead of a script FOV check. Dynamic lighting made with light blocks is unstable and there is no component for it. To make a sulfur cube accept a custom block, use the block/item tag `minecraft:sulfur_cube_archetype_bouncy`.
+- Floor props such as road markings `{single report}`: Traffic Kor places lanes, stop lines and crosswalks as entities, not blocks. The BP entity has only `physics` (no gravity or collision), a non-pushable `pushable`, `damage_sensor` (no damage), `persistent`, `is_hidden_when_invisible`, `conditional_bandwidth_optimization` and an `interact` that triggers an empty event. Some markings are drawn in the RP by attaching one particle to a `geometry.empty` entity: the particle turns on `emitter_local_space` (position and rotation), emits 1 with `emitter_rate_instant`, lives 999999 seconds and is a `facing_camera_mode: emitter_transform_xz` billboard, so it becomes a floor plate that turns with the entity's rotation. Shape variants are chosen with a `client_sync` int property (source: seminar-traffic-kor, `Traffic_Kor_BP/entities/yellow_line_particle.json`, `Traffic_Kor_RP/particles/yellow_line_particle_effect.json`).
+- Signal controller entity `{single report}`: The same add-on's controller is an invisible entity with `minecraft:tick_world`; every 20 ticks the script gathers controllers per dimension and changes the state property of signals with the same group number. If two controllers in one dimension share a group number, the second shows `DUP` in its name tag and leaves the signals alone. The README notes that signals far from their controller may change late depending on chunk loading (source: seminar-traffic-kor, `README.md`, `scripts/index.js`).
 
 ## 17. Component members and validation rules (Windows 1.26.65.1 code and measurements)
 
@@ -723,6 +730,7 @@ The validation sentences for `description.properties` and `entity_version` all a
 - An entity has at most 32 properties. 33 were rejected with `Too many properties on the definition (Limit is 32)` and 32 passed.
 - An int `default` given as the string `"1+1"` gave no log line (accepted). Whether the value was computed as 2 was not confirmed. The code has a path that interprets `default` and `range` element strings as Molang `{code, inferred}`.
 - `description.aliases` gave only the warning `Deprecated field: Aliases.` both as an object `{"re8:q": "re8:p"}` and with an empty value `{"re8:q": ""}`. The `Cannot map alias` sentence found in the code did not appear.
+- The Bedrock Notebook also lists `description.aliases` as deprecated `{community confirmed}` (the deprecation part). According to it, each alias sets entity property values (no Molang), combined with a spawn event both apply, and aliases work in the shooter, spawn_entity and transform components, the summon and ride commands and entity_placer, but the type selector does not treat an alias as its own type `{single report}` (source: bedrock-notebook).
 - `entity_version.upgrades` rejects the entity for `upgrade_to` 0 (`reserved for versionless entities`), an empty `name`, the same version twice (`multiple upgrade entries for version 1`), starting from 2 (`does not start at 1`), and only 1 and 3 (`non-contiguous version between 1 and 3`). 1 and 2 passed.
 - The code has a check that gives `Two versions of the same component found` when the old key and the new key of the same component are both in one `components` object. Which pairs it covers was not read `{code}`.
 

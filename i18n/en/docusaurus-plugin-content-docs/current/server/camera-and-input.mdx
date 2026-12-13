@@ -6,6 +6,8 @@ sources:
   - private-research
   - gophertunnel
   - dragonfly
+  - dont-stop-serverform
+  - betteraltay
 ---
 
 :::tip[Related pages]
@@ -137,4 +139,22 @@ Turning on the locator bar rule with `GameRulesChanged` and sending waypoints wi
   - The slot template needs changes in two places: `container_item` (`ui_common.json`, chests and so on) and `inventory_container_item` (`inventory_screen.json`, bag and crafting slots). The latter has its own `controls`, so a change to the former does not reach it. The layers are slot background 1 and item 7, so put the back decoration at 6 and the front decoration at 9.
   - The PC hover box is drawn by the engine and its frame cannot be changed. On the touch UI's selected item bubble (`item_panel_image`), you can draw over it.
   - The color code of a marker continues into the following text, so if you put a name containing a marker in the middle of a sentence, the color bleeds.
+
+## Placing server form buttons with one grid per slot `{single report}`
+
+A layout technique from a Korean community write-up on reducing server form lag (dont-stop-please-serverform). Measurements of creation gates and `clips_children` are in [JSON UI performance](../design/json-ui-performance/index.mdx), and building a button list with a grid is in [Grid button list](../design/json-ui-performance/grid-button-list.mdx). (source: dont-stop-serverform)
+
+- **Why a grid** `{community confirmed}`: Inside a gate panel, collection bindings such as button text, texture and `#visible` reportedly arrive only in grid cells and stay empty in stack panel or factory cells. This matches the wiki's measurement (COL-40).
+- **A grid collapsed to one point**: With the `form_buttons` grid cell size at `[0, 0]`, every button overlaps at one point. If the cell template shows itself only when the button text is its own button, anchoring one grid wherever you want places that specific button there, with no stack panel plus factory cost.
+- **Only button i in one slot**: The server form grid always fills from button 0. To place button i alone, set `grid_dimensions` to `[1, i+1]`, the size to `(i+1)` times the slot height (`400%` for button 3), the offset up by `i` rows (`-300%`), and turn on `clips_children` on the slot panel to cut off rows 0 to i-1 above. The clipped rows are still created, so higher numbers mean more cells, and it is better to keep the number of slots per screen small. The write-up suggests generating the JSON with a script when there are many slots.
+- **Markers to guard a slot**: The server prefixes the button text with an invisible combination of colour codes as a marker, and the slot panel shows itself only when removing its marker from `#form_button_text` changes the text (`(not ((#text - $prefix) = #text))`). Even when a button is left out and the order shifts, the wrong button is not drawn in that slot.
+- **Other items in the same write-up**: `visible` keeps rendering while hidden, and server form data arrives only through bindings, so `ignored` and `requires` cannot stop creation. Children are therefore removed with a factory gate that sets `#collection_length` to 0. `clip_children` in the repository README is a typo for the real property name `clips_children`.
+
+## Server-side checks for DDUI forms
+
+Server-side rules that BetterAltay, a PocketMine 3 line fork, set when implementing a PHP DDUI API `{code}`. The DDUI packet structure and the flat variable store are in the [DDUI server guide](../ore-ui/ddui-server-guide.mdx). (source: betteraltay)
+
+- **Names and screens**: Values live in Bool, String and Double variables at paths like `minecraft.custom_form_data_<id>.layout[i].<field>`, the `minecraft:custom_form` screen is opened, and the form ID is the same as the instance ID. Each player has one form at a time, and opening is deferred to a later tick. Closing sends the data-driven UI close packet together with a store removal packet.
+- **Filtering values the client sent**: Each session accepts at most 60 writes per second. A change is applied only when its update count is higher than the last one received, and changes to hidden or disabled controls, or to values the client may not write, are dropped.
+- **Limits**: At most 128 controls per form, dropdowns with 1-128 items sent as one JSON string, and a text field maximum byte count defaulting to 1024 within a range of 1-32768. These limits are BetterAltay's own choices, with no evidence that they are client limits.
 

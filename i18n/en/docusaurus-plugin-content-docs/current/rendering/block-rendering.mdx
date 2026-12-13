@@ -2,7 +2,7 @@
 title: Block rendering
 description: material_instances and render method for custom blocks, emission, lighting and AO bugs, transparent pixels, overlays and tint, break cracks, block model rules
 sidebar_position: 2
-sources: [private-research, bedrock-wiki, ms-learn]
+sources: [private-research, bedrock-wiki, ms-learn, bedrock-notebook, mcbe-web-tools]
 ---
 
 # Block rendering
@@ -37,6 +37,7 @@ The look of a custom block is decided by `minecraft:geometry` (the model) and `m
 - Disappearing at distance: only `alpha_test` blocks disappear at a distance, while `alpha_test_to_opaque`, `blend` and `opaque` were visible at every distance within the render distance. With 4x4 walls placed 16 blocks apart and the horizontal distance measured, at a render distance of 12 chunks the block was seen at 95.5 blocks and gone at 109.5 blocks, and at 32, 48 and 80 chunks it was seen at 157.5 blocks and gone at 159.5 blocks `{measured}` (Windows 1.26.70.3, 2026-12-13). The rule "the smaller of half the render distance and about 160 blocks" is an inference from these four values `{inference}`.
 - There is a report that `double_sided` behaves exactly like `opaque` (back faces are not drawn), also outside attachables `{single report}`.
 - If transparent pixels come out black, the transparent pixels of the texture must carry real color information (otherwise it is an editor or converter problem) and it must be a PNG.
+  - Avoiding black at a distance with `alpha_test_to_opaque`: up close alpha testing discards transparent pixels, but when it switches to opaque far away, pixels with no colour information are painted black. Put a very low-opacity background colour layer under the texture, flatten, and export as `.tga`. Up close those pixels fail the alpha test and are discarded, and far away the background colour shows (works as of 1.21.100) (source: bedrock-notebook) `{single report}`.
 
 ## Emission
 
@@ -71,6 +72,7 @@ The look of a custom block is decided by `minecraft:geometry` (the model) and `m
 - With "Blockshapes", some vanilla blocks use the geometry of other vanilla blocks (the firefly bush uses fire geometry, and so do vines and leaves). This is used for lush plants and hay bales.
 - The fence waterlogging render glitch was fixed with collision 15.999. Vanilla fence UVs change with connections, so custom fences also match the vanilla UVs. Block texture variation (dirt, grass) is based on world coordinates.
 - Use `minecraft:geometry.cross` for cross-shaped plants. The fire block_shape removes shadows and makes the block opaque. A wrong geometry in a single block can stop the rendering of a whole subchunk, and if a flat plate shows instead of the model, it signals the pack was not applied. A very small cube inside a 1x1 block gets a skewed offset (about 300 is dangerous). Block culling is per face, and custom block geometry supports UV rotation.
+- A way to make 16-direction rotation without a component (minato's player head generator): give the block a `head_rotation` state (0 to 15) and the `minecraft:block_face` placement trait. Put four bones pre-rotated by 0, 22.5, 45 and 67.5 degrees plus one wall bone in the geometry, and use `bone_visibility` to show only the bone that matches the rotation value modulo 4. Three permutations cover the remaining 90-degree steps by rotating y by -90, 180 and 90 degrees with `minecraft:transformation` when the rotation value is at least 4, 8 and 12 (a later permutation wins). A place-event script sets the rotation value from the player's y rotation divided by 22.5 and rounded. `minecraft:sixteen_way_rotation` exists now, so see the [blocks](../content/blocks.mdx) page too (source: mcbe-web-tools) `{single report}`.
 - Blocks have no entity-style bone animation. Flipbook textures can fake it but cannot be timed or triggered by events, so moving parts such as an opening gate are made with an entity or a particle.
 
 ## Blocks under VV

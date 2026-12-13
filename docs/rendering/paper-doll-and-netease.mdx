@@ -2,7 +2,7 @@
 title: 종이 인형과 NetEase 골격 모델
 description: 국제판 paper_doll_renderer의 속성과 제약, 중국판(NetEase) 골격 모델 리소스와 netease_paper_doll_renderer, 국제판에 그 기능이 없다는 근거
 sidebar_position: 13
-sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-guide]
+sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-guide, netease-modsdk-mcp, mcbe-json-ui-resource]
 ---
 
 # 종이 인형과 NetEase 골격 모델
@@ -17,6 +17,7 @@ sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-
 - UI에 3D 모델을 그리는 렌더러는 두 가지다. 바닐라에도 있는 `paper_doll_renderer`에 NetEase가 덧붙인 `modelname`, `modelsize`, `animation` 속성, 그리고 NetEase 전용 `netease_paper_doll_renderer`(엔티티, 플레이어, 골격 모델, 블록 지오메트리)다.
 - **국제판에는 둘 다 없다.** 국제판 클라이언트 바이너리 328MB에 `netease` 문자열이 0개이고, `skeleton_model_name`, `netease_paper_doll`, `modelname`, `modelsize`, `screen_scale`, `init_rot_y`, `render_depth`도 0개다(NB-12 `{코드}`). 바닐라도 이 속성들을 한 번도 쓰지 않는다.
 - 국제판 `paper_doll_renderer`는 **플레이어 스킨(페르소나)만** 그린다. 커스텀 엔티티·모델을 UI에 띄우려는 국제판 팩은 이 렌더러로 할 수 없다(가이드 ANI-35, ANI-36).
+- 버전 기준: NetEase ModSDK 3.9는 Bedrock 1.21.120, 3.10은 1.21.130 기반이다(3.10 테스트판 2026-09-23, 정식 채널 2026-10-28). 스크립트는 Python 2.7이다. 국제판 최신(26.x)보다 엔진이 뒤처져 있으니 중국판 문서의 바닐라 쪽 설명도 그 버전 기준으로 읽는다 `{단일 보고}`(출처: netease-modsdk-mcp).
 
 ## 국제판 paper_doll_renderer `{바닐라}`
 
@@ -112,7 +113,7 @@ sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-
 | `texture` | 추가 텍스처 슬롯 `tex0`~`tex3`(값은 `textures/models/` 아래 이름, 확장자 없음). `tex0`은 메시 재질 텍스처를 덮으므로 메시에 텍스처가 없을 때만 쓴다. 프래그먼트 셰이더에서 `TEXTURE_0`~`TEXTURE_3`으로 받는다 |
 | `useSplitMeshes` | 기본 `false`. `true`면 뼈마다 따로 메시로 그려 뼈별 재질·숨기기가 된다. 그리기 횟수가 늘므로 필요할 때만 켠다(2.8+) |
 | `splitBonesGroup` | 뼈 이름에서 `{ material, material_cpu, texture }`로 가는 사전. 뼈 이름은 뼈대 JSON과 대소문자까지 같아야 한다(예: `Bip001 Head`) |
-| `dy_load` | 예시에만 나오고 설명이 없다(동적 로드로 보인다, 추론) |
+| `dy_load` | `true`면 미리 불러오지 않고 처음 쓸 때 불러온다. NetEase 성능 문서는 자주 쓰지 않는 골격 모델에 켜서 메모리를 아끼라고 한다. 소리는 `sound_definitions.json` 최상위 `dy_load_list` 배열에 경로를 넣는 같은 방식이다 `{단일 보고}`(출처: netease-modsdk-mcp) |
 
 - 재질은 `resource_pack/materials/entity.material`에 정의한다. 우선순위는 재질이 뼈의 `material`, 그다음 몸 전체 `material`이고, 텍스처는 뼈의 `texture`, 그 뼈 메시의 재질 텍스처, 몸 전체 텍스처 순이다.
 - 반투명: 모델은 기본이 불투명이라 `gl_FragColor.a`가 효과가 없다. 재질에 Blend(`blendSrc: SourceAlpha`, `blendDst: OneMinusSrcAlpha`)를 선언해야 알파가 먹는다. 재질 문법 자체는 [머티리얼과 셰이더](./materials-and-shaders.mdx)를 본다.
@@ -144,13 +145,25 @@ NetEase UI 편집기의 "종이 인형" 컨트롤은 `"type": "custom", "rendere
 
 | 속성 | 기본 | 뜻 |
 | --- | --- | --- |
-| `modelname` | `""` | 그릴 골격 모델 이름. Python `SetUiModel`로 바꿀 수 있다고 적혀 있다 |
+| `modelname` | `""` | 그릴 골격 모델 이름. Python `ScreenNode.SetUiModel`로 바꾼다(아래 표) |
 | `animation` | `""` | 재생할 애니메이션 |
 | `animation_looped` | `true` | 반복 여부 |
 | `modelsize` | `1.0` | 크기 배율. 편집기에서는 0~100 정수 |
 | `enable_scissor_test` | `false` | 컨트롤 영역 밖을 자름 |
 
-국제판 대조: 렌더러 이름과 `enable_scissor_test`는 바닐라에도 있다. `modelname`, `modelsize`, `animation`, `animation_looped`는 바닐라 `paper_doll_renderer` 13곳에서 0회이고 `modelname`과 `modelsize`는 바이너리에도 없다(NB-12). ModAPI 「UI控件」 목차에서도 `SetUiModel`은 찾지 못했다(문서 안 불일치).
+국제판 대조: 렌더러 이름과 `enable_scissor_test`는 바닐라에도 있다. `modelname`, `modelsize`, `animation`, `animation_looped`는 바닐라 `paper_doll_renderer` 13곳에서 0회이고 `modelname`과 `modelsize`는 바이너리에도 없다(NB-12). `SetUiModel`은 「UI控件」이 아니라 「UI界面」 장의 `ScreenNode` 메서드라서 그 목차에 없었다 `{단일 보고}`.
+
+### `ScreenNode`의 종이 인형 메서드 (ModAPI)
+
+`paper_doll_renderer` 컨트롤에 무엇을 그릴지는 화면 노드(`mod.client.ui.screenNode.ScreenNode`)의 클라이언트 메서드로 정한다. `componentPath`는 main 노드부터의 컨트롤 경로다(예: `/paper_doll0`) `{단일 보고}`(출처: netease-modsdk-mcp).
+
+| 메서드 | 인자 | 반환 | 메모 |
+| --- | --- | --- | --- |
+| `SetUiModel` | `componentPath`, `modelName`(골격 모델 이름), `animateName`(기본 `idle`), `looped`(기본 True) | 성공 여부 `bool` | `netease_models.json` 키를 그린다 |
+| `SetUiModelScale` | `componentPath`, `scale`(기본 1.0) | 없음 | 바닐라 생물 모델을 그릴 때는 위치가 어긋나니 직접 맞추라고 적혀 있다 |
+| `SetUiEntity` | `componentPath`, `entityIdentifier`(엔티티 정의의 identifier) | 없음 | 아래 바닐라 모델은 지원하지 않는다 |
+
+`SetUiEntity`가 지원하지 않는 바닐라 모델: `minecraft:horse`, `donkey`, `mule`, `skeleton_horse`, `zombie_horse`, `llama`, `tropicalfish`, `slime`, `magma_cube`, `ghast`, `shulker`, `ender_dragon`, `thrown_trident`, `ender_crystal`, `boat`, `tnt` `{단일 보고}`. 모델 구조가 특수한 엔티티들이다(추론).
 
 ### `netease_paper_doll_renderer`
 
@@ -211,6 +224,10 @@ doll.RenderSkeletonModel({
 })
 ```
 
+### `netease_mini_map_renderer`
+
+커뮤니티 속성표(Bedrock Wiki 계열 사본)는 중국판 전용 `netease_mini_map_renderer`의 속성으로 `use_default_face_icon`(불리언), `face_icon_bg_color`(RGBA), `enable_live_update`(불리언), `live_update_interval`(정수), `highest_y`(0 또는 -1)를 적는다. 국제판에는 이 렌더러가 없다 `{단일 보고}`(출처: mcbe-json-ui-resource).
+
 ## 국제판에서 이 기능이 없는 근거
 
 | 근거 | 내용 |
@@ -226,5 +243,4 @@ doll.RenderSkeletonModel({
 
 - 국제판 `use_selected_skin`, `camera_tilt_degrees`, `starting_rotation`의 기본값. 바이너리의 `PaperDollPropertyBagSource`와 `PaperDollResolvedUIDefSource` 함수를 읽지 않았다(NB-12).
 - 국제판에서 `netease_paper_doll_renderer`를 쓴 컨트롤이 빈 영역으로 남는지, 콘텐츠 로그 경고를 남기는지.
-- NetEase 「骨骼模型的使用」 옛 경로의 10절 뒤 마지막 부분(약 1,600자)과 `dy_load`의 뜻.
-- NetEase 문서가 말하는 `SetUiModel`의 실제 위치(ModAPI 「UI控件」 목차에 없음).
+- NetEase 「骨骼模型的使用」 옛 경로의 10절 뒤 마지막 부분(약 1,600자).

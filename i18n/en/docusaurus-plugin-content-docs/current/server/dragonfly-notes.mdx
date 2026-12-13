@@ -6,6 +6,7 @@ sources:
   - private-research
   - dragonfly
   - gophertunnel
+  - seminar-race-minimap
 ---
 
 ## Concept
@@ -25,6 +26,7 @@ Dragonfly (df-mc, Go, MIT) is a library for building Bedrock server software in 
 - [Custom items and blocks](custom-items-and-blocks.mdx): blocks and items defined in server code
 - [Crafting data](crafting-data.mdx): per-player recipe locking
 - [Protocol basics](protocol-basics.mdx): join measurements and the blob cache
+- [Protocol basics: Multi-version translation layer](protocol-basics.mdx#multi-version-translation-layer): accepting several versions with go-multiversion and legacy-version
 - [Server performance](performance.mdx): Dragonfly threading
 - [Particles: Spawning particles from the Script API](../rendering/particles.mdx#spawning-particles-from-the-script-api): the custom server `SpawnParticleEffect` item (that item does not name Dragonfly)
 
@@ -72,7 +74,7 @@ A change that moves client data or modifies a patch must leave the golden unchan
 | Grass and mycelium spread (`spreadDirt`) looks only at light | Grass survives and spreads even under custom solid blocks that do not block light | If a full solid block (`model.Solid`) is above, turn the grass back into dirt and do not let it spread from such dirt (same as vanilla) |
 | There is no setting to choose separately the local address to bind the NetherNet listener to and the public address to announce. The listener offers every interface address as an ICE candidate | A server behind 1:1 NAT or a tunnel announces an address that does not fit. Behind a tunnel, players cannot reach those candidates and the host's own addresses are exposed | Add a local address (one address to bind and announce) and a public address (announced in place of the local address) to the listener config, and offer only those addresses as candidates `{code}` |
 | It does not send `VoxelShapes` | A 1.26 client logs that the shape list is missing `{measured}` | Send the basic shapes `minecraft:empty` and `minecraft:unit_cube` at join |
-| It sends no entity properties (no `SyncActorProperty`, no `AddActor.EntityProperties`) `{code}` | `PlayerUpdateEntityOverrides`, which overrides an entity's int, float, bool or enum client property per player, cannot be used as is | First build property definition sync, property values when an entity is added, and render controllers using `query.property` in the resource pack. Text (name tags) cannot be a property |
+| It sends no entity properties (no `SyncActorProperty`, no `AddActor.EntityProperties`) `{code}` | `PlayerUpdateEntityOverrides`, which overrides an entity's int, float, bool or enum client property per player, cannot be used as is | First build property definition sync, property values when an entity is added, and render controllers using `query.property` in the resource pack. Text (name tags) cannot be a property. `SyncActorProperty` does not apply to your own player, so the player property schema must go in StartGame; if the schema is empty, `q.has_property` is false and nothing is drawn, with no error ([Showing server data on the HUD](../guides/hud-server-data.mdx#another-route-player-entity-properties-and-geoui-live-minimap)) `{single report}` (source: seminar-race-minimap) |
 | When `Use` of an `item.Usable` returns true, the hand item read before `Use` is written back `{code}` | Changes `Use` made to the held item are undone | Return false from a `Use` that edits the held item |
 | `HandleBlockBreak` carries no face `{code}` | Breaking cannot be blocked on only one face of a block (for example its front) | Record per player the face last hit in `Punch(pos, face, tx, user)` of `block.Punchable`, and cancel the break when that face is the front |
 | Entities are saved with the world `{code}` | Display entities the server spawned come back after the world is reloaded | Have the display entity delete itself in `Tick` when its block is gone or the session does not know it, and respawn it when the column loads. A non-saved entity type from the optimizations below also works |

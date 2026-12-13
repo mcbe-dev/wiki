@@ -8,6 +8,10 @@ sources:
   - private-research
   - ms-learn
   - bedrock-samples
+  - seminar-maos
+  - seminar-traffic-kor
+  - seminar-elysium-remake
+  - better-pm-ac
 ---
 
 ## Four branches of events
@@ -247,4 +251,11 @@ Movement (`playerMove`), jumping (`entityJump`), stopping sneaking, starting sle
 - **Removing/replacing knockback**: Overwrite with 0 knockback, store velocity, `clearVelocity`, then reapply, `clearVelocity` on the next tick, teleport in place after being hit (awkward), opposite knockback in entityHitEntity. A knockback multiplier was added to player.json.
 - **Movement speed**: `getComponent("minecraft:movement").setCurrentValue(v)` (default ~0.1, an absolute value, and sprint and effects reset it so reapply every tick), `resetToDefaultValue()`, attribute components such as `underwater_movement`. Speed/slowness effects change the FOV (no clean way to slow without camera zoom). Documentation: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **Fixing in the air/flying**: Teleport every tick (cheapest), opposite velocity impulse (stutters), riding an invisible weightless entity + disabling input permissions. Flight system: tag gate + `applyKnockback`/`applyImpulse` in the look direction + slow fall. Elytra-style flight is possible (affects anti-cheat in multiplayer). There is no `mayfly` API (the `ability` command is Education only). Gravity cannot be changed (`minecraft:gravitation_force` is an AI hallucination).
-- **Fall physics and others** `{single report}`: next tick vertical speed = (speed - 0.08) * 0.98, terminal velocity about 3.92 blocks/tick. A way to stun mobs by teleporting in place, input permissions have no effect on mobs, and a bunny hop was implemented with `applyImpulse` and a per-player momentum Map.
+- **Fall physics** `{community confirmed}`: next tick vertical speed = (speed - 0.08) * 0.98, terminal velocity about 3.92 blocks/tick. Better-pm-AC's physics constants (gravity 0.08, drag 0.98 applied after gravity) agree (source: better-pm-ac).
+- **Other movement techniques** `{single report}`: a way to stun mobs by teleporting in place, input permissions have no effect on mobs, and a bunny hop was implemented with `applyImpulse` and a per-player momentum Map.
+
+### Cases from public repositories
+
+- **Empty entity events as an input channel (Maos)** `{single report}`: player.json declares events with no content, `lkd:keyboard0` to `3`, `lkd:mouse0` to `5` and `lkd:wheel0` to `3`, and the script tells which key it was from the `eventId` prefix and trailing number in `world.afterEvents.dataDrivenEntityTrigger`, then uses a class skill (only while a `maos:job_` item is held). The event itself changes no components, so anything that triggers it (for example `/event entity @s lkd:keyboard0`) sends a signal to the script. The part that turns key presses into events is not in the repository (source: seminar-maos, `Maos BP/entities/player.json`, `dev/event/keyboard.ts`).
+- **Placing and editing entity props with tool items (Traffic Kor)** `{single report}`: `beforeEvents.playerInteractWithBlock` cancels only when `isFirstEvent` is true and the held item is a placement tool, and only shows a hint when the face is not the top (`Direction.Up`). It computes the yaw from the view direction, snaps it to 90 degrees, and spawns the entity at the block center inside `system.run`. `beforeEvents.playerBreakBlock` is also cancelled so blocks cannot be broken while holding the tool. Rotating and linking a placed prop come through `afterEvents.playerInteractWithEntity`; cycling model and texture variants and bulk removal come through left clicks, `afterEvents.entityHitEntity` (prop entities take no damage thanks to `damage_sensor`) (source: seminar-traffic-kor, `scripts/index.js`).
+- **Choosing dialogue by `/scriptevent` id prefix (Elysium: Remake)** `{single report}`: When a function (`execute as @s ... run scriptevent ...`) or the script's `player.runCommand` runs `scriptevent arxDialog1:<dialogue name> <line number>` as the player, `system.afterEvents.scriptEventReceive` gets the player as `sourceEntity`, picks the handling by id prefix (`arxDialog0:` static, `arxDialog1:` typewriter, `arxResetProperty:` reset) and uses the message as the dialogue line number. Because the executor is the target player, the README also says to call the map's keyframe functions per player with `execute as @s at @s run function ...`, not with `@a` (source: seminar-elysium-remake, `behavior_pack/scripts/sys/typeWriter.js`, `README.md`).

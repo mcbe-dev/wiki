@@ -5,6 +5,14 @@ sidebar_position: 6
 sources:
   - private-research
   - blockbench
+  - blockbench-mcp-plugin
+  - goldstar
+  - batch-icon-generator
+  - pixel-tag-generator
+  - aseprite-korean
+  - kenney-particle-pack
+  - pixel-fx-designer
+  - forbe
 ---
 
 모델, 애니메이션, 파티클, 텍스처를 만드는 도구를 다룬다. Bedrock의 모델은 `.geo.json`, 애니메이션은 `.animation.json`, 텍스처는 PNG/TGA다. 이 페이지는 Blockbench를 중심으로 Blender 애드온 Mcblend, 파티클 편집기, 텍스처·셰이더 도구를 정리한다.
@@ -104,6 +112,10 @@ Nusiq의 Blender 애드온으로, Blender에서 만든 모델과 애니메이션
 - **Bendables** (`https://www.diamondproduction.net/bendables`): 관절이 휘는 플레이어/엔티티 모델.
 - **Bake IK** (Nusiq): 거미 다리나 로봇 팔 같은 절차적 애니메이션을 위해 역운동학(IK)을 굽는(bake) 도구다. `{단일 보고}`
 - **기타 모델 도구**: Modelbench(Mine-imator용), FMBE(Fancy Model Block Entities)는 MBE의 현대판으로 bone/animation을 쓴다.
+- **Blockbench MCP 플러그인** (jasonjgardner, `https://github.com/jasonjgardner/blockbench-mcp-plugin`): AI 클라이언트가 Blockbench를 조작하게 하는 MCP 서버다 (출처: blockbench-mcp-plugin) `{단일 보고}`.
+  - 데스크톱 플러그인은 HTTP 서버를 연다(기본 `http://localhost:3000/bb-mcp`, 기본으로 이 컴퓨터에서만 접속을 받고 Origin과 Host를 검사한다). 클라이언트가 보낸 JavaScript를 그대로 실행하는 `risky_eval` 도구는 설정에서 끌 수 있다. Blockbench 공식 플러그인 저장소는 AI 기능을 쓰는 플러그인을 받지 않으므로 이 플러그인은 따로 배포된다.
+  - 1.9부터 Blockbench 없이 `.bbmodel`을 직접 고치는 stdio 서버(헤드리스)가 따로 있다. `--root`로 접근할 폴더를 정해야 하고, 읽을 때 받은 `revision`을 쓸 때 `expected_revision`으로 넘겨 여러 에이전트가 같은 파일을 덮어쓰지 않게 한다. 검사 도구는 얇은 조각, 떠 있는 부품, 서로 뚫고 지나가는 부품, 좌우 대칭 깨짐, 블록 크기 한도를 본다. 렌더 도구는 WebGPU를 쓰므로 Node 23.6 이상과 GPU가 필요하다.
+  - 'Disclose AI Usage'(기본 켜짐)는 편집한 프로젝트의 `.bbmodel`에 `ai_used`, `ai_agents` 속성을 기록한다. 자유 형식 모델의 노멀 맵은 OpenGL 방식(초록이 위)이고, Blockbench는 Bedrock 형식에서만 초록 채널을 뒤집는다. [VV와 RTX](../rendering/vibrant-visuals-and-rtx.mdx)의 Bedrock 노멀 맵은 DirectX 방식이라는 설명과 맞는다 `{커뮤니티 확인}`.
 
 #### Mcblend (Nusiq, Blender 애드온)
 - **Blender 호환성**: 최신 Blender LTS에서만 테스트한다.
@@ -159,6 +171,8 @@ Nusiq의 Blender 애드온으로, Blender에서 만든 모델과 애니메이션
   - 렌더러가 wgpu를 쓰는데 Go에는 쓸 만한 라이브러리가 없어서 Rust를 골랐다. Go 파티클 시뮬레이션과 wasm으로 컴파일한 Molang을 섞은 구성은 Go에서 Rust로 데이터를 넘기는 비용과 wasm 안 Go의 느린 런타임 때문에 약 60fps에서 막혔고, 전부 Rust로 옮긴 판은 약 120fps가 나온다.
 - **ORE**: 웹 노드 기반 파티클 편집기다(`https://blank2092.github.io/ORE`, 소스 `https://github.com/blank2092/ORE`). JSON과 mcpack으로 내보낸다.
 - **미공개 파티클 경로 도구**: `minecraft:particle_motion_parametric`을 생성한다.
+- **파티클 텍스처 소스**: Kenney Particle Pack(`https://kenney.nl/assets/particle-pack`, CC0, 80장, 512x512 타일)은 상업 팩에도 쓸 수 있다. 게임에 넣을 때는 [파티클](../rendering/particles.mdx) 텍스처 규칙대로 작은 2의 거듭제곱 크기로 줄인다 `{단일 보고}`(출처: kenney-particle-pack).
+- **Pixel FX Designer**(CodeManu, `https://codemanu.itch.io/particle-fx-designer`, Windows·macOS, 유료): 픽셀아트풍 파티클 애니메이션을 만들어 PNG 스프라이트 시트나 GIF로 내보낸다. 팔레트 256색 가져오기, 디더링, 무한 반복 애니메이션을 지원한다. Minecraft 전용 도구가 아니므로 시트를 flipbook 파티클이나 프레임 텍스처로 직접 옮긴다(추론) `{단일 보고}`(출처: pixel-fx-designer).
 
 ---
 
@@ -166,9 +180,13 @@ Nusiq의 Blender 애드온으로, Blender에서 만든 모델과 애니메이션
 ### 텍스처·그래픽스·셰이더 도구
 
 - **Goldstar** (`https://github.com/iMasterProX/goldstar`): Blockbench 모델과 텍스처를 넣으면 바로 쓸 수 있는 RP·BP(엔티티)로 바꾸는 Python 프로그램이다. 커스텀 엔티티를 많이 만들 때 쓴다(제작자 설명).
+  - 코드로 보면 Python Tk GUI이고, `BLF_CustomArmor`부터 `BLF_CustomWeapon`까지 11개의 개발용 팩을 관리한다. 커스텀 엔티티 이름은 영문 소문자, 숫자, 밑줄로 20자 이내이고 네임스페이스 기본값은 `blf`다. 템플릿 파일을 복사해 이름을 바꾸고 스폰 알 텍스처와 `item_texture.json`을 채운다. 선택하면 시험용 BP도 만든다. 체력 1에 움직이지 않는 엔티티(충돌 0.6x1.8), 그 엔티티를 놓는 아이템, 착용 시험 아이템 4개가 들어 있다 (출처: goldstar) `{단일 보고}`.
 - **batch_icon_generator** (`https://github.com/iMasterProX/batch_icon_generator`): 모델에서 아이콘 이미지를 한꺼번에 뽑는 Blockbench 플러그인이다(제작자 설명).
+  - 코드로 보면 `.geo.json`에 텍스처를 입혀 정사영으로 찍고, 배경을 투명하게 둔 채 내용에 맞춰 자른 뒤 8% 여백(최소 2px)을 두고 정사각형 가운데에 놓는다. 크기는 16에서 256px(기본 32)이고 최근접 보간으로 줄인다. 텍스처는 `이름.png`, `이름/*.png`, `이름2.png` 같은 변형까지 찾는다. 기본 출력은 `textures/items/이름.icon.png`이고 `item_texture.json`에 항목을 추가하되 이미 있는 키는 건너뛴다 (출처: batch-icon-generator) `{단일 보고}`.
 - **Indigo Player Entity Merger** (`https://indigo-tools.github.io/Indigo-Player-Entity-Merger/`): 두 팩의 RP `player.entity.json`을 하나로 합친다. 바닐라 원본은 `C:\XboxGames\Minecraft for Windows\Content\data\resource_packs\vanilla_<버전>\entity\player.entity.json`에 있다.
 - **glyphtool** (`https://mefrreex.github.io/glyphtool/`): glyph 시트를 넣으면 16x16 칸으로 나누고, 칸을 누르면 게임에 붙여 넣을 그 글자의 유니코드 문자를 복사한다.
+- **픽셀 태그 생성기** (BE_STUDIO, `https://github.com/boredape874/pixel_tag_generator`): 칭호·랭크 태그 같은 작은 픽셀 그림을 만들어 glyph 시트에 넣는 웹 도구다. 칸 크기는 16, 32, 64px이고 시트는 한 변에 16칸이다. 문자 코드는 페이지 번호를 8비트 올린 값에 칸 번호를 더한 것이라 `glyph_E1.png`의 칸은 `\uE1xx`가 된다. 프리셋이 1,500가지쯤 있고, mcpack으로 내보낼 때 UUID를 유지하고 버전을 올린다. 결과 시트는 RP `font/glyph_XX.png`에 둔다 (출처: pixel-tag-generator) `{단일 보고}`.
+- **forbe 글리프 시트 편집기** (`https://github.com/boredape874/forbe`, Birdflop 웹사이트 포크에 들어간 한국어 도구): `glyph_E0`~`glyph_F8` 페이지(U+E000~U+F8FF) 시트 PNG를 열어 16×16 격자 256칸 중 한 칸을 고르고, 글자를 그려 넣거나 이미지로 바꾸거나 비운 뒤 그 칸의 PUA 문자를 복사한다. E0·E1은 바닐라 이모지와 겹칠 수 있다며 새 작업에는 E2~F8을 권하고, 받은 PNG는 RP의 `font/glyph_XX.png`에 넣는다 `{단일 보고}`(출처: forbe).
 - **하늘 큐브맵 이미지**: 2:1 360도 파노라마를 `https://jaxry.github.io/panorama-to-cubemap/` 로 6면으로 나눈다. 파노라마는 Poly Haven HDRI(`https://polyhaven.com/hdris`)처럼 hdri, equirectangular로 검색해 구한다. 면 순서는 [큐브맵](../rendering/vv-settings.mdx#큐브맵-hdr-메인-메뉴-파노라마)에 있다.
 - **바닐라 사운드 미리 듣기**: playsoundlist(`https://playsoundlist.xyz/`)에서 바닐라 사운드 이벤트를 피치를 바꿔 가며 들어 본다.
 - **Texture Set Manager** (Microsoft Store `https://apps.microsoft.com/detail/9p9hp6zl1981` , `https://github.com/Cubeir/Texture-Set-Manager`): RTX/VV용 `texture_set`을 일괄 생성한다. 잎에 SSS를 만들면 반짝이게 된다(미해결).
@@ -192,6 +210,7 @@ Nusiq의 Blender 애드온으로, Blender에서 만든 모델과 애니메이션
   - looptile(`https://github.com/3merillon/looptile`, 타일링 텍스처와 caustics)
   - GIMP(MER TGA), Krita, Ibispaint(모바일 MER)
   - 픽셀 아트 편집기: Aseprite(직접 컴파일하면 무료), LibreSprite, Pixel Studio, ibisPaint X(최대 256x256), Pixel Station, isopix, Resprite(무료판은 하루 한 번 내보내기), Piskel, PixiEditor, paint.net, Photopea, Windows 11 그림판.
+    - Aseprite 한국어 UI는 확장 두 개(언어 `ko`, 한글 글꼴을 넣은 테마)로 나온다(`https://github.com/ImBada/Aseprite-Korean`). Preferences > Extensions에서 설치하고 테마와 언어를 고른다. 내장 파일 대화상자는 한글과 충돌하므로 운영체제 대화상자를 쓰라고 안내한다 (출처: aseprite-korean) `{단일 보고}`.
   - 오디오: wav를 ogg로 바꿀 때는 Audacity나 freeconvert.com을 쓴다. Blockbench 스타일 가이드도 참고한다. 음영과 팔레트 조언은 [텍스처와 아틀라스](../rendering/textures-and-atlases.mdx)에 있다.
   - PC 성능: NVIDIA Threaded Optimization과 Prefer Maximum Performance를 켜고 dGPU를 쓰는지 확인한다.
 - **학습 자료**: The Book of Shaders, learnopengl, Bedrock Graphics 서버, poggy deferred table(`https://poggy.org/Main/Wiki/deferred_table.html`), smokey-pbr(`https://smokeystack.dev/projects/smokey-pbr`).

@@ -10,6 +10,7 @@ sources:
   - ms-learn
   - private-research
   - ore-ui-customizer-app
+  - mojang-ore-ui
 ---
 
 # Ore UI 개요
@@ -111,6 +112,19 @@ Ore UI 페이지는 전역 `engine` 객체의 이벤트로 게임과 대화한�
 - 내장 팩 목록에는 `resource_packs/oreui` 말고도 `script_ui`("DDUI Built-in Pack")와 `platform_gdk_pc`(texts만)가 있다. 이 둘이 팩 스택에서 일반 리소스팩보다 아래인지 위인지는 모른다 `{코드}`.
 - Ore UI 문자열은 내장 `oreui` 팩의 `.lang`에 있다. 엔진이 이 팩을 어디서 여는지는 코드로 찾지 못했다.
 - Ore UI 정식 변경 기록에도 "Ore UI 시스템의 여러 줄 글에서 서식 코드 수정" 같은 항목이 나온다(출처: ms-learn 1.26.30 업데이트 노트). Ore UI는 계속 개발 중이라 판마다 바뀐다.
+
+## React Facet: Mojang이 공개한 Ore UI 상태 관리 라이브러리 `{문서}`
+
+Mojang은 Ore UI를 만드는 바탕 가운데 상태 관리 라이브러리 `@react-facet`을 MIT로 공개했다(저장소 `Mojang/ore-ui`, 패키지 판 18.6.0, 문서 사이트 react-facet.mojang.com). README는 이 라이브러리가 Minecraft Bedrock Edition과 Minecraft Legends에 쓰인다고 적는다. 게임 번들을 읽거나 서버 주도 화면을 직접 짤 때 이 구조를 알면 압축 코드의 패턴을 알아보기 쉽다. (출처: mojang-ore-ui)
+
+- **목표**: 문서는 게임 UI에서 비싼 일을 둘로 꼽는다. DOM 속성 쓰기(같은 값을 다시 써도 순수 JS 객체 조작보다 몇 자릿수 비싸다)와 React 재조정(마운트·언마운트, prop 변경으로 인한 다시 그리기)이다. 그래서 값을 React state가 아니라 관찰 가능한 `Facet`에 담고, 값이 바뀌면 재조정 없이 그 DOM 속성만 고친다. 마운트·언마운트는 여전히 비싸다.
+- **패키지**: `@react-facet/core`(Facet, 훅, 동등 비교 함수), `@react-facet/dom-fiber`(`react-dom` 대신 쓰는 커스텀 렌더러), `@react-facet/dom-fiber-testing-library`(`@testing-library/react` 대체), `@react-facet/shared-facet`(엔진 데이터 연결), `@react-facet/eslint-config`다. 게임패드 포커스 이동 패키지 `@mojang/react-gamepad`는 "곧 공개"로만 적혀 있다.
+- **`fast-*` 요소**: 커스텀 렌더러에서만 쓰는 Facet 인식 요소로 `fast-div`, `fast-text`, `fast-input`, `fast-textarea`, `fast-img`, `fast-a`, `fast-span`, `fast-p` 여덟 가지다. 속성마다 보통 값이나 Facet을 받는다. `fast-text`는 `text` prop 하나를 받아 감싸는 요소 없이 텍스트 노드 하나로 그려진다. `style` 객체 자체는 Facet일 수 없고 그 안의 속성 하나하나가 Facet일 수 있다.
+- **Gameface 숫자 속성**: `fast-*`는 Gameface의 숫자형 CSS 속성(이름이 `PX`, `VH`, `VW`로 끝남, 예 `widthPX={100}`, `heightVH={50}`)을 받는다. 문자열을 만들고 파싱하는 과정이 없어 그 속성은 적어도 2배 빠르다고 한다.
+- **이벤트와 속성 범위**: `dom-fiber`는 React 합성 이벤트가 아니라 DOM 원래 이벤트를 쓴다. 지원 이벤트는 `onClick`, `onMouseDown`·`Up`·`Enter`·`Leave`, `onTouchStart`·`Move`·`End`, `onFocus`, `onBlur`, `onKeyPress`·`Down`·`Up`이다. 요소별 속성은 `img`의 `src`, `a`의 `href`·`target`, `input`의 `disabled`·`maxLength`·`type`·`value`, `textarea`의 `disabled`·`maxLength`·`rows`·`value`뿐이다. Gameface에서 잘 도는 DOM 부분집합만 고른 것이다.
+- **Shared Facet(엔진 데이터)**: `sharedFacet<T>(이름, 초깃값)`은 백엔드(게임 엔진)가 문자열 이름으로 채우는 Facet을 만든다. 실제 연결은 앱이 `SharedFacetDriverProvider`로 넣는 드라이버 함수 `(이름, onChange, onError?, fallback?) => 해제 함수`가 맡고, 구독하는 컴포넌트가 없어지면 해제 함수가 불린다. `sharedSelector(함수, [facet, ...])`는 상위 Facet에서 일부만 뽑고, `sharedDynamicSelector`는 목록 인덱스 같은 인자로 Facet을 만든다. 둘 다 동등 비교 함수를 받아 값이 같으면 구독자를 깨우지 않는다. 문서는 성능을 위해 새 객체를 넘기지 말고 원래 객체를 고쳐 쓰라고 권한다.
+- **엔진 쪽 대응** `{추론}`: 위 "엔진과 통신하는 방식"의 `facet:request`, `facet:updated:이름`, `facet:error:이름`, `facet:discard`는 이 드라이버 계약(이름으로 구독, 값 콜백, 오류 콜백, 해제)과 모양이 같다. 26.70.22 프리뷰 체인지로그에도 Ore UI 내부 패키지 `@mojang/bedrock-core-engine`, `@mojang/react-device-information`이 나온다([커뮤니티 노트: 버전 연표](../json-ui/community-reports-versions-and-bugs.mdx#버전별-변화)). 다만 Bedrock 번들이 `@react-facet`을 쓴다는 근거는 README의 설명뿐이고, 압축 번들에서 이름을 확인하지는 않았다.
+- **조건·반복 렌더링**: `Mount`(`when` Facet이 참일 때만 자식 마운트), `With`(`data` Facet이 null·undefined가 아닐 때 마운트), `Unwrap`(Facet 하나로 여러 갈래를 고를 때, 다시 그리기를 자식으로 한정), `Map`(배열 Facet 항목마다 Facet을 넘겨 길이가 같으면 다시 마운트하지 않음), `Times`(숫자 Facet만큼 반복, 개수가 바뀌면 마운트·언마운트)가 있다. 훅은 `useFacetState`, `useFacetMap`, `useFacetMemo`, `useFacetEffect`, `useFacetLayoutEffect`, `useFacetCallback`, `useFacetRef`, `useFacetWrap`, `useFacetWrapMemo`, `useFacetUnwrap`, `useFacetTransition`이다. 값이 아직 없는 Facet은 특수 심벌 `NO_VALUE`를 가지므로 `!= null` 대신 `hasDefinedValue`로 검사한다.
 
 ## 남은 것과 한계
 

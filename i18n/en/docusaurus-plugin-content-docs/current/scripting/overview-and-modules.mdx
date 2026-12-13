@@ -6,6 +6,10 @@ sources:
   - private-research
   - ms-learn
   - bedrock-wiki
+  - seminar-ms-scripting-samples
+  - seminar-scriptapi-addon-template
+  - seminar-worldedit-be
+  - seminar-maos
 ---
 
 The Script API is exposed on a Mojang-modified QuickJS as the modules `@minecraft/server`, `@minecraft/server-ui`, `@minecraft/server-net`, `@minecraft/server-admin`, `@minecraft/server-gametest`, `@minecraft/debug-utilities`, `@minecraft/server-graphics` and `@minecraft/server-editor`. This page gathers 16 key rules, how to get started, and the execution model. The official concept documentation explains that the Script API is loaded as the `script` module of a behavior pack and that world-manipulating code runs inside the server tick (Source: ms-learn, bedrock-wiki).
@@ -212,6 +216,15 @@ In the manifest `dependencies`, write only one of `module_name` or `uuid`. Do no
 | `@minecraft/server-editor` | `1d565354-296d-11ed-a261-0242ac120002` | | Engine 1.19.80 |
 
 `@minecraft/common` holds only basic elements such as error classes and interfaces, and can be imported without listing it in `dependencies`. `server-editor` and `server-editor-bindings` can be used only in worlds made from an editor project, and the latter is undocumented. `server-gametest` has no stable version and is not for content creators. The old alpha 1.x family can be imported only under the names `mojang-minecraft` and `mojang-gametest` and is not used (Source: bedrock-wiki).
+
+## Project layouts and builds in public repositories
+
+These are the project layouts that repositories shared in the seminar actually use. Whatever the method, the game reads only the JS under `scripts/` and the manifest, so the differences lie in how TS becomes JS and where the packs are copied.
+
+- **Microsoft ts-starter (`@minecraft/core-build-tasks`, just-scripts)**: `just.config.ts` defines the tasks `build` (tsc type check, then an esbuild bundle), `local-deploy` (watches the script, BP and RP files and cleans, builds and copies again) and `mcaddon` (writes `dist/packages/<name>.mcaddon`). `PROJECT_NAME` in `.env` picks the `behavior_packs/<name>` and `resource_packs/<name>` folders, and `MINECRAFT_PRODUCT` (sample default `BedrockGDK`) and `CUSTOM_DEPLOYMENT_PATH` decide where files are copied. The bundle options keep `@minecraft/server` and `@minecraft/server-ui` `external` and write source maps to `dist/debug`. A build with `--production` uses esbuild `dropLabels: ['dev']` to remove statements labelled `dev:` `{single report}` (source: seminar-ms-scripting-samples, `ts-starter/just.config.ts`).
+- **tsdown template**: tsdown (based on rolldown) bundles `src/main.ts` into `scripts/`. `deps.neverBundle: /^@minecraft\/(?!vanilla-data|math)/` keeps the `@minecraft/*` modules the game provides outside the bundle and bundles `@minecraft/vanilla-data` and `@minecraft/math`, which exist only on npm. `tsconfig` sets `noLib`, `types: ["@bedrock-apis/env-types"]` and `noEmit`, so it only type-checks and tsdown produces the output. The `files` field of `package.json` (manifest, `scripts`, `LICENSE`) is the release list: when a GitHub release is published, a workflow reads that list and the pack name from the manifest with `jq` and uploads a `.mcpack` and a `.zip` with the same content to the release. `mklink.bat` symlinks the repository folder to `%APPDATA%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_behavior_packs\<folder name>`. The debugger configuration is `localRoot: src`, `sourceMapRoot: scripts`, `listen` mode on port 19144 `{single report}` (source: seminar-scriptapi-addon-template).
+- **WorldEdit-BE (esbuild, no bundling)**: The manifest source is a single `mc_manifest.json`. Its header holds `bp_name`, `rp_name`, `bp_uuid` and `rp_uuid` side by side, and dependencies are split into `bp_dependencies`, `bp_gametest_dependencies`, `bp_server_dependencies` (server-admin) and `bp_editor_dependencies` (server-editor); the build script writes the BP and RP manifests for the chosen variant. esbuild runs with `bundle: false`, `format: esm`, `target: es2020` and converts each file on its own, and a plugin rewrites folder imports to `<folder>/index.js` and tsconfig path aliases to relative paths (the game cannot import a folder). Build targets are `release` (`.mcaddon`), `debug` (`.beta` suffix), `server` (a `.server.zip` with the BP, the RP and `variables.json`) and `--editor` (an `.editor` variant that imports the Editor entry file). Translations are converted from PO files to `.lang`, and the BP gets only `pack.description` `{single report}` (source: seminar-worldedit-be, `build.mjs`, `tools/po2lang.mjs`).
+- **tsc only (Maos)**: Sources live in `dev/` inside the BP and `tsc` (`target es2021`, `module es6`) writes JS to the BP root. npm scripts copy the pack to BDS's `development_behavior_packs` with Windows `xcopy /exclude`, leaving out `node_modules`, `dev` and IDE folders. With no bundler, the source itself must follow the import path rules (relative paths, `.js` extension) `{single report}` (source: seminar-maos, `Maos BP/package.json`).
 
 ## Community notes
 

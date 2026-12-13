@@ -13,6 +13,7 @@ sources:
   - bedrock-samples
   - cinnabar
   - minecraft-feedback-mojira
+  - seminar-race-minimap
 ---
 
 A server or script can send data to the HUD only through text channels (title, subtitle, action bar, sidebar scoreboard). The resource pack's `ui/hud_screen.json` reads that text with bindings and expressions, turns it into text, bars or icons, and hides the vanilla display when the data is its own. This page uses the title channel as the base and gives only the selection criteria for the other channels.
@@ -211,6 +212,17 @@ Add one more definition to `ui/hudlabel.json`:
 ```
 
 Add one more item, `{ "keep_host@hudlabel.keep_host": {} }`, to the `root_panel` `value` array in `ui/hud_screen.json`. When a new title contains the prefix and differs from the saved value, `keep_latch` is visible for one frame, and at that moment the `visibility_changed` binding copies the title into `#saved`. Other titles do not change `#saved`.
+
+### Another route: player entity properties and GeoUI (live minimap)
+
+Instead of title text, you can draw values held as properties on your own player entity through the HUD's `live_player_renderer`. A public race-minimap example (Apache-2.0) records how it was built this way. `{single report}` (source: RetireX-Online/bedrock-race-minimap)
+
+- Structure: a `live_player_renderer` panel sits top right in the HUD as a square 10% of the screen height, with a 110% vertical offset that pushes the body offscreen. Minimap bones are added to the player geometry (pivot y=140) and an animation moves and scales the root bone. It follows the GeoUI technique.
+- Draw condition: `(q.is_in_ui ? (q.is_local_player ? (q.has_property('minimap:enabled') ? q.property('minimap:enabled') : 0) : 0) : 0)`. The UI also draws actor-less skin previews, so the `has_property` check comes last.
+- Delivering properties: the server must put the player property schema in StartGame. BDS fills it from the BP's `minecraft:player` properties, but third-party servers often leave it empty, and then nothing is drawn even when values arrive, with no error. Values go as SetActorData synced properties (an int list) only to the viewer's own entity, only when changed, and are sent again after respawn and dimension change. An entity type has at most 32 properties, so a position packs into one int as `p = 1 + round(fx*1023) + 1024*round(fz*1023)` (0 is an empty slot).
+- Smoothing: values are sent every 4 ticks, `pre_animation` follows them with `math.lerp(..., q.delta_time*12)`, and a jump larger than 0.3 of the map width snaps at once.
+- On and off: JSON UI cannot read entity properties, so an invisible title made only of format codes, `§m§i§n§i§m§a§p`, is sent as a marker that turns on the renderer's `#visible`. To turn it off, set the property to 0 and reset the titles and title times.
+- Materials: `entity_alphablend` for the map and `entity_alphatest` for markers. Another translucent material made the map vanish in mobile UI rendering. Textures switch by texture array index because a UV animation stuck.
 
 ## Must match
 

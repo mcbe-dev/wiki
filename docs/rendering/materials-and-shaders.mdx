@@ -2,7 +2,7 @@
 title: 머티리얼과 셰이더
 description: .material 문법과 상속, states·defines·블렌드·스텐실·깊이 필드, 발광·반투명·아웃라인·벽 너머 보이기 레시피, VV에서의 머티리얼, material.bin 셰이더
 sidebar_position: 5
-sources: [private-research, bedrock-wiki, ms-learn]
+sources: [private-research, bedrock-wiki, ms-learn, bedrock-notebook, netease-bedrock-wiki, seminar-elysium-remake]
 ---
 
 # 머티리얼과 셰이더
@@ -154,6 +154,7 @@ Windows 1.26.65의 머티리얼 생성자가 넣는 기본값이다. 파일에 �
 
 - **`entity_emissive_alpha`**: 텍스처 알파가 글로우가 되며 더 투명할수록 더 밝다. 빛날 픽셀은 알파 0이 아니라 최소 약 5% 불투명도로 두고(약 10~20%가 흔히 쓰인다) 메시는 불투명하게 유지되며, 반투명이 필요하면 `entity_beam_additive`를 쓴다. 엔더맨·거미 눈 효과다(철자 `entity_emmisive_alpha`는 오타). 빛 레벨과 관계없이 빛난다. 완전히 투명한 픽셀은 검정이어야 하고 머티리얼은 모든 본에 적용돼야 한다. 갑옷 텍스처에도 되지만 인챈트 광택과는 함께 안 될 수 있다 `{미검증}`. 부분 반투명과 발광을 함께 하려면 머티리얼을 나눈다. 머리카락처럼 일부만 빛나게 하려면 빛날 부분을 투명(알파)으로 만든다. 알파 약 11은 부족하다는 질문은 미해결이다. 바닐라 `spider`, `enderman` 머티리얼과 `emissive_alphatest`도 같은 용도이고, 플레이어 스킨도 머티리얼을 바꾸면 빛나게 할 수 있다. `{커뮤니티 확인}`(출처: bedrock-wiki `visuals/glowing-texture`도 같은 방식)
 - 엔더맨 눈: 텍스처는 `textures/entity/enderman/enderman.tga`이고 Fancy에서 빛나려면 눈 픽셀의 알파가 0이어야 한다. VV 호환 버전은 더 어렵다.
+- 발광 TGA 만들기: Photoshop에서 알파 채널을 새로 만들어 흰색으로 채우고 빛날 영역만 검정으로 칠한다(회색이면 그만큼 약하게 빛난다). TGA로 저장할 때 32비트/픽셀을 골라야 알파가 남고, RLE 압축을 켜지 않으면 파일이 커진다(사례에서 약 1MB). 프레임이 많으면 Photoshop 동작(Action)과 일괄 처리로 같은 작업을 반복한다 `{단일 보고}`(출처: netease-bedrock-wiki `mconline/90-知识库获奖教程/0-材质光影/1-发光自定义实体.md`).
 - 기타 발광·언셰이드 머티리얼: `entity_beam_additive`(충전된 크리퍼, 번개 같은 반투명 글로우와 그라데이션 빔, 반투명 플레이어도 빛남, 일부 각도에서 사라짐), `charged_creeper`(일부 각도에서 사라질 수 있음, 대안 `lightning_bolt`), `breeze_wind_charge`(언셰이드 글로우, 커스텀 `+defines USE_EMISSIVE`는 실패한 경우), `entity_emissive_alpha_one_sided`(제목·명판 엔티티).
 - 애니메이션과 발광: `{"materials":{"version":"1.0.0","entity_emissive_animated:entity_emissive_alpha":{"+defines":["USE_UV_ANIM"]}}}`. `"electro_rocket:entity_alphatest": {"+defines": ["USE_UV_ANIM"]}` 같은 커스텀 머티리얼도 쓴다. 애니메이션 텍스처에는 `breeze_wind`나 `player_animated`도 된다.
 - 광선검 같은 발광 부위: 어태처블에 `entity_beam_additive`를 쓴다. 밤에 더 강하게 빛나게 하려면 바깥 글로우 껍질과 안쪽 심으로 지오메트리와 렌더 컨트롤러를 나누고 안쪽에 `entity_emissive_alpha`를 준다. 불·플라스마 모델에도 `entity_beam_additive`를 쓰고, 흰 안쪽 큐브와 노란 바깥 큐브에 additive를 주면 번개가 된다. 강한 글로우는 VV가 필요하다.
@@ -226,6 +227,7 @@ Mojang식 아웃라인 예:
 ```
 
 - 이 예제의 `stencilReadMark`는 오타다. 클라이언트가 읽는 이름은 `stencilReadMask`이고, `stencilReadMark`는 읽는 곳이 없어 무시된다 `{코드}`.
+- 공개 팩 사례: Elysium Remake(MIT)는 위 `outline_base:entity_alphatest`(스텐실에 2를 씀)와 Mojang식 `outline:entity_static`(컬링 반전, 스텐실이 2가 아닌 곳만, 오타 `stencilReadMark`까지)을 그대로 짝지어 쓰고 `depthFunc: Always`는 넣지 않았다. 외곽선용 geometry는 렌더 컨트롤러가 따로 그린다 `{단일 보고}`(출처: seminar-elysium-remake).
 - 다른 변형: (1) `outline_main:outline_base`에 `depthFunc Always`, `-defines [lighting, ENABLE_LIGHTING]`, `+states [DisableDepthWrite, DisableCulling]`, 스텐실 `NotEqual`/`Keep`. `-defines FANCY`를 빼자 깜빡임이 줄었다(2026-08-18). (2) outline_base는 EnableStencilTest, StencilWrite, DisableCulling, stencilRef 6이고 outline_main은 depthFunc Always, stencilFunc Greater다. 1인칭 변형은 z-fighting을 막으려 DisableDepthWrite를 더하지만 VV 하늘에서 실패한다. (3) 기본 머티리얼(`InvertCulling`, `DisableDepthWrite`, `EnableStencilTest`, `depthFunc LessEqual`, stencilFunc `NotEqual`)이 기본 엔티티가 쓴 곳을 건너뛴다. 기본에는 Blending을 쓸 수 없어서 기본은 불투명(`entity` 상속)으로, 아웃라인은 `entity_alphatest`로 하고 기본에 `DisableColorWrite`와 `DisableAlphaWrite`를 더해 숨긴다. (4) 전역 아웃라인 시도에서는 아웃라인이 모델 위에 그려지는 문제가 미해결이었다. `entity_glow_base`와 `entity_glow_outline` 스타일로 렌더 컨트롤러 2개를 쓰는 구성도 있다.
 - 아웃라인이 블록과 엔티티를 뚫고 보이면 `depthFunc: Always`를 끈다. 블록만 뚫고 엔티티는 뚫지 않는 아웃라인은 모든 엔티티에 커스텀 머티리얼을 주지 않는 한 불가능하다. 클라이언트 엔티티 구성 예: materials `outline_base`와 `outline`, 아웃라인 텍스처 `textures/ui/White`, 지오메트리 2개, `controller.render.default`와 아웃라인 컨트롤러.
 - 트레이드오프: 교차하는 여러 엔티티를 처리하는 아웃라인은 투명할 수 없고, 투명 아웃라인은 겹침을 처리하지 못한다. 둘 다 원하면 기본·아웃라인 엔티티를 따로 둔다. 1인칭에서는 스텐실 버퍼가 다음 프레임에 리셋되지 않고, 3인칭에서는 투명 처리 전에 지워진다.
@@ -275,6 +277,25 @@ Mojang식 아웃라인 예:
 - VV 엔티티 발광: 예전 트릭(`entity_emissive_alpha`, 불투명도 낮추기)은 VV에서 통하지 않는다. MER 발광 채널(초록)과 texture_set과 pbr capability를 쓴다([VV와 RTX](./vibrant-visuals-and-rtx.mdx)). VV에서 발광 모델이 깜빡일 수 있다. VV 방향별 셰이딩은 SSS나 발광으로만 없앨 수 있다.
 - VV에서 엔티티를 칠흑같이: 최대 metalness texture set(`[255,0,0,0]`, `[255,0,255,0]`, `[0,255,0,0]`, `[0,255,255,0]` 후보)과 새까만 색 텍스처를 쓴다. 물속에서는 여전히 수중 fog(파란빛)가 섞이고 완전한 "void" 느낌은 불가능하다고 판단됐다.
 - `charged_creeper`류 VV 반사 아티팩트는 texture set의 `metalness_emissive_roughness`를 고쳐 해결했다.
+
+## The Bedrock Notebook에서 온 보충
+
+the-bedrock-notebook.dev의 원본 저장소(라이선스 없음, 사실만 다시 씀)에서 위에 없는 내용을 모았다. 이 위키에서 게임으로 다시 재지 않았다 (출처: bedrock-notebook).
+
+- **블렌드 조합**: 파티클 머티리얼 `particles_blend`를 상속해 만든 8가지 예다(앞이 `blendSrc`, 뒤가 `blendDst`). 알파 블렌드(기본) `SourceAlpha`/`OneMinusSrcAlpha`, 제외 `OneMinusDestColor`/`OneMinusSrcColor`, 곱하기 `DestColor`/`Zero`, 두 배 곱하기 `DestColor`/`SourceColor`, 가산 `One`/`One`, 알파 가산 `SourceAlpha`/`One`, 미리 곱한 알파 `One`/`OneMinusSrcAlpha`, 불투명 `One`/`Zero` `{단일 보고}`.
+- **`OneMinusDestAlpha`**: 이 문서는 블렌드 계수 목록에 넣지만, 위 열거값 표의 파서는 이 이름을 받지 않는다 `{충돌}`.
+- **`depthFunc` 기본값**: 이 문서는 `LessEqual`이라고 하지만, 위 생성자 기본값 표는 `Less`다. 바닐라 부모 머티리얼이 값을 정해 두면 상속한 쪽에서는 그 값이 보이므로 둘 다 맞을 수 있다(추론) `{충돌}`.
+- **깊이 편향**: 이 문서는 RenderDragon 이후 `depthBias`가 게임에서 효과가 없다고 하고, OpenGL용 `depthBiasOGL`, `slopeScaledDepthBiasOGL` 키도 적는다. 위 필드 요약의 실측에서도 눈에 띄는 효과가 없었다 `{커뮤니티 확인}`.
+- **목록 파일과 FANCY**: 목록 파일은 UI 페이지 등록처럼 쌓이므로 `common.json`, `fancy.json`, `sad.json`에 내 머티리얼 파일 경로만 넣으면 되고, `.material` 파일도 빈 파일에서 시작해 바닐라와 합쳐진다. Fancy 그래픽을 켜면 `materials/sad.json` 대신 `materials/fancy.json`을 읽는다. fancy 목록은 `fancy`, `entity`, `terrain`, `portal` 머티리얼 파일에 `FANCY` define을 더하고 `hologram`, `cameraFacingSprite`, `wireframe`은 그대로 넣는다. 그래서 `entity.material`에 둔 엔티티 스카이박스는 `-defines`로 `FANCY`를 빼야 진짜 하늘처럼 보인다 `{단일 보고}`.
+- **상속 제한과 같은 ID**: 바닐라 머티리얼은 부모로 쓸 수 있지만 커스텀 머티리얼끼리는 상속할 수 없다고 한다. 위 아웃라인 변형 (1)의 `outline_main:outline_base`는 커스텀끼리 상속한 사례로 보고됐다 `{충돌}`. 여러 팩이 같은 ID를 정의하면 우선순위가 가장 높은 팩의 정의가 쓰인다 `{단일 보고}`.
+- **`DisableColorWrite`의 범위**: 이 상태를 켜면 엔티티 전부와 블렌딩 머티리얼을 쓰는 블록(유리, 물, 구름, 플레이어와 갑옷)이 사라진다. 손에 든 아이템과 아이템 더미는 어태처블 모델이 블렌딩을 쓸 때만 사라진다 `{단일 보고}`.
+- **define 동작**: `USE_OVERLAY`는 렌더 컨트롤러의 `overlay_color`를, `USE_UV_ANIM`은 `uv_anim`을 켠다. `uv_anim`으로 세로로 쌓은 플립북을 돌리려면 offset의 v를 경과 시간에 프레임 속도를 곱해 내림한 값을 프레임 수로 나눈 나머지 비율로 두고, scale의 v를 1/프레임 수로 둔다. `USE_COLOR_MASK`는 `color`를 켜고 런타임 ID가 `player`나 `warden`이어야 한다고 적는다. 위 반투명 절의 (d)에 있는 충돌에 같은 쪽 근거가 하나 더해진다 `{충돌}`. `color` 값에 `f`를 붙이면(`1.0f`) 원래 색의 비율이다. `USE_MULTITEXTURE`는 텍스처마다 sampler state가 필요하고, `TEXEL_AA`는 `TexelAA` 필터와 함께 쓴다. `ENABLE_FOG`로 fog를 고르는 기능은 더는 동작하지 않는다 `{단일 보고}`.
+- **설명 없는 define 이름**: `GLINT`, `COLOR_BASED`, `USE_MASK`, `ITEM_IN_HAND`, `NO_TEXTURE`, `MULTI_COLOR_TINT`, `TINED`, `COLOR_SECOND_TEXTURE`, `MULTIPLICATIVE_TINT_COLOR`, `AS_ENTITY_RENDERER`, `ATLAS_TEXTURE`, `LOW_PRECISION`, `SEASONS`, `TINED_ALPHA_TEST`, `ENABLE_LIGHTING`, `DISABLE_LIGHTING`, `USE_ONLY_EMISSIVE`, `USE_SKINNING`가 목록에만 있다 `{단일 보고}`.
+- **sampler 번호와 겹침**: `samplerIndex`는 렌더 컨트롤러 `textures` 배열의 순서(0부터)이고, 번호가 큰 텍스처가 위에 그려진다. `Trilinear` 필터는 완전히 지원되지 않아 파트너 클라이언트에서 assertion 오류를 낸다. 반복되는 텍스처는 alphablend 머티리얼에 `USE_UV_ANIM`과 `Repeat` wrap을 주고 `uv_anim` scale로 반복 횟수를 정한다 `{단일 보고}`.
+- **VV 스텐실 마스크**: 1.21.120 이후 VV에서는 스텐실 마스크를 꼭 줘야 한다. VV의 스텐실 버퍼는 PBR과 함께 쓰여서 마스크 255를 주면 지오메트리 윗면에 물속 효과가 붙는다. 예제는 `stencilWriteMask`와 `stencilReadMask`를 8로 둔다 `{단일 보고}`.
+- **물과 유리 앞의 alphablend**: alphablend 엔티티가 물이나 유리 앞에 있으면 그것들이 사라질 수 있고, `DisableDepthWrite`를 더해 고친다 `{단일 보고}`.
+- **멀티패스**: 패스마다 렌더 컨트롤러를 하나 두고 `part_visibility`로 본을 나눈다(예: `base*`와 `outline*`). 기본 패스를 먼저 둔다. 아웃라인 패스는 `ignore_lighting`과 흰색 `overlay_color`로 단색을 낸다. 클라이언트 엔티티 `materials`의 와일드카드는 렌더 컨트롤러 순서대로 먼저 맞는 것이 쓰인다 `{단일 보고}`.
+- **레시피 요약**: 빛나는 반투명은 alphablend 부모에 `USE_EMISSIVE`와 `Blending`, `DisableCulling`, `DisableDepthWrite`, `DisableAlphaWrite`. 가산 알파는 alphatest 부모에서 `FANCY`와 `DisableCulling`을 빼고 `Blending`, `DisableDepthWrite`, `One`/`One`을 준다. 쌓이는 반투명은 `entity_nocull` 부모에 `Blending`, `DisableDepthWrite`. 스텐실 없는 아웃라인 방법 하나는 아웃라인용 본을 inflate -17로 두고 아웃라인 색으로 칠한 다음 엔티티에 `entity_emissive_alpha_one_sided`를 준다 `{단일 보고}`.
 
 ## 커스텀 셰이더 (material.bin)
 

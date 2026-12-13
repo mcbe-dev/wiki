@@ -8,6 +8,10 @@ sources:
   - private-research
   - ms-learn
   - bedrock-samples
+  - seminar-maos
+  - seminar-traffic-kor
+  - seminar-elysium-remake
+  - better-pm-ac
 ---
 
 ## 이벤트의 네 갈래
@@ -247,5 +251,11 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 - **넉백 제거/대체**: 0 넉백으로 덮어쓰기, 속도를 저장하고 `clearVelocity` 후 재적용, 다음 틱 `clearVelocity`, 피격 후 제자리 텔레포트(어색함), entityHitEntity에서 반대 넉백. player.json에 넉백 배율이 생겼다.
 - **이동 속도**: `getComponent("minecraft:movement").setCurrentValue(v)`(기본 ~0.1, 절대값이며 스프린트·효과가 리셋하므로 매 틱 재적용), `resetToDefaultValue()`, `underwater_movement` 등 attribute 컴포넌트. 속도/느림 효과는 FOV를 바꾼다(카메라 줌 없이 느리게 하는 깔끔한 방법 없음). 문서: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **공중 고정/비행**: 매 틱 텔레포트(가장 쌈), 반대 속도 impulse(끊김), 투명 무중력 엔티티 탑승 + 입력 권한 비활성. 비행 시스템: 태그 게이트 + `applyKnockback`/`applyImpulse` 시선 방향 + 느린 낙하. 엘리트라식 비행 가능(멀티에선 안티치트 영향). `mayfly` API 없음(`ability` 커맨드는 Education 전용). 중력 변경 불가(`minecraft:gravitation_force`는 AI 환각).
-- **낙하 물리와 기타** `{단일 보고}`: 다음 틱 수직 속도 = (속도 - 0.08) * 0.98, 종단 속도 약 3.92블록/틱. 제자리 텔레포트로 몹을 기절시키는 방식, 입력 권한은 몹에 효과가 없음, 바니홉은 `applyImpulse`와 플레이어별 운동량 Map으로 구현한 사례.
+- **낙하 물리** `{커뮤니티 확인}`: 다음 틱 수직 속도 = (속도 - 0.08) * 0.98, 종단 속도 약 3.92블록/틱. Better-pm-AC의 물리 상수(중력 0.08, 중력 뒤에 적용하는 항력 0.98)도 같다 (출처: better-pm-ac).
+- **기타 이동 기법** `{단일 보고}`: 제자리 텔레포트로 몹을 기절시키는 방식, 입력 권한은 몹에 효과가 없음, 바니홉은 `applyImpulse`와 플레이어별 운동량 Map으로 구현한 사례.
 
+### 공개 저장소 사례
+
+- **빈 엔티티 이벤트를 입력 통로로(Maos)** `{단일 보고}`: player.json에 내용 없는 이벤트 `lkd:keyboard0`~`3`, `lkd:mouse0`~`5`, `lkd:wheel0`~`3`을 선언하고, 스크립트는 `world.afterEvents.dataDrivenEntityTrigger`에서 `eventId` 접두사와 끝 숫자로 어느 키인지 가려 직업 스킬을 쓴다(손에 `maos:job_` 아이템을 들었을 때만). 이벤트 자체는 컴포넌트를 바꾸지 않으므로 무엇이든 그 이벤트를 부르기만 하면(예: `/event entity @s lkd:keyboard0`) 스크립트로 신호가 간다. 키 입력을 이벤트로 바꾸는 쪽은 저장소에 없다(출처: seminar-maos, `Maos BP/entities/player.json`, `dev/event/keyboard.ts`).
+- **도구 아이템으로 엔티티 소품 놓고 고치기(Traffic Kor)** `{단일 보고}`: `beforeEvents.playerInteractWithBlock`에서 `isFirstEvent`이고 손의 아이템이 배치 도구일 때만 취소하고, 윗면(`Direction.Up`)이 아니면 안내만 한다. 시선 방향으로 yaw를 구해 90도 단위로 맞춘 뒤 `system.run` 안에서 블록 중앙에 엔티티를 소환한다. 같은 도구를 든 채 블록을 부수지 못하게 `beforeEvents.playerBreakBlock`도 취소한다. 놓인 소품의 회전·연결은 `afterEvents.playerInteractWithEntity`, 모델·텍스처 변형 순환과 일괄 삭제는 왼쪽 클릭인 `afterEvents.entityHitEntity`로 받는다(소품 엔티티는 `damage_sensor`로 피해를 받지 않는다)(출처: seminar-traffic-kor, `scripts/index.js`).
+- **`/scriptevent` id 접두사로 대화 고르기(Elysium: Remake)** `{단일 보고}`: 함수(`execute as @s ... run scriptevent ...`)나 스크립트의 `player.runCommand`가 플레이어로서 `scriptevent arxDialog1:<대화 이름> <줄 번호>`를 실행하면 `system.afterEvents.scriptEventReceive`가 `sourceEntity`를 플레이어로 받아 id 접두사(`arxDialog0:` 정적, `arxDialog1:` 타자기, `arxResetProperty:` 초기화)로 처리를 고르고 메시지를 대화 줄 번호로 쓴다. 실행 주체가 곧 대상 플레이어이므로, 같은 맵의 키프레임 함수도 `@a`가 아니라 `execute as @s at @s run function ...`으로 플레이어마다 부르라고 README가 적는다(출처: seminar-elysium-remake, `behavior_pack/scripts/sys/typeWriter.js`, `README.md`).

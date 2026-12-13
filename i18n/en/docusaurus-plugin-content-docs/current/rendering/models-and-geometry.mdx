@@ -2,7 +2,7 @@
 title: Models and geometry
 description: Folder and naming rules for entity geometry files, format versions, locators, culling and visible bounds, mesh models, performance, the player model
 sidebar_position: 1
-sources: [private-research, bedrock-wiki, ms-learn]
+sources: [private-research, bedrock-wiki, ms-learn, mcbemodelingmasterai]
 ---
 
 # Models and geometry
@@ -213,3 +213,14 @@ The resource pack camera file is said to have been removed in 1.18.30 (one membe
 ## AI modeling
 
 There are reports of using Blockbench MCP and a skill (mcbemodelingmasterAI) with an AI agent. Static models are fine, animation is bad because it analyzes frame by frame, and simple wheel and wing animations work.
+
+The mcbemodelingmasterAI repository collects rules an AI must follow when it writes `geo.json` in code, worked out by experiment against the 2026 releases of the game. It says itself that these come from experiments, not official documentation, and may change (source: mcbemodelingmasterai).
+
+- **The x mirror**: the game draws an entity model mirrored in x. A cube's `east` UV shows on the low-x side and `west` on the high-x side, and across each face the texture runs the opposite way from the naive reading. Blockbench shows it the way the game does, so this matters when you write JSON by hand or in code, or check it with your own renderer that draws the JSON as written `{single report}`.
+- **Rotation convention**: a JSON rotation `[rx, ry, rz]` is applied as right-handed `(-rx, ry, -rz)`, X then Y then Z, about the pivot. Animation rotations are added to the bind pose rotation (bind `[-98, 0, 0]` plus clip `[108, 0, 18]` gives `[10, 0, 18]`). To mirror a left part to the right, flip the sign of position x and of rotation y and z, and never write `-0.0`. 16 units are one block, and the entity faces -z `{single report}`.
+- **Avoiding z-fighting**: never put two faces in one plane. Move one part 0.02 to 0.05 along the normal or shrink it by that much, then paint the thin step face that appears so it continues its neighbour, or it looks like a crack. It also happens between tilted parts, so check every pose. Cubes collapsed to zero or negative size z-fight too `{single report}`. This points the same way as the separation advice in the cube count and performance section above.
+- **Thin membranes (wings, fins)**: like the vanilla Ender Dragon wing, give each jointed segment (`wing`, `wingtip`) one leading-edge bone cube and one zero-thickness plane (56x0x56), paint the membrane's outline in the texture with everything outside transparent, and cut it with an alpha-tested material. The two faces are drawn over each other in one plane, so paint both by position with the same picture (mirror images of each other) or they z-fight `{single report}`.
+- **UV and texture budget**: give every face its own rectangle in the atlas with a one-texel gutter. Pick a density of 2 to 8 texels per model unit and raise it only on faces that carry a picture. Shrinking hidden faces to one texel cut VRAM for 17 liveries from 17 MB to 12.75 MB (atlas 512x512 to 512x384). Do not shrink either face of a two-faced thin plate, because the one texel's colour stretches over the whole plate. Per-texel noise grew seventeen 512x512 liveries from 680 KB to 3.7 MB with no visible difference in game `{single report}`.
+- **Attachable parts**: with `entity_emissive_alpha_one_sided`, alpha 255 takes world light, low alpha is self-lit, and 0 is cut. Clock hands use `query.time_of_day`: hour hand `90 - 720*t`, minute hand `90 - 8640*t` degrees. Slim and wide arms need separate geometry but share the animation and icon `{single report}`.
+- **Shape rules**: do not build curves out of stair-stepped cubes, splay width changes so no gap opens, fill valleys, and let neighbouring parts share a pivot. For example, a 16-sided tyre is eight slabs rotated 22.5 degrees apart `{single report}`.
+- The same repository also keeps a comparison of Codex and Claude, which is one comparison on one model `{single report}`.

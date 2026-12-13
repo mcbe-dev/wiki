@@ -5,6 +5,7 @@ sidebar_position: 10
 sources:
   - private-research
   - bedrock-wiki
+  - seminar-elysium-remake
 ---
 
 ## How to use this page
@@ -90,6 +91,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Item icon paths**: The spear icon is `textures/items/spear/iron_spear` (singular `spear`). Build the object that maps item typeId to texture path yourself.
 - **Math utilities**: Integer random `Math.floor(Math.random()*(max-min+1)+min)` (the `Math.round` version is uneven at both ends), a line from A to B stepped with a normalized vector, a 3D sphere (8-way symmetric) dome, cubic Bezier y from x with Cardano (no loop) versus bisection/Newton, magnitude `Math.hypot`. If command coordinates have no decimal point, add +0.5 to x/z. Feedback on Vec3 libraries: `isSomething()` should not throw.
 - **Single-command drop detection**: A non-player dropped item has rotation exactly 0 degrees and a player drop inherits the player's rotation, so detect it with: `execute if entity @e[name=...,type=item,ry=-0.01,rym=0.01] as @a at @s positioned ^^^1 rotated as @e[...,type=item,r=3] positioned ^^^-1 if entity @s[r=0.001] run ...`.
+- **Typewriter dialogue box (Elysium: Remake)** `{single report}`: A `system.runTimeout` loop that calls itself again after 1 tick sends a string one character longer each time through `setActionBar("_arx:dhud0;<speaker>§f<three lines>")`, and the resource pack HUD sees the prefix and draws a dialogue box. Control characters in the text are `£` newline (past three lines, scroll up one line), `°` pause (wait until `player.inputInfo.getButtonState('Jump') === 'Pressed'`; this value carries the "continue" press even while movement input is blocked), `$` player name, and `§` plus the next character, a color code added in one step. Each character other than spaces and control characters plays a per-speaker sound, and `inputpermission` blocks movement and camera during the dialogue. Progress (character position, line, pause) lives in player DPs and the loop handle in a Map keyed by player, so a new dialogue `clearRun`s the previous loop (source: seminar-elysium-remake, `behavior_pack/scripts/sys/typeWriter.js`).
+- **Charged jump by sneaking (Elysium: Remake)** `{single report}`: Every tick while `isSneaking`, a player DP energy value rises up to 40 (2 seconds) and `setTitle("_arx:ehud.e<value>")` draws a HUD bar. When sneaking stops, knockback is applied in the view direction with strength and sound pitch chosen by energy band (20, 30, 40 and up), and energy and HUD are reset. The repository uses the 4-argument `applyKnockback` of Script API 1.x, so on 2.x it must become `applyKnockback({x, z}, vertical)`. The author warns that a malformed HUD string crashes the game (source: seminar-elysium-remake, `behavior_pack/scripts/sys/energyJump.js`, `README.md`).
 
 
 ### Known limits and workarounds

@@ -5,6 +5,9 @@ sidebar_position: 19
 sources:
   - private-research
   - cinnabar
+  - mcbe-json-ui-resource
+  - json-ui-maker-korea
+  - mcbejsonuimasterai
 ---
 
 커뮤니티 보고 중 알려진 제한과 우회법, 버전별 변화 연표(1.19.20 ~ 27.0.20 프리뷰), 커뮤니티 도구와 자료, 아직 답이 없는 질문을 모았다.
@@ -29,9 +32,12 @@ sources:
 - **거래 주민 교체 모드**: UI가 새로 고쳐지면서 화면이 닫혀 불가능하다.
 - **머리 위 이름표**: 플레이어 머리 위 이름표는 JSON UI가 아니라 하드코딩이다. 머리 위에 움직이는 그라디언트 등급 표시를 하려면 플레이어 위에 모델을 붙이고 애니메이션 계산을 해야 하는데 맞추기 어렵다. `{단일 보고}`
 - **중복 자식 이름 경고**: `how_to_play_screen.json`의 중복 자식 컨트롤 이름 경고는 앞으로 오류가 된다. 오래된 팩의 hud_screen은 파싱 오류를 낸다. 스크립트가 활성일 때 HUD "waila" 팩이 `JSON UI parse failure - expected a string`을 냈다.
+- **문자열 길이 세기 레시피의 함정**: 강좌 모음에 퍼진 길이 세기 식은 `('%0Ns' * #s)`가 "N바이트 이상이면 문자열, 짧으면 0"을 돌려준다는 전제로 십의 자리와 일의 자리를 따로 세어 99글자까지 센다. 그러나 [EXP-25](./expressions.mdx)는 Windows 1.26.65.1과 1.26.70.3에서 `'%0Ns'` 같은 패딩 서식이 입력을 그대로 돌려준다고 측정했으므로 이 식은 지금 판에서 맞는 길이를 내지 못할 것이다. 길이는 자기 참조 반복([BND-30](./bindings.mdx))으로 세거나, 서버가 길이를 고정 폭 숫자로 앞에 붙여 보낸다(출처: mcbe-json-ui-resource, `Determine String Length`). `{단일 보고, 추론}`
+- **생성기가 만드는 진행바 식**: 도구와 레시피 몇 개(JSON-UI-Maker-for-korea의 HUD 진행바, mcbejsonuimasterAI의 서버 폼 진행바)가 `#clip_ratio`에 `((최댓값 - 값) / 최댓값)`을 넣는다. 정수끼리의 나눗셈이라 [EXP-18](./expressions.mdx)에 따르면 0이나 1만 나오므로, 생성된 식을 받으면 `* .01`처럼 점으로 시작하는 실수 리터럴을 곱하는 꼴로 고친다([JSON UI 편집기와 생성기](../tools/json-ui-builders.mdx)). `{추론}`
 
 ## 버전별 변화
 
+- **초기 판의 타입·화면·속성 연표 (0.12 ~ 1.21.80)**: Bedrock Wiki 계열 속성표의 사본은 버전 열을 둔다. 타입은 `panel`, `input_panel`, `image`, `grid`, `label`, `button`, `screen`, `custom`이 0.12부터, `edit_box` 0.13, `toggle`과 `factory` 0.14, `stack_panel`, `slider`, `slider_box`, `scroll_view`, `scroll_track` 0.15, `dropdown` 0.16, `selection_wheel` 1.15, `label_cycler`, `image_cycler`, `collection_panel`, `grid_page_indicator` 1.19, `tooltip_trigger` 1.21.80부터라고 적고, `grid_item`·`scrollbar`(0.14까지)와 `tab`(0.16까지)은 사라진 타입으로 적는다. 속성은 `z_order`가 0.12에만, `alignment`가 1.0까지(1.1부터 `text_alignment`), 라벨의 `use_place_holder`·`place_holder_text`·`place_holder_text_color`가 0.14~0.16에만 있었고, 변수는 0.14, `_global_variables`는 1.2부터다. 화면 파일은 `chest_screen` 0.13, `hud_screen` 0.14, `chat_screen`과 `npc_interact_screen` 0.16, `command_block_screen` 1.1, `server_form`과 `inventory_screen_pocket` 1.2, `trade_2_screen` 1.11, `smithing_table_2_screen` 1.19, `crafter_screen_pocket` 1.21부터이고, 이름이 바뀐 것은 `xbl_profile_card`→`profile_card`(1.13), `realms_whitelist`→`realms_allowlist`, `world_panorama_screen`→`panorama_screen`(1.16)이다. 같은 표는 오타 속성 `focus_nagivation_mode_left/right/up/down`이 더는 듣지 않고(바른 이름 `focus_navigation_mode_*`), 슬라이더 색 속성 `slider_render_bar_*`(배경·진행·외곽선과 그 호버 색 여섯 개)는 쓰이지 않는다고 적는다. `carousel_label`의 속성은 `always_rotate`, `rotate_speed`, `hover_color`, `hover_alpha`, `pressed_color`, `pressed_alpha`로 적혀 있다. 이 표 자체에도 오타가 있어(`hide_hypen`, 엔진 이름은 `hide_hyphen`, TXT-16) 이름은 바닐라나 [값 사전](./value-dictionary.mdx)으로 확인한다(출처: mcbe-json-ui-resource, `json ui resource/mcbe json ui schemas.txt`). `{단일 보고}`
 - **1.19.20**: `ignored` 속성과 변수/바인딩 동작이 문서 없이 바뀌었다(연산자 지원 방식, 같은 블록 안 변수 오류).
 - **~2025 중반**: `#form_button_contents`가 생겼고 `control_ids` factory 패턴을 쓸 수 있게 됐다. 1.21.x에 폼 header/label/divider가 추가되면서 버튼 `collection_index`가 밀렸다.
 - **2025-10 말**: 일부 문자열 곱셈 트릭이 제거됐다. 2025-10-29 릴리스에서 새 pause 화면과 `$is_big_screen`이 생겼다.

@@ -8,6 +8,9 @@ sources:
   - bedrock-wiki
   - bedrock-protocol-docs
   - bedrock-core-docs
+  - seminar-minecraft-editor
+  - seminar-ms-scripting-samples
+  - seminar-worldedit-be
 ---
 
 ## server-ui 폼 요약
@@ -196,4 +199,4 @@ const res = await http.request(req);          // Promise<HttpResponse>
 - **GameTest**: `Test.walkTo(entity, loc, speed)`는 구조물 박스 안에서만. `setBeforeBatchCallback`/`setAfterBatchCallback`, `system.run` 안에서 등록한 테스트는 조용히 미등록. GameTest 모듈 사용이 몹 스폰을 끄고 불을 유지시킨다는 미해결 보고, 일부 모드에서 시간·몹 스폰을 의도적으로 멈춘다는 질문. Regolith `gametests` 필터가 `data/gametests` 아래 중복 node_modules를 만들어 타입이 꼬인 사례, 같은 필터에서 "Existing manifest module of type script found with different properties" 오류가 난 사례가 있다. server-gametest는 2026-11 기준 `1.0.0-beta.1.26.60-stable`이고 BDS에서도 동작한다. 클라이언트까지 포함한 종단 간 테스트에는 LeviLamina 기반 Be.D.D.(`https://github.com/LiteLDev/BeDD`)가 있다.
 - **테스트 자동화**: vitest/jest로 `@minecraft/*` 모의(`Bedrock-OSS/minecraft-server-jest`는 init/early-execution/read-only 모드 포함), 자동화는 BDS가 최선. `Block.prototype.getComponent` 몽키패치, Entity 프로토타입 추가는 애드온에서 괜찮다. 예외는 타입 없이 "can throw"라 `try/catch` + `instanceof`; `isValid` 검사를 강제하는 린트 규칙은 개발 중.
 - **`@minecraft/server-editor`**: Editor 월드에서만 실행되며, 의존하면 일반 월드에서 "skipping dependency ... not an editor world"로 애드온 전체가 멈춘다(try/catch, `system.isEditorWorld` + 동적 import 모두 불가, 매니페스트 모듈이 스크립트보다 먼저 로드). 선택적 모듈 의존성(manifest v3)이 계획돼 있음. 가이드 평면 API(UI 미출시), fillBiomes류는 다른 모듈. Editor 구조물/고스트 블록 미리보기는 BP에서 쓸 수 없다. `server-editor-bindings`, `server-editor-private-bindings`도 게임에 존재.
-
+- **Editor 확장 등록과 빌드 분리** `{단일 보고}`: Editor는 Windows 키보드·마우스 전용이고, Mojang 안내는 바탕 화면 바로 가기 대상에 `minecraft-preview:?Editor=true`를 넣어 프리뷰를 Editor로 여는 방법을 적는다(바로 가기가 일반 게임으로 열리면 Windows 기본 앱에서 `minecraft` URL 처리기를 Minecraft Preview로 바꾼다)(출처: seminar-minecraft-editor). 확장은 `registerEditorExtension<저장소 타입>(이름, 활성화, 종료)`로 등록하며, 활성화 함수는 플레이어가 접속할 때마다 그 플레이어의 `uiSession`을 받아 `uiSession.scratchStorage`에 플레이어별 상태를 두고 `createPropertyPane`, `actionManager.createAction`으로 패널과 버튼을 만든다(출처: seminar-ms-scripting-samples, `editor-basics/scripts/Basics.ts`). 일반 월드에서 `server-editor` 의존성이 애드온 전체를 멈추는 문제 때문에 WorldEdit-BE는 Editor 코드를 따로 두고 `--editor` 빌드에서만 의존성과 진입 import를 넣어 `.editor.mcaddon`을 따로 낸다(출처: seminar-worldedit-be, `mc_manifest.json`, `build.mjs`).

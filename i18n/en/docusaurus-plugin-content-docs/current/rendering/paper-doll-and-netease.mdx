@@ -2,7 +2,7 @@
 title: Paper doll and NetEase skeletal models
 description: Properties and constraints of the international paper_doll_renderer, the Chinese-edition (NetEase) skeletal model resources and netease_paper_doll_renderer, and the evidence that the international edition lacks them
 sidebar_position: 13
-sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-guide]
+sources: [netease-mcdocs, netease-docs, private-research, bedrock-samples, repo-guide, netease-modsdk-mcp, mcbe-json-ui-resource]
 ---
 
 # Paper doll and NetEase skeletal models
@@ -17,6 +17,7 @@ Marks follow the [wiki legend](../index.mdx#verification-level-marks). `{docs}` 
 - There are two renderers that draw 3D models in the UI. One is the `paper_doll_renderer` that also exists in vanilla, with the `modelname`, `modelsize` and `animation` properties that NetEase added, and the other is the NetEase-only `netease_paper_doll_renderer` (entities, players, skeletal models, block geometry).
 - **The international edition has neither.** The 328MB international client binary has 0 `netease` strings, and 0 of `skeleton_model_name`, `netease_paper_doll`, `modelname`, `modelsize`, `screen_scale`, `init_rot_y` and `render_depth` too (NB-12 `{code}`). Vanilla also never uses these properties.
 - The international `paper_doll_renderer` draws **only player skins (personas)**. International packs that want to show a custom entity or model in the UI cannot do it with this renderer (guide ANI-35, ANI-36).
+- Version baseline: NetEase ModSDK 3.9 is based on Bedrock 1.21.120 and 3.10 on 1.21.130 (3.10 test build 2026-09-23, stable channel 2026-10-28). Scripts are Python 2.7. The engine lags the latest international release (26.x), so read vanilla-side statements in the China edition docs against that version `{single report}` (source: netease-modsdk-mcp).
 
 ## International paper_doll_renderer `{vanilla}`
 
@@ -112,7 +113,7 @@ The **key of the top-level object is the model name** (there is no `name` key). 
 | `texture` | Extra texture slots `tex0` to `tex3` (the value is a name under `textures/models/` without extension). `tex0` overrides the mesh material texture, so use it only when the mesh has no texture. Received in the fragment shader as `TEXTURE_0` to `TEXTURE_3` |
 | `useSplitMeshes` | Default `false`. If `true`, each bone is drawn as its own mesh so per-bone materials and hiding work. It increases draw counts, so turn it on only when needed (2.8+) |
 | `splitBonesGroup` | A dictionary from bone name to `{ material, material_cpu, texture }`. Bone names must match the skeleton JSON including case (for example `Bip001 Head`) |
-| `dy_load` | Appears only in an example with no explanation (looks like dynamic loading, inferred) |
+| `dy_load` | When `true`, the model is not preloaded and loads on first use. NetEase's performance doc says to set it on rarely used skeletal models to save memory. Sounds use the same idea through a top-level `dy_load_list` array of paths in `sound_definitions.json` `{single report}` (source: netease-modsdk-mcp) |
 
 - Materials are defined in `resource_pack/materials/entity.material`. The priority is the bone's `material`, then the whole-body `material`, and for textures the bone's `texture`, then the material texture of that bone's mesh, then the whole-body texture.
 - Translucency: A model is opaque by default, so `gl_FragColor.a` has no effect. The material must declare Blend (`blendSrc: SourceAlpha`, `blendDst: OneMinusSrcAlpha`) for alpha to work. For the material syntax itself, see [Materials and shaders](./materials-and-shaders.mdx).
@@ -144,13 +145,25 @@ The "paper doll" control of the NetEase UI editor uses the following properties 
 
 | Property | Default | Meaning |
 | --- | --- | --- |
-| `modelname` | `""` | Name of the skeletal model to draw. It is written that it can be changed with Python `SetUiModel` |
+| `modelname` | `""` | Name of the skeletal model to draw. Changed with Python `ScreenNode.SetUiModel` (table below) |
 | `animation` | `""` | Animation to play |
 | `animation_looped` | `true` | Whether to loop |
 | `modelsize` | `1.0` | Size multiplier. In the editor it is an integer 0~100 |
 | `enable_scissor_test` | `false` | Clips outside the control area |
 
-Comparison with the international edition: the renderer name and `enable_scissor_test` exist in vanilla too. `modelname`, `modelsize`, `animation` and `animation_looped` appear 0 times in the 13 vanilla `paper_doll_renderer` places, and `modelname` and `modelsize` are not in the binary either (NB-12). I also could not find `SetUiModel` in the ModAPI 「UI控件」 table of contents (an inconsistency within the documentation).
+Comparison with the international edition: the renderer name and `enable_scissor_test` exist in vanilla too. `modelname`, `modelsize`, `animation` and `animation_looped` appear 0 times in the 13 vanilla `paper_doll_renderer` places, and `modelname` and `modelsize` are not in the binary either (NB-12). `SetUiModel` is a `ScreenNode` method in the 「UI界面」 chapter, not 「UI控件」, which is why that table of contents lacks it `{single report}`.
+
+### `ScreenNode` paper doll methods (ModAPI)
+
+What a `paper_doll_renderer` control draws is set by client methods of the screen node (`mod.client.ui.screenNode.ScreenNode`). `componentPath` is the control path from the main node (e.g. `/paper_doll0`) `{single report}` (source: netease-modsdk-mcp).
+
+| Method | Arguments | Returns | Notes |
+| --- | --- | --- | --- |
+| `SetUiModel` | `componentPath`, `modelName` (skeletal model name), `animateName` (default `idle`), `looped` (default True) | success `bool` | Draws a `netease_models.json` key |
+| `SetUiModelScale` | `componentPath`, `scale` (default 1.0) | nothing | The doc says vanilla mob models end up offset, so adjust the position yourself |
+| `SetUiEntity` | `componentPath`, `entityIdentifier` (identifier from the entity definition) | nothing | The vanilla models below are not supported |
+
+Vanilla models `SetUiEntity` does not support: `minecraft:horse`, `donkey`, `mule`, `skeleton_horse`, `zombie_horse`, `llama`, `tropicalfish`, `slime`, `magma_cube`, `ghast`, `shulker`, `ender_dragon`, `thrown_trident`, `ender_crystal`, `boat`, `tnt` `{single report}`. These are entities with special model setups (inferred).
 
 ### `netease_paper_doll_renderer`
 
@@ -211,6 +224,10 @@ doll.RenderSkeletonModel({
 })
 ```
 
+### `netease_mini_map_renderer`
+
+A community property table (a copy of the Bedrock Wiki-style table) lists the properties of the China-edition-only `netease_mini_map_renderer` as `use_default_face_icon` (boolean), `face_icon_bg_color` (RGBA), `enable_live_update` (boolean), `live_update_interval` (integer) and `highest_y` (0 or -1). The international edition does not have this renderer `{single report}` (source: mcbe-json-ui-resource).
+
 ## Evidence that this feature is absent from the international edition
 
 | Evidence | Contents |
@@ -226,5 +243,4 @@ Limit: the short names (`paper_doll_renderer`, `gesture_x`) were used by vanilla
 
 - The defaults of the international `use_selected_skin`, `camera_tilt_degrees` and `starting_rotation`. I did not read the binary's `PaperDollPropertyBagSource` and `PaperDollResolvedUIDefSource` functions (NB-12).
 - Whether a control using `netease_paper_doll_renderer` on the international edition is left as an empty area or leaves a content log warning.
-- The last part (about 1,600 characters) after section 10 of the old path of NetEase 「骨骼模型的使用」, and the meaning of `dy_load`.
-- The actual location of `SetUiModel` that the NetEase documentation mentions (not in the ModAPI 「UI控件」 table of contents).
+- The last part (about 1,600 characters) after section 10 of the old path of NetEase 「骨骼模型的使用」.

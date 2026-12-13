@@ -2,7 +2,7 @@
 title: Attachables and item rendering
 description: The structure of attachables that attach 3D items to the hand and body, bindings, positioning, bows and crossbows, armor, glint, particles, item texture size
 sidebar_position: 2
-sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
+sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook]
 ---
 
 # Attachables and item rendering
@@ -28,6 +28,8 @@ To turn a vanilla item into a 3D model, use the vanilla attachable identifier (f
 - In Blockbench, right-click the root folder, Edit binding, item slot, in that order.
 - If the binding looks off, add a root bone that wraps the item bones. The attachable bone structure must follow the player's hand bones. You can also bind to a bone name in the player geometry (`humanoid.geo.json`) as in `q.item_slot_to_bone_name('leftArm')`.
 - If the item renders at the player's feet or center, the hand binding is missing (see the vanilla bow sample). An animation file is also needed.
+- Bones to bind per piece of equipment: helmet `'head'`, chestplate `'body'` (arm parts `'rightArm'` and `'leftArm'`), leggings `'belt'` and the legs, boots `'rightLeg'` and `'leftLeg'`, items `'rightItem'` and `'leftItem'`. The value is Molang, so wrap it in quotes. `c.item_slot` has no values for the leg and feet armour slots, so for armour write the bone name directly instead of `q.item_slot_to_bone_name(c.item_slot)` (source: bedrock-notebook) `{single report}`.
+- The auto-attachables the game makes for items and blocks without an attachable file look only at the entity geometry's bones. Hand slots need `rightItem` to render at all, the main hand needs `rightArm` and `rightItem`, and the off hand needs `leftArm`, `leftItem` and also `rightItem` (parenting does not matter). If something is worn in the head slot and there is no `head` bone, hand items do not render either. The only blocks that render as head-slot auto-attachables are `minecraft:pumpkin` and `minecraft:carved_pumpkin`. The client entity's `enable_attachables` and `hide_armor` affect only data-driven attachables, and `held_item_ignores_lighting` affects only auto-attachables in the hands (source: bedrock-notebook) `{single report}`. The last point matches the observation in the section on turning off lighting below `{community confirmed}`.
 
 ## Positioning
 
@@ -202,6 +204,7 @@ A vanilla-like fishing line cannot be reproduced, so use particles or an entity 
 
 - Hide the attachable of an invisible player with the render controller condition `!query.is_invisible`.
 - A held item not binding to `rightItem` after the model was changed dynamically has been reported (suspected bug, unresolved).
+  - Explanation and workaround: when the model changes at runtime, the game keeps reading item and attachable bone positions from the first model's locators. Putting an always-active controller (for example `controller.render.entity.track_locators`) at index 0 of the render controller list, with `part_visibility` hiding every bone, reportedly keeps the game tracking the active locator positions (source: bedrock-notebook) `{single report}`.
 - If an animation name conflicts with another pack, punching and mining animations break when the pack order is not at the top.
 - Use `c.is_first_person` inside attachables. Set positions with Blockbench bone binding and preview.
 - Item icons allow only fully transparent pixels and not translucent ones, while attachables allow translucency too.
