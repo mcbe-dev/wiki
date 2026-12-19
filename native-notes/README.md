@@ -24,3 +24,4 @@ Docusaurus는 `docs/`만 빌드하므로 이 폴더는 사이트에 나오지 �
 | [r101-160/](./r101-160/README.md) | 사이트 페이지가 아니라 `trials/r101-160` 실측 키트의 네이티브 질문에 대한 정적 판독과 실측 후속 판정 |
 | [runtime-trials-1-26-71/](./runtime-trials-1-26-71/README.md) | 사이트 페이지가 아니라 `trials/r101-160`, `trials/r161-190` 키트의 Windows 1.26.71.1 PC 실측 결과와 기록표 사본 |
 | [netease-guide/](./netease-guide/tasks-reverse.md) | 넷이즈 중국판 개발 가이드 대조: 과제, 식별자 목록, BDS 1.26.70.3 실측 원자료. |
+| [death-hurt-animation/](./death-hurt-animation/candidates.md) | 사이트 페이지가 아니라 사망 기울기·1초 디스폰·`hurt_time`·붉은 효과 해법 후보(탐색). 확정되면 `docs/content/entities.mdx` 사망 연출 절, `docs/rendering/render-controllers.mdx` 색과 틴트 절로 옮긴다 |
