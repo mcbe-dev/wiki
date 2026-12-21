@@ -1,0 +1,77 @@
+---
+title: UI and rendering patterns in 22 server pack folders
+description: A factory test separating initial arrays from global bindings, a vanilla input comparison and a survey including subpacks and archives
+sidebar_position: 15
+sources: [private-research, repo-guide]
+---
+
+If only the divider in a server form creates a different control, check **which array reaches the factory**. Integers and string arrays sent to `#collection_length` request different cells. The counts below come from resource packs examined on 2026-12-22. We did not observe the active pack stack or the sending server code. `{code}` (source: private-research)
+
+## Connections within a form control
+
+Of 1,399 unique files with a `namespace` key, 439 contained a `factory` key. Each row checks properties and bindings on the same object before inheritance. Repeated matches in a file count once.
+
+| Condition | Unique files | Server folders |
+| --- | ---: | ---: |
+| Both `#form_button_texture` and `#form_button_texture_file_system` in one binding list | 564 | 19 |
+| A `form_buttons` factory binds `#form_button_contents` to length with condition `visible` and has a `divider` in `control_ids` | 17 | 2 |
+| Within that set, `button`, `header` and `label` share a target, `divider` has another and a title expression controls visibility | 13 | 1 |
+| Every key in the initial nonempty length array matches a control ID, global `#menu_slot_poll` writes length and bindings also target `#visible` and `#enabled` | 60 | 3 |
+
+For a missing icon, log both path and file system on the same cell. To isolate the divider, keep two buttons in the same order with identical captions across runs and insert or remove a divider between them. Record cell order separately from the response index of the second button. A count alone loses cell types. See [factories and arrays](../json-ui/factory-synthesis.mdx).
+
+## Does the initial array create a cell?
+
+<AddonDownload id="slot-poll" />
+
+Windows 1.26.71.1, 2026-12-22. We checked BP and RP v1.0.1 in a separate flat world. Both dependencies declare 2.0.0. The log promoted server to 2.12.0 and server-ui to 2.4.0. Use Slot Poll Test in Creative at a 1920×1009 client size. Selecting a button alternates plain and divider forms on next use. Cancellation keeps the mode. `{measured}`
+
+| Column | Initial length | Input | Two buttons | Divider added |
+| --- | --- | --- | ---: | ---: |
+| A | Omitted | `#form_button_contents`, visible | 2 | 3 |
+| B | One key | None | 0 | 0 |
+| C | One key | Invented global `#bwsp_missing` | 1 | 1 |
+| D | One key | Global `#menu_slot_poll` | 1 | 1 |
+| E | Empty array | Global `#menu_slot_poll` | 0 | 0 |
+
+![Plain BWSP form showing X marks in A, C and D](/img/design/survey-plain1.png)
+![With a divider the overlapping X marks still conceal the exact count](/img/design/survey-divider1.png)
+
+We opened each condition four times and read generated roots per factory with BedrockMCP `ui_screen`. A draws its marks on top of each other. The vanilla button panel also grew from two to three roots. Each condition returned both 0 and 1, never 2. Mouse focus sometimes stayed on the first button, so the clicks were not all on the same button.
+
+**The initial array alone produced no cell.** C matched D, giving no evidence for a special provider. This panel is attached directly to `main_screen_content` with visibility bound to the title. The [previous COL-22 test](./json-ui-claims.mdx) got zero even with a missing global. We excluded a preliminary nested factory setup because A also failed there. Creation and visibility timing need a separate comparison.
+
+We corrected the v1.0.0 icon and expression errors. There was one 181 ms Watchdog warning on v1.0.1. A pack warning on entry appeared even in a control world with no extra packs. Its cause remains unknown. These results cover only the host where both versions and the form were observed.
+
+## Vanilla and executable comparison
+
+We selected 306 literal `binding_name` values matching a hash sign followed only by ASCII letters, digits or underscores. The vanilla UI archives on Windows 1.26.71.1 and Preview 1.27.0.22 contained the same 238 of these. The other 68 include `#form_button_length`, `#collection_index` and `#menu_slot_poll`. Aliases and expression-only references are excluded. `{vanilla}`
+
+Both executables contained the 32-bit name values for `#form_button_length` and `#form_button_contents`. Neither contained the value for `#menu_slot_poll` or even the vanilla input `#chat_text`. Byte matches alone cannot establish provider registration or return type. `{code}` See [tracing inputs](./pack-ui-traces.mdx).
+
+## Variables to isolate in rendering and particles
+
+See [pixel art and animation tests](./server-art.mdx) for lighting, distance gates, alpha and UV results.
+
+| File observation | Comparison |
+| --- | --- |
+| One of two portrait renderer files slices an alias of the HUD title for `actor_id` | Compare a static integer, title string and numeric conversion for the same entity. The files do not establish a workaround for the [integer width limit](./hidden-elements/actor-portrait-renderer.mdx). |
+| Four structure renderer files include entities. Two also have examples excluding players | Place a player and an armor stand in [one region](./structure-renderer.mdx) and change only the player flag. |
+| Of 1,699 render controller files, 313 have `part_visibility` and two use camera distance in a part condition | One expression also checks `is_on_screen`. Compare crossing the distance threshold with rotating in place. Measure frame costs separately. |
+| 31 files combine `uv_anim` and `arrays` on one controller. One file sets both `ignore_lighting` and `filter_lighting` to true on one controller | Fix the texture index and vary UV alone. For lighting test all four combinations of omitted and true. |
+| Three files in four folders set `rebuild_animation_matrices` to true | Extend the [previous test](../rendering/render-controllers.mdx) with a secondary model animating the same bone. Compare omission and true. |
+| Of 15,200 geometry files, 1,823 have bone bindings and 1,394 call `item_slot_to_bone_name` in a binding | Of 13,014 attachable files, 3,985 list multiple controllers. Compare the same model in both hands, varying the attachment bone and render condition separately. |
+| Of 13,236 particle files, 3,699 have a flipbook, 222 combine collision and particle lifetime events, and 207 combine local space and parametric motion | Separate impact from natural expiry. Rotate the emitter after emission and track existing particles. See [particles](../rendering/particles.mdx). |
+
+Of 6,348 client entity files, 159 had nonempty sound and particle alias tables. Check when the timeline references each alias before attributing both effects to one animation.
+
+## Reproduce the counts
+
+```sh
+python -B scripts/inspect-server-packs.py SERVER_FOLDERS > results.json
+python -B scripts/compare-server-bindings.py results.json INSTALL_ROOT
+```
+
+Across 138,648 files in 22 folders, we read 62,387 loose inputs (62,316 JSON, 61 material and 10 attachable), 271 entries from one mcpack and 5,686 entries from 72 brarchives. Of these archives 34 had empty indexes. The rest contained 5,684 JSON entries and two zero-byte materials. Including one empty UI file, three of 68,344 inputs were empty. SHA-256 deduplication left 60,329 distinct byte sequences including the empty one. All nonempty inputs parsed. Of 182 manifest.json paths, 181 had header and modules, giving 173 distinct files. All module types were resources.
+
+Each `features` pair counts unique files and server folders. The `servers` section includes duplicates. All subpacks count and the same file can appear in multiple folders. The `q.` counts identify text candidates only. Keep results with names and paths local.
