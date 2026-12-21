@@ -77,6 +77,23 @@ class Survey(unittest.TestCase):
                 "#collection_length": [[2, 1], False, 0],
             })
 
+    def test_contact_same_name_and_event_shapes(self):
+        collision = {"expire_on_contact": True}
+        lifetime = {"expiration_event": "splash"}
+        doc = {"particle_effect": {"components": {
+            "minecraft:particle_motion_collision": collision,
+            "minecraft:particle_lifetime_events": lifetime,
+        }}}
+        event = {"event": "splash", "min_speed": 0}
+        for value in [event, [event], [{"event": "dust"}, event]]:
+            collision["events"] = value
+            self.assertIn("collision.shared_expiry", set(scan.features(doc)))
+        lifetime["expiration_event"] = "other"
+        self.assertNotIn("collision.shared_expiry", set(scan.features(doc)))
+        lifetime["expiration_event"] = "splash"
+        collision["expire_on_contact"] = False
+        self.assertNotIn("collision.expire_with_event", set(scan.features(doc)))
+
     def test_controls(self):
         ui = Path(__file__).resolve().parents[1]/"addons/slot-poll/rp/ui"
         doc = json.loads((ui/"slot_poll.json").read_text())

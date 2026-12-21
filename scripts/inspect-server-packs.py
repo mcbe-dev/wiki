@@ -169,6 +169,22 @@ def features(doc):
                         yield "rc." + field
         if key == "particle_effect":
             components = doc[key].get("components", {})
+            collision = components.get("minecraft:particle_motion_collision")
+            if isinstance(collision, dict):
+                events = collision.get("events", [])
+                if isinstance(events, dict):
+                    events = [events]
+                names = {e["event"] for e in events if isinstance(e, dict) and isinstance(e.get("event"), str)}
+                lifetime = components.get("minecraft:particle_lifetime_events", {})
+                expiry = lifetime.get("expiration_event") if isinstance(lifetime, dict) else None
+                if names:
+                    yield "collision.named_event"
+                if collision.get("expire_on_contact") is True:
+                    yield "collision.expire"
+                    if names:
+                        yield "collision.expire_with_event"
+                    if isinstance(expiry, str) and expiry in names:
+                        yield "collision.shared_expiry"
             billboard = components.get("minecraft:particle_appearance_billboard", {})
             if "flipbook" in billboard.get("uv", {}):
                 yield "flipbook"
