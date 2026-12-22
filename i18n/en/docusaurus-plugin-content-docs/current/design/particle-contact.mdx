@@ -7,7 +7,7 @@ sources: [private-research]
 
 For one splash when a raindrop hits the ground, **attach the splash only to the collision event** and enable `expire_on_contact`. Wiring the same splash to `expiration_event` can produce visible effects in two places on one contact. If the effect should also appear when the drop expires in air, try the expiration path alone first.
 
-Of 796 files with collision in the [server sample](./server-pack-survey.mdx), 216 named a collision event, 100 enabled expiration on contact and 19 did both. One of those used the same event name for collision and expiration. We built two original test packs to investigate. `{code}` (source: private-research)
+Of 796 files with collision in the [server sample](./server-pack-survey.mdx), 216 named a collision event, 100 enabled expiration on contact and 19 did both. One of those used the same event name for collision and expiration. We built three original test packs to investigate. `{code}` (source: private-research)
 
 ## What does the speed gate affect?
 
@@ -26,11 +26,33 @@ Windows 1.26.71.1, 2026-12-22. White particles fell vertically from Y 74 at two 
 
 ![After two seconds, the first drop expired in air and a second marker appeared in lane two.](/img/design/contact-stoneEnd1.png)
 
-In lanes 5 and 6 **a threshold equal to the vertical speed still allowed the collision event**. Raising only the threshold to 2.1 left contact expiration and the expiration effect intact. If weak impacts still splash, check whether expiration triggers the same effect. A vertical drop cannot distinguish total speed from the component normal to a surface.
+In lanes 5 and 6 **a threshold equal to the vertical speed still allowed the collision event**. Raising only the threshold to 2.1 left contact expiration and the expiration effect intact. If weak impacts still splash, check whether expiration triggers the same effect.
+
+## Which speed matters at an angle?
+
+**The results on this floor and wall match the component toward the surface.** A drop moving sideways at four blocks per second and falling at three had speed five, yet produced no splash at threshold 3.1. A vertical drop at speed five produced a splash even at threshold five. `{measured}`
+
+In the third pack, PC24, the six lanes differ only in `min_speed`, from left to right 2.9, 3, 3.1, 4.9, 5 and 5.1. The (X, Y, Z) velocities below are calculated from the configured unit direction and initial speed. All lanes expire on contact. Check for six orange markers before counting the cyan ones.
+
+| Surface and argument | Velocity | Speed | Toward surface | Thresholds with cyan |
+| --- | --- | ---: | ---: | --- |
+| Stone floor `floor` | (0, −3, 0) | 3 | 3 | 2.9, 3 |
+| Stone floor `fast` | (0, −5, 0) | 5 | 5 | 2.9, 3, 3.1, 4.9, 5 |
+| Stone floor `slide` | (0, −3, 4) | 5 | 3 | 2.9, 3 |
+| Black concrete wall `wall` | (0, 0, 3) | 3 | 3 | 2.9, 3 |
+| Black concrete wall `glide` | (0, −4, 3) | 5 | 3 | 2.9, 3 |
+
+![A vertical drop at speed five produces five cyan markers.](/img/design/contact-angle-fast1.png)
+![An oblique drop at the same speed produces only two.](/img/design/contact-angle-slide1.png)
+![Moving three toward the wall and four down also produces two.](/img/design/contact-angle-glide1.png)
+
+All three runs per condition agreed across 15 captures. The wall tests kept the same boundary despite Y velocities of zero and −4. **Fall speed alone cannot predict a wall impact.** We tested two axis-aligned surfaces. Simultaneous corner contacts, slopes, acceleration and the internal formula remain unverified.
+
+For PC24, replace the last argument of `/scriptevent bwiki:angle slide` with one from the table. Allow at least ten seconds between launches.
 
 ## Does the engine merge identical event names?
 
-In the second experiment all six lanes used stone and expired on contact. Each cyan child emitter had `emitter_shape_point.offset` set to `[0, 0.45, 0]`. Collision events used the array form and children used `type: emitter`. We repeated the setup three times. `{measured}`
+In PC23 all six lanes used stone and expired on contact. Each cyan child emitter had `emitter_shape_point.offset` set to `[0, 0.45, 0]`. Collision events used the array form and children used `type: emitter`. We repeated the setup three times. `{measured}`
 
 ![Front view. Lanes three and four have separate upper and lower marks. The last has one brighter patch.](/img/design/contact-shared1.png)
 
@@ -59,6 +81,6 @@ We replaced only the stone in the first experiment with glass, lower oak slabs a
 
 ## Reproduce
 
-See `trials/particle-contact/README.md` in the repository for generation, camera setup, intervals and pixel checks. Use separate Creative flat worlds. Activate both v1.0.0 packs in each pair and run `/scriptevent bwiki:contact go`. See [particles](../rendering/particles.mdx) for file structure.
+See `trials/particle-contact/README.md` in the repository for generation, camera setup, intervals and pixel checks. Use separate Creative flat worlds. For PC22 and PC23, activate both v1.0.0 packs in each pair and run `/scriptevent bwiki:contact go`. See [particles](../rendering/particles.mdx) for file structure.
 
 The client showed a pack warning on entry even in an empty control world. The content log stopped updating, so we checked pack UUIDs, versions and the distinctive visual controls in each world. Internal callback order, collisions with entities, mobile and other renderers remain untested.

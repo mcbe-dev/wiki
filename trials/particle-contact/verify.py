@@ -46,3 +46,27 @@ for x,y in [(417,224),(413,252),(542,224),(547,252)]:
     r,g,b = top.getpixel((x,y))
     assert min(g,b) - r > 80
 print("Particle marker checks passed")
+
+
+def marker_centers(frame, color, row):
+    # Require a substantial solid interior. Adjacent impact and expiry marks
+    # can touch on the wall, so segment the two colors independently.
+    from itertools import groupby
+    segments = groupby(range(frame.width), lambda x: frame.getpixel((x,row)) == color)
+    runs = [list(xs) for match,xs in segments if match]
+    return [(xs[0]+xs[-1])/2 for xs in runs if len(xs) >= 10]
+
+
+for i in range(1,4 if private else 2):
+    for mode in ("floor","fast","slide","wall","glide"):
+        frame = read(f"angle-{mode}{i}")
+        wall = mode in ("wall","glide")
+        row = 175 if wall else 244
+        # Fixed projected lane centers for the two depth planes.
+        centers = [480 + (lane-2.5)*(104.5 if wall else 125) for lane in range(6)]
+        for color, count in [(orange,6),(cyan,5 if mode=="fast" else 2)]:
+            xs = marker_centers(frame,color,row)
+            assert len(xs)==count, (mode,i,color,xs)
+            for x,cx in zip(xs,centers):
+                assert abs(x-cx)<35, (mode,i,x,cx)
+print("Incidence marker checks passed")
