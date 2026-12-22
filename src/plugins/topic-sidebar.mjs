@@ -127,6 +127,7 @@ const topics = [
     'rendering/render-controllers',
     'design/server-art',
     'design/particle-contact',
+    'design/render-layers',
     'rendering/attachables-and-items',
     'rendering/block-rendering',
     'design/content-rendering-claims',
