@@ -1,0 +1,40 @@
+---
+title: Separate pet gaze from mood
+description: Layer a fox’s breathing, head tracking, ears and tail without overwriting its gaze.
+sidebar_position: 23
+sources: [private-research, repo-guide]
+---
+
+When a cheerful pose resets the head, check which clips write to it. Give gaze to the face, mood to the ears and tail, and breathing to the chest.
+
+<AddonDownload id="motion-pet" />
+
+## Watch the ears and tail together
+
+Enable both packs on flat ground. Walk slowly to one side. Alternate the last two commands while the fox is looking at you.
+
+~~~mcfunction
+/summon bwiki:pet ~ ~ ~3 180 0
+/event entity @e[type=bwiki:pet,c=1] bwiki:cheer
+/event entity @e[type=bwiki:pet,c=1] bwiki:calm
+~~~
+
+| Calm | Happy |
+| --- | --- |
+| ![Tilted ears](/img/design/motion-pet-calm.png) | ![Raised ears and tail](/img/design/motion-pet-cheer.png) |
+
+## Layer three motions
+
+1. In `rp/models/entity/pet.geo.json` give `chest` two branches, `face → ears` and `tail → tip`. Keep paws separate so they stay planted as the chest bobs by 0.4 units.
+2. The `look_at_player` goal in `bp/entities/pet.json` searches within nine blocks. In `rp/animations/pet.json` the watch clip limits pitch to ±18° and yaw to ±35°. If tracking stops, check target availability. This stationary pet has no follow AI.
+3. In `rp/entity/pet.json` advance `v.wag` by elapsed time multiplied by angular speed each frame. Multiplying the entire lifetime by a new speed can jump to a different phase.
+
+~~~text
+phase += deltaSeconds × (180 + 300 × happy)
+tailYaw = (12 + 18 × happy) × sin(phase)
+tipYaw = 16 × sin(phase - 38)
+~~~
+
+The 38° phase offset gives a shorter delay in seconds at higher speed. Amplitude changes immediately. Smooth `v.joy` for amplitude and ear angle if a mood switch looks abrupt.
+
+On Windows 1.26.71.1 the ear angle changed and the tail moved. Angles and rates above are authored settings. `{measured}` (source: private-research)

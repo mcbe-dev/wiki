@@ -1,0 +1,38 @@
+---
+title: Charge, launch and burst a magic star
+description: Connect charge, flight, burst and reset with one moving bone and one locator.
+sidebar_position: 26
+sources: [private-research, repo-guide]
+---
+
+If the star visibly rewinds to the altar, change the order. **Hide it at the destination, move it home while invisible, then grow it back.**
+
+<AddonDownload id="motion-spell" />
+
+## Inspect the path from the side
+
+Enable both packs and leave two blocks clear in front of the altar. Step to the side before running the second command.
+
+~~~mcfunction
+/summon bwiki:spell ~ ~ ~4 180 0
+/event entity @e[type=bwiki:spell,c=1] bwiki:cast
+~~~
+
+| Charge | Arrival |
+| --- | --- |
+| ![Growing star and purple particles](/img/design/motion-spell-charge.png) | ![Teal particles away from the altar](/img/design/motion-spell-burst.png) |
+
+## Give motion and effects one reference point
+
+In `rp/models/entity/spell.geo.json` leave the altar fixed and put the `core` locator on `star`. Register both particle aliases in `rp/entity/spell.json` and target the same locator in `rp/animations/spell.json`.
+
+| Clip time | Action |
+| --- | --- |
+| 0–0.60 s | Rise three units while scaling from 0.35 to 1.4. Emit violet particles at 0.24 s. |
+| 0.60–1.00 s | Move to local Z −32, two blocks at 16 units per block. Emit teal particles on arrival. |
+| 1.08–1.20 s | Hold zero scale. Return home at 1.12–1.13 s. |
+| 1.40 s | Restore 0.35 scale. Test again after 1.65 s. |
+
+Scalar scale keys produced a schema error on this build. Use three axes such as `[0, 0, 0]` at each timestamp. If the burst follows the reset, check [particle space](../design/render-layers.mdx). The example leaves emitted particles in world space.
+
+Windows 1.26.71.1 showed charging, flight, burst and repeat playback. The fixed path has no homing, wall collision or damage. For an actual projectile, emit one burst at the server hit position and remove the fixed-time burst. `{measured}` (source: private-research)

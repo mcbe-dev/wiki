@@ -1,0 +1,35 @@
+---
+title: Telegraph a monster’s hammer strike
+description: Build a readable anticipation pose, impact, recovery and rearm window for a stone guardian.
+sidebar_position: 22
+sources: [private-research, repo-guide]
+---
+
+If players miss the cue, give them a **held pose before the strike**. Keep both feet planted while lifting the hammer.
+
+<AddonDownload id="motion-monster" />
+
+## Trigger one strike
+
+Activate both packs in a test world with commands. Run each line separately. Repeat the second after two seconds.
+
+~~~mcfunction
+/summon bwiki:monster ~ ~ ~4 180 0
+/event entity @e[type=bwiki:monster,c=1] bwiki:strike
+~~~
+
+| Warning | After impact |
+| --- | --- |
+| ![Hammer raised](/img/design/motion-monster-up.png) | ![Gold dust below the hammer](/img/design/motion-monster-hit.png) |
+
+## Start at the hammer head
+
+1. In `rp/models/entity/monster.geo.json` keep `feet` independent. Parent `hammer` to `torso` and pivot at the shoulder [9, 16, 0]. Place `edge` under the head. Check the pivot if the handle drifts.
+2. In `rp/animations/monster.json` reach −68° on X at 0.36 s and hold until 0.44 s. To lengthen the warning, move the second key and everything after it, including the effect. Preserve the 0.11 s downswing.
+3. Reach +54° at 0.55 s, dropping the torso one unit. Emit `dust` from `edge` on the same key. Hold through 0.70 s and return by 1.20 s. Check floor penetration from the side after resizing.
+
+## When the next attack fails
+
+In `bp/entities/monster.json` the strike event enables synced `bwiki:active` and adds a timer. Reset clears it after 1.4 s. The controller in `rp/animation_controllers/monster.json` waits for both a cleared flag and a finished clip. Repeated commands during playback do not queue attacks.
+
+Windows 1.26.71.1 showed anticipation, impact, gold particles and repeat playback. This example applies no damage. For combat, start testing server hit timing at tick 11 at 20 ticks/s and check network delay separately. `{measured}` (source: private-research)

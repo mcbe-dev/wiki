@@ -1,0 +1,42 @@
+---
+title: Synchronize a geared press
+description: Drive two gears and a reciprocating ram from one angle and resume from a stopped pose.
+sidebar_position: 24
+sources: [private-research, repo-guide]
+---
+
+A press can snap back to rest when restarted. Keep just **the large gear angle** and derive every other part from it.
+
+<AddonDownload id="motion-press" />
+
+## Stop halfway
+
+Activate both packs on flat ground. Stop as the white mark approaches the top, wait and restart.
+
+~~~mcfunction
+/summon bwiki:press ~ ~ ~3 180 0
+/event entity @e[type=bwiki:press,c=1] bwiki:stop
+/event entity @e[type=bwiki:press,c=1] bwiki:run
+/event entity @e[type=bwiki:press,c=1] bwiki:fast
+~~~
+
+| Raised ram | Near contact |
+| --- | --- |
+| ![White timing marks and raised plate](/img/design/motion-press-high.png) | ![Another phase of the same press](/img/design/motion-press-low.png) |
+
+## Control speed in one place
+
+In `bp/entities/press.json` the synced `bwiki:gear` selects stop 0, run 1 or fast 2. Update phase once per frame in `rp/entity/press.json` under `pre_animation`. The tracks in `rp/animations/press.json` only read it.
+
+~~~text
+phase = (phase + 180 × deltaSeconds × gear) mod 360
+largeZ = phase
+smallZ = -2 × phase + 30
+ramY = 2.5 × (1 - cos(phase))
+~~~
+
+- In `rp/models/entity/press.geo.json` the large gear has 12 teeth and the small one six. The small gear turns twice as fast in reverse. Its 30° offset is half a tooth pitch. Adjust both ratio and offset when changing tooth counts.
+- The plate travels 0–5 units. The factor 2.5 is half the stroke. Align the lowest pose first if it clips the base.
+- Stop the angle increment. Zero blend weight would expose the rest pose. This client variable cannot guarantee phase across reloads or viewers. Keep production completion on the server.
+
+On Windows 1.26.71.1 two samples one second apart held the same pose after stopping. Both gears and the ram moved on fast. This is a decorative entity. `{measured}` (source: private-research)

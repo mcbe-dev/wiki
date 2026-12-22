@@ -1,0 +1,44 @@
+---
+title: Draw a saber and leave a short trail
+description: Check the blade path on a stand and reuse the same clip on a held attachable.
+sidebar_position: 25
+sources: [private-research, repo-guide]
+---
+
+Tune the mount separately from the swing when a blade intersects the arm. The stand and held saber use **the same cut clip**.
+
+<AddonDownload id="motion-blade" />
+
+## Check the path on a stand
+
+Activate both packs in a test world with commands. Run one line at a time.
+
+~~~mcfunction
+/summon bwiki:blade ~ ~ ~3 180 0
+/event entity @e[type=bwiki:blade,c=1] bwiki:cut
+/give @s bwiki:saber
+~~~
+
+![Teal trail and gold accent at the blade tip](/img/design/motion-blade-cut.png)
+
+In `rp/animations/blade.json` the grip pivots around the hand and the edge grows from the guard along Y. Drawing extends the blade from 0.02 to full length. If the handle stretches too, move the scale track to the child.
+
+| Time | Check |
+| --- | --- |
+| 0–0.32 s | Extend the blade while keeping its base at the guard. |
+| 0.52–0.68 s | Rotate from 58° to −72°. Emit teal particles from `point` at 0.52, 0.56, 0.60 and 0.64 s. |
+| 0.68–1.40 s | Accent the cut in gold, follow through and recover. |
+
+The grip carries `point` at full extension. Move the stand locator when resizing the blade. Each trail particle lasts 0.14 s. Emitting during retraction would leave particles beyond the tip.
+
+The stand plays a separate `trail` track alongside `cut`. We left the effects off the held version after the locator emitted above the player. `hold_on_last_frame` keeps the blade retracted between the end of the cut at 1.40 s and the timer reset at 1.65 s.
+
+## Move to the hand
+
+Select the saber, sneak and release. `rp/animation_controllers/hand.json` starts on the owner's sneak state and waits for release and clip completion before rearming. This demo has no attack-button hook or damage.
+
+![Blade extended in first person](/img/design/motion-blade-hand.png)
+
+Match the identifiers in `rp/attachables/saber.json` and `bp/items/saber.json`. In `rp/models/entity/saber.geo.json` bind only `mount` to the slot and parent `grip → edge` below it. Use `c.is_first_person` in the hold clip to split position and rotation. Pivot or origin changes can leave the grip at the player's feet. Align it from the front and side before testing the draw. If the icon is blank, match its item key against `rp/textures/item_texture.json`.
+
+Windows 1.26.71.1 showed repeat playback and trails on the stand and a draw on sneak while held. Particle placement was checked on the stand. Other skins and views may need mount adjustments. `{measured}` (source: private-research)

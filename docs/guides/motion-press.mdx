@@ -1,0 +1,42 @@
+---
+title: 기어와 프레스의 타이밍 맞추기
+description: 하나의 누적 각도로 기어 두 개와 왕복 피스톤을 구동하고 정지한 위치에서 다시 출발한다.
+sidebar_position: 24
+sources: [private-research, repo-guide]
+---
+
+기계를 껐다 켜면 피스톤이 원점으로 튀거나 기어와 타이밍이 어긋나기 쉽다. **큰 기어의 현재 각도 하나만 저장**하고 나머지 부품의 위치를 그 각도에서 구한다.
+
+<AddonDownload id="motion-press" />
+
+## 중간 위치에서 멈춰 보기
+
+두 팩을 적용한 평지에서 실행한다. 흰 표식이 위쪽을 지날 때 첫 정지 명령을 주고 잠시 기다렸다가 다시 돌린다.
+
+~~~mcfunction
+/summon bwiki:press ~ ~ ~3 180 0
+/event entity @e[type=bwiki:press,c=1] bwiki:stop
+/event entity @e[type=bwiki:press,c=1] bwiki:run
+/event entity @e[type=bwiki:press,c=1] bwiki:fast
+~~~
+
+| 올라가는 압판 | 바닥에 가까워진 압판 |
+| --- | --- |
+| ![기어 옆 흰 점과 압판 높이](/img/design/motion-press-high.png) | ![같은 모델의 다른 위상](/img/design/motion-press-low.png) |
+
+## 한 곳에서 속도 바꾸기
+
+`bp/entities/press.json`의 `bwiki:gear`는 정지 0, 작동 1, 고속 2다. `rp/entity/press.json`의 `pre_animation`이 매 프레임 각도를 한 번만 갱신한다. `rp/animations/press.json`에서는 그 값을 읽기만 한다.
+
+~~~text
+phase = (phase + 180 × deltaSeconds × gear) mod 360
+largeZ = phase
+smallZ = -2 × phase + 30
+ramY = 2.5 × (1 - cos(phase))
+~~~
+
+- `rp/models/entity/press.geo.json`에서 큰 기어는 이 12개, 작은 기어는 6개다. 작은 기어는 반대 방향으로 두 배 돈다. 30°는 작은 기어의 반 칸이라 이 사이에 맞물려 보이게 한다. 이 수를 바꾸면 비율과 시작 각도를 함께 고친다.
+- 압판은 0~5단위 움직인다. 위 식의 2.5는 왕복 폭의 절반이다. 압판이 바닥을 뚫으면 모델의 최저 자세부터 맞춘다.
+- 정지시킬 때는 각도 증가량만 0으로 만든다. `blend_weight`를 0으로 만들면 기준 자세가 나타난다. 클라이언트 변수를 쓰므로 재접속하거나 다른 플레이어가 볼 때 같은 위상을 보장하지 않는다. 실제 생산 완료 판정은 서버에 둔다.
+
+Windows 1.26.71.1에서 정지 명령 후 1초 간격으로 같은 자세를 확인했고 고속 전환 후 두 기어와 압판이 움직였다. 이 예제는 장식용 엔티티다. `{실측}` (출처: private-research)

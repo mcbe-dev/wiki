@@ -89,6 +89,12 @@ const topics = [
   ]],
   ['content/entities-group', '엔티티와 속성', 4, [
     'guides/custom-entity',
+    'guides/motion-kart',
+    'guides/motion-monster',
+    'guides/motion-pet',
+    'guides/motion-press',
+    'guides/motion-blade',
+    'guides/motion-spell',
     'content/entities',
     'content/entity-death-and-hurt',
     'content/entities-items-appendix',

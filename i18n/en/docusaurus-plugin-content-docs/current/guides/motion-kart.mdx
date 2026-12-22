@@ -1,0 +1,60 @@
+---
+title: Steering a kart and countersteering through a drift
+description: Compute wheel travel from radius and displacement, then separate steering input, chassis heading and the visible wheel angle.
+sidebar_position: 21
+sources: [private-research, repo-guide, ms-learn]
+---
+
+Keep the chassis turning into a corner while the front tires countersteer. Let the driving script own heading and the animation own the visible angle. Feeding the visible angle back into heading would reverse the turn during a slide.
+
+<AddonDownload id="motion-kart" />
+
+## Check the rig before driving
+
+Enable both packs on flat ground. Run one command at a time. The kart faces you from +Z, so the driver's left is on your right.
+
+~~~mcfunction
+/summon bwiki:kart ~ ~1 ~4 180 0
+/event entity @e[type=bwiki:kart,c=1] bwiki:left
+/event entity @e[type=bwiki:kart,c=1] bwiki:drift
+/event entity @e[type=bwiki:kart,c=1] bwiki:park
+~~~
+
+| Driver turns left | Same input with countersteer |
+| --- | --- |
+| ![Front tires and red steering mark](/img/design/motion-kart-left.png) | ![Reversed front wheels and steering mark with body roll](/img/design/motion-kart-drift.png) |
+
+The stationary controls also include `bwiki:right`, `bwiki:roll` and `bwiki:reverse`. Alternate the latter two to inspect the gold stripes. Interact or use `/ride @s start_riding @e[type=bwiki:kart,c=1] teleport_rider`. Use forward/back and left/right. Hold jump while turning at forward speed to slide. Sneak to exit.
+
+## Keep the wheels planted
+
+1. In `rp/models/entity/kart.geo.json`, `front_l` steers around Y. Its child `front_l_tire` rolls around X at the same pivot. Check parenting if the steering axis wobbles. Only `frame` leans.
+2. In `bp/scripts/main.js` project horizontal displacement onto the forward unit vector. Reverse yields negative travel and lateral slip contributes no forward travel. Reject jumps of at least 1.2 blocks per tick. The speed conversion assumes 20 ticks/s.
+3. Accumulate rotation in `rp/entity/kart.json` under `pre_animation`. Five model units give radius `5 / 16 = 0.3125` blocks, about 1.9635 blocks per turn. Use separate accumulators for different front and rear radii.
+
+~~~text
+deltaDegrees = signedBlocksPerSecond * deltaSeconds * 180 / (pi * radiusBlocks)
+roll = (roll + deltaDegrees) mod 360
+~~~
+
+## Separate turn and slip
+
+`bp/entities/kart.json` declares synced `bwiki:` properties for speed, steer and slip. Use `0.0` for a float default. Integer `0` failed to load here. The `@minecraft/server` 2.0.0 script reads [rider input and jump](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable). When forward travel exceeds 0.08 blocks per tick and jump is held, steering also becomes the signed slip target. Lateral damping drops and an outward impulse is applied.
+
+~~~text
+angle = clamp(28 * turn - 48 * slide, -32, 32)
+frontYaw = -angle
+handleRoll = 2.7 * angle
+~~~
+
+Approach steering and slip targets by fractions `min(1, 14 × Δt)` and `min(1, 9 × Δt)` respectively. For sustained left input of 1 the angle moves from +28° to −20°. Increase 9 for faster recovery or reduce 48 for milder countersteer. Drive both wheels and handle from this final angle. The Y and Z signs depend on the rig. Check the gold and red marks.
+
+## What the server packs show
+
+These are static findings from the [server sample](../design/server-pack-survey.mdx). `{code}` (source: private-research)
+
+- GALAXITE's `airporttrolley.entity.json` and `cart.generic.animation.json` use separate front and rear radii of 0.175 and 0.26875. Steering takes a quarter of yaw speed capped at ±45°. `drift.controller.json` triggers four wheel effects at modified move speed ≥ 0.5 and absolute yaw speed above 70. That gate controls visuals.
+- In cybox.kr, `entity/bogubkart.json` and `animations/bogubkart.animation.json` smooth speed, steering, slip and longitudinal load separately. Steering multipliers are 30 for front tires and −82 for the handle. `rita_kart_drive_state.animation_controllers.json` starts at 0.053 or above and stops below 0.048 to avoid chatter.
+- Server logic was unavailable. The countersteer gains 28 and 48 are choices for this example.
+
+On Windows 1.26.71.1 we captured the stationary controls and tried forward, left and jump while riding. The chassis continued turning as the tires countersteered. Real tire slip angles and low tick rate behavior remain untested. `{measured}` (source: private-research)

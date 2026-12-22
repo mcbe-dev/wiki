@@ -1,0 +1,35 @@
+---
+title: 몬스터가 내려찍기 전에 공격을 읽게 만들기
+description: 돌 수호자의 망치가 멈추는 구간, 타격 시점, 복귀와 재사용 대기를 나눠 만든다.
+sidebar_position: 22
+sources: [private-research, repo-guide]
+---
+
+피할 틈이 없는 공격은 휘두르는 구간을 통째로 늘리기보다 **공격 직전의 자세**를 먼저 읽히게 해 본다. 이 예제에서는 발을 땅에 두고 망치만 크게 들어 올린다.
+
+<AddonDownload id="motion-monster" />
+
+## 한 번만 재생하기
+
+명령을 허용한 월드에 두 팩을 켠 뒤 한 줄씩 실행한다. 두 번째 명령을 2초 뒤 반복한다.
+
+~~~mcfunction
+/summon bwiki:monster ~ ~ ~4 180 0
+/event entity @e[type=bwiki:monster,c=1] bwiki:strike
+~~~
+
+| 예고 | 타격 직후 |
+| --- | --- |
+| ![머리 위로 든 망치](/img/design/motion-monster-up.png) | ![망치 아래 금색 입자](/img/design/motion-monster-hit.png) |
+
+## 망치 끝부터 맞추기
+
+1. `rp/models/entity/monster.geo.json`에서 `feet`는 독립시킨다. `torso`의 자식 `hammer`는 어깨 [9, 16, 0]을 중심으로 돈다. `edge` 로케이터는 망치 아래쪽에 둔다. 손잡이가 늘어지면 회전 중심을 먼저 점검한다.
+2. `rp/animations/monster.json`에서 0.36초에 X 회전 −68°에 도달한 뒤 0.44초까지 유지한다. 예고를 늘릴 때는 두 번째 키부터 타격과 이펙트까지 함께 민다. 내려찍는 0.11초는 유지한다.
+3. 0.55초에 +54°로 내리며 몸통을 1단위 낮춘다. 같은 시간 키의 `dust`를 `edge`에 낸다. 타격 자세를 0.70초까지 유지하고 1.20초에 복귀한다. 무기를 길게 바꾸면 옆에서 바닥 관통부터 본다.
+
+## 두 번째 공격이 안 나올 때
+
+`bp/entities/monster.json`의 `strike` 이벤트가 동기화된 `bwiki:active`를 켜고 타이머를 추가한다. 1.4초 뒤 `reset`이 끈다. `rp/animation_controllers/monster.json`은 신호가 꺼지고 클립이 끝나야 다시 준비 상태가 된다. 재생 중 연타는 대기열에 쌓이지 않는다.
+
+Windows 1.26.71.1에서 예고, 내려찍기, 금색 입자와 재실행을 확인했다. 피해 판정은 없다. 전투에 연결할 때 서버의 판정 시점은 20틱 기준 11틱을 출발점으로 잡고 통신 지연을 따로 확인한다. `{실측}` (출처: private-research)
