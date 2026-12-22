@@ -13,13 +13,21 @@ sources: [private-research, repo-guide]
 
 [Meridian Vault 원본](https://github.com/mcbe-dev/modeling/tree/e2398aaf42f9a880cfb7b23c058210170e8f8376/meridian_vault/metronome_fox) · `tick` · 초당 20프레임으로 오프라인 렌더링했다. `{코드}` (출처: private-research)
 
-꼬리가 좌우로 기울 때 한쪽 귀만 반응하고, 머리는 반대편으로 약간 기운다. `menagerie.mjs`의 `tick`은 2.40초를 0~1의 진행률로 바꿔 삼각파를 만든다. 일정한 속도로 움직이다 끝에서 방향을 바꾸므로 추의 박자가 또렷하다.
+GIF는 **수정한 2.40초 클립**이다. 원본 `menagerie.mjs`는 삼각파가 0이 아닌 순간에 박자에 따라 부호를 뒤집는다. 꼬리 Z축이 0.55초의 −20°에서 0.60초의 +30°로 뛴다. 1.20초와 1.80초에도 50°씩 튄다.
+
+진행률 `u = t / 2.4`와 기존 페이드 가중치 `w`를 써서 `swing = w * Math.sin(4 * Math.PI * u)`를 만들고 네 본에 나눠 준다. 수정한 키프레임에서 0.05초당 최대 변화량은 9.555°다. [수정 클립 생성 스크립트](https://github.com/mcbe-dev/wiki/blob/main/scripts/smooth-meridian-fox.mjs)에 원본 애니메이션 경로와 새 출력 경로를 차례로 넘기면 된다.
 
 1. `RP/animations/metronome_fox.animation.json`에서 `tail`만 남겨 Z축 ±30°를 확인한다.
 2. `head`의 Z축에 반대 방향 5°를 준다. Y축은 별도 사인파로 살짝 늦춘다.
 3. `ear1`과 `ear3`에는 서로 반대쪽 반주기만 써서 한쪽씩 최대 12° 움직인다. 두 귀가 동시에 눕는다면 양수 부분을 고르기 전에 방향 부호를 곱했는지 본다.
 
-원본의 개별 애드온을 테스트 월드에 적용하고 `/summon modelling:metronome_fox ~ ~ ~4`로 소환한다. 정지 상태에서 8초 주기의 6.6초를 넘으면 `ritual`에 진입할 수 있다. 이동하거나 피격되면 동작을 놓칠 수 있다. 원본 링크는 저장소 접근 권한이 필요하다.
+원본의 개별 애드온을 테스트 월드에 적용하고 `/summon modelling:metronome_fox ~ ~ ~4`로 소환한다. 정지 상태에서 8초 주기의 6.6초를 넘으면 `ritual`에 진입할 수 있다. 이동 중에는 진입이 늦어진다. 일단 시작하면 피격이나 사망이 없는 한 클립이 끝난 뒤 걷기로 돌아간다. 원본 링크는 저장소 접근 권한이 필요하다.
+
+### 꼬리가 튀는 프레임 찾기
+
+Windows 1.26.71.1 · 원본과 수정본을 각각 별도 월드에 소환하고 감속 효과를 걸어 이동을 줄였다. 매 틱 위치를 강제로 바꾸지 않아도 꼬리가 몸통 양쪽으로 움직였다. 아래는 수정본이다. AI가 몸을 돌리므로 꼬리 끝은 화면 가장자리 대신 엉덩이를 기준으로 본다. 촬영 간격으로는 0.05초 단위의 변화량을 판별할 수 없다. `{실측}` (출처: private-research)
+
+![Metronome Fox 게임 화면](/img/design/meridian/metronome_fox-game.png)
 
 ## 직접 만들어 보기
 

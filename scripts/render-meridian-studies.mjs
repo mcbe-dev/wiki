@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import {smoothFox} from './smooth-meridian-fox.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -40,6 +41,8 @@ try {
     copy('meridian_vault/'+id+'/RP');
     copy('meridian_vault/'+id+'/'+id+'.bbmodel');
   }
+  const fox = path.join(root,'metronome_fox/RP/animations/metronome_fox.animation.json');
+  fs.writeFileSync(fox, JSON.stringify(smoothFox(JSON.parse(fs.readFileSync(fox,'utf8')))));
   // Reuse the collection's sampler, depth renderer, UVs, billboards and tire effects.
   // Stop before its gallery writer so the checkout and original previews stay untouched.
   const src = fs.readFileSync(path.join(root,'render.mjs'),'utf8');
