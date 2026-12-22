@@ -447,3 +447,25 @@ Measured on 2026-12-16 under the same conditions as section 18. The packs are in
 | `variable.chest_layer_visible` | 0.0 in `parent_setup` of a chest attachable, control without `parent_setup` | the jacket layer of the skin stays visible in both. The vanilla third-person render controller uses this variable to hide only `bodyArmor`, `leftArmArmor`, `rightArmArmor`, and `belt` | items |
 
 - Marketplace skins and character creator skins were not measured.
+
+## 24. Equipment slots and maps
+
+Measured on 2026-12-20 on Windows 1.26.71.1 in a flat world without experiments. The fixture is `addons/re12-probes/fixtures/worn-attachable-controls`, and `/scriptevent wa:<scene>` shows a scene. There was one player and one run per condition, with a free camera for third person and `gfx_hidehand` at 0. Each slot drew one box of its own color in a row above the head.
+
+| Item | Setup | Result | Related |
+|---|---|---|---|
+| Seven player slots | marker items in four armor slots, `slot.armor.body`, and both hands | all seven boxes appear together | attachables-and-items |
+| Seven slots of a custom entity | `enable_attachables: true` | all seven boxes appear together. `slot.saddle` and `slot.equippable` did not accept the custom item, so drawing from them was not measured | attachables-and-items |
+| Five decorations in one item | a geometry and render controller per decoration, five bits of the blue dye value | each bit shows only its decoration. At value 31 all five appear together | attachables-and-items |
+| Reading the hotbar | `q.is_item_name_any('slot.hotbar', n, ...)` | only boxes for slots holding the item appear. Adding `c.owning_entity->q.` logs `unhandled request for unknown variable` | attachables-and-items |
+| Two riding entities | `parrot_tame` family, bones without cubes, `addRider` | both return `true`, and a third returns `false`. 14 boxes appear on top of the player's seven. The position follows walking, jumping, and sneaking | attachables-and-items |
+| Rotation of riders | the player turned by about 90 degrees at a time | the server value stays at 0 and the view is misaligned. Calling `setRotation` every tick aligns it | attachables-and-items |
+| Limb decorations and binding | walking with a chest item: binding `'rightArm'`, binding `'rightarm'` (bone pivot 0), and no binding with the player's bone names and pivots | uppercase logs a missing bone error and does not follow the limbs. Lowercase moves but sits in the wrong place. Same-named bones move with the limbs | attachables-and-items |
+| Riders while walking | the same item worn by a rider | limb decorations stay still while the player walks | attachables-and-items |
+| The rider's own animation | bones rotated by `q.modified_distance_moved`, `q.modified_move_speed`, `q.life_time`, and `q.ground_speed` | the first two do not move, the last two do. A phase accumulated from `q.ground_speed` swings the limbs, out of step with the player | attachables-and-items |
+| Aligning riders with Molang | the difference between `q.ride_body_y_rotation` and `q.body_y_rotation` on the body bone, with both signs | neither matches the player's direction | attachables-and-items |
+| Riders in first person | looking ahead and up | the boxes are not visible | attachables-and-items |
+| `filled_map` in armor slots | a map without an ID from `/replaceitem`, in five slots of the player and of a custom entity | nothing is drawn. In third person the hands show the map icon | attachables-and-items |
+| `map/<ID>_0` texture | a 128x128 plane on a head attachable and on an entity | both show the map picture | attachables-and-items |
+| Loading the map texture | after re-entering the world: map in the inventory, held in third person, held in first person | the first two show a magenta and black checkerboard. The picture appears only after holding the map in first person | attachables-and-items |
+| Updating the map texture | floor colors changed under the same conditions | the new color appears only while the map is held in the main or off hand in first person | attachables-and-items |

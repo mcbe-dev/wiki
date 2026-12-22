@@ -32,7 +32,7 @@ To turn a vanilla item into a 3D model, use the vanilla attachable identifier (f
 - In Blockbench, right-click the root folder, Edit binding, item slot, in that order.
 - If the binding looks off, add a root bone that wraps the item bones. The attachable bone structure must follow the player's hand bones. You can also bind to a bone name in the player geometry (`humanoid.geo.json`) as in `q.item_slot_to_bone_name('leftArm')`.
 - If the item renders at the player's feet or center, the hand binding is missing (see the vanilla bow sample). An animation file is also needed.
-- Bones to bind per piece of equipment: helmet `'head'`, chestplate `'body'` (arm parts `'rightArm'` and `'leftArm'`), leggings `'belt'` and the legs, boots `'rightLeg'` and `'leftLeg'`, items `'rightItem'` and `'leftItem'`. The value is Molang, so wrap it in quotes. `c.item_slot` has no values for the leg and feet armour slots, so for armour write the bone name directly instead of `q.item_slot_to_bone_name(c.item_slot)` (source: bedrock-notebook) `{docs}`.
+- Bones to bind per piece of equipment: helmet `'head'`, chestplate `'body'` (arm parts `'rightArm'` and `'leftArm'`), leggings `'belt'` and the legs, boots `'rightLeg'` and `'leftLeg'`, items `'rightItem'` and `'leftItem'`. The value is Molang, so wrap it in quotes. `c.item_slot` has no values for the leg and feet armour slots, so for armour write the bone name directly instead of `q.item_slot_to_bone_name(c.item_slot)` (source: bedrock-notebook) `{docs}`. On 1.26.71.1, an uppercase letter in an armor slot binding, such as `'rightArm'` or `'leftLeg'`, logs `binding expression returned a bone name that doesn't exist` and the piece does not follow the limb. Pieces for limbs move with them when their cubes are in unbound bones with the player's names and pivots (`rightArm` `[-5, 22, 0]`, `leftLeg` `[1.9, 12, 0]`) `{measured}`.
 - The auto-attachables the game makes for items and blocks without an attachable file look only at the entity geometry's bones. Hand slots need `rightItem` to render at all, the main hand needs `rightArm` and `rightItem`, and the off hand needs `leftArm`, `leftItem` and also `rightItem` (parenting does not matter). If something is worn in the head slot and there is no `head` bone, hand items do not render either. The only blocks that render as head-slot auto-attachables are `minecraft:pumpkin` and `minecraft:carved_pumpkin`. The client entity's `enable_attachables` and `hide_armor` affect only data-driven attachables, and `held_item_ignores_lighting` affects only auto-attachables in the hands (source: bedrock-notebook) `{docs}`. The last point matches the observation in the section on turning off lighting below `{docs}`.
 
 ## Positioning
@@ -143,7 +143,8 @@ A held filled map is drawn in three separate parts. This was read from the Windo
 - The map renderer draws a 128-unit plane on the transform it is given. The background mesh is (-7, -7) to (135, 135); the map picture is (0, 0) to (128, 128) at z -0.01. There are 30 icon meshes: 0 to 15 use one cell of the 4x4 `textures/map/map_icons` atlas, 16 to 29 use a whole structure icon.
 - The map picture is a texture `map/<map ID>_<number>` built at run time for each map ID. It is not a resource pack file.
 - Maps in item frames use the same renderer.
-- Not checked: whether an attachable over `minecraft:filled_map` removes the engine map plane, and whether the `map/<ID>_<number>` texture can be referenced from an entity texture path.
+- `map/<ID>_0` also works as a texture path of an entity or attachable ([maps in equipment slots](#maps-in-equipment-slots)).
+- Not checked: whether an attachable over `minecraft:filled_map` removes the engine map plane.
 
 ### Showing the map picture in JSON UI
 
@@ -248,6 +249,29 @@ So a map drawn beforehand can be shown without the player holding it.
 
 Repeating steps 3 and 4 after leaving and joining the world showed the picture 3 out of 3 times. The frame was in place for 2 to 3 ticks. Putting the map in a frame for 1 tick with the beta `BlockItemFrameComponent.setFramedItem` also worked 3 out of 3 times. The pixels are about 64KB and come again each time the frame is filled. If the player turns away during that time the map may not be drawn, so fill all 6 frames or try again. Several players and other platforms are `{unverified}`.
 
+### Maps in equipment slots
+
+A filled map in an equipment slot does not draw its picture. The engine draws map pictures only in the first-person hand and in item frames `{code (binary)}`. In third person even a held map shows the map icon, not the picture. `{measured}` (Windows 1.26.71.1, local world, one player, one run per case)
+
+| Slot holding the map | Putting it there | Third-person view |
+| --- | --- | --- |
+| Main hand, off hand | works | map icon |
+| Player head | `/replaceitem` works, `setEquipment` returns `false` | nothing |
+| Player body (`slot.armor.body`) | `/replaceitem` reports success | nothing |
+| Player chest, legs, feet | `/replaceitem` reports success but the slot stays empty | nothing |
+| The four armor slots and body of a custom entity | `/replaceitem` reports success | nothing |
+
+To wear a map picture, equip a custom item instead of the map and set the texture of its attachable to `map/<map ID>_0`. The 128x128 map picture appears on the plane. The same path works as a client entity texture `{measured}`.
+
+```json
+"textures": { "default": "map/-94489280496_0" }
+```
+
+- The map ID is a fixed value in the resource pack. Each map needs its own attachable or texture key, and a map created during play needs a rebuilt pack.
+- The viewer's client must have drawn that map once in the first-person hand or in an item frame. Until then the plane is a magenta and black checkerboard. Holding the map while in third person does not load it.
+- Changed terrain also appears only while the map is held in first person, in either hand. With the map only in the inventory, the previous picture stays.
+- Another player's view, and loading through an item frame, were not measured in this setup.
+
 ## Map texture loading and retention
 
 Windows 1.26.71.1, three runs per condition. Holding or viewing the matching map in a frame loaded its texture. A shelf or a different framed map did not. [Trial record](../design/boundary-condition-measurements.mdx#4-map-pictures-on-the-hud)
@@ -318,6 +342,43 @@ Use `entity_emissive_alpha` for glowing parts and `breeze_wind_charge` for unsha
 - Elytra: The cape texture overwrites the whole elytra texture, and an extra geometry texture breaks together with the cape (unresolved). If an edited custom elytra model looks broken, one answer says the likely cause, unless you use custom animations, is that the model was moved off center while editing rather than the pivot `{single report}`. In multiplayer, several players' elytras can show the same cape texture; one explanation is that the last loaded cape texture overrides the `textures/models/armor/elytra` path, and a resource pack that points elytras at a separate texture path such as `textures/models/armor/elytra.png` (placed at the top of the global resource packs) made each player show their own cape (with a reported side effect of some elytra visuals missing, `{single report}`).
 - The TGA files in the vanilla armor folder are for VV PBR (metallic look and shine) and are optional for custom armor. Instead, each texture can get a heightmap and MER through its `texture_set.json`.
 - An attempt to make vanilla armor trims glow under VV with a MERS PNG (min_engine 1.26.0, PBR and VV capability settings) did not glow (unresolved).
+
+## Showing more equipment on the body
+
+One entity draws attachables from exactly seven slots: head, chest, legs, feet, body, main hand, and off hand `{code (binary)}`. Data cannot add an eighth. The body slot (`slot.armor.body`) is not limited to mobs such as wolves: it is also drawn on players and on custom entities with `enable_attachables`. With a custom item in each of the seven slots, all seven appear together. `{measured}` (Windows 1.26.71.1, one player, third person)
+
+Fill the player's body slot with `/replaceitem entity @s slot.armor.body 0 <item>`. The script `EquipmentSlot` enum has no entry for it (`@minecraft/server` 2.12.0).
+
+These methods draw more decorations than there are slots.
+
+| Method | Measured | Limits |
+| --- | --- | --- |
+| Several decorations in one item | one chest item toggled a crown, a backpack, shoulder pads, a belt, and ankle cuffs separately | uses one slot. The combination has to be stored in the item data |
+| An item that reads the hotbar | a leg item showed a marker for each hotbar slot holding a given item | measured only on the player's own screen |
+| Invisible entities riding the player | two riders added 14 slots, 21 items in total | not visible in the player's own first person. The server has to align the rotation |
+
+**Several decorations in one item.** Give each decoration its own geometry and render controller, and list all of them in the attachable's `render_controllers`. Each can use a different texture, and its cubes go into bones with the player's bone names and pivots (`head`, `body`, `rightArm`, `leftLeg`, and so on) without a binding. Limb decorations then move with the player's limbs while walking. The on and off values were sent in the dye color of `minecraft:dyeable`. This condition draws a decoration only when the second bit of the blue value is set.
+
+```json
+"part_visibility": [
+  { "*": "math.mod(math.floor(math.round(q.armor_color_slot(1, 2) * 255) / 2), 2)" }
+]
+```
+
+The first argument is chest slot number 1 and the second is the blue component. One component holds 8 bits, so red and green bring the total to 24.
+
+**An item that reads the hotbar.** With `q.is_item_name_any('slot.hotbar', 3, 'ns:item')` in `part_visibility`, the bone appears only while that hotbar slot holds the item. Adding `c.owning_entity->q.` logs an unknown variable error. Whether other players see it was not measured.
+
+**Riding entities.** Give the client entity bones without cubes (`body`, `head`, `rightArm`, `rightItem`, and so on) and `enable_attachables: true`, and put `parrot_tame` in `minecraft:type_family` in the behavior pack. The vanilla player has seats for parrots, so `player.getComponent('rideable').addRider(entity)` returns `true` for up to two entities. Equip them with `/replaceitem`.
+
+- The position follows the player while walking, jumping, and sneaking.
+- The rotation does not follow by itself. Calling `entity.setRotation(player.getRotation())` every tick aligns it. That is the view direction, so it differs from the body when only the head turns.
+- The player's limb movement is not passed on. Limb decorations worn by the rider stay still while the player walks. Equipment follows the rider's own bones, so only the rider's animations move it.
+- On the rider, rotations built from `q.modified_distance_moved` and `q.modified_move_speed` did not move during walking, while `q.ground_speed` responded. Accumulating `v.phase = math.mod(v.phase + q.ground_speed * q.delta_time * 150, 360);` in `pre_animation` and swinging the limbs with it imitates walking, but out of step with the player.
+- Keep limb decorations in the player's seven slots and use riders for the back, above the shoulders, or above the head.
+- The seats are shared with parrots.
+
+[Measurement record](../design/content-rendering-claims.mdx#24-equipment-slots-and-maps)
 
 ## Fishing line
 

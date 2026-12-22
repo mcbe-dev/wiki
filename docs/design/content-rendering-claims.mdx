@@ -447,3 +447,25 @@ sources:
 | `variable.chest_layer_visible` | 가슴 어태처블의 `parent_setup`에 0.0, 대조는 `parent_setup` 없음 | 둘 다 스킨의 재킷 층이 그대로 보임. 바닐라 3인칭 렌더 컨트롤러는 이 변수로 `bodyArmor`, `leftArmArmor`, `rightArmArmor`, `belt`만 숨김 | items |
 
 - Marketplace 스킨과 캐릭터 생성기 스킨은 재지 않았다.
+
+## 24. 장비 칸과 지도
+
+2026-12-20, Windows 1.26.71.1, 실험 토글 없는 평지 월드다. 픽스처는 `addons/re12-probes/fixtures/worn-attachable-controls`이고 장면은 `/scriptevent wa:<장면>`으로 띄운다. 플레이어는 한 명, 조건마다 1회이며 3인칭은 자유 카메라다. `gfx_hidehand`는 0이다. 칸마다 색이 다른 상자 하나를 머리 위 한 줄에 그리게 했다.
+
+| 항목 | 구성 | 결과 | 관련 |
+|---|---|---|---|
+| 플레이어 7칸 | 갑옷 4칸, `slot.armor.body`, 양손에 표식 아이템 | 상자 7개가 함께 보임 | attachables-and-items |
+| 커스텀 엔티티 7칸 | `enable_attachables: true` | 상자 7개가 함께 보임. `slot.saddle`과 `slot.equippable`에는 커스텀 아이템이 들어가지 않아 그려지는지 재지 못함 | attachables-and-items |
+| 아이템 하나의 장식 5개 | 장식별 지오메트리와 렌더 컨트롤러, 염색 색의 파란색 5비트 | 비트마다 해당 장식만 켜짐. 값 31에서는 5개가 함께 보임 | attachables-and-items |
+| 핫바 읽기 | `q.is_item_name_any('slot.hotbar', n, ...)` | 아이템이 든 칸의 상자만 보임. `c.owning_entity->q.`를 붙이면 `unhandled request for unknown variable` 오류 | attachables-and-items |
+| 올라탄 엔티티 2마리 | `parrot_tame` 가족, 큐브 없는 본, `addRider` | 둘 다 `true`이고 세 번째는 `false`. 플레이어 7개에 더해 14개가 보임. 걷기, 점프, 웅크리기에서 위치가 따라옴 | attachables-and-items |
+| 올라탄 엔티티의 방향 | 플레이어를 약 90도씩 돌림 | 서버 값은 0도에 머물고 화면에서도 어긋남. 매 틱 `setRotation`을 부르면 일치함 | attachables-and-items |
+| 팔다리 장식과 바인딩 | 가슴 칸 아이템을 입고 걷기. `'rightArm'` 바인딩, `'rightarm'` 바인딩(본 피벗 0), 바인딩 없이 플레이어와 같은 이름과 피벗 | 대문자는 본이 없다는 오류가 나고 팔다리를 따라가지 않음. 소문자는 움직이지만 위치가 어긋남. 같은 이름의 본은 팔다리와 함께 움직임 | attachables-and-items |
+| 올라탄 엔티티와 걷기 | 같은 아이템을 올라탄 엔티티에 입힘 | 플레이어가 걸어도 팔다리 장식이 멈춰 있음 | attachables-and-items |
+| 올라탄 엔티티의 자체 애니메이션 | 본마다 `q.modified_distance_moved`, `q.modified_move_speed`, `q.life_time`, `q.ground_speed`로 회전 | 앞의 둘은 움직이지 않고 뒤의 둘은 움직임. `q.ground_speed`를 쌓은 위상으로 팔다리가 흔들리지만 플레이어와 박자가 다름 | attachables-and-items |
+| 올라탄 엔티티의 방향을 Molang으로 맞추기 | 몸 본에 `q.ride_body_y_rotation`과 `q.body_y_rotation`의 차이를 두 부호로 적용 | 둘 다 플레이어의 방향과 맞지 않음 | attachables-and-items |
+| 올라탄 엔티티와 1인칭 | 정면과 위를 봄 | 상자가 보이지 않음 | attachables-and-items |
+| 갑옷 칸의 `filled_map` | `/replaceitem`으로 넣은 지도 ID 없는 지도. 플레이어와 커스텀 엔티티의 5칸 | 아무것도 그려지지 않음. 3인칭의 손에서는 지도 아이콘이 보임 | attachables-and-items |
+| `map/<ID>_0` 텍스처 | 머리 칸 어태처블과 엔티티의 128x128 판 | 둘 다 지도 그림이 나옴 | attachables-and-items |
+| 지도 텍스처의 로드 | 월드에 다시 들어가 지도를 인벤토리에 둔 상태, 3인칭에서 손에 든 상태, 1인칭에서 손에 든 상태 | 앞의 둘은 자홍색과 검은색 격자. 1인칭에서 든 뒤에만 그림이 나옴 | attachables-and-items |
+| 지도 텍스처의 갱신 | 바닥 색을 바꾸고 같은 조건을 비교 | 1인칭에서 주손이나 보조손에 들고 있을 때만 새 색이 나옴 | attachables-and-items |
