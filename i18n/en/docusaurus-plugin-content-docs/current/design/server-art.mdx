@@ -1,0 +1,124 @@
+---
+title: Pixel art and model animation in server packs
+description: Color budgets for small icons, emissive alpha, mirrored UVs, distance gates, playback speed and effect timing
+sidebar_position: 16
+sources: [private-research, repo-guide]
+---
+
+We gave four materials the same orange texture with an alpha ramp. At midnight, lower alpha brought the blended surface closer to the background and made both emissive surfaces brighter. **Check which material draws a face before painting a shadow or glow into its alpha channel.**
+
+![At midnight, alpha test, blend, emissive alpha and emissive from left to right. Input alpha decreases downward.](/img/design/survey-backmidnight1.png)
+
+## Alpha thresholds and emission
+
+Windows 1.26.71.1, 2026-12-22. We held RGB at (250,125,50) and changed alpha every two rows of a 16×16 texture. All three repeats in front of black concrete gave these **red channel** samples from 900×473 PNGs. They describe the captured output only. `{measured}` (source: private-research)
+
+| Midnight, left to right | 255 | 192 | 128 | 127 | 64 | 38 | 1 | 0 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `entity_alphatest` | 60 | 60 | 60 | 2 | 2 | 2 | 2 | 2 |
+| `entity_alphablend` | 60 | 46 | 31 | 31 | 17 | 11 | 2 | 2 |
+| `entity_emissive_alpha` | 60 | 107 | 155 | 155 | 202 | 222 | 249 | 250 |
+| `entity_emissive` | 60 | 107 | 155 | 155 | 202 | 222 | 249 | 250 |
+
+- Alpha test retained 128 and showed the background at 127. Compare edge thickness in game with the partially transparent pixels in the source.
+- We preserved orange RGB at zero alpha. Both emissive columns retained color there. Check whether export turns those hidden RGB values black. A checkerboard preview cannot show the difference.
+- At noon both emissive columns gave 192 at alpha 255 and 250 at zero. The difference between the materials appeared when we moved the camera.
+
+![The same four columns at noon](/img/design/survey-backnoon1.png)
+
+Each cube had only its `north` face defined. Above, the camera looks from +Z toward −Z. From the opposite side only `entity_emissive_alpha` and `entity_alphatest` remained visible. Left and right also swap. This observation is specific to this one-face model. Inspect both sides and [culling settings](../rendering/materials-and-shaders.mdx) when a material change makes a model disappear.
+
+![Only two positions show a card from the opposite side](/img/design/survey-frontNoon.png)
+
+## Where small icons spend their colors
+
+We deduplicated loose PNG and TGA files from the [server survey](./server-pack-survey.mdx) by bytes. The same image can occur in several folders. Intermediate alpha includes at least one value from 1 to 254. Binary alpha uses both 0 and 255 exclusively. `{code}`
+
+| Path | Read | Binary alpha | Intermediate alpha | Confirmed 1–16 visible RGB colors |
+| --- | ---: | ---: | ---: | ---: |
+| `textures/items` | 7,997 | 4,580 | 3,298 | 2,752 |
+| `textures/blocks` | 4,283 | 2,229 | 270 | 3,021 |
+| `textures/entity` | 8,296 | 5,640 | 2,241 | 3,922 |
+| `textures/particle` | 2,821 | 1,070 | 1,739 | 1,747 |
+
+**Compare at native size.** One 16×16 green item spends 87 of 176 visible pixels on a single mid-green, shifting darker sides toward teal and lighter surfaces toward yellow. A second ink item uses dark purple for 61 of 125 visible pixels and pure white for only three. Both share dark purple RGB (44,30,49). Changing the area occupied by highlights and broad surfaces can differentiate materials within a shared palette. `{code}` `{inferred}`
+
+**Painting order.** Block out the silhouette on transparency. Reserve the largest plane for the midtone. Connect the shadows where faces meet. Highlight one focal corner first and compare the icon against light and dark slots before outlining a whole edge.
+
+**Separate an insect's body and glow.** One client entity references the same geometry in two controllers. The alpha-tested pass hides the glowing bone, and the emissive-alpha pass hides the body. A separate 16×32 texture has 490 pixels at alpha 0, ten at 38, two at 54 and ten at 255. We inspected the original files and ran the synthetic chart above. Check for bones drawn twice before adding a pass. `{code}`
+
+Of 687 texture set files, 391 specified `metalness_emissive_roughness`, 289 specified `metalness_emissive_roughness_subsurface` and 16 specified `heightmap`. One variant points to a surface map with a different stem from its color texture. Follow the actual reference. Material files included `DisableCulling` in 29 files, `DisableDepthWrite` in 28, `USE_EMISSIVE` in 16 and `USE_UV_ANIM` in 34. Check inheritance and renderer support separately.
+
+## Face UVs and thin structures
+
+Of 15,200 geometry files, 12,490 had per-face UVs, 10,942 negative UV sizes, 7,854 cubes specifying a subset of faces, 7,122 a zero dimension and 1,687 UV rotation. Categories overlap. `{code}`
+
+- **Symmetry.** Both halves of our card read 16 pixels across eight model units. One starts at U 0 with width 16. The other starts at 16 with width −16. The orange accent painted at one end appears on both outer edges. Move the starting coordinate to the opposite edge when negating the width.
+- **Thickness and rotation.** Fractional sizes occurred in 7,081 files, cube rotation in 8,925 and positive `inflate` in 2,427. In 626 files an inflated cube followed another with matching origin, size, rotation and pivot notation. These are shell candidates because they may belong to different bones. Align parents and pivots and test joints at full flexion.
+- **Planes and meshes.** Of 151 files containing `poly_mesh`, one used four positions, two normals, four UVs, two polygons and normalized UVs. Its runtime support remains unverified. Give the two faces different test colors to diagnose missing sides.
+
+![Orange outer edges and two kinds of yellow markers](/img/design/survey-noon1.png)
+
+## Split lighting and distance conditions
+
+The gray patch was RGB (128,128,128) with `entity_alphatest`. Left to right, the cards enable both flags, only `filter_lighting`, only `ignore_lighting`, or neither. Other settings match. `{measured}`
+
+| Captured RGB | Both | Filter only | Ignore only | Omitted |
+| --- | --- | --- | --- | --- |
+| Noon | 106,106,106 | 98,98,98 | 106,106,106 | 98,98,98 |
+| Midnight | 106,106,106 | 31,31,48 | 106,106,106 | 31,31,48 |
+
+All three runs agreed. With `ignore_lighting` the result stayed constant but differed from the source value of 128. We detected no independent effect of `filter_lighting` here.
+
+![The first and third cards stay bright at night](/img/design/survey-midnight1.png)
+
+Only the upper right marker on each card checks `q.distance_from_camera < 8.0`. The left marker uses `pre` and `post` at one second in a two-second loop to change height by six model units. At camera Z 0.5, −1.1 and −3.5 we counted four, the central two and zero right markers in three runs. The outer cards crossed the threshold first despite equal depth. We did not measure frame cost. `{measured}`
+
+![Only the middle two cards keep the right marker at the middle distance](/img/design/survey-z-1.1-2.png)
+![Only animated markers remain at the far distance](/img/design/survey-z-3.5-2.png)
+
+## Reuse keyframes across movement states
+
+Five butterfly clips had structurally identical `bones`. Three used the same four-second length with different animation clock increments. Movement and anger split the controller into idle, travel and escape with a 0.12 blend transition. `{code}`
+
+| State | Frame delta multiplier | Calculated uninterrupted cycle |
+| --- | ---: | ---: |
+| Idle | 0.8125 | 4.92 s |
+| Travel | 1.25 | 3.20 s |
+| Escape | 2.0625 | 1.94 s |
+
+Reuse tracks when only wingbeat frequency changes. To change how far the wings fold, adjust the angles or weight too. These periods are calculated from the files.
+
+- **Paths and jumps.** Bone tracks used Catmull-Rom in 1,127 files. A single object contained both `pre` and `post` in 723 files. Final poses were held in 1,277. Check for intersections between smooth keys and inspect both sides of a jump. Position, rotation and scale appeared in 3,457, 3,961 and 2,581 files respectively.
+- **Layers.** A state listed multiple animations in 198 files, blend transitions appeared in 310 and object-valued transitions in three. Two examples used ten samples falling from 1 to 0 over 0.2 seconds with gentle ends. Check which bones both tracks write when layering hand and torso motion.
+- **Effect timing.** Of 50 files with sound and particle tracks in a single animation, 38 shared at least one exact timestamp string. One attack clip had four shared keys. Compare contact pose, effect keys, client aliases and locator. Verify sound duration and existing particle lifetime separately after changing playback speed.
+
+## Compare linear, curved and stepped motion in one frame
+
+We lifted matching markers by 16 model units. Orange and cyan are low at seconds 0 and 1 and high at 2 and 3. Only cyan sets `lerp_mode: catmullrom` at each key. Yellow has a low `pre` and a high `post` at 1.5 seconds. Four entities use different fixed `anim_time_update` values under one camera. `{measured}`
+
+![Time increases to the right. Each group shows linear orange, curved cyan and stepped yellow.](/img/design/survey-keys.png)
+
+| Fixed time | Linear Y | Catmull-Rom Y | Step Y |
+| --- | ---: | ---: | ---: |
+| 1.01 s | 246 | 247 | 247 |
+| 1.25 s | 230 | 233 | 247 |
+| 1.75 s | 196 | 193 | 179 |
+| 1.99 s | 180 | 179 | 179 |
+
+Y is the top pixel row of the marker in a 900×473 frame. Smaller means higher. Three captures of the same scene agreed. The curve was three pixels lower early and three higher late. This result uses equal neighboring heights at each end. Try that spacing to slow a wing at the ends of its stroke. For a sudden contact pose, set separate values on either side of the key as in yellow. We did not sample exactly 1.5 seconds.
+
+## Reproduction and limits
+
+Run with Python 3.10+ and Pillow. Each result contains a unique-file count, server-folder count and private example paths. Keep the paths local.
+
+```sh
+python -B scripts/inspect-pack-art.py SERVER_FOLDERS > art.json
+python -B trials/server-art/generate.py gauge
+python -B trials/server-art/alpha.py alpha
+python -B trials/server-art/tracks.py tracks
+```
+
+We read 58,024 unique images. Two more exceeded 16,777,216 pixels and five failed to decode. Palette counts are lower bounds because we counted only images with at most 1,024 distinct RGBA values. Aspect ratio alone does not identify a flipbook. JSON counts include archives.
+
+Use separate worlds for the three rigs because they share entity IDs. See `trials/server-art/README.md` for commands and sample coordinates. The Windows client displayed a pack warning on entry even in the control world without extra packs. We observed the models and distinct material outputs on screen. The warning remains unexplained. Other renderers and mobile were not tested.

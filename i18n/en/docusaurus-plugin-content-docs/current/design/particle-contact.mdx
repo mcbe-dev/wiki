@@ -1,0 +1,86 @@
+---
+title: Why a particle can splash twice on contact
+description: Testing the speed threshold, collision and expiration events, and impact heights on glass, slabs and fences.
+sidebar_position: 17
+sources: [private-research]
+---
+
+For one splash when a raindrop hits the ground, **attach the splash only to the collision event** and enable `expire_on_contact`. Wiring the same splash to `expiration_event` can produce visible effects in two places on one contact. If the effect should also appear when the drop expires in air, try the expiration path alone first.
+
+Of 796 files with collision in the [server sample](./server-pack-survey.mdx), 216 named a collision event, 100 enabled expiration on contact and 19 did both. One of those used the same event name for collision and expiration. We built three original test packs to investigate. `{code}` (source: private-research)
+
+## What does the speed gate affect?
+
+Windows 1.26.71.1, 2026-12-22. White particles fell vertically from Y 74 at two blocks per second with zero acceleration and restitution, radius 0.1 and lifetime two seconds. Cyan marks collision and orange marks expiration. Each marker lasts seven seconds with opposite X offsets. We repeated the stone test three times. `{measured}`
+
+![After contact, lane two retains cyan and white, while the last shows only orange.](/img/design/contact-stoneMid1.png)
+
+| Left to right | Expire on contact | min_speed | After contact | After two seconds |
+| --- | --- | ---: | --- | --- |
+| 1 No floor | On | 0 | White still falling | Orange lower down |
+| 2 Stone | Off | 0 | Cyan and stationary white | Cyan and orange |
+| 3 Stone | On | 0 | Cyan and orange | Both remain |
+| 4 Stone | On | 1.9 | Cyan and orange | Both remain |
+| 5 Stone | On | 2.0 | Cyan and orange | Both remain |
+| 6 Stone | On | 2.1 | Orange only | Orange only |
+
+![After two seconds, the first drop expired in air and a second marker appeared in lane two.](/img/design/contact-stoneEnd1.png)
+
+In lanes 5 and 6 **a threshold equal to the vertical speed still allowed the collision event**. Raising only the threshold to 2.1 left contact expiration and the expiration effect intact. If weak impacts still splash, check whether expiration triggers the same effect.
+
+## Which speed matters at an angle?
+
+**The results on this floor and wall match the component toward the surface.** A drop moving sideways at four blocks per second and falling at three had speed five, yet produced no splash at threshold 3.1. A vertical drop at speed five produced a splash even at threshold five. `{measured}`
+
+In the third pack, PC24, the six lanes differ only in `min_speed`, from left to right 2.9, 3, 3.1, 4.9, 5 and 5.1. The (X, Y, Z) velocities below are calculated from the configured unit direction and initial speed. All lanes expire on contact. Check for six orange markers before counting the cyan ones.
+
+| Surface and argument | Velocity | Speed | Toward surface | Thresholds with cyan |
+| --- | --- | ---: | ---: | --- |
+| Stone floor `floor` | (0, −3, 0) | 3 | 3 | 2.9, 3 |
+| Stone floor `fast` | (0, −5, 0) | 5 | 5 | 2.9, 3, 3.1, 4.9, 5 |
+| Stone floor `slide` | (0, −3, 4) | 5 | 3 | 2.9, 3 |
+| Black concrete wall `wall` | (0, 0, 3) | 3 | 3 | 2.9, 3 |
+| Black concrete wall `glide` | (0, −4, 3) | 5 | 3 | 2.9, 3 |
+
+![A vertical drop at speed five produces five cyan markers.](/img/design/contact-angle-fast1.png)
+![An oblique drop at the same speed produces only two.](/img/design/contact-angle-slide1.png)
+![Moving three toward the wall and four down also produces two.](/img/design/contact-angle-glide1.png)
+
+All three runs per condition agreed across 15 captures. The wall tests kept the same boundary despite Y velocities of zero and −4. **Fall speed alone cannot predict a wall impact.** We tested two axis-aligned surfaces. Simultaneous corner contacts, slopes, acceleration and the internal formula remain unverified.
+
+For PC24, replace the last argument of `/scriptevent bwiki:angle slide` with one from the table. Allow at least ten seconds between launches.
+
+## Does the engine merge identical event names?
+
+In PC23 all six lanes used stone and expired on contact. Each cyan child emitter had `emitter_shape_point.offset` set to `[0, 0.45, 0]`. Collision events used the array form and children used `type: emitter`. We repeated the setup three times. `{measured}`
+
+![Front view. Lanes three and four have separate upper and lower marks. The last has one brighter patch.](/img/design/contact-shared1.png)
+
+| Lane | Wiring | Observation |
+| --- | --- | --- |
+| 1 | Collision only | One near the floor |
+| 2 | Expiration only | One higher up |
+| 3 | Different names referencing the same child effect | One at each position |
+| 4 | Both paths use the same name | One at each position |
+| 5 | Lane 4 with collision threshold 2.1 | Upper mark only |
+| 6 | Expiration only, emitting two particles at once | Brighter overlap at the upper position |
+
+![Top view of the same scene shows depth separation in lanes three and four.](/img/design/contact-top.png)
+
+The two marks in lanes 3 and 4 matched the placement patterns of lanes 1 and 2. Looking down on the same scene also revealed a depth difference. Identical local offsets do not guarantee identical world positions across the two paths. This test cannot establish the rotation rule for arbitrary surfaces.
+
+At alpha 0.5 the green channel measured 131–132 for a single layer and 193 for two layers in lane 6. These values compare captures against black concrete. Brightness alone cannot count calls on other backgrounds.
+
+## Contact height changes with the floor
+
+We replaced only the stone in the first experiment with glass, lower oak slabs and connected oak fences, one run each. In a 960×505 image the first fully cyan pixel row at X 397 in lane 3 was Y 237 on stone and glass, 268 on slabs and 206 on fences. Smaller Y is higher. A gap remained above the visible fence. A single vertical adjustment for rain or ground shadows will not fit all three profiles. `{measured}`
+
+![Glass retains impact markers.](/img/design/contact-glassEnd.png)
+![The lower slab moves the markers down.](/img/design/contact-oak_slabEnd.png)
+![Markers sit above the visible fence.](/img/design/contact-oak_fenceEnd.png)
+
+## Reproduce
+
+See `trials/particle-contact/README.md` in the repository for generation, camera setup, intervals and pixel checks. Use separate Creative flat worlds. For PC22 and PC23, activate both v1.0.0 packs in each pair and run `/scriptevent bwiki:contact go`. See [particles](../rendering/particles.mdx) for file structure.
+
+The client showed a pack warning on entry even in an empty control world. The content log stopped updating, so we checked pack UUIDs, versions and the distinctive visual controls in each world. Internal callback order, collisions with entities, mobile and other renderers remain untested.

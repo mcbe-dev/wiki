@@ -1,0 +1,69 @@
+---
+title: Particle space, bone weights and render pass costs
+description: Tracking a single particle, resolving two animations on one bone and measuring GPU time for one, two and four translucent layers.
+sidebar_position: 18
+sources: [private-research]
+---
+
+In the [server pack sample](./server-pack-survey.mdx), 1,366 distinct files declared `emitter_local_space`. Animation fields `blend_weight` and `override_previous_animation` appeared in 71 and 434 files respectively. Multiple render controllers appeared in 1,340 client entity files and 3,985 attachable files. Conditions can select just one of them. `{code}` (source: private-research)
+
+We built original controls and measured them on Windows 1.26.71.1 on 2026-12-22. The generators, command sequence, pixel checks and per-run results live in `trials/render-layers`. `{measured}`
+
+## Where does an existing particle go?
+
+The blue bone has a `tip` locator at [0, 12, 0]. It emits one gold particle at 0.5 s with offset [0.65, 0, 0], zero speed and acceleration, and a lifetime of 45 s. The small blue tab shows orientation. The camera stays still.
+
+![From left, local space omitted, position only, both position and rotation enabled. All start above left.](/img/design/layers-local.png)
+
+![After rising 1.5 blocks and turning 180 degrees, only the first particle stays behind.](/img/design/layers-turn.png)
+
+| From left | Start | Rise 1.5 blocks | Then yaw 180° | Return |
+| --- | --- | --- | --- | --- |
+| Component omitted | Upper left | Stays in world | Stays in world | Overlaps start |
+| `position: true` | Upper left | Follows | Upper right | Upper left |
+| `position: true, rotation: true` | Upper left | Follows | Upper right | Upper left |
+
+In the 960×505 captures the middle particle moved approximately (444, 265) → (444, 183) → (516, 183) → (444, 265). Continuous emission could hide the difference between tracking a particle and spawning a replacement.
+
+### Does the offset turn with rotation disabled?
+
+In the second pack all three use `position: true`. From left, `rotation` is explicitly `false`, omitted and `true`. All three particles moved right both when the entity turned 180° and when we returned it home and rotated **only the root bone** by 180°. We verified three runs per pack.
+
+![Root-only turn. The particle is to the right of the blue bone in all three cases.](/img/design/layers-spin.png)
+
+For a trail that stays behind a moving item, try omitting the component first. Setting `rotation: false` alone did not keep the offset aligned with the world here. We tracked centers. Billboard orientation, velocity inheritance and rotation without position remain open.
+
+## Two translations on the same bone
+
+The large square is the shared bone. The small one is a sibling keyed only by A. A adds 8 to both Y positions. B adds 16 to the shared bone only. The single-clip controls differ by about 27 pixels for 8 model units. Order follows the `scripts.animate` array.
+
+![Eight baselines. The third large square is highest and only the second small square stays low.](/img/design/layers-weights.png)
+
+| From left | B blend_weight | B override_previous_animation | Shared ΔY | Sibling ΔY |
+| --- | ---: | --- | ---: | ---: |
+| A | — | — | 8 | 8 |
+| B | 1 | Off | 16 | 0 |
+| A → B | 1 | Off | 24 | 8 |
+| A → B | 0.5 | Off | 16 | 8 |
+| A → B | 1 | On | 16 | 8 |
+| A → B | 0.5 | On | 8 | 8 |
+| B → A | 0.5 | On | 16 | 8 |
+| A → B, B call weight 0.5 | 0.5 | Off | 12 | 8 |
+
+Column six is consistent with B clearing the earlier translation on the shared bone and applying half of its own translation. A still affects the sibling. The last column matches `8 + 16 × 0.5 × 0.5 = 12`. For unexpectedly short motion, check weights at both the call site and the clip. These tests cover constant translations. Rotation composition, scale and blends during state transitions remain open.
+
+## Similar frame intervals can hide extra GPU work
+
+We held 128 entities in a 16×8 array. Each contained 16 boxes with only front and back faces specified. A synced integer enabled the first one, two or four controllers using `entity_alphablend` and alpha 72/255. Coplanar faces showed no color difference in a pilot. Each successive layer therefore extends 0.1 model units farther on each side in Z. We checked compositing via the median green channel at 128 locations before each run.
+
+![Translucent grid with four active controllers](/img/design/layers-grid.png)
+
+| Active controllers | Green | Frames | GPU busy ms | Present interval ms | p95 interval ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 57 | 1,792 | 1.473 | 16.675 | 17.522 |
+| 2 | 92 | 1,792 | 1.543 | 16.668 | 17.643 |
+| 4 | 135 | 1,789 | 1.738 | 16.674 | 17.635 |
+
+PC with RTX 3070, 1920×1009 client, VSync on, `SyncInterval=1`. We ran all six permutations using PresentMon 2.6.0. Each five-second run yielded the median `MsGPUBusy`, median `MsBetweenPresents` and 95th percentile of present intervals. Times in the table are medians across six runs for each statistic. We repeated the entire first 1→2→4 sequence after spotting a leftover particle.
+
+Subtracting the one-layer GPU busy median within each permutation yielded median differences of **+0.080 ms for two and +0.272 ms for four**. All six four-layer differences fell between +0.237 and +0.276 ms. Dropping decorative layers freed GPU time while present intervals barely changed. These scene timings include geometry processing and translucent overlap. They cannot establish draw counts, a fixed cost per controller or FPS on mobile devices or at different screen coverage.
