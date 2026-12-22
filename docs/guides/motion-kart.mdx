@@ -7,6 +7,26 @@ sources: [private-research, repo-guide, ms-learn]
 
 왼쪽으로 코너를 돌 때 앞바퀴까지 계속 왼쪽을 향하면 미끄러지는 느낌이 약하다. **차가 돌아가는 방향**은 운전 코드가 결정하고 **바퀴가 보이는 방향**은 애니메이션이 결정하도록 나눈다. 앞바퀴의 방향을 다시 운전 코드에 넣으면 역조향 순간에 차체까지 반대로 돈다.
 
+## Chronograph Kart · 앞바퀴와 핸들의 각도 읽기
+
+![Chronograph Kart — steer_left → drift_left](/img/design/meridian/chronograph_kart.gif)
+
+[Meridian Vault 원본](https://github.com/mcbe-dev/modeling/tree/e2398aaf42f9a880cfb7b23c058210170e8f8376/meridian_vault/chronograph_kart) · `steer_left → drift_left` · 초당 20프레임으로 오프라인 렌더링했다. `{코드}` (출처: private-research)
+
+처음 0.50초에는 앞바퀴를, 다음 3초에는 차체와 뒷바퀴를 본다. `steer_left`의 `hub_fl`과 `hub_fr`은 Y축 −22°, `helm`은 Z축 −39.6°까지 움직인다. `drift_left`에서는 각각 −34°와 −61.2°까지 커진다. 핸들의 각도는 두 구간 모두 앞바퀴의 1.8배다. **같은 부호로 더 깊게 꺾인다.** 아래 연습용 카트에서는 슬립을 빼서 부호까지 뒤집는 방식을 다룬다.
+
+1. `RP/entity/chronograph_kart.entity.json`에서 `v.roll_3`과 `v.roll_4`를 찾는다. 반지름 3과 4에 맞춰 블록당 305.577°와 229.183°를 쓴다. 타이어 크기를 바꿀 때 같은 속도에서 작은 쪽이 더 빨리 돌아야 한다.
+2. `RP/animation_controllers/chronograph_kart.json`에서 왼쪽 드리프트 진입은 동작 중이 아닌 생존 상태에서 `v.turn < -0.55`와 `q.ground_speed > 3`이다. 조향이 −0.3보다 커지거나 속도가 2보다 낮아지면 해제한다. 두 문턱을 같게 만들고 경계에서 떨리는지 비교해 본다.
+3. 일반 조향 가중치에 `1 - v.drift_steer`를 곱한다. 드리프트 진입 때 두 각도가 중복되면 이 감쇠부터 확인한다. GIF는 전진에 두 클립을 차례로 얹고 처음 0.30초간 조향을 연결했다. 실제 입력이나 게임의 전환식을 기록한 영상은 아니다.
+
+원본에 탑승해 속도를 올린 뒤 같은 방향으로 계속 꺾는다. 원본은 회전 속도와 이동 속도로 진입하며 점프 입력은 아래 연습용 팩에서만 쓴다.
+
+원본의 개별 애드온을 테스트 월드에 적용하고 `/summon modelling:chronograph_kart ~ ~ ~4`로 소환한다. 원본 링크는 저장소 접근 권한이 필요하다.
+
+## 직접 만들어 보기
+
+아래 다운로드는 위 기법을 따로 연습하는 위키 예제다. 자체 모델과 `bwiki:` 식별자를 쓴다.
+
 <AddonDownload id="motion-kart" />
 
 ## 운전하기 전에 모델부터 확인하기
