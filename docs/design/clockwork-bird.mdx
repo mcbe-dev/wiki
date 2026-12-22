@@ -1,0 +1,61 @@
+---
+title: 태엽새로 만드는 날갯짓과 눈 깜빡임
+description: 한 클립으로 두 속도를 만들고, 날개 끝에 시차를 주고, 눈을 별도 주기로 움직이는 복사용 예제.
+sidebar_position: 19
+sources: [repo-guide, private-research]
+---
+
+펫의 날갯짓이 빨라질 때 눈까지 두 배로 깜빡이면 어색하다. 태엽새는 날개와 몸의 움직임을 `flight`에 묶고, 눈은 `blink`에 맡긴다. [서버 팩의 나비 사례](./server-art.mdx)에서 같은 키프레임을 여러 속도로 쓰는 방법을 가져와, 한 클립의 배속을 직접 바꾸도록 구성했다.
+
+![왼쪽부터 정지, 순항, 가속. 세 마리의 몸과 날개 각도를 비교한다.](/img/design/clockwork-bird.png)
+
+<AddonDownload id="clockwork-bird" />
+
+## 먼저 한 마리로 확인하기
+
+명령을 쓸 수 있는 테스트 월드에 행동 팩과 리소스 팩을 적용한다. 스크립트 없이 공중에 고정되는 장식용 엔티티다. 아래 명령을 한 줄씩 실행하고 각 단계에서 몇 초간 관찰한다. 첫 줄은 플레이어 기준 월드 +Z 쪽에 새를 만든다.
+
+~~~mcfunction
+/summon bwiki:clockwork_bird ~ ~1 ~3 180 0
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:park
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:cruise
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:rush
+~~~
+
+| 모드 | gear | 날개 | 눈 |
+| --- | ---: | --- | --- |
+| park | 0 | 수평 기준 자세 | 계속 깜빡임 |
+| cruise | 1 | 한 주기 1.2초 | 같은 클립 유지 |
+| rush | 2 | 한 주기 0.6초 | 같은 클립 유지 |
+
+## 내 모델에 옮길 네 곳
+
+1. **관절** — `rp/models/entity/bird.geo.json`에서 `body → left → left_tip` 계층을 확인한다. 어깨 피벗은 [5, 8, 0], 끝깃 피벗은 [10, 8, 0]이다. 오른쪽은 X 부호를 바꾼다. 자기 모델에서는 실제로 꺾이는 지점에 피벗을 놓는다.
+2. **클립** — `rp/animations/bird.animation.json`의 본 이름을 모델과 맞춘다. 양쪽 Z 회전의 부호를 반대로 둔다. 몸의 상하 이동은 부모에만 넣는다. 자식에도 넣으면 움직임이 중첩된다.
+3. **재생** — `rp/entity/bird.json`의 `description.animations`에 두 별칭을 등록하고 `scripts.animate`에 둘 다 넣는다. 기존 배열에 추가할 때는 [같은 본을 쓰는 다른 클립](./render-layers.mdx)부터 확인한다.
+4. **상태** — `bp/entities/bird.json`의 `description.properties`와 `events`를 함께 옮긴다. 클라이언트가 읽도록 `client_sync`를 켠다. 이름을 바꾸면 이벤트의 `set_property`와 아래 두 식도 함께 바꾼다.
+
+~~~json
+{
+  "loop": true,
+  "animation_length": 1.2,
+  "anim_time_update": "q.anim_time + q.delta_time * q.property('bwiki:gear')",
+  "blend_weight": "q.property('bwiki:gear') > 0"
+}
+~~~
+
+위 조각은 `flight` 안의 시간과 가중치 설정이다. `bones`는 그대로 둔다. 0배속만 주면 멈춘 순간의 각도가 남을 수 있어 정지할 때 가중치도 0으로 만든다. 기준 자세로 즉시 돌아오므로 부드러운 착지가 필요하면 별도의 착지 동작을 설계한다.
+
+## 적은 키로 동작 다듬기
+
+| 날개를 올리는 구간 | 날개를 내리는 구간 |
+| --- | --- |
+| ![어깨와 끝깃이 다른 각도로 들린 모습](/img/design/clockwork-up.png) | ![끝깃이 아래로 접힌 모습](/img/design/clockwork-down.png) |
+
+- **끝깃에 시차 주기.** 어깨 극점은 0.3초와 0.7초, 끝깃은 0.4초와 0.8초다. 자식은 부모의 회전을 이미 물려받으므로 끝깃에는 추가로 꺾이는 각도만 준다. 가속하면 실제 시차는 0.05초로 줄어든다. 귀, 꼬리, 긴 소매에도 적용할 수 있다.
+- **눈이 감기는 중심 잡기.** 두 눈의 가운데 높이에 피벗을 둔다. 3.7초 루프의 2.6초 키에서 `pre`와 `post`로 Y 스케일을 1에서 0.12로 즉시 줄인다. 2.72초까지 유지하고 2.84초에 다시 연다. 눈이 위아래로 밀려 보이면 피벗부터 확인한다.
+- **이음새 보기.** 첫 키와 마지막 키의 값을 맞춘 뒤 경계 직전과 직후의 이동 방향도 확인한다. 위치가 이어져도 속도 변화가 크면 끊겨 보인다.
+
+## 인게임 확인 범위
+
+Windows 1.26.71.1에서 15초씩 세 차례, 640픽셀 폭으로 총 182장을 캡처했다. 화면 오른쪽 날개의 청록색 픽셀 평균 높이에 주기 함수를 맞추면 순항은 약 1.20초, 가속은 약 0.60초였다. 정지한 새의 날개 높이는 일정했다. 세 마리를 모두 정지로 바꾸자 수평으로 돌아왔다. 눈은 코드에 지정한 시간을 표기했다. 초당 약 네 장으로는 짧은 깜빡임의 정확한 길이를 판정하기 어렵다. `{실측}` (출처: private-research)

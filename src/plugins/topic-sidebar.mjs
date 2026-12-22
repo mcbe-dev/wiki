@@ -128,6 +128,7 @@ const topics = [
     'design/server-art',
     'design/particle-contact',
     'design/render-layers',
+    'design/clockwork-bird',
     'rendering/attachables-and-items',
     'rendering/block-rendering',
     'design/content-rendering-claims',

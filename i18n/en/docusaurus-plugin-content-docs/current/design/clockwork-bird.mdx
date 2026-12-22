@@ -1,0 +1,61 @@
+---
+title: Wing beats and blinks for a clockwork bird
+description: Reuse one flight clip at two speeds, delay the wingtips and keep blinking on its own clock.
+sidebar_position: 19
+sources: [repo-guide, private-research]
+---
+
+When a pet flaps faster, doubling its blink rate can look distracting. The bird keeps body and wing motion in `flight` and runs `blink` separately. Inspired by the [butterfly example](./server-art.mdx), this pack changes the speed of a single clip.
+
+![From left, parked, cruising and rushing. Compare wing angles and body heights.](/img/design/clockwork-bird.png)
+
+<AddonDownload id="clockwork-bird" />
+
+## Try one bird
+
+Enable both packs in a test world with commands. This decorative entity hovers in place without scripts. Run each command separately and watch for a few seconds. The first command places the bird three blocks toward world +Z.
+
+~~~mcfunction
+/summon bwiki:clockwork_bird ~ ~1 ~3 180 0
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:park
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:cruise
+/event entity @e[type=bwiki:clockwork_bird,c=1] bwiki:rush
+~~~
+
+| Mode | gear | Wings | Eyes |
+| --- | ---: | --- | --- |
+| park | 0 | Level rest pose | Keep blinking |
+| cruise | 1 | 1.2 s per cycle | Same blink clip |
+| rush | 2 | 0.6 s per cycle | Same blink clip |
+
+## Four places to adapt
+
+1. **Joints** — Follow `body → left → left_tip` in `rp/models/entity/bird.geo.json`. The shoulder pivots at [5, 8, 0] and the tip at [10, 8, 0]. Mirror X for the other side. Place each pivot at the actual bend in your model.
+2. **Clips** — Match the bone names in `rp/animations/bird.animation.json` to your rig. Give opposite wings opposite Z signs. Put the vertical bob on the parent only to avoid doubling the displacement.
+3. **Playback** — Register both aliases in `description.animations` in `rp/entity/bird.json` and include both in `scripts.animate`. Before extending an existing array, check for [clips sharing bones](./render-layers.mdx).
+4. **State** — Copy both `description.properties` and `events` from `bp/entities/bird.json`. Enable `client_sync` for client reads. If you rename the property, update `set_property` and both expressions below.
+
+~~~json
+{
+  "loop": true,
+  "animation_length": 1.2,
+  "anim_time_update": "q.anim_time + q.delta_time * q.property('bwiki:gear')",
+  "blend_weight": "q.property('bwiki:gear') > 0"
+}
+~~~
+
+These are the timing and weight fields inside `flight`. Keep its `bones` object. A stopped clock can leave wings frozen mid-stroke, so parking also sets weight to zero. This returns immediately to the rest pose. Add a landing motion if you need a gentle stop.
+
+## Polish with a few keys
+
+| Raised wings | Lowered wings |
+| --- | --- |
+| ![Shoulder and tip rise at different angles](/img/design/clockwork-up.png) | ![Tips bending down](/img/design/clockwork-down.png) |
+
+- **Delay the tips.** Shoulder extremes occur at 0.3 and 0.7 s, tip extremes at 0.4 and 0.8 s. Key only the extra bend on the child because it inherits the shoulder rotation. The real delay falls to 0.05 s in rush mode. Try the same pattern for ears, tails and long sleeves.
+- **Center the blink.** Pivot at eye level. At 2.6 s in a 3.7 s loop, `pre` and `post` switch Y scale from 1 to 0.12. Hold through 2.72 s and reopen by 2.84 s. Check the pivot if the eyes slide vertically.
+- **Inspect the seam.** Match first and last values, then check motion direction on either side. A sudden change in speed can still produce a hitch.
+
+## In-game checks
+
+On Windows 1.26.71.1 we collected 182 screenshots at 640 pixels wide over three 15-second runs. Fitting a sinusoid to the mean height of teal pixels on each screen-right wing gave about 1.20 s for cruise and 0.60 s for rush. Parked wing height stayed constant. All three birds returned to level wings when parked. Blink times above come from the clip. Roughly four samples per second cannot resolve the exact blink duration. `{measured}` (source: private-research)
