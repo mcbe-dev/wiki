@@ -1,5 +1,7 @@
 # Catalog Lab과 HUD 조회 실측 계획
 
+[한국어 설명](../docs/design/json-ui-performance/catalog-lab.mdx) · [영어 설명](../i18n/en/docusaurus-plugin-content-docs/current/design/json-ui-performance/catalog-lab.mdx) · [HUD와 타이틀](../docs/server-ui/hud-and-titles.mdx) · [팩 원본](../addons/catalog-lab)
+
 상태는 모두 미실측이다. 문서의 테스터 결과와 합성 입력은 비교 기준으로만 사용한다.
 
 ## 1. 기능을 먼저 확인한다

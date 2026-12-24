@@ -6,7 +6,7 @@
 - 스크립트: `@minecraft/server` 2.12.0, `@minecraft/server-gametest` 1.0.0-beta. SimulatedPlayer("SimBot")는 `gametest run ne:sim`으로 생성.
 - 클라이언트: gophertunnel v1.64 nethernet 유휴 클라이언트(`client/main.go`). 접속 후 대기하며 `CraftingData` 패킷의 `ne:` 레시피를 덤프함(N04~N08 존재 여부 확인용).
 - 재현: `python3 -I gen.py out` (팩 생성, 하나의 생성기) -> `./run.sh <tag> ne w1 90 "gametest run ne:sim"` (콘텐츠 테스트 N01~N18, N20) / `./n19.sh` (N19, 3회 기동). 소스는 `src/main.js`, `src/n19_place.js`, `src/n19_chk.js`.
-- 로그: `logs/*.trim.log`(ERROR/WARN/`[NE` 줄만 추림), 원본 전체는 `logs/full/`.
+- 로그: `logs/*.trim.log`(ERROR/WARN/`[NE` 줄만 추림), 원본 전체는 `logs/full/`(저장소 미포함).
   - `r4` = 최종 팩으로 한 콘텐츠 테스트 실행(아래 인용의 기본 출처). 시각은 2026-12-13.
   - `r1_attempt1` = 첫 시도(기본 지형 월드, `saturation_modifier:"low"` 오류 등 수정 전). `r2`, `r3`는 중간 반복. N07의 "unlock 없음" 메시지와 N18 드롭 목록 일부만 이쪽에서 인용(출처 표기).
   - `n19_run1~3` = N19 (w2 월드).
