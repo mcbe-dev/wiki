@@ -59,6 +59,7 @@
 | 파일 | 짝이 되는 사이트 페이지 |
 | --- | --- |
 | [render-masks/](./render-masks/README.md) | `docs/rendering/render-masks.mdx`, `docs/rendering/depth-and-stencil.mdx`, `docs/design/portal-clipping.mdx`, `docs/rendering/materials-and-shaders.mdx` 스텐실·깊이 절, 시험 팩 `addons/entity-clip-plane/` |
+| [block-ghost.md](./block-ghost.md) | 블록을 반투명하거나 물들여 그리는 방법의 실측 기록 (Windows 1.26.71.1), 시험 팩 `addons/block-ghost/` |
 
 ## 서버·프로토콜
 
