@@ -210,6 +210,33 @@ Vanilla background music definitions such as `music.game` have the category `mus
 - `non_positional_music` looks like a channel made to apply the Music slider to music that plays on top of the background music. A playback type that appears to be `ConcurrentMusic` overwrites `category` with this value `{inferred}`.
 - The `playMusic` that returns a `SoundInstance` is registered with a different function, and whether it takes the same path could not be confirmed `{unverified}`.
 
+### Turning off vanilla background music and playing your own
+
+Override the vanilla music events with empty sounds, and register your own track as `non_positional_music`. With a pack set up this way and `PlaySoundPacket` from custom server software, only the track chosen by the server plays `{measured}` (2026-12-25).
+
+```json
+{
+    "format_version": "1.20.20",
+    "sound_definitions": {
+        "music.game": { "category": "music", "sounds": [] },
+        "music.game.creative": { "category": "music", "sounds": [] },
+        "wiki.bgm.town": {
+            "category": "non_positional_music",
+            "sounds": [
+                { "name": "sounds/wiki/bgm/town", "stream": true, "is3D": false }
+            ]
+        }
+    }
+}
+```
+
+1. Empty every event whose `category` is `music` in the vanilla `sound_definitions.json`, as above. The example lists only two, and 1.26.70.3 has 45 `{vanilla}`. Vanilla also leaves `music.game.warped_forest` empty with `"sounds": []` `{vanilla}`.
+2. Play the track.
+   - **Custom server software**: when the player has joined and spawned, first send `StopSoundPacket` as a full stop (`Stop All Sounds?` set to true) to end music that has been playing since the main menu `{measured}`. Then send `wiki.bgm.town` with `PlaySoundPacket`. It takes a different path from vanilla background music, so without step 1 the two overlap `{inferred}`. When changing tracks, send `StopSoundPacket` with the name of the previous one to stop only that track.
+   - **Add-ons**: play it with `player.playMusic("wiki.bgm.town", { loop: true, fade: 1 })` and stop it with `player.stopMusic()`. It goes through the music manager, so it follows the Music slider whatever its `category` is `{code}`.
+
+Main menu music (`music.menu`) keeps playing after the player joins, but the full stop above turns it off `{measured}` (2026-12-25). The player does not have to change any setting.
+
 ### What was checked
 
 - The `{code}` items come from static analysis of the Windows 1.26.70.3 client, with the main functions also compared in 1.26.71.1. One call, from packet handling into the sound engine, is `{inferred}`. Whether mobile and consoles behave the same has not been checked `{unverified}`.
