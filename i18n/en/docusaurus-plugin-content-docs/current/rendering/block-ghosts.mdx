@@ -1,0 +1,182 @@
+---
+title: Drawing another block translucent or tinted
+description: How to draw the look of another block, as a falling block does, while making it translucent or mixing in a color. Choosing between an entity or particles on the terrain atlas, a color box over a held block, and a custom block with tint_color, with the limits of each
+sidebar_position: 5.8
+sources: [private-research]
+---
+
+# Drawing another block translucent or tinted
+
+The falling blocks and held blocks that the game draws take no color or opacity. Bringing the block's texture into an entity or a particle lets you change both.
+
+| Goal | Method | Color | Translucency | Look of the block |
+| --- | --- | --- | --- | --- |
+| Any block, translucent | [Entity on the terrain atlas](#entity-on-the-terrain-atlas) | Yes | Yes | A cube with the same texture on all six faces |
+| The same with particles | [Particles on the terrain atlas](#particles-on-the-terrain-atlas) | Yes | Yes | Same as above |
+| Keep the shape and per-face textures, change only the color | [Held block and a color box](#held-block-and-a-color-box) | Yes | No | Unchanged |
+| A fixed set of blocks placed in the world | [Custom block](#custom-block) | Yes | With a PNG that has alpha | Up to you |
+
+![Fancy. From the bottom row: real blocks, entity (translucent blue), particles (translucent red), held block with a blue box, held block that ignores color and alpha. From the left: stone, diamond block, oak log, grass block, glass, a custom block tinted with tint_color, magma, oak leaves, oak stairs](/img/rendering/block-ghost/overview-fancy.jpg)
+
+Measured on Windows 1.26.71.1 in a local world with one player (2026-12-25). Unless noted, results were the same in Fancy and Vibrant Visuals. Mobile and worlds with several players were not measured.
+
+## Entity on the terrain atlas
+
+Set the client entity's texture to `atlas.terrain`, which holds the block textures, and move the UV with the queries that report where the texture of the block below is. No block has to be registered `{measured}`.
+
+Material (`materials/entity.material`):
+
+```json
+{
+  "materials": {
+    "version": "1.0.0",
+    "ghost_blend:entity_alphablend": {
+      "+defines": ["USE_UV_ANIM", "USE_COLOR_MASK"]
+    }
+  }
+}
+```
+
+`description` of the client entity:
+
+```json
+"materials": { "default": "ghost_blend" },
+"textures": { "default": "atlas.terrain" },
+"geometry": { "default": "geometry.ghost.cube" },
+"render_controllers": ["controller.render.ghost_follow"]
+```
+
+Render controller:
+
+```json
+"controller.render.ghost_follow": {
+  "geometry": "Geometry.default",
+  "materials": [{ "*": "Material.default" }],
+  "textures": ["Texture.default"],
+  "uv_anim": {
+    "offset": ["q.surface_particle_texture_coordinate.u", "q.surface_particle_texture_coordinate.v"],
+    "scale": ["q.surface_particle_texture_size.u", "q.surface_particle_texture_size.v"]
+  },
+  "color": { "r": 1, "g": 1, "b": 1, "a": 0.5 },
+  "overlay_color": { "r": 0, "g": 0.4, "b": 1, "a": 0.3 }
+}
+```
+
+The geometry is a 16x16x16 cube with `texture_width` and `texture_height` of 16. Every face has `uv` `[0, 0]` and `uv_size` `[16, 16]`.
+
+- **Opacity and a multiplied color** come from `color`. It applied when the behavior pack entity had `runtime_identifier` `minecraft:warden` and the material had `USE_COLOR_MASK`. An ordinary entity ignored it `{measured}`. The effect of the warden runtime on sounds or behavior was not measured.
+- **A color on top** comes from `overlay_color`. It applies whatever the runtime identifier is `{measured}`.
+- Changing the block below changes the texture `{measured}` (Fancy).
+- Materials switched to additive (`One`/`One`) and multiply (`DestColor`/`Zero`) blending are drawn too `{measured}` (Fancy).
+
+![Entity method, Fancy. Upper picture, from the bottom row: real blocks, no color, blue overlay_color, alpha 0.5, red color. Lower picture: real blocks, red with alpha 0.5, blue with alpha 0.5, checkerboard depth mask, stored UV](/img/rendering/block-ghost/entity-atlas.jpg)
+
+### Keeping the look after the block is gone
+
+If the first values read are stored in variables, the look stays after the block below is removed `{measured}` (Fancy). Put `v.bu`, `v.bv`, `v.su` and `v.sv` in `uv_anim` instead of the queries.
+
+```json
+"scripts": {
+  "initialize": ["v.su=0;v.sv=0;v.bu=0;v.bv=0;"],
+  "pre_animation": ["v.su<=0 ? {v.bu=q.surface_particle_texture_coordinate.u;v.bv=q.surface_particle_texture_coordinate.v;v.sv=q.surface_particle_texture_size.v;v.su=q.surface_particle_texture_size.u;};"]
+}
+```
+
+The variables exist only on the client, so an entity that loads again should read whatever block is below it at that time `{inferred}`.
+
+## Particles on the terrain atlas
+
+In a particle keyframe of an entity animation, copy the same queries into variables with `pre_effect_script` and use them in the particle's `uv`. Six particles make a cube `{measured}`.
+
+```json
+"particle_effects": {
+  "0.0": [
+    {
+      "effect": "x",
+      "pre_effect_script": "variable.c = query.surface_particle_texture_coordinate; variable.s = query.surface_particle_texture_size; variable.o = 0.5;"
+    }
+  ]
+}
+```
+
+Add one entry with `variable.o` of 0.5 and one with -0.5 for each of `x`, `y` and `z`, six in total. The main parts of the `x` particle are below.
+
+```json
+"basic_render_parameters": { "material": "particles_blend", "texture": "atlas.terrain" }
+```
+
+```json
+"minecraft:emitter_shape_point": { "offset": ["variable.o", 0.5, 0] },
+"minecraft:particle_appearance_billboard": {
+  "size": [0.5, 0.5],
+  "facing_camera_mode": "emitter_transform_yz",
+  "uv": {
+    "texture_width": 1,
+    "texture_height": 1,
+    "uv": ["variable.c.u", "variable.c.v"],
+    "uv_size": ["variable.s.u", "variable.s.v"]
+  }
+},
+"minecraft:particle_appearance_tinting": { "color": [1, 0.35, 0.35, 0.6] }
+```
+
+- The `y` faces use `emitter_transform_xz` and the `z` faces use `emitter_transform_xy`.
+- All four values of `particle_appearance_tinting` apply. The warden runtime is not needed `{measured}`.
+- The texture is fixed at emission. The sample emits again every second, so a changed block shows up to one second late.
+- `particles_blend` also draws back faces, so the far side shows through. `particles_alpha` draws one side only and some faces were missing `{measured}` (Fancy).
+
+![Particle method, Fancy. From the bottom row: real blocks, no color, alpha 0.5, red with alpha 0.6, additive blending](/img/rendering/block-ghost/particle-cube.jpg)
+
+## Held block and a color box
+
+When an invisible entity holds a block, the game draws it in its own shape. Per-face textures, leaf color and the shape of stairs are kept. The entity's `color`, `overlay_color` and material do not apply to the held block, so a slightly larger box with a blend material is laid over it to mix in a color `{measured}`.
+
+```json
+"ghost_cover:entity_alphablend": { "blendSrc": "SourceAlpha", "blendDst": "OneMinusSrcAlpha" }
+```
+
+- The box is a cube 16.4 on a side, with a translucent single-color PNG as its texture. `DestColor`/`Zero` multiplies and `One`/`One` adds.
+- To stand the block upright at real size, give the `rightItem` bone the pivot `[4, 10, -4]` and rotation `[-20, 135, 0]`, and set `held_item_scale` to 2.678. The pivot of its parent `rightArm` is `[0, 8, 0]`.
+- `held_item_scale` was accepted with a client entity `format_version` of 1.26.0. With 1.10.0 it gave the error `child 'held_item_scale' not valid here.`
+- Through the clear parts of glass and the empty part of stairs, the background is tinted as well.
+- Change the block with `/replaceitem`. The behavior pack entity needs `minecraft:equipment`.
+
+![Held block method, Fancy. From the bottom row: real blocks, held block, alpha box, multiply box, additive box](/img/rendering/block-ghost/held-block-cover.jpg)
+
+The same box can tint a real falling block. A box moved by a script every tick lagged more than one block behind during the fall `{measured}`.
+
+## Custom block
+
+The color changes without a new PNG, through `tint_color` in `terrain_texture.json`.
+
+```json
+"ghost_stone_red": {
+  "textures": [{ "path": "textures/blocks/stone", "tint_color": "#FF6060" }]
+}
+```
+
+- `tint_color` multiplies the texture and leaves transparent pixels alone. `overlay_color` fills transparent pixels and makes them opaque `{measured}`.
+- Eight-digit colors are read as AARRGGBB and the alpha is ignored. `#80FF6060` was an opaque red `{measured}`.
+- Translucency needs a PNG with alpha and `render_method: "blend"`. `tint_color` still applies `{measured}`.
+
+![Custom blocks, Fancy. The five columns on the left are the stone, diamond block, oak log side, grass side and glass textures. From the bottom row: original, tint_color, overlay_color, tint_color with alpha digits, overlay_color with alpha digits. The right column is a PNG with alpha 128, and the same with tint_color added](/img/rendering/block-ghost/custom-block.jpg)
+
+## Limits
+
+- The two atlas methods read one texture per block. An oak log gives its top and a grass block gives dirt. Leaves get no biome color and come out gray `{measured}`.
+- Both skipped oak stairs and read the texture of the floor under them `{measured}`. The queries search up to 10 blocks below the actor ([Molang](./molang.mdx)).
+- The animated magma texture plays on the entity, the particles and the held block `{measured}`.
+- In Vibrant Visuals, lighting shifts the hue `{measured}`.
+
+![The same layout as the first picture in Vibrant Visuals](/img/rendering/block-ghost/overview-vibrant-visuals.jpg)
+
+## What did not work
+
+- **Redefining the client entity of `minecraft:falling_block`.** Changing its material, texture and geometry is ignored without an error, and the original block is drawn `{measured}`.
+- **A checkerboard depth mask.** Filling depth first with a shape whose color is off, for a stippled look, has no effect on held blocks or falling blocks. It works on the atlas entity only in Fancy, and it also cuts other entities behind it. In Vibrant Visuals the mask shows as a white grid `{measured}`. [Actor depth and stencil](./depth-and-stencil.mdx) covers the draw order and the side effects of depth masks.
+
+## Sample pack
+
+A minimal pack with all four methods. The summon commands are in `addons/block-ghost/README.md` in the repository, and the measurement conditions and full JSON are in `native-notes/block-ghost.md`. The JSON is what was checked in the game, but the pack bundled with its release manifest has not been opened in the game again.
+
+<AddonDownload id="block-ghost" />
