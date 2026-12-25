@@ -144,3 +144,23 @@ format 1.21.40, 1.21.50, 1.26.30, 1.26.70 엔티티에 값을 하나씩 주고 `
 | `0x141a6f7c0` | `sound_definitions.json` 정의 파싱 |
 
 `PlaySoundPacket` 처리에서 사운드 엔진으로 넘어가는 호출 하나는 직접 따라가지 못한 추론이다. 게임 관찰: `music`으로 등록한 배경 음악은 음악 볼륨 0에서도 들리고 음향 효과 슬라이더를 따랐으며, `non_positional_music`으로 바꾸면 음악 슬라이더를 따랐다. 게임 관찰의 빌드 번호는 기록되지 않았다.
+
+### 배경 음악의 재생 경로
+
+바이너리 SHA-256은 1.26.70.3이 `5c4e95001e6c63124f01c3dd0c45e2c740ea06c8303efe7a86cd2dc3a573efe2`, 1.26.71.1이 `8d9be19a58716ce402234cb84feafcc87ff34ba4264506ef08e80f699df8cdad`다. 주소는 1.26.70.3 기준이다.
+
+| 주소 | 역할 |
+| --- | --- |
+| `0x149667a60` | Sound, Music, TTS 그룹을 만든다. ambient, block, hostile, neutral, player, record, weather는 Sound 아래, `non_positional_music`은 master 바로 아래다 |
+| `0x141a749f0`, `0x149668f10` | 음악 슬라이더(`0x141aabf50`)가 부르는 `non_positional_music` 볼륨과 Music 그룹 볼륨 설정 |
+| `0x145c88890` → `0x145c8a440` | 음악 관리자 갱신, 재생 시작 |
+| `0x141a75fd0`, `0x141a76bc0` → `0x141a76280` → `0x14966f2b0` | SoundPlayer의 음악 전용 함수에서 엔진까지. `category`를 넘기지 않고 Music 그룹에 재생한다 |
+| `0x1479ea960` → `0x141a756f0` → `0x14966e190` → `0x14966bb90` | `PlaySoundPacket` 경로. 첫 연결은 가상 호출이라 추론이다. 채널이 없으면 Sound 그룹을 쓴다 |
+| `0x14a75d650` | `/music`. 레벨 이벤트 1900~1903을 보낸다 |
+| `0x14cd5e870`, `0x14cd5d0a0` → `0x14bb41af0` | 스크립트 `playMusic`, `queueMusic`이 같은 이벤트를 만든다 |
+| `0x1479d5f10` | 클라이언트가 그 이벤트를 받아 음악 관리자로 넘긴다 |
+| `0x14cd793b0`, `0x14bc06d20` | `SoundInstance`를 돌려주는 `playMusic` 바인딩. 만드는 패킷은 못 밝혔다 |
+| `0x141a6f7c0` | 파서. `is3D` 생략 시 `music`과 `ui`는 false, 나머지는 true. 이름이 `music.`으로 시작하고 `category`가 `music`이 아니면 경고 |
+| `0x141a7a6b0` | 재생 종류 값 2에서 `category`를 `non_positional_music`으로 덮어쓴다. 값 2가 `ConcurrentMusic`이라는 것은 등록 순서로 본 추론이다 |
+
+1.26.71.1 대조: 핵심 함수 25개가 앞부분 바이트 패턴(최대 0x300바이트)으로 하나씩 대응한다. 채널 구성, 두 볼륨, Music 그룹 고정, Sound 그룹 대체, 덮어쓰기는 해당 위치를 직접 확인했다. 파서의 `is3D` 기본값 분기는 새 판에서 따로 읽지 않았다.

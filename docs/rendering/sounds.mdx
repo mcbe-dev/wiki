@@ -57,14 +57,14 @@ RP/sounds.json
 
 | 키 | 뜻 |
 | --- | --- |
-| `category` | 최상위 키. `block`, `bottle`, `bucket`, `hostile`, `music`, `neutral`, `player`, `record`, `ui`, `weather`. `ui`는 범위 제한을 무시한다. 음악 슬라이더를 따르게 하려면 `non_positional_music`을 쓴다([설명](#category와-볼륨-슬라이더)) |
+| `category` | 최상위 키. `block`, `bottle`, `bucket`, `hostile`, `music`, `neutral`, `player`, `record`, `ui`, `weather`. `ui`는 범위 제한을 무시한다. `/playsound`로 튼 소리가 음악 슬라이더를 따르게 하려면 `non_positional_music`을 쓴다([설명](#category와-볼륨-슬라이더)) |
 | `min_distance` | 이 거리 이후 감쇠를 시작한다. 기본 0.0. 반드시 float(예: `1.0`)여야 하고, 아니면 무시된다 |
 | `max_distance` | 이 거리 이후 가장 조용하다. 반드시 float. 음반 이벤트에 `128.0`을 주면 주크박스가 약 128블록까지 들리고, 없으면 64블록에서 들리지 않았다 `{실측}`(Windows 1.26.71.1, 2026-12-16) |
 | `name` | (객체 항목) 파일 경로. 예: `sounds/music/game/creative/creative1` |
 | `stream` | 동시 재생 수를 제한하고 전체를 메모리에 올리지 않고 조각으로 읽는다. 사운드가 많은 월드의 성능에 좋다 |
 | `volume` | 0.0~1.0, 기본 1.0. 인코딩된 것보다 크게 만들 수 없다. 커스텀 리소스 팩에서는 1.0보다 큰 값이 동작한다는 설명도 있다 |
 | `pitch` | 양수. 2.3이면 2.3배 빠르고 높게 재생. 기본 1.0 |
-| `is3D` | true면 방향성. 기본 true. `music`과 `ui`에서는 무시. `non_positional_music`에는 false가 필요하다 `{코드}`. false일 때만 스테레오. 음반 이벤트에 false를 주면 300블록 밖에서도 크기가 같았다 `{실측}`(Windows 1.26.71.1, 2026-12-16) |
+| `is3D` | true면 방향성. 생략하면 `music`과 `ui`는 false, 나머지는 true `{코드}`. 문서는 `music`과 `ui`에서 이 값이 무시된다고 설명한다. false일 때만 스테레오. 음반 이벤트에 false를 주면 300블록 밖에서도 크기가 같았다 `{실측}`(Windows 1.26.71.1, 2026-12-16) |
 | `interruptible` | 기본 true |
 | `weight` | 정수. 목록에서 선택될 상대 확률(10과 2이면 83.3% 대 16.7%). 기본 1 |
 | `subtitle` | 자막(Closed Captions)에 보일 현지화 키 |
@@ -166,7 +166,7 @@ RP/sounds.json
 
 ## `category`와 볼륨 슬라이더
 
-배경 음악을 설정의 **음악** 슬라이더로 조절하게 하려면 `category`에 `music`이 아니라 `non_positional_music`을 쓴다.
+`/playsound`, `playSound`, `PlaySoundPacket`으로 트는 배경 음악을 설정의 **음악** 슬라이더로 조절하게 하려면 `category`에 `music`이 아니라 `non_positional_music`을 쓴다. `playMusic`이나 `/music`으로 트는 곡은 `category`와 상관없이 음악 슬라이더를 따른다 `{코드}`([이유](#바닐라-배경-음악이-music을-쓰는-이유)).
 
 ```json
 {
@@ -182,11 +182,11 @@ RP/sounds.json
 }
 ```
 
-소리가 따를 슬라이더는 재생하는 쪽이 아니라 리소스 팩의 `category`가 정한다. `PlaySoundPacket`(1.26.70)과 `/playsound`에는 채널을 지정하는 값이 없다. 반복이나 플레이어 부착 옵션도 채널을 바꾸지 않는 것으로 보인다 `{추론}`.
+`PlaySoundPacket`(1.26.70)과 `/playsound`에는 채널을 지정하는 값이 없고, 리소스 팩의 `category`가 채널을 정한다. 반복이나 플레이어 부착 옵션도 채널을 바꾸지 않는 것으로 보인다 `{추론}`.
 
 | 설정 화면의 슬라이더 | `category` | 근거 |
 | --- | --- | --- |
-| 음악 | `non_positional_music`(`"is3D": false` 필요) | 슬라이더를 따르는 것은 `{실측}`, `is3D` 조건은 `{코드}` |
+| 음악 | `non_positional_music` | `{실측}` `{코드}` |
 | 음향 효과 | `music` | `{실측}` `{코드}` |
 | 음향 효과 | `ui`, 빈 값, 목록에 없는 값 | `{코드}` |
 | 환경 오디오 | `ambient` | `{코드}` |
@@ -194,7 +194,24 @@ RP/sounds.json
 
 - 값은 대소문자까지 같아야 한다 `{코드}`.
 - 클라이언트의 채널 목록에 `music`이 없어서, `music`으로 등록한 소리는 기본값인 음향 효과로 재생된다 `{코드}`. 게임에서도 `music`으로 등록한 배경 음악은 음악 볼륨이 0일 때 들렸고 음향 효과 슬라이더를 따랐다. `non_positional_music`으로 바꾸자 음악 슬라이더를 따랐다 `{실측}`(2026-12-25).
-- 바닐라의 `music.game` 같은 배경 음악 정의도 `category`가 `music`이다 `{바닐라}`. 위 표는 `PlaySoundPacket`과 `/playsound`로 재생하는 소리를 조사한 것이고, 게임이 스스로 트는 배경 음악과 `playMusic`의 경로는 다루지 않는다.
+- `"is3D": false`는 슬라이더가 아니라 방향성을 정한다. `is3D`를 생략하면 `music`과 `ui`만 false가 되고 나머지는 true가 되므로, `non_positional_music`에서는 직접 적어야 위치와 상관없이 들린다 `{코드}`.
+- 이벤트 이름이 `music.`으로 시작하는데 `category`가 `music`이 아니면 경고 로그가 남는다 `{코드}`. 위 예처럼 다른 이름으로 시작하면 피할 수 있다.
+
+### 바닐라 배경 음악이 `music`을 쓰는 이유
+
+바닐라의 `music.game` 같은 배경 음악 정의는 `category`가 `music`이다 `{바닐라}`. 그래도 음악 슬라이더를 따르는 것은 `category` 때문이 아니라 재생 경로가 다르기 때문이다 `{코드}`.
+
+| 재생 방법 | 채널을 정하는 것 | `music`일 때 슬라이더 |
+| --- | --- | --- |
+| 게임의 배경 음악, `/music`, 스크립트 `playMusic`·`queueMusic` | 음악 관리자가 `category`를 보지 않고 항상 음악 그룹에 넣는다 | 음악 |
+| `/playsound`, `PlaySoundPacket` | `category`와 이름이 같은 채널을 찾고, 없으면 음향 효과 그룹을 쓴다 | 음향 효과 |
+
+- 음악 슬라이더는 음악 그룹과 `non_positional_music` 채널의 볼륨을 함께 바꾼다 `{코드}`. 그래서 `music.game`을 `/playsound`로 틀면 배경 음악일 때와 달리 음향 효과 슬라이더를 따를 것이다 `{추론}`.
+- `non_positional_music`은 배경 음악과 겹쳐 트는 음악에 음악 슬라이더를 적용하려고 만든 채널로 보인다. `ConcurrentMusic`으로 보이는 재생 종류가 `category`를 이 값으로 덮어쓴다 `{추론}`.
+- `SoundInstance`를 돌려주는 `playMusic`은 다른 함수로 등록되어 있고, 이쪽이 같은 경로를 타는지는 확인하지 못했다 `{미검증}`.
+
+### 확인 범위
+
 - `{코드}` 항목은 Windows 1.26.70.3 클라이언트를 정적 분석한 결과이고, 1.26.71.1에서도 주요 함수를 대조했다. 패킷 처리에서 사운드 엔진으로 넘어가는 호출 하나는 `{추론}`이다. 모바일과 콘솔에서도 같은지는 확인하지 않았다 `{미검증}`.
 - 비슷한 증상의 옛 버그 보고로 [MCPE-93948](https://bugs.mojang.com/browse/MCPE-93948)이 있다. 1.17.20.20 베타에서 수정된 것으로 표시되어 있으며, 지금의 동작과 관련이 있는지는 확인되지 않았다.
 
