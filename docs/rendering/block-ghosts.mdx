@@ -14,9 +14,10 @@ sources: [private-research]
 | 아무 블록이나 반투명하게 | [지형 아틀라스를 쓰는 엔티티](#지형-아틀라스를-쓰는-엔티티) | 됨 | 됨 | 정육면체, 여섯 면이 같은 텍스처 |
 | 같은 것을 파티클로 | [지형 아틀라스를 쓰는 파티클](#지형-아틀라스를-쓰는-파티클) | 됨 | 됨 | 위와 같음 |
 | 모양과 면별 텍스처를 유지하고 색만 | [손에 든 블록과 색 상자](#손에-든-블록과-색-상자) | 됨 | 안 됨 | 그대로 |
+| 모양을 유지하고 격자로 비치게 | [떨어지는 블록과 깊이 마스크](#떨어지는-블록을-격자로-비치게-하기) | 됨 | 격자, Fancy만 | 그대로 |
 | 월드에 설치하는 정해진 블록 | [커스텀 블록](#커스텀-블록) | 됨 | 알파가 있는 PNG로 됨 | 직접 정함 |
 
-![Fancy 화면. 아래 줄부터 실제 블록, 엔티티(반투명 파랑), 파티클(반투명 빨강), 든 블록과 파란 상자, 색과 알파를 줘도 그대로인 든 블록. 왼쪽부터 돌, 다이아몬드 블록, 참나무 원목, 잔디 블록, 유리, tint_color로 물들인 커스텀 블록, 마그마, 참나무 잎, 참나무 계단이다](/img/rendering/block-ghost/overview-fancy.jpg)
+![Fancy 화면. 아래 줄부터 실제 블록, 엔티티(반투명 파랑), 파티클(반투명 빨강), 든 블록과 단순한 파란 상자, 색과 알파를 줘도 그대로인 든 블록. 왼쪽부터 돌, 다이아몬드 블록, 참나무 원목, 잔디 블록, 유리, tint_color로 물들인 커스텀 블록, 마그마, 참나무 잎, 참나무 계단이다](/img/rendering/block-ghost/overview-fancy.jpg)
 
 실측은 Windows 1.26.71.1, 로컬 월드, 접속자 한 명이다(2026-12-25). 따로 적지 않은 결과는 Fancy와 Vibrant Visuals에서 같았다. 모바일과 여러 명이 접속한 상태는 재지 않았다.
 
@@ -129,21 +130,71 @@ sources: [private-research]
 
 ## 손에 든 블록과 색 상자
 
-보이지 않는 엔티티가 블록을 들면 게임이 블록 모양 그대로 그린다. 면별 텍스처, 잎의 색, 계단 모양이 유지된다. 그 엔티티의 `color`, `overlay_color`, 머티리얼은 든 블록에 적용되지 않으므로, 조금 큰 상자를 블렌드 머티리얼로 겹쳐 색을 섞는다 `{실측}`.
+보이지 않는 엔티티가 블록을 들면 게임이 블록 모양 그대로 그린다. 면별 텍스처, 잎의 색, 계단 모양이 유지되고 어떤 블록에도 통한다. 든 블록에는 그 엔티티의 `color`, `overlay_color`, `is_hurt_color`, `on_fire_color`, 머티리얼이 적용되지 않는다. 대신 블록을 감싼 상자로 블록이 있는 픽셀에만 색을 곱한다 `{실측}`.
+
+![든 블록 틴트, Fancy. 아래 줄은 실제 블록, 위 줄은 든 블록에 틴트를 준 것이다. 왼쪽부터 참나무 원목, 잔디 블록, 유리, 빨간 색유리, 참나무 계단이고 틴트는 초록, 파랑, 노랑, 자홍, 청록이다](/img/rendering/block-ghost/held-tint-fancy.jpg)
+
+머티리얼:
 
 ```json
-"ghost_cover:entity_alphablend": { "blendSrc": "SourceAlpha", "blendDst": "OneMinusSrcAlpha" }
+"ghost_tint:entity_alphablend": {
+  "+states": ["InvertCulling", "DisableDepthWrite"],
+  "depthFunc": "Greater",
+  "blendSrc": "DestColor",
+  "blendDst": "Zero"
+}
 ```
 
-- 상자는 한 변이 16.4인 큐브이고 텍스처는 반투명한 단색 PNG다. `DestColor`/`Zero`는 곱하기, `One`/`One`은 더하기가 된다.
+상자의 뒷면만 그리고, 그보다 앞에 무언가 그려진 픽셀에서만 색을 곱한다. 그래서 계단의 빈 곳과 잎의 구멍으로 보이는 배경은 물들지 않는다.
+
+렌더 컨트롤러는 흰 텍스처에 엔티티 속성으로 색을 준다. 속성은 `client_sync`를 켠 float이고 범위는 0.0~1.0이다. 스크립트에서 `entity.setProperty("ghost:r", 0.5)`처럼 바꾸면 개체마다 실시간으로 색이 바뀐다. 흰색이 원본이고 흰색에 가까울수록 약하다.
+
+```json
+"textures": ["Texture.white"],
+"ignore_lighting": true,
+"overlay_color": {
+  "r": "q.property('ghost:r')",
+  "g": "q.property('ghost:g')",
+  "b": "q.property('ghost:b')",
+  "a": 1
+}
+```
+
+- 상자는 한 변이 16.8인 큐브다. 든 블록의 본과 같은 지오메트리에 둔다. 나누면 든 블록이 보이지 않았다.
 - 블록을 실제 크기로 똑바로 세우는 값은 `rightItem` 본의 피벗 `[4, 10, -4]`, 회전 `[-20, 135, 0]`, `held_item_scale` 2.678이다. 부모인 `rightArm`의 피벗은 `[0, 8, 0]`이다.
 - `held_item_scale`은 클라이언트 엔티티의 `format_version`이 1.26.0일 때 받아들여졌다. 1.10.0에서는 `child 'held_item_scale' not valid here.` 오류가 났다.
-- 유리의 투명한 곳과 계단의 빈 곳에서는 뒤의 배경까지 물든다.
 - 블록은 `/replaceitem`으로 바꾼다. 행동 팩 엔티티에 `minecraft:equipment`가 있어야 한다.
+- 알파 블렌드와 더하기 블렌드로도 색을 섞을 수 있다.
 
-![손에 든 블록 방식, Fancy. 아래 줄부터 실제 블록, 든 블록, 알파 상자, 곱하기 상자, 더하기 상자다](/img/rendering/block-ghost/held-block-cover.jpg)
+남는 문제는 셋이다 `{실측}`.
 
-진짜 떨어지는 블록에도 같은 상자를 겹쳐 물들일 수 있다. 매 틱 스크립트로 따라가게 한 상자는 낙하 중에 1블록 넘게 뒤처졌다 `{실측}`.
+- 유리는 테두리뿐 아니라 안쪽의 투명한 부분까지 물든다.
+- 상자 앞을 가리는 물체도 물든다.
+- 윗면의 먼 모서리에 물들지 않은 얇은 선이 남는다.
+
+![같은 배치의 Vibrant Visuals. 조명 때문에 색조가 달라진다](/img/rendering/block-ghost/held-tint-vibrant-visuals.jpg)
+
+### 든 블록은 반투명하게 할 수 없다
+
+`entity.material`의 머티리얼 233개에 모두 `DisableColorWrite`를 넣자 엔티티의 몸과 떨어지는 블록은 사라졌지만 든 블록과 바닥 아이템은 그대로 보였다 `{실측}`. 든 블록은 팩의 `.material`이 아니라 게임에 내장된 `ItemInHand` 머티리얼로 그려지는 것으로 보인다 `{추론}`. 색유리처럼 원래 반투명한 블록은 들어도 반투명하다 `{실측}`.
+
+## 떨어지는 블록을 격자로 비치게 하기
+
+Fancy만 쓰는 월드라면 진짜 `falling_block`을 격자 모양으로 비치게 할 수 있다. 바닐라 머티리얼 `alpha_block_color`가 나중에 그려지게 바꾸면, 앞에 둔 깊이 마스크가 블록의 픽셀을 버린다. 마스크 텍스처를 바꿔 25, 50, 75%로 조절하고 위의 틴트 상자와 함께 쓸 수 있다 `{실측}`(Fancy).
+
+```json
+"alpha_block_color:alpha_block": { "+states": ["Blending"], "blendSrc": "One", "blendDst": "Zero" },
+"ghost_mask:entity_alphatest": { "+states": ["DisableColorWrite"] }
+```
+
+![Fancy. 가운데 줄이 25% 마스크와 틴트를 준 떨어지는 블록이다. 왼쪽부터 빨간 색유리, 참나무 계단, 커스텀 블록, 참나무 잎이다](/img/rendering/block-ghost/falling-block-mask.jpg)
+
+- **Vibrant Visuals에서는 쓸 수 없다.** 이 머티리얼을 넣으면 월드의 모든 떨어지는 블록이 사라지고 마스크만 밝은 격자로 보인다 `{실측}`. 그래서 예제 팩에는 넣지 않았다.
+- 원하는 블록은 구조물 엔티티 NBT의 `FallingBlock`에 넣는다. `{identifier:"minecraft:falling_block",FallingBlock:{name:"minecraft:stone",states:{},version:18176512},Time:1b}`
+- 클라이언트가 중력을 계산하므로 바로 아래에 받칠 블록이 있어야 제자리에 머문다.
+- 마스크 뒤에 나중에 그려지는 반투명 물체도 가려진다.
+
+![같은 팩을 Vibrant Visuals로 본 화면. 블록이 사라지고 격자만 남는다](/img/rendering/block-ghost/falling-block-mask-vv.jpg)
 
 ## 커스텀 블록
 
@@ -173,10 +224,10 @@ sources: [private-research]
 ## 통하지 않은 방법
 
 - **`minecraft:falling_block`의 클라이언트 엔티티 재정의.** 머티리얼, 텍스처, 지오메트리를 바꿔도 오류 없이 무시되고 원래 블록이 그려진다 `{실측}`.
-- **체커보드 깊이 마스크.** 색을 끈 도형으로 깊이를 먼저 채워 점묘처럼 비치게 하는 방법은 든 블록과 떨어지는 블록에 효과가 없다. 아틀라스 엔티티에는 Fancy에서만 되고, 뒤의 다른 엔티티도 함께 잘린다. Vibrant Visuals에서는 마스크가 흰 격자로 보인다 `{실측}`. 그리기 순서와 깊이 마스크의 부작용은 [액터의 깊이와 스텐실](./depth-and-stencil.mdx)에 있다.
+- **체커보드 깊이 마스크.** 색을 끈 도형으로 깊이를 먼저 채워 점묘처럼 비치게 하는 방법은 바닐라 머티리얼을 그대로 두면 든 블록과 떨어지는 블록에 효과가 없다. 떨어지는 블록은 [머티리얼을 바꾸면 Fancy에서 된다](#떨어지는-블록을-격자로-비치게-하기). 아틀라스 엔티티에는 Fancy에서만 되고, 뒤의 다른 엔티티도 함께 잘린다. Vibrant Visuals에서는 마스크가 흰 격자로 보인다 `{실측}`. 그리기 순서와 깊이 마스크의 부작용은 [액터의 깊이와 스텐실](./depth-and-stencil.mdx)에 있다.
 
 ## 예제 팩
 
-네 방법을 모두 넣은 최소 팩이다. 소환 명령은 저장소의 `addons/block-ghost/README.md`에, 측정 조건과 JSON 전문은 `native-notes/block-ghost.md`에 있다. JSON은 게임에서 확인한 것과 같지만, 배포용 매니페스트로 묶은 팩은 게임에서 다시 열어 보지 않았다.
+아틀라스 엔티티와 파티클, 든 블록 틴트, 커스텀 블록을 넣은 최소 팩이다. 소환 명령은 저장소의 `addons/block-ghost/README.md`에, 측정 조건과 JSON 전문은 `native-notes/block-ghost.md`에 있다. 방법마다 게임에서 확인했지만, 이 조합으로 묶은 팩은 게임에서 다시 열어 보지 않았다. 든 블록 틴트가 시험한 팩과 다른 점은 README에 적었다.
 
 <AddonDownload id="block-ghost" />

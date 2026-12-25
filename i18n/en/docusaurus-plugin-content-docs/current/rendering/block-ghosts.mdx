@@ -14,9 +14,10 @@ The falling blocks and held blocks that the game draws take no color or opacity.
 | Any block, translucent | [Entity on the terrain atlas](#entity-on-the-terrain-atlas) | Yes | Yes | A cube with the same texture on all six faces |
 | The same with particles | [Particles on the terrain atlas](#particles-on-the-terrain-atlas) | Yes | Yes | Same as above |
 | Keep the shape and per-face textures, change only the color | [Held block and a color box](#held-block-and-a-color-box) | Yes | No | Unchanged |
+| Keep the shape and show through as a grid | [Falling block and a depth mask](#making-a-falling-block-show-through-as-a-grid) | Yes | Grid, Fancy only | Unchanged |
 | A fixed set of blocks placed in the world | [Custom block](#custom-block) | Yes | With a PNG that has alpha | Up to you |
 
-![Fancy. From the bottom row: real blocks, entity (translucent blue), particles (translucent red), held block with a blue box, held block that ignores color and alpha. From the left: stone, diamond block, oak log, grass block, glass, a custom block tinted with tint_color, magma, oak leaves, oak stairs](/img/rendering/block-ghost/overview-fancy.jpg)
+![Fancy. From the bottom row: real blocks, entity (translucent blue), particles (translucent red), held block with a plain blue box, held block that ignores color and alpha. From the left: stone, diamond block, oak log, grass block, glass, a custom block tinted with tint_color, magma, oak leaves, oak stairs](/img/rendering/block-ghost/overview-fancy.jpg)
 
 Measured on Windows 1.26.71.1 in a local world with one player (2026-12-25). Unless noted, results were the same in Fancy and Vibrant Visuals. Mobile and worlds with several players were not measured.
 
@@ -129,21 +130,71 @@ Add one entry with `variable.o` of 0.5 and one with -0.5 for each of `x`, `y` an
 
 ## Held block and a color box
 
-When an invisible entity holds a block, the game draws it in its own shape. Per-face textures, leaf color and the shape of stairs are kept. The entity's `color`, `overlay_color` and material do not apply to the held block, so a slightly larger box with a blend material is laid over it to mix in a color `{measured}`.
+When an invisible entity holds a block, the game draws it in its own shape. Per-face textures, leaf color and the shape of stairs are kept, and it works for any block. The entity's `color`, `overlay_color`, `is_hurt_color`, `on_fire_color` and material do not apply to the held block. Instead, a box around the block multiplies a color only into pixels where the block is `{measured}`.
+
+![Tint on held blocks, Fancy. Bottom row: real blocks. Top row: held blocks with a tint. From the left: oak log, grass block, glass, red stained glass, oak stairs, tinted green, blue, yellow, magenta and cyan](/img/rendering/block-ghost/held-tint-fancy.jpg)
+
+Material:
 
 ```json
-"ghost_cover:entity_alphablend": { "blendSrc": "SourceAlpha", "blendDst": "OneMinusSrcAlpha" }
+"ghost_tint:entity_alphablend": {
+  "+states": ["InvertCulling", "DisableDepthWrite"],
+  "depthFunc": "Greater",
+  "blendSrc": "DestColor",
+  "blendDst": "Zero"
+}
 ```
 
-- The box is a cube 16.4 on a side, with a translucent single-color PNG as its texture. `DestColor`/`Zero` multiplies and `One`/`One` adds.
+Only the back faces of the box are drawn, and the color is multiplied only where something has been drawn in front of them. The background seen through the empty part of stairs or the holes in leaves is therefore not tinted.
+
+The render controller colors a white texture from entity properties. These are floats with `client_sync` on and a range of 0.0 to 1.0. A script call such as `entity.setProperty("ghost:r", 0.5)` changes the color of each entity in real time. White is the original look, and colors closer to white are weaker.
+
+```json
+"textures": ["Texture.white"],
+"ignore_lighting": true,
+"overlay_color": {
+  "r": "q.property('ghost:r')",
+  "g": "q.property('ghost:g')",
+  "b": "q.property('ghost:b')",
+  "a": 1
+}
+```
+
+- The box is a cube 16.8 on a side. Keep it in the same geometry as the bones of the held block. With separate geometries the held block was not visible.
 - To stand the block upright at real size, give the `rightItem` bone the pivot `[4, 10, -4]` and rotation `[-20, 135, 0]`, and set `held_item_scale` to 2.678. The pivot of its parent `rightArm` is `[0, 8, 0]`.
 - `held_item_scale` was accepted with a client entity `format_version` of 1.26.0. With 1.10.0 it gave the error `child 'held_item_scale' not valid here.`
-- Through the clear parts of glass and the empty part of stairs, the background is tinted as well.
 - Change the block with `/replaceitem`. The behavior pack entity needs `minecraft:equipment`.
+- Alpha and additive blending also mix in a color.
 
-![Held block method, Fancy. From the bottom row: real blocks, held block, alpha box, multiply box, additive box](/img/rendering/block-ghost/held-block-cover.jpg)
+Three problems remain `{measured}`.
 
-The same box can tint a real falling block. A box moved by a script every tick lagged more than one block behind during the fall `{measured}`.
+- Glass is tinted in its clear middle as well as its frame.
+- An object in front of the box is tinted too.
+- A thin untinted line is left along the far edge of the top face.
+
+![The same layout in Vibrant Visuals. Lighting shifts the hue](/img/rendering/block-ghost/held-tint-vibrant-visuals.jpg)
+
+### A held block cannot be made translucent
+
+With `DisableColorWrite` added to all 233 materials in `entity.material`, entity bodies and falling blocks disappeared, but held blocks and dropped items stayed visible `{measured}`. Held blocks seem to be drawn with the `ItemInHand` materials built into the game, not with the pack's `.material` files `{inferred}`. A block that is translucent to begin with, such as stained glass, stays translucent when held `{measured}`.
+
+## Making a falling block show through as a grid
+
+In a world that only uses Fancy, a real `falling_block` can be made to show through in a grid pattern. When the vanilla material `alpha_block_color` is changed so that it draws later, a depth mask in front discards pixels of the block. The mask texture sets 25, 50 or 75%, and the tint box above can be combined with it `{measured}` (Fancy).
+
+```json
+"alpha_block_color:alpha_block": { "+states": ["Blending"], "blendSrc": "One", "blendDst": "Zero" },
+"ghost_mask:entity_alphatest": { "+states": ["DisableColorWrite"] }
+```
+
+![Fancy. The middle row is falling blocks with a 25% mask and a tint. From the left: red stained glass, oak stairs, a custom block, oak leaves](/img/rendering/block-ghost/falling-block-mask.jpg)
+
+- **It cannot be used in Vibrant Visuals.** With this material, every falling block in the world disappears and only the mask shows, as a bright grid `{measured}`. The sample pack leaves it out for that reason.
+- Set the block through `FallingBlock` in the NBT of a structure entity. `{identifier:"minecraft:falling_block",FallingBlock:{name:"minecraft:stone",states:{},version:18176512},Time:1b}`
+- The client simulates gravity, so the block stays in place only with a supporting block right below it.
+- Translucent objects drawn later behind the mask are hidden as well.
+
+![The same pack in Vibrant Visuals. The blocks are gone and only the grid is left](/img/rendering/block-ghost/falling-block-mask-vv.jpg)
 
 ## Custom block
 
@@ -173,10 +224,10 @@ The color changes without a new PNG, through `tint_color` in `terrain_texture.js
 ## What did not work
 
 - **Redefining the client entity of `minecraft:falling_block`.** Changing its material, texture and geometry is ignored without an error, and the original block is drawn `{measured}`.
-- **A checkerboard depth mask.** Filling depth first with a shape whose color is off, for a stippled look, has no effect on held blocks or falling blocks. It works on the atlas entity only in Fancy, and it also cuts other entities behind it. In Vibrant Visuals the mask shows as a white grid `{measured}`. [Actor depth and stencil](./depth-and-stencil.mdx) covers the draw order and the side effects of depth masks.
+- **A checkerboard depth mask.** Filling depth first with a shape whose color is off, for a stippled look, has no effect on held blocks or falling blocks while the vanilla materials are unchanged. Falling blocks [work in Fancy with a changed material](#making-a-falling-block-show-through-as-a-grid). It works on the atlas entity only in Fancy, and it also cuts other entities behind it. In Vibrant Visuals the mask shows as a white grid `{measured}`. [Actor depth and stencil](./depth-and-stencil.mdx) covers the draw order and the side effects of depth masks.
 
 ## Sample pack
 
-A minimal pack with all four methods. The summon commands are in `addons/block-ghost/README.md` in the repository, and the measurement conditions and full JSON are in `native-notes/block-ghost.md`. The JSON is what was checked in the game, but the pack bundled with its release manifest has not been opened in the game again.
+A minimal pack with the atlas entity, the atlas particles, the held block tint and the custom block. The summon commands are in `addons/block-ghost/README.md` in the repository, and the measurement conditions and full JSON are in `native-notes/block-ghost.md`. Each method was checked in the game, but the pack bundled in this combination has not been opened in the game again. The README lists how the held block tint differs from the tested pack.
 
 <AddonDownload id="block-ghost" />
