@@ -7,6 +7,7 @@
 | [_shared/](./_shared/README.md) | 공용 Ore UI 팔레트·부품 (`ore-ui.mjs`, `palette.json`) |
 | [actor-portrait/](./actor-portrait/) | `docs/design/json-ui-performance/field-suite.mdx` · `docs/design/hidden-elements/actor-portrait-renderer.mdx` |
 | [block-buttons/](./block-buttons/) | `docs/design/invui/block-buttons.mdx` |
+| [block-ghost/](./block-ghost/README.md) | `native-notes/block-ghost.md` |
 | [catalog-lab/](./catalog-lab/) | `docs/design/json-ui-performance/catalog-lab.mdx` |
 | [clockwork-bird/](./clockwork-bird/) | `docs/design/clockwork-bird.mdx` |
 | [collection-view-order/](./collection-view-order/) | `docs/design/json-ui-performance/collection-view-order.mdx` |
