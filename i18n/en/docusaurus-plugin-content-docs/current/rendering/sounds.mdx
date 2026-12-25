@@ -17,7 +17,7 @@ Sound is made of four layers.
 
 - **Sound files**: `.wav`, `.ogg`, `.fsb`. Up to 32 can play at the same time (Source: ms-learn, Introduction to Sounds).
 - **Sound events** (short names): An in-game occurrence that groups one or more files. The same file can be in several events (`mob.drowned.sim` and `random.swim` share `sounds/random/swim1`).
-- **Category**: A classification by which the engine decides which channel to play a sound on (weather is a child of ambient), and it is tied to the volume sliders in the settings.
+- **Category**: A classification by which the engine decides which channel to play a sound on (weather is a child of ambient), and it is tied to the volume sliders in the settings. The slider for each value is in [`category` and the volume sliders](#category-and-the-volume-sliders).
 - **Distance**: Attenuation is controlled with `min_distance` and `max_distance`. The defaults are a minimum of 1.0 m and a maximum of 10,000 m. `volume` also acts as a range, "playback is attempted only within this distance", not just as intensity, and by default the listener must be within 16 blocks of the sound source.
 - **Music changes**: `fade` in `player.playMusic` lowers the current track over that time, then starts the new track at full level. The two do not overlap `{measured}`(Windows 1.26.71.1, 2026-12-16).
 
@@ -57,14 +57,14 @@ If you put several entries in the `sounds` array, one is chosen at random when p
 
 | Key | Meaning |
 | --- | --- |
-| `category` | Top-level key. `block`, `bottle`, `bucket`, `hostile`, `music`, `neutral`, `player`, `record`, `ui`, `weather`. `ui` ignores the range limit |
+| `category` | Top-level key. `block`, `bottle`, `bucket`, `hostile`, `music`, `neutral`, `player`, `record`, `ui`, `weather`. `ui` ignores the range limit. For a `/playsound` sound to follow the Music slider, use `non_positional_music` ([details](#category-and-the-volume-sliders)) |
 | `min_distance` | Attenuation starts after this distance. Default 0.0. It must be a float (for example `1.0`), otherwise it is ignored |
 | `max_distance` | It is quietest after this distance. Must be a float. With `128.0` on a disc event the jukebox is heard up to about 128 blocks, and without it the disc is silent at 64 blocks `{measured}`(Windows 1.26.71.1, 2026-12-16) |
 | `name` | (object entry) File path. Example: `sounds/music/game/creative/creative1` |
 | `stream` | Limits the number of simultaneous plays and reads in pieces without loading everything into memory. Good for performance in worlds with many sounds |
 | `volume` | 0.0~1.0, default 1.0. It cannot be made louder than the encoded one. Another explanation says values above 1.0 work in custom resource packs |
 | `pitch` | Positive. 2.3 plays 2.3 times faster and higher. Default 1.0 |
-| `is3D` | If true, directional. Default true. Ignored for `music` and `ui`. Stereo only when false. With false on a disc event the level is the same 300 blocks away `{measured}`(Windows 1.26.71.1, 2026-12-16) |
+| `is3D` | If true, directional. When omitted, false for `music` and `ui` and true for the rest `{code}`. The documentation says the value is ignored for `music` and `ui`. Stereo only when false. With false on a disc event the level is the same 300 blocks away `{measured}`(Windows 1.26.71.1, 2026-12-16) |
 | `interruptible` | Default true |
 | `weight` | Integer. Relative probability of being chosen from the list (10 and 2 give 83.3% to 16.7%). Default 1 |
 | `subtitle` | Localization key shown in the subtitles (Closed Captions) |
@@ -163,6 +163,57 @@ Find the vanilla file you want to replace in bedrock-samples, create the same fo
 - The final volume is `min(playsound_volume, 1) * graph_volume * sound_definition_volume`. Here `graph_volume` is the attenuation coefficient by distance, an approximate graph that may not be linear.
 - The command's volume argument does not affect the shape of attenuation by distance of the heard sound; it only extends the audible range. Example: `mob.ghast.affectionate_scream` has `min_distance: 100.0`, but `/playsound` at volume 1 is heard only up to 16 blocks. Giving a large volume makes it audible from farther, and it starts to get quieter only beyond a distance of 100.0.
 - To make a sound that is audible from far away and keeps getting quieter with distance, put a small value such as `"volume": 0.01` in the definition and use a large volume in the command (for example 4 gives 64 blocks). The high command volume extends the audible range, and the low definition volume keeps the sound from being capped at 1.0 early.
+
+## `category` and the volume sliders
+
+To let players control background music played with `/playsound`, `playSound` or `PlaySoundPacket` through the **Music** slider in the settings, set `category` to `non_positional_music`, not `music`. Tracks played with `playMusic` or `/music` follow the Music slider whatever their `category` is `{code}` ([why](#why-vanilla-background-music-uses-music)).
+
+```json
+{
+    "format_version": "1.20.20",
+    "sound_definitions": {
+        "wiki.bgm.town": {
+            "category": "non_positional_music",
+            "sounds": [
+                { "name": "sounds/wiki/bgm/town", "stream": true, "is3D": false }
+            ]
+        }
+    }
+}
+```
+
+`PlaySoundPacket` (1.26.70) and `/playsound` have no value that selects a channel, and `category` in the resource pack decides it. The loop and attach-to-player options also appear not to change the channel `{inferred}`.
+
+| Slider in the settings | `category` | Evidence |
+| --- | --- | --- |
+| Music | `non_positional_music` | `{measured}` `{code}` |
+| Sound effects | `music` | `{measured}` `{code}` |
+| Sound effects | `ui`, an empty value, any value not in the list | `{code}` |
+| Environmental audio | `ambient` | `{code}` |
+| Blocks | `block` | `{code}` |
+
+- The value must match exactly, including case `{code}`.
+- The client's channel list has no `music`, so a sound registered as `music` plays on the default channel, Sound effects `{code}`. In the game, background music registered as `music` was still heard with the Music volume at 0 and followed the Sound effects slider. After changing it to `non_positional_music`, it followed the Music slider `{measured}` (2026-12-25).
+- `"is3D": false` decides whether the sound is directional, not which slider it follows. When `is3D` is omitted, only `music` and `ui` become false and everything else becomes true, so `non_positional_music` needs it written out to be heard regardless of position `{code}`.
+- An event whose name starts with `music.` but whose `category` is not `music` leaves a warning in the log `{code}`. A name that starts differently, as in the example above, avoids it.
+
+### Why vanilla background music uses `music`
+
+Vanilla background music definitions such as `music.game` have the category `music` `{vanilla}`. They still follow the Music slider because they take a different playback path, not because of `category` `{code}`.
+
+| How it is played | What decides the channel | Slider with `music` |
+| --- | --- | --- |
+| The game's background music, `/music`, script `playMusic` and `queueMusic` | The music manager ignores `category` and always uses the music group | Music |
+| `/playsound`, `PlaySoundPacket` | Looks for a channel with the same name as `category`, and uses the sound effects group if there is none | Sound effects |
+
+- The Music slider changes the volume of both the music group and the `non_positional_music` channel `{code}`. So `music.game` played with `/playsound` should follow the Sound effects slider, unlike when it plays as background music `{inferred}`.
+- `non_positional_music` looks like a channel made to apply the Music slider to music that plays on top of the background music. A playback type that appears to be `ConcurrentMusic` overwrites `category` with this value `{inferred}`.
+- The `playMusic` that returns a `SoundInstance` is registered with a different function, and whether it takes the same path could not be confirmed `{unverified}`.
+
+### What was checked
+
+- The `{code}` items come from static analysis of the Windows 1.26.70.3 client, with the main functions also compared in 1.26.71.1. One call, from packet handling into the sound engine, is `{inferred}`. Whether mobile and consoles behave the same has not been checked `{unverified}`.
+- [MCPE-93948](https://bugs.mojang.com/browse/MCPE-93948) is an old bug report with a similar symptom. It is marked as fixed in the 1.17.20.20 beta, and whether it is related to the current behavior has not been confirmed.
 
 ## Playing sounds from animations and controllers
 

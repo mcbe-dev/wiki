@@ -72,7 +72,7 @@
 | 파일 | 짝이 되는 사이트 페이지 |
 | --- | --- |
 | [client-1-26-65-findings.md](./client-1-26-65-findings.md) | Windows 1.26.65.1 — `docs/json-ui/files-and-definitions.mdx` 1.11절, `docs/ore-ui/overview.mdx`, `docs/scripting/versions-and-beta.mdx`, `docs/basics/manifest.mdx`, `docs/content/functions-and-commands.mdx` 7절, `docs/rendering/` 머티리얼과 Molang 절 |
-| [client-1-26-70-findings.md](./client-1-26-70-findings.md) | Windows 1.26.70.3 — `docs/content/entities.mdx` 기본값 차이 표·커스텀 블록 위 스폰·엔더 드래곤·`damage_sensor`·`trail`, `docs/json-ui/input-buttons-toggles.mdx` 상자 칸과 폼 슬라이더, `docs/rendering/attachables-and-items.mdx` 장비 칸과 지도, `docs/server/server-software.mdx` |
+| [client-1-26-70-findings.md](./client-1-26-70-findings.md) | Windows 1.26.70.3 — `docs/content/entities.mdx` 기본값 차이 표·커스텀 블록 위 스폰·엔더 드래곤·`damage_sensor`·`trail`, `docs/json-ui/input-buttons-toggles.mdx` 상자 칸과 폼 슬라이더, `docs/rendering/attachables-and-items.mdx` 장비 칸과 지도, `docs/rendering/sounds.mdx` 볼륨 채널, `docs/server/server-software.mdx` |
 | [client-1-26-71-findings.md](./client-1-26-71-findings.md) | Windows 1.26.71.1 — `docs/design/invui/player-inventory-slot-count.mdx` 등 정적 판독 (파티클 수명·충돌 이벤트, 슬롯 수 확인) |
 
 ## 실측 기록과 시험 키트
