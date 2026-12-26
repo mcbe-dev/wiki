@@ -63,3 +63,14 @@ for (const name of readdirSync('build', { recursive: true })) {
   headings += ids.length;
 }
 console.log(headings, 'heading IDs match');
+
+// React 18 put NUL bytes inside multi-byte characters while rendering pages. They show up as U+FFFD.
+let pages = 0;
+for (const name of readdirSync('build', { recursive: true })) {
+  if (!name.endsWith('.html')) continue;
+  const html = readFileSync(join('build', name), 'utf8');
+  const at = html.search(/[\0\ufffd]/);
+  assert(at < 0, name + ' has a broken character near ' + JSON.stringify(html.slice(Math.max(0, at - 20), at + 20)));
+  pages++;
+}
+console.log(pages, 'pages without broken characters');
