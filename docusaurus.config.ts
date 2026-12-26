@@ -6,6 +6,7 @@ import { execSync } from 'node:child_process';
 import topicSidebar from './src/plugins/topic-sidebar.mjs';
 import remarkDoubleTildeOnly from './src/plugins/remark-double-tilde-only.mjs';
 import remarkStaticVideo from './src/plugins/remark-static-video.mjs';
+import localized404 from './src/plugins/localized-404.mjs';
 import remarkRuleRefs from './src/plugins/remark-rule-refs.mjs';
 import { loadRules } from './scripts/rules.mjs';
 
@@ -86,6 +87,33 @@ const config: Config = {
         pages: false,
         theme: { customCss: './src/css/custom.css' },
       } satisfies Preset.Options,
+    ],
+  ],
+  plugins: [
+    localized404,
+    [
+      '@docusaurus/plugin-client-redirects',
+      {
+        // Old URLs of moved or merged pages. Applies to both languages. Add an entry when a page moves.
+        redirects: [
+          { from: '/design/binding-expression-caching', to: '/design/json-ui-performance/binding-expression-caching' },
+          { from: '/design/entity-inventory-ui', to: '/design/invui/entity-inventory-ui' },
+          { from: '/design/inventory-ui-ddui', to: '/design/invui/ddui' },
+          {
+            from: ['/design/inventory-ui-basic-components', '/design/inventory-ui-ddui/basic-components'],
+            to: '/design/invui/ddui/basic-components',
+          },
+          {
+            from: ['/design/inventory-ui-enhanced-components', '/design/inventory-ui-ddui/enhanced-components'],
+            to: '/design/invui/ddui/enhanced-components',
+          },
+          { from: ['/design/inventory-ui-slider', '/design/inventory-ui-ddui/slider'], to: '/design/invui/ddui/slider' },
+          { from: ['/design/portal-clipping-attempts', '/design/portal-clipping-compact'], to: '/design/portal-clipping' },
+          { from: '/design/render-mask-measurements', to: '/rendering/render-masks' },
+          { from: '/guides/ai-addon-authoring', to: '/guides/ai-addon-workflow' },
+          { from: '/json-ui/performance', to: '/design/json-ui-performance' },
+        ],
+      },
     ],
   ],
   themes: [
