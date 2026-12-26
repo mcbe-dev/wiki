@@ -1,0 +1,246 @@
+---
+title: Custom fluids that flow like water
+description: How to make custom fluids that join and spread in the same shapes as vanilla water, with an add-on or on your own server. Covers cutting the number of geometries, the flow rules, reactions between fluids, and swimming in a custom fluid
+sidebar_position: 1.5
+sources: [private-research, dragonfly]
+---
+
+# Custom fluids that flow like water
+
+Add-ons have no feature that defines a fluid. If block geometry draws the surface and a script works out the flow, a block can still spread in the same shapes as vanilla water. If you can change the server software, you can also use the game's own water renderer and its swimming check.
+
+![Vanilla water on the left, acid made with the template on the right. Both fall off a stone block and spread on the ground](/img/content/custom-fluid/water-and-acid.jpg)
+
+| Environment | Method | Shape | Swimming | Number of new fluids |
+| --- | --- | --- | --- | --- |
+| Add-on | [Geometry and a script](#drawing-the-surface-with-geometry) | The levels and slopes of water | No | About eight |
+| Add-on, pools that do not flow | [The water shape on a vanilla block](#still-pools-from-a-vanilla-block) | Always a full block high | Not checked | One per vanilla block you give up |
+| Your own server | [Borrowing the flowing water and lava blocks](#levels-and-slopes-drawn-by-the-engine) | Levels and slopes drawn by the game | Not checked | Two at most |
+| Your own server | [The water material on a custom block](#swimming-in-a-custom-block) | A cube or custom geometry | Yes | No limit checked |
+
+The add-on and the rendering were checked on Windows 1.26.71.1 and BDS of the same version, swimming on Windows 1.26.65 with a Dragonfly server. The game was only viewed in Fancy. Vibrant Visuals, mobile and worlds with several players were not tested. The conditions and numbers are in the [measurement record](https://github.com/mcbe-dev/wiki/blob/main/native-notes/custom-fluid.md).
+
+## Download the template
+
+The add-on below contains acid that spreads like water and magma that spreads like lava. Take a bucket from the creative inventory to pour one, and use an empty bucket to pick up a source.
+
+<AddonDownload id="custom-fluid" />
+
+To make a new fluid, copy the `fluids/acid` folder in the [template source](https://github.com/mcbe-dev/wiki/tree/main/addons/custom-fluid). Replace `still.png` for the still surface and `flow.png` for the flowing one, edit `fluid.json`, and run `python3 tools/build.py`. It needs Python 3 and Pillow.
+
+```json
+{
+  "id": "fluid:magma",
+  "name": { "en_US": "Magma", "ko_KR": "마그마" },
+  "ticks": 30,
+  "decay": 2,
+  "isRenewable": false,
+  "light": 15,
+  "reactions": [
+    {
+      "with": ["minecraft:water", "fluid:acid"],
+      "from": ["side", "above"],
+      "self": { "source": "minecraft:obsidian", "flowing": "minecraft:cobblestone" },
+      "sound": "random.fizz"
+    },
+    { "with": ["minecraft:water", "fluid:acid"], "from": "below", "other": "minecraft:stone" }
+  ]
+}
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `ticks` | 5 | Ticks to spread by one block. Water takes 5, lava in the Overworld 30 |
+| `decay` | 1 | Levels lost per block (1 to 7). Water loses 1, lava in the Overworld 2 |
+| `slopeSearch` | 4 | How far it looks for a way down, in blocks |
+| `isRenewable` | true | Whether two sources make a new source between them |
+| `light` | 0 | Light level (0 to 15) |
+| `reactions` | `[]` | [Blocks that form when it meets another fluid](#what-forms-when-fluids-meet) |
+
+## The shape of a fluid surface
+
+The top of water is set by the heights of the four corners of the block. For each corner the game looks at the four cells around that point and works out the height as follows `{code (binary)}`.
+
+1. The height of one cell is `1 - (liquid_depth + 1) / 9`. A falling fluid is 8/9 high, and a cell with the same fluid right above it is 1 high.
+2. A cell that is not a full block, such as air, counts as 0. A full block is left out.
+3. The diagonal cell only counts if at least one of the two side cells is higher than 0.
+4. If any of the four cells is 1 high, so is the corner.
+5. Otherwise the corner is a weighted average. Cells at least 0.8 high have a weight of 10, the others 1.
+
+Every combination of the eight neighbors and the cell above gives a shape, so one block of water has thousands of them. For vanilla water the game builds the faces with this formula while it draws the chunk. A custom block cannot use that renderer, so it needs a ready-made model for each shape.
+
+## Drawing the surface with geometry
+
+With corner heights rounded to ninths of a block, and shapes that only differ in direction counted once, a fluid with `decay` 1 has 858 shapes at rest. They do not need 858 geometries. The four techniques below fit them all in 14 `{measured}`.
+
+### One bone per shape
+
+Put 64 shapes in one geometry as 64 bones, and let the block states show a single bone.
+
+```json
+{
+  "minecraft:geometry": {
+    "identifier": "geometry.fluid_0",
+    "culling": "fluid:model_0",
+    "bone_visibility": {
+      "s0": "q.block_state('fluid:look') == 0",
+      "s1": "q.block_state('fluid:look') == 1"
+    }
+  }
+}
+```
+
+`bone_visibility` takes 64 entries at most. With 65 the log says `too many input elements for an associative container` and the block is not registered `{measured}`. Shape 65 onward goes in the next geometry, and permutations switch between geometries.
+
+### Slopes from a stretched flat model
+
+Block models only take cubes, so a face with four different corner heights cannot be made directly. The template makes the model 8 times too flat, tilts the cubes, and stretches the result with `minecraft:transformation`. Stretching a rotated face keeps the sides vertical and slopes only the top.
+
+```json
+{ "minecraft:transformation": { "rotation": [0, -90, 0], "scale": [1, 8, 1] } }
+```
+
+`rotation` reuses a shape in four directions, which cuts the number of models to about a quarter. If the transformed model is taller than 30px, the log shows an error that starts with `Total length of parts for schematic` and the permutation looks like dirt `{measured}`.
+
+### Removing faces that touch
+
+A culling rule whose `geometry_part` names a bone, a cube and a face removes just the faces of each shape that touch a neighbor. Use the condition `same_block`. Without these rules, walls show between the cells of a translucent fluid.
+
+```json
+{
+  "direction": "north",
+  "condition": "same_block",
+  "geometry_part": { "bone": "s1", "cube": 0, "face": "north" }
+}
+```
+
+### Splitting the number over block states
+
+One block state holds 16 values at most. The template writes a number for the shape and the level across three states, `fluid:high`, `fluid:middle` and `fluid:low`, and the direction in `fluid:turn`. The script uses the level to carry on with the flow after the world is reopened.
+
+| Fluid | Shapes at rest | Geometries | Block permutations |
+| --- | --- | --- | --- |
+| `decay` 1 (water) | 858 | 14 | 7,168 |
+| `decay` 2 (lava in the Overworld) | 1,043 | 17 | 8,192 |
+
+A pack with both fluids still has 17 geometries. Fluids that only differ in texture share them. A world with more than 65,536 custom block permutations shows a warning, so stay at about eight fluids.
+
+Steep shapes that appear only for a moment while a fluid spreads or drains would bring the count to 2,044. The template shows the nearest shape in their place.
+
+## Spreading like water
+
+A block custom component and a script work out the flow. `minecraft:neighbor_change` reports changes in neighboring blocks. Matching water down to the order takes the rules below, which were checked on BDS 1.26.71.1 by reading the state of water in every tick `{measured}`.
+
+- Water spreads to the next cell after 5 ticks, lava in the Overworld after 30.
+- A changed block wakes its neighbors in the order west, east, south, north, up, down, and schedules itself last. Lava schedules itself first.
+- It spreads sideways in the order west, east, north, south.
+- A cell that is already scheduled is not scheduled again when another neighbor wakes it.
+- Where a falling fluid reaches the ground, the cells beside it get `liquid_depth` 1.
+- With a way down within 4 blocks, it only spreads toward the nearest one.
+
+Water and acid were placed in the same terrain and compared cell by cell in every tick. There were 12 random scenes, each inside one chunk.
+
+| Comparison | Result |
+| --- | --- |
+| After spreading | Every cell in all 12 scenes matches water |
+| While spreading | 99.8% match |
+| While draining after the sources are removed | 87.7% match |
+
+The difference while draining comes from the order in which cells shrink. Vanilla water also changed this order when the same scene was in another chunk.
+
+Working out the flow makes ticks longer. On BDS on the test PC, the longest tick was 12 to 18ms while one source spread to 180 cells, and 103 to 110ms while nine sources spread to 1,596 cells at once. A fluid at rest took 1ms or less per 100 ticks `{measured}`.
+
+### Pouring and filling buckets
+
+`minecraft:block_placer` on the bucket item pours the fluid, and the `playerPlaceBlock` event gives the empty bucket back. Filling an empty bucket takes both the `itemUse` after event and the `playerInteractWithBlock` before event, because the game reports a click on the block behind the fluid if there is one. With `itemUse` alone, the fluid could not be picked up in the game `{measured}`.
+
+## What forms when fluids meet
+
+`reactions` in the template decides which block forms, by the direction of the contact and by whether the cell is a source. The other fluid can be vanilla water, vanilla lava or another custom fluid.
+
+![Cobblestone where magma met vanilla water from the side](/img/content/custom-fluid/magma-meets-water.jpg)
+
+| Setting | Value |
+| --- | --- |
+| `with` | The ID of the other fluid, or a list of IDs |
+| `from` | Where the other fluid is: `side`, `above` or `below`. Leave it out for all three |
+| `self` | The block that replaces the cell of this fluid |
+| `other` | The block that replaces the cell of the other fluid |
+| `sound` | The sound to play |
+
+`self` and `other` take one block, or separate blocks for a source (`source`) and a flowing cell (`flowing`). `below` applies when this fluid is about to flow down into the other. Without a matching reaction the two fluids block each other. A contact only has to be listed in one of the two fluids.
+
+## Limits of an add-on fluid
+
+- Players cannot swim in it. The game decides whether something is in water by the material of the block, and an add-on cannot change the material. Your own server [can send one](#swimming-in-a-custom-block).
+- Rounded corner heights differ from vanilla by up to about 0.9 pixels.
+- The flowing texture turns in steps of 45°. In vanilla it follows the exact direction of the flow.
+- Other blocks cannot be waterlogged with a custom fluid.
+- An update that changes how states are numbered scrambles the shapes of fluids already placed. After release, try it on a copy of the world before you change `decay` or add a fluid with a different `decay`.
+
+## Still pools from a vanilla block
+
+With `"blockshape": "water"` on a vanilla block in the resource pack's `blocks.json`, the game's water renderer draws that block. Stained glass becomes a translucent pool `{measured}`.
+
+```json
+{
+  "format_version": [1, 1, 0],
+  "lime_stained_glass": { "blockshape": "water", "textures": "acid_still" }
+}
+```
+
+It is always a full block high and does not flow. Every block of that type in the world changes. On a custom block the content log says `Cannot set 'blockshape' on custom blocks.` and the block looks like a cube `{measured}`.
+
+## Fluids on your own server
+
+The two methods below change the blocks that the server sends to the client. Both were checked with Dragonfly. A setup that combines them was not tested.
+
+### Levels and slopes drawn by the engine
+
+Vanilla has separate still and flowing blocks for water and for lava, and the client draws both kinds the same way. If the server sends all ordinary water and lava as the still blocks, the two flowing blocks are free for new fluids `{measured}`.
+
+| Fluid on the server | Block to send to the client |
+| --- | --- |
+| Water | `minecraft:water` + `liquid_depth` |
+| Lava | `minecraft:lava` + `liquid_depth` |
+| New fluid 1 (translucent) | `minecraft:flowing_water` + `liquid_depth` |
+| New fluid 2 (opaque) | `minecraft:flowing_lava` + `liquid_depth` |
+
+In the resource pack, change only the textures of `flowing_water` and `flowing_lava` in `blocks.json`. The game works out levels and slopes from `liquid_depth`, so no geometry is needed.
+
+- Two new fluids is the limit. `flowing_water` is multiplied by the water color of the biome.
+- If the flowing texture picks up parts of the image next to it, add `"replicate": 2` to its entry in `flipbook_textures.json`.
+- This does not work in ordinary worlds or on BDS, where placed `flowing_water` turns into `water` right away.
+
+### Swimming in a custom block
+
+The client decides whether a player is in water by the material of the blocks the player overlaps. It does not look at the block's name, tags or components `{code (binary)}`. If `material` in `vanilla_block_data` of the block definition sent by the server is `"water"`, a custom block counts as water too.
+
+```json
+{
+  "vanilla_block_data": { "material": "water" },
+  "components": {
+    "minecraft:collision_box": { "enabled": 0, "boxes": [] }
+  }
+}
+```
+
+This is part of the block definition NBT written as JSON. `enabled` is a Byte. The collision box has to be off for the player to enter the block.
+
+On Windows 1.26.65, vertical movement per tick was measured while a player fell into the block and then held the jump key `{measured}`.
+
+| Block | Sinking after entry | Holding the jump key |
+| --- | --- | --- |
+| Custom block with the material `water` | -0.204, -0.084, -0.044, -0.031 | +0.101, +0.124 |
+| Vanilla water | -0.168, 0.006 | +0.093, +0.121 |
+| Custom block without a material | -0.517, -0.445, then hits the bottom | Does not rise |
+
+With the `water` material the player slows down and can rise. Standing still also gives the same movement as vanilla water, -0.005.
+
+Sprint-swimming needs the server to treat the block as a fluid as well. Dragonfly calls `StopSwimming` every tick when there is no liquid at the player's position `{code}`. With only the material, the client sent `StartSwimming` again almost every tick, 96 times. Once the server block implemented `world.Liquid` and `tx.Liquid` returned that block, the client sent `StartSwimming` once and swam 1.7 blocks. Releasing the key sent `StopSwimming` once `{measured}` (one trial).
+
+- The material only changes the check for being in water. The block still looks like a cube or the geometry you give it. Vanilla water next to it treats it as the same fluid and joins it `{measured}`.
+- An unknown or empty material name is read as `dirt` `{code (binary)}`.
+- An add-on cannot send it. `internal_vanilla_data` on a block with a custom namespace is rejected as not being in the schema `{measured}`.
+
+See [Custom items and blocks](../server/custom-items-and-blocks.mdx) and [Sending custom blocks and items from a server](../guides/server-custom-blocks-items.mdx) for how to send block definitions.
