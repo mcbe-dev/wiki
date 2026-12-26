@@ -27,6 +27,12 @@ for (const [locale, docs, prefix] of [
   for (const language of ['ko', 'en']) {
     assert(home.includes('hreflang=' + language) || home.includes('hreflang="' + language + '"'), language);
   }
+  // The root 404 page must hand English URLs to the English one, which restores the requested URL.
+  const notFound = readFileSync(join(dir, '404.html'), 'utf8');
+  assert(notFound.includes(prefix ? 'history.replaceState' : "404.html?from="), locale + ' 404 script');
+  assert(notFound.includes('<html lang=' + locale) || notFound.includes('<html lang="' + locale + '"'), locale + ' 404 language');
+  const moved = readFileSync(join(dir, 'design/entity-inventory-ui/index.html'), 'utf8');
+  assert(moved.includes(base + prefix + 'design/invui/entity-inventory-ui'), locale + ' moved page redirect');
   for (const name of readdirSync(dir, { recursive: true })) {
     if (!name.endsWith('.html') || (!prefix && /^en[\\/]/.test(name))) continue;
     const html = readFileSync(join(dir, name), 'utf8');
