@@ -7,7 +7,7 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-notebook, netease-be
 
 # 머티리얼과 셰이더
 
-게임에서 잰 기록(머티리얼 파일 주석과 이름, `depthFunc`, 깊이 검사 끄기, `creaking_eyes`)은 [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#6-머티리얼)에 있다.
+게임에서 잰 기록(머티리얼 파일 주석과 이름, `depthFunc`, 깊이 검사 끄기, `creaking_eyes`)은 [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#6-materials)에 있다.
 
 [픽셀 아트와 모델 애니메이션](../design/pack-art.mdx)에서 면 방향, 발광 알파, 거리 조건과 키프레임 보간을 비교한다.
 
@@ -44,8 +44,8 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-notebook, netease-be
 | --- | --- |
 | `states` | 렌더 상태: `DisableDepthTest`, `Blending`, `DisableCulling`, `DisableColorWrite`, `DisableAlphaWrite`, `DisableDepthWrite`, `StencilWrite`, `InvertCulling`, `EnableStencilTest`, `EnableAlphaToCoverage` 10개. `states`는 목록을 바꾸고 `+states`는 더하고 `-states`는 뺀다. 표에 없는 이름(`Wireframe`, `DisableRGBWrite` 등)은 `Trying to use a non-existing render state` 로그를 내고 효과가 없다. `PolygonOffset`은 `is ignored and will have no effect` 로그만 낸다 `{코드}`. 게임에서도 `PolygonOffset`은 `[Rendering][inform]-Render state PolygonOffset is ignored and will have no effect`, `Wireframe`과 `DisableRGBWrite`는 각각 `[Rendering][error]-Trying to use a non-existing render state Wireframe for this material!`, `... DisableRGBWrite for this material!` 줄이 나왔다 `{실측}` |
 | `defines` | 셰이더 매크로(`ALPHA_TEST`, `USE_EMISSIVE`, `USE_OVERLAY`, `USE_UV_ANIM`, `FANCY`, `ENABLE_FOG`, `ENABLE_LIGHT` 등) |
-| `depthFunc` | 깊이 비교: `Always`, `Equal`, `NotEqual`, `Less`, `Greater`, `GreaterEqual`, `LessEqual`(`Never`는 없다 `{코드}`). Windows 1.26.65.1에서 `entity_alphatest` 자식에 `Greater`를 준 상자 엔티티는 빈 땅에서 그림자만 보였고, 돌 블록 뒤에서는 돌 옆면과 겹친 부분만 그려졌다([기록](../design/content-rendering-claims.mdx#6-머티리얼)) |
-| `stencilRef`, `stencilReadMask`, `stencilWriteMask` | 스텐실 기준값과 마스크. 하위 8비트만 쓴다. 액터에서 `stencilWriteMask`는 무시되고 항상 전체 비트를 쓴다([액터의 깊이와 스텐실](./depth-and-stencil.mdx#스텐실의-한계)) `{실측}` `{코드(바이너리)}`(Windows 1.26.71.1) |
+| `depthFunc` | 깊이 비교: `Always`, `Equal`, `NotEqual`, `Less`, `Greater`, `GreaterEqual`, `LessEqual`(`Never`는 없다 `{코드}`). Windows 1.26.65.1에서 `entity_alphatest` 자식에 `Greater`를 준 상자 엔티티는 빈 땅에서 그림자만 보였고, 돌 블록 뒤에서는 돌 옆면과 겹친 부분만 그려졌다([기록](../design/content-rendering-claims.mdx#6-materials)) |
+| `stencilRef`, `stencilReadMask`, `stencilWriteMask` | 스텐실 기준값과 마스크. 하위 8비트만 쓴다. 액터에서 `stencilWriteMask`는 무시되고 항상 전체 비트를 쓴다([액터의 깊이와 스텐실](./depth-and-stencil.mdx#stencil-limits)) `{실측}` `{코드(바이너리)}`(Windows 1.26.71.1) |
 | `frontFace`, `backFace` | `stencilFunc`(깊이 함수와 같은 값 집합), `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp`(`Keep`, `Replace` 두 값뿐이다 `{코드}`). 카메라를 향한 면에는 `backFace`가 적용된다 `{실측}`(Windows 1.26.71.1) |
 | `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | 블렌드 인자: `DestColor`, `SourceColor`, `Zero`, `One`, `OneMinusDestColor`, `OneMinusSrcColor`, `SourceAlpha`, `DestAlpha`, `OneMinusSrcAlpha` |
 | `samplerStates` | 샘플러별 `textureFilter`, `textureWrap`, `shaderStage`. 값은 아래 열거값 표 |
@@ -141,8 +141,8 @@ Windows 1.26.65의 머티리얼 생성자가 넣는 기본값이다. 파일에 �
 
 ## 파일과 상속의 규칙
 
-- 엔티티 머티리얼은 `RP/materials/<x>.material`이다. 애니메이션 엔티티 텍스처 등에서는 파일 이름이 `entity.material`이어야 하고 `.json` 확장자가 **없어야** 한다. 내장 머티리얼 이름에는 네임스페이스가 없다. 머티리얼이 로드되지 않으면 콘텐츠 로그에 오류가 남는다. `{커뮤니티 확인}` `materials/entity_1.material`에만 정의한 머티리얼은 읽히지 않아 `Material "..." is referenced ... but not defined.`가 났다([실측 기록](../design/content-rendering-claims.mdx#6-머티리얼), 2026-11-19 Windows 1.26.65.1).
-- `materials/entity.material`에 `//` 주석 줄이 있어도 파일은 읽혔다. 실측(2026-11-19 Windows 1.26.65.1): 주석 줄과 함께 정의한 `juc_mat:entity_alphatest`를 엔티티가 쓰자 그려졌고, 없는 머티리얼 이름(`juc_missing`)으로 바꾸면 그림자만 남고 엔티티는 보이지 않았다([기록](../design/content-rendering-claims.mdx#6-머티리얼)).
+- 엔티티 머티리얼은 `RP/materials/<x>.material`이다. 애니메이션 엔티티 텍스처 등에서는 파일 이름이 `entity.material`이어야 하고 `.json` 확장자가 **없어야** 한다. 내장 머티리얼 이름에는 네임스페이스가 없다. 머티리얼이 로드되지 않으면 콘텐츠 로그에 오류가 남는다. `{커뮤니티 확인}` `materials/entity_1.material`에만 정의한 머티리얼은 읽히지 않아 `Material "..." is referenced ... but not defined.`가 났다([실측 기록](../design/content-rendering-claims.mdx#6-materials), 2026-11-19 Windows 1.26.65.1).
+- `materials/entity.material`에 `//` 주석 줄이 있어도 파일은 읽혔다. 실측(2026-11-19 Windows 1.26.65.1): 주석 줄과 함께 정의한 `juc_mat:entity_alphatest`를 엔티티가 쓰자 그려졌고, 없는 머티리얼 이름(`juc_missing`)으로 바꾸면 그림자만 남고 엔티티는 보이지 않았다([기록](../design/content-rendering-claims.mdx#6-materials)).
 - 어태처블 `materials`에 키가 올바로 없으면 "Material ... referenced but not defined"가 난다. 이 오류는 manifest의 팩 버전을 올리자 해결된 사례도 있다.
 - 1.16부터 바닐라 머티리얼 상속에 문제가 있고(출처: bedrock-wiki), 바닐라 정의 전체를 복사해야만 동작한 사례가 있다. 반대로 커스텀 `.material` 파일에 바닐라 머티리얼 항목을 넣지 말라는 조언도 있다(nocull을 시도하자 렌더링이 멈췄다). `{충돌}`
 - 엔티티용이 아닌 머티리얼을 엔티티에 쓰면 "shaders/color_texture.fragment cannot be assigned to an entity"가 난다. 단색 분홍은 깨진 머티리얼, 분홍·검정 체커는 누락 텍스처다. 2026-04-23/24 무렵에는 애드온 없이도 바닐라 말, 물고기, 열대어가 분홍으로 보였다. 변경 사항은 게임을 완전히 재시작해야 반영되며 `/reload all`로는 머티리얼이 갱신되지 않는다. 커스텀 하늘 머티리얼이 없을 때도 콘텐츠 로그에 `[Rendering][error] ... | Mesh material doesn't exist`가 난다.
@@ -162,7 +162,7 @@ Windows 1.26.65의 머티리얼 생성자가 넣는 기본값이다. 파일에 �
 - 광선검 같은 발광 부위: 어태처블에 `entity_beam_additive`를 쓴다. 밤에 더 강하게 빛나게 하려면 바깥 글로우 껍질과 안쪽 심으로 지오메트리와 렌더 컨트롤러를 나누고 안쪽에 `entity_emissive_alpha`를 준다. 불·플라스마 모델에도 `entity_beam_additive`를 쓰고, 흰 안쪽 큐브와 노란 바깥 큐브에 additive를 주면 번개가 된다. 강한 글로우는 VV가 필요하다.
 - 가산(additive) 머티리얼이 잘 동작한다.
 - 빛나는 VFX 엔티티가 유리, blend 문, 슬라임 같은 엔티티를 깨뜨리지 않게 하는 커스텀 머티리얼로 `"example_vfx:entity_static": {"+defines":["USE_UV_ANIM","ALPHA_TEST","BLEND"],"+states":["Blending","DisableDepthWrite"],"blendSrc":"One","blendDst":"One","msaaSupport":"Both","+samplerStates":[{"samplerIndex":0,"textureWrap":"Repeat"}]}`이 공유됐다. 렌더 컨트롤러에는 `"ignore_lighting": true`와 `"light_color_multiplier": 1`을 두고, 이 배수는 3 미만을 권한다 `{단일 보고}`.
-- 바닐라 `creaking_eyes`는 단독 머티리얼로 쓰면 상자가 그려지지 않고 그림자만 남았다. 같은 지오메트리를 `entity_alphatest`로 먼저 그린 뒤 두 번째 렌더 컨트롤러가 `creaking_eyes`와 `ignore_lighting: true`로 다시 그리면, 본체와 깊이가 맞은 면에만 텍스처 색이 밤에도 낮과 같은 밝기로 칠해졌고 텍스처 알파(255, 170, 85, 0)는 구분되지 않았다. 바닐라 크리킹도 몸통 위에 눈을 덧그릴 때 이 머티리얼을 쓴다. 화려한 그래픽을 꺼도 같았고, deferred 모드(게임 옵션 `graphics_mode` 2)에서는 밝지 않은 빨강이 됐다([실측 기록](../design/content-rendering-claims.mdx#6-머티리얼), 2026-11-19 Windows 1.26.65.1).
+- 바닐라 `creaking_eyes`는 단독 머티리얼로 쓰면 상자가 그려지지 않고 그림자만 남았다. 같은 지오메트리를 `entity_alphatest`로 먼저 그린 뒤 두 번째 렌더 컨트롤러가 `creaking_eyes`와 `ignore_lighting: true`로 다시 그리면, 본체와 깊이가 맞은 면에만 텍스처 색이 밤에도 낮과 같은 밝기로 칠해졌고 텍스처 알파(255, 170, 85, 0)는 구분되지 않았다. 바닐라 크리킹도 몸통 위에 눈을 덧그릴 때 이 머티리얼을 쓴다. 화려한 그래픽을 꺼도 같았고, deferred 모드(게임 옵션 `graphics_mode` 2)에서는 밝지 않은 빨강이 됐다([실측 기록](../design/content-rendering-claims.mdx#6-materials), 2026-11-19 Windows 1.26.65.1).
 
 ```json
 "entity_add:entity_emissive_alpha": {
@@ -187,7 +187,7 @@ Windows 1.26.65의 머티리얼 생성자가 넣는 기본값이다. 파일에 �
 - 양면과 반전 컬링: 양면은 `"+states": ["DisableCulling"]`. 앞면 컬링은 `"invert_culling:entity": {"+states":["InvertCulling"]}`를 두고 클라이언트 엔티티에서 `"materials": {"default": "invert_culling"}`로 쓴다. 반투명이 필요하면 `entity`를 `entity_alphablend`로 바꾼다. 렌더 컨트롤러 자체에는 컬링 옵션이 없다.
 - 반투명 본이 안쪽 본을 가리면 지오메트리를 나누고 각각 렌더 컨트롤러를 둔다(하나는 `entity_alphablend`, 하나는 `entity_alphatest`). Outliner의 본 순서도 중요하다. 쓰인 커스텀 머티리얼: `"entity_translucent:entity_alphatest": {"+states":["Blending"],"+defines":["USE_OVERLAY","USE_EMISSIVE"]}`.
 - 제목·텍스트 모델의 안쪽 면이 보이면 `entity_alphatest_one_sided`(위키에는 없지만 동작)나 `entity_emissive_alpha_one_sided`를 쓰고, 번짐을 막으려면 패딩을 넣어 텍스처를 다시 만든다. 커스텀 변형 `"title_letters:entity_alphatest": {"-states":["DisableCulling"],"-defines":["FANCY"]}`. FANCY를 빼면 VV 셰이딩도 사라진다.
-- 임의 알파(텍스처에 굽지 않고): (a) 알파를 직접 제어하는 머티리얼(`player_spectator`, `warden`)은 runtime_identifier가 필요하다. (b) 2x1 텍스처(알파 0 픽셀 하나, 불투명 하나)에 바이리니어 머티리얼과 두 픽셀 사이 UV 애니메이션. (c) 곱셈·alphablend 패스 후 가산 패스로 수동 블렌딩(순서가 어렵고 VV 호환은 첫 단계가 alphablend일 때만). (d) `USE_COLOR_MASK` 머티리얼 define은 runtime id가 **없는** 커스텀 엔티티에서 동작했다(크리퍼·돼지에서는 안 됨). 커스텀 엔티티에는 warden `runtime_identifier`가 있어야 한다는 반대 보고가 있고, 말은 runtime id 없이 됐다 `{충돌}`. Windows 1.26.71.1에서 `entity_alphablend`에 이 define을 더한 머티리얼은 warden 런타임에서만 `color`의 알파를 적용했고 일반 커스텀 엔티티에서는 무시했다 `{실측}`([예](./block-ghosts.mdx#지형-아틀라스를-쓰는-엔티티)). (e) 엔더 드래곤 디졸브 효과, 지오메트리 페이드용 파티클, 렌더 컨트롤러의 알파가 다른 텍스처 배열.
+- 임의 알파(텍스처에 굽지 않고): (a) 알파를 직접 제어하는 머티리얼(`player_spectator`, `warden`)은 runtime_identifier가 필요하다. (b) 2x1 텍스처(알파 0 픽셀 하나, 불투명 하나)에 바이리니어 머티리얼과 두 픽셀 사이 UV 애니메이션. (c) 곱셈·alphablend 패스 후 가산 패스로 수동 블렌딩(순서가 어렵고 VV 호환은 첫 단계가 alphablend일 때만). (d) `USE_COLOR_MASK` 머티리얼 define은 runtime id가 **없는** 커스텀 엔티티에서 동작했다(크리퍼·돼지에서는 안 됨). 커스텀 엔티티에는 warden `runtime_identifier`가 있어야 한다는 반대 보고가 있고, 말은 runtime id 없이 됐다 `{충돌}`. Windows 1.26.71.1에서 `entity_alphablend`에 이 define을 더한 머티리얼은 warden 런타임에서만 `color`의 알파를 적용했고 일반 커스텀 엔티티에서는 무시했다 `{실측}`([예](./block-ghosts.mdx#entity-on-the-terrain-atlas)). (e) 엔더 드래곤 디졸브 효과, 지오메트리 페이드용 파티클, 렌더 컨트롤러의 알파가 다른 텍스처 배열.
 - 흑백 필터는 불가능하다. 블렌딩은 성분별이라 채널 간 혼합이 없어서 빨강·초록·파랑 단색만 된다. VV(그레이딩 채도)나 커스텀 셰이더가 필요하다.
 - 유령 머티리얼(non-VV): `"ghost_material:entity_alphablend": {"+defines":["USE_EMISSIVE"],"+states":["Blending","DisableCulling"]}`. 포털 페이드: `"+defines": ["USE_UV_ANIM"], "+states": ["Blending","DisableDepthWrite"]`.
 - 수면의 반투명 엔티티: 깊이 전용 패스가 불투명 엔티티 패스 중에 깊이를 써서 나중에 그려지는 뒤쪽 엔티티가 사라진다. 알려진 미해결 문제다.
@@ -234,7 +234,7 @@ Mojang식 아웃라인 예:
 - 아웃라인이 블록과 엔티티를 뚫고 보이면 `depthFunc: Always`를 끈다. 블록만 뚫고 엔티티는 뚫지 않는 아웃라인은 모든 엔티티에 커스텀 머티리얼을 주지 않는 한 불가능하다. 클라이언트 엔티티 구성 예: materials `outline_base`와 `outline`, 아웃라인 텍스처 `textures/ui/White`, 지오메트리 2개, `controller.render.default`와 아웃라인 컨트롤러.
 - 트레이드오프: 교차하는 여러 엔티티를 처리하는 아웃라인은 투명할 수 없고, 투명 아웃라인은 겹침을 처리하지 못한다. 둘 다 원하면 기본·아웃라인 엔티티를 따로 둔다. 1인칭에서는 스텐실 버퍼가 다음 프레임에 리셋되지 않고, 3인칭에서는 투명 처리 전에 지워진다.
 - **stencilRef 레이어**: `stencilRef`는 레이어 번호다. 높은 레이어는 바닐라 머티리얼(조준점, 문, Ore UI 화면)과 섞이므로 32를 넘기지 않는 편이 안전하다. 다만 실측에서 `stencilRef` 117의 아웃라인은 20과 똑같이 그려졌고 월드, 서바이벌 인벤토리(플레이어 미리보기), 채팅에서 화면 부품이 깨지지 않았다. 문, Ore UI 화면, 조준점과 겹치는 경우는 보지 않았으므로 이 조언을 뒤집는 근거는 아니다 `{실측}`(Windows 1.26.70.3, 2026-12-13). 바닐라 엔티티 그림자가 `stencilRef` 1을 쓰므로 2를 쓴다. 아웃라인을 여러 개 쓰려면 `outline_base`를 더 높은 `stencilRef`로 복제하고, 아웃라인 위에 다른 것(이름·체력바)을 그리려면 아웃라인 머티리얼을 복사해 그 엔티티의 레이어를 낮춘다.
-- 렌더 순서: 스텐실을 쓰는 엔티티의 렌더 순서는 머티리얼 이름이 아니라 엔티티 **파일 이름**(알파벳 로드 순서)에 달릴 수 있다. 블렌드 모드 등이 여전히 우선한다. 1.26.71.1에서는 불투명과 알파 테스트 엔티티가 렌더 컨트롤러 순번으로 정렬된다([그리기 순서](./depth-and-stencil.mdx#그리기-순서)) `{실측}`. `stencilWriteMask`는 무시되고, 어태처블에서는 스텐실이 읽기 전용이다. 순서에 의존하기 전에 다른 플랫폼에서 테스트한다.
+- 렌더 순서: 스텐실을 쓰는 엔티티의 렌더 순서는 머티리얼 이름이 아니라 엔티티 **파일 이름**(알파벳 로드 순서)에 달릴 수 있다. 블렌드 모드 등이 여전히 우선한다. 1.26.71.1에서는 불투명과 알파 테스트 엔티티가 렌더 컨트롤러 순번으로 정렬된다([그리기 순서](./depth-and-stencil.mdx#draw-order)) `{실측}`. `stencilWriteMask`는 무시되고, 어태처블에서는 스텐실이 읽기 전용이다. 순서에 의존하기 전에 다른 플랫폼에서 테스트한다.
 - 스텐실이 안 되는 곳: 파티클에는 스텐실이 동작하지 않는다(엔티티를 쓴다). 블록에는 아웃라인을 쓸 수 없다(엔티티·어태처블 머티리얼 필요). 일반 손 아이템(다이아몬드, 주괴 등 어태처블 없는 것)은 접근할 수 없는 하드코딩 머티리얼을 써서 아웃라인할 수 없으니 어태처블과 커스텀 머티리얼, 별도 아웃라인 모델과 텍스처가 필요하다.
 
 ### 아웃라인 템플릿 세부
@@ -257,7 +257,7 @@ Mojang식 아웃라인 예:
 
 ## 깊이: 벽 너머 보이기, 앞에 그리기
 
-- 벽 너머 보이기: 머티리얼의 `"depthFunc": "Always"`로 블록 너머가 보인다. 예: `materials/entity.material`에 `"entity_alphatest_omniscient:entity_alphatest": {"depthFunc":"Always"}`(파일 이름 중요). `DisableDepthTest`나 `DisableDepthWrite`만으로는 다른 엔티티가 앞에 있으면 실패한다. 둘을 함께 `+states`에 넣은 `entity_alphatest` 파생은 앞에 있는 돌 블록과 다른 엔티티 위에 모두 그려졌다(자기 안쪽 면도 보임, [실측 기록](../design/content-rendering-claims.mdx#6-머티리얼), 2026-11-19 Windows 1.26.65.1). 파티클로는 할 수 없으니 커스텀 머티리얼 엔티티를 쓴다.
+- 벽 너머 보이기: 머티리얼의 `"depthFunc": "Always"`로 블록 너머가 보인다. 예: `materials/entity.material`에 `"entity_alphatest_omniscient:entity_alphatest": {"depthFunc":"Always"}`(파일 이름 중요). `DisableDepthTest`나 `DisableDepthWrite`만으로는 다른 엔티티가 앞에 있으면 실패한다. 둘을 함께 `+states`에 넣은 `entity_alphatest` 파생은 앞에 있는 돌 블록과 다른 엔티티 위에 모두 그려졌다(자기 안쪽 면도 보임, [실측 기록](../design/content-rendering-claims.mdx#6-materials), 2026-11-19 Windows 1.26.65.1). 파티클로는 할 수 없으니 커스텀 머티리얼 엔티티를 쓴다.
 - 블록 뒤에는 그리되 엔티티는 통과하지 않음: `{"+states":["DisableDepthTest","DisableDepthWrite","Blending"],"depthFunc":"Always","blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"}`가 동작했다(안팎이 뒤집힌 아티팩트 일부).
 - 1인칭 어태처블 위에 엔티티 그리기: 1인칭 지오메트리 전에 깊이 버퍼가 지워지므로 스텐실을 쓴다. 엔티티 머티리얼 `depth_entity:entity_alphatest`에 `+states ["EnableStencilTest","StencilWrite"]`, `depthFunc: Always`, front/backFace `stencilFunc Always`, `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp` 모두 `Replace`, `stencilRef: 2`. 어태처블 머티리얼 `attachable:entity_alphatest`에 `+states ["EnableStencilTest"]`, `stencilFunc: NotEqual`, `stencilRef: 2`.
 - 긴 발광 빔이 사라짐: 꼭짓점별로 보간되는 fog 때문에 특정 지점을 보지 않으면 사라진다. 빔을 짧게 하거나 10~100개의 쌓인 큐브로 나눈다.
@@ -285,8 +285,8 @@ Mojang식 아웃라인 예:
 
 the-bedrock-notebook.dev의 원본 저장소(라이선스 없음, 사실만 다시 씀)에서 위에 없는 내용을 모았다. 이 위키에서 게임으로 다시 재지 않았다 (출처: bedrock-notebook).
 
-- **블렌드 조합**: 파티클 머티리얼 `particles_blend`를 상속해 만든 8가지 예다(앞이 `blendSrc`, 뒤가 `blendDst`). 알파 블렌드(기본) `SourceAlpha`/`OneMinusSrcAlpha`, 제외 `OneMinusDestColor`/`OneMinusSrcColor`, 곱하기 `DestColor`/`Zero`, 두 배 곱하기 `DestColor`/`SourceColor`, 가산 `One`/`One`, 알파 가산 `SourceAlpha`/`One`, 미리 곱한 알파 `One`/`OneMinusSrcAlpha`, 불투명 `One`/`Zero` `{문서}`. 엔티티와 파티클 모두 이 8쌍은 설명대로 그려졌고, 재 본 다른 쌍(`Zero`/`SourceColor`, `DestColor`/`One`, `Zero`/`One`)은 불투명하게 그려졌다. `alphaSrc`와 `alphaDst`는 화면을 바꾸지 않았다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-엔티티-머티리얼과-애니메이션의-화면-대조), 2026-12-16 Windows 1.26.71.1).
-- **`OneMinusDestAlpha`**: 이 문서는 블렌드 계수 목록에 넣지만, 위 열거값 표의 파서는 이 이름을 받지 않는다 `{충돌}`. `OneMinusDestAlpha`/`Zero`는 아무 이름이나 적은 `NoSuchFactor`/`Zero`처럼 `DestColor`/`Zero`(곱하기)와 같은 화면이었다. 없는 이름은 열거값 0인 `DestColor`로 읽히는 것으로 보이고(추론), 콘텐츠 로그에는 아무 말이 없다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-엔티티-머티리얼과-애니메이션의-화면-대조), 2026-12-16 Windows 1.26.71.1).
+- **블렌드 조합**: 파티클 머티리얼 `particles_blend`를 상속해 만든 8가지 예다(앞이 `blendSrc`, 뒤가 `blendDst`). 알파 블렌드(기본) `SourceAlpha`/`OneMinusSrcAlpha`, 제외 `OneMinusDestColor`/`OneMinusSrcColor`, 곱하기 `DestColor`/`Zero`, 두 배 곱하기 `DestColor`/`SourceColor`, 가산 `One`/`One`, 알파 가산 `SourceAlpha`/`One`, 미리 곱한 알파 `One`/`OneMinusSrcAlpha`, 불투명 `One`/`Zero` `{문서}`. 엔티티와 파티클 모두 이 8쌍은 설명대로 그려졌고, 재 본 다른 쌍(`Zero`/`SourceColor`, `DestColor`/`One`, `Zero`/`One`)은 불투명하게 그려졌다. `alphaSrc`와 `alphaDst`는 화면을 바꾸지 않았다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-on-screen-controls-for-entity-materials-and-animations), 2026-12-16 Windows 1.26.71.1).
+- **`OneMinusDestAlpha`**: 이 문서는 블렌드 계수 목록에 넣지만, 위 열거값 표의 파서는 이 이름을 받지 않는다 `{충돌}`. `OneMinusDestAlpha`/`Zero`는 아무 이름이나 적은 `NoSuchFactor`/`Zero`처럼 `DestColor`/`Zero`(곱하기)와 같은 화면이었다. 없는 이름은 열거값 0인 `DestColor`로 읽히는 것으로 보이고(추론), 콘텐츠 로그에는 아무 말이 없다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-on-screen-controls-for-entity-materials-and-animations), 2026-12-16 Windows 1.26.71.1).
 - **`depthFunc` 기본값**: 이 문서는 `LessEqual`이라고 하지만, 위 생성자 기본값 표는 `Less`다. 바닐라 부모 머티리얼이 값을 정해 두면 상속한 쪽에서는 그 값이 보이므로 둘 다 맞을 수 있다(추론) `{충돌}`.
 - **깊이 편향**: 이 문서는 RenderDragon 이후 `depthBias`가 게임에서 효과가 없다고 하고, OpenGL용 `depthBiasOGL`, `slopeScaledDepthBiasOGL` 키도 적는다. 위 필드 요약의 실측에서도 눈에 띄는 효과가 없었다 `{문서}`.
 - **목록 파일과 FANCY**: 목록 파일은 UI 페이지 등록처럼 쌓이므로 `common.json`, `fancy.json`, `sad.json`에 내 머티리얼 파일 경로만 넣으면 되고, `.material` 파일도 빈 파일에서 시작해 바닐라와 합쳐진다. Fancy 그래픽을 켜면 `materials/sad.json` 대신 `materials/fancy.json`을 읽는다. fancy 목록은 `fancy`, `entity`, `terrain`, `portal` 머티리얼 파일에 `FANCY` define을 더하고 `hologram`, `cameraFacingSprite`, `wireframe`은 그대로 넣는다. 그래서 `entity.material`에 둔 엔티티 스카이박스는 `-defines`로 `FANCY`를 빼야 진짜 하늘처럼 보인다 `{문서}`.

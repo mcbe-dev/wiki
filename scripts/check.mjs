@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { loadRegistry, checkPage, walk, missingTranslations } from './lib.mjs';
 import { loadRuleData, validateRuleData, plan, stale, REPO } from './gen-rules.mjs';
 import { loadRules } from './rules.mjs';
+import { REDIRECTS, RETIRED } from '../src/redirects.mjs';
 import matter from 'gray-matter';
-import { markerErrors, anchorErrors, unknownIdErrors, parityErrors, integerDivisions, parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits } from './page-checks.mjs';
-import { sidebarCollisions, orphanPages, communityDateHits, staleEnglishHits } from './site-checks.mjs';
+import { markerErrors, anchorErrors, headingParityErrors, unknownIdErrors, parityErrors, integerDivisions, parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits } from './page-checks.mjs';
+import { sidebarCollisions, orphanPages, communityDateHits, staleEnglishHits, redirectErrors, removedPages } from './site-checks.mjs';
 
 // Severity of the newer checks. 'warn' prints WARN lines and does not fail; 'error' prints ERR and fails.
 // Promote a check to 'error' once the docs are clean for it.
@@ -44,6 +45,7 @@ if (full) {
   for (const f of stale(planned)) lines.push(`ERR ${path.relative(REPO, f)}: out of date, run npm run gen-rules`);
 }
 const anchorCache = new Map();
+const twinOf = (f) => (path.relative(docs, f).startsWith('..') ? f : path.join(enDocs, path.relative(docs, f)));
 const knownIds = { [docs]: loadRules(docs), [enDocs]: loadRules(enDocs) };
 let n = 0;
 for (const a of args) {
@@ -52,10 +54,10 @@ for (const a of args) {
   for (const f of walk(a)) {
     n++;
     const text = readPage(f);
-    const errs = [...checkPage(f, sources), ...markerErrors(text, lang), ...anchorErrors(f, text, anchorCache), ...unknownIdErrors(text, knownIds[root])];
+    const errs = [...checkPage(f, sources), ...markerErrors(text, lang), ...anchorErrors(f, text, anchorCache, twinOf), ...unknownIdErrors(text, knownIds[root])];
     if (lang === 'ko') {
       const en = path.join(enDocs, path.relative(docs, f));
-      if (fs.existsSync(en)) errs.push(...parityErrors(text, readPage(en)));
+      if (fs.existsSync(en)) errs.push(...parityErrors(text, readPage(en)), ...headingParityErrors(text, readPage(en)));
     }
     for (const e of errs) lines.push(`ERR ${f}: ${e}`);
     const rel = path.relative(REPO, f);
@@ -74,6 +76,7 @@ for (const a of args) {
   }
 }
 if (full) {
+  for (const e of redirectErrors({ redirects: REDIRECTS, retired: RETIRED, docs, enDocs, removed: removedPages(REPO) })) lines.push(`ERR src/redirects.mjs: ${e}`);
   const relDocs = (h) => path.join('docs', h.file) + (h.line ? `:${h.line}` : '');
   for (const h of sidebarCollisions(docs)) report('sidebar-position', relDocs(h), h.msg);
   for (const h of orphanPages(docs)) report('orphan-page', relDocs(h), h.msg);

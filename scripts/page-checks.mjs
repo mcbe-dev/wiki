@@ -29,6 +29,8 @@ export function markerErrors(text, lang) {
 function headingText(md) {
   return md
     .replace(/\s*\{#[^}]+\}\s*$/, '')
+    // remark-directive reads `:name` outside code as a directive, which leaves it out of the ID.
+    .replace(/(`[^`]*`)|(?<![:\\]):[a-z][\w-]*/gi, (_, code) => code ?? '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -37,9 +39,33 @@ function headingText(md) {
     .trim();
 }
 
-export function anchorsOf(text) {
+// Headings outside code fences as { depth, id, text, line }.
+export function headingsOf(text) {
   const slugger = new GithubSlugger();
-  const ids = new Set();
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let fence = null;
+  for (let i = frontmatterEnd(lines); i < lines.length; i++) {
+    const f = lines[i].match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (f) {
+      if (!fence) fence = f[1];
+      else if (f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    // List items can hold headings: `- ### Title`, or an indented `### Title`.
+    const h = lines[i].match(/^\s*(?:[-*+]\s+)?(#{1,6})\s+(.*)$/);
+    if (!h) continue;
+    const custom = h[2].match(/\{#([^}]+)\}\s*$/);
+    const title = headingText(h[2]);
+    out.push({ depth: h[1].length, id: custom ? custom[1] : slugger.slug(title), text: title, line: i + 1 });
+  }
+  return out;
+}
+
+// Pass the English twin as `idText` for a Korean page: its headings take the English IDs.
+export function anchorsOf(text, idText = text) {
+  const ids = new Set(headingsOf(idText).map((h) => h.id));
   let fence = null;
   for (const line of text.split(/\r?\n/)) {
     const f = line.match(/^(```|~~~)/);
@@ -48,23 +74,35 @@ export function anchorsOf(text) {
     // Preserve deep links when a former design section becomes a compact index entry.
     const legacy = line.match(/^- <RuleAnchor id="([^"]+)" \/>\[/);
     if (legacy) ids.add(legacy[1]);
-    const h = line.match(/^#{1,6}\s+(.*)$/);
-    if (h) {
-      const custom = h[1].match(/\{#([^}]+)\}\s*$/);
-      ids.add(custom ? custom[1] : slugger.slug(headingText(h[1])));
-    }
     const row = line.match(/^\| ([A-Z]{1,5}-\d{2,3}) \|/);
     if (row) ids.add(row[1].toLowerCase());
   }
   return ids;
 }
 
-export function anchorErrors(file, text, cache = new Map()) {
+// Korean headings take their IDs from the English page by position, so both pages need the same outline.
+export function headingParityErrors(koText, enText) {
+  const ko = headingsOf(koText);
+  const en = headingsOf(enText);
+  for (let i = 0; i < Math.max(ko.length, en.length); i++) {
+    if (ko[i]?.depth === en[i]?.depth) continue;
+    const at = (h) => (h ? `line ${h.line} "${'#'.repeat(h.depth)} ${h.text}"` : 'no heading');
+    return [`headings differ from the English page: Korean ${at(ko[i])}, English ${at(en[i])}`];
+  }
+  return [];
+}
+
+// `twinOf` maps a Korean page to its English twin.
+export function anchorErrors(file, text, cache = new Map(), twinOf = (f) => f) {
   const errs = [];
   for (const m of stripCode(text).matchAll(/\]\(\s*<?((?![a-z][a-z0-9+.-]*:|\/)[^)\s>#]*)#([^)\s>]+)>?\)/gi)) {
     const target = m[1] ? path.resolve(path.dirname(file), m[1]) : file;
     if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) continue;
-    if (!cache.has(target)) cache.set(target, anchorsOf(fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '')));
+    if (!cache.has(target)) {
+      const read = (f) => fs.readFileSync(f, 'utf8');
+      const twin = twinOf(target);
+      cache.set(target, anchorsOf(read(target), read(fs.existsSync(twin) ? twin : target)));
+    }
     let anchor = m[2];
     try {
       anchor = decodeURIComponent(anchor);

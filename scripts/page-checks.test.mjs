@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits, fencesOf, proseLines, anchorsOf, anchorErrors, stripJsonComments,
+  parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits, fencesOf, proseLines, anchorsOf, anchorErrors, headingsOf, headingParityErrors, stripJsonComments,
 } from './page-checks.mjs';
 
 const INDEX = `# 위키
@@ -162,4 +162,33 @@ test('heading IDs are stable across Windows and Unix checkouts', () => {
 test("design index preserves former headings outside code fences", () => {
   const entry = '- <RuleAnchor id="first" />[First](./topic.mdx#first)';
   assert.deepEqual([...anchorsOf(entry + "\n~~~\n" + entry.replace("first", "sample") + "\n~~~")], ["first"]);
+});
+
+test('Korean links use the heading IDs of the English twin', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-'));
+  fs.writeFileSync(path.join(d, 'b.mdx'), '## 있는 제목\n');
+  fs.writeFileSync(path.join(d, 'b.en.mdx'), '## Existing title\n');
+  const twinOf = (f) => f.replace(/\.mdx$/, '.en.mdx');
+  const errs = anchorErrors(path.join(d, 'a.mdx'), '[x](b.mdx#existing-title) [y](b.mdx#있는-제목)\n', new Map(), twinOf);
+  assert.deepEqual(errs, ['missing anchor b.mdx#있는-제목']);
+});
+
+test('headingsOf skips frontmatter and fences and numbers repeated headings', () => {
+  const md = '---\n# comment: 1\n---\n# T\n## A\n````md\n```\n## no\n````\n## A\n- ### In a list\n';
+  assert.deepEqual(headingsOf(md).map((h) => [h.depth, h.id, h.line]), [[1, 't', 4], [2, 'a', 5], [2, 'a-1', 10], [3, 'in-a-list', 11]]);
+});
+
+test('heading parity reports the first difference', () => {
+  assert.deepEqual(headingParityErrors('# 가\n## 나\n', '# A\n## B\n'), []);
+  assert.deepEqual(headingParityErrors('# 가\n## 나\n## 다\n', '# A\n### B\n'), [
+    'headings differ from the English page: Korean line 2 "## 나", English line 2 "### B"',
+  ]);
+  assert.deepEqual(headingParityErrors('# 가\n## 나\n', '# A\n'), [
+    'headings differ from the English page: Korean line 2 "## 나", English no heading',
+  ]);
+});
+
+test('headingsOf leaves unescaped :name out of the ID, as Docusaurus does', () => {
+  const md = '## Doc - minecraft:tags\n## Doc - minecraft\\:swamp\n## `minecraft:loot`\n## 9:16\n';
+  assert.deepEqual(headingsOf(md).map((h) => h.id), ['doc---minecraft', 'doc---minecraftswamp', 'minecraftloot', '916']);
 });

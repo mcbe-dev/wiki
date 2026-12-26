@@ -22,7 +22,7 @@ import ToggleScriptExample from '@site/src/examples/ToggleScript.mdx';
 
 # 블록
 
-커스텀 블록을 만드는 방법과 알려진 제한을 정리한다. 근거는 커뮤니티 조사(2025-10~2026-12)와 Bedrock Wiki(0930b39)의 blocks 문서, bedrock-samples(15701fa9)의 바닐라 블록 JSON이다(출처: 비공개 조사). 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#검증-수준-표기)를 따른다.
+커스텀 블록을 만드는 방법과 알려진 제한을 정리한다. 근거는 커뮤니티 조사(2025-10~2026-12)와 Bedrock Wiki(0930b39)의 blocks 문서, bedrock-samples(15701fa9)의 바닐라 블록 JSON이다(출처: 비공개 조사). 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
 
 :::tip[관련 페이지]
 렌더링 동작(material_instances, 발광, 조명·AO 버그, 투명도)은 [블록 렌더링](../rendering/block-rendering.mdx)에 더 자세하다. 커뮤니티 보고는 [블록 보고: 렌더링](./blocks-reports-rendering.mdx)과 [블록 보고: 정의](./blocks-reports-definition.mdx)에 있다.
@@ -35,7 +35,7 @@ MS Learn 블록 컴포넌트 전체 목록은 [블록 컴포넌트 색인](./ref
 1. 블록 기능은 블록 파일의 `format_version`이 결정한다(manifest `min_engine_version`은 BP의 Molang/명령에만 영향). 커스텀 컴포넌트 v2는 1.21.90 이상, `connection_rule`과 새 트레이트는 1.26.0 이상, `minecraft:tags` 배열은 1.26.20 이상이 필요하다.
 2. 커스텀 컴포넌트는 `system.beforeEvents.startup`의 `blockComponentRegistry.registerCustomComponent("ns:id", {...})`로 등록하고 블록 `components`에 `"ns:id": {}`로 직접 쓴다. `minecraft:custom_components` 배열과 `world.beforeEvents.worldInitialize`는 폐기됐다. 옛 트리거 컴포넌트(`minecraft:on_step_on`, `on_step_off`, `on_fall_on`, `on_interact`, `on_player_destroyed`, `on_player_placing`)와 블록 `events`(`set_block`, `spawn_loot`, `swing` 등)는 1.26.70.3 인게임 문서에 아직 실려 있지만 `{문서}` 쓸 수 없다. format 1.26.70은 `member "minecraft:on_step_on" is deprecated`, `member "events" is deprecated` 오류로, format 1.21.40, 1.20.80, 1.20.10은 `child 'minecraft:on_step_on' not valid here.`로 블록 등록을 거부했다. 모든 실험 토글을 켜도 같았다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09).
 3. 퍼뮤테이션에 커스텀 컴포넌트를 두면 base `components`의 커스텀 컴포넌트가 사라진다(MCPE-234714, 미해결). 모든 퍼뮤테이션에 다시 정의한다.
-4. 블록 모델은 축마다 약 30px(블록 밖으로 최대 14px), 큐브만 허용된다. 너무 크거나 잘못된 지오메트리는 그 서브청크의 모든 커스텀 블록을 보이지 않게 만든다(1.26.71.1에서 크기 한도를 넘긴 모델로 확인, [실측 기록](../design/content-rendering-claims.mdx#18-블록-모델-컬링-블록-아이템)) `{실측}`.
+4. 블록 모델은 축마다 약 30px(블록 밖으로 최대 14px), 큐브만 허용된다. 너무 크거나 잘못된 지오메트리는 그 서브청크의 모든 커스텀 블록을 보이지 않게 만든다(1.26.71.1에서 크기 한도를 넘긴 모델로 확인, [실측 기록](../design/content-rendering-claims.mdx#18-block-models-culling-and-block-items)) `{실측}`.
 5. `minecraft:collision_box`는 여러 박스 배열을 받는다(1.21.130에서 실험, 26.0에서 안정). 선택 박스는 하나뿐이다. format 1.26.70부터는 `min`/`max` 박스가 실험 없이 표준이 되고 `origin`/`size`는 지원 중단이며 박스는 최대 32개다([26.70 정식판 변경점](../basics/release-26-70.mdx)).
 6. 바닐라 블록의 JSON, 루트 테이블, 동작은 애드온으로 수정할 수 없다. 실크터치와 포춘은 하드코딩이라 스크립트로 처리한다.
 7. 월드젠으로 놓인 커스텀 블록은 `onTick`/`onPlace`가 실행되지 않는 경우가 많다.
@@ -107,7 +107,7 @@ tile.wiki:glow_block.name=Glow Block
 
 ## 3. 커스텀 컴포넌트(스크립트)
 
-함께 보기: 핸들러 목록, 등록 방식, 매개변수는 [엔티티, 아이템, 커스텀 컴포넌트](../scripting/entities-and-components.mdx#커스텀-컴포넌트)의 커스텀 컴포넌트 절에 있다.
+함께 보기: 핸들러 목록, 등록 방식, 매개변수는 [엔티티, 아이템, 커스텀 컴포넌트](../scripting/entities-and-components.mdx#custom-components)의 커스텀 컴포넌트 절에 있다.
 
 ### 등록
 
@@ -153,7 +153,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 
 ### 예제: 불리언 상태로 텍스처를 바꾸는 블록
 
-플레이어가 블록을 쓸 때마다 상태 `wiki:on`을 뒤집고, 그 상태에 묶인 퍼뮤테이션이 텍스처를 바꾼다. 행동 팩, 리소스 팩, 스크립트 하나로 끝난다. 아래 코드로 블록을 쓸 때마다 상태가 `false`, `true`, `false`로 바뀌고 텍스처가 따라 바뀌었다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-위키-예제-실측), 2026-11-27 Windows 1.26.65).
+플레이어가 블록을 쓸 때마다 상태 `wiki:on`을 뒤집고, 그 상태에 묶인 퍼뮤테이션이 텍스처를 바꾼다. 행동 팩, 리소스 팩, 스크립트 하나로 끝난다. 아래 코드로 블록을 쓸 때마다 상태가 `false`, `true`, `false`로 바뀌고 텍스처가 따라 바뀌었다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
 
 이 페이지의 다음 사실에 기대었다.
 
@@ -288,7 +288,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 }));
 ```
 
-  `getParts()`는 part 0, part 1 순서로 돌려줬고, 이 코드로 두 부품의 상태가 함께 바뀌었다. `part.getState(...)`로 쓰면 `Block`에 `getState`가 없어 `TypeError: not a function`이 난다 `{실측}`([기록](../design/content-rendering-claims.mdx#11-위키-예제-실측)).
+  `getParts()`는 part 0, part 1 순서로 돌려줬고, 이 코드로 두 부품의 상태가 함께 바뀌었다. `part.getState(...)`로 쓰면 `Block`에 `getState`가 없어 `TypeError: not a function`이 난다 `{실측}`([기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements)).
 
   랜덤 틱에서는 `minecraft:multi_block_part`를 읽어 0이 아니면 건너뛴다. 바닐라 문은 위쪽 상태만 바꾸는 레거시 방식이다.
 - 블록 엔티티와 인벤토리: 부품마다 별도 블록 엔티티가 붙고 동기화되지 않는다(바닐라 겹상자도 연결된 엔티티 2개). 인벤토리 변경을 감지할 방법이 없어 두 플레이어가 다른 부품을 쓰면 복제 위험이 있다.
@@ -321,7 +321,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 - 액자와 선반은 각자의 블록 엔티티가 아이템을 들고, 그 블록 엔티티 종류에 엔진 코드로 묶인 전용 렌더러가 그린다. `minecraft:block_entity`의 필드는 `dynamic_properties`와 `container`(`slot_count`)뿐이고 블록 엔티티 종류나 렌더러를 고르는 필드는 없다. `container`는 실험 기능 검사가 있고(26.70에서 해제) `minecraft:crafting_table`과 함께 쓸 수 없다. `{코드}`(Android 1.26.52.3 바이너리)
 - 그래서 1.26.6x까지 JSON만으로 커스텀 블록이 안의 아이템을 액자나 선반처럼 그리게 할 수 없다. `container`는 아이템을 저장하고 UI를 열 뿐이다(위 실측과 같다). 남는 길은 바닐라 액자(`minecraft:frame`, `glow_frame`)와 선반을 그대로 쓰는 것(틀 모양은 바꿀 수 없다)과, 블록 안의 보이지 않는 엔티티가 아이템을 드는 것이다([어태처블과 아이템 렌더링](../rendering/attachables-and-items.mdx)의 표시용 엔티티).
-- 커스텀 서버라면 선반은 된다. 서버가 보내는 블록 정의(StartGame)의 `vanilla_block_data.block_archetype`에 `{"type": "shelf_block"}`을 넣으면, 클라이언트는 네임스페이스와 상관없이 그 블록을 바닐라 선반 클래스로 만들고 선반 블록 엔티티와 렌더러를 붙인다. 청크에 `id: "Shelf"`와 `Items`(3칸, 칸마다 `Name`, `Count`, `Damage`, `WasPickedUp`) NBT를 실어 보내자 커스텀 블록 자리에 바닐라 선반과 같은 배치로 아이템이 그려졌고, 뒤에 보낸 `BlockActorData`로 내용이 바뀌었다. 청크 NBT 없이 `BlockActorData`만 보냈을 때는 그려지지 않았다. 같은 길이 `sign_block`, `hanging_sign_block`, `wall_sign_block` 원형에도 열려 있다(표지판은 아래 실측). 원형 28개가 각각 바꾸는 것은 [서버 문서](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것)에 있다. 원형 목록에 액자는 없어서 액자는 서버로도 안 된다. 애드온 JSON은 커스텀 블록의 `internal_vanilla_data`를 스키마 오류로 거절하므로 이 길은 서버 전용이다. `{실측, 코드(바이너리)}` (2026-12-04 Windows 1.26.65 디컴파일과 Dragonfly 시험 서버)
+- 커스텀 서버라면 선반은 된다. 서버가 보내는 블록 정의(StartGame)의 `vanilla_block_data.block_archetype`에 `{"type": "shelf_block"}`을 넣으면, 클라이언트는 네임스페이스와 상관없이 그 블록을 바닐라 선반 클래스로 만들고 선반 블록 엔티티와 렌더러를 붙인다. 청크에 `id: "Shelf"`와 `Items`(3칸, 칸마다 `Name`, `Count`, `Damage`, `WasPickedUp`) NBT를 실어 보내자 커스텀 블록 자리에 바닐라 선반과 같은 배치로 아이템이 그려졌고, 뒤에 보낸 `BlockActorData`로 내용이 바뀌었다. 청크 NBT 없이 `BlockActorData`만 보냈을 때는 그려지지 않았다. 같은 길이 `sign_block`, `hanging_sign_block`, `wall_sign_block` 원형에도 열려 있다(표지판은 아래 실측). 원형 28개가 각각 바꾸는 것은 [서버 문서](../server/custom-items-and-blocks.mdx#what-the-28-block-archetypes-change)에 있다. 원형 목록에 액자는 없어서 액자는 서버로도 안 된다. 애드온 JSON은 커스텀 블록의 `internal_vanilla_data`를 스키마 오류로 거절하므로 이 길은 서버 전용이다. `{실측, 코드(바이너리)}` (2026-12-04 Windows 1.26.65 디컴파일과 Dragonfly 시험 서버)
 - 서버로 할 때의 함정: 클라이언트가 선반 원형에서 만드는 블록 상태 수가 서버가 등록한 수(바닐라 선반의 32개)와 달라 블록 런타임 ID가 어긋났다(공기와 바닥이 다른 블록으로 보임). 시험에서는 이름 해시가 가장 커서 런타임 ID 목록 맨 뒤에 오는 이름을 쓰고 상태를 하나만 등록해 피했다. 원형은 지오메트리와 텍스처를 주지 않으므로 리소스 팩의 지오메트리가 필요하다(지오메트리를 빼면 블록은 보이지 않고 아이템만 그려진다). `{실측}`
 - 선반 렌더러는 칸 3개를 고정으로 돌고, 칸마다 위치와 크기를 렌더러 안의 상수 표에서 가져온다. 아이템 회전 값도 없다. 바꿀 수 있는 것은 `minecraft:cardinal_direction` 상태에 따른 4방향(상태가 없으면 첫 방향)과, 어떤 아이템을 넣느냐(지도, 머리, 방패 같은 아이템은 다른 크기로 그려짐)뿐이다. `{코드(바이너리)}` (Windows 1.26.65)
 - 선반의 두 상태 `powered_bit`, `powered_shelf_type`은 레드스톤 줄을 나타낸다. `powered_bit`는 레드스톤 신호를 받으면 켜진다. 켜진 선반은 같은 방향의 켜진 이웃과 최대 3개까지 줄을 이루고, `powered_shelf_type`은 0 외톨이, 3 왼쪽 끝, 2 가운데, 1 오른쪽 끝이다(앞에서 바라본 사람 기준). 모양: 꺼진 선반은 칸 사이 구분선이 있고, 켜진 외톨이는 구분선이 없고, 3-2-1 줄은 하나의 긴 틀로 이어진다. 상호작용: 꺼져 있으면 클릭한 칸(앞면 가로 0~0.3125, ~0.6875, ~1)과 손 아이템을 바꾸고, 켜져 있으면 줄 전체를 핫바와 바꾼다(오른쪽 끝과 외톨이는 핫바 7~9번째 칸, 가운데는 4~6, 왼쪽 끝은 1~3). `minecraft:item_lock`이 걸린 아이템은 바뀌지 않는다. 비교기 출력은 앞면 쪽에서 칸 3개가 찼는지를 비트로 합친 0~7이다. 이웃 검사는 바닐라 선반 13종 이름으로 하므로, `shelf_block` 원형 커스텀 선반은 켜질 수는 있어도 서로 줄을 이루지 못한다. `{실측, 코드(바이너리)}` (2026-12-04 Windows 1.26.65, 실측은 모양만, 상호작용은 코드만)
@@ -387,7 +387,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 ### 아이템 표시
 
 - `minecraft:item_visual`은 `{geometry, material_instances}`(이 안에서는 `minecraft:` 접두사 없음)로 손/인벤토리 모델을 바꾼다. `blocks.json`의 `carried_textures`는 동작하지 않는다. 기본 `block_face`가 down이라 아이템이 거꾸로 보이면 item_visual을 정의해 고친다.
-- `item_display_transforms`는 블록 지오메트리 format 1.21.110 이상이 필요하다. 선언하지 않은 맥락의 기본값은 [어태처블과 아이템 렌더링](../rendering/attachables-and-items.mdx#맥락마다-아이템이-그려지는-방식)의 표에 있다(1.26.65에서 3인칭은 translation [0,2.5,0] rotation [70,45,0] scale 0.375). 바닐라 반블록에 맞추려면 `thirdperson_righthand.translation [0,2.9,1.5]`, `firstperson_righthand [0,1.58,0]`을 쓴다. 잘못된 속성 이름(`translate`)은 게임을 크래시시킨다. `fit_to_frame:false`는 아이콘에서 강제 중앙 정렬된다(MCPE-240720).
+- `item_display_transforms`는 블록 지오메트리 format 1.21.110 이상이 필요하다. 선언하지 않은 맥락의 기본값은 [어태처블과 아이템 렌더링](../rendering/attachables-and-items.mdx#how-items-are-drawn-in-each-context)의 표에 있다(1.26.65에서 3인칭은 translation [0,2.5,0] rotation [70,45,0] scale 0.375). 바닐라 반블록에 맞추려면 `thirdperson_righthand.translation [0,2.9,1.5]`, `firstperson_righthand [0,1.58,0]`을 쓴다. 잘못된 속성 이름(`translate`)은 게임을 크래시시킨다. `fit_to_frame:false`는 아이콘에서 강제 중앙 정렬된다(MCPE-240720).
 - 블록을 아이템처럼: 블록과 같은 식별자의 아이템에 `minecraft:block_placer {block, replace_block_item:true}`를 둔다. 같은 ID여야 픽블록이 된다. 평면 2D 아이콘, `max_stack_size`, 머리 착용 `minecraft:wearable`, `minecraft:glint`를 쓸 수 있다. 아이콘을 생략하면 블록으로 렌더링된다. 커스텀 블록은 블록 아이템 없이 존재할 수 없다.
 - 아이템 오버라이드의 부작용: 블록 태그를 상속한다(MCPE-235805). `move_to_block`, `lay_egg` 같은 블록 지향 AI가 실패한다(MCPE-240457). 빠른 브리징이 꺼진다(MCPE-234686). `minecraft:block_placer`의 `aligned_placement`는 `block_face` 상태에 영향을 준다.
 
@@ -401,7 +401,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - 한 블록의 인스턴스끼리 `render_method`를 섞을 수 없다(`MaterialInstances can't mix and match`). 불투명과 반투명이 섞인 블록은 불가능하다고 여겨지며 비콘식은 둘 다 blend로 둔다. 어떤 조합이 되는지는 보고가 엇갈린다: `opaque`를 다른 방식과 섞으면 늘 오류라는 보고, `blend`와 `opaque`는 지금 되고 `blend`와 `alpha_test`가 깨진 조합이라는 보고, 불투명 부분은 `alpha_test`, 반투명 부분은 `blend`로 두고 `blend` 인스턴스를 먼저, `alpha_test` 인스턴스를 나중에 적으면 된다는 보고가 있다 `{충돌}`.
 - render method 선택: `alpha_test_to_opaque`는 멀리서 사라지는 문제를 고치며 잎에 쓴다. `alpha_test`는 컷아웃용이다. `blend`는 순서 문제가 있어 반투명 큐브를 마지막에 두거나 `alpha_test_single_sided`/`double_sided`를 쓴다. 복잡한 지오메트리에서 blend는 앞 블록 위에 그려진다. `double_sided` 블록은 렌더 거리 절반에서 사라진다. 투명 픽셀이 있는 opaque는 검게 보인다. 거미줄/외곽선 스타일은 `alpha_test_single_sided`다. 애드온 메이커 앱은 `blend`/`alpha_test`를 무시하므로 JSON을 손으로 쓴다. `render_method`는 blocks.json이 아니라 material instance 필드다.
 - material_instances 항목에는 `emissive` 키가 없다. 면 방향 어둡게 하기는 `face_dimming`, 그늘은 `ambient_occlusion`이 정한다(바닐라 JSON 스키마 `Material Instance`, format 1.26.20) `{바닐라}`. 진짜 발광은 Vibrant Visuals에서만 되고 VV/RTX 없이 빛나는 텍스처는 불가능하므로 플립북으로 착시를 만든다.
-- 틴트: `tint_method: grass`는 알파가 아닌 모든 픽셀을 물들인다(바닐라 grass_side를 쓰면 흙 부분까지). `alpha_masked_tint`는 1.21.120 이상과 토글이 필요하며 26.0 전까지 투명 픽셀을 물들이는 문제가 있었다. 투명 블록에는 `overlay_color`가 아니라 `tint_color`를 쓴다. `overlay_color`는 투명한 픽셀을 불투명하게 채운다 `{실측}`([비교 화면](../rendering/block-ghosts.mdx#커스텀-블록)).
+- 틴트: `tint_method: grass`는 알파가 아닌 모든 픽셀을 물들인다(바닐라 grass_side를 쓰면 흙 부분까지). `alpha_masked_tint`는 1.21.120 이상과 토글이 필요하며 26.0 전까지 투명 픽셀을 물들이는 문제가 있었다. 투명 블록에는 `overlay_color`가 아니라 `tint_color`를 쓴다. `overlay_color`는 투명한 픽셀을 불투명하게 채운다 `{실측}`([비교 화면](../rendering/block-ghosts.mdx#custom-block)).
 - 텍스처 크기: 16x16이 아니어도 되지만 일반 큐브 UV는 16을 가정하므로 다른 크기는 커스텀 지오메트리가 필요하다. 텍스처는 정사각이어야 한다. 8x8은 16x16으로 늘어난다. 64x64 전체 모델 아틀라스는 거대한 균열과 파괴 파티클을 만드니 면별 16x16 텍스처 여러 장을 쓴다. RP 편집 후 8x8로 줄어드는 현상은 RP를 복사해 사본을 수정한 뒤 원본을 덮어쓰는 우회법이 있고 `contents.json`은 두지 않는다.
 
 ### 음영, AO, 그림자
@@ -427,7 +427,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 ## 같은 상태끼리만 잇는 연결 유리
 
-Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#9-같은-상태끼리만-잇는-연결-유리)
+Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#9-connected-glass-that-joins-only-matching-states)
 
 **원리.** 블록 컬링 규칙의 `condition`에는 문서에 있는 `same_block`, `same_culling_layer` 말고 `same_block_permutation`도 있다. `same_block`은 상태가 달라도 같은 블록이면 경계 면을 지우지만, `same_block_permutation`은 상태까지 같은 블록일 때만 지운다. 색 상태가 있는 유리 하나로 "같은 색끼리만 이어지고 다른 색과는 경계가 남는" 연결을 만들 수 있다.
 
@@ -466,7 +466,7 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 }
 ```
 
-- 규칙 필드는 `cull_against_full_and_opaque`, `condition`(`same_block`, `same_culling_layer`, 문서에 없는 `same_block_permutation`), `geometry_part`다. `same_block_permutation`은 상태까지 같은 블록끼리만 면을 지운다(실측, [발견한 기법 9절](#같은-상태끼리만-잇는-연결-유리)). `geometry_part.face`는 문자열 하나여야 하며 배열은 `Failed to parse block culling file`이 된다.
+- 규칙 필드는 `cull_against_full_and_opaque`, `condition`(`same_block`, `same_culling_layer`, 문서에 없는 `same_block_permutation`), `geometry_part`다. `same_block_permutation`은 상태까지 같은 블록끼리만 면을 지운다(실측, [발견한 기법 9절](#connected-glass-that-joins-only-matching-states)). `geometry_part.face`는 문자열 하나여야 하며 배열은 `Failed to parse block culling file`이 된다.
 - 규칙은 모델 일부를 지울 뿐 켜지는 못하고 한 방향 이웃만 검사한다. 면당 규칙 하나지만 뼈당 하나이기도 해서 위아래를 함께 지우려면 뼈를 나눈다. full_block 지오메트리에는 컬링 규칙을 쓸 수 없다. `cull_against_full_and_opaque:false`가 무시된다(MCPE-240757). 퍼뮤테이션마다 transformation이 다르면 컬링 레이어가 깨진다(MCPE-234754).
 - 연결 텍스처는 유리식 모델의 컬링이나 모드로만 가능하다. 연결 테이블은 뼈별 컬링 `"condition": "same_block"`, `cull_against_full_and_opaque: false`로 만들 수 있지만 T자 교차에서 실패한다. 그 외에는 onPlace/onBreak 스크립트로 다리별 상태를 설정한다.
 - BP `shapes` 폴더의 voxel shape는 새 기능이며 현재 다른 블록에 가려진 면을 컬링하는 데만 쓰인다. regex 검증 때문에 바닐라 voxel shape를 커스텀 블록이 쓸 수 없다(MCPE-240758). 직접 참조할 수 있는 바닐라 모양은 `minecraft:empty`와 `minecraft:unit_cube`뿐이고, `minecraft:box_16x8x16`이나 숫돌, 모루 모양은 바닐라 파일을 자기 네임스페이스로 복사해 쓴다. 바닐라 블록 shape ID는 sculk_sensor 125, azalea/flowering_azalea 132, glow_frame 133, glow_lichen 134 등이다. 잎이 비쳐 보이면 voxel shapes 실험을 끈다.
@@ -500,7 +500,7 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 - 실크터치는 하드코딩되어 루트 테이블을 무시하고 빈 루트 테이블로도 막을 수 없다. 우회법은 `world.beforeEvents.playerBreakBlock`을 취소하고 `system.run`에서 `block.setType("minecraft:air")`와 소리 재생, 기본 드롭 제거, 실크터치 확인 후 아이템 생성, 또는 `onBreak`에서 공기로 교체다. 포춘은 루트 테이블로 바닐라 공식을 재현할 수 없으니 스크립트를 쓴다.
 - 루트 함수 `explosion_decay`는 폭발로 부서질 때 스택 전체를 떨굴지를 정하는 오래된 함수다(콘크리트, 양털 계단과 반 블록에서 처음 쓰였다). 맞지 않는 도구로 캐면 아무것도 떨어지지 않는 동작은 `internal_vanilla_data`에서 `requires_correct_tool_for_drops`가 빠진 뒤에도 하드코딩으로 남아 있고 커스텀 블록은 쓸 수 없다. `{단일 보고}`
 - 광석 XP는 루트로 줄 수 없으니 `onPlayerBreak`에서 실크터치가 아니면 `minecraft:xp_orb`를 생성한다. 합의안은 아이템은 루트 테이블, XP만 스크립트다. 스크립트에서는 `getLootTableManager()`로 블록 + 도구 루트를 읽을 수 있다.
-- 바닐라 블록 드롭은 26.50의 새 "데이터 드리븐" 바닐라 블록 외에는 바꿀 수 없다. 데이터 드리븐 블록도 행동 팩에서 `minecraft:` 식별자로 다시 정의하면 `string has invalid namespace (minecraft)`로 거부됐다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 드롭을 지우고 스크립트로 생성하는 방식만 있다. 떨어진 아이템 텍스처는 상태별로 바뀌지 않으니 별도 아이템이 필요하고, 낙엽 더미식 블록은 상태마다 루트 테이블을 두는 것이 쉽다.
+- 바닐라 블록 드롭은 26.50의 새 "데이터 드리븐" 바닐라 블록 외에는 바꿀 수 없다. 데이터 드리븐 블록도 행동 팩에서 `minecraft:` 식별자로 다시 정의하면 `string has invalid namespace (minecraft)`로 거부됐다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). 드롭을 지우고 스크립트로 생성하는 방식만 있다. 떨어진 아이템 텍스처는 상태별로 바뀌지 않으니 별도 아이템이 필요하고, 낙엽 더미식 블록은 상태마다 루트 테이블을 두는 것이 쉽다.
 - 행동 팩이 있어도 업적을 유지하려면 manifest에 `"metadata": {"product_type": "addon"}`를 둔다.
 
 ## 12. 배치, 지지, 액체
@@ -536,7 +536,7 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 ```
 
 - producer 버그: 퍼뮤테이션이 바뀌어도 출력 방향이 갱신되지 않고(MCPE-242205) 인접 가루를 제대로 향하지 않는다(MCPE-242204).
-- 레드스톤 컴포넌트를 main `components`에만 두면 갱신이나 전환이 제대로 되지 않아 퍼뮤테이션 안에 두라는 보고가 있다. `minecraft:redstone_conductivity`는 퍼뮤테이션 사이에서 갱신되지 않는다는 보고도 있다 `{단일 보고}`([블록 커뮤니티 보고](./blocks-reports-rendering.mdx#레드스톤)).
+- 레드스톤 컴포넌트를 main `components`에만 두면 갱신이나 전환이 제대로 되지 않아 퍼뮤테이션 안에 두라는 보고가 있다. `minecraft:redstone_conductivity`는 퍼뮤테이션 사이에서 갱신되지 않는다는 보고도 있다 `{단일 보고}`([블록 커뮤니티 보고](./blocks-reports-rendering.mdx#redstone)).
 - `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 측면 가루가 연결되려면 `redstone_conductivity.redstone_conductor`가 필요하다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
@@ -544,13 +544,13 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 ## 14. 기타 컴포넌트
 
 - `minecraft:friction`: 값이 낮을수록 미끄럽다. 같은 밀기로 60틱 동안 0.1 블록 위에서는 5.5칸, 값 없는 블록에서는 2.2칸, 0.9 블록에서는 1.1칸 미끄러졌다 `{실측}`(2026-12-07 Windows 1.26.65). 기본값은 0.4다. BDS 1.26.70.3에서 같은 밀기로 값 없는 블록, 0.4 블록, 바닐라 돌이 모두 2.203칸이었다(0.3은 2.755, 0.5는 1.835, 0.6은 1.572칸) `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09). 한 값이 내부의 두 가지를 같이 바꿔 영혼 모래식 블록은 불가능하다. 기본값을 원하면 생략한다.
-- `minecraft:flammable`의 값은 객체다(`catch_chance_modifier`, `destroy_chance_modifier`, `lava_flammable`). `lava_flammable`은 format 1.26.20 이상에서 동작한다. 기본값은 `"never"`(MCPE-240718, 의도된 동작)다. `destroy_chance_modifier: 0`이면 불이 붙은 채 블록이 사라지지 않아 계속 타는 블록이 된다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 용암 면역(`lava_flammable: "never"`)은 대조 없이 한 번만 봤다. 불과 영혼불은 하드코딩이다. 엔드의 바닐라 기반암 위 불이 꺼지지 않는 것은 설치할 때가 아니라 월드 생성이 정하는 블록 상태 때문이고, 무한 연소는 Java처럼 태그가 아니라 flammable 컴포넌트 데이터 쪽에 있다 `{단일 보고}`.
+- `minecraft:flammable`의 값은 객체다(`catch_chance_modifier`, `destroy_chance_modifier`, `lava_flammable`). `lava_flammable`은 format 1.26.20 이상에서 동작한다. 기본값은 `"never"`(MCPE-240718, 의도된 동작)다. `destroy_chance_modifier: 0`이면 불이 붙은 채 블록이 사라지지 않아 계속 타는 블록이 된다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). 용암 면역(`lava_flammable: "never"`)은 대조 없이 한 번만 봤다. 불과 영혼불은 하드코딩이다. 엔드의 바닐라 기반암 위 불이 꺼지지 않는 것은 설치할 때가 아니라 월드 생성이 정하는 블록 상태 때문이고, 무한 연소는 Java처럼 태그가 아니라 flammable 컴포넌트 데이터 쪽에 있다 `{단일 보고}`.
 - 실험 컴포넌트 `minecraft:climbable`은 27.0.20 프리뷰에서 선택 필드 `speed_modifier`를 받는다. 변경 기록은 이 필드를 다음 프리뷰에서 없앤다고 했다. Mojang 개발자는 채팅에서 광과민성 문제 때문에 없앴다고 설명했다. 사다리와 덩굴에 쓰는 카메라 보정이 비계처럼 걸어 들어가는 등반 블록에는 적용되지 않기 때문이다. 기본보다 느린 속도는 다시 허용할 수 있지만 더 빠른 속도는 어렵다고 했다 `{단일 보고}`. 스크립트 climbable 컴포넌트에는 `speedModifier`가 있다.
 - `minecraft:replaceable`은 `{}`만 받으며 블록을 잔디처럼 교체 가능하게 만든다. `minecraft:crafting_table`은 커스텀 조합 UI를 준다(화로 컴포넌트는 없음).
 - `minecraft:map_color`는 블록 지도 색을 지정한다(바닐라 블록 지도 색은 바꿀 수 없음). `BlockMapColorComponent`는 바닐라 블록에서 동작하지 않는다(MCPE-240722).
 - `minecraft:flower_pottable` + `minecraft:embedded_visual`은 format 1.21.124 이상이 필요하다. 모든 퍼뮤테이션에 지오메트리 + material_instances가 있어도 root에 따로 있어야 하고(MCPE-237910) 1.26.20부터 퍼뮤테이션에서는 금지된다.
 - `minecraft:chest_obstruction`은 상자, 엔더, 덫, 구리 상자에 적용되고 셜커에는 아니다. `"shape"` 모드는 충돌 박스를 쓰며 origin [-7,0,-7] size [14,8,14]와 겹치면 실패한다.
-- 태그: format 1.26.20 미만은 블록 태그를 `"tag:ns:name": {}` 컴포넌트로 쓰고, format 1.26.20부터는 `"minecraft:tags": ["ns:tag"]` 배열을 쓴다(`tag:` 키는 스키마 오류). 1.26.65에서 format 1.26.50 블록은 배열만, format 1.21.90 블록은 `tag:` 컴포넌트만 로드됐고, 맞지 않는 쪽은 블록 등록 자체가 실패했다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-바닐라-팩에만-나오는-블록과-아이템-컴포넌트)). `query.block_neighbor_has_any_tag`/`block_has_any_tag`는 더 쓸 수 없다.
+- 태그: format 1.26.20 미만은 블록 태그를 `"tag:ns:name": {}` 컴포넌트로 쓰고, format 1.26.20부터는 `"minecraft:tags": ["ns:tag"]` 배열을 쓴다(`tag:` 키는 스키마 오류). 1.26.65에서 format 1.26.50 블록은 배열만, format 1.21.90 블록은 `tag:` 컴포넌트만 로드됐고, 맞지 않는 쪽은 블록 등록 자체가 실패했다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). `query.block_neighbor_has_any_tag`/`block_has_any_tag`는 더 쓸 수 없다.
 - 몹 스폰: 오래된 형식의 커스텀 풀블록 위에는 몹이 스폰되지 않았지만 format 1.21.90 이상에서 고쳐졌다(한 사용자는 1.26.0 필요). 블록이 고체/불투명이어야 한다. 커스텀 블록을 바이옴 `top_material`로 쓰면 엔티티가 스폰되지 않는다는 보고가 있다.
 - trial spawner는 자연 몹 스폰 규칙이 켜져 있어야 스폰한다. 우회법은 BP spawn_rules로 자연 적대 몹 스폰을 막는 것이다(format 1.8.0 `minecraft:spawns_on_block_filter: ["minecraft:deny"]` 또는 weight 0).
 - 컴포넌트 정리 순서(ciosciaa 제안): METADATA(display name, loot, transformation, random offset, tags), PRESENTATION(geometry, material instances, item visuals, embedded visuals, destruction particles, map color), PHYSICS(selection/collision box, friction, light dampening/emission, precipitation, destructible by mining/explosion, liquid detection, flammable, movable), RELATIONS(placement filter, replaceable, support, connection rule), FEATURES(redstone, crafting table, leashable, flower pottable), EVENTS(tick, fall-on) 순.
@@ -573,7 +573,7 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 
 ## 16. 블록으로 불가능한 것과 엔티티 대안
 
-- 불가능(엔티티나 스크립트로 대체): 낙하/중력 블록(같은 텍스처의 커스텀 낙하 엔티티), 애니메이션 컨트롤러와 연속 애니메이션, 상자/컨테이너(26.50 block_entity 이전), 표지판/텍스트, 커스텀 유체, 방벽 가시성, 엔드 관문 효과, 벽 너머로 보이는 블록, 붙을 수 없는 비고체, 몹 경로 차단(엔티티 쪽 `behavior.avoid_block`이 결정), 바닐라 지도 색 설정, 바닐라 블록 수정/교체, 디스펜서 감지, 블록에서 XP 드롭(스크립트 필요), 26.60 안정 API의 이웃 변화 이벤트(`onNeighborChanged`는 beta API와 27.0.20 프리뷰에 있다, [훅](#훅)).
+- 불가능(엔티티나 스크립트로 대체): 낙하/중력 블록(같은 텍스처의 커스텀 낙하 엔티티), 애니메이션 컨트롤러와 연속 애니메이션, 상자/컨테이너(26.50 block_entity 이전), 표지판/텍스트, 커스텀 유체, 방벽 가시성, 엔드 관문 효과, 벽 너머로 보이는 블록, 붙을 수 없는 비고체, 몹 경로 차단(엔티티 쪽 `behavior.avoid_block`이 결정), 바닐라 지도 색 설정, 바닐라 블록 수정/교체, 디스펜서 감지, 블록에서 XP 드롭(스크립트 필요), 26.60 안정 API의 이웃 변화 이벤트(`onNeighborChanged`는 beta API와 27.0.20 프리뷰에 있다, [훅](#hooks)).
 - 바닐라 `falling_block`은 틱마다 `v' = v - 0.04; y += v'; v = v' * 0.98`로 움직인다(중력, 이동, 항력 순). 모래를 20칸 떨어뜨리며 매 틱 기록한 값과 속도 오차 최대 6.9e-08, 위치 오차 최대 1.9e-06으로 맞았고, `v = v * 0.98 - 0.04`로 가정하면 위치 오차가 1.9e-02까지 벌어졌다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13). 커스텀 낙하 엔티티가 이 식을 흉내 낼 수 있다.
 - 엔티티 대안 패턴: 상호작용 가구, 아이템 진열대, 수납 서랍, 받침대는 보이지 않는 엔티티로 만든다(설치 시 소환, 파괴 시 제거, 충돌은 엔티티 컴포넌트). 인벤토리 블록 = 인벤토리 엔티티이며 `player.openInventory`는 없다. 엔티티 상자는 닫을 때 디스폰하고 인벤토리를 스크립트로 저장할 수 있지만 엔티티가 많으면 렉이 생긴다. `/kill @e`에서 지키려면 최소 체력 1을 준다. 가구 엔티티를 한 번 더 클릭해야 하는 것은 히트박스가 작아서이니 히트박스를 키운다. 자세한 엔티티 쪽 규칙은 [엔티티](./entities.mdx)의 16절에 있다.
 - 커스텀 머리는 16방향, 착용 가능하다. 충전된 크리퍼 드롭은 하드코딩이고 위더 해골 루트만 데이터 드리븐이다. 블록 지오메트리에 Molang이 없어 머리 뼈는 4개뿐이다.
