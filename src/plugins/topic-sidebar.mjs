@@ -79,6 +79,7 @@ const topics = [
   ['content/blocks-group', '블록 정의와 표시', 2, [
     'guides/custom-block-addon',
     'content/blocks',
+    'content/custom-fluids',
     'content/blocks-reports-definition',
     'content/blocks-reports-rendering',
   ]],
