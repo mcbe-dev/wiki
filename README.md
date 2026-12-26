@@ -66,7 +66,14 @@ Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges
 
 Keep implementation steps and version constraints in the topic article. Link to one experiment record for the setup, control, observations, and failures. Distinguish simulator results from in-game measurements. Add new guides to the [guide index](docs/guides/index.mdx) and trials to the [example index](docs/design/index.mdx) in both languages.
 
-Preserve existing page IDs and incoming links when reorganizing content. If a section moves, point internal links at its new location and keep the old anchor with `<RuleAnchor id="old-section-id" />`.
+### Keep links working
+
+Links to the wiki are shared outside it, so an address that worked once should keep working.
+
+- **Headings**: write headings in the language of the page. Korean pages take their heading IDs from the English page by position, so `#link` is the same in both languages. Keep the same headings, at the same levels and in the same order, in both files. The earlier Korean IDs keep working on their own.
+- **Links to a section**: use the English ID in both languages, such as `[시험 기록](./slot-dock.mdx#five-checks-to-run-first)`. Changing the wording of an English heading changes its ID in both languages, so update the links that `npm run check` lists.
+- **Moved or merged pages**: add the old path and the new one to `REDIRECTS` in [redirects.mjs](src/redirects.mjs). One entry covers both languages. List a page in `RETIRED` only if nothing replaces it. `npm run check` reports removed pages that are in neither list. It reads the git history, so it needs a full clone.
+- **Moved sections**: point internal links at the new location and keep the old anchor with `<RuleAnchor id="old-section-id" />`.
 
 ### Package a trial add-on
 
@@ -88,8 +95,8 @@ node scripts/check-built-site.mjs
 ```
 
 - **Tests** exercise the generators, navigation, and experiment models.
-- **Document checks** validate MDX, source IDs, attribution, links, and anchors. `ERR` fails the check. Review `WARN` entries for issues such as stale translations. See [check.mjs](scripts/check.mjs) for severity settings.
-- **Production builds** put Korean pages in `build/` and English pages in `build/en/`. The final check verifies the home pages, search files, and embedded videos. Use `npm run serve` to preview the result.
+- **Document checks** validate MDX, source IDs, attribution, links, anchors, matching headings in both languages, and redirects for removed pages. `ERR` fails the check. Review `WARN` entries for issues such as stale translations. See [check.mjs](scripts/check.mjs) for severity settings.
+- **Production builds** put Korean pages in `build/` and English pages in `build/en/`. The final check verifies the home pages, heading IDs, redirects, 404 pages, search files, and embedded videos. Use `npm run serve` to preview the result.
 - **Deployment** runs through GitHub Pages on successful builds of the public repository's `main` branch. Pull requests run the checks without publishing.
 
 <details>

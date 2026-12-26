@@ -97,7 +97,7 @@ Windows 1.26.70.3 안정판 server 2.6.0 프로필에서 `typeof dimension.getWe
 아래는 커뮤니티 조사로 모은 블록, 청크, 구조물, 효과 관련 세부와 우회법이다.
 
 
-검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#검증-수준-표기)를 따른다. 이 페이지의 근거는 커뮤니티 보고이며 Mojang 공식 문서와 다를 수 있다.
+검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다. 이 페이지의 근거는 커뮤니티 보고이며 Mojang 공식 문서와 다를 수 있다.
 
 ### 블록, 차원, 청크, 구조물
 
@@ -117,7 +117,7 @@ Windows 1.26.70.3 안정판 server 2.6.0 프로필에서 `typeof dimension.getWe
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: ListBlockVolume을 반환하고 `getBlockLocationIterator()`로 순회(작은 모서리로 만든 BlockVolume은 상대 좌표를 낼 수 있어 원점을 더해야 함). 범위 내 블록 찾기의 효율적 방법(`includeTypes`; `getBlock` 루프 9초가 `getBlocks`로 3초가 된 측정). 위치 반복자만 주므로 필요한 Block 참조는 따로 캐시한다. 플레이어가 닿은 블록 감지에도 `ListBlockVolume`을 쓴다. 2.8.0에서 잘린 볼륨을 반환한 보고. `containsBlock(volume, {blockFilter})`가 흑요석 없이 true를 준 사례, 침수 계단이 서브청크에 있으면 `excludeTypes`가 틀리는 버그(MCPE-241274). `CompoundBlockVolume`은 `containsBlocks`/`fillBlocks`에 못 넘긴다. 단순 볼륨 판정은 `isInside`보다 직접 계산이 빠름.
 - **`dimension.fillBlocks(volume, perm|type, { ignoreChunkBoundErrors, blockFilter: {includeTypes, includePermutations} })`**: 대량 배치의 빠른 경로(큰 호출 한 번이 작은 호출 여러 번보다 훨씬 빠름, 비용은 네이티브 호출당). 큰 볼륨은 느리므로 청크로 잘라 `runJob`(1000x1000 채우기 예: 32x32x32 `BlockVolume` 조각 + `runJob` + `yield`, 블록 종류별 `ListBlockVolume`, `runCommand`로 `tickingarea add circle`). `matchingBlock` 치환 필터 문제(미해결, 블록별 처리 권장). 그리디 병합. `cloneBlocks`는 마스크로 공기를 제외하면 렉 감소. 루프에서 `setBlockType` 반복도 가능.
-- **`getTopmostBlock({x,z}, minHeight)`**: 매우 빠름(~5 ms/청크 vs 레이캐스트 ~40 ms), 네더에서는 기반암 지붕 위를 반환. Windows 1.26.71.1 로컬 월드 실측(조건마다 3회, 2026-12-17)에서 잎, 거미줄, 물, 카펫, 레일, 레버, 눈 층은 건너뛰었고 유리, 얼음, 꽁꽁 언 얼음, 돌 압력판, 나무 버튼, 돌 버튼은 그 블록을 반환했다. `minHeight`는 하한이 아니라 아래로 찾기 시작하는 높이이고 그 높이도 포함한다: y=210과 y=199에 블록이 있을 때 210은 210을, 209는 199를 반환했다. 네더에서 시작 높이를 지붕 안(127, 126, 120)으로 주면 지붕 아래 첫 바닥(y=95)을 반환했다. 로드된 엔드의 빈 열은 undefined였다. 로드되지 않은 열(x=4096)은 undefined가 아니라 y=319인 `Block`을 반환했고 그 `typeId`와 `isAir`를 읽자 `LocationInUnloadedChunkError`가 났으므로 먼저 `isChunkLoaded`를 확인한다([기록](#지표면-탐색의-시작-높이와-미로드-열)). stable `@minecraft/server` 1.19.0부터 있고 2.11.0에도 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). beta 전용이라는 예전 보고는 틀렸다.
+- **`getTopmostBlock({x,z}, minHeight)`**: 매우 빠름(~5 ms/청크 vs 레이캐스트 ~40 ms), 네더에서는 기반암 지붕 위를 반환. Windows 1.26.71.1 로컬 월드 실측(조건마다 3회, 2026-12-17)에서 잎, 거미줄, 물, 카펫, 레일, 레버, 눈 층은 건너뛰었고 유리, 얼음, 꽁꽁 언 얼음, 돌 압력판, 나무 버튼, 돌 버튼은 그 블록을 반환했다. `minHeight`는 하한이 아니라 아래로 찾기 시작하는 높이이고 그 높이도 포함한다: y=210과 y=199에 블록이 있을 때 210은 210을, 209는 199를 반환했다. 네더에서 시작 높이를 지붕 안(127, 126, 120)으로 주면 지붕 아래 첫 바닥(y=95)을 반환했다. 로드된 엔드의 빈 열은 undefined였다. 로드되지 않은 열(x=4096)은 undefined가 아니라 y=319인 `Block`을 반환했고 그 `typeId`와 `isAir`를 읽자 `LocationInUnloadedChunkError`가 났으므로 먼저 `isChunkLoaded`를 확인한다([기록](#surface-search-height-and-unloaded-columns)). stable `@minecraft/server` 1.19.0부터 있고 2.11.0에도 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). beta 전용이라는 예전 보고는 틀렸다.
 - **`dimension.getBlockFromRay(origin, dir, {maxDistance, includePassableBlocks, includeLiquidBlocks, excludeTypes, excludePermutations})`**(World가 아니라 Dimension; `excludePermutations`는 퍼뮤테이션 배열, 예: `[BlockPermutation.resolve(typeId, {})]`): `BlockRaycastHit`(`.block`, `.face`, `.faceLocation`) 또는 undefined(`?.block`). 첫 고체에서 멈추고 공기를 반환할 수 없다(공기 위치 타깃은 직접 DDA 구현). `maxDistance`는 **맨해튼 거리**(유클리드가 필요하면 직접 검사; 약 320블록 상한 보고). 아주 얇은 블록·모서리를 건너뛸 수 있고 선택 박스가 아니라 충돌 박스 기준. `includePassableBlocks:false`는 `includeLiquidBlocks:true`여도 액체를 숨기므로 `true` + `excludeTypes`를 쓴다. 언로드 청크까지 가면 `LocationInUnloadedChunkError`(거리 제한/try-catch).
 - **`faceLocation` 버그**: 1.21.90부터 블록 로컬이 아니라 월드 원점 쪽 가장 가까운 모서리 기준이라 음수 좌표에서 `1 - face` 보정이 필요하고(가장자리 부정확), -x/-y/-z 면에서 틀리며 위/아래 히트를 구분 못 하는 경우가 ~1%(MCPE-236442, MCPE-227192, MCPE-223452). 우회: 면이 Up/East/South이고 해당 축 값이 0~1e-6이면 1로(1e-7은 너무 작음, 무조건 +1은 비완전 블록을 깨뜨림). `playerInteractWithBlock`의 `faceLocation`도 깨짐 보고(서랍 같은 다중 히트박스 블록이 어려움). 레이 원점은 `getHeadLocation()` + 0.1.
 
@@ -176,7 +176,7 @@ function fix(hit){ const f = hit.faceLocation;
 #### 파티클
 
 - **`dimension.spawnParticle(id, loc, MolangVariableMap)`**(모두에게)와 **`player.spawnParticle(id, loc)`**(그 플레이어에게만; 2.0.0 stable, RP만으로는 불가). 블록은 `spawnParticle`이 없으므로 `block.dimension`. 위치는 이미터 위치라 `block.location + 0.5` 보정.
-- **MolangVariableMap**: `setFloat("r", 5)`가 파티클 JSON의 `v.r`이 된다(접두사 없이 이름 지정; 불리언 없음 true=1). `setFloat("r0", 1)`과 `setFloat("variable.r0", 1)`이 둘 다 `v.r0`으로 읽혔다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-위키-예제-실측)), `setColorRGBA`, `setVector3`, `setSpeedAndDirection("variable.actor", speed, dir)`는 `variable.actor.speed/direction_x..`가 된다. "unable to find member variable .x/.y/.z"는 파티클이 쓰는 변수를 넘기지 않은 것. 색을 받는 바닐라 파티클은 적다(colored_flame). 바닐라 파티클: `https://github.com/Mojang/bedrock-samples/tree/main/resource_pack/particles`
+- **MolangVariableMap**: `setFloat("r", 5)`가 파티클 JSON의 `v.r`이 된다(접두사 없이 이름 지정; 불리언 없음 true=1). `setFloat("r0", 1)`과 `setFloat("variable.r0", 1)`이 둘 다 `v.r0`으로 읽혔다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements)), `setColorRGBA`, `setVector3`, `setSpeedAndDirection("variable.actor", speed, dir)`는 `variable.actor.speed/direction_x..`가 된다. "unable to find member variable .x/.y/.z"는 파티클이 쓰는 변수를 넘기지 않은 것. 색을 받는 바닐라 파티클은 적다(colored_flame). 바닐라 파티클: `https://github.com/Mojang/bedrock-samples/tree/main/resource_pack/particles`
 - **한계**: 생성 후 수정 불가(이미터 엔티티 또는 재생성), 클라이언트측이라 스크립트 히트 판정과 타이밍 동기 불가(엔티티 사용), 레이 트레이싱 안 됨. 틱당 ~100~400개 이상은 클라이언트 렉이 생기므로 Snowstorm 커스텀 파티클 하나로 합친다. 서버에서 플레이어를 따라가는 파티클은 지연. 스크립트는 파티클을 읽을 수 없다. `gfx:line` 단일 라인 렌더러 파티클(두께 최소 0.001, 수명 최소 0.05, `dash_count`, `projecting_cap` 0~3, `is_dashes_per_block`, `is_last_filled`).
 - 변수를 받는 파티클 파일의 작성법과 예제(파티클별 카운터, 엔티티 애니메이션에서 값 넘기기)는 [파티클](../rendering/particles.mdx)을 본다.
 
@@ -190,7 +190,7 @@ function fix(hit){ const f = hit.faceLocation;
 
 #### 사운드
 
-- **`dimension.playSound`/`player.playSound`**: 볼륨 1 = 반경 16블록(넓히려면 볼륨과 sound definition `max_dist`, format 1.20.20, MCPE-154378), 피치 기본 1. 플레이어를 따라가는 소리는 sound_definitions의 `"category": "ui"`(감쇠 없음). 배경 음악은 `non_positional_music`이어야 음악 슬라이더를 따른다([설명](../rendering/sounds.mdx#category와-볼륨-슬라이더)). `player.playSound` 위치 기본값에 대한 의견 불일치. `/playsound`와 볼륨이 다르다. `Player.playSound`는 그 플레이어에게만 들리고 `Dimension.playSound`는 모두가 듣는 월드 사운드다. 월드나 엔티티에 붙은 사운드를 특정 플레이어에게만 들리게 하는 API는 없고, 2.13.0-beta 프리뷰의 `SoundInstance`에 `recipient` 개념이 있다는 보고가 있다 `{단일 보고}`. 사운드는 `sounds/` + `sound_definitions.json`(`https://wiki.bedrock.dev/concepts/sounds`).
+- **`dimension.playSound`/`player.playSound`**: 볼륨 1 = 반경 16블록(넓히려면 볼륨과 sound definition `max_dist`, format 1.20.20, MCPE-154378), 피치 기본 1. 플레이어를 따라가는 소리는 sound_definitions의 `"category": "ui"`(감쇠 없음). 배경 음악은 `non_positional_music`이어야 음악 슬라이더를 따른다([설명](../rendering/sounds.mdx#category-and-the-volume-sliders)). `player.playSound` 위치 기본값에 대한 의견 불일치. `/playsound`와 볼륨이 다르다. `Player.playSound`는 그 플레이어에게만 들리고 `Dimension.playSound`는 모두가 듣는 월드 사운드다. 월드나 엔티티에 붙은 사운드를 특정 플레이어에게만 들리게 하는 API는 없고, 2.13.0-beta 프리뷰의 `SoundInstance`에 `recipient` 개념이 있다는 보고가 있다 `{단일 보고}`. 사운드는 `sounds/` + `sound_definitions.json`(`https://wiki.bedrock.dev/concepts/sounds`).
 - **`stopSound`**: `Player.stopSound`는 beta, stable은 `runCommand("stopsound ...")`.
 - **SoundInstance**(26.30 preview/beta, 26.40): `playSound`가 인스턴스를 반환: 루프, 최대 길이, `stop`, `seekTo`, pause/fade, `durationInfo`(한 주간 깨짐). 위치 갱신/엔티티 부착 없음(재배치 = stop + 재생 + seekTo). RP와 BP 모두에 서버 사운드 정의 등록 필요. 가끔 무음/지연(26.50에서 고친다는 보고가 있었다. 26.66 기준 수정 여부는 확인하지 않았다 `{미검증}`). 긴 음악은 드리프트하므로 ~5초 조각으로 분할하는 게 커뮤니티 해법. MCPE-240513(1.26.40, Linux 서버 빌드 포함): `playSound` 호출이 플레이어 JS 속성을 읽기 전용으로 만듦, 26.50 수정, 그 전엔 `/playsound` 래핑(SoundInstance는 잃음). `seekTo` 버그는 MCPE-244596으로 추적된다. 엔티티 `playSound`에 루프 횟수 -1을 주면 소리가 나지 않았고 루프 옵션을 빼면 재생됐다 `{단일 보고}`.
 - **기타**: 던전 스타일 카메라용 사운드 리스너 전환 불가.
@@ -539,7 +539,7 @@ Windows BDS 1.26.65.1, 안정 Script API 2.6.0, 블록 형식 1.26.60에서 연�
 
 원시 결과는 `bds-saved-entity-controls-1-26-70-3.json`에 있다.
 
-저장된 수레의 `CustomDisplayTile` 1과 `DisplayBlock`은 수레 안에 블록을 그린다. Windows 1.26.71.1 화면에서 `DisplayOffset` 32는 그 블록을 1.5블록 올렸다. `area_effect_cloud`의 `ParticleColor`는 부호 있는 32비트 ARGB 값이고 `-16711936`(`0xFF00FF00`)은 초록 입자였다. 비교 구성은 [화면 대조 기록](../design/content-rendering-claims.mdx#14-스크립트-도형-파티클-본-구조물-엔티티의-화면-대조)에 있다.
+저장된 수레의 `CustomDisplayTile` 1과 `DisplayBlock`은 수레 안에 블록을 그린다. Windows 1.26.71.1 화면에서 `DisplayOffset` 32는 그 블록을 1.5블록 올렸다. `area_effect_cloud`의 `ParticleColor`는 부호 있는 32비트 ARGB 값이고 `-16711936`(`0xFF00FF00`)은 초록 입자였다. 비교 구성은 [화면 대조 기록](../design/content-rendering-claims.mdx#14-on-screen-controls-for-script-shapes-particles-bones-and-structure-entities)에 있다.
 
 ### Windows BDS 1.26.70.3 서버 시각 대조
 

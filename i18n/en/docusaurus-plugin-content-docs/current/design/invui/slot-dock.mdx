@@ -11,6 +11,8 @@ Use independent toggles for **tabs, help and display filters**. Confirm server a
 
 Enable just this BP/RP pair in a survival test world. Open the player inventory, a single chest and a double chest with an empty cursor. No launcher is needed to draw the dock. Look on the left on Desktop and at the top on Pocket.
 
+## Five checks to run first
+
 | Input | Expected response | Evidence |
 |---|---|---|
 | B → A | HELP → INFO, teal highlight moves | Tester toggle and label |
@@ -19,9 +21,7 @@ Enable just this BP/RP pair in a survival test world. Open the player inventory,
 | X | Attempt to close | Classified as an engine mapping |
 | Choose in the separate form | Info gives 0, Help gives 1 | Explicit form response |
 
-## Building the controls
-
-`{code}` Samples `v1.26.50.4` use `crafting.recipe_inventory_screen_content` and `crafting_pocket.recipe_inventory_screen_content_pocket`. The pack also appends to `small_chest_panel` and `large_chest_panel` in `chest` and `pocket_containers`. The four patches append one panel to each target, preserving the grid and its mappings. Check workbenches, barrels and ender chests for shared or inherited panels.
+<RuleAnchor id="building-the-controls" />`{code}` Samples `v1.26.50.4` use `crafting.recipe_inventory_screen_content` and `crafting_pocket.recipe_inventory_screen_content_pocket`. The pack also appends to `small_chest_panel` and `large_chest_panel` in `chest` and `pocket_containers`. The four patches append one panel to each target, preserving the grid and its mappings. Check workbenches, barrels and ender chests for shared or inherited panels.
 
 The two `slot` instances in `addons/slot-dock/rp/ui/slot_dock.json` share a `toggle_name` with distinct `toggle_group_forced_index` values. Move the following binding from the result label to a help panel to show it when B is selected.
 
@@ -40,6 +40,16 @@ Keep controls clear of real slots and omit `collection_details`. P maps `button.
 ## Implementation
 
 - <RuleAnchor id="testing-the-server-boundary" />[Visual slots without extra storage](../../server-ui/inventory-menus.mdx#visual-slots-without-extra-storage)
+
+## Finding which input path reaches the server
+
+1. Run `/scriptevent bwiki:dock watch`, or use the item from `/give @s bwiki:slot_dock_test` normally. The watch lasts 600 ticks. `/scriptevent bwiki:dock stop` ends it.
+2. Jump once outside any screen. The log must show Jump. On the same device, record a fresh run each for no input, B, P and J. Do not press the jump key during the J run. If confirm and jump share a gamepad button, test them separately.
+3. Check whether press and release repeat **only when J is pressed**, and whether the screen stays open. [PlayerButtonInputAfterEvent](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) gives the player and the button state. Even if Jump from [InputButton](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable) arrives, it carries no virtual slot ID. Do not approve a payment or reward from this signal alone.
+4. Run `/scriptevent bwiki:dock bridge`, or use the test item while sneaking. Open the target screen within 100 ticks and wait until tick 150. The first form call is at tick 100. It retries every 10 ticks, up to 30 times, only on [UserBusy](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/formcancelationreason?view=minecraft-bedrock-stable). Close with X and choose in the separate [ActionFormData](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable). Compare with a normal close.
+5. If another screen replaces the target first, or `busy=0`, do not count it as detecting a close. A busy response does not identify the screen. X and a normal close can both lead to the same form. **The choice the server receives belongs to the second form.** Responses after 600 ticks are discarded. Close a form that is already visible by hand.
+
+`playerDiff` and `chestDiff` count the slots whose item type or amount differs between start and end. The chest is the first normal or trapped chest used. Exclude `n/a` and `unknown` from the verdict. These two numbers do not show moves within a tick, durability, names or the cursor. Read them alongside the screen recording.
 
 ## Layout checks
 

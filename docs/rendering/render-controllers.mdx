@@ -11,7 +11,7 @@ import SkinControllerExample from '@site/src/examples/SkinController.mdx';
 
 # 렌더 컨트롤러
 
-게임에서 잰 기록(텍스처 배열, `textures` 항목 수, 렌더링 쿼리, `uv_anim`)은 [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#3-렌더-컨트롤러와-텍스처)에 있다.
+게임에서 잰 기록(텍스처 배열, `textures` 항목 수, 렌더링 쿼리, `uv_anim`)은 [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)에 있다.
 
 [픽셀 아트와 모델 애니메이션](../design/pack-art.mdx)에서 면 방향, 발광 알파, 조명 플래그, 거리 조건과 키프레임 보간을 비교한다.
 
@@ -73,15 +73,15 @@ import SkinControllerExample from '@site/src/examples/SkinController.mdx';
 - 이벤트에는 "set_variant"가 없으니 property를 설정하거나 `minecraft:variant` 컴포넌트 그룹을 추가한다.
 - 렌더 컨트롤러의 `math.random`, `math.random_integer`는 매 프레임(틱) 다시 굴려져 깜빡인다. `scripts.initialize`나 `pre_animation`에서 한 번만 정한다(예: `"variable.Xvar = query.anim_time>0 ? variable.Xvar : Math.random(0,999);"`를 인덱스로 감싼다). 클라이언트 재로드 때 리셋되므로 재접속하면 바뀐다. 지속적인 변형은 BP property(`query.property`)를 쓴다.
 - 레이어 텍스처(말 스타일): `Array.base`, `Array.overlay`에 `v.base = q.variant; v.overlay = q.mark_variant`를 쓰고 `textures`에 두 항목을 둔다. 정의되지 않은 `v.index`는 분홍 머리가 떠다니게 만들었다. 말 갑옷 같은 동적 배열은 `Array.armor[variable.armor_texture_slot]`. 첫 텍스처만 읽혀 쌓이지 않았다는 보고도 있고, 안장 레이어 `query.is_saddled ? Texture.saddle : Texture.empty`는 스레드에서 미해결이었다.
-- **텍스처 배열 3개 초과 크래시**: 한 렌더 컨트롤러에 `Array.layerN[query.property(...)]` 텍스처 배열을 3개보다 많이 쓰자 게임이 크래시했다. 여러 렌더 컨트롤러로 나눠 `render_controllers`에 나열한다. 실측(2026-11-19 Windows 1.26.65.1): 한 렌더 컨트롤러의 `arrays.textures`에 배열 4개를 두고 `textures`에 넷 모두 쓰자 크래시 없이 그려졌다(첫 배열 값). 이때 인덱스는 `query.property(...)`가 아니었고, property 인덱스 배열은 재지 않았다([기록](../design/content-rendering-claims.mdx#3-렌더-컨트롤러와-텍스처)). 같은 날 더 재 보니 배열 개수보다 `textures` **항목 수**가 문제였다. 배열 15개를 정의하고 하나만 쓰거나 원소 15개 배열 하나를 쓰면 그려졌고, `textures` 항목은 11개까지 그려졌다. 12개는 배열을 쓰든 `Texture.x`를 나열하든 소환 직후 클라이언트가 멈췄고, 그 엔티티가 저장된 월드에 다시 들어갈 때도 멈췄다. 배열 15개를 모두 `textures`에 쓴 15개는 크래시였다([기록](../design/content-rendering-claims.mdx#3-렌더-컨트롤러와-텍스처)).
+- **텍스처 배열 3개 초과 크래시**: 한 렌더 컨트롤러에 `Array.layerN[query.property(...)]` 텍스처 배열을 3개보다 많이 쓰자 게임이 크래시했다. 여러 렌더 컨트롤러로 나눠 `render_controllers`에 나열한다. 실측(2026-11-19 Windows 1.26.65.1): 한 렌더 컨트롤러의 `arrays.textures`에 배열 4개를 두고 `textures`에 넷 모두 쓰자 크래시 없이 그려졌다(첫 배열 값). 이때 인덱스는 `query.property(...)`가 아니었고, property 인덱스 배열은 재지 않았다([기록](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)). 같은 날 더 재 보니 배열 개수보다 `textures` **항목 수**가 문제였다. 배열 15개를 정의하고 하나만 쓰거나 원소 15개 배열 하나를 쓰면 그려졌고, `textures` 항목은 11개까지 그려졌다. 12개는 배열을 쓰든 `Texture.x`를 나열하든 소환 직후 클라이언트가 멈췄고, 그 엔티티가 저장된 월드에 다시 들어갈 때도 멈췄다. 배열 15개를 모두 `textures`에 쓴 15개는 크래시였다([기록](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)).
 
 ### 예제: int 속성으로 텍스처 고르기
 
-엔티티를 쓰면(상호작용하면) int 속성 `wiki:skin`이 0, 1, 2로 돌고, 렌더 컨트롤러가 그 값으로 텍스처 배열에서 한 장을 고른다. 텍스처 셋을 빨강, 초록, 파랑으로 두고 아래 파일 그대로 돌리자 상호작용마다 빨강, 초록, 파랑, 빨강으로 바뀌었다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-위키-예제-실측), 2026-11-27 Windows 1.26.65).
+엔티티를 쓰면(상호작용하면) int 속성 `wiki:skin`이 0, 1, 2로 돌고, 렌더 컨트롤러가 그 값으로 텍스처 배열에서 한 장을 고른다. 텍스처 셋을 빨강, 초록, 파랑으로 두고 아래 파일 그대로 돌리자 상호작용마다 빨강, 초록, 파랑, 빨강으로 바뀌었다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
 
 이 위키의 다음 사실에 기대었다.
 
-- BP `description.properties`에 `type`, `range`, `default`, `client_sync: true`로 속성을 정의하고, RP에서 `query.property`로 읽는다. `client_sync: true`가 없으면 클라이언트가 볼 수 없다([엔티티](../content/entities.mdx#3-속성properties과-변형variant)의 속성 절).
+- BP `description.properties`에 `type`, `range`, `default`, `client_sync: true`로 속성을 정의하고, RP에서 `query.property`로 읽는다. `client_sync: true`가 없으면 클라이언트가 볼 수 없다([엔티티](../content/entities.mdx#3-properties-and-variants)의 속성 절).
 - 이벤트 `set_property`로 값을 바꾸고, 순환은 `math.mod(query.property('x') + 1, N)`으로 쓴다(같은 절). 상호작용 컴포넌트와 이벤트의 형태는 같은 페이지의 첫 최소 예제를 따랐다.
 - 렌더 컨트롤러의 `arrays.textures`에 `Array.skins`를 두고 `"Array.skins[query.property('...')]"`로 고르는 것, 엔티티 파일이 짧은 이름을 정의하고 `render_controllers`로 컨트롤러를 부르는 것(이 페이지의 개념 절과 위 텍스처 배열 절).
 - 클라이언트 엔티티 파일의 형태([모델과 지오메트리](./models-and-geometry.mdx)), RP 엔티티 폴더가 `entity`라는 것, 렌더 컨트롤러 파일에 `format_version`과 `render_controllers` 래퍼가 필요하다는 것(위 기본 형태 절).
@@ -117,7 +117,7 @@ entity.wiki:skin_mob.name=Skin Mob
 - 렌더 컨트롤러 파일을 `RP/render_controllers/`에 두는 것. 이 페이지의 외부 예제 링크 경로에서 옮겼다.
 - 이 최소 컴포넌트 목록만으로 엔티티가 소환되고 상호작용되는 것. 엔티티 페이지의 첫 최소 예제와 같은 목록이다.
 
-속성의 정의, 한도, 설정 방법은 [엔티티](../content/entities.mdx#3-속성properties과-변형variant)의 속성 절에 있다.
+속성의 정의, 한도, 설정 방법은 [엔티티](../content/entities.mdx#3-properties-and-variants)의 속성 절에 있다.
 
 ## 조건부 지오메트리와 텍스처
 
@@ -125,7 +125,7 @@ entity.wiki:skin_mob.name=Skin Mob
 - property가 값과 같을 때만 보이기: `"geometry":"q.property('ns:prop')==2?Geometry.default:Geometry.empty"`(빈 지오메트리).
 - 이름 기반: `query.is_name_any('alex','Alex') ? Geometry.x : Geometry.default`, `query.get_name == 'Jade' ? Texture.jade : (...)`(바닐라 토끼 RP 파일 참고). 부분 일치를 피하려면 `query.is_name_any('NAME1')`을 쓴다.
 - 죽음 텍스처 해킹: `"textures": ["Array.Textures[!q.is_alive]"]`. 클라이언트 엔티티는 로컬 플레이어가 아니라 엔티티 데이터 기준으로 렌더링한다.
-- 프레임 애니메이션 텍스처: `"textures":["Array.frames[query.life_time*24]"]`, `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]`. 내림 없는 인덱스도 된다: 원소 5개 배열에 `Array.t[query.life_time * 2]`를 쓰자 다섯 색이 차례로 돌았고, 길이를 넘는 인덱스는 처음으로 돌아갔다(2026-11-19 Windows 1.26.65.1, [기록](../design/content-rendering-claims.mdx#3-렌더-컨트롤러와-텍스처)). 개구리 텍스처 선택에는 `query.variant` 중첩 삼항식이 쓰였다. 애니메이션 활 여러 단계: `"geometry": "array.bow_geo_frames[query.get_animation_frame]"`와 `arrays.geometries`, `arrays.textures`. 대기 플립북과 당김 프레임을 `temp` 수식으로 `textures`에서 합치는 예시는 실패했다.
+- 프레임 애니메이션 텍스처: `"textures":["Array.frames[query.life_time*24]"]`, `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]`. 내림 없는 인덱스도 된다: 원소 5개 배열에 `Array.t[query.life_time * 2]`를 쓰자 다섯 색이 차례로 돌았고, 길이를 넘는 인덱스는 처음으로 돌아갔다(2026-11-19 Windows 1.26.65.1, [기록](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)). 개구리 텍스처 선택에는 `query.variant` 중첩 삼항식이 쓰였다. 애니메이션 활 여러 단계: `"geometry": "array.bow_geo_frames[query.get_animation_frame]"`와 `arrays.geometries`, `arrays.textures`. 대기 플립북과 당김 프레임을 `temp` 수식으로 `textures`에서 합치는 예시는 실패했다.
 - 렌더 컨트롤러에서 `query.anim_time`으로 텍스처 배열을 넘기려면 그 엔티티가 반복 애니메이션을 하나 돌리고 있어야 한다. 키프레임 없는 1초짜리 반복 애니메이션을 클라이언트 엔티티 `scripts.animate`에 넣고, 프레임 텍스처(예: 25장)를 배열로 둔 뒤 `query.anim_time * 30` 같은 배수로 넘겼다. 이 문서는 국제판과 중국판에서 같이 된다고 적는다 `{문서}`(출처: netease-bedrock-wiki `mconline/90-知识库获奖教程/0-材质光影/1-发光自定义实体.md`).
 
 ## uv_anim
@@ -163,7 +163,7 @@ entity.wiki:skin_mob.name=Skin Mob
 
 ## 여러 렌더 컨트롤러
 
-- 여러 엔티티가 겹치면 컨트롤러 순번이 작은 레이어끼리 먼저 그려진다. 순번이 큰 레이어는 다른 엔티티의 작은 순번보다 나중이다([그리기 순서](./depth-and-stencil.mdx#그리기-순서)) `{실측}`(Windows 1.26.71.1).
+- 여러 엔티티가 겹치면 컨트롤러 순번이 작은 레이어끼리 먼저 그려진다. 순번이 큰 레이어는 다른 엔티티의 작은 순번보다 나중이다([그리기 순서](./depth-and-stencil.mdx#draw-order)) `{실측}`(Windows 1.26.71.1).
 - 엔티티와 어태처블 모두 `render_controllers`에 여러 개를 나열할 수 있고 한 엔티티에서 두 지오메트리를 동시에 그릴 수 있다. 렌더 컨트롤러는 여러 번 쌓을 수 있다. 렌더 컨트롤러는 레이어처럼 동작하고 목록 위쪽이 먼저 그려진다. 한 지오메트리에 컨트롤러 2개를 쓰는 것도 되지만 공유 본이 두 번 존재해 약간 느리다는 반론이 있다.
 - 바닐라 지오메트리를 숨기려면 모든 본을 숨기는 part_visibility를 가진 렌더 컨트롤러 사본을 앞에 둔다.
 - `materials`에서는 뒤에 적은 항목이 이긴다. `[{"*": a}, {"head": b}]`에서 머리는 b를 쓰고, 순서를 뒤집은 `[{"head": b}, {"*": a}]`에서는 a를 쓴다 `{실측}`(Windows 1.26.70.3, 2026-12-13).
@@ -181,7 +181,7 @@ entity.wiki:skin_mob.name=Skin Mob
 - 엔티티별 틴트: `overlay_color`를 `q.property('ct:r')` 등(r, g, b, a)으로 구동하고 엔티티 JSON에 property를 정의한 뒤 스크립트 `entity.setProperty("ct:r", 0.5)`로 설정한다(`player.json` 수정으로 플레이어에도 동작). `"overlay_color": {"r": "array.red[query.property('x')]", ...}`처럼 property 배열도 된다. `Math.sin`을 쓴 overlay 식은 깜빡이는 알파를 준다(`a`는 Molang 문자열).
 - 1.21.130 쇼케이스에서는 overlay가 아니라 텍스처 교체로 색을 바꿨다. 크리퍼 깜빡임도 렌더 컨트롤러 오버레이 색이다. 염색 목걸이 틴트가 낮은 불투명도 기본 텍스처로 번지는 문제는 미해결이다.
 - **상태별 색을 고르는 순서** `{실측}` `{코드}`(Windows 1.26.71.1): 엔진은 프레임마다 하나만 고른다. 피격 타이머가 남았거나 사망 중이면 `is_hurt_color`, 아니고 불타는 중이면 `on_fire_color`, 둘 다 아니면 `overlay_color`다. 섞이지 않으므로 피격 중에는 `overlay_color`가 보이지 않는다.
-- 피격과 사망의 붉은 색은 `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`으로 끈다. 피격과 사망을 따로 다루는 식, 지속 시간, 사망 기울기는 [엔티티 사망과 피격 연출](../content/entity-death-and-hurt.mdx#붉은-색)에 있다.
+- 피격과 사망의 붉은 색은 `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`으로 끈다. 피격과 사망을 따로 다루는 식, 지속 시간, 사망 기울기는 [엔티티 사망과 피격 연출](../content/entity-death-and-hurt.mdx#red-tint)에 있다.
 - 불타는 오버레이 틴트는 `"on_fire_color": {"r": ..., "g": ..., "b": ..., "a": ...}`로 없애거나 바꾼다(불 텍스처 자체는 별개다).
 - `overlay_color`를 페이드시키는 temp 변수는 `pre_animation`에서 설정한다.
 - 참고 문서: Microsoft Learn의 animation render controller 문서.
@@ -205,7 +205,7 @@ Windows 1.26.65.1 클라이언트의 쿼리 등록 함수에서 설명 문자열
 - 보는 사람 기준: `query.is_local_player`(분할 화면의 다른 로컬 플레이어 화면에서는 0, BP에서는 늘 0). `query.is_first_person`은 1.26.70.3에서 1인칭, 3인칭 앞뒤, 페이퍼돌 모두 0이었고 Content Log에 `query.is_first_person is broken and deprecated, use 'variable.is_first_person' instead` 경고가 났다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 그런데 어태처블에서 `v.is_first_person`을 쓰면 `unhandled request for unknown variable 'variable.is_first_person'` 오류가 나고 텍스처가 사라졌다. 어태처블에서는 `c.is_first_person`을 쓴다.
 - 클라이언트 설정: `query.client_max_render_distance`, `query.touch_only_affects_hotbar`, `query.get_pack_setting`, `query.is_pack_setting_enabled`, `query.is_pack_setting_selected`. 프레임 계열(`query.delta_time`, `query.frame_alpha`, `query.actor_count` 등)도 클라이언트마다 다르다.
 
-그래서 "멀리서는 단순 모델", "본인에게만 보이는 표시", "팩 설정에 따른 표시"는 리소스 팩만으로 만든다. 월드 조회로는 블록 태그(`query.relative_block_has_any_tag`, `query.block_has_any_tag`, `query.block_neighbor_has_any_tag`와 `_all_` 변형), 바이옴(`query.entity_biome_has_any_identifier`, `_has_any_tags`, `_has_all_tags`, 리소스 팩 전용), 발밑 표면 블록의 파티클 색과 UV(`query.surface_particle_*`), `query.time_of_day`, `query.moon_phase`, `query.moon_brightness`가 있다. **빛 밝기나 비 세기를 주는 쿼리는 없다.** 렌더 컨트롤러 파서는 문서에 없는 `rebuild_animation_matrices`도 읽는다(`true`로 줘도 오류나 화면 차이가 없었다). `{실측}` 렌더 컨트롤러 `overlay_color`에서 `query.time_of_day`(시간 6000에 0.25), `query.moon_brightness`, `query.is_in_water_or_rain`, `query.entity_biome_has_any_identifier`, `query.entity_biome_has_any_tags`가 맞는 값을 줬다. `query.has_biome_tag`, `query.heightmap`은 `Failed to resolve query`로 **그 렌더 컨트롤러 파일 전체를 무효로** 만든다(2026-12-07 Windows 1.26.65, [기록](../design/addon-technique-ideas.mdx#14-렌더링-아이템-패킷-추가)). 각 쿼리가 파티클, 어태처블, 블록 컨텍스트에서도 값을 내는지는 재지 않았다.
+그래서 "멀리서는 단순 모델", "본인에게만 보이는 표시", "팩 설정에 따른 표시"는 리소스 팩만으로 만든다. 월드 조회로는 블록 태그(`query.relative_block_has_any_tag`, `query.block_has_any_tag`, `query.block_neighbor_has_any_tag`와 `_all_` 변형), 바이옴(`query.entity_biome_has_any_identifier`, `_has_any_tags`, `_has_all_tags`, 리소스 팩 전용), 발밑 표면 블록의 파티클 색과 UV(`query.surface_particle_*`), `query.time_of_day`, `query.moon_phase`, `query.moon_brightness`가 있다. **빛 밝기나 비 세기를 주는 쿼리는 없다.** 렌더 컨트롤러 파서는 문서에 없는 `rebuild_animation_matrices`도 읽는다(`true`로 줘도 오류나 화면 차이가 없었다). `{실측}` 렌더 컨트롤러 `overlay_color`에서 `query.time_of_day`(시간 6000에 0.25), `query.moon_brightness`, `query.is_in_water_or_rain`, `query.entity_biome_has_any_identifier`, `query.entity_biome_has_any_tags`가 맞는 값을 줬다. `query.has_biome_tag`, `query.heightmap`은 `Failed to resolve query`로 **그 렌더 컨트롤러 파일 전체를 무효로** 만든다(2026-12-07 Windows 1.26.65, [기록](../design/addon-technique-ideas.mdx#14-more-rendering-items-and-packets)). 각 쿼리가 파티클, 어태처블, 블록 컨텍스트에서도 값을 내는지는 재지 않았다.
 
 ## 팀별 플레이어 가시성
 
@@ -215,4 +215,4 @@ Windows 1.26.65.1 클라이언트의 쿼리 등록 함수에서 설명 문자열
 
 렌더 컨트롤러를 많이 쓰면(모델 75개 x RC 5개) 크래시하거나 느려진다. 1200개 대 40개의 RAM 영향 질문은 답이 없었다.
 
-기기 사양에 따라 컨트롤러나 텍스처를 고르는 쿼리도 있다. Windows 1.26.65.1(2026-11-19)에서 `Array.t[q.client_memory_tier]`는 인덱스 4를 골랐고, 화려한 그래픽에서 `q.graphics_mode_is_any('fancy')`는 참, `q.graphics_mode_is_any('deferred')`는 거짓이었다([기록](../design/content-rendering-claims.mdx#3-렌더-컨트롤러와-텍스처)). 다른 등급과 그래픽 모드의 값은 재지 않았다.
+기기 사양에 따라 컨트롤러나 텍스처를 고르는 쿼리도 있다. Windows 1.26.65.1(2026-11-19)에서 `Array.t[q.client_memory_tier]`는 인덱스 4를 골랐고, 화려한 그래픽에서 `q.graphics_mode_is_any('fancy')`는 참, `q.graphics_mode_is_any('deferred')`는 거짓이었다([기록](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)). 다른 등급과 그래픽 모드의 값은 재지 않았다.

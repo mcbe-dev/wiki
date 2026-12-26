@@ -28,7 +28,7 @@ const TEXT = {
     baseline: '규칙을 확인한 기준 판은 Windows 1.26.70.3 클라이언트이고, 바닐라 횟수는 판을 따로 적지 않으면 bedrock-samples v1.26.50.4 (46ba6ea)에서 셌다.',
     counts: (a, p) => `규칙은 채택 ${a}개, 제안 ${p}개다. 제안 규칙은 근거가 모자라거나 아직 본문 규칙으로 합치지 않은 것이라 "(제안)"을 붙인다.`,
     topicLink: (href, t) => `설명과 예제는 주제 페이지 [${t}](${href})에 있다.`,
-    header: '| ID | 규칙 | 수준 | [근거 환경](../rules.mdx#근거-환경) | [출처](../source-abbreviations.mdx) |',
+    header: '| ID | 규칙 | 수준 | [근거 환경](../rules.mdx#evidence-environment) | [출처](../source-abbreviations.mdx) |',
     unknownEnv: '모름',
     proposedHeading: '제안 규칙',
     proposedLead: '아직 본문 규칙으로 합치지 않은 제안이다. 쓰기 전에 근거를 확인한다.',

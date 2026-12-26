@@ -18,7 +18,7 @@ sources:
 
 # 엔티티 (동작 쪽)
 
-커스텀·바닐라 엔티티의 동작을 다루는 페이지다. 렌더링 쪽(머티리얼, 파티클, 원거리 렌더링 기법)은 렌더링 섹션이 다루고, 여기에는 BP 엔티티, 클라이언트 엔티티의 동작 연결, `player.json`과 `player.entity.json`만 담는다. 근거는 2025-10-22부터 2026-11-13까지의 커뮤니티 조사 노트 130개다(출처: 비공개 조사). 문장 끝의 검증 수준 표기는 조사 당시의 것이고 [위키 첫 페이지의 범례](../index.mdx#검증-수준-표기)를 따른다.
+커스텀·바닐라 엔티티의 동작을 다루는 페이지다. 렌더링 쪽(머티리얼, 파티클, 원거리 렌더링 기법)은 렌더링 섹션이 다루고, 여기에는 BP 엔티티, 클라이언트 엔티티의 동작 연결, `player.json`과 `player.entity.json`만 담는다. 근거는 2025-10-22부터 2026-11-13까지의 커뮤니티 조사 노트 130개다(출처: 비공개 조사). 문장 끝의 검증 수준 표기는 조사 당시의 것이고 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
 
 엔티티는 "컴포넌트 그룹 + 이벤트 + `client_sync` 속성"으로 상태를 바꾸고, 복잡한 로직은 Script API로 넘긴다.
 
@@ -135,7 +135,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 ### 엔티티 버전 업그레이드 시스템
 
 - format 1.26.20과 `use_beta_features: true`에서 `description.entity_version.upgrades: [{"upgrade_to": 1, "name": "x"}]`와 최상위 `"upgrades": {"x": {"add": {"component_groups": ["ww"]}}}`를 쓴다. 자동으로 적용된다. 2026-04 기준 이를 쓰는 바닐라 몹은 없다. `{단일 보고}`
-- `upgrades` 배열의 규칙은 어기면 엔티티가 거부된다: `upgrade_to` 0은 예약값이고, `name`은 비면 안 되며, 같은 버전 번호를 두 번 쓸 수 없고, 버전은 1에서 시작해 중간이 비면 안 된다 `{코드, 실측}`([17절](#속성과-description-검증)). 최상위 `upgrades`는 코드의 문서 구조체에서 v1_26_30부터 있다 `{코드}`.
+- `upgrades` 배열의 규칙은 어기면 엔티티가 거부된다: `upgrade_to` 0은 예약값이고, `name`은 비면 안 되며, 같은 버전 번호를 두 번 쓸 수 없고, 버전은 1에서 시작해 중간이 비면 안 된다 `{코드, 실측}`([17절](#property-and-description-validation)). 최상위 `upgrades`는 코드의 문서 구조체에서 v1_26_30부터 있다 `{코드}`.
 - 베타 기능 없이 하려면 바닐라 wolf처럼 bool 속성 `minecraft:was_upgraded_to_1_21_100`(`client_sync` false)을 두고, `bool_property != true` 필터로 그룹을 추가하는 이벤트를 발동한 뒤 `set_property` true를 한다.
 - 아토믹 클라이언트 엔티티가 프리뷰 1.26.70.21에 등장했다. 애니메이션은 조각마다 복제해야 하고 공유되지 않는다. `{미검증}`
 
@@ -166,8 +166,8 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 이벤트에서 스크립트 호출: `queue_command`로 `scriptevent ns:id` 또는 `function name`을 실행하고, 스크립트는 `system.afterEvents.scriptEventReceive`(`sourceEntity`, `id`)로 받는다. 엔티티는 `/place`와 op 전용 명령을 실행할 수 없으므로 `/scriptevent`를 받은 스크립트가 `placeFeature`를 부르는 식으로 우회한다.
 - `/event entity` 명령 블록 여러 개는 각각 이벤트를 발동한다. `on_kill` 엔티티 이벤트는 고장 났다는 보고가 있다. `{단일 보고}`
 - `minecraft:entity_placer`는 `"entity": "your:mob<event_name>"`로 이벤트를 발동해 변형을 스폰한다. spawn 이벤트에는 네임스페이스가 필요하다.
-- 한 이벤트 처리 안의 `set_property` 식은 모두 처리 전 값을 읽어 마지막 쓰기만 남는다(`trigger`한 이벤트 포함). 서로를 `trigger`하는 이벤트는 한 번 돌고 `Detected loop in event execution`으로 끊긴다. 틱을 나눠 반복하려면 `queue_command`로 자기 이벤트를 부른다(틱당 1회) `{실측}` ([기록](../design/addon-technique-ideas.mdx#33-이벤트-순환과-처리-순서-가능-한도-확인), 2026-12-07 Windows 1.26.65).
-- 서버 이벤트의 `set_property` 식에서는 `q.property`, `q.has_property`, `math.*`만 해석된다. `q.time_of_day`, `q.is_on_ground`, `q.is_item_name_any` 등 21개 쿼리는 `Failed to resolve query`였고, 그런 식이 든 이벤트는 통째로 없어진다. 대신 필터 결과를 `sequence`의 `set_property`로 남기면 스크립트가 다음 틱에 `getProperty`로 읽을 수 있다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#31-필터-결과를-스크립트로-읽기-가능)).
+- 한 이벤트 처리 안의 `set_property` 식은 모두 처리 전 값을 읽어 마지막 쓰기만 남는다(`trigger`한 이벤트 포함). 서로를 `trigger`하는 이벤트는 한 번 돌고 `Detected loop in event execution`으로 끊긴다. 틱을 나눠 반복하려면 `queue_command`로 자기 이벤트를 부른다(틱당 1회) `{실측}` ([기록](../design/addon-technique-ideas.mdx#33-event-loops-and-processing-order-works-limit-confirmed), 2026-12-07 Windows 1.26.65).
+- 서버 이벤트의 `set_property` 식에서는 `q.property`, `q.has_property`, `math.*`만 해석된다. `q.time_of_day`, `q.is_on_ground`, `q.is_item_name_any` 등 21개 쿼리는 `Failed to resolve query`였고, 그런 식이 든 이벤트는 통째로 없어진다. 대신 필터 결과를 `sequence`의 `set_property`로 남기면 스크립트가 다음 틱에 `getProperty`로 읽을 수 있다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#31-reading-filter-results-from-scripts-works)).
 
 
 ### 타이머
@@ -189,7 +189,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 센서는 컴포넌트마다 하나만 활성이라 environment_sensor 두 개를 동시에 둘 수 없다. 활성 센서는 매 틱 평가된다.
 - 필터 참고: 날씨는 `weather`/`weather_at_position`(`is_weather`는 폐기), 고도는 `is_altitude`, 효과는 `has_mob_effect`, 손 아이템은 `has_equipment`, 체력 임계값은 `actor_health`다. 빈손 상호작용은 감지할 수 없다. `minecraft:is_block`은 블록 subject를 주는 컴포넌트에서만 동작하고, `rider_count`는 동작하지 않았다는 보고가 있다.
 - `minecraft:block_sensor`는 블록 파괴에만 반응한다. `minecraft:inside_block_notifier`의 `on_exit`는 히트박스 일부라도 블록 안에 있으면 발동하지 않아, 식물형 엔티티에는 environment_sensor의 `in_block`을 권한다.
-- `redstone_strength_at_position` 필터는 엔티티 위치의 레드스톤 신호 세기를 읽는다. `>= 1`, `>= 8`, `== 15`가 가루 세기 15, 8, 3을 정확히 갈랐고, 전원을 끄면 모두 거짓이 됐다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#41-redstone_strength_at_position-가능)).
+- `redstone_strength_at_position` 필터는 엔티티 위치의 레드스톤 신호 세기를 읽는다. `>= 1`, `>= 8`, `== 15`가 가루 세기 15, 8, 3을 정확히 갈랐고, 전원을 끄면 모두 거짓이 됐다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#41-redstone_strength_at_position-works)).
 
 
 ## 3. 속성(properties)과 변형(variant)
@@ -202,7 +202,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
   이벤트 `set_property` 또는 `entity.setProperty`로 설정하고 RP에서 `q.property('ns:x')`로 읽는다(렌더 컨트롤러 `Array.x[query.property('ns:x')]`, geometry 배열도 가능). `client_sync: true`가 없으면 클라이언트가 볼 수 없다. enum 속성에 `default`와 `client_sync`가 없으면 RP 쿼리가 모두 실패한다. `player.json` 속성이 실패한 원인도 이것이었다. `{커뮤니티 확인}` (출처: bedrock-wiki entities/entity-properties)
 - 개수 제한은 엔티티당 32개다(`player.json`도 32). 값이 많은 enum/int를 몇 개만 쓰고, 불리언은 비트 압축하거나 한 숫자의 소수 자리에 여러 값을 넣거나 여러 엔티티에 나눠 담는다. float 범위 [0,200]을 200가지 변형 스위치로 쓴 사례도 있다. 픽셀 단위 파티클 스킨처럼 대량 데이터는 속성보다 Molang 변수가 빠르다.
-- Windows 1.26.65.1에서 33개는 `Too many properties on the definition (Limit is 32)`로 거부되고 32개는 통과한다 `{실측}`. 큰 팩이 플레이어 속성 한도에 닿은 사례가 있다. int 속성 하나(최대 1,048,575)에 20비트 플래그를 담은 사례도 있다. 비트마다 `play`/`stop` 컨트롤러를 두고 `math.mod(math.floor(q.property('ns:bits') / 8192), 2) != 0`처럼 자기 비트를 보게 하면, 0~16383 속성의 비트 0과 비트 13이 서로 따로 켜지고 꺼졌다(값 1, 2, 8192, 8193, [실측 기록](../design/content-rendering-claims.mdx#2-엔티티-속성-애니메이션), 2026-11-19 Windows 1.26.65.1).
+- Windows 1.26.65.1에서 33개는 `Too many properties on the definition (Limit is 32)`로 거부되고 32개는 통과한다 `{실측}`. 큰 팩이 플레이어 속성 한도에 닿은 사례가 있다. int 속성 하나(최대 1,048,575)에 20비트 플래그를 담은 사례도 있다. 비트마다 `play`/`stop` 컨트롤러를 두고 `math.mod(math.floor(q.property('ns:bits') / 8192), 2) != 0`처럼 자기 비트를 보게 하면, 0~16383 속성의 비트 0과 비트 13이 서로 따로 켜지고 꺼졌다(값 1, 2, 8192, 8193, [실측 기록](../design/content-rendering-claims.mdx#2-entities-properties-and-animations), 2026-11-19 Windows 1.26.65.1).
 - enum 값은 글자로 시작해야 한다. Molang 불리언은 `q.property(...)`/`!q.property(...)`로 쓰고, `!query.variant == 8` 같은 식은 `!(query.variant == 8)`처럼 괄호로 감싼다.
 - 무작위 변형: int 속성 `default`에 `math.random_integer(0, 100)`을 주면 스폰 스크립트 없이 geometry/텍스처를 무작위로 고를 수 있다. 가중치가 필요하면 스폰 이벤트의 `randomize`를 쓴다. RP만으로 만든 무작위 변형은 언로드 때 사라지고 플레이어마다 다르게 보인다. 아기/어른/변형을 한 `randomize`에 몰면 그룹이 하나도 없는 "죽은" 몹이 생기니 텍스처 변형은 스폰 때 설정한 속성으로 한다.
 - 번식 상속 `{충돌}`: client_sync enum 속성은 상속되고 `skin_id`/`variant`/`mark_variant`는 커스텀 번식에서 넘어가지 않는다는 보고와, 2026-11에 번식 변형 섞기에 variant/mark_variant를 쓴다는 보고가 있다.
@@ -221,7 +221,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 플레이어별 외형/표시는 스크립트 `setPropertyOverrideForEntity` + bool 속성을 렌더 컨트롤러나 `part_visibility`에서 읽는다.
 - 속성은 초당 최대 20회 갱신되므로 부드럽지 않고 약 1틱 지연이 있다.
 - 스크립트에서 쓰는 속성도 BP에 정의(`type`, `default`, `client_sync`)해야 한다. `getProperty`/`setProperty`가 동작하며 float 속성으로 스케일을 조절한 사례가 있다. 바닐라 보트 변형은 읽을 수 없다.
-- 속성으로 텍스처를 고르는 BP 엔티티, 클라이언트 엔티티, 렌더 컨트롤러 전체 예제는 [렌더 컨트롤러](../rendering/render-controllers.mdx#예제-int-속성으로-텍스처-고르기)에 있다.
+- 속성으로 텍스처를 고르는 BP 엔티티, 클라이언트 엔티티, 렌더 컨트롤러 전체 예제는 [렌더 컨트롤러](../rendering/render-controllers.mdx#example-choosing-a-texture-with-an-int-property)에 있다.
 
 ## 4. 체력, 피해, 무적
 
@@ -252,7 +252,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
 ### /kill, 최소 체력, 폭발
 
-- `/kill`은 damage_sensor로 막을 수 없다. `cause: all` + `deals_damage: "no"`인 엔티티도 `/kill @e[type=...]` 한 번에 죽었다 `{실측}`(2026-12-07 Windows 1.26.65, 명령으로 확인). damage_sensor로 막았다는 보고는 이 버전에서 재현되지 않았다. `minecraft:health`에서 `"value":1,"max":1,"min":1`처럼 min을 value/max와 같게 두는 방법은 /kill도 막지만 "died" 메시지는 나온다는 보고가 있다(출처: bedrock-wiki entities/invulnerable-entities). `min`은 공식 문서에 없고 동작하지 않았다는 보고도 있다. 대안은 사망 시 복제본을 스폰하거나, 스크립트 `beforeEvents.entityHurt`에서 취소하는 것이다. 이 이벤트는 `/kill`과 `entity.kill()`에도 왔다 `{실측}`(Windows 1.26.71.1, [치명타 막기](./entity-death-and-hurt.mdx#치명타-막기)).
+- `/kill`은 damage_sensor로 막을 수 없다. `cause: all` + `deals_damage: "no"`인 엔티티도 `/kill @e[type=...]` 한 번에 죽었다 `{실측}`(2026-12-07 Windows 1.26.65, 명령으로 확인). damage_sensor로 막았다는 보고는 이 버전에서 재현되지 않았다. `minecraft:health`에서 `"value":1,"max":1,"min":1`처럼 min을 value/max와 같게 두는 방법은 /kill도 막지만 "died" 메시지는 나온다는 보고가 있다(출처: bedrock-wiki entities/invulnerable-entities). `min`은 공식 문서에 없고 동작하지 않았다는 보고도 있다. 대안은 사망 시 복제본을 스폰하거나, 스크립트 `beforeEvents.entityHurt`에서 취소하는 것이다. 이 이벤트는 `/kill`과 `entity.kill()`에도 왔다 `{실측}`(Windows 1.26.71.1, [치명타 막기](./entity-death-and-hurt.mdx#blocking-the-fatal-hit)).
 - `health.min`은 죽지 않게 하지만 디스폰도 하지 않으므로 despawn 컴포넌트가 필요하다. 대안은 resistance 255다. `health.min`에 닿으면 이후 피해를 전혀 받지 않는 버그가 있고(회복하거나 다시 추가해도 영구 무적, 재현하지 못한 보고도 있음). 스크립트 KO 메커니즘: `world.beforeEvents.entityHurt`에서 치명타를 취소하고 `system.run` 안에서 `health.setCurrentValue(1)`, 필터 `{entityFilter: {families: ['dynamic_npc']}}`(families는 배열, `type`은 문자열 하나).
 - 스크립트 `entity.remove()`에 면역인 엔티티는 만들 수 없다.
 - 불사 엔티티가 TNT/폭발에 죽는 문제는 지면 1000블록 위로 옮겨 우회한 사례가 있다. `{단일 보고}`
@@ -383,7 +383,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 몹을 말에 태우려면 말의 `family_types`에 맞는 family가 있어야 하며, 없으면 "riders that did not meet ride conditions"가 난다. hoglin 좌석 위치 참고값은 `[0, 1.35, -0.2]`다.
 - 이벤트로 하차시킬 수는 없으니 `/ride ... stop_riding`을 쓴다. 붙잡기는 `/ride ... start_riding ... teleport_rider`로 한다. 보트에 타지 못하게 하려면 컨트롤러로 탑승을 감지해 텔레포트한다. 광산 수레 끌어당김에는 필터가 없으니 `passenger_max_width`로 넓은 몹을 막는다.
 - `on_rider_enter_event`/`on_rider_exit_event`는 `seats` 항목 안이 아니라 `minecraft:rideable` 컴포넌트 자체에 둔다(약 1.21.100 필요).
-- 좌석의 `third_person_camera_radius`(1 이상 64 이하, 3인칭 카메라 거리)와 `camera_relax_distance_smoothing`은 Windows 1.26.65.1에서 동작을 확인했다. 범위 밖 값은 format 1.26.60에서 엔티티를 거부하고 1.26.50에서는 조용히 무시된다([17절](#새-멤버)) `{실측}`.
+- 좌석의 `third_person_camera_radius`(1 이상 64 이하, 3인칭 카메라 거리)와 `camera_relax_distance_smoothing`은 Windows 1.26.65.1에서 동작을 확인했다. 범위 밖 값은 format 1.26.60에서 엔티티를 거부하고 1.26.50에서는 조용히 무시된다([17절](#new-members)) `{실측}`.
 - 여러 좌석 탈것이 움직이지 않으면 `minecraft:rideable`에 `controlling_seat`를 설정한다(먼저 앉은 사람이 운전자가 된다).
 - 탑승자가 탈것을 조종하게 하려면 Chicken Jockey 코드를 복사하고 탑승자 회전을 잠근다. `body_rotation_always_follows_head`로 탈것이 탑승자 시선을 따라 돈다. 비 플레이어 탑승자의 조종은 해결되지 않았다.
 - 커스텀 탈것이 일정 각도를 넘으면 회전이 튄다(`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle`도 튀거나 느림). 해결책을 찾지 못했다.
@@ -611,7 +611,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - 공격 트리거는 `v.attack_time > 0`(커스텀 엔티티만, 어태처블 제외), 탈출은 `!v.attack_time`이다. 긴 애니메이션이 끝나게 하려면 `q.all_animations_finished`를 같이 쓴다. `v.attack_time`은 약 0.2초뿐이므로 긴 공격 애니메이션의 정해진 시점에 맞히려면 `behavior.delayed_attack`의 `query.is_delayed_attacking`(windup 동안 계속 참)을 쓴다. 휘두르기 behavior가 없는 엔티티의 `attack_time`은 0이고 `query.is_swinging`은 없다. 지연 공격 애니메이션이 실제 타격과 약 80% 어긋났다는 보고가 있다. 공격 상태의 탈출 조건을 `q.all_animations_finished` 하나로만 두면 엔티티가 멈춰 보일 수 있다는 보고도 있다 `{단일 보고}`.
 - 무작위 공격 애니메이션: 컨트롤러 `pre_animation: ["variable.attack_rand = math.die_roll_integer(1, 0, 2);"]`, `attack_selector` 상태, `query.is_delayed_attacking && variable.attack_rand == N` 전환, `!query.is_delayed_attacking`이면 idle로 돌아간다. 걷기 변형은 진입 시 `math.random`으로 변수를 정하는 중간 상태를 둔다.
-- 피격 시 애니메이션은 네이티브로 없다. `query.hurt_time`은 워든 런타임 ID와 탈것에서만 값이 나오므로 체력 감소를 보거나 `playAnimation`을 쓴다([피격 신호](./entity-death-and-hurt.mdx#피격-신호)). 원거리 충전은 `query.is_charged`/`q.is_charging`, 스크립트에서는 `entity.hasComponent(EntityComponentTypes.IsCharged)`다. 웅크림은 `query.is_sneaking`이다.
+- 피격 시 애니메이션은 네이티브로 없다. `query.hurt_time`은 워든 런타임 ID와 탈것에서만 값이 나오므로 체력 감소를 보거나 `playAnimation`을 쓴다([피격 신호](./entity-death-and-hurt.mdx#hurt-signal)). 원거리 충전은 `query.is_charged`/`q.is_charging`, 스크립트에서는 `entity.hasComponent(EntityComponentTypes.IsCharged)`다. 웅크림은 `query.is_sneaking`이다.
 - "달리기" 쿼리는 없다. `query.ground_speed`는 방향이 아니라 속도이고 신뢰하기 어렵다. 앞/뒤 구분은 `query.movement_direction`이나 태그/속성/스크립트 조합으로 한다. 넉백 중 이동 애니메이션을 끄려면 `query.is_moving`이 낫다.
 - 걷기 애니메이션이 마지막 포즈에서 멈추게 하려면 anim_time 갱신을 `query.modified_distance_moved / <n>`로 하고 `query.modified_move_speed > 0.01` 상태로 감싼다. `anim_time_update`(예: `q.modified_distance_moved * 0.08`)로 속도에 맞춰 늘이고 줄인다.
 - 기는 동작은 스크립트로 충돌 박스를 바꾸거나 RP만으로 1칸 위 블록을 감지하는 컨트롤러와 1블록 높이 충돌 박스를 쓴다. 착지 감지는 애니메이션 컨트롤러가 낙하/착지 스크립트 이벤트를 발동하게 한다.
@@ -637,7 +637,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - 속성으로 애니메이션 속도를 조절하려면 `"animations": [{"dance": "v.dance"}]`처럼 변수가 속도를 결정하게 한다(`q.property` 직접 사용은 키프레임 값이 스케일됐다는 보고).
 - BP(서버) 애니메이션/컨트롤러는 명령과 Molang만 실행하고 클라이언트 애니메이션은 실행하지 않는다. `/event entity @s ...`, timeline 타임스탬프 명령, `/effect`, `/replaceitem`이 가능하다. RP 컨트롤러는 `/scriptevent`나 명령을 실행할 수 없다. BP 애니메이션 컨트롤러는 엔티티가 로드될 때마다 실행되므로 "on load" 이벤트로 쓸 수 있다. `query.scoreboard`는 BP에서만 동작한다.
 - 스폰 시 애니메이션 재생은 RP만으로 불가능하니 BP 이벤트의 `playanimation`을 쓴다. 클라이언트 변수를 BP로 보낼 수 없고(BP에서 클라이언트로만, 속성) 스크립트는 클라이언트 Molang 변수를 읽을 수 없다.
-- `/playanimation @p <anim> <next_state> <blend_out_time> "<stop_expression>" <controller>`. stop expression으로 변수를 설정할 수 있다(예: `playanimation @s animation.first_person.attack_rotation_item x 900 "v.attack_time=1;"`). 엔티티 리소스 파일에 소리 이벤트가 정의돼 있으면 애니메이션 소리도 재생된다. 스크립트는 재생 중인 애니메이션을 취소할 수 없으니 컨트롤러의 `q.property()` 조건이나 override true인 리셋 애니메이션을 쓴다. 컨트롤러 이름은 런타임에 쓰는 이름이고, 포즈를 유지하려면 blend out 자리에 `a 999999`처럼 긴 값을 준다. RP의 어떤 애니메이션이든 재생할 수 있지만 `loop: true`는 무시된다. stop expression이 쿼리만 받는다는 보고도 있어 위 변수 설정 예와 엇갈린다. `{충돌}` `playAnimation`의 `stopExpression`에 쓴 `v.rx = 45;`와 `v.uhead.xrot = 45;`는 본 회전에서 그대로 읽혔다. 컨트롤러 이름이 같거나 생략되면 뒤에 재생한 것만 남고, 이름이 다르면 함께 재생된다. 소환한 그 틱에 부른 것은 반영되지 않았고 1틱 뒤부터 반영됐다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-엔티티-머티리얼과-애니메이션의-화면-대조), 2026-12-16 Windows 1.26.71.1).
+- `/playanimation @p <anim> <next_state> <blend_out_time> "<stop_expression>" <controller>`. stop expression으로 변수를 설정할 수 있다(예: `playanimation @s animation.first_person.attack_rotation_item x 900 "v.attack_time=1;"`). 엔티티 리소스 파일에 소리 이벤트가 정의돼 있으면 애니메이션 소리도 재생된다. 스크립트는 재생 중인 애니메이션을 취소할 수 없으니 컨트롤러의 `q.property()` 조건이나 override true인 리셋 애니메이션을 쓴다. 컨트롤러 이름은 런타임에 쓰는 이름이고, 포즈를 유지하려면 blend out 자리에 `a 999999`처럼 긴 값을 준다. RP의 어떤 애니메이션이든 재생할 수 있지만 `loop: true`는 무시된다. stop expression이 쿼리만 받는다는 보고도 있어 위 변수 설정 예와 엇갈린다. `{충돌}` `playAnimation`의 `stopExpression`에 쓴 `v.rx = 45;`와 `v.uhead.xrot = 45;`는 본 회전에서 그대로 읽혔다. 컨트롤러 이름이 같거나 생략되면 뒤에 재생한 것만 남고, 이름이 다르면 함께 재생된다. 소환한 그 틱에 부른 것은 반영되지 않았고 1틱 뒤부터 반영됐다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-on-screen-controls-for-entity-materials-and-animations), 2026-12-16 Windows 1.26.71.1).
 - 엔티티 소리는 애니메이션(`sound_effects`)으로 재생한다. `sounds.json`의 엔티티 이벤트(`ambient`, `hurt`, `death`, `step`)는 유효한 LevelSoundEvent 이름이어야 한다. 커스텀 엔티티 소리는 sound_definitions.json과 클라이언트 파일의 `sound_effects` 모두에 있어야 한다. 반복 소리는 `loop: true` 애니메이션에 넣는다. `sounds.json`의 위치는 `entity_sounds.entities.<id>.events`이고 평소 소리 이벤트 이름은 `ambient`다(`ambient.name` 아님). 피격 소리를 끄려면 `events.hurt`를 `""`로 둔다. `minecraft:ambient_sound_interval`에 두 번째 그룹을 줘도 기본 `ambient`가 계속 재생됐다(해결 안 됨). 컨트롤러 상태에 넣은 소리는 그 상태에 들어갈 때마다 재생되고, 애니메이션 소리는 거리 감쇠가 없다.
 - 폐기된 쿼리: `query.get_equipped_item_name` 대신 `query.is_item_name_any`를 쓴다. `q.get_name`도 폐기됐으니 이름 기반 동작은 `minecraft:nameable`의 `name_actions`로 속성이나 변형을 설정해 읽는다. 탄 엔티티를 돌려주는 쿼리는 없으니 `query.is_riding_any_entity_of_type`으로 검사한다. RP Molang에는 선택된 핫바 슬롯 쿼리가 없고 Molang에서 로그를 남길 수도 없다. 바퀴 회전은 `query.modified_move_speed > 0.01`이나 `query.is_moving`으로 전환한다. `q.cardinal_facing_2d` 계열이 동작하지 않는다는 보고가 있다. `{미검증}`
 - 애니메이션 키 쿼리 참고: `query.equipped_item_all_tags('slot.weapon.mainhand','tag')`(복수형. 단수형 `equipped_item_all_tag`는 등록돼 있지 않다 `{코드}`), `query.is_item_name_any('slot.weapon.mainhand', 0, 'ns:item')`, `query.entity_biome_has_any_tags`, `query.is_riding_any_entity_of_type('id')`, `query.is_in_water_or_rain`. `query.foo`는 자리표시자일 뿐 실제 쿼리가 아니다. 컨트롤러 조기 종료에는 `q.state_time`, `q.all_animations_finished`를 쓴다. 전환식 끝의 `;`나 남은 따옴표는 `unrecognized token`을 낸다.
@@ -649,7 +649,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - 렌더 거리: 커스텀 엔티티는 약 64~72블록 밖에서 렌더링되지 않고 이 값은 늘릴 수 없다. 더 멀리 그리는 방법은 [먼 거리의 엔티티 그리기](../rendering/far-entities.mdx)에 있다. 렌더링은 히트박스가 시야에 있느냐에 묶여 있다. 뒤에 있으면 사라지는 큰 모델은 geometry description의 `visible_bounds_width/height/offset`을 키운다. ticking area와 `should_update_bones_and_effects_offscreen`은 도움이 되지 않는다. 2026-11에도 같은 답이 나왔다. 아주 큰 엔티티는 `visible_bounds`를 키워도 사라진다. `{커뮤니티 확인}`
 - 먼 거리 장식 기법: 플레이어를 따라다니는 엔티티 하나가 여러 모델을 갖고, 애니메이션으로 각 모델을 월드 좌표에 놓되 플레이어 위치만큼 보정한다. 엔티티가 늘 플레이어 곁에 있으니 큰 장식이 엔티티 거리 컬링(약 4청크) 밖에서도 그려진다. 15주년 기념 맵이 쓴 방식으로 소개됐다. `{단일 보고}`
-- ender dragon 런타임 ID: `runtime_identifier`를 `minecraft:ender_dragon`으로 준 커스텀 엔티티도 멀리서 보이지 않는다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 같은 모델(scale 6)의 일반 엔티티와 나란히 두고 20블록씩 멀어지자 둘 다 60블록까지 보이고 80블록부터 함께 사라졌다. 엔더 드래곤 클래스는 거리 제한을 받지 않는 전역 액터지만 렌더용 표시는 식별자의 네임스페이스가 `minecraft`일 때만 붙는다 `{코드}`([이유](../rendering/far-entities.mdx#사라지는-이유)). 반면 `minecraft:ender_dragon` 식별자 자체를 BP와 RP에서 다시 정의한 엔티티는 75블록과 약 115블록에서도 보였고, 같은 모델의 일반 엔티티는 75블록에서 보이지 않았다 `{실측}`(Windows 1.26.71.1, 2026-12-16). 다시 정의해도 주변 블록을 부수고 닿은 엔티티에 피해를 준다. 멀리 보이게 하는 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다.
+- ender dragon 런타임 ID: `runtime_identifier`를 `minecraft:ender_dragon`으로 준 커스텀 엔티티도 멀리서 보이지 않는다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 같은 모델(scale 6)의 일반 엔티티와 나란히 두고 20블록씩 멀어지자 둘 다 60블록까지 보이고 80블록부터 함께 사라졌다. 엔더 드래곤 클래스는 거리 제한을 받지 않는 전역 액터지만 렌더용 표시는 식별자의 네임스페이스가 `minecraft`일 때만 붙는다 `{코드}`([이유](../rendering/far-entities.mdx#why-entities-vanish)). 반면 `minecraft:ender_dragon` 식별자 자체를 BP와 RP에서 다시 정의한 엔티티는 75블록과 약 115블록에서도 보였고, 같은 모델의 일반 엔티티는 75블록에서 보이지 않았다 `{실측}`(Windows 1.26.71.1, 2026-12-16). 다시 정의해도 주변 블록을 부수고 닿은 엔티티에 피해를 준다. 멀리 보이게 하는 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다.
 - 프록시 방식과 ender dragon 방식 비교 `{충돌}`: 프록시 엔티티 방식(마켓 맵의 열기구가 쓴 방식)을 권하는 쪽은 ender dragon 방식이 엔드의 실제 드래곤의 겉모습과 동작을 이상하게 만들고 드래곤이 가끔 사라진다고 한다. 반대쪽은 ender dragon 방식이 효과를 더 고르게 퍼뜨리고 수만 블록까지 닿는다고 한다. 렌더 거리 80청크에서 드래곤은 1,000블록까지 보이고 1,500블록에서 보이지 않았으며, 카메라 기준으로 줄여 그린 프록시는 29,000블록 위치도 보였다 `{실측}`(Windows 1.26.71.1, 2026-12-25)([비교](../rendering/far-entities.mdx)).
 - 멀리 있는 텍스트 엔티티 `{충돌}`: `minecraft:tick_world` radius를 키워도 사라졌다는 보고와 늘 동작했다는 보고가 엇갈린다. 흔한 우회는 실제 엔티티를 플레이어 곁에 두고 모델만 애니메이션(뼈나 루트 오프셋)으로 멀리 옮기는 것이다. 멀리서 보는 납작한 텍스트 면의 z-fighting은 0.01 px가 아니라 0.1 px쯤 띄워 막는다(거리가 멀수록 간격이 더 필요하다).
 - 특정 엔티티 변형에만 인챈트 반짝임처럼 보이는 효과는 렌더 컨트롤러 텍스처 배열로 다시 칠한 텍스처를 바꿔 끼우는 방법이 동작했고 warden 런타임 ID 방법은 동작하지 않았다. 공유된 템플릿은 1인칭 주먹 애니메이션을 없앴다. `{단일 보고}`
@@ -691,7 +691,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - 바닐라 창 어태처블 지오메트리의 `q.item_slot_to_bone_name(c.item_slot)`은 플레이어에서 지금 그리는 지오메트리의 뼈만 찾는다. 애드온이 `rightArm` 뼈가 없는 지오메트리를 플레이어에 더 그리면 이 쿼리가 오류를 내고 창이 동작하지 않는다. 애드온의 렌더 컨트롤러를 플레이어 `render_controllers` 배열의 맨 끝으로 옮기면 해결된다.
 - 26.70 뒤 커스텀 플레이어 모델 팩에서 3인칭의 2D 아이템이 보이지 않고, 활 같은 3D 어태처블이 어긋나거나 사라지고, 창이 몸속에 그려진다는 보고가 있다. 커스텀 모델에 빠진 뼈를 바닐라 모델대로 채우자 3인칭의 창과 활은 고쳐졌으나 2D 아이템은 그대로였다 `{단일 보고}`.
 - `can't find animation first_person_breathing_bob`는 animations에 `"first_person_breathing_bob": "animation.player.first_person.breathing_bob"`를 추가해 고친다. 바닐라 흔들림을 없애려면 그 애니메이션을 덮어쓴다.
-- 페르소나/캐릭터 생성기 스킨: `player.entity.json`을 덮어쓰면 페르소나 스킨이 Steve로 보인다. `description`에 `"min_engine_version": "1.13.0"`을 넣고 바닐라 파일 전체를 담으면 스킨이 유지된다 `{실측, 코드}`(Windows 1.26.70.3). 조건과 모델을 바꾸는 구성은 [스킨을 유지하면서 플레이어 고치기](../rendering/models-and-geometry.mdx#스킨을-유지하면서-플레이어-고치기)에 있다. 템플릿에 딸려 온 `player.entity.json`을 쓰지 않으면 지운다.
+- 페르소나/캐릭터 생성기 스킨: `player.entity.json`을 덮어쓰면 페르소나 스킨이 Steve로 보인다. `description`에 `"min_engine_version": "1.13.0"`을 넣고 바닐라 파일 전체를 담으면 스킨이 유지된다 `{실측, 코드}`(Windows 1.26.70.3). 조건과 모델을 바꾸는 구성은 [스킨을 유지하면서 플레이어 고치기](../rendering/models-and-geometry.mdx#editing-the-player-while-keeping-skins)에 있다. 템플릿에 딸려 온 `player.entity.json`을 쓰지 않으면 지운다.
 - 플레이어에 렌더 컨트롤러를 추가하려면 `player.entity.json`을 덮어써야 한다(대안은 플레이어에 탄 BP 엔티티). `controller.render.player.third_person`에 추가 컨트롤러를 두고 `part_visibility`(`rightArm`, `rightSleeve`, `leftArm`, `leftSleeve`, `head`, `hat`)로 팔다리를 숨긴다. 바닐라 플레이어를 숨기려면 모든 뼈를 숨기는 `controller.render.default` 사본을 앞에 둔다(루트를 0으로 스케일하면 커스텀 팔과 아이템도 사라진다).
 - paper doll(일시정지 화면) 오류 `query.property/has_property does not have an actor`는 `!variable.is_paperdoll`/`!query.is_in_ui`로 막는다. paper doll이 보이는 동안 `/playanimation`과 파티클을 쓰면 복사본이 생긴다. 1인칭 추가 렌더 컨트롤러 조건 예: `!variable.is_paperdoll && !variable.map_face_icon && !query.is_spectator && query.property('addon:extra') != 'x'`.
 - 보이지 않는 플레이어는 유효하지 않은 렌더 컨트롤러 참조가 원인이다. `friendly name 'geometry.default' not found`는 geometry 짧은 이름과 렌더 컨트롤러 참조가 맞지 않거나 오타일 때 난다. 기본 모델은 교체할 수 없고 하나를 추가하고 기본을 숨긴다.
@@ -703,9 +703,9 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - `player.entity.json`을 덮어쓰지 않고 플레이어 애니메이션을 재생하려면 `/playanimation`이나 스크립트 `playAnimation`을 쓴다. 2026-10에도 `player.entity.json`에 애니메이션을 추가하면 스킨과 1인칭이 깨질 수 있다는 보고가 나왔다. RP만으로 오프핸드 표시를 바꿀 수는 없다. 기본 플레이어 공격 애니메이션을 끄는 애니메이션도 `/playanimation`으로 재생하면 동작한다. `{단일 보고}`
 - Actions & Stuff 호환은 그 팩의 `player.json`에 자기 내용을 손으로 합치거나 서브팩을 쓴다.
 - 지도에서 플레이어를 숨기려면 투명화 대신 애니메이션으로 플레이어 모델을 0.01로 스케일한다. `{단일 보고}`
-- 1인칭 피격 붉은 효과는 [`is_hurt_color`](./entity-death-and-hurt.mdx#붉은-색)로 끈다. 화면 흔들림(view bob)은 리소스 팩으로 바꿀 수 없고 공격 레이캐스트 원점도 고정이다.
+- 1인칭 피격 붉은 효과는 [`is_hurt_color`](./entity-death-and-hurt.mdx#red-tint)로 끈다. 화면 흔들림(view bob)은 리소스 팩으로 바꿀 수 없고 공격 레이캐스트 원점도 고정이다.
 - 스킨: 3D 크리에이터 스킨은 감지할 수 없고 커스텀 모델을 깨뜨린다. 2D 64x/128x 스킨만 동작하고 클래식 스킨은 커스텀 geometry를 쓰지 않는다. slim/classic 구분은 `v.short_arm_offset_left == 0.5`로 한다(1인칭을 한 번 거쳐야 값이 정해짐). 모델을 강제한 경우에는 구분할 수 없다는 보고가 있다.
-- 해결되지 않은 것: 엘리트라 앞으로 숙이기 보정, 탑승 위치/카메라 이동(카메라는 RP에서 바꿀 수 없음), 낙타식 좌석이 등을 따라가게 하기. 낙타가 앉고 설 때 좌석이 움직이는 동작은 하드코딩(엔티티 종류와 본 이름)이다. 탈것과 탑승자 애니메이션 동기화는 [탑승자를 탈것 애니메이션에 맞추기](#탑승자를-탈것-애니메이션에-맞추기)를 본다.
+- 해결되지 않은 것: 엘리트라 앞으로 숙이기 보정, 탑승 위치/카메라 이동(카메라는 RP에서 바꿀 수 없음), 낙타식 좌석이 등을 따라가게 하기. 낙타가 앉고 설 때 좌석이 움직이는 동작은 하드코딩(엔티티 종류와 본 이름)이다. 탈것과 탑승자 애니메이션 동기화는 [탑승자를 탈것 애니메이션에 맞추기](#making-riders-follow-a-vehicle-animation)를 본다.
 
 ## 15. 스크립트와 엔티티 연동
 

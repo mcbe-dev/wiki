@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { REDIRECTS } from '../src/redirects.mjs';
 
 const base = process.env.BASE_URL ?? '/';
 for (const [locale, docs, prefix] of [
@@ -31,8 +32,9 @@ for (const [locale, docs, prefix] of [
   const notFound = readFileSync(join(dir, '404.html'), 'utf8');
   assert(notFound.includes(prefix ? 'history.replaceState' : "404.html?from="), locale + ' 404 script');
   assert(notFound.includes('<html lang=' + locale) || notFound.includes('<html lang="' + locale + '"'), locale + ' 404 language');
-  const moved = readFileSync(join(dir, 'design/entity-inventory-ui/index.html'), 'utf8');
-  assert(moved.includes(base + prefix + 'design/invui/entity-inventory-ui'), locale + ' moved page redirect');
+  for (const { from, to } of REDIRECTS) for (const old of [from].flat()) {
+    assert(readFileSync(join(dir, old, 'index.html'), 'utf8').includes(base + prefix + to.slice(1)), locale + ' redirect ' + old);
+  }
   for (const name of readdirSync(dir, { recursive: true })) {
     if (!name.endsWith('.html') || (!prefix && /^en[\\/]/.test(name))) continue;
     const html = readFileSync(join(dir, name), 'utf8');
@@ -50,3 +52,14 @@ for (const [locale, docs, prefix] of [
   }
   console.log(locale, actual.length, 'video references verified');
 }
+
+// Both languages use the same heading IDs.
+const headingIds = file => [...readFileSync(file, 'utf8').matchAll(/<h[2-6]\b[^>]*?\bid=(?:"([^"]*)"|([^\s>]+))/g)].map(m => m[1] ?? m[2]);
+let headings = 0;
+for (const name of readdirSync('build', { recursive: true })) {
+  if (!name.endsWith('.html') || /^en[\\/]/.test(name)) continue;
+  const ids = headingIds(join('build', name));
+  assert.deepEqual(ids, headingIds(join('build/en', name)), name + ' heading IDs');
+  headings += ids.length;
+}
+console.log(headings, 'heading IDs match');

@@ -82,7 +82,7 @@ Dragonfly는 이런 API가 없어, 세션에 패킷을 보내는 훅을 만든�
 
 ## 카메라 스플라인 (실제 클라이언트) `{실측}`
 
-> 행동 팩 `cameras/splines/*.json`에 경로를 정의하고 `/camera @s play_spline <이름>`으로 재생하면 **위치 곡선도 따라간다** `{실측}`(Windows 1.26.65, 실험 토글 불필요). 서버 소프트웨어용 패킷 배치(`CameraSplinePacket` 정의 + 이름만 담은 지시, gophertunnel v1.63.0의 필드 어긋남)는 [새로 찾은 기법](#서버-소프트웨어에서-패킷으로-보내기)에 있다. 엔티티를 바라보는 `target_entity`, 궤도 중심을 옮기는 `attach_to_entity`도 같은 페이지에 있다: [새로 찾은 기법](#행동-팩-카메라-스플라인).
+> 행동 팩 `cameras/splines/*.json`에 경로를 정의하고 `/camera @s play_spline <이름>`으로 재생하면 **위치 곡선도 따라간다** `{실측}`(Windows 1.26.65, 실험 토글 불필요). 서버 소프트웨어용 패킷 배치(`CameraSplinePacket` 정의 + 이름만 담은 지시, gophertunnel v1.63.0의 필드 어긋남)는 [새로 찾은 기법](#sending-it-as-packets-from-server-software)에 있다. 엔티티를 바라보는 `target_entity`, 궤도 중심을 옮기는 `attach_to_entity`도 같은 페이지에 있다: [새로 찾은 기법](#behavior-pack-camera-splines).
 
 `CameraInstruction.Spline`을 서버가 보내 실제 클라이언트에서 시험한 결과다(gophertunnel v1.63.0 서버, 2026-11-14, 플랫폼 기록 없음).
 
@@ -96,9 +96,9 @@ Dragonfly는 이런 API가 없어, 세션에 패킷을 보내는 훅을 만든�
 
 ## 행동 팩 카메라 스플라인
 
-Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#1-행동-팩-카메라-스플라인)
+Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#1-behavior-pack-camera-splines)
 
-**원리.** 행동 팩의 `cameras/splines/*.json`에 경로를 정의하면 서버가 세계 입장 때 `CameraSplinePacket`으로 클라이언트에 보낸다. `/camera <대상> play_spline <이름>`이 그 경로를 재생한다. 스크립트도 서버 소프트웨어도 필요 없어서 함수 파일 한 줄이 컷신 카메라가 된다. 서버가 `CameraInstruction`으로 직접 보낸 스플라인은 클라이언트가 회전 키프레임만 쓰고 위치 곡선은 무시했는데([카메라 스플라인 실측](./camera-and-input.mdx#카메라-스플라인-실제-클라이언트-실측)), 이 경로는 **위치 곡선을 따라 움직인다** `{실측}`.
+**원리.** 행동 팩의 `cameras/splines/*.json`에 경로를 정의하면 서버가 세계 입장 때 `CameraSplinePacket`으로 클라이언트에 보낸다. `/camera <대상> play_spline <이름>`이 그 경로를 재생한다. 스크립트도 서버 소프트웨어도 필요 없어서 함수 파일 한 줄이 컷신 카메라가 된다. 서버가 `CameraInstruction`으로 직접 보낸 스플라인은 클라이언트가 회전 키프레임만 쓰고 위치 곡선은 무시했는데([카메라 스플라인 실측](./camera-and-input.mdx#camera-spline-real-client-measured)), 이 경로는 **위치 곡선을 따라 움직인다** `{실측}`.
 
 **최소 재현** `{실측}`. `BP/cameras/splines/s1.json`:
 
@@ -185,12 +185,12 @@ easing은 이름 문자열 그대로(`in_out_sine`, `out_bounce` 등) 간다. �
 
 - 지시 안의 곡선과 키프레임은 비어 있고, 클라이언트는 입장 때 받은 정의에서 이름으로 찾는다. 정의 목록이 비었거나 이름이 다르면 클라이언트 로그에 "`Spline with identifier: %s not found.`"가 남는다.
 - **실험 토글은 필요 없다.** 토글을 끈 세계에서도 BDS는 같은 바이트를 보냈고 클라이언트는 경로대로 재생했다. 지시 패킷에도 프리셋이나 토글 필드가 없다.
-- **gophertunnel v1.63.0은 두 패킷을 실제와 다르게 읽고 쓴다.** 정의의 `SplineType`을 존재 표시가 붙은 선택 필드로, 키프레임 easing을 존재 표시 없는 문자열로 다루고, 지시의 `type`, `splineIdentifier`, `loadFromJson`도 선택 필드로 다룬다. 실제 바이트는 정반대다. 이 라이브러리를 그대로 쓰면 패킷이 어긋나 정의 이름부터 빈 값으로 읽힌다. [카메라 스플라인 실측](./camera-and-input.mdx#카메라-스플라인-실제-클라이언트-실측)에서 "세 필드를 비웠을 때만 바르게 읽힌다"고 한 것과 같은 원인이다.
+- **gophertunnel v1.63.0은 두 패킷을 실제와 다르게 읽고 쓴다.** 정의의 `SplineType`을 존재 표시가 붙은 선택 필드로, 키프레임 easing을 존재 표시 없는 문자열로 다루고, 지시의 `type`, `splineIdentifier`, `loadFromJson`도 선택 필드로 다룬다. 실제 바이트는 정반대다. 이 라이브러리를 그대로 쓰면 패킷이 어긋나 정의 이름부터 빈 값으로 읽힌다. [카메라 스플라인 실측](./camera-and-input.mdx#camera-spline-real-client-measured)에서 "세 필드를 비웠을 때만 바르게 읽힌다"고 한 것과 같은 원인이다.
 - 그 실측에서 지시 안에 곡선을 직접 넣어 보냈을 때는 회전만 따르고 위치 곡선은 무시됐다. 정의 패킷 + 이름 지시 경로는 위치를 따랐다. 직접 넣은 곡선이 왜 무시되는지는 확인하지 못했다. 위치를 움직이려면 정의 경로를 쓴다.
 
 ## 엔티티를 바라보거나 중심으로 도는 카메라
 
-Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#2-엔티티를-바라보거나-중심으로-도는-카메라)
+Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniques.mdx#2-cameras-that-look-at-or-orbit-an-entity)
 
 **원리.** `/camera` 등록 함수(`0x14857f040`)에 Microsoft 명령 문서 일부에만 있고 이 위키에 없던 하위 명령이 있다 `{코드}`: `target_entity <엔티티> [target_center_offset <x> <y> <z>]`, `remove_target`, `attach_to_entity <엔티티>`, `detach_from_entity`, 그리고 `set`의 `view_offset <x> <y>`, `entity_offset <x> <y> <z>`.
 
@@ -250,7 +250,7 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 
 ## 서버 폼 버튼을 자리마다 grid 하나로 놓기 `{문서}`
 
-칸 크기를 0으로 두면 모든 버튼이 같은 위치에 놓인다. 버튼 표식으로 보일 칸을 고르면 grid마다 버튼 하나를 배치할 수 있다. [겹친 grid에서 버튼별 위치 지정](../server-ui/reskinning-server-forms.mdx#겹친-grid에서-버튼별-위치-지정)
+칸 크기를 0으로 두면 모든 버튼이 같은 위치에 놓인다. 버튼 표식으로 보일 칸을 고르면 grid마다 버튼 하나를 배치할 수 있다. [겹친 grid에서 버튼별 위치 지정](../server-ui/reskinning-server-forms.mdx#positioning-individual-buttons-using-overlapping-grid-cells)
 
 ## DDUI 폼의 서버 쪽 검사
 

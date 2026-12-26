@@ -11,7 +11,7 @@ sources:
 
 import PlayerCounterExample from '@site/src/examples/PlayerCounter.mdx';
 
-행동 팩(BP)에 JavaScript를 넣어 이벤트에 반응하고 월드, 엔티티, 플레이어를 바꾸는 작업이다. 스크립트는 manifest의 `script` 모듈 하나가 가리키는 entry 파일에서 시작하고, 게임은 매 틱(1/20초)마다 스크립트 틱을 한 번 돌린다. 이 위키의 규칙 ID는 JSON UI만 다루므로 이 가이드의 항목에는 규칙 ID가 없고, 신뢰도는 항목 끝의 [검증 수준 표기](../index.mdx#검증-수준-표기)로 판단한다.
+행동 팩(BP)에 JavaScript를 넣어 이벤트에 반응하고 월드, 엔티티, 플레이어를 바꾸는 작업이다. 스크립트는 manifest의 `script` 모듈 하나가 가리키는 entry 파일에서 시작하고, 게임은 매 틱(1/20초)마다 스크립트 틱을 한 번 돌린다. 이 위키의 규칙 ID는 JSON UI만 다루므로 이 가이드의 항목에는 규칙 ID가 없고, 신뢰도는 항목 끝의 [검증 수준 표기](../index.mdx#verification-level-marks)로 판단한다.
 
 ## 언제 쓰나
 
@@ -21,7 +21,7 @@ import PlayerCounterExample from '@site/src/examples/PlayerCounter.mdx';
 | 행동을 막거나 피해량을 바꾼다 | `world.beforeEvents`에서 `event.cancel = true`나 쓰기 가능한 필드를 쓰고, 나머지 월드 변경은 `system.run`으로 미룬다 | after 이벤트는 취소할 수 없다 |
 | 플레이어가 치는 명령을 받는다 | `system.beforeEvents.startup`에서 커스텀 커맨드를 등록한다 | 채팅 가로채기(`chatSend`)는 beta 전용이다 |
 | 주기적으로 검사하거나 큰 작업을 나눈다 | `system.runInterval`, `system.runJob` | 이동, 점프, 수면 시작 같은 이벤트는 없으므로 폴링한다 |
-| 값을 월드에 남긴다 | 동적 속성(`setDynamicProperty`) | ItemStack 자체나 엔티티는 동적 속성에 넣을 수 없다. 구조물 저장을 쓴다([알려진 제한과 우회법](../scripting/pitfalls.mdx#알려진-제한과-우회법)) |
+| 값을 월드에 남긴다 | 동적 속성(`setDynamicProperty`) | ItemStack 자체나 엔티티는 동적 속성에 넣을 수 없다. 구조물 저장을 쓴다([알려진 제한과 우회법](../scripting/pitfalls.mdx#known-limits-and-workarounds)) |
 | 값을 화면(HUD, 폼)에 그린다 | 이 가이드로는 부족하다 | [HUD에 서버 데이터 표시하기](./hud-server-data.mdx), [서버 폼 재스킨하기](./reskin-server-form.mdx), [Ore UI 페이지 바꾸기와 서버 DDUI](./ore-ui-ddui.mdx) |
 | 리소스 팩만으로 로직을 돌린다 | 안 된다. 리소스 팩에는 `scripts` 폴더를 둘 수 없다 | 행동 팩을 함께 만든다 |
 | Realms나 로컬 월드에서 HTTP를 쓴다 | 안 된다. `@minecraft/server-net`은 BDS 전용이다 | [server-ui, server-net, server-admin, GameTest](../scripting/server-net-and-admin.mdx) |
@@ -29,7 +29,7 @@ import PlayerCounterExample from '@site/src/examples/PlayerCounter.mdx';
 
 ## 최소 예제
 
-나침반을 쓸 때마다 그 플레이어의 횟수를 플레이어 동적 속성에 1 올리고, `ActionFormData` 폼으로 보여 주는 행동 팩이다. 두 번째 버튼은 횟수를 지운다. `scripts/main.js`와 의존성 짝은 [동적 속성 예제](../scripting/dynamic-properties-and-storage.mdx#예제-플레이어별-횟수를-폼에-보이기)를 그대로 옮겼고(2026-11-27 Windows 1.26.65 실측: 1, 2, 지운 뒤 1), manifest의 나머지는 그 예제가 따른 [Script API 개요의 최소 예제](../scripting/overview-and-modules.mdx#최소-동작-예제)다.
+나침반을 쓸 때마다 그 플레이어의 횟수를 플레이어 동적 속성에 1 올리고, `ActionFormData` 폼으로 보여 주는 행동 팩이다. 두 번째 버튼은 횟수를 지운다. `scripts/main.js`와 의존성 짝은 [동적 속성 예제](../scripting/dynamic-properties-and-storage.mdx#example-showing-a-per-player-count-in-a-form)를 그대로 옮겼고(2026-11-27 Windows 1.26.65 실측: 1, 2, 지운 뒤 1), manifest의 나머지는 그 예제가 따른 [Script API 개요의 최소 예제](../scripting/overview-and-modules.mdx#minimal-working-example)다.
 
 ```text
 my_script_pack/
@@ -77,7 +77,7 @@ my_script_pack/
 
 ### 같은 팩에 더하는 다른 형태
 
-before 이벤트에서 쓰기를 미루는 형태(공식 문서 예, [흔한 실수 5가지](../scripting/pitfalls.mdx#흔한-실수-5가지)):
+before 이벤트에서 쓰기를 미루는 형태(공식 문서 예, [흔한 실수 5가지](../scripting/pitfalls.mdx#the-5-most-common-mistakes)):
 
 ```javascript
 world.beforeEvents.playerInteractWithBlock.subscribe((e) => {
@@ -169,7 +169,7 @@ system.beforeEvents.startup.subscribe((init) => {
 | `requested invalid version [...] of [@minecraft/server]` | 이 게임에 없는 모듈 버전이다 | 같은 로그의 `Available versions:` 목록에서 고른다 |
 | `requesting dependency on beta APIs [...], but the Beta APIs experiment is not enabled.` | beta 버전이나 `"beta"`를 썼는데 실험이 꺼졌다 | 월드 생성 때 Beta APIs를 켜거나 stable 버전을 쓴다 |
 | `version conflict for module [@minecraft/server-bindings]` | server와 server-ui 버전 짝이 맞지 않는다 | 위 짝 가운데 하나로 맞춘다 |
-| `cannot read property 'subscribe' of undefined` | 이름이 바뀌었거나 없어진 이벤트, 또는 stable 모듈에서 beta 전용 이벤트(`chatSend`)를 썼다 | [마이그레이션 표](../scripting/events.mdx#이름이-바뀌거나-사라진-이벤트-마이그레이션-표)에서 새 이름을 찾는다 |
+| `cannot read property 'subscribe' of undefined` | 이름이 바뀌었거나 없어진 이벤트, 또는 stable 모듈에서 beta 전용 이벤트(`chatSend`)를 썼다 | [마이그레이션 표](../scripting/events.mdx#renamed-or-removed-events-migration-table)에서 새 이름을 찾는다 |
 | `Native function [...] cannot be used in restricted execution.` | before 이벤트나 커맨드 콜백에서 월드를 바꿨다 | `system.run`으로 미룬다 |
 | `Native function [...] cannot be used in early execution.` | 모듈 최상위나 `startup`에서 월드에 접근했다 | `worldLoad` 안이나 `system.run` 안으로 옮긴다 |
 | `Could not find export '...'` | 인터페이스(`Vector3`, `StartupEvent` 등)를 `.js`에서 import했다(26.40 이후), 또는 모듈 버전이 너무 낮다 | 타입 전용 이름은 import하지 않는다. 모듈 버전을 올린다 |
@@ -207,12 +207,12 @@ system.beforeEvents.startup.subscribe((init) => {
 
 ## 더 읽을 곳
 
-- [Script API 개요와 실행 모델](../scripting/overview-and-modules.mdx): [실행 권한 3종](../scripting/overview-and-modules.mdx#실행-권한-3종), [틱 모델과 `system.run` 계열](../scripting/overview-and-modules.mdx#틱-모델과-systemrun-계열), [Scripting V2의 시작 흐름](../scripting/overview-and-modules.mdx#scripting-v2의-시작-흐름), [매니페스트 구성](../scripting/overview-and-modules.mdx#매니페스트-구성), [파일 구성과 import](../scripting/overview-and-modules.mdx#파일-구성과-import), [Watchdog](../scripting/overview-and-modules.mdx#watchdog)
-- [모듈 버전과 beta, 버전별 변화](../scripting/versions-and-beta.mdx): [매니페스트에서 버전 지정](../scripting/versions-and-beta.mdx#매니페스트에서-버전-지정), [버전별 변화](../scripting/versions-and-beta.mdx#버전별-변화)
-- [이벤트와 전투](../scripting/events.mdx): [필터와 구독 해제](../scripting/events.mdx#필터와-구독-해제), [플레이어 입장 처리](../scripting/events.mdx#플레이어-입장-처리), [마이그레이션 표](../scripting/events.mdx#이름이-바뀌거나-사라진-이벤트-마이그레이션-표)
-- [커스텀 커맨드](../scripting/commands.mdx): [권한 수준](../scripting/commands.mdx#권한-수준), [권한 문제](../scripting/commands.mdx#권한-문제)
-- [동적 속성과 데이터 저장](../scripting/dynamic-properties-and-storage.mdx#동적-속성dynamic-property)
-- [디버깅, 성능, 도구](../scripting/debugging-and-tooling.mdx): [콘텐츠 로그와 console](../scripting/debugging-and-tooling.mdx#콘텐츠-로그와-console), [VS Code 디버거](../scripting/debugging-and-tooling.mdx#vs-code-디버거), [프로파일러](../scripting/debugging-and-tooling.mdx#프로파일러)
-- [패턴 레시피, 알려진 제한, 미해결 질문](../scripting/pitfalls.mdx#알려진-제한과-우회법)
-- [manifest.json](../basics/manifest.mdx): [스크립트 모듈 의존성 버전](../basics/manifest.mdx#스크립트-모듈-의존성-버전), [format_version 2와 3 차이](../basics/manifest.mdx#format_version-2와-3-차이), [min_engine_version](../basics/manifest.mdx#min_engine_version)
+- [Script API 개요와 실행 모델](../scripting/overview-and-modules.mdx): [실행 권한 3종](../scripting/overview-and-modules.mdx#three-execution-privileges), [틱 모델과 `system.run` 계열](../scripting/overview-and-modules.mdx#tick-model-and-the-systemrun-family), [Scripting V2의 시작 흐름](../scripting/overview-and-modules.mdx#startup-flow-of-scripting-v2), [매니페스트 구성](../scripting/overview-and-modules.mdx#manifest-layout), [파일 구성과 import](../scripting/overview-and-modules.mdx#file-layout-and-import), [Watchdog](../scripting/overview-and-modules.mdx#watchdog)
+- [모듈 버전과 beta, 버전별 변화](../scripting/versions-and-beta.mdx): [매니페스트에서 버전 지정](../scripting/versions-and-beta.mdx#specifying-versions-in-the-manifest), [버전별 변화](../scripting/versions-and-beta.mdx#changes-by-version)
+- [이벤트와 전투](../scripting/events.mdx): [필터와 구독 해제](../scripting/events.mdx#filters-and-unsubscribing), [플레이어 입장 처리](../scripting/events.mdx#handling-player-join), [마이그레이션 표](../scripting/events.mdx#renamed-or-removed-events-migration-table)
+- [커스텀 커맨드](../scripting/commands.mdx): [권한 수준](../scripting/commands.mdx#permission-levels), [권한 문제](../scripting/commands.mdx#permission-problems)
+- [동적 속성과 데이터 저장](../scripting/dynamic-properties-and-storage.mdx#dynamic-properties)
+- [디버깅, 성능, 도구](../scripting/debugging-and-tooling.mdx): [콘텐츠 로그와 console](../scripting/debugging-and-tooling.mdx#content-log-and-console), [VS Code 디버거](../scripting/debugging-and-tooling.mdx#vs-code-debugger), [프로파일러](../scripting/debugging-and-tooling.mdx#profiler)
+- [패턴 레시피, 알려진 제한, 미해결 질문](../scripting/pitfalls.mdx#known-limits-and-workarounds)
+- [manifest.json](../basics/manifest.mdx): [스크립트 모듈 의존성 버전](../basics/manifest.mdx#script-module-dependency-versions), [format_version 2와 3 차이](../basics/manifest.mdx#differences-between-format_version-2-and-3), [min_engine_version](../basics/manifest.mdx#min_engine_version)
 - [서버 폼 API와 폼 종류](../server-ui/modal-forms.mdx): 폼 응답과 `UserBusy`
