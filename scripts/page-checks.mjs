@@ -50,6 +50,8 @@ export function anchorsOf(text) {
     if (legacy) ids.add(legacy[1]);
     const h = line.match(/^#{1,6}\s+(.*)$/);
     if (h) {
+      const attached = h[1].match(/<RuleAnchor id="([^"]+)" \/>\s*$/);
+      if (attached) ids.add(attached[1]);
       const custom = h[1].match(/\{#([^}]+)\}\s*$/);
       ids.add(custom ? custom[1] : slugger.slug(headingText(h[1])));
     }

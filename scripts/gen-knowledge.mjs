@@ -1,3 +1,4 @@
+import {matrix} from './recheck.mjs';
 // Hand-curated statements and existing rule/trial records keep independent verdicts.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -190,10 +191,12 @@ export function planKnowledge() {
     })),
   ];
   files.set('static/ai/references.json', '[\n' + references.map(r=>JSON.stringify(r)).join(',\n') + '\n]\n');
-  files.set('static/ai/catalog.json', renderCatalog(compileCatalog(data, fields), english));
+  const catalog = compileCatalog(data, fields);
+  files.set('static/ai/catalog.json', renderCatalog(catalog, english));
   for (const [lang, dir] of Object.entries(DOCS)) {
     const file = path.relative(REPO, path.join(dir, 'reference/techniques.mdx')).replaceAll('\\', '/');
     files.set(file, renderTechniques(data, lang));
+    files.set(file.replace('techniques.mdx','compatibility.mdx'), matrix(catalog,lang));
   }
   return files;
 }

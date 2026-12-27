@@ -163,3 +163,7 @@ test("design index preserves former headings outside code fences", () => {
   const entry = '- <RuleAnchor id="first" />[First](./topic.mdx#first)';
   assert.deepEqual([...anchorsOf(entry + "\n~~~\n" + entry.replace("first", "sample") + "\n~~~")], ["first"]);
 });
+
+test("technique anchors attached to headings", () => {
+  assert.ok(anchorsOf('### Check <RuleAnchor id="tech-forms" />').has("tech-forms"));
+});
