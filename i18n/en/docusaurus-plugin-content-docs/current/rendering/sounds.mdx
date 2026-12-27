@@ -212,7 +212,7 @@ Vanilla background music definitions such as `music.game` have the category `mus
 
 ### Turning off vanilla background music and playing your own
 
-Override the vanilla music events with empty sounds, and register your own track as `non_positional_music`. With a pack set up this way and `PlaySoundPacket` from custom server software, only the track chosen by the server plays `{measured}` (2026-12-25).
+An add-on only needs to register its track in a resource pack and call `playMusic` from a script, as shown [below](#replacing-it-from-an-add-on). To play the track with `PlaySoundPacket` or `playSound`, override the vanilla music events with empty sounds, and register your own track as `non_positional_music`. With a pack set up this way and `PlaySoundPacket` from custom server software, only the track chosen by the server plays `{measured}` (2026-12-25).
 
 ```json
 {
@@ -233,9 +233,45 @@ Override the vanilla music events with empty sounds, and register your own track
 1. Empty every event whose `category` is `music` in the vanilla `sound_definitions.json`, as above. The example lists only two, and 1.26.70.3 has 45 `{vanilla}`. Vanilla also leaves `music.game.warped_forest` empty with `"sounds": []` `{vanilla}`.
 2. Play the track.
    - **Custom server software**: when the player has joined and spawned, first send `StopSoundPacket` as a full stop (`Stop All Sounds?` set to true) to end music that has been playing since the main menu `{measured}`. Then send `wiki.bgm.town` with `PlaySoundPacket`. It takes a different path from vanilla background music, so without step 1 the two overlap `{inferred}`. When changing tracks, send `StopSoundPacket` with the name of the previous one to stop only that track.
-   - **Add-ons**: play it with `player.playMusic("wiki.bgm.town", { loop: true, fade: 1 })` and stop it with `player.stopMusic()`. It goes through the music manager, so it follows the Music slider whatever its `category` is `{code}`.
+   - **Add-ons**: play it with `player.playMusic("wiki.bgm.town", { loop: true, fade: 1 })` and stop it with `player.stopMusic()`. It goes through the music manager, so it follows the Music slider even when its `category` is `music` `{measured}` `{code}`. This method does not need step 1.
 
-Main menu music (`music.menu`) keeps playing after the player joins, but the full stop above turns it off `{measured}` (2026-12-25). The player does not have to change any setting.
+Main menu music (`music.menu`) keeps playing after the player joins, but the full stop above, sent from custom server software, turns it off `{measured}` (2026-12-25). The player does not have to change any setting.
+
+### Replacing it from an add-on
+
+Calling `playMusic` when the player first spawns cuts off the menu music and plays your own track `{measured}` (Windows 1.26.71.1, 2026-12-27). The vanilla music events do not have to be emptied, and the resource pack only needs the track and its definition.
+
+```js
+import { world } from "@minecraft/server";
+
+world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
+    if (!initialSpawn) return;
+    player.playMusic("wiki.bgm.town", { loop: true, fade: 0 });
+});
+```
+
+`stopsound` cannot stop a track started with `playMusic`, and `stopMusic` cannot stop a sound started with `playSound`. Use the one that matches how the track was started `{measured}` (2026-12-27).
+
+| Action | Track started with `playMusic` | Track started with `playSound` |
+| --- | --- | --- |
+| `player.stopMusic()` | Stops | Keeps playing |
+| `/stopsound @s` | Keeps playing | Stops |
+| `playMusic` with another track, `fade: 0` | Switches to the new track at once | Not measured |
+| `playMusic` with another track, `fade: 1` | Fades out for 1 second, then the new track starts | Not measured |
+
+The menu music still playing after a join follows the same split. The game's audio was recorded in a local world to compare them `{measured}` (Windows 1.26.71.1, 2026-12-27).
+
+| Called on first spawn | Menu music | Runs |
+| --- | --- | --- |
+| Nothing | Fades out by itself over about 5 seconds after the spawn | 2 |
+| `/stopsound @s` | Same as calling nothing | 2 |
+| `player.stopMusic()` | Stops within 0.5 seconds | 2 |
+| `playMusic` | Cuts off, and the new track is heard about 0.7 seconds later | 1 |
+
+- The `StopSoundPacket` sent by `/stopsound @s` has `StopAll` true and `StopMusicLegacy` false `{measured}`. The second value appears to decide whether music stops too `{inferred}`.
+- To play a track with `playSound` on join, first turn off the menu music with `player.stopMusic()`. Also empty the events as in step 1 so that vanilla music does not overlap later `{inferred}`.
+- A `non_positional_music` track played with `playSound` and a `music` track played with `playMusic` both followed the Music slider `{measured}` (2026-12-27).
+- Vanilla music did not cut in during about 50 seconds of looping with `playMusic` `{measured}`. Longer playback, changing dimensions, and dying and respawning were not measured `{unverified}`.
 
 ### What was checked
 
