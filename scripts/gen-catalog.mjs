@@ -62,6 +62,7 @@ export function compileCatalog(data, fields, profiles = authored('techniques'), 
     const commands = item.commands ?? manifest.items.map(name => '/give @s ' + name);
     if (!commands.length || commands.some(c => !/^\/\w+ [^\n]+$/.test(c))) throw Error(id + ' missing launch command');
     const techniques = data.techniques.filter(t => t.addons.includes(id)).map(t => t.id);
+    if (!techniques.length) throw Error(id + " has no linked technique");
     return decorate({
       id, ...rest, ...manifest, commands, article, guide, techniques, anchor: 'pack-' + id,
       download: '/downloads/' + encodeURIComponent(manifest.file),
@@ -87,11 +88,29 @@ export function compileCatalog(data, fields, profiles = authored('techniques'), 
       const exp = experiments.get(ids[0]);
       return { id: key, status, text, sources, method: exp?.method, platform: exp?.platform, build: exp?.build };
     });
+    for (const relation of ['prerequisites', 'incompatible']) {
+      for (const key of profile[relation] ?? []) {
+        if (key === id || !records.has(key)) throw Error(id + ' invalid ' + relation);
+        if (relation === 'incompatible' && !profiles.find(p => p.id === key).incompatible?.includes(id)) {
+          throw Error(id + ' one-way conflict ' + key);
+        }
+      }
+    }
+    const verification = distinct(findings.map(f => f.status));
+    if (profile.paired) {
+      const [game, native] = profile.paired.map(k => findings.find(f => f.id === id.replace(/^tech-/, 'claim-') + '-' + k));
+      if (profile.paired.length !== 2 || game?.method !== 'game' || game.status !== 'observed' ||
+          native?.method !== 'native' || native.status !== 'code' || !game.build || !game.platform ||
+          game.build !== native.build || game.platform !== native.platform) throw Error(id + ' invalid paired evidence');
+      verification.push('paired');
+    }
+    const warnings = t.rules.filter(key => ['conflict', 'partial','unverified'].includes(rules.get(key).verdict));
+    for (const key of warnings) verification.push('rule-' + rules.get(key).verdict);
     const measured = findings.filter(f => ['game', 'server'].includes(f.method));
     const tested = measured.map(({ platform, build }) => ({ platform, build }));
     const binaryRules = t.rules.filter(r => rules.get(r).codeKinds.includes('binary'));
     return decorate({ ...profile, title: t.title, page: t.page, field: t.field, rules: t.rules,
-      addons: t.addons, findings, binaryRules,
+      addons: t.addons, findings, binaryRules, verification: distinct(verification), warnings,
       native: binaryRules.length > 0 || findings.some(f => f.method === 'native'),
       measured: measured.length > 0, example: examples.length > 0,
       image: examples.some(a => a.image), video: examples.some(a => a.video),

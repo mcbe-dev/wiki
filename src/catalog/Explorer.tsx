@@ -4,7 +4,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { useHistory, useLocation } from '@docusaurus/router';
 import catalog from '@site/static/ai/catalog.json';
-import { galleryFilters, techniqueFilters, search } from './search.mjs';
+import { galleryFilters, techniqueFilters, search, references, matches } from './search.mjs';
 import { label } from './labels';
 import css from './explorer.module.css';
 
@@ -14,7 +14,7 @@ type Item = Pack | Technique;
 const galleryPath = '/design/gallery/';
 const finderPath = '/reference/finder/';
 const source = 'https://github.com/mcbe-dev/wiki/';
-const doc = (id: string) => '/' + id.replace(/\/index$/, '') + '/';
+const doc = (id: string) => id === 'index' ? '/' : '/' + id.replace(/\/index$/, '') + '/';
 const techniques = new Map(catalog.techniques.map(t => [t.id, t]));
 const featured = ['motion-kart', 'inventory-ui-slider', 'clockwork-bird', 'entity-clip-plane', 'actor-portrait', 'block-ghost', 'rider-link-kit', 'hud-quickstart'];
 const rank = (id: string) => featured.includes(id) ? featured.indexOf(id) : featured.length;
@@ -91,6 +91,12 @@ function TechniqueDetails({ item, en }: { item: Technique; en: boolean }) {
       <dt>{label('multiplayer',en)}</dt><dd>{label(item.multiplayer,en)}</dd>
       <dt>{label('native',en)}</dt><dd>{item.binaryRules.length ? item.binaryRules.join(', ') : label(String(item.native),en)}</dd>
     </dl>
+    <p>{item.verification.map(key => label(key,en)).join(' · ')} {item.warnings.join(', ')}</p>
+    {(['prerequisites','incompatible'] as const).map(key => {
+      const ids: string[] = item[key] ?? [];
+      return ids.length ? <p key={key}>{key === 'prerequisites' ? (en ? 'Learn first' : '선행 기술') : (en ? 'Test separately' : '분리 시험 권장')}
+        {ids.map(id => <Link key={id} to={finderPath + '?view=' + id}> · {techniques.get(id)?.title[lang]}</Link>)}</p> : null;
+    })}
     {item.findings.map(f => <div key={f.id} className={css.finding}>
       <strong>{[label(f.status,en),f.platform,f.build].filter(Boolean).join(' · ')}</strong>
       <p>{f.text[lang]}</p>
@@ -134,6 +140,25 @@ function Cover({ pack, base, en }: { pack: Pack; base: string; en: boolean }) {
     <span className={css.badge}>{label(pack.purposes[0],en)}</span>
     {pack.video && <span className={css.video}>▶ {label('video',en)}</span>}
   </div>;
+}
+
+type Reference = {id:string; title:Record<string,string>; page?:string; index?:string; line?:number; verdict?:string};
+function Related({ q, en }: {q:string; en:boolean}) {
+  const [data, setData] = useState<Reference[]>([]);
+  useEffect(() => {
+    Promise.all([import('@site/static/ai/index.json'),import('@site/static/ai/references.json')])
+      .then(([index, rows]) => setData(references(index.default, rows.default)));
+  }, []);
+  const params = new URLSearchParams({q});
+  const rows = data.filter(row => matches(row,params,[]));
+  const [limit, setLimit] = useState(12);
+  return rows.length ? <details>
+    <summary>{en ? 'Pages, rules and research files (text search only)' : '문서·규칙·연구 자료 (검색어만 적용)'} · {rows.length}</summary>
+    <ul>{rows.slice(0,limit).map((r,i) => <li key={i}>{r.page
+      ? <Link to={doc(r.page)}>{r.verdict && r.id + ' · ' + label(r.verdict,en) + ' · '}{r.title[en?'en':'ko']}</Link>
+      : <a href={source + 'blob/main/' + r.index + '#L' + r.line}>{r.id}</a>}</li>)}</ul>
+    {rows.length > limit && <button type="button" onClick={()=>setLimit(limit+24)}>{en?'More':'더 보기'}</button>}
+  </details> : null;
 }
 
 export default function Explorer({ gallery = false }: {gallery?: boolean}) {
@@ -203,6 +228,7 @@ export default function Explorer({ gallery = false }: {gallery?: boolean}) {
       <strong role="status">{en ? results.length + (results.length === 1 ? ' result' : ' results') : '검색 결과 ' + results.length + '개'}</strong>
       <button type="button" onClick={() => history.replace(location.pathname)} disabled={!location.search}>{en ? 'Reset' : '초기화'}</button>
     </div>
+    {!gallery && q.trim() && <Related q={q} en={en} />}
     {!results.length && <p className={css.empty}>{en ? 'No matching records. Try fewer filters or a shorter search.' : '조건에 맞는 기록이 없습니다. 필터를 줄이거나 검색어를 짧게 입력해 보세요.'}</p>}
     <div className={gallery ? css.gallery : css.list}>
       {results.map(row => isPack(row)

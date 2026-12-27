@@ -1,5 +1,8 @@
 type Pair = [string, string];
 const labels: Record<string, Pair> = {
+  verification: ['근거와 주의점', 'Evidence and limits'], paired: ['같은 빌드 교차 검증', 'Corroborated on same build'],
+  'rule-conflict': ['상충 규칙 연결', 'Conflicting rule'], 'rule-partial': ['부분 확인 규칙 연결', 'Partial rule'],
+  'rule-unverified': ['미검증 규칙 연결', 'Unverified rule'],
   feasibility: ['구현 판정', 'Feasibility'], field: ['분야', 'Topic'], targets: ['개발 대상', 'Target'],
   stack: ['사용 기술', 'Technology'], toggles: ['실험 기능', 'Experiments'], multiplayer: ['멀티플레이', 'Multiplayer'],
   build: ['실측 버전', 'Tested build'], native: ['네이티브 분석 기록', 'Native analysis'],

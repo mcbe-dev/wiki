@@ -87,3 +87,13 @@ test('catalog rejects missing IDs, missing packs, incorrect observations and bad
     assert.throws(() => compileCatalog(knowledge, fields, t, a), expected);
   }
 });
+
+test('all packs have techniques and cross-checks require a matching environment', () => {
+  assert.ok(data.addons.every(a=>a.techniques.length));
+  assert.equal(find({verification:'paired'})[0].id,'tech-image-clip');
+  assert.ok(find({verification:'rule-conflict'}).some(t=>t.id==='tech-forms'));
+  const bad = structuredClone(knowledge);
+  const key = bad.claims.find(c=>c.id==='claim-image-clip-native').experiments[0];
+  bad.experiments.find(e=>e.id===key).build='0.0.0';
+  assert.throws(()=>compileCatalog(bad,fields), /invalid paired/);
+});

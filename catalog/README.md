@@ -38,3 +38,9 @@ node scripts/find.mjs --help
 2. 새 팩은 양쪽 언어의 해당 문서에 `AddonDownload`를 넣고 예제 목록에도 기록한다. [addons.json](addons.json)에 목적과 요약, 주의점, 실측 환경과 원문을 적는다. 실제 시험 기록을 가리키는 이미지만 사용한다. 실행 아이템이 없는 팩은 `commands`를 제공한다.
 3. `npm run prepare-site`로 매니페스트와 두 원본에서 검색 자료, 문서 및 배포 팩을 다시 만든다. 검색 자료만 바뀌면 `npm run gen-knowledge`로 갱신한다. 문서 변경 뒤에는 `npm run audit:research`로 조사 보고서를 맞춘다.
 4. `node --test scripts/catalog.test.mjs`, `npm test`, `npm run check`, `npm run build`, `node scripts/check-built-site.mjs`로 검증한다. 자동 검사는 누락된 ID, 출처 문서와 팩 연결, 명령 유무, 파일 경로와 버전 문자열 등을 확인한다. 같은 문서의 여러 시험 중 어느 시험에 해당하는가는 원문과 직접 대조한다.
+
+## References and evidence
+
+Use `node scripts/find.mjs references clip_ratio --kind rule` or search the finder. This separate list searches article metadata, the bilingual rule texts and indexed companion paths, independent of technique filters. Check the rule ID within its chapter. A related document does not establish a finding.
+
+Use `--verification paired` for an editorial match of two claim keys about the same behavior. The compiler requires an observation and a native reading on the same build and platform. Rule warnings apply to the linked rules. Use `prerequisites` to suggest prior reading and reciprocal `incompatible` for setups to test separately.

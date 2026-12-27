@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { compileCatalog, renderCatalog } from './gen-catalog.mjs';
 import Ajv from 'ajv';
 import { REPO, DOCS, codeKinds, environments, loadRuleData, verdict } from './gen-rules.mjs';
-import { fields, trials } from './audit-research.mjs';
+import { fields, trials, companions } from './audit-research.mjs';
 import { addonIds } from './build-addons.mjs';
 
 const read = file => fs.readFileSync(path.join(REPO, file), 'utf8').replaceAll('\r', '');
@@ -182,6 +182,14 @@ export function planKnowledge() {
   const body = Object.entries(sections).map(([name, rows]) =>
     JSON.stringify(name) + ':[\n' + rows.map(r => JSON.stringify(r)).join(',\n') + '\n]').join(',\n');
   const files = new Map([['static/ai/knowledge.json', '{"schemaVersion":' + schemaVersion + ',\n' + body + '\n}\n']]);
+  const references = [
+    ...data.rules.map(r => ({ id:r.id, kind:'rule', title:r.text, page:r.page, verdict:r.verdict })),
+    ...companions().filter(c => c.exists).map(c => ({
+      id:c.file, kind:'record', title:{ko:c.file, en:c.file}, keywords:c.documents.join(' '),
+      index:c.index, line:c.line,
+    })),
+  ];
+  files.set('static/ai/references.json', '[\n' + references.map(r=>JSON.stringify(r)).join(',\n') + '\n]\n');
   files.set('static/ai/catalog.json', renderCatalog(compileCatalog(data, fields), english));
   for (const [lang, dir] of Object.entries(DOCS)) {
     const file = path.relative(REPO, path.join(dir, 'reference/techniques.mdx')).replaceAll('\\', '/');

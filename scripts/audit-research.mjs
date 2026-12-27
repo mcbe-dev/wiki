@@ -181,7 +181,7 @@ export function trials({ includeRuns = false } = {}) {
   });
 }
 
-function companions() {
+export function companions() {
   const inventory = [];
   for (const root of ['native-notes','addons','trials']) {
     const index = root + '/README.md';
