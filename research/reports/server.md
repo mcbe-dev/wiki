@@ -1,0 +1,77 @@
+# 서버와 프로토콜
+
+[전체 현황](../summary.md) · [집계 기준](../README.md)
+
+한국어 11쪽 중 본문 10쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+
+## 검토한 질문
+
+### A · 서버 팩 강제와 클라이언트 확인 창 분리
+
+texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩의 적용, 다운로드 창은 서로 다른 관찰이다. 기존 서버 측 결과만으로 창 표시를 확정할 수 없다.
+
+**완료 기준**  깨끗한 캐시와 재접속, 플래그 on/off를 교차한다. 동의 창 캡처·거절 결과·글로벌 전용 텍스처·겹치는 텍스처를 같은 버전 쌍으로 기록한다.
+
+[server-software.mdx L69](../../docs/server/server-software.mdx#L69) · [addon-technique-ideas.mdx L153](../../docs/design/addon-technique-ideas.mdx#L153) · [pack-delivery-and-encryption.mdx L36](../../docs/basics/pack-delivery-and-encryption.mdx#L36)
+
+### C · 팩 용량과 접속 지연의 관계
+
+기기 정보 없이 한 번씩 잰 접속 결과를 서버 처리량이나 여러 플랫폼의 대표값으로 사용할 수 없다.
+
+**완료 기준**  동일 기기에서 캐시 상태를 고정하고 접속 순서를 교차한다. 다운로드 완료·월드 전송·초기화 시각과 표본 분포를 분리한다.
+
+[performance.mdx L83](../../docs/server/performance.mdx#L83) · [resource-pack-delivery.mdx L19](../../docs/server/resource-pack-delivery.mdx#L19)
+
+## 주제 보강 후보
+
+- [PocketMine-MP 플러그인의 아이템과 폼](../../docs/server/index.mdx) — BDS와 다른 아이템 등록 및 폼 응답을 작은 플러그인으로 비교한다. 제목 일치 0쪽, 소제목 포함 0쪽.
+- [Nukkit 계열 플러그인 호환성](../../docs/server/index.mdx) — Nukkit과 PowerNukkitX에 같은 동작을 구현하고 빌드별 차이를 적는다. 제목 일치 0쪽, 소제목 포함 0쪽.
+- [Geyser에서의 팩과 입력 차이](../../docs/server/server-software.mdx) — 같은 메뉴의 팩 적용과 선택 결과를 브리지 유무에 따라 비교한다. 제목 일치 0쪽, 소제목 포함 0쪽.
+- [동시 접속 수에 따른 부하 실험](../../docs/server/performance.mdx) — 하드웨어, 플레이어 분산도, 청크 수와 틱 시간을 함께 공개한다. 제목 일치 0쪽, 소제목 포함 0쪽.
+
+## 본문 근거 신호
+
+| 항목 | 해당 행 |
+|---|---|
+| 실측 표기 | 82 |
+| 네이티브 참조 | 22 |
+| 두 신호가 같은 행 | 7 |
+| 코드 표기 | 64 |
+| 바닐라 표기 | 0 |
+| 작동팩 표기 | 0 |
+| 문서 표기 | 8 |
+| 커뮤니티 언급 | 30 |
+| 추론 표기 | 5 |
+| 실측과 버전 언급 | 25 |
+| 실측과 환경 언급 | 21 |
+| 재현 자료 경로 | 10 |
+| 추가 확인 후보 | 27 |
+| 충돌 표시 후보 | 1 |
+
+## 본문별 대조
+
+| 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
+|---|---|---|---|---|---|---|
+| [guides/server-custom-blocks-items](../../docs/guides/server-custom-blocks-items.mdx) | 4 | 26 | 14 | 0 | 0 | 0 |
+| [server/camera-and-input](../../docs/server/camera-and-input.mdx) | 0 | 13 | 0 | 4 | 0 | 0 |
+| [server/crafting-data](../../docs/server/crafting-data.mdx) | 0 | 0 | 0 | 1 | 0 | 0 |
+| [server/custom-items-and-blocks](../../docs/server/custom-items-and-blocks.mdx) | 1 | 12 | 8 | 1 | 0 | 1 |
+| [server/dragonfly-notes](../../docs/server/dragonfly-notes.mdx) | 0 | 4 | 0 | 0 | 0 | 0 |
+| [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 0 | 2 | 0 | 0 |
+| [server/performance](../../docs/server/performance.mdx) | 1 | 6 | 0 | 4 | 0 | 0 |
+| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 5 | 0 | 6 | 0 | 0 |
+| [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 3 | 0 | 2 | 0 | 0 |
+| [server/server-software](../../docs/server/server-software.mdx) | 2 | 7 | 0 | 7 | 0 | 1 |
+
+## 원문에서 다시 읽을 위치
+
+괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
+
+- server/camera-and-input ([139](../../docs/server/camera-and-input.mdx#L139), [189](../../docs/server/camera-and-input.mdx#L189), [217](../../docs/server/camera-and-input.mdx#L217), [239](../../docs/server/camera-and-input.mdx#L239))
+- server/crafting-data ([32](../../docs/server/crafting-data.mdx#L32))
+- server/custom-items-and-blocks ([150](../../docs/server/custom-items-and-blocks.mdx#L150))
+- server/fake-blocks-and-chunks ([27](../../docs/server/fake-blocks-and-chunks.mdx#L27), [69](../../docs/server/fake-blocks-and-chunks.mdx#L69))
+- server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [89](../../docs/server/performance.mdx#L89))
+- server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [99](../../docs/server/protocol-basics.mdx#L99), [196](../../docs/server/protocol-basics.mdx#L196), [223](../../docs/server/protocol-basics.mdx#L223), [305](../../docs/server/protocol-basics.mdx#L305), [349](../../docs/server/protocol-basics.mdx#L349))
+- server/resource-pack-delivery ([19](../../docs/server/resource-pack-delivery.mdx#L19), [160](../../docs/server/resource-pack-delivery.mdx#L160))
+- server/server-software ([69](../../docs/server/server-software.mdx#L69), [87](../../docs/server/server-software.mdx#L87), [131](../../docs/server/server-software.mdx#L131), [162](../../docs/server/server-software.mdx#L162), [178](../../docs/server/server-software.mdx#L178), [216](../../docs/server/server-software.mdx#L216), [231](../../docs/server/server-software.mdx#L231))
