@@ -64,6 +64,7 @@ export function planAI() {
     '> Minecraft Bedrock add-ons, UI, rendering, Script API and servers. Korean originals and English translations.',
     '',
     '- [Bilingual document index](' + site + 'ai/index.json) lists page IDs, descriptions, URLs, repository files, source IDs and downloadable add-ons.',
+    '- [Technique evidence](' + site + 'ai/knowledge.json) connects claims, versions, open questions, rules and trial results. Join technique.page to the document index. A trial marked hold or unsupported provides no observation.',
     '- [Repository](https://github.com/mcbe-dev/wiki) includes rules/*.json, sources/, addons/, trials/ and native-notes/.',
     '',
     'Start with a task guide. Check the target build, platform and server type before applying a result. Read the verdict separately from the evidence. A measurement can conflict with another observation. A simulation cannot establish client timing. Treat schema notation and fragments as partial examples.',
@@ -71,7 +72,7 @@ export function planAI() {
   for (const lang of languages) {
     const link = p => '- [' + p[lang].title + '](' + p[lang].url + ')';
     lines.push('', lang === 'ko' ? '## 한국어' : '## English', '');
-    for (const id of ['index', 'guides/index', 'design/index', 'reference/rules', 'json-ui/conflicts', 'reference/sources']) {
+    for (const id of ['index', 'guides/index', 'design/index', 'reference/techniques', 'reference/rules', 'json-ui/conflicts', 'reference/sources']) {
       lines.push(link(pages.find(p => p.id === id)));
     }
     lines.push('', lang === 'ko' ? '## 작업 가이드' : '## Task guides', '');

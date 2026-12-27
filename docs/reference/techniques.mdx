@@ -1,0 +1,590 @@
+---
+title: 기법별 검증표
+description: 기법별로 빌드와 플랫폼에 따른 관찰 결과, 문서와 코드 근거, 아직 확인할 문제를 비교한다.
+sidebar_position: 0.5
+sources: [repo-guide, private-research]
+---
+
+각 기법의 ‘설정과 근거’에서 구현 방법과 주의점을 읽을 수 있다. 각 결과는 기록된 조건에만 적용한다. 버전이 빠진 경우는 미상이다. 시뮬레이션은 테스터에서 얻은 결과다. 관련 팩은 재현을 위한 참고 자료다.
+
+예를 들어 서버 폼의 이전 버튼 수가 남은 현상은 Windows 1.26.52에서 관찰했고 1.26.65.1에서는 재현되지 않았다. 격자 크기를 정하기 전에 서버 UI 항목에서 두 결과를 비교한다.
+
+## 팩과 버전
+
+### 서버 배포용 manifest 3 <RuleAnchor id="tech-manifest-authors" />
+
+[설정과 근거](../basics/manifest.mdx)
+
+- **실측 · Windows · 1.26.65** 서버가 보낸 리소스 팩은 metadata.authors 없이도 로드됐다.
+- **남은 질문** 같은 팩을 로컬에 설치해도 로드되는가?
+
+### HUD 파일 우선순위 <RuleAnchor id="tech-archive-hud" />
+
+[설정과 근거](../basics/pack-delivery-and-encryption.mdx)
+
+- **실측 · Windows · 1.26.71.1** 월드 팩에 두 사본을 두면 ui/hud&#95;screen.json보다 ui.brarchive 안의 사본을 읽었다.
+- **남은 질문** 다른 폴더에도 같은 우선순위가 적용되는가?
+
+### 서브팩으로 리소스 교체 <RuleAnchor id="tech-subpack" />
+
+[설정과 근거](../basics/subpacks-and-capabilities.mdx)
+
+- **실측 · Windows · 1.26.65** 시험한 렌더 컨트롤러와 텍스처에서 같은 경로의 서브팩 파일이 우선했다.
+- **남은 질문** 서브팩에 빠진 JSON 키를 루트에서 가져오는가?
+
+## 블록
+
+### 바닐라 블록 모양 바꾸기 <RuleAnchor id="tech-blockshape" />
+
+[설정과 근거](../basics/file-formats.mdx)
+
+- **실측 · Windows · 1.26.65.1** 돌에 cross&#95;texture를 지정하면 설치한 돌의 모양이 바뀌었다.
+- **남은 질문** 휴대 상태와 파괴 파티클도 같은 모양을 쓰는가?
+
+### 충돌 상자 개수 제한 <RuleAnchor id="tech-box-count" />
+
+[설정과 근거](../content/blocks.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** 형식 1.26.70에서 min/max 상자 32개는 등록됐고 33개는 거부됐다.
+- **남은 질문** 형식 1.26.0과 1.26.10에서 한도 경고가 난 뒤 초과 상자가 실제로 남는가?
+
+### 충돌 상자 높이 설정 <RuleAnchor id="tech-box-size" />
+
+[설정과 근거](../content/blocks.mdx)
+
+- **실측** 크기 &#91;16,24,16&#93;은 등록됐지만 &#91;16,25,16&#93;은 거부됐다.
+- **남은 질문** 여러 상자를 합친 경계가 제한을 넘을 때도 같은가?
+
+### 세 칸 블록 컨테이너 <RuleAnchor id="tech-block-container" />
+
+[설정과 근거](../guides/chest-and-inventory-menus.mdx)
+
+- **실측 · Windows · 1.26.65** Upcoming Creator Features를 켠 시험에서 slot&#95;count 3인 블록이 세 칸 상자 UI를 열었다.
+- **남은 질문** 이 컨테이너를 실제 메뉴 입력에 쓸 수 있는가?
+
+### 커스텀 블록 토글 <RuleAnchor id="tech-step-on" />
+
+[설정과 근거](../content/blocks.mdx)
+
+- **실측 · Windows · 1.26.65** 기본 컴포넌트를 유지하고 상태를 바꾸자 텍스처가 바뀌었다.
+- **남은 질문** 상태별 추가 핸들러를 선언하면 기본 핸들러가 계속 실행되는가?
+
+### 같은 색끼리 연결되는 유리 <RuleAnchor id="tech-connected-glass" />
+
+[설정과 근거](../guides/connected-glass.mdx)
+
+- **실측 · Windows · 1.26.65** same&#95;block&#95;permutation은 같은 색의 내부 면을 숨기고 빨강과 파랑 사이의 경계를 남겼다.
+
+## 아이템과 제작
+
+### 아이템 손 위치 형식 <RuleAnchor id="tech-render-offsets" />
+
+[설정과 근거](../content/items.mdx)
+
+- **실측** 형식 1.21.90에서 minecraft:render&#95;offsets는 폐기 오류를 냈다.
+- **남은 질문** 1.20.0부터 1.21.80까지의 형식은 허용하는가?
+
+### 공격 실패 소리 <RuleAnchor id="tech-swing-miss" />
+
+[설정과 근거](../content/items.mdx)
+
+- **실측 · Windows · 1.26.71.1** 형식 1.26.70에서 attack&#95;miss는 허공을 칠 때 재생됐고 블록을 칠 때는 재생되지 않았다.
+- **남은 질문** 무적으로 피해가 없는 공격에서도 재생되는가?
+
+### 소수 전리품 개수 <RuleAnchor id="tech-loot-count" />
+
+[설정과 근거](../content/loot-and-trading.mdx)
+
+- **실측** set&#95;count에 1.5를 넣은 100회에서 매번 1개가 나왔다.
+- **남은 질문** 구간 0.5&#126;2.5에서 각 추출값을 어떻게 정수로 바꾸는가?
+
+### 거래 가격 배율 생략 <RuleAnchor id="tech-price" />
+
+[설정과 근거](../content/loot-and-trading.mdx)
+
+- **실측** price&#95;multiplier를 생략한 거래는 7번 뒤에도 가격이 같았다.
+- **남은 질문** 값을 직접 지정하면 가격이 어떻게 달라지는가?
+
+### 재료 감소 레시피 등록 <RuleAnchor id="tech-reduction" />
+
+[설정과 근거](../content/recipes.mdx)
+
+- **실측** 시험한 문자열형과 객체형 재료 감소 레시피에서 오류 로그가 없었다.
+- **남은 질문** 등록한 레시피가 CraftingData에 포함되는가?
+
+### 스미딩 재료 태그 <RuleAnchor id="tech-smithing" />
+
+[설정과 근거](../content/recipes.mdx)
+
+- **실측 · Windows · 1.26.65.1** transform&#95;materials 태그가 붙은 커스텀 addition은 등록됐고 태그 없는 대조군은 거부됐다.
+- **남은 질문** 실제 변환 결과와 템플릿 태그 판정은 어떠한가?
+
+### 숫자 아이템 ID 경계 <RuleAnchor id="tech-aux-id" />
+
+[설정과 근거](../json-ui/conflicts.mdx) · [ANI-06](../reference/rules/images-and-animation.mdx#ani-06) · [HOST-17](../reference/rules/screen-hosts-and-data.mdx#host-17) · [ANI-24](../reference/rules/images-and-animation.mdx#ani-24) · [item-aux-probe](https://github.com/mcbe-dev/wiki/tree/main/addons/item-aux-probe) · [item-aux-probe-extra](https://github.com/mcbe-dev/wiki/tree/main/addons/item-aux-probe-extra)
+
+- **실측 · 1.26.70.3** 시험에서 밀리기 시작한 경계는 854였다.
+- **실측 · 1.26.63** 커스텀 아이템을 등록하면 853 이상의 바닐라 ID가 밀렸다.
+- **남은 질문** 대상 월드의 버전과 팩 순서에서도 경계가 유지되는가?
+
+## 엔티티
+
+### 거미줄 감속 면역 <RuleAnchor id="tech-web-fall" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측 · Windows · 1.26.65** 거미줄 면역을 준 엔티티는 거미줄 10칸을 자유 낙하로 20틱 안에 통과했다.
+- **남은 질문** 수평 이동도 감속을 면하는가?
+
+### 몹의 한 블록 턱 오르기 <RuleAnchor id="tech-mob-step" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** navigation.walk 시험에서 jump.static을 준 두 몹은 턱을 올랐다.
+- **남은 질문** variable&#95;max&#95;auto&#95;step에 명시적인 값을 주면 어떻게 되는가?
+
+### 커스텀 블록 위 자연 스폰 <RuleAnchor id="tech-spawn-surface" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측 · Windows · 1.26.70.3** 평지 정오 약 5분 동안 full&#95;block 기본 재질에서 7마리, alpha&#95;test에서 0마리를 셌다.
+- **남은 질문** 커스텀 바이옴에서도 같은 조건으로 스폰하는가?
+
+### 크기가 0인 엔티티 감지 <RuleAnchor id="tech-zero-box" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측 · Windows · 1.26.65** collision&#95;box 크기가 0인 엔티티는 getEntitiesFromRay에 잡히지 않았다.
+- **남은 질문** 근접 공격은 대상에 닿는가?
+
+### 플레이어 충돌 크기 변경 <RuleAnchor id="tech-player-scale" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** 시뮬레이션 플레이어의 player.json 그룹에서 scale 2를 적용하자 AABB 반크기가 두 배가 됐다.
+- **남은 질문** 애니메이션만으로 축소한 경우에도 충돌 크기가 변하는가?
+
+### 메모리 센서 스키마 검사 <RuleAnchor id="tech-memory-sensor" />
+
+[설정과 근거](../content/entities.mdx)
+
+- **실측** 기본 설정에서 memory&#95;sensor.find&#95;nearest&#95;block.test는 스키마 오류로 거부됐다.
+- **남은 질문** 실험 기능이나 베타 형식에서 허용되는가?
+
+### 사망 뒤 제거 시점 <RuleAnchor id="tech-death-removal" />
+
+[설정과 근거](../content/entity-death-and-hurt.mdx)
+
+- **실측 · Windows · 1.26.71.1** 사망 틱을 0으로 잡은 기록에서 entityRemove는 21틱에 발생했다.
+- **남은 질문** 멀티플레이와 전용 서버에서도 이 순서가 유지되는가?
+
+## Script API와 명령
+
+### 동적 속성 문자열 길이 <RuleAnchor id="tech-dp-limit" />
+
+[설정과 근거](../scripting/dynamic-properties-and-storage.mdx)
+
+- **실측** 한글 10,922자가 시험한 문자열 한도였다.
+- **남은 질문** 코드의 128 KiB 전체 한도는 어떤 소유자에 적용되는가?
+
+### 비플레이어 엔티티 회전 유지 <RuleAnchor id="tech-pitch" />
+
+[설정과 근거](../scripting/entities-and-components.mdx)
+
+- **실측 · 1.26.65** 시험한 개체의 X 회전은 틱마다 10도씩 0으로 돌아갔다.
+- **실측 · Preview · 27.0.20** 시험한 개체의 X 회전은 틱마다 10도씩 0으로 돌아갔다.
+- **남은 질문** 중간 각도에서 멈췄다는 보고는 어떤 조건에서 재현되는가?
+
+### 컨테이너 잔여량 처리 <RuleAnchor id="tech-overflow" />
+
+[설정과 근거](../scripting/entities-and-components.mdx)
+
+- **실측 · Windows · 1.26.65** 가득 찬 상자에 돌 다섯 개를 addItem으로 넣자 다섯 개가 그대로 반환됐다.
+- **남은 질문** 내구도를 바꾼 사본을 setItem으로 넣었을 때 삭제 불가 보고가 재현되는가?
+
+### 가상 컨테이너 재접속 <RuleAnchor id="tech-virtual" />
+
+[설정과 근거](../scripting/entities-and-components.mdx)
+
+- **실측 · Windows Preview · 27.0.20** 프리뷰 시험에서 다시 연 월드의 manager로 기존 컨테이너를 얻을 수 없었다.
+- **남은 질문** 정식판에서도 재접속 뒤 같은 제약이 있는가?
+
+### 팩 간 이벤트 취소 전파 <RuleAnchor id="tech-cancel" />
+
+[설정과 근거](../scripting/events.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** 두 팩의 beforeEvents.explosion에서 앞 팩이 취소하면 뒤 팩의 핸들러가 실행되지 않았다.
+- **남은 질문** 한 팩 내 여러 핸들러에도 같은 규칙이 적용되는가?
+
+### 상자 화면 열림 감지 <RuleAnchor id="tech-container-filter" />
+
+[설정과 근거](../scripting/pitfalls.mdx)
+
+- **실측 · Windows · 1.26.65** has&#95;container&#95;open은 상자를 열면 참이고 개인 인벤토리만 열면 거짓이었다.
+- **남은 질문** 엔티티 인벤토리도 감지하는가?
+
+## JSON UI
+
+### HUD 탑승 상태 감지 <RuleAnchor id="tech-hud-riding" />
+
+[설정과 근거](../json-ui/bindings.mdx)
+
+- **실측 · Windows · 1.26.65.1** #is&#95;not&#95;riding은 서 있을 때 참이고 보트 탑승 중 거짓이었다.
+- **남은 질문** #controller&#95;select&#95;icon과 두 helper 컬렉션도 게임에서 읽히는가?
+
+### 라벨 앞글자 처리 <RuleAnchor id="tech-label-start" />
+
+[설정과 근거](../json-ui/community-reports-hud-and-expressions.mdx)
+
+- **실측 · Windows · 1.26.65.1** 숫자로 시작하는 시험 결과는 빈 라벨이 됐고 콜론으로 시작하면 표시됐다.
+- **남은 질문** 역슬래시로 시작하는 결과도 표시되는가?
+
+### NPC 대화 버튼 수 <RuleAnchor id="tech-npc-buttons" />
+
+[설정과 근거](../json-ui/community-reports.mdx) · [HOST-24](../reference/rules/screen-hosts-and-data.mdx#host-24)
+
+- **실측** 버튼이 7개 이상인 장면은 오류와 함께 로드에 실패했다.
+- **남은 질문** NPC NBT에 관한 예외 보고가 재현되는가?
+
+### 타이틀 그림자 설정 <RuleAnchor id="tech-title-shadow" />
+
+[설정과 근거](../json-ui/files-and-definitions.mdx)
+
+- **실측** 배경 불투명도 0.6에서 title&#95;shadow는 거짓, 0.3에서는 참이었다.
+- **남은 질문** 정확히 0.5 근처에서 어느 값으로 바뀌는가?
+
+### UI 텍스처 경로 선택 <RuleAnchor id="tech-texture-source" />
+
+[설정과 근거](../json-ui/images-and-animation.mdx)
+
+- **실측** 시험한 다섯 설정에서 팩 내부 경로는 그려졌고 URL은 누락 텍스처가 됐다.
+- **남은 질문** 철자가 정확한 InSettingDir에서는 어떤 결과가 나오는가?
+
+### 화면 모달 설정과 입력 <RuleAnchor id="tech-modal" />
+
+[설정과 근거](../json-ui/screen-hosts-and-data.mdx) · [HOST-54](../reference/rules/screen-hosts-and-data.mdx#host-54)
+
+- **실측 · Windows · 1.26.70.3** is&#95;modal 생략과 false 모두 핫바 숫자 키가 게임에 전달됐다.
+- **실측 · Windows · 1.26.70.3** close&#95;on&#95;player&#95;hurt 시험에서는 공격류 피해에만 화면이 닫혔다.
+- **남은 질문** gamepad&#95;cursor&#95;deflection&#95;mode는 패드 입력에 어떤 영향을 주는가?
+- **남은 질문** cache&#95;screen은 이전 화면의 상태를 재사용하는가?
+- **남은 질문** load&#95;screen&#95;immediately는 첫 프레임 표시에 영향을 주는가?
+
+### 전역 서식 색 변경 <RuleAnchor id="tech-global-colors" />
+
+[설정과 근거](../json-ui/text-and-localization.mdx)
+
+- **실측 · Windows · 1.26.65.1** 전역 색 변수를 바꾸자 채팅과 월드 이름표의 색도 바뀌었다.
+- **남은 질문** 표지판과 아이템 이름에도 적용되는가?
+
+### HUD 터치 적중 확인 <RuleAnchor id="tech-hud-touch" />
+
+[설정과 근거](../json-ui/conflicts.mdx) · [INP-16](../reference/rules/input-buttons-toggles.mdx#inp-16) · [INP-30](../reference/rules/input-buttons-toggles.mdx#inp-30) · [touch-probes](https://github.com/mcbe-dev/wiki/tree/main/addons/touch-probes)
+
+- **문서** 위키는 HUD 버튼의 모바일 입력 실패 원인을 미해결로 기록했다.
+- **남은 질문** hover와 실제 눌림을 분리하면 어느 단계가 실패하는가?
+
+## 서버 UI와 인벤토리
+
+### 부제목으로 아이콘 표시 <RuleAnchor id="tech-hud-icon" />
+
+[설정과 근거](../design/hud-item-icons.mdx) · [item-icon-slots](https://github.com/mcbe-dev/wiki/tree/main/addons/item-icon-slots)
+
+- **실측 · mobile** 전역 부제목을 읽은 줄과 제목 팩토리 줄의 아이콘과 개수가 같았다.
+- **남은 질문** 초기 구성에서 모든 바인딩이 비었던 원인은 무엇인가?
+
+### 인벤토리 메뉴 표시 조건 <RuleAnchor id="tech-hover-gate" />
+
+[설정과 근거](../design/invui/inventory-extension-ideas.mdx)
+
+- **실측 · Windows · 1.26.71.1** hover&#95;text 대신 개수를 쓴 구성은 300번 눌러도 창이 유지됐다.
+- **남은 질문** hover&#95;text를 쓰면 반복 입력 중 왜 창이 사라지는가?
+
+### 플레이어 칸 수와 상자 열기 <RuleAnchor id="tech-inventory-size" />
+
+[설정과 근거](../design/invui/player-inventory-slot-count.mdx)
+
+- **실측 · Windows · 1.26.71.1** 8칸에서 열기에 실패한 상자는 36칸으로 되돌려도 재접속 전에는 열리지 않았다.
+- **남은 질문** 블록 창에 실패 상태가 남는 코드 경로는 무엇인가?
+
+### HUD 마지막 값 유지 <RuleAnchor id="tech-hud-latch" />
+
+[설정과 근거](../guides/hud-server-data.mdx) · [BND-18](../reference/rules/bindings.mdx#bnd-18) · [json-ui-claims](https://github.com/mcbe-dev/wiki/tree/main/addons/json-ui-claims)
+
+- **실측 · Windows · 1.26.65.1** 기존 juc&#95;hud.json의 래치 구조는 동작했다.
+- **남은 질문** hudlabel&#95;demo 접두사 변경과 제거 식을 함께 써도 되는가?
+
+### 변수로 바인딩 이름 만들기 <RuleAnchor id="tech-binding-name" />
+
+[설정과 근거](../server-ui/hud-and-titles.mdx)
+
+- **실측 · mobile** 모바일 상자 화면에서 해시 문자에 변수 값을 붙여 #hover&#95;text를 읽었다.
+- **남은 질문** HUD에서 실패한 구성과 상자 화면의 차이는 무엇인가?
+
+### 탭 선택 번호 전달 <RuleAnchor id="tech-tab-number" />
+
+[설정과 근거](../server-ui/inventory-menus.mdx) · [inventory-buttons](https://github.com/mcbe-dev/wiki/tree/main/addons/inventory-buttons)
+
+- **실측 · Windows · 1.26.71.1** 클라이언트가 200000000까지 탭 번호를 그대로 보냈다.
+- **남은 질문** 커스텀 서버 구현에서 그 번호를 그대로 수신하는가?
+
+### 서버 폼 버튼 수 갱신 <RuleAnchor id="tech-forms" />
+
+[설정과 근거](../guides/reskin-server-form.mdx) · [COL-34](../reference/rules/collections-and-factory.mdx#col-34) · [COL-36](../reference/rules/collections-and-factory.mdx#col-36) · [json-ui-claims](https://github.com/mcbe-dev/wiki/tree/main/addons/json-ui-claims)
+
+- **미재현 · Windows · 1.26.65.1** 버튼 30개 폼 다음에 4개 폼을 열자 #form&#95;button&#95;length는 4였다.
+- **실측 · Windows · 1.26.52** 작은 폼에서도 앞서 본 큰 폼의 버튼 수가 남았다.
+- **코드 확인 · Windows · 1.26.70.3** 클라이언트 코드는 읽을 때 현재 폼의 buttons 배열 길이를 센다.
+- **남은 질문** 화면 재사용과 바인딩 평가 중 어느 조건에서 크기가 남는가?
+
+### 인벤토리 슬롯과 입력 겹침 <RuleAnchor id="tech-slot-input" />
+
+[설정과 근거](../design/invui/slot-dock.mdx) · [slot-dock](https://github.com/mcbe-dev/wiki/tree/main/addons/slot-dock)
+
+- **시뮬레이션** 테스터에서 두 프로필과 세 화면, 두 해상도의 12개 조합을 검사했다.
+- **남은 질문** 실제 기기에서 J를 눌렀을 때 서버에 Jump가 전달되는가?
+
+### 커스텀 HUD 체력바 <RuleAnchor id="tech-health-bar" />
+
+[설정과 근거](../guides/hud-server-data.mdx) · [PAT-10](../reference/rules/recipes.mdx#pat-10) · [EXP-27](../reference/rules/expressions.mdx#exp-27) · [hud-quickstart](https://github.com/mcbe-dev/wiki/tree/main/addons/hud-quickstart) · [hud-queue](https://github.com/mcbe-dev/wiki/tree/main/addons/hud-queue)
+
+- **문서** 체력을 0&#126;100으로 보내고 왼쪽 기준 이미지의 #clip&#95;ratio에 (100 − 체력) × .01을 연결한다.
+
+### 인벤토리 안에 슬라이더 만들기 <RuleAnchor id="tech-inventory-slider" />
+
+[설정과 근거](../design/invui/ddui/slider.mdx) · [inventory-ui-slider](https://github.com/mcbe-dev/wiki/tree/main/addons/inventory-ui-slider)
+
+- **실측 · mobile · 1.26.63** 엔티티 상자 화면에서 드래그한 값을 Apply 버튼으로 보냈다.
+- **실측 · Windows · 1.26.70.3** C 방식은 마우스를 놓을 때 값이 전달되지 않고 다음 누름에 전달됐다.
+
+### 실시간 지형 미니맵 <RuleAnchor id="tech-terrain-map" />
+
+[설정과 근거](../design/json-ui-performance/field-suite.mdx) · [radar-plus](https://github.com/mcbe-dev/wiki/tree/main/addons/radar-plus) · [radar-lab](https://github.com/mcbe-dev/wiki/tree/main/addons/radar-lab)
+
+- **실측 · Windows · 1.26.71.1** 한 명이 이동한 시험에서 지형 색을 확인했다. 시작 직후 8&#126;9프레임 동안 빈칸이 남았다.
+- **남은 질문** 여러 명이 함께 움직일 때 지도 표시는 얼마나 늦어지는가?
+
+## Ore UI와 DDUI
+
+### 사용자 팩의 DDUI 레이아웃 <RuleAnchor id="tech-ddui-layout" />
+
+[설정과 근거](../ore-ui/overview.mdx)
+
+- **실측 · Windows · 1.26.70.3** ddui/root/custom&#95;form.json에 머리글을 추가해도 내장 모양이 유지됐다.
+- **남은 질문** ddui/composition도 같은 방식으로 처리되는가?
+
+### 열린 DDUI의 값 갱신 <RuleAnchor id="tech-dd-session" />
+
+[설정과 근거](../ore-ui/ddui-server-guide.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** setData로 값 하나를 바꾸자 해당 변수 하나의 Change가 전송됐다.
+- **남은 질문** 두 사용자가 열린 DDUI를 독립적으로 갱신할 수 있는가?
+
+## Molang
+
+### 렌더 컨트롤러 쿼리 선택 <RuleAnchor id="tech-render-query" />
+
+[설정과 근거](../rendering/render-controllers.mdx)
+
+- **실측 · Windows · 1.26.65** 시험한 렌더 컨트롤러에서 query.entity&#95;biome&#95;has&#95;any&#95;tags가 올바른 값을 냈다.
+- **남은 질문** 파티클과 어태처블에서도 같은 값을 내는가?
+
+### 1인칭 쿼리 대체 <RuleAnchor id="tech-first-person" />
+
+[설정과 근거](../rendering/molang.mdx)
+
+- **문서 · 1.26.70.3** 문서에서는 query.is&#95;first&#95;person 대신 variable.is&#95;first&#95;person을 안내한다.
+- **남은 질문** 카메라를 전환하면 두 값은 어떻게 변하는가?
+
+## 렌더링과 사운드
+
+### 카메라 거리로 표시 전환 <RuleAnchor id="tech-camera-distance" />
+
+[설정과 근거](../design/pack-art.mdx)
+
+- **실측 · Windows · 1.26.71.1** 동일한 깊이에 둔 카드에서 바깥 두 표식이 먼저 거리 8의 경계를 넘었다.
+- **남은 질문** 프레임당 계산 비용은 얼마인가?
+
+### 포털 마스크 겹치기 <RuleAnchor id="tech-portal-mask" />
+
+[설정과 근거](../design/portal-clipping.mdx) · [entity-clip-plane](https://github.com/mcbe-dev/wiki/tree/main/addons/entity-clip-plane)
+
+- **실측 · Windows · 1.26.71.1** 텍스처를 접기 전에는 개체 네 개를 겹쳐도 서로 자르지 않았다.
+- **남은 질문** 접은 텍스처도 중첩과 Vibrant Visuals에서 같은가?
+
+### 3인칭 아이템 자세 <RuleAnchor id="tech-held-pose" />
+
+[설정과 근거](../rendering/attachables-and-items.mdx)
+
+- **실측** 대나무도 막대기처럼 비스듬히 표시됐다.
+- **남은 질문** 블레이즈 막대도 같은 자세를 쓰는가?
+
+### 지도 중심과 ID 계산 <RuleAnchor id="tech-map-center" />
+
+[설정과 근거](../rendering/attachables-and-items.mdx) · [map-hud](https://github.com/mcbe-dev/wiki/tree/main/addons/map-hud)
+
+- **실측 · Windows · 1.26.71.1** 로컬 월드에서 새 지도 14개의 계산값과 패킷 값이 모두 일치했다.
+- **남은 질문** 엔티티가 계속 생성되면 몇 번을 재시도해야 하는가?
+
+### 블록 미리 보기 색 입히기 <RuleAnchor id="tech-block-tint" />
+
+[설정과 근거](../rendering/block-ghosts.mdx) · [block-ghost](https://github.com/mcbe-dev/wiki/tree/main/addons/block-ghost)
+
+- **실측 · Windows · 1.26.71.1** 워든 런타임과 USE&#95;COLOR&#95;MASK 조합에서 color가 적용됐다.
+- **남은 질문** 워든 런타임이 소리나 행동도 바꾸는가?
+
+### Vibrant Visuals 블렌드 비교 <RuleAnchor id="tech-vv-material" />
+
+[설정과 근거](../rendering/materials-and-shaders.mdx)
+
+- **실측 · Windows · 1.26.71.1** 시험한 DestColor와 Zero 조합에서는 흰 영역이 완전히 사라지지 않았다.
+- **남은 질문** USE&#95;EMISSIVE 머티리얼의 시각 오류는 어떤 조건에서 발생하는가?
+
+### 엔티티 지오메트리 배치 <RuleAnchor id="tech-model-path" />
+
+[설정과 근거](../rendering/models-and-geometry.mdx)
+
+- **실측 · Windows · 1.26.65** models/foo에서 실패한 파일이 models/entity에서 표시됐다.
+- **남은 질문** models/entity 아래의 하위 폴더도 읽는가?
+
+### 화면 밖 엔티티 판별 <RuleAnchor id="tech-on-screen" />
+
+[설정과 근거](../rendering/render-controllers.mdx)
+
+- **실측** 카메라 뒤의 엔티티에서 q.is&#95;on&#95;screen이 거짓이었다.
+- **남은 질문** 거리 컬링과 페이퍼돌에서도 같은 기준을 쓰는가?
+
+### 아틀라스 색 감쇠 조정 <RuleAnchor id="tech-mip-color" />
+
+[설정과 근거](../rendering/textures-and-atlases.mdx)
+
+- **실측** mip&#95;fade&#95;amount 1과 초록색을 지정한 철 블록은 한 블록 거리에서 연녹색으로 보였다.
+- **남은 질문** 거리가 바뀌면 감쇠량이 달라지는가?
+
+### 색 전환 기준점 분리 <RuleAnchor id="tech-vv-camera" />
+
+[설정과 근거](../rendering/vibrant-visuals-and-rtx.mdx)
+
+- **판단 보류** 초기 정적 판독으로는 카메라 기준점을 결정하지 못했다.
+- **남은 질문** 바이옴 경계에서 카메라와 플레이어 중 어느 위치가 색을 바꾸는가?
+
+## 애니메이션
+
+### 카트 역조향 확인 <RuleAnchor id="tech-kart-steering" />
+
+[설정과 근거](../guides/motion-kart.mdx) · [motion-kart](https://github.com/mcbe-dev/wiki/tree/main/addons/motion-kart)
+
+- **실측 · Windows · 1.26.71.1** 선회하는 차체와 반대 방향으로 앞바퀴가 움직였다.
+- **남은 질문** 저틱 환경에서 실제 이동 거리와 바퀴 회전은 일치하는가?
+
+### 탑승자와 카트 동기화 <RuleAnchor id="tech-rider" />
+
+[설정과 근거](../guides/rider-animation.mdx) · [rider-link-kit](https://github.com/mcbe-dev/wiki/tree/main/addons/rider-link-kit)
+
+- **실측 · Windows · 1.26.71.1** 클래식 스킨의 로컬 3인칭에서 공통 시계로 탑승자와 카트의 출렁임이 맞았다.
+- **실측 · Windows · 1.26.71.1** 각자 q.life&#95;time을 쓰면 탑승자와 카트의 위상이 어긋났다.
+- **남은 질문** 원격 관찰자에게도 동작이 일치하는가?
+- **남은 질문** 페르소나 스킨에서도 같은 움직임이 보이는가?
+
+### 탑승 좌석을 모델 본에 직접 연결 <RuleAnchor id="tech-seat-bone" />
+
+[설정과 근거](../content/entities.mdx) · [rider-link-kit](https://github.com/mcbe-dev/wiki/tree/main/addons/rider-link-kit)
+
+- **실측 · Windows · 1.26.71.1** 카트 본만 움직였을 때 좌석과 탑승자는 따라오지 않았다. 두 모델의 시계와 값을 맞춰 시각 효과를 낼 수 있다.
+
+## 파티클
+
+### 입자 접촉 속도 판정 <RuleAnchor id="tech-particle-speed" />
+
+[설정과 근거](../design/particle-contact.mdx)
+
+- **실측 · Windows · 1.26.71.1** 총속도 5, 하강 속도 3인 입자는 바닥의 기준 3.1에서 물보라가 나오지 않았다.
+- **실측 · Windows · 1.26.71.1** 수직으로 속도 5로 내리면 기준 5에서도 물보라가 나왔다.
+- **남은 질문** 경사면이나 모서리에서도 같은 기준을 쓰는가?
+
+## 서버와 프로토콜
+
+### 블록 위에 유리 덧씌우기 <RuleAnchor id="tech-layer-one" />
+
+[설정과 근거](../server/fake-blocks-and-chunks.mdx)
+
+- **실측** 고체 블록 위의 층 1에 보낸 바닐라 색유리가 표시됐다.
+- **남은 질문** 커스텀 블록도 층 1에 표시되는가?
+
+### 클라이언트 FPS 관찰 <RuleAnchor id="tech-diagnostics" />
+
+[설정과 근거](../server/performance.mdx)
+
+- **실측 · Windows · 1.26.71.1** 로컬 월드에서 ServerBoundDiagnostics가 초당 약 한두 개 전송됐다.
+- **남은 질문** 다른 플랫폼의 기본 설정에서도 보내는가?
+
+### BDS 기본 접속 방식 확인 <RuleAnchor id="tech-transport" />
+
+[설정과 근거](../server/protocol-basics.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** transport를 생략한 서버에서 gophertunnel 1.64.0의 NetherNet 접속은 성공하고 RakNet 접속은 거부됐다.
+- **남은 질문** 다른 서버 구현과 버전에서도 같은 전환이 확인되는가?
+
+### 서버 팩 거절과 표시 구별 <RuleAnchor id="tech-server-packs" />
+
+[설정과 근거](../server/server-software.mdx)
+
+- **실측 · Linux BDS · 1.26.70.3** 서버는 texturepack-required 값과 무관하게 거절 응답 뒤 연결을 종료했다.
+- **실측 · Windows · 1.26.65** BDS 1.26.65에서 강제를 켜면 서버 팩과 겹치지 않는 글로벌 팩의 흙 텍스처도 보이지 않았다.
+- **실측 · Windows · 1.26.65** BDS 1.26.65에서 강제를 끄면 서버 팩과 겹치지 않는 글로벌 팩의 흙 텍스처가 보였다.
+- **남은 질문** 실제 클라이언트의 다운로드 확인 창은 설정에 따라 달라지는가?
+
+### 팩 크기와 접속 시간 <RuleAnchor id="tech-join-time" />
+
+[설정과 근거](../server/performance.mdx)
+
+- **실측** 한 번씩 잰 접속 시간은 팩을 줄이기 전 17,629.5 ms, 줄인 뒤 11,407.1 ms였다.
+- **남은 질문** 같은 캐시 상태에서 반복해도 차이가 유지되는가?
+
+## 월드 생성과 차원
+
+### 바이옴 물 색상 제어 <RuleAnchor id="tech-water" />
+
+[설정과 근거](../content/biomes-and-dimensions.mdx)
+
+- **실측 · Windows · 1.26.70.3** biomes&#95;client.json의 water&#95;surface&#95;color로 수면 색이 바뀌었다.
+- **남은 질문** client&#95;biome 컴포넌트에서도 같은가?
+
+### 피처 룰 파일명 검사 <RuleAnchor id="tech-feature-name" />
+
+[설정과 근거](../content/worldgen-and-features.mdx)
+
+- **실측** 파일명 불일치 로그가 발생해도 /place featurerule은 성공했다.
+- **남은 질문** 새 청크에도 해당 룰로 자연 생성되는가?
+
+### 런타임 바이옴 변경 검사 <RuleAnchor id="tech-biome-edit" />
+
+[설정과 근거](../design/discovered-techniques.mdx)
+
+- **실측 · Windows · 1.26.65** 시험한 게임에서는 /fillbiome을 알 수 없는 명령으로 처리했다.
+- **남은 질문** 에디터에서 미리 칠한 바이옴은 월드를 다시 열어도 유지되는가?
+
+## 도구와 AI
+
+### 팩 로드 로그 판독 <RuleAnchor id="tech-load-log" />
+
+[설정과 근거](../guides/ai-addon-workflow.mdx)
+
+- **실측 · Windows · 1.26.71.1** 한 번의 /reload 뒤 toggle-probe의 행동 팩 시작 로그가 나왔다.
+- **남은 질문** 비어 있던 리소스 팩의 적용은 어떤 표시로 확인할 수 있는가?
+
+### 테스터 식 결과 대조 <RuleAnchor id="tech-tester" />
+
+[설정과 근거](../tools/jsonui-tester.mdx) · [DBG-22](../reference/rules/debugging-and-versions.mdx#dbg-22)
+
+- **실측 · Windows · 1.26.70.3** 테스터가 계산한 식 28개의 값이 게임에서 잰 값과 모두 일치했다.
+- **남은 질문** 다른 빌드에서도 오류와 결과가 일치하는가?
+
+## 공통 색인과 복합 연구
+
+### 미니맵 표시 범위 <RuleAnchor id="tech-radar" />
+
+[설정과 근거](../design/json-ui-performance/radar-lab.mdx) · [radar-lab](https://github.com/mcbe-dev/wiki/tree/main/addons/radar-lab)
+
+- **실측 · Windows · 1.26.71.1** 한 명의 로컬 시험에서 44×44 컨트롤 밖에도 코스가 표시됐다.
+- **남은 질문** 여러 명이 볼 때 동기화 지연은 얼마인가?

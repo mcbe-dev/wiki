@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { compileKnowledge } from './gen-knowledge.mjs';
 import { fieldOf, scanPage, signal, trials, generate } from './audit-research.mjs';
 
 const scan = (id, text) => scanPage({id, ko: {title:'test', sources:['ms-learn'], addons:[]}}, text, '');
@@ -51,6 +52,12 @@ test('every priority has an existing source and every page has an audit entry', 
   const ids = rows('coverage').map(p=>p.id);
   assert.equal(ids.length,new Set(ids).size);
   assert.ok(rows('verification-gaps').every(g=>ids.includes(g.id)));
+  const { claims, excluded } = compileKnowledge();
+  for (const g of rows('verification-gaps').filter(row => row.tags.includes('measured'))) {
+    const matches = ref => ref.file === 'docs/' + g.id + '.mdx' && ref.line === g.line;
+    const covered = claims.some(c => c.status !== 'open' && c.sources.some(matches));
+    assert.notEqual(covered, excluded.some(matches), g.id + ':' + g.line + ' needs a claim or a documented exclusion');
+  }
   for (const id of rows('conflicts').rules) {
     assert.equal(rows('rules').find(r=>r.id===id).verdict,'conflict');
   }

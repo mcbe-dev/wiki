@@ -23,6 +23,7 @@ node -e "for (const p of require('./static/ai/index.json').pages) if (p.ko.addon
 
 ## Interpreting evidence
 
+- Look up the technique by page, pack or rule in [knowledge.json](static/ai/knowledge.json). Read all of its claims. Follow each claim's experiments for its method and environment. Open questions have no experiments. Held or unsupported runs and related packs cannot validate a claim. The [record guide](knowledge/README.md) includes an offline query.
 - For JSON UI, read the rule in `rules/*.json` and check the generated chapter table. `level` lists evidence types, `status` tracks editorial proposals and `verdict` can flag a conflict or unverified result. The generator labels other rows according to documented measurements and inference. A measurement can coexist with a conflict.
 - Separate a client finding from server behavior, a local observation from remote multiplayer, and a simulator result from a game measurement. A pack manifest minimum is not proof of a successful run. Report the conditions that were actually tested.
 - Follow MDX imports to `src/examples/`. In JSON fences, bare object members belong inside braces. Schema notation and incomplete excerpts are labeled as text. Check the full example pack before copying fragments.
@@ -34,6 +35,7 @@ Read [README](README.md) for the build and publishing workflow. Use Node.js 22+ 
 
 - Write Korean in `docs/` and English at the same relative path under `i18n/en/docusaurus-plugin-content-docs/current/`. Share code via `src/examples/`. Link new guides from both guide indexes and place them in `src/plugins/topic-sidebar.mjs`.
 - Edit `rules/*.json` or the rule legends and run `npm run gen-rules`. Edit the source registry for source changes. Use `npm run prepare-site` to refresh all generated pages, index files and packaged downloads.
+- Edit technique records in `knowledge/<field>.json`. Keep the observation and its unanswered questions separate. Run `npm run gen-knowledge` after changing a record, a cited passage, a rule or trial data. Run `npm run audit:research` after refreshing the indexes and verify with `npm run audit:research -- --check`.
 - Run `npm run gen-ai` after changes to page metadata, paths or download boxes. Keep both generated files under `static/` in sync. Every packaged ID needs a literal `AddonDownload` in both languages and a backticked entry in both design indexes. Experimental `bp-main` and `rp-main` pairs require an explicit `build.json` opt-in.
 - Use `npm ci --omit=dev` for document checks or `npm ci --include=dev` for a full site build when installing dependencies. Run `npm test` and `npm run check`. For site changes run `npm run build` followed by `node scripts/check-built-site.mjs` on the complete bilingual output. A single-locale preview cannot satisfy the full site check.
 - The optional entity reference count test skips unless `MS_LEARN_DIR` points to a local `minecraft-creator` checkout with the reference examples. Review warnings separately from failed checks.

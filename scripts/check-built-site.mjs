@@ -4,8 +4,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
+const knowledge = JSON.parse(readFileSync('build/ai/knowledge.json', 'utf8'));
 const catalog = JSON.parse(readFileSync('build/ai/index.json', 'utf8'));
-for (const asset of ['llms.txt', 'ai/index.json']) {
+for (const asset of ['llms.txt', 'ai/index.json', 'ai/knowledge.json']) {
   assert(readFileSync(join('build', asset)).equals(readFileSync(join('static', asset))), asset);
 }
 const base = process.env.BASE_URL ?? '/';
@@ -14,6 +15,9 @@ for (const [locale, docs, prefix] of [
   ['en', 'i18n/en/docusaurus-plugin-content-docs/current', 'en/'],
 ]) {
   const dir = join('build', prefix);
+  const evidence = readFileSync(join(dir, 'reference/techniques/index.html'), 'utf8');
+  const anchors = [...evidence.matchAll(/\bid=["']?(tech-[a-z0-9-]+)["']?(?=[\s>])/g)].map(m => m[1]);
+  assert.deepEqual(anchors.sort(), knowledge.techniques.map(t => t.id).sort(), locale + ' technique links');
   const seen = new Set();
   for (const page of catalog.pages) {
     const entry = page[locale];

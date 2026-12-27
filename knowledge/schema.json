@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bedrock technique records by field",
+  "type": "array",
+  "items": { "$ref": "#/definitions/technique" },
+  "definitions": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "line": { "type": "string", "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$" },
+    "localized": {
+      "type": "object", "additionalProperties": false, "required": ["ko", "en"],
+      "properties": { "ko": { "$ref": "#/definitions/line" }, "en": { "$ref": "#/definitions/line" } }
+    },
+    "links": {
+      "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/line" }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false, "required": ["file", "find"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^(docs|rules|trials|native-notes|addons)/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.(mdx?|json|csv|m?js)$" },
+        "find": { "$ref": "#/definitions/line" }
+      }
+    },
+    "experiment": {
+      "type": "object", "additionalProperties": false, "required": ["method", "platform", "build"],
+      "properties": {
+        "method": { "enum": ["game", "server", "simulation", "native", "document"] },
+        "platform": { "anyOf": [{ "$ref": "#/definitions/line" }, { "type": "null" }] },
+        "build": { "type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+){2,3}$" },
+        "procedure": { "$ref": "#/definitions/localized" }
+      }
+    },
+    "claim": {
+      "type": "object", "additionalProperties": false, "required": ["key", "text", "status", "sources"],
+      "properties": {
+        "key": { "$ref": "#/definitions/slug" },
+        "text": { "$ref": "#/definitions/localized" },
+        "status": { "enum": ["observed", "not-reproduced", "documented", "code", "simulated", "inconclusive", "open"] },
+        "sources": { "type": "array", "items": { "$ref": "#/definitions/source" }, "minItems": 1, "uniqueItems": true },
+        "experiment": { "$ref": "#/definitions/experiment" }
+      },
+      "if": { "properties": { "status": { "const": "open" } } },
+      "then": { "properties": { "experiment": false } },
+      "else": { "required": ["experiment"], "properties": { "experiment": true } }
+    },
+    "technique": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "title", "page", "rules", "trials", "tasks", "addons", "claims"],
+      "properties": {
+        "id": { "$ref": "#/definitions/slug" },
+        "title": { "$ref": "#/definitions/localized" },
+        "page": { "type": "string", "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)*$" },
+        "rules": { "$ref": "#/definitions/links" },
+        "trials": { "$ref": "#/definitions/links" },
+        "tasks": { "$ref": "#/definitions/links" },
+        "addons": { "$ref": "#/definitions/links" },
+        "claims": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/claim" } }
+      }
+    }
+  }
+}

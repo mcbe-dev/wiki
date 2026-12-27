@@ -21,6 +21,8 @@ Use `node scripts/find.mjs techniques rider --full` to compare implementation op
 
 Start with [AGENTS.md](AGENTS.md) for the reading order, verification limits and editing commands. The [short guide list](static/llms.txt) and [bilingual document index](static/ai/index.json) work offline and are published at [llms.txt](https://wiki.mcbe.dev/llms.txt) and [ai/index.json](https://wiki.mcbe.dev/ai/index.json). Each index entry pairs a repository ID with Korean and English titles, descriptions, canonical URLs, file paths, source IDs and downloadable pack IDs.
 
+[Evidence by technique](docs/reference/techniques.mdx) is also available [in English](i18n/en/docusaurus-plugin-content-docs/current/reference/techniques.mdx). The [machine-readable records](static/ai/knowledge.json) link findings and open questions to individual versions, rule IDs and trial rows. Use the [schema and lookup examples](knowledge/README.md) to trace a result back to its source.
+
 ### Try a HUD experiment
 
 What happens when five HUD values share one title channel and an alert takes every twentieth tick? The [HUD scheduling experiment](https://wiki.mcbe.dev/en/design/json-ui-performance/hud-queue/) compares three ways to decide which value to send next.
@@ -67,6 +69,7 @@ Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges
 | --- | --- |
 | Article or guide | Write the Korean original in [docs/](docs/) and the English version at the same relative path in [current/](i18n/en/docusaurus-plugin-content-docs/current/). |
 | Topic order or labels | Edit [topic-sidebar.mjs](src/plugins/topic-sidebar.mjs) and [English category labels](i18n/en/docusaurus-plugin-content-docs/current.json). Other translated interface strings live in [i18n/en/](i18n/en/). |
+| Technique, evidence or open question | Edit [knowledge/](knowledge/README.md) or the cited source. Run `npm run gen-knowledge` and then `npm run gen-ai`. |
 | Page metadata, paths or downloads | Run `npm run gen-ai` after editing the articles. Include both generated files under `static/`. |
 | Shared code sample | Put one fenced block in [src/examples/](src/examples/) and import it in each MDX page that uses it. |
 | JSON UI rule | Edit [rules/](rules/) and run `npm run gen-rules`. Other rule families use the canonical tables listed in [rules.mjs](scripts/rules.mjs). |

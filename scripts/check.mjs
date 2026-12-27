@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, checkPage, walk, missingTranslations } from './lib.mjs';
 import { loadRuleData, validateRuleData, plan, stale, REPO } from './gen-rules.mjs';
+import { planKnowledge } from './gen-knowledge.mjs';
 import { planAI } from './gen-ai.mjs';
 import { loadRules } from './rules.mjs';
 import matter from 'gray-matter';
@@ -51,6 +52,14 @@ if (full) {
     for (const h of jsonFenceHits(readPage(file))) report('json-fence', file + ':' + h.line, h.msg);
   }
   const chapters = loadRuleData();
+  try {
+    for (const [file, text] of planKnowledge()) {
+      const target = path.join(REPO, file);
+      if (!fs.existsSync(target) || readPage(target) !== text) lines.push('ERR ' + file + ': out of date, run npm run gen-knowledge');
+    }
+  } catch (e) {
+    lines.push('ERR knowledge: ' + e.message);
+  }
   const planned = plan(chapters);
   for (const e of [...validateRuleData(chapters), ...planned.errors]) lines.push(`ERR rules: ${e}`);
   for (const f of stale(planned)) lines.push(`ERR ${path.relative(REPO, f)}: out of date, run npm run gen-rules`);
