@@ -92,3 +92,13 @@ test('ambiguous or missing evidence cannot silently point to another claim', () 
   assert.throws(() => check({...row, ko: '액체'}), /matches/);
   assert.throws(() => check({...row, image: '/img/unknown-image.png'}), /Invalid evidence image/);
 });
+
+test('keep attribution links in the right panel and real table evidence in its column', async () => {
+  const text = '- **[COL-34]** A `{measured}` ([Source](../reference/source-abbreviations.mdx): NB-01 (`a`))\n\n## Next\n\n| Name | Source |\n| --- | --- |\n| Value | `{code}` |';
+  const { nodes, notes, refs } = await render(text, 'en', 'sample', evidenceRecords());
+  const panels = nodes.filter(n => n.name === 'EvidenceNotes');
+  assert.equal(panels[0].children[0].children.find(c => c.type === 'link').url, '../reference/source-abbreviations.mdx');
+  assert.equal(panels[1].children.length, 0);
+  assert.equal(refs[1].column, 'true');
+  assert.equal(notes[1][0].excerpt, 'Value');
+});

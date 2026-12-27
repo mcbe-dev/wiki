@@ -18,7 +18,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 25 |
+| 실측 표기 | 26 |
 | 네이티브 참조 | 505 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 20 |
@@ -26,9 +26,9 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | 작동팩 표기 | 0 |
 | 문서 표기 | 0 |
 | 커뮤니티 언급 | 4 |
-| 추론 표기 | 2 |
-| 실측과 버전 언급 | 3 |
-| 실측과 환경 언급 | 5 |
+| 추론 표기 | 3 |
+| 실측과 버전 언급 | 4 |
+| 실측과 환경 언급 | 6 |
 | 재현 자료 경로 | 18 |
 | 추가 확인 후보 | 33 |
 | 충돌 표시 후보 | 0 |
@@ -37,7 +37,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 19 | 5 | 5 | 1 | 2 |
+| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 20 | 5 | 5 | 1 | 2 |
 | [design/addon-technique-ideas](../../docs/design/addon-technique-ideas.mdx) | 0 | 0 | 1 | 8 | 0 | 0 |
 | [design/boundary-condition-measurements](../../docs/design/boundary-condition-measurements.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [design/content-rendering-claims](../../docs/design/content-rendering-claims.mdx) | 1 | 1 | 0 | 16 | 0 | 1 |

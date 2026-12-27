@@ -50,6 +50,8 @@
 
 화면 재사용과 바인딩 갱신 중 어떤 조건이 차이를 만들었는지는 아직 모릅니다. 격자 크기를 정확히 맞춰야 한다면 [칸 수를 따로 보내는 방법](https://wiki.mcbe.dev/guides/reskin-server-form/)을 참고하세요. 자신의 환경에 적용할 때는 빌드, 플랫폼, 입력 장치, 서버, 실험 옵션과 팩 순서를 확인하세요. 매니페스트의 최소 버전만으로는 실제 실행 여부를 알 수 없습니다.
 
+각주 번호를 누르면 해당 문장의 근거가 열립니다. 화살표를 누르면 읽던 곳으로 돌아갑니다. 문서 상단에서 **연구**를 선택하면 문장 옆에서도 근거 종류를 볼 수 있습니다. 추론, 출처 충돌, 추가 확인이 필요한 내용은 두 모드에서 모두 표시합니다.
+
 [검증 표기](https://wiki.mcbe.dev/#verification-level-marks) · [충돌 판정표](https://wiki.mcbe.dev/json-ui/conflicts/) · [출처](https://wiki.mcbe.dev/reference/sources/) · [네이티브 분석 노트](native-notes/README.md) · [추가 검증 과제](research/summary.md)
 
 ## 로컬 검색과 AI 활용
@@ -141,6 +143,8 @@ node scripts/recheck.mjs 1.26.70.3 1.26.71.1 COL-34 hud-bus --kit > retest.json
 | 주장과 시험 | [knowledge/](knowledge/README.md)에 실험 조건, 대조군, 결과와 한계의 근거를 연결합니다. 상세 분석은 [native-notes/](native-notes/README.md)에 기록합니다. `npm run gen-knowledge`를 실행합니다. |
 | 필터, 미디어와 팩 매니페스트 | [카탈로그](catalog/README.md)를 확인하고 `npm run gen-knowledge`와 `node --test scripts/catalog.test.mjs`를 실행합니다. |
 | 문서 정보, 경로와 다운로드 | `npm run gen-ai`를 실행하고 [llms.txt](static/llms.txt)와 [index.json](static/ai/index.json)을 확인합니다. |
+
+원문에는 [검증 표기](https://wiki.mcbe.dev/#verification-level-marks)를 해당 문장 뒤에 남깁니다. 확인 방법과 조건이 같을 때만 반복 표기를 합칩니다. 원자료를 바로 연결하려면 [evidence-links.json](src/data/evidence-links.json)에 양쪽 문서와 원자료에서 각각 한 번만 나오는 구절을 지정합니다. 스크린샷은 해당 내용을 직접 보여 줄 때만 연결합니다. `node --test scripts/remark-evidence.test.mjs`로 확인합니다.
 
 인덱스를 갱신한 뒤 `npm run audit:research`로 [검증 현황 보고서](research/README.md)를 갱신하고 `npm run audit:research -- --check`로 확인합니다.
 

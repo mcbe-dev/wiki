@@ -22,13 +22,13 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 50 |
+| 실측 표기 | 49 |
 | 네이티브 참조 | 5 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 30 |
-| 바닐라 표기 | 3 |
+| 바닐라 표기 | 2 |
 | 작동팩 표기 | 1 |
-| 문서 표기 | 21 |
+| 문서 표기 | 18 |
 | 커뮤니티 언급 | 46 |
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 31 |
@@ -43,7 +43,7 @@
 |---|---|---|---|---|---|---|
 | [basics/file-formats](../../docs/basics/file-formats.mdx) | 0 | 6 | 2 | 12 | 0 | 0 |
 | [basics/format-version](../../docs/basics/format-version.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
-| [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
+| [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [basics/loading-and-debugging](../../docs/basics/loading-and-debugging.mdx) | 1 | 1 | 1 | 2 | 0 | 0 |
 | [basics/manifest](../../docs/basics/manifest.mdx) | 1 | 9 | 0 | 3 | 0 | 1 |
 | [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 8 | 0 | 9 | 0 | 1 |

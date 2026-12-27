@@ -60,6 +60,13 @@ for (const [locale, docs, prefix] of [
     const refs = ids('cite');
     assert.deepEqual(refs, ids('evidence'), entry.url + ' mismatched evidence notes');
     assert.equal(refs.length, new Set(refs).size, entry.url + ' duplicate citations');
+    if (refs.length) {
+      const mode = html.search(/\bclass=["']?wiki-mode\b/);
+      assert(mode > html.indexOf('<h1'), entry.url + ' evidence mode must follow the title');
+      const expected = readFileSync(entry.file, 'utf8').split(/\r?\n/).filter(line =>
+        line.startsWith('- **[') && line.includes('source-abbreviations.mdx): ')).length;
+      assert.equal((html.match(/data-evidence-source=/g) ?? []).length, expected, entry.url + ' rule attributions');
+    }
     assert.equal((html.match(/class=["']?wiki-notes__links\b/g) ?? []).length, refs.length, entry.url + ' source count');
     for (const [line, tags] of Object.entries(records[locale][page.id] ?? {})) {
       for (const { raw, image } of Object.values(tags)) {

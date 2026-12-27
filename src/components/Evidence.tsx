@@ -74,13 +74,13 @@ export function EvidenceMode() {
   );
 }
 
-export function EvidenceRef({ n, label, warning }: { n: string; label: string; warning: string }) {
+export function EvidenceRef({ n, label, warning, column }: { n: string; column?: string; label: string; warning: string }) {
   const en = useEnglish();
   const method = label.split(' · ').filter(t => !warning.split(' · ').includes(t)).join(' · ');
   const id = 'cite-' + n;
   useBrokenLinks().collectAnchor(id);
   return (
-    <span className="wiki-cite">
+    <span className={column ? 'wiki-cite wiki-cite--column' : 'wiki-cite'}>
       {method && <span className="wiki-cite__method">{method}</span>}
       {warning && <span className="wiki-cite__warning">{warning}</span>}
       <sup><a id={id} href={'#evidence-' + n} onClick={() => reveal('evidence-' + n)}
@@ -89,7 +89,7 @@ export function EvidenceRef({ n, label, warning }: { n: string; label: string; w
   );
 }
 
-export function EvidenceNotes({ records, fileName, commit }: { records: string; fileName: string; commit: string }) {
+export function EvidenceNotes({ records, fileName, commit, children }: { children?: React.ReactNode; records: string; fileName: string; commit: string }) {
   const en = useEnglish();
   const links = useBrokenLinks();
   const base = useBaseUrl('/');
@@ -97,6 +97,12 @@ export function EvidenceNotes({ records, fileName, commit }: { records: string; 
   const source = (file: string, line: number) =>
     'https://github.com/mcbe-dev/wiki/blob/' + commit + '/' + file + '#L' + line;
   const notes: Note[] = JSON.parse(records);
+  const sources = new Map<number, React.ReactNode>();
+  React.Children.forEach(children, child => {
+    if (React.isValidElement<{ 'data-evidence-source': string }>(child)) {
+      sources.set(Number(child.props['data-evidence-source']), child);
+    }
+  });
   return (
     <details className="wiki-notes">
       <summary>
@@ -110,7 +116,7 @@ export function EvidenceNotes({ records, fileName, commit }: { records: string; 
           return (
             <li key={n} id={id} tabIndex={-1}>
               <a className="wiki-notes__back" href={'#cite-' + n}
-                aria-label={(en ? 'Back to reference ' : '본문으로 돌아가기 ') + n}>[{n}] ↩</a>
+                aria-label={(en ? 'Back to reference ' : '본문으로 돌아가기 ') + n}>[{n}] ↩︎</a>
               <div className="wiki-notes__entry">
                 <strong>{label}</strong>{excerpt && <span className="wiki-notes__quote">{excerpt}</span>}
                 {environment && <div>{environment}</div>}
@@ -121,6 +127,7 @@ export function EvidenceNotes({ records, fileName, commit }: { records: string; 
                     {rule.environments.length > 0 && <span> · {en ? 'Recorded environments' : '기록된 환경'} · {rule.environments.join(', ')}</span>}
                   </div>
                 )}
+                {sources.has(n) && <div className="wiki-notes__sources">{sources.get(n)}</div>}
                 {related?.map(item => (
                   <div key={item.claim}>
                     <a href={base + 'reference/techniques/#' + item.anchor}>{en ? 'Related finding' : '관련 기록'}</a>

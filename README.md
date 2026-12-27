@@ -50,6 +50,8 @@ We collect leads from official documentation, vanilla assets, forums and communi
 
 It is still unclear whether screen reuse or binding updates explain the difference. When a grid must fit the form exactly, [send the count separately](https://wiki.mcbe.dev/en/guides/reskin-server-form/). Match the exact build, platform, input, server, experiments and pack order. A manifest minimum only tells you what the pack declares.
 
+Select a footnote number to see the evidence for that statement and return using the arrow. Switch to **Research** at the top of the article to display evidence types inline. Inferences, conflicting reports and missing checks stay visible in both modes.
+
 [Evidence labels](https://wiki.mcbe.dev/en/#verification-level-marks) · [Conflicting reports](https://wiki.mcbe.dev/en/json-ui/conflicts/) · [Sources](https://wiki.mcbe.dev/en/reference/sources/) · [Native notes](native-notes/README.md) · [Research gaps](research/summary.md)
 
 ## Search offline or with an AI assistant
@@ -141,6 +143,8 @@ Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges
 | Claim or test | Edit [knowledge/](knowledge/README.md) and cite the setup, controls, results and limitations. Keep detailed traces in [native-notes/](native-notes/README.md). Run `npm run gen-knowledge`. |
 | Filters, media or pack manifests | Check the [catalog](catalog/README.md), run `npm run gen-knowledge` and `node --test scripts/catalog.test.mjs`. |
 | Page metadata, paths or downloads | Run `npm run gen-ai`. Check [llms.txt](static/llms.txt) and [index.json](static/ai/index.json). |
+
+Keep the [evidence labels](https://wiki.mcbe.dev/en/#verification-level-marks) in the source. Put a label after the statement it supports. Combine repeated labels only when the method and conditions match. For a direct link to research notes, add a unique quotation in each language and a unique source excerpt to [evidence-links.json](src/data/evidence-links.json). Attach a screenshot only when it shows that claim. Run `node --test scripts/remark-evidence.test.mjs`.
 
 After refreshing the indexes, update the [research audit](research/README.md) with `npm run audit:research`. Verify with `npm run audit:research -- --check`.
 

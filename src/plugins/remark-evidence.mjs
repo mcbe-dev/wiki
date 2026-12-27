@@ -59,6 +59,26 @@ function plain(node) {
   return node.value ?? node.children?.map(plain).join('') ?? '';
 }
 
+function preview(text) {
+  const chars = Array.from(text);
+  if (chars.length <= 74) return text;
+  const start = chars.slice(0, 74).join('');
+  const cut = start.lastIndexOf(' ');
+  return (cut >= 48 ? start.slice(0, cut) : start) + '…';
+}
+
+// Keep generated rule attributions as real MDX children, including source
+// links, code and rule references. Handwritten text following a mark stays put.
+function takeAttribution(items, index, n) {
+  const tail = items.slice(index + 1);
+  if (tail[0]?.type !== 'text' || tail.at(-1)?.type !== 'text' ||
+    !/^\s*\((?:출처|Source): .+\)$/.test(tail.map(plain).join(''))) return;
+  items.splice(index + 1);
+  tail[0].value = tail[0].value.replace(/^\s*\(/, '');
+  tail.at(-1).value = tail.at(-1).value.slice(0, -1);
+  return { ...jsx('span', { 'data-evidence-source': n }, true), children: tail };
+}
+
 export default function remarkEvidence({ roots, records, commit }) {
   return (tree, file) => {
     const doc = documentInfo(file, roots);
@@ -66,8 +86,10 @@ export default function remarkEvidence({ roots, records, commit }) {
     const { lang, page } = doc;
     let count = 0;
     const notes = [];
-    function visit(node) {
+    let attributions = [];
+    function visit(node, rowName = '') {
       if (!node.children || skip.has(node.type)) return;
+      if (node.type === 'tableRow') rowName = plain(node.children[0]);
       if (node.data?.evidenceHeading) {
         node.children = node.data.evidenceHeading;
         delete node.data.evidenceHeading;
@@ -77,7 +99,7 @@ export default function remarkEvidence({ roots, records, commit }) {
       for (const [i, child] of items.entries()) {
         const tags = evidenceTags(child, lang);
         if (!tags) {
-          visit(child);
+          visit(child, rowName);
           continue;
         }
         const label = tags.join(' · ');
@@ -97,14 +119,17 @@ export default function remarkEvidence({ roots, records, commit }) {
         }
         const index = items[i] === child ? i : i + 1;
         const text = items.slice(start, index).map(plain).join('').trim().replace(/\s+/g, ' ');
-        const excerpt = text.length > 64 ? '…' + Array.from(text).slice(-62).join('') : text;
+        const column = node.type === 'tableCell' && items.length === 1;
+        const excerpt = preview((column ? rowName : text).replace(/^\[[A-Z]{1,5}-\d{2,3}\]\s*/, ''));
         const n = ++count;
         const line = child.position.start.line;
         const details = records?.[lang]?.[page]?.[line]?.[tags.join(', ')];
         const id = items[0]?.type === 'strong' && /^\[([A-Z]{1,5}-\d{2,3})\]$/.exec(plain(items[0]))?.[1];
         const rule = id ? records?.rules[id] : undefined;
+        const attribution = rule && takeAttribution(items, index, n);
+        if (attribution) attributions.push(attribution);
         notes.push({ n, label, excerpt, line, rule, ...details });
-        items[index] = jsx('EvidenceRef', { n, label, warning: tags.filter(t => caution.has(t)).join(' · ') });
+        items[index] = jsx('EvidenceRef', { n, label, ...(column ? { column: 'true' } : {}), warning: tags.filter(t => caution.has(t)).join(' · ') });
         start = index + 1;
       }
     }
@@ -112,7 +137,10 @@ export default function remarkEvidence({ roots, records, commit }) {
     const blocks = [];
     function flush() {
       if (!notes.length) return;
-      blocks.push(jsx('EvidenceNotes', { records: JSON.stringify(notes), fileName, commit: commit ?? 'main' }, true));
+      const panel = jsx('EvidenceNotes', { records: JSON.stringify(notes), fileName, commit: commit ?? 'main' }, true);
+      panel.children = attributions;
+      attributions = [];
+      blocks.push(panel);
       notes.length = 0;
     }
     for (const block of tree.children) {
@@ -123,9 +151,9 @@ export default function remarkEvidence({ roots, records, commit }) {
     }
     if (!count) return;
     flush();
-    const first = blocks.findIndex(b => b.type !== 'mdxjsEsm' && b.type !== 'yaml');
-    const afterTitle = blocks[first]?.type === 'heading' && blocks[first].depth === 1;
-    blocks.splice(first + Number(afterTitle), 0, jsx('EvidenceMode', {}, true));
+    // Docusaurus wraps an explicit Markdown H1 in a JSX header before this pass.
+    const title = blocks.findIndex(b => b.name === 'header' || (b.type === 'heading' && b.depth === 1));
+    blocks.splice(title + 1, 0, jsx('EvidenceMode', {}, true));
     tree.children = blocks;
   };
 }
