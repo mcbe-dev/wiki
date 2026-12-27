@@ -1,0 +1,33 @@
+---
+title: "카트의 출렁임과 점프에 탑승자 맞추기"
+description: "탑승자와 카트가 같은 시계와 프로퍼티로 움직이도록 설정하고 3인칭에서 좌석과 몸의 움직임을 비교한다."
+sidebar_position: 27
+sources: [private-research, repo-guide]
+---
+
+**3인칭에서 몸을 카트와 함께 흔들려면** 두 모델에서 같은 시간과 같은 값으로 애니메이션을 계산한다. 카트 본만 움직이면 좌석은 따라오지 않는다. 좌석 자체의 이동이나 1인칭 카메라 흔들림은 이 방법으로 구현할 수 없다.
+
+| 확인한 조건 | 적용할 때 주의할 점 |
+| --- | --- |
+| Windows 1.26.71.1 로컬 월드, 클래식 스킨 `{실측}` | 다른 플레이어가 보는 모습과 페르소나 스킨은 미확인 |
+| 좌석 하나, 플레이어 모델에 `root` 본이 있음 | 여러 좌석에서는 실제 탑승자의 좌석을 찾아야 한다 |
+
+## 두 카트로 확인하기
+
+:::caution[별도 시험 월드에서 실행]
+이 팩은 BP의 `entities/player.json`과 RP의 `entity/player.entity.json`을 모두 덮어쓴다. 플레이어를 수정하는 다른 팩은 끈다. 바닐라 1.26.70 정의를 바탕으로 만들었으므로 새 버전에 적용하기 전에 두 파일의 변경점을 비교한다.
+:::
+
+<AddonDownload id="rider-link-kit" />
+
+1. 치트를 켠 오버월드에서 두 팩을 활성화하고 `/summon rlk:kart_red`와 `/summon rlk:kart_blue`로 카트를 부른다.
+2. 3인칭으로 각 카트에 번갈아 탄다. 빨강은 0.8초 주기로 3픽셀, 파랑은 0.5초 주기로 6픽셀 출렁인다. 회전할 때도 몸과 좌석 사이 간격이 유지되는지 본다.
+3. `/scriptevent rlk:hop`으로 오버월드의 카트와 탑승자를 함께 점프시킨다. 시험에서는 양쪽에 값이 같은 틱 또는 한 틱 차이로 도착했다. 1인칭으로 바꾸면 손이 흔들리지 않도록 보정이 꺼진다.
+
+## 내 탈것에 적용하기
+
+1. `addons/rider-link-kit/bp/entities/kart_red.json`을 바탕으로 좌석과 `lock_rider_rotation`을 설정한다. 주기, 진폭, 각도, 위상은 `client_sync` 프로퍼티로 둔다.
+2. `bp/scripts/main.js`처럼 카트 값과 좌석 위치를 플레이어에게 복사한다. 바뀐 값만 갱신한다. 점프는 양쪽의 `rlk:hop` 카운터를 한 번에 올린다.
+3. `rp/animations/rlk.animation.json`에서 양쪽의 `q.time_stamp` 식을 비교한다. 시간이 갈수록 어긋나면 각자의 `q.life_time`이나 `q.anim_time`을 쓰는 곳을 찾는다. 회전할 때만 어긋나면 좌석 피벗과 몸 방향을 확인한다.
+
+[좌석 계산과 대안 비교](../content/entities.mdx#탑승자를-탈것-애니메이션에-맞추기) · [카트 바퀴와 조향](./motion-kart.mdx) · [팩 구성과 프로퍼티](https://github.com/mcbe-dev/wiki/tree/main/addons/rider-link-kit)

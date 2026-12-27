@@ -27,3 +27,17 @@ test('shared MDX examples compile and are rendered at each import site', () => {
   }
   for (const [file, sites] of examples) assert.ok(sites.size, 'Unused example: ' + file);
 });
+
+test('surface example handles deferred property errors without swallowing other errors', () => {
+  const snippet = read('src/examples/ReadSurface.mdx').split('\n').slice(1, -2).join('\n');
+  const readSurface = Function(snippet + '\nreturn readSurface;')();
+  const probe = getTopmostBlock => readSurface({ getTopmostBlock }, 5, 7, 210);
+  assert.deepEqual(probe(() => undefined), {state: 'empty'});
+  assert.deepEqual(probe(({x,z}, y) => {
+    assert.deepEqual([x,z,y], [5,7,210]);
+    return {y, typeId: 'minecraft:gold_block'};
+  }), {state: 'found', y: 210, typeId: 'minecraft:gold_block'});
+  const unloaded = Object.assign(new Error(), {name: 'LocationInUnloadedChunkError'});
+  assert.deepEqual(probe(() => ({get typeId() { throw unloaded; }})), {state: 'unloaded'});
+  assert.throws(() => probe(() => { throw new RangeError(); }), RangeError);
+});

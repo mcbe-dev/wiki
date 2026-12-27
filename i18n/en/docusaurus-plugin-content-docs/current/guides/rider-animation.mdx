@@ -1,0 +1,33 @@
+---
+title: "Make a rider follow a kart's bounce and jump"
+description: "Use shared time and properties to keep the rider aligned with a moving kart, then check the result in third person."
+sidebar_position: 27
+sources: [private-research, repo-guide]
+---
+
+**To move the rider with the kart in third person**, compute both animations from the same clock and properties. Animating a kart bone alone leaves the seat behind. This technique does not move the physical seat or the first-person camera.
+
+| Test conditions | Limits |
+| --- | --- |
+| Windows 1.26.71.1, local world, classic skin `{measured}` | Remote observers and Persona skins were not tested |
+| One seat and a player model with a `root` bone | For multiple seats, look up the rider's actual seat |
+
+## Compare two karts
+
+:::caution[Use a separate test world]
+The kit replaces both BP `entities/player.json` and RP `entity/player.entity.json`. Disable other packs that replace those files. Both definitions are based on vanilla 1.26.70. Compare the files before porting to a newer build.
+:::
+
+<AddonDownload id="rider-link-kit" />
+
+1. Enable both packs and cheats. In the Overworld, run `/summon rlk:kart_red` and `/summon rlk:kart_blue`.
+2. Ride each kart in third person. Red bobs 3 pixels every 0.8 seconds and blue 6 pixels every 0.5 seconds. Watch the gap between the seat and the rider as you turn.
+3. Run `/scriptevent rlk:hop` to make all Overworld karts and riders jump. In the test, the updates arrived on the same tick or one tick apart. Switch to first person and check that the correction stops to keep the hands still.
+
+## Adapt the kit
+
+1. Start from `addons/rider-link-kit/bp/entities/kart_red.json`. Set the seat and `lock_rider_rotation`. Put the period, amplitude, angles and phase in `client_sync` properties.
+2. Follow `bp/scripts/main.js` to copy the values and seat position to the player. Update only changed values. For a jump, increment both `rlk:hop` counters in one call.
+3. Compare the two `q.time_stamp` expressions in `rp/animations/rlk.animation.json`. If the rider drifts over time, check for separate `q.life_time` or `q.anim_time` clocks. If the gap changes only during turns, check the seat pivot and body orientation.
+
+[Seat calculations and alternatives](../content/entities.mdx#making-riders-follow-a-vehicle-animation) · [Wheel motion and steering](./motion-kart.mdx) · [Kit files and properties](https://github.com/mcbe-dev/wiki/tree/main/addons/rider-link-kit)

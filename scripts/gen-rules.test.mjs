@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderBullet, renderChapterPage, syncBullets, validateRuleData, gaps, rebase, codeKinds, environments, shownSources } from './gen-rules.mjs';
+import { verdict, renderBullet, renderChapterPage, syncBullets, validateRuleData, gaps, rebase, codeKinds, environments, shownSources } from './gen-rules.mjs';
 
 const rule = (over = {}) => ({
   id: 'BND-01',
@@ -18,7 +18,7 @@ test('renders a topic bullet with level and source', () => {
 
 test('chapter table escapes pipes and rebases links two levels deep', () => {
   const page = renderChapterPage(chapter([rule()]), 'ko');
-  assert.match(page, /\| BND-01 \| `a\\\|b`를 쓴다\(\[기록\]\(\.\.\/\.\.\/design\/x\.mdx\)\)\. \| 바닐라, 코드\(소스\) \| - \| VN \|/);
+  assert.match(page, /\| BND-01 \| 실측 미확인 \| `a\\\|b`를 쓴다\(\[기록\]\(\.\.\/\.\.\/design\/x\.mdx\)\)\. \| 바닐라, 코드\(소스\) \| - \| VN \|/);
   assert.match(page, /\(\.\.\/\.\.\/json-ui\/bindings\.mdx\)/);
 });
 
@@ -66,9 +66,21 @@ test('collects evidence environments from text and source abbreviations', () => 
   const r = rule({ level: ['measured'], ko: { text: 'Windows 1.26.65.1에서 쟀고 모바일 26.63도 같았다', sources: 'DF' } });
   assert.deepEqual(environments(r), [['Windows', '1.26.65.1'], ['모바일', '1.26.63'], ['Windows', '1.26.52']]);
   const page = renderChapterPage(chapter([rule({ level: ['measured'] })]), 'en');
-  assert.match(page, /\| BND-01 \| .* \| measured \| unknown \| VN \|/);
+  assert.match(page, /\| BND-01 \| Observed \| .* \| measured \| unknown \| VN \|/);
 });
 
 test('lists unused numbers per prefix', () => {
   assert.deepEqual(gaps([chapter([rule(), rule({ id: 'BND-04' })])]), [{ prefix: 'BND', missing: ['BND-02', 'BND-03'] }]);
+});
+
+test('conflicting observations retain all sources and a warning in both views', () => {
+  const sources = 'BC-S8, NB-205, 실측: jui70-ka-1';
+  const r = rule({ verdict: 'conflict', level: ['code', 'measured'], ko: { text: 'x', sources } });
+  assert.deepEqual(validateRuleData([chapter([r])]), []);
+  assert.equal(verdict(r), 'conflict');
+  assert.equal(shownSources(r, 'ko'), sources);
+  assert.match(renderBullet(r, 'ko'), /\*\*충돌\*\* · x/);
+  assert.match(renderChapterPage(chapter([r]), 'en'), /BND-01 \| Conflict \|/);
+  assert.equal(verdict(rule({ status: 'proposed', level: ['measured', 'inferred'] })), 'partial');
+  assert.ok(validateRuleData([chapter([rule({ level: ['conflict'], verdict: 'measured' })])]).length >= 2);
 });

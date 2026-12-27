@@ -2,11 +2,13 @@ Rule IDs exist only for JSON UI rules. For other topics such as add-on content, 
 
 ## Evidence levels
 
-The meaning of the level marks (`measured`, `vanilla`, `working pack`, `code (source)`, `code (binary)`, `inferred`, `unverified`, `conflict`) and the priority of judgments are in [Verification level marks on the wiki home page](../index.mdx#verification-level-marks). The chapter tables and the topic pages use the same legend.
+Read the **verdict** before the rule. **Observed** means a game observation is recorded for the listed conditions. **Partly inferred** combines an observation with an inference. **No recorded test** means the rule has no applicable game test on record. **Conflict** takes priority when reports disagree. Check the build and reproduce the behavior before relying on it.
+
+**Evidence** describes how the information was obtained. See the [evidence legend](../index.mdx#verification-level-marks). Adoption and proposal labels track editorial status independently.
 
 ## Shown sources
 
-A rule confirmed by both the Windows 1.26.70.3 client code (`NB-101` and later) and an in-game measurement of this wiki lists only `NB` numbers, our own measurements and vanilla files as its sources. It can be used without opening any outside material. The outside material that first reported it stays in `sources` of `rules/*.json`. A rule that shows an outside abbreviation still lacks either the code or a measurement of our own.
+When the record cites both a client finding (NB-101 or later) and a wiki measurement, the table shortens the source list. Conflicts retain all sources. The complete lists are in `rules/*.json`. A shorter list does not resolve conflicting observations.
 
 ## Evidence environment
 

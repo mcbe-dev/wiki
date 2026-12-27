@@ -37,11 +37,13 @@ One expression has the form `(left operator right)`. A string value is wrapped i
 
 **Example 2. Showing only when the title string contains `boss` (containment check, EXP-07).** String subtraction erases every occurrence, so if the erased result differs from the original, `boss` is contained.
 
-```json
-{ "binding_type": "global", "binding_name": "#title_text" },
-{ "binding_type": "view",
-  "source_property_name": "(not ((#title_text - 'boss') = #title_text))",
-  "target_property_name": "#visible" }
+```json title="bindings"
+[
+  { "binding_type": "global", "binding_name": "#title_text" },
+  { "binding_type": "view",
+    "source_property_name": "(not ((#title_text - 'boss') = #title_text))",
+    "target_property_name": "#visible" }
+]
 ```
 
 **Example 3. Prefix check (EXP-08).** `'%.Ns' * #s` is the first N bytes of `#s`. Below is an expression that is true when the title starts with `a1;` (`a1;` is 3 bytes).
@@ -176,11 +178,13 @@ An expression is a string wrapped in parentheses. It is used in the `source_prop
 - **[EXP-10]** `'%.Ns' * X` cuts bindings (`#…`), expressions containing bindings (`('%.7s' * (#text - ('%.6s' * #text)))`) and string literals alike. On Windows 1.26.65.1 `(('%.3s' * 'abcdef') + (#v - #v))` was `abc`. Removing the `#` property from the same expression makes the binding fail with `Must define a source property name in the binding!` (BND-05, [measurement record](../design/json-ui-claims.mdx#23-ns-cuts)). A creation-time constant expression `"$cut": "('%.3s' * 'abcdef')"` is also cut to `abc`. An expression without `#` is computed as soon as it is read, and when the result does not start with `#` there is no binding name, hence that error. Put the format on the left. On Windows 1.26.70.3, with `#word` set to `Quartz`, `('%.3s' * #word)` returned `Qua`, while `(#word * '%.3s')` returned `%.3s`. `{measured, working pack, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-720, NB-735 (Windows 1.26.70.3), measured: jui70-exp (Windows 1.26.70.3, 2026-12-11), measured: RE12 (Windows 1.26.70.3, 2026-12-15))
 - **[EXP-11]** **Taking L bytes after N bytes** is done in three steps. In code `('%.Ns' * #s)` cuts the first N bytes byte by byte, subtracting that text from `#s` erases every non-overlapping occurrence (a repeat of the same head later is erased too, EXP-12), and multiplying the rest by `('%.Ls' * ...)` gives its first L bytes. Written as one expression `('%.Ls' * (#s - ('%.Ns' * #s)))`, the parentheses in `#s)))` close both groups correctly. `{measured, working pack, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-722, NB-734, NB-735 (Windows 1.26.70.3), measured: jui70-ka-2 (Windows 1.26.70.3, 2026-12-12))
 
-```json
-{ "binding_type": "view", "source_property_name": "('%.210s' * #form_button_text)",   "target_property_name": "#head" },
-{ "binding_type": "view", "source_property_name": "(#form_button_text - #head)",       "target_property_name": "#rest" },
-{ "binding_type": "view", "source_property_name": "('%.120s' * #rest)",                "target_property_name": "#raw"  },
-{ "binding_type": "view", "source_property_name": "(#raw - '$')",                      "target_property_name": "#field" }
+```json title="bindings"
+[
+  { "binding_type": "view", "source_property_name": "('%.210s' * #form_button_text)",   "target_property_name": "#head" },
+  { "binding_type": "view", "source_property_name": "(#form_button_text - #head)",       "target_property_name": "#rest" },
+  { "binding_type": "view", "source_property_name": "('%.120s' * #rest)",                "target_property_name": "#raw"  },
+  { "binding_type": "view", "source_property_name": "(#raw - '$')",                      "target_property_name": "#field" }
+]
 ```
 
 - **[EXP-12]** String `-` erases **every occurrence.** So padding characters (`$`, etc.) and reserved characters must not appear in the body, and the encoder must remove them in advance. For the same reason `(#s - #head)` also erases the same string as `#head` if it appears later again. Make the head part long and unique enough. On Windows 1.26.65.1 `'xaxbx' - 'x'` was `ab` and `'abab' - 'ab'` was an empty string ([measurement record](../design/json-ui-claims.mdx#22-string-minus-and-leading-characters)). `{measured, working pack, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-734 (Windows 1.26.70.3), measured: jui70-ka-2 (Windows 1.26.70.3, 2026-12-12))

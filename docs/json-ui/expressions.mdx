@@ -37,11 +37,13 @@ sources:
 
 **예 2. 제목 문자열에 `boss`가 들어 있을 때만 보이기(포함 검사, EXP-07).** 문자열 빼기가 모든 출현을 지우므로, 지운 결과가 원래와 다르면 `boss`가 들어 있다는 뜻이다.
 
-```json
-{ "binding_type": "global", "binding_name": "#title_text" },
-{ "binding_type": "view",
-  "source_property_name": "(not ((#title_text - 'boss') = #title_text))",
-  "target_property_name": "#visible" }
+```json title="bindings"
+[
+  { "binding_type": "global", "binding_name": "#title_text" },
+  { "binding_type": "view",
+    "source_property_name": "(not ((#title_text - 'boss') = #title_text))",
+    "target_property_name": "#visible" }
+]
 ```
 
 **예 3. 접두사 검사(EXP-08).** `'%.Ns' * #s`는 `#s`의 앞 N바이트다. 아래는 제목이 `a1;`로 시작할 때 참이 되는 식이다(`a1;`이 3바이트).
@@ -177,11 +179,13 @@ Remember that the usage of this format is limited.
 - **[EXP-10]** `'%.Ns' * X`는 바인딩(`#…`), 바인딩을 포함한 식(`('%.7s' * (#text - ('%.6s' * #text)))`), 문자열 리터럴을 모두 자른다. Windows 1.26.65.1에서 `(('%.3s' * 'abcdef') + (#v - #v))`는 `abc`였다. 같은 식에서 `#` 속성을 빼면 `Must define a source property name in the binding!` 오류로 바인딩이 성립하지 않는다(BND-05, [실측 기록](../design/json-ui-claims.mdx#23-ns-자르기)). 생성 시점 상수 식 `"$cut": "('%.3s' * 'abcdef')"`도 `abc`로 잘린다. `#`가 없는 식은 읽을 때 바로 계산되고 결과가 `#`로 시작하지 않으면 바인딩 이름이 없어서 그 오류가 난다. 포맷 문자열은 왼쪽에 둔다. Windows 1.26.70.3에서 `#word`가 `Quartz`일 때 `('%.3s' * #word)`는 `Qua`, `(#word * '%.3s')`는 `%.3s`였다. `{실측, 작동팩, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): NB-720, NB-735 (Windows 1.26.70.3), 실측: jui70-exp (Windows 1.26.70.3, 2026-12-11), 실측: RE12 (Windows 1.26.70.3, 2026-12-15))
 - **[EXP-11]** **N바이트 뒤 L바이트 꺼내기**는 세 단계로 한다. 코드에서 `('%.Ns' * #s)`는 앞 N바이트를 바이트 단위로 자르고, `#s`에서 그 글자를 빼면 겹치지 않는 출현이 모두 지워지며(같은 머리가 뒤에 또 있으면 그것도 지워진다, EXP-12), 남은 글자에 `('%.Ls' * ...)`를 곱해 앞 L바이트를 얻는다. 한 식 `('%.Ls' * (#s - ('%.Ns' * #s)))`으로 써도 `#s)))`의 괄호가 두 묶음을 바르게 닫는다. `{실측, 작동팩, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): NB-722, NB-734, NB-735 (Windows 1.26.70.3), 실측: jui70-ka-2 (Windows 1.26.70.3, 2026-12-12))
 
-```json
-{ "binding_type": "view", "source_property_name": "('%.210s' * #form_button_text)",   "target_property_name": "#head" },
-{ "binding_type": "view", "source_property_name": "(#form_button_text - #head)",       "target_property_name": "#rest" },
-{ "binding_type": "view", "source_property_name": "('%.120s' * #rest)",                "target_property_name": "#raw"  },
-{ "binding_type": "view", "source_property_name": "(#raw - '$')",                      "target_property_name": "#field" }
+```json title="bindings"
+[
+  { "binding_type": "view", "source_property_name": "('%.210s' * #form_button_text)",   "target_property_name": "#head" },
+  { "binding_type": "view", "source_property_name": "(#form_button_text - #head)",       "target_property_name": "#rest" },
+  { "binding_type": "view", "source_property_name": "('%.120s' * #rest)",                "target_property_name": "#raw"  },
+  { "binding_type": "view", "source_property_name": "(#raw - '$')",                      "target_property_name": "#field" }
+]
 ```
 
 - **[EXP-12]** 문자열 `-`는 **모든 출현**을 지운다. 그래서 패딩 문자(`$` 등)와 예약 문자는 본문에 나오면 안 되고, 인코더가 미리 제거해야 한다. 같은 이유로 `(#s - #head)`는 `#head`와 같은 문자열이 뒤에 또 있으면 그것까지 지운다. 머리 부분은 충분히 길고 고유하게 만든다. Windows 1.26.65.1에서 `'xaxbx' - 'x'`는 `ab`, `'abab' - 'ab'`는 빈 문자열이었다([실측 기록](../design/json-ui-claims.mdx#22-문자열-빼기와-앞-글자)). `{실측, 작동팩, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): NB-734 (Windows 1.26.70.3), 실측: jui70-ka-2 (Windows 1.26.70.3, 2026-12-12))

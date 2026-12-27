@@ -78,6 +78,7 @@ const topics = [
   ]],
   ['content/blocks-group', '블록 정의와 표시', 2, [
     'guides/custom-block-addon',
+    'guides/connected-glass',
     'content/blocks',
     'content/blocks-reports-definition',
     'content/blocks-reports-rendering',
@@ -90,6 +91,7 @@ const topics = [
   ['content/entities-group', '엔티티와 속성', 4, [
     'guides/custom-entity',
     'guides/motion-kart',
+    'guides/rider-animation',
     'guides/motion-monster',
     'guides/motion-pet',
     'guides/motion-press',
@@ -109,6 +111,7 @@ const topics = [
   ]],
   ['scripting/runtime', '스크립트 실행과 진단', 2, [
     'guides/script-api-events',
+    'guides/surface-search',
     'scripting/overview-and-modules',
     'scripting/events',
     'scripting/debugging-and-tooling',

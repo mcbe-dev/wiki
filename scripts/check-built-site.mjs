@@ -1,14 +1,38 @@
 // Run on the complete Pages output. Both languages must work independently.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('build/ai/index.json', 'utf8'));
+for (const asset of ['llms.txt', 'ai/index.json']) {
+  assert(readFileSync(join('build', asset)).equals(readFileSync(join('static', asset))), asset);
+}
 const base = process.env.BASE_URL ?? '/';
 for (const [locale, docs, prefix] of [
   ['ko', 'docs', ''],
   ['en', 'i18n/en/docusaurus-plugin-content-docs/current', 'en/'],
 ]) {
   const dir = join('build', prefix);
+  const seen = new Set();
+  for (const page of catalog.pages) {
+    const entry = page[locale];
+    const url = new URL(entry.url);
+    assert(url.pathname.startsWith('/' + prefix), entry.url);
+    const target = join('build', url.pathname, 'index.html');
+    assert(statSync(target).size > 0, entry.url);
+    if (!entry.addons.length) continue;
+    const html = readFileSync(target, 'utf8');
+    for (const id of entry.addons) {
+      const { file, size } = addons[id];
+      const href = base + prefix + 'downloads/' + encodeURIComponent(file);
+      assert(html.includes('href="' + href + '"') || html.includes('href=' + href + ' '), entry.url + ' missing ' + href);
+      assert.equal(statSync(join(dir, 'downloads', file)).size, size, file);
+      seen.add(id);
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(addons).sort(), locale + ' missing downloads');
+  console.log(locale, catalog.pages.length, 'indexed pages and', seen.size, 'downloads verified');
   const expected = [];
   const actual = [];
   for (const name of readdirSync(docs, { recursive: true })) {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadRuleData } from './gen-rules.mjs';
+import { loadRuleData, verdict } from './gen-rules.mjs';
 
 export const CANONICAL = ['json-ui/conflicts', 'json-ui/community-reports', 'internals/findings-index', 'internals/json-ui-engine-findings', 'internals/ore-ui-engine-findings'];
 
@@ -27,7 +27,10 @@ export function parseRules(text, page) {
 
 export function rulesFromData(chapters, lang) {
   const rules = {};
-  for (const ch of chapters) for (const r of ch.rules) rules[r.id] = { title: cleanTitle(r[lang].text), page: `reference/rules/${ch.slug}` };
+  for (const ch of chapters) for (const r of ch.rules) {
+    const warning = verdict(r) === 'conflict' ? (lang === 'ko' ? '충돌 · ' : 'Conflict · ') : '';
+    rules[r.id] = { title: warning + cleanTitle(r[lang].text), page: `reference/rules/${ch.slug}` };
+  }
   return rules;
 }
 

@@ -1,0 +1,39 @@
+# MCBE Dev Wiki
+
+## Answering a Bedrock development question
+
+1. Identify the game build, stable or preview, client platform, local world or server implementation, enabled experiments and relevant pack order. Read the target project's manifests, installed type declarations and lockfile for API versions. Keep the engine version, file format and module versions separate.
+2. Search [the bilingual index](static/ai/index.json) by task, identifier or add-on ID. Each page has a stable repository ID, then `ko` and `en` records with title, description, canonical URL, local file, source IDs and downloadable add-ons. [llms.txt](static/llms.txt) lists starting points. Both files work in a fresh checkout.
+3. Open the task guide, follow the topic link, then check the experiment or pack. Read the surrounding conditions before citing a single row. Use the corresponding English path under `i18n/en/docusaurus-plugin-content-docs/current/` for an English answer.
+4. Report the recommended approach, applicable versions and limits, then cite the exact article section or rule ID. Identify untested environments. Keep observed failures and conflicting results visible.
+
+| Need | Start here | Check next |
+| --- | --- | --- |
+| Choose an implementation | [Guides](docs/guides/index.mdx) | [Experiments and example packs](docs/design/index.mdx) |
+| Change a screen or HUD | [JSON UI](docs/json-ui/index.mdx), [server UI](docs/server-ui/index.mdx), [Ore UI](docs/ore-ui/index.mdx) | [Rule data](rules/), [conflicts](docs/json-ui/conflicts.mdx) |
+| Build an add-on | [Pack basics](docs/basics/index.mdx), [content](docs/content/index.mdx) | [Rendering](docs/rendering/index.mdx), [scripts](docs/scripting/index.mdx) |
+| Diagnose a server issue | [Server coverage](docs/server/index.mdx) | Match BDS or the specific custom server and protocol version |
+| Trace a claim | [Evidence legend](docs/index.mdx), [sources](sources/) | [Native notes](native-notes/README.md), [trial kits](trials/README.md), [packs](addons/README.md) |
+
+For example, locate a pack without building the site.
+
+```sh
+node -e "for (const p of require('./static/ai/index.json').pages) if (p.ko.addons.includes('rider-link-kit')) console.log(p.ko.file, p.en.url)"
+```
+
+## Interpreting evidence
+
+- For JSON UI, read the rule in `rules/*.json` and check the generated chapter table. `level` lists evidence types, `status` tracks editorial proposals and `verdict` can flag a conflict or unverified result. The generator labels other rows according to documented measurements and inference. A measurement can coexist with a conflict.
+- Separate a client finding from server behavior, a local observation from remote multiplayer, and a simulator result from a game measurement. A pack manifest minimum is not proof of a successful run. Report the conditions that were actually tested.
+- Follow MDX imports to `src/examples/`. In JSON fences, bare object members belong inside braces. Schema notation and incomplete excerpts are labeled as text. Check the full example pack before copying fragments.
+- Respect attribution and redistribution flags in `sources/`. Keep detailed native traces in `native-notes/`. Link to public evidence where available.
+
+## Editing this repository
+
+Read [README](README.md) for the build and publishing workflow. Use Node.js 22+ and npm from the root. Check branch and changes before editing. Preserve existing edits, IDs, paths and anchors.
+
+- Write Korean in `docs/` and English at the same relative path under `i18n/en/docusaurus-plugin-content-docs/current/`. Share code via `src/examples/`. Link new guides from both guide indexes and place them in `src/plugins/topic-sidebar.mjs`.
+- Edit `rules/*.json` or the rule legends and run `npm run gen-rules`. Edit the source registry for source changes. Use `npm run prepare-site` to refresh all generated pages, index files and packaged downloads.
+- Run `npm run gen-ai` after changes to page metadata, paths or download boxes. Keep both generated files under `static/` in sync. Every packaged ID needs a literal `AddonDownload` in both languages and a backticked entry in both design indexes. Experimental `bp-main` and `rp-main` pairs require an explicit `build.json` opt-in.
+- Use `npm ci --omit=dev` for document checks or `npm ci --include=dev` for a full site build when installing dependencies. Run `npm test` and `npm run check`. For site changes run `npm run build` followed by `node scripts/check-built-site.mjs` on the complete bilingual output. A single-locale preview cannot satisfy the full site check.
+- The optional entity reference count test skips unless `MS_LEARN_DIR` points to a local `minecraft-creator` checkout with the reference examples. Review warnings separately from failed checks.

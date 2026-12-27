@@ -4,6 +4,8 @@
 
 MCBE Dev Wiki is a bilingual field guide for Minecraft Bedrock Edition developers. It covers JSON UI, server forms, add-ons, the Script API, rendering, and server protocols. You can follow a guide, inspect the pack behind it, and check which behaviors someone has reproduced in Bedrock.
 
+Use `node scripts/find.mjs techniques rider --full` to compare implementation options or `node scripts/find.mjs addons --purposes showcase --video true` for recorded examples. Both commands use the same [catalog](static/ai/catalog.json) as the site.
+
 ## Find a starting point
 
 | I want to… | Start here |
@@ -14,6 +16,10 @@ MCBE Dev Wiki is a bilingual field guide for Minecraft Bedrock Edition developer
 | Create an add-on | [Pack structure](https://wiki.mcbe.dev/en/basics/) · [Custom blocks](https://wiki.mcbe.dev/en/guides/custom-block-addon/) · [Script API](https://wiki.mcbe.dev/en/scripting/) · [Rendering](https://wiki.mcbe.dev/en/rendering/) |
 | Debug a client or server issue | [Pack loading](https://wiki.mcbe.dev/en/guides/pack-delivery-debugging/) · [Servers and protocols](https://wiki.mcbe.dev/en/server/) · [Engine internals](https://wiki.mcbe.dev/en/internals/) |
 | Work with an AI assistant | [Build and test an add-on](https://wiki.mcbe.dev/en/guides/ai-addon-workflow/) · [Reusable prompts](https://wiki.mcbe.dev/en/tools/ai-task-prompts/) · [MCP tools](https://wiki.mcbe.dev/en/tools/mcp-evidence/) |
+
+### Look up a task with an AI assistant
+
+Start with [AGENTS.md](AGENTS.md) for the reading order, verification limits and editing commands. The [short guide list](static/llms.txt) and [bilingual document index](static/ai/index.json) work offline and are published at [llms.txt](https://wiki.mcbe.dev/llms.txt) and [ai/index.json](https://wiki.mcbe.dev/ai/index.json). Each index entry pairs a repository ID with Korean and English titles, descriptions, canonical URLs, file paths, source IDs and downloadable pack IDs.
 
 ### Try a HUD experiment
 
@@ -31,9 +37,11 @@ The [test](scripts/hud-queue.test.mjs) runs the [same scheduling model](addons/h
 
 ### Read the evidence
 
+The [research audit](research/README.md) maps recorded evidence, conflicting reports, field trials and open questions. Run `npm run audit:research` to refresh the reports after reviewing the inputs. Use `npm run audit:research -- --check` to compare them without writing.
+
 The [verification legend](https://wiki.mcbe.dev/en/#verification-level-marks) explains the labels attached to claims. For example, `{measured}` points to an in-game observation, `{vanilla}` identifies a pattern in shipped game data, `{code}` records what an implementation shows, and `{inferred}` marks a conclusion drawn from other evidence.
 
-Check the game build, platform, pack order, and test conditions before applying a result. For JSON UI, use the [rule index](https://wiki.mcbe.dev/en/reference/rules/) to look up an ID and the [conflict table](https://wiki.mcbe.dev/en/json-ui/conflicts/) to investigate disagreements.
+Read the rule verdict separately from its evidence. A measurement can coexist with conflicting results. Check the game build, platform, pack order, and test conditions before applying a result. For JSON UI, use the [rule index](https://wiki.mcbe.dev/en/reference/rules/) to look up an ID and the [conflict table](https://wiki.mcbe.dev/en/json-ui/conflicts/) to investigate disagreements.
 
 ## Work on the wiki
 
@@ -51,7 +59,7 @@ Choose one installation. Each `npm ci` replaces the existing `node_modules` dire
 | Edit documentation and run checks | `npm ci --omit=dev` | `npm test` and `npm run check` |
 | Preview or build the Docusaurus site | `npm ci --include=dev` | `npm start` for Korean or `npm start -- --locale en` for English |
 
-Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges source records, generates the source and rule pages, and packages downloadable add-ons.
+Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges source records, generates the source and rule pages, refreshes the AI indexes and packages downloadable add-ons.
 
 ### Edit the right files
 
@@ -59,10 +67,13 @@ Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges
 | --- | --- |
 | Article or guide | Write the Korean original in [docs/](docs/) and the English version at the same relative path in [current/](i18n/en/docusaurus-plugin-content-docs/current/). |
 | Topic order or labels | Edit [topic-sidebar.mjs](src/plugins/topic-sidebar.mjs) and [English category labels](i18n/en/docusaurus-plugin-content-docs/current.json). Other translated interface strings live in [i18n/en/](i18n/en/). |
+| Page metadata, paths or downloads | Run `npm run gen-ai` after editing the articles. Include both generated files under `static/`. |
 | Shared code sample | Put one fenced block in [src/examples/](src/examples/) and import it in each MDX page that uses it. |
 | JSON UI rule | Edit [rules/](rules/) and run `npm run gen-rules`. Other rule families use the canonical tables listed in [rules.mjs](scripts/rules.mjs). |
 | Source or attribution | Edit [sources/](sources/), add the source ID to the page's `sources` front matter, and run `npm run prepare-site`. Include English metadata where applicable. |
 | Native analysis | Keep detailed traces in [native-notes/](native-notes/README.md), outside the published site. Summarize the relevant behavior and limits in the article. |
+
+Use `json` for valid JSON or object members that parse inside braces. Use `jsonc` for comments. The site labels object members automatically. Give schema notation, incomplete excerpts and command lists descriptive titles in `text` fences. Keep the original attribution.
 
 Keep implementation steps and version constraints in the topic article. Link to one experiment record for the setup, control, observations, and failures. Distinguish simulator results from in-game measurements. Add new guides to the [guide index](docs/guides/index.mdx) and trials to the [example index](docs/design/index.mdx) in both languages.
 
@@ -74,7 +85,7 @@ Preserve existing page IDs and incoming links when reorganizing content. If a se
 2. Use unique UUIDs and item identifiers. Tag the test launcher item with `bwiki:test_launcher` and open the test menu only when the player uses it.
 3. Match both manifest versions, the BP dependency on the RP, the version in each pack name and description, and the script's `PACK_VERSION` when present. A behavior pack name looks like `[mcbe-dev-wiki]hud-queue-bp_v1.0.1`.
 4. Run `npm run build-addons`. The [packager](scripts/build-addons.mjs) validates the packs and writes `static/downloads/[mcbe-dev-wiki]<id>_v<version>.mcaddon`.
-5. Embed the download with `<AddonDownload id="hud-queue" />`, substituting your ID. Test it in a separate world and record the loaded version.
+5. Embed the download with `<AddonDownload id="hud-queue" />`, substituting your ID. Use the same literal ID on both language pages and list it in backticks in both design indexes. Test it in a separate world and record the loaded version.
 
 ### Verify and publish
 
@@ -88,8 +99,8 @@ node scripts/check-built-site.mjs
 ```
 
 - **Tests** exercise the generators, navigation, and experiment models.
-- **Document checks** validate MDX, source IDs, attribution, links, and anchors. `ERR` fails the check. Review `WARN` entries for issues such as stale translations. See [check.mjs](scripts/check.mjs) for severity settings.
-- **Production builds** put Korean pages in `build/` and English pages in `build/en/`. The final check verifies the home pages, search files, and embedded videos. Use `npm run serve` to preview the result.
+- **Document checks** validate MDX, source IDs, attribution, links, anchors, JSON fences, index freshness and pack coverage. `ERR` fails the check. Review `WARN` entries for issues such as stale translations. See [check.mjs](scripts/check.mjs) for severity settings.
+- **Production builds** put Korean pages in `build/` and English pages in `build/en/`. The final check verifies the home pages, search files, indexed routes, packaged downloads and embedded videos. Use `npm run serve` to preview the result.
 - **Deployment** runs through GitHub Pages on successful builds of the public repository's `main` branch. Pull requests run the checks without publishing.
 
 <details>

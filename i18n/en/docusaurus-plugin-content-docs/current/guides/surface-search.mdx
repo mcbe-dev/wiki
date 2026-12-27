@@ -1,0 +1,26 @@
+---
+title: "Distinguish an empty column from an unloaded chunk"
+description: "Set the starting height for getTopmostBlock and handle property access errors separately from reads just after a BDS restart."
+sidebar_position: 29
+sources: [private-research, repo-guide]
+---
+
+import ReadSurface from '@site/src/examples/ReadSurface.mdx';
+
+**Read the block properties before declaring a surface found.** On Windows 1.26.71.1 an empty loaded End column returned `undefined`. An unloaded column returned a block object and threw when the test read `typeId`. `{measured}`
+
+## Handle each outcome
+
+Add this function to a [Script API project](./script-api-events.mdx). If the target API supports `isChunkLoaded`, check it first. Keep the property read inside the same try block because the chunk can unload during the operation. This example applies the findings and has not been tested separately in game.
+
+<ReadSurface />
+
+- For `found`, use the returned height and block type. The search can skip water and leaves, so the result can differ from the highest visible block.
+- For `empty`, check the starting height and dimension. The search range produced no result.
+- For `unloaded`, wait for loading and retry with a limit. Avoid caching the position as empty. Other errors propagate to the caller.
+
+## Test height and loading separately
+
+Place stone at y=199 and gold at y=210 in the same column with clear space above. Starting at 210 returned gold and starting at 209 returned stone. The downward search includes its starting cell. [Test cases](../scripting/world-and-dimensions.mdx#surface-search-height-and-unloaded-columns)
+
+Treat BDS startup separately. On Windows BDS 1.26.65.1, blocks in saved ticking areas were unreadable immediately after `worldLoad`. First successful reads occurred at server ticks 148–153 across two worlds. Check the target block instead of hardcoding a delay. [Restart measurements and limits](../scripting/world-and-dimensions.mdx#reading-saved-ticking-areas-after-a-restart)

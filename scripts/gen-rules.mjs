@@ -14,21 +14,34 @@ export const LEVELS = {
   pack: { ko: '작동팩', en: 'working pack' },
   code: { ko: '코드', en: 'code' },
   inferred: { ko: '추론', en: 'inferred' },
-  unverified: { ko: '미검증', en: 'unverified' },
-  conflict: { ko: '충돌', en: 'conflict' },
 };
+
+// Editorial adoption (status) and evidence (level) are independent of the verdict.
+// Do not upgrade a measurement into a universal compatibility claim.
+const VERDICTS = {
+  observed: { ko: '관찰됨', en: 'Observed' },
+  partial: { ko: '일부 추론', en: 'Partly inferred' },
+  unverified: { ko: '실측 미확인', en: 'No recorded test' },
+  conflict: { ko: '충돌', en: 'Conflict' },
+};
+
+export function verdict(r) {
+  if (r.verdict) return r.verdict;
+  if (!r.level.includes('measured')) return 'unverified';
+  return r.level.includes('inferred') ? 'partial' : 'observed';
+}
 
 const TEXT = {
   ko: {
     indexTitle: '규칙 ID 전체표',
-    indexDescription: (n) => `JSON UI 규칙 ${n}개를 장별 표로 나눈 목록이다. 근거 수준, ID 접두어, 번호 빈자리를 함께 적는다.`,
+    indexDescription: (n) => `JSON UI 규칙 ${n}개를 장별 표로 나눈 목록이다. 판정, 근거 종류, ID 접두어, 번호 빈자리를 함께 적는다.`,
     chapterTitle: (t) => `규칙: ${t}`,
-    chapterDescription: (t, n) => `${t} 장의 규칙 ${n}개를 근거 수준, 출처와 함께 적은 표다.`,
+    chapterDescription: (t, n) => `${t} 장의 규칙 ${n}개를 판정, 근거 종류, 출처와 함께 적은 표다.`,
     generated: '이 페이지는 `scripts/gen-rules.mjs`가 `rules/*.json`에서 만든다. 직접 고치지 않고 JSON을 고친 뒤 `npm run gen-rules`를 실행한다. 주제 페이지의 규칙 글머리(`- **[ID]**`)도 같은 원본에서 채워진다.',
     baseline: '규칙을 확인한 기준 판은 Windows 1.26.70.3 클라이언트이고, 바닐라 횟수는 판을 따로 적지 않으면 bedrock-samples v1.26.50.4 (46ba6ea)에서 셌다.',
     counts: (a, p) => `규칙은 채택 ${a}개, 제안 ${p}개다. 제안 규칙은 근거가 모자라거나 아직 본문 규칙으로 합치지 않은 것이라 "(제안)"을 붙인다.`,
-    topicLink: (href, t) => `설명과 예제는 주제 페이지 [${t}](${href})에 있다.`,
-    header: '| ID | 규칙 | 수준 | [근거 환경](../rules.mdx#근거-환경) | [출처](../source-abbreviations.mdx) |',
+    topicLink: (href, t) => `설명과 예제는 주제 페이지 [${t}](${href})에 있다. [판정과 근거 환경](../rules.mdx#근거-수준) · [출처 약어](../source-abbreviations.mdx)`,
+    header: '| ID | 판정 | 규칙 | 근거 종류 | [근거 환경](../rules.mdx#근거-환경) | [출처](../source-abbreviations.mdx) |',
     unknownEnv: '모름',
     proposedHeading: '제안 규칙',
     proposedLead: '아직 본문 규칙으로 합치지 않은 제안이다. 쓰기 전에 근거를 확인한다.',
@@ -43,14 +56,14 @@ const TEXT = {
   },
   en: {
     indexTitle: 'Full rule ID table',
-    indexDescription: (n) => `The ${n} JSON UI rules split into per-chapter tables, with the evidence levels, ID prefixes and unused numbers.`,
+    indexDescription: (n) => `The ${n} JSON UI rules split into per-chapter tables, with verdicts, evidence types, ID prefixes and unused numbers.`,
     chapterTitle: (t) => `Rules: ${t}`,
-    chapterDescription: (t, n) => `A table of the ${n} rules of the ${t} chapter with their evidence level and sources.`,
+    chapterDescription: (t, n) => `A table of the ${n} rules of the ${t} chapter with verdicts, evidence types and sources.`,
     generated: '`scripts/gen-rules.mjs` builds this page from `rules/*.json`. Do not edit it by hand; edit the JSON and run `npm run gen-rules`. The rule bullets on topic pages (`- **[ID]**`) are filled from the same source.',
     baseline: 'The baseline for checking the rules is the Windows 1.26.70.3 client, and vanilla counts come from bedrock-samples v1.26.50.4 (46ba6ea) unless another version is written.',
     counts: (a, p) => `There are ${a} adopted rules and ${p} proposed rules. A proposed rule lacks evidence or has not been merged into the adopted rules yet, so it is marked "(proposal)".`,
-    topicLink: (href, t) => `Explanations and examples are on the topic page [${t}](${href}).`,
-    header: '| ID | Rule | Level | [Evidence environment](../rules.mdx#evidence-environment) | [Source](../source-abbreviations.mdx) |',
+    topicLink: (href, t) => `Explanations and examples are on the topic page [${t}](${href}). [Verdicts and evidence](../rules.mdx#evidence-levels) · [Source abbreviations](../source-abbreviations.mdx)`,
+    header: '| ID | Verdict | Rule | Evidence | [Evidence environment](../rules.mdx#evidence-environment) | [Source](../source-abbreviations.mdx) |',
     unknownEnv: 'unknown',
     proposedHeading: 'Proposed rules',
     proposedLead: 'These proposals are not merged into the adopted rules yet. Check the evidence before using them.',
@@ -83,8 +96,9 @@ export function validateRuleData(chapters) {
       seen.add(r.id);
       if (!r.id.startsWith(`${ch.prefix}-`)) errs.push(`${r.id}: prefix differs from ${ch.file}`);
       if (r.status && r.status !== 'proposed') errs.push(`${r.id}: unknown status ${r.status}`);
+      if (r.verdict !== undefined && !['conflict', 'unverified'].includes(r.verdict)) errs.push(r.id + ': unknown verdict ' + r.verdict);
       if (!Array.isArray(r.level) || r.level.length === 0) errs.push(`${r.id}: missing level`);
-      else for (const l of r.level) if (!LEVELS[l]) errs.push(`${r.id}: level ${l} is not in the legend`);
+      else for (const l of r.level) if (!Object.hasOwn(LEVELS, l)) errs.push(`${r.id}: level ${l} is not in the legend`);
       for (const lang of ['ko', 'en']) {
         if (!r[lang]?.text) errs.push(`${r.id}: missing ${lang} text`);
         if (r[lang]?.text?.includes('\n')) errs.push(`${r.id}: ${lang} text has a line break`);
@@ -118,7 +132,7 @@ function splitSources(sources) {
   return items.map((s) => s.trim()).filter(Boolean);
 }
 
-export function isVerified(r) {
+export function hasMeasurementAndClientCode(r) {
   const items = splitSources(r.ko.sources ?? '');
   return r.level.includes('measured') && items.some((s) => CLIENT_CODE.test(s))
     && (items.some((s) => !EXTERNAL_SOURCE.test(s) && OWN_MEASUREMENT.test(s)) || TEXT_MEASUREMENT.test(r.ko.text));
@@ -126,7 +140,7 @@ export function isVerified(r) {
 
 export function shownSources(r, lang) {
   const sources = r[lang].sources ?? '';
-  if (!isVerified(r)) return sources;
+  if (verdict(r) === 'conflict' || !hasMeasurementAndClientCode(r)) return sources;
   let external = false;
   return splitSources(sources).filter((s) => {
     if (EXTERNAL_SOURCE.test(s)) external = true;
@@ -137,7 +151,7 @@ export function shownSources(r, lang) {
 
 export function codeKinds(r) {
   if (!r.level.includes('code')) return [];
-  if (isVerified(r)) return ['binary'];
+  if (hasMeasurementAndClientCode(r)) return ['binary'];
   const evidence = `${r.ko.text} ${r.ko.sources}`;
   const binary = BINARY_EVIDENCE.test(evidence);
   const source = !binary || RECONSTRUCTION.test(evidence);
@@ -179,13 +193,14 @@ const numOf = (id) => Number(id.split('-')[1]);
 
 export function renderBullet(r, lang, depth = 1) {
   const t = TEXT[lang];
+  const warning = verdict(r) === 'conflict' ? '**' + VERDICTS.conflict[lang] + '** · ' : '';
   const mark = r.status === 'proposed' ? `${t.proposedMark} ` : '';
   const sources = shownSources(r, lang);
   const src = sources ? rebase(` ([${t.sourceLabel}](../reference/source-abbreviations.mdx): ${sources})`, depth) : '';
-  return `- **[${r.id}]** ${mark}${rebase(r[lang].text, depth)} \`{${levelText(r, lang)}}\`${src}`;
+  return `- **[${r.id}]** ${warning}${mark}${rebase(r[lang].text, depth)} \`{${levelText(r, lang)}}\`${src}`;
 }
 
-const row = (r, lang) => `| ${r.id} | ${cell(rebase(r[lang].text, 2))} | ${levelText(r, lang)} | ${environmentText(r, lang)} | ${cell(rebase(shownSources(r, lang), 2))} |`;
+const row = (r, lang) => `| ${r.id} | ${VERDICTS[verdict(r)][lang]} | ${cell(rebase(r[lang].text, 2))} | ${levelText(r, lang)} | ${environmentText(r, lang)} | ${cell(rebase(shownSources(r, lang), 2))} |`;
 
 function frontmatter(title, description, position) {
   return ['---', `title: ${JSON.stringify(title)}`, `description: ${JSON.stringify(description)}`, `sidebar_position: ${position}`, 'sources:', '  - repo-guide', '  - private-research', '---', ''].join('\n');
@@ -195,8 +210,8 @@ export function renderChapterPage(ch, lang) {
   const t = TEXT[lang];
   const adopted = ch.rules.filter((r) => r.status !== 'proposed');
   const proposed = ch.rules.filter((r) => r.status === 'proposed');
-  const out = [frontmatter(t.chapterTitle(ch.title[lang]), t.chapterDescription(ch.title[lang], ch.rules.length), ch.order), t.generated, '', t.topicLink(`../../${ch.page}.mdx`, ch.title[lang]), '', t.header, '| --- | --- | --- | --- | --- |', ...adopted.map((r) => row(r, lang))];
-  if (proposed.length) out.push('', `## ${t.proposedHeading}`, '', t.proposedLead, '', t.header, '| --- | --- | --- | --- | --- |', ...proposed.map((r) => row(r, lang)));
+  const out = [frontmatter(t.chapterTitle(ch.title[lang]), t.chapterDescription(ch.title[lang], ch.rules.length), ch.order), t.generated, '', t.topicLink(`../../${ch.page}.mdx`, ch.title[lang]), '', t.header, '| --- | --- | --- | --- | --- | --- |', ...adopted.map((r) => row(r, lang))];
+  if (proposed.length) out.push('', `## ${t.proposedHeading}`, '', t.proposedLead, '', t.header, '| --- | --- | --- | --- | --- | --- |', ...proposed.map((r) => row(r, lang)));
   return out.join('\n') + '\n';
 }
 

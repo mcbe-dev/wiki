@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, checkPage, walk, missingTranslations } from './lib.mjs';
 import { loadRuleData, validateRuleData, plan, stale, REPO } from './gen-rules.mjs';
+import { planAI } from './gen-ai.mjs';
 import { loadRules } from './rules.mjs';
 import matter from 'gray-matter';
 import { markerErrors, anchorErrors, unknownIdErrors, parityErrors, integerDivisions, parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits } from './page-checks.mjs';
@@ -19,7 +20,7 @@ const SEVERITY = {
   'orphan-page': 'warn', // no other docs page links to the page
   'count-claim': 'warn', // "(N개)" heading or "세 가지다." line disagrees with the list/table below
   'community-date': 'warn', // index 기준 "커뮤니티 조사" end date is older than dates in community pages
-  'json-fence': 'warn', // ```json / ```jsonc fence that does not parse
+  'json-fence': 'error', // ```json / ```jsonc fence that does not parse
   'stale-english': 'warn', // the Korean page has a later commit than its English twin
 };
 
@@ -30,7 +31,7 @@ const { sources, errors } = loadRegistry(path.resolve(here, '../sources'));
 const lines = errors.map((e) => `ERR sources: ${e}`);
 const warnings = [];
 const report = (check, where, msg) => (SEVERITY[check] === 'error' ? lines : warnings).push(`${SEVERITY[check] === 'error' ? 'ERR' : 'WARN'} ${where}: [${check}] ${msg}`);
-const readPage = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const readPage = file => fs.readFileSync(file, 'utf8').replace(/\n/g, '\n');
 const legend = parseLegend(readPage(path.join(docs, 'index.mdx')));
 if (!legend) lines.push('ERR docs/index.mdx: no 검증 수준 표기 legend table found');
 const args = process.argv.slice(2);
@@ -38,6 +39,17 @@ const full = args.length === 0;
 if (full) {
   args.push(docs, enDocs);
   for (const rel of missingTranslations(docs, enDocs)) lines.push(`ERR ${rel}: missing English translation`);
+  if (!lines.length) {
+    const ai = planAI();
+    for (const error of ai.errors) lines.push('ERR catalog: ' + error);
+    for (const [file, text] of ai.files) {
+      const target = path.join(REPO, file);
+      if (!fs.existsSync(target) || readPage(target) !== text) lines.push('ERR ' + file + ': out of date, run npm run gen-ai');
+    }
+  }
+  for (const file of walk(path.join(REPO, 'src/examples'))) {
+    for (const h of jsonFenceHits(readPage(file))) report('json-fence', file + ':' + h.line, h.msg);
+  }
   const chapters = loadRuleData();
   const planned = plan(chapters);
   for (const e of [...validateRuleData(chapters), ...planned.errors]) lines.push(`ERR rules: ${e}`);

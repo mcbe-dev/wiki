@@ -6,6 +6,7 @@ import { execSync } from 'node:child_process';
 import topicSidebar from './src/plugins/topic-sidebar.mjs';
 import remarkDoubleTildeOnly from './src/plugins/remark-double-tilde-only.mjs';
 import remarkStaticVideo from './src/plugins/remark-static-video.mjs';
+import remarkJsonFragments from './src/plugins/remark-json-fragments.mjs';
 import remarkRuleRefs from './src/plugins/remark-rule-refs.mjs';
 import { loadRules } from './scripts/rules.mjs';
 
@@ -76,6 +77,7 @@ const config: Config = {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
           sidebarItemsGenerator: topicSidebar,
+          beforeDefaultRemarkPlugins: [[remarkJsonFragments, { en: isEn }]],
           remarkPlugins: [
             remarkDoubleTildeOnly,
             [remarkStaticVideo, { staticRoot: path.resolve(__dirname, 'static') }],

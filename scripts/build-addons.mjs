@@ -88,33 +88,41 @@ export function pack(addon) {
   return zipSync(entries, { level: 9 });
 }
 
-export function build(addonsDir, outDir, dataFile) {
-  const addons = fs
+export function addonIds(addonsDir) {
+  return fs
     .readdirSync(addonsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && packLayout(path.join(addonsDir, d.name)) !== undefined)
-    .map((d) => readAddon(path.join(addonsDir, d.name)));
+    .map((d) => d.name).sort();
+}
+
+export function addonMetadata(a) {
+  const version = versionOf(a.packs.bp);
+  const file = `[mcbe-dev-wiki]${a.id}_v${version}.mcaddon`;
+  const mev = a.packs.bp.header.min_engine_version;
+  const modules = (a.packs.bp.dependencies ?? []).filter((d) => d.module_name).map((d) => `${d.module_name} ${d.version}`);
+  return {
+    version,
+    file,
+    name: `[mcbe-dev-wiki]${a.id}`,
+    items: a.launchers,
+    minEngine: Array.isArray(mev) ? mev.join('.') : mev ?? null,
+    modules,
+    source: `addons/${a.id}`,
+  };
+}
+
+export function build(addonsDir, outDir, dataFile) {
+  const addons = addonIds(addonsDir).map(id => readAddon(path.join(addonsDir, id)));
   const errors = validate(addons);
   if (errors.length) throw new Error(errors.join('\n'));
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   const data = {};
   for (const a of addons) {
-    const version = versionOf(a.packs.bp);
-    const file = `[mcbe-dev-wiki]${a.id}_v${version}.mcaddon`;
+    const metadata = addonMetadata(a);
     const bytes = pack(a);
-    fs.writeFileSync(path.join(outDir, file), bytes);
-    const mev = a.packs.bp.header.min_engine_version;
-    const modules = (a.packs.bp.dependencies ?? []).filter((d) => d.module_name).map((d) => `${d.module_name} ${d.version}`);
-    data[a.id] = {
-      version,
-      file,
-      size: bytes.length,
-      name: `[mcbe-dev-wiki]${a.id}`,
-      items: a.launchers,
-      minEngine: Array.isArray(mev) ? mev.join('.') : mev ?? null,
-      modules,
-      source: `addons/${a.id}`,
-    };
+    fs.writeFileSync(path.join(outDir, metadata.file), bytes);
+    data[a.id] = { ...metadata, size: bytes.length };
   }
   fs.mkdirSync(path.dirname(dataFile), { recursive: true });
   fs.writeFileSync(dataFile, JSON.stringify(data, null, 1));
