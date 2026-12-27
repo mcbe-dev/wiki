@@ -17,7 +17,7 @@ export function renderProblems(rows,lang) {
     'sidebar_position: 0.4','sources: [repo-guide, private-research]','---','',
     en?'Record build, input, experiments and pack order. Test one change at a time on a copy of the world. The checks below are diagnostic suggestions. Follow the evidence for the actual test conditions.':
     '빌드, 입력, 실험 기능, 팩 순서를 기록한다. 월드 사본에서 한 번에 한 가지씩 바꾼다. 아래 절차는 진단을 위한 제안이다. 실제 시험 조건은 각 검증 기록에서 확인한다.',''];
-  for(const p of rows) lines.push('## '+p.title[lang]+' <RuleAnchor id="'+p.id+'" />','','1. '+p.check[lang],'2. '+p.fix[lang],'',
+  for(const p of rows) lines.push('## '+p.title[lang]+'<RuleAnchor id="'+p.id+'" />','','1. '+p.check[lang],'2. '+p.fix[lang],'',
     '['+(en?'Details':'상세 설명')+'](../'+p.page+'.mdx) · ['+(en?'Evidence':'검증 기록')+'](./techniques.mdx#'+p.technique+')'+
     (p.rules.length?' · '+p.rules.join(', '):''),'');
   return lines.join('\n');

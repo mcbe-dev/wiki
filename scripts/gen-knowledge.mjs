@@ -159,7 +159,7 @@ export function renderTechniques(data, lang) {
     if (!group.length) continue;
     lines.push('## ' + name, '');
     for (const t of group) {
-      lines.push('### ' + escape(t.title[lang]) + ' <RuleAnchor id="' + t.id + '" />', '');
+      lines.push('### ' + escape(t.title[lang]) + '<RuleAnchor id="' + t.id + '" />', '');
       const links = ['[' + (en ? 'Read the guide' : '설정과 근거') + '](../' + t.page + '.mdx)'];
       for (const rule of t.rules) links.push('[' + rule + '](../' + rules.get(rule).page + '.mdx#' + rule.toLowerCase() + ')');
       for (const addon of t.addons) links.push('[' + addon + '](https://github.com/mcbe-dev/wiki/tree/main/addons/' + addon + ')');

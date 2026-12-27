@@ -165,7 +165,9 @@ test("design index preserves former headings outside code fences", () => {
 });
 
 test("technique anchors attached to headings", () => {
-  assert.ok(anchorsOf('### Check <RuleAnchor id="tech-forms" />').has("tech-forms"));
+  const heading = '### Check<RuleAnchor id="tech-forms" />';
+  assert.deepEqual([...anchorsOf(heading)], ['check', 'tech-forms']);
+  assert.ok(anchorsOf('### Check <RuleAnchor id="tech-forms" />').has('tech-forms'));
 });
 
 test('Korean links use the heading IDs of the English twin', () => {
