@@ -19,7 +19,7 @@ Add-ons have no feature that defines a fluid. If block geometry draws the surfac
 
 | Environment | Method | Shape | Swimming | Number of new fluids |
 | --- | --- | --- | --- | --- |
-| Add-on | [Geometry and a script](#drawing-the-surface-with-geometry) | The levels and slopes of water | No | About eight |
+| Add-on | [Geometry and a script](#drawing-the-surface-with-geometry) | The levels and slopes of water | [Only floating and sinking](#inside-the-fluid) | About fifteen |
 | Add-on, pools that do not flow | [The water shape on a vanilla block](#still-pools-from-a-vanilla-block) | Always a full block high | Not checked | One per vanilla block you give up |
 | Your own server | [Borrowing the flowing water and lava blocks](#levels-and-slopes-drawn-by-the-engine) | Levels and slopes drawn by the game | Not checked | Two at most |
 | Your own server | [The water material on a custom block](#swimming-in-a-custom-block) | A cube or custom geometry | Yes | No limit checked |
@@ -62,6 +62,7 @@ To make a new fluid, copy the `fluids/acid` folder in the [template source](http
 | `isRenewable` | true | Whether two sources make a new source between them |
 | `light` | 0 | Light level (0 to 15) |
 | `reactions` | `[]` | [Blocks that form when it meets another fluid](#what-forms-when-fluids-meet) |
+| `inside` | `{}` | [Movement, fog and damage inside the fluid](#inside-the-fluid) |
 
 ## The shape of a fluid surface
 
@@ -122,14 +123,16 @@ A culling rule whose `geometry_part` names a bone, a cube and a face removes jus
 
 ### Splitting the number over block states
 
-One block state holds 16 values at most. The template writes a number for the shape and the level across three states, `fluid:high`, `fluid:middle` and `fluid:low`, and the direction in `fluid:turn`. The script uses the level to carry on with the flow after the world is reopened.
+One block state holds 16 values at most. The template writes a number for the shape across three states, `fluid:high`, `fluid:middle` and `fluid:low`, and the direction in `fluid:turn`. The sizes of the three states are the smallest combination whose product covers all shape numbers. For water that is 5, 13 and 14 values, which makes 3,640 with the 4 directions.
+
+The level has no state of its own. Several levels share a shape, so writing the level as well would take about twice as many permutations. The shape number only separates sources, flowing cells and falling cells, and the script remembers the exact level. After the world is reopened, it takes the level that fits both the shape and the distance to the nearest source or falling cell. In a test that restarted the server in the middle of a flow, all 236 cells went on to the same levels as water `{measured}`.
 
 | Fluid | Shapes at rest | Geometries | Block permutations |
 | --- | --- | --- | --- |
-| `decay` 1 (water) | 858 | 14 | 7,168 |
-| `decay` 2 (lava in the Overworld) | 1,043 | 17 | 8,192 |
+| `decay` 1 (water) | 858 | 14 | 3,640 |
+| `decay` 2 (lava in the Overworld) | 1,043 | 17 | 4,368 |
 
-A pack with both fluids still has 17 geometries. Fluids that only differ in texture share them. A world with more than 65,536 custom block permutations shows a warning, so stay at about eight fluids.
+A pack with both fluids still has 17 geometries. Fluids that only differ in texture share them. A world with more than 65,536 custom block permutations shows a warning, so stay at about fifteen fluids.
 
 Steep shapes that appear only for a moment while a fluid spreads or drains would bring the count to 2,044. The template shows the nearest shape in their place.
 
@@ -154,7 +157,7 @@ Water and acid were placed in the same terrain and compared cell by cell in ever
 
 The difference while draining comes from the order in which cells shrink. Vanilla water also changed this order when the same scene was in another chunk.
 
-Working out the flow makes ticks longer. On BDS on the test PC, the longest tick was 12 to 18ms while one source spread to 180 cells, and 103 to 110ms while nine sources spread to 1,596 cells at once. A fluid at rest took 1ms or less per 100 ticks `{measured}`.
+Working out the flow makes ticks longer. The template handles 64 cells per tick at most and leaves the rest for the next tick. On the test BDS the longest tick was 9ms while one source spread to 180 cells, and 20ms while nine sources spread to 1,596 cells at once. Without the limit the second scene took about 105ms `{measured}`. When many cells move at once the fluid spreads slightly later than water, but the shape at rest is the same.
 
 ### Pouring and filling buckets
 
@@ -176,13 +179,48 @@ Working out the flow makes ticks longer. On BDS on the test PC, the longest tick
 
 `self` and `other` take one block, or separate blocks for a source (`source`) and a flowing cell (`flowing`). `below` applies when this fluid is about to flow down into the other. Without a matching reaction the two fluids block each other. A contact only has to be listed in one of the two fluids.
 
+## Inside the fluid
+
+The game does not treat a custom block as water, so anything inside falls as if through air. In every tick the template reads the cells at the player's feet and head, and a script imitates movement in water.
+
+- **Floating and sinking**: `applyKnockback` sets the vertical speed. `inputInfo.getButtonState` reads the jump button. Items and mobs are lifted to the surface with `applyImpulse`.
+- **Current**: the four corner heights give the way downhill, and the script pushes in that direction.
+- **Fall damage**: canceled in the `entityHurt` before event.
+- **Fog**: the `/fog` command turns it on when the head goes under and off when it comes out.
+
+`applyKnockback` halves the motion there was before it adds the new one. Without allowing for that, a player sinks about six times faster than in water and also moves forward more slowly. The template sends that much extra. These are the distances per tick in pools and channels of the same depth `{measured}`.
+
+| Movement (blocks per tick) | Acid | Vanilla water |
+| --- | --- | --- |
+| Rising with the jump key | 0.15 | 0.17 |
+| Sinking without a key | 0.05 | 0.03 |
+| Moving forward at the surface | 0.10 | 0.11 |
+| Drifting with the current | 0.07 | 0.07 |
+
+A fall from 20 blocks up did no damage, and the jump and forward keys brought the player out onto ground level with the surface.
+
+`inside` in `fluid.json` changes this for each fluid. This example hurts like lava.
+
+```json
+{ "inside": { "damage": 4, "sink": 0.5, "fog": "#6B2A0A" } }
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `fog` | A darker average color of the still surface | Fog color. `false` leaves the fog out |
+| `damage` | 0 | Damage per second |
+| `sink` | 1 | Multiplies the sinking speed |
+| `current` | 1 | Multiplies the current. 0 turns it off |
+| `isExtinguishing` | false | Whether it puts out burning entities |
+
 ## Limits of an add-on fluid
 
-- Players cannot swim in it. The game decides whether something is in water by the material of the block, and an add-on cannot change the material. Your own server [can send one](#swimming-in-a-custom-block).
+- There is no swimming pose, and players do not run out of breath. The game decides whether something is in water by the material of the block, and an add-on cannot change the material. Your own server [can send one](#swimming-in-a-custom-block).
+- The server sends the movement inside the fluid, so it may look jerky on a slow connection `{inferred}`.
 - Rounded corner heights differ from vanilla by up to about 0.9 pixels.
 - The flowing texture turns in steps of 45°. In vanilla it follows the exact direction of the flow.
 - Other blocks cannot be waterlogged with a custom fluid.
-- An update that changes how states are numbered scrambles the shapes of fluids already placed. After release, try it on a copy of the world before you change `decay` or add a fluid with a different `decay`.
+- An update that changes how states are numbered scrambles the shapes of fluids already placed. This includes going from template 1.1.0 to 1.2.0. After release, try it on a copy of the world before you change `decay` or add a fluid with a different `decay`.
 
 ## Still pools from a vanilla block
 

@@ -23,7 +23,7 @@ function makeScene(i) {
 }
 /** Whether a cell shows exactly the corners that the rule of the game gives. */
 function isExact(dim, flow, x, y, z) {
-  const own = flow.heightAt(FLUID, x, y, z), placement = readPlacement(dim.getBlock({ x, y, z }).permutation), shape = SHAPES[FLUIDS[FLUID].looks.find(([look]) => look === placement >> 2)?.[1]];
+  const own = flow.heightAt(FLUID, x, y, z), placement = readPlacement(FLUID, dim.getBlock({ x, y, z }).permutation), shape = SHAPES[FLUIDS[FLUID].looks.find(([look]) => look === placement >> 2)?.[1]];
   if (own === 9) return !shape;
   const at = (dx, dz) => flow.heightAt(FLUID, x + dx, y, z + dz), [n, e, s, w] = [at(0, -1), at(1, 0), at(0, 1), at(-1, 0)];
   const corners = [corner(own, n, w, at(-1, -1)), corner(own, n, e, at(1, -1)), corner(own, s, e, at(1, 1)), corner(own, s, w, at(-1, 1))];
@@ -44,7 +44,8 @@ async function run() {
   for (let t = 0; t < LONG * 2; t++) {
     for (const s of scenes) {
       for (const [x, y, z, delay] of s.pour) for (const [at, a, b] of [[delay * SLOW, real, ours], [LONG + delay * SLOW, air, air]]) if (t === at) {
-        const place = { x: s.x + x, y: Y + y, z: s.z + z }; dim.setBlockPermutation(place, a); dim.setBlockPermutation({ ...place, x: place.x + AWAY }, b);
+        const place = { x: s.x + x, y: Y + y, z: s.z + z }; if (b === air) { flow.cells.clear(); flow.readAround(place.x + AWAY, place.y, place.z); }
+        dim.setBlockPermutation(place, a); dim.setBlockPermutation({ ...place, x: place.x + AWAY }, b);
         // The game reports a removal one tick later than a placement
         if (b === air) { flow.cells.clear(); flow.touch(place.x + AWAY, place.y, place.z); flow.notify(place.x + AWAY, place.y, place.z); }
       }
@@ -60,7 +61,7 @@ async function run() {
       const count = exact[t >= LONG ? 2 : t >= LONG - SLOW ? 1 : 0];
       for (const k of b.keys()) { const [x, y, z] = k.split(",").map(Number); count[2]++; if (isExact(dim, flow, s.x + AWAY + x, Y + y, s.z + z)) count[1]++; }
     }
-    if (t === LONG - 1) restDepths = flow.depths.size;
+    if (t === LONG - 1) restDepths = flow.known.size;
     flow.cells.clear();
     await system.waitTicks(1);
   }

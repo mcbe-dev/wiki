@@ -7,6 +7,9 @@ import { FLUIDS } from "./fluids.js";
 export const SOLID = -1;
 const base = 10, toIndex = (a, b, c, d) => ((a * base + b) * base + c) * base + d;
 export const toSteps = (depth) => (depth >= 8 ? 8 : 8 - depth);
+/** What the state tells of the depth. The exact depth follows from the cells around, see Flow.derive. */
+export const SOURCE = 0, FLOWING = 1, FALLING = 2;
+export const toRole = (depth) => (depth === 0 ? SOURCE : depth >= 8 ? FALLING : FLOWING);
 
 /** The game's rule: the average of the four cells around a corner, where high cells weigh ten times as much. */
 export function corner(own, a, b, diagonal) {
@@ -21,56 +24,63 @@ export function corner(own, a, b, diagonal) {
   return Math.floor(sum / weights + 0.5);
 }
 
-/** For each fluid: placements (look * 4 + turn) by depth and corners, all placements of a depth, and the depth of each look. */
+/** For each fluid: placements (look * 4 + turn) by role and corners, all placements of a role, and the role of each look. */
 const tables = FLUIDS.map(({ looks }) => {
-  const known = Array.from({ length: 9 }, () => new Int32Array(base ** 4).fill(-1));
-  const choices = Array.from({ length: 9 }, () => []), depths = [];
-  for (const [look, shape, depth] of looks) {
-    depths[look] = depth;
+  const known = Array.from({ length: 3 }, () => new Int32Array(base ** 4).fill(-1));
+  const choices = Array.from({ length: 3 }, () => []), roles = [], shapes = [], fits = [];
+  for (const [look, shape, role, flowing] of looks) {
+    fits[look] = flowing;
+    roles[look] = role;
+    shapes[look] = shape;
     const c = SHAPES[shape];
     for (let turn = 3; turn >= 0; turn--) {
       const corners = c.map((_, i) => c[(i - turn + 4) % 4]);
-      known[depth][toIndex(...corners)] = look * 4 + turn;
-      choices[depth].push([look * 4 + turn, corners]);
+      known[role][toIndex(...corners)] = look * 4 + turn;
+      choices[role].push([look * 4 + turn, corners]);
     }
   }
-  return { known, choices, depths };
+  return { known, choices, roles, shapes, fits };
 });
 
-/** Covered cells look the same for every depth and turn, so 16 depths fit into 4 looks of 4 turns. */
+/** Covered cells look the same for every turn, so the turn tells the role. */
 export function findPlacement(fluid, depth, isCovered, nw, ne, se, sw) {
-  if (isCovered) return FLUIDS[fluid].covered * 4 + depth;
-  const known = tables[fluid].known[Math.min(depth, 8)], index = toIndex(nw, ne, se, sw);
-  if (known[index] < 0) known[index] = findNearest(fluid, depth, [nw, ne, se, sw]);
+  const role = toRole(depth);
+  if (isCovered) return FLUIDS[fluid].covered * 4 + role;
+  const known = tables[fluid].known[role], index = toIndex(nw, ne, se, sw);
+  if (known[index] < 0) known[index] = findNearest(fluid, role, [nw, ne, se, sw]);
   return known[index];
 }
 /** Shapes that show up only for a moment have no model. A flowing cell never takes the look of a source, or the other way round. */
-function findNearest(fluid, depth, corners) {
-  const { choices } = tables[fluid];
+function findNearest(fluid, role, corners) {
   let best = -1, least = Infinity;
-  for (const other of depth === 0 ? [0] : depth >= 8 ? [8] : [1, 2, 3, 4, 5, 6, 7]) {
-    for (const [placement, c] of choices[other]) {
-      const far = c.reduce((sum, height, i) => sum + (height - corners[i]) ** 2, 0) + Math.abs(other - Math.min(depth, 8)) / 100;
-      if (far < least) { least = far; best = placement; }
-    }
+  for (const [placement, c] of tables[fluid].choices[role]) {
+    const far = c.reduce((sum, height, i) => sum + (height - corners[i]) ** 2, 0);
+    if (far < least) { least = far; best = placement; }
   }
   return best;
 }
 
-/** The depth that a state stands for. The scripts remember it where a cell shows the shape of another depth. */
-export function readDepth(fluid, placement) {
-  const rest = placement - FLUIDS[fluid].covered * 4;
-  return rest >= 0 && rest < 16 ? rest : tables[fluid].depths[placement >> 2] ?? 0;
+export function readRole(fluid, placement) {
+  return placement >> 2 === FLUIDS[fluid].covered ? Math.min(placement & 3, FALLING) : tables[fluid].roles[placement >> 2] ?? SOURCE;
+}
+/** The depths (bits) at which a flowing cell can have the shape that it shows; 0 if any. */
+export function readDepths(fluid, placement) { return tables[fluid].fits[placement >> 2] ?? 0; }
+/** The corners that a state shows (nw, ne, se, sw), in ninths of a block. */
+export function readCorners(fluid, placement) {
+  const look = placement >> 2, turn = placement & 3;
+  if (look === FLUIDS[fluid].covered) return [9, 9, 9, 9];
+  const c = SHAPES[tables[fluid].shapes[look]] ?? [8, 8, 8, 8];
+  return c.map((_, i) => c[(i - turn + 4) % 4]);
 }
 
 const cache = FLUIDS.map(() => []);
 export function toPermutation(fluid, placement) {
-  const look = placement >> 2;
+  const look = placement >> 2, [, middle, low] = FLUIDS[fluid].sizes;
   return (cache[fluid][placement] ??= BlockPermutation.resolve(FLUIDS[fluid].id, {
-    "fluid:high": look >> 8, "fluid:middle": (look >> 4) & 15, "fluid:low": look & 15, "fluid:turn": placement & 3,
+    "fluid:high": Math.floor(look / (middle * low)), "fluid:middle": Math.floor(look / low) % middle, "fluid:low": look % low, "fluid:turn": placement & 3,
   }));
 }
-export function readPlacement(permutation) {
-  const states = permutation.getAllStates();
-  return ((states["fluid:high"] * 16 + states["fluid:middle"]) * 16 + states["fluid:low"]) * 4 + states["fluid:turn"];
+export function readPlacement(fluid, permutation) {
+  const [, middle, low] = FLUIDS[fluid].sizes, states = permutation.getAllStates();
+  return ((states["fluid:high"] * middle + states["fluid:middle"]) * low + states["fluid:low"]) * 4 + states["fluid:turn"];
 }
