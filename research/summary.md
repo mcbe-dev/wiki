@@ -43,7 +43,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [아이템과 제작](reports/items.md) | 28 | 5 | 622 | 55 | 1 | 0 | 18 | 9 |
 | [엔티티](reports/entities.md) | 75 | 4 | 952 | 68 | 7 | 2 | 21 | 10 |
 | [Script API와 명령](reports/scripting.md) | 17 | 13 | 1474 | 51 | 3 | 3 | 98 | 7 |
-| [JSON UI](reports/json-ui.md) | 59 | 41 | 3359 | 85 | 105 | 6 | 128 | 3 |
+| [JSON UI](reports/json-ui.md) | 59 | 41 | 3361 | 85 | 105 | 6 | 128 | 3 |
 | [서버 UI와 인벤토리](reports/server-ui.md) | 28 | 26 | 2527 | 61 | 11 | 3 | 92 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 522 | 5 | 0 | 0 | 4 | 0 |

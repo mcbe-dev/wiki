@@ -1,3 +1,4 @@
+import {measurements} from './pack-evidence.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DOCS, REPO } from './gen-rules.mjs';
@@ -54,6 +55,7 @@ export function compileCatalog(data, fields, profiles = authored('techniques'), 
     }
     const text = read(path.join(DOCS.ko, article + '.mdx'));
     for (const run of tested) {
+      if (run.packVersion && (!/^\d+\.\d+\.\d+$/.test(run.packVersion) || !text.includes(run.packVersion))) throw Error(id + ' invalid tested pack version');
       if (!run.platform || !/^\d+(\.\d+){2,3}$/.test(run.build) || !text.includes(run.build)) {
         throw Error(id + ' missing measurement reference ' + run.build);
       }
@@ -64,7 +66,7 @@ export function compileCatalog(data, fields, profiles = authored('techniques'), 
     const techniques = data.techniques.filter(t => t.addons.includes(id)).map(t => t.id);
     if (!techniques.length) throw Error(id + " has no linked technique");
     return decorate({
-      id, ...rest, ...manifest, commands, article, guide, techniques, anchor: 'pack-' + id,
+      id, ...rest, ...manifest, ...measurements(id), commands, article, guide, techniques, anchor: 'pack-' + id,
       download: '/downloads/' + encodeURIComponent(manifest.file),
       stack: distinct([...item.stack, 'BP', 'RP', ...(manifest.modules.length ? ['Script API'] : [])]),
       image: media(item, 'image', text), video: media(item, 'video', text),

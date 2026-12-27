@@ -57,7 +57,7 @@ function PackDetails({ pack, en, base }: { pack: Pack; en: boolean; base: string
     <dl className={css.specs}>
       <dt>{en ? 'Purpose' : '용도'}</dt><dd>{pack.purposes.map(k => label(k,en)).join(' · ')}</dd>
       <dt>{en ? 'Techniques' : '사용 기술'}</dt><dd>{pack.stack.join(' · ')}</dd>
-      <dt>{en ? 'Test records' : '실측 기록'}</dt><dd>{pack.tested.map(r => r.platform + ' ' + r.build).join(' · ') || label('unknown',en)}</dd>
+      <dt>{en ? 'Test records' : '실측 기록'}</dt><dd>{pack.tested.map(r => r.platform + ' ' + r.build + ' · ' + (en ? 'pack ' : '팩 ') + (r.packVersion ?? label('unknown',en))).join(' · ') || label('unknown',en)}</dd>
       <dt>{en ? 'Manifest minimum' : '팩 최소 버전'}</dt><dd>{pack.minEngine || '—'}</dd>
       <dt>Script API</dt><dd>{pack.modules.join(' · ') || (en ? 'No modules' : '모듈 없음')}</dd>
       <dt>{label('toggles',en)}</dt><dd>{label(pack.toggles,en)}</dd>
@@ -67,6 +67,23 @@ function PackDetails({ pack, en, base }: { pack: Pack; en: boolean; base: string
       : 'Minecraft로 .mcaddon을 열고 새 월드에서 행동 팩과 리소스 팩, 치트를 켠다. 채팅에서 한 줄씩 실행한다. /give로 받은 아이템은 손에 들고 사용한다.'}</p>
     <pre>{pack.commands.join('\n')}</pre>
     <p className={css.caution}>{pack.caution[lang]}</p>
+    <a download={pack.id+'-run.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({
+      id: pack.id, distributed:pack.version, modules:pack.modules, commands:pack.commands,
+      compare:pack.tested, expected:pack.summary[lang], limits:pack.caution[lang], article:pack.article,
+      record:{build:null,platform:null,packVersion:null,players:null,profile:null,toggles:null,input:null,packOrder:null,
+        observation:null,evidence:null,status:'pending'},
+    },null,2))}>{en?'Save run sheet':'재현 기록지 저장'} ↓ JSON</a>
+    {pack.chart && <figure className={css.chart}>
+      <figcaption>{pack.chart.metric} · {en?'median per group, all CSV rows':'전체 CSV 행의 그룹별 중앙값'} ({pack.chart.unit})</figcaption>
+      {pack.chart.values.map(v=><div key={v.key}>
+        <span>{v.key}</span>
+        <meter min={0} max={Math.max(1,...pack.chart.values.map(x=>x.median))} value={v.median} aria-label={v.key}/>
+        <span>{v.median} (n={v.n})</span>
+      </div>)}
+    </figure>}
+    {!!pack.datasets.length && <details><summary>{en?'Raw measurements':'실측 원자료'} · {pack.datasets.length}</summary>
+      {pack.datasets.map(f=><div key={f}><a href={source+'blob/main/'+f}>{f.split('/').pop()} ↗</a></div>)}
+    </details>}
     <div className={css.actions}>
       <Link to={doc(pack.guide)}>{en ? 'Implementation guide' : '구현 가이드'}</Link>
       <Link to={doc(pack.article) + '#' + pack.anchor}>{en ? 'Study and setup' : '상세 기록과 설정'}</Link>

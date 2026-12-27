@@ -97,3 +97,11 @@ test('all packs have techniques and cross-checks require a matching environment'
   bad.experiments.find(e=>e.id===key).build='0.0.0';
   assert.throws(()=>compileCatalog(bad,fields), /invalid paired/);
 });
+
+test('raw samples and historic pack versions are independent of downloads',()=>{
+  const bus=pick('hud-bus','addons');
+  assert.ok(bus.datasets.includes(bus.chart.file));
+  assert.equal(bus.chart.values.find(v=>v.key==='dirty').median,2430);
+  const touch=pick('touch-probes','addons');
+  assert.notEqual(touch.version,touch.tested[0].packVersion);
+});
