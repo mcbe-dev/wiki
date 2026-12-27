@@ -7,7 +7,7 @@ const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
 const explorer = JSON.parse(readFileSync('build/ai/catalog.json', 'utf8'));
 const knowledge = JSON.parse(readFileSync('build/ai/knowledge.json', 'utf8'));
 const catalog = JSON.parse(readFileSync('build/ai/index.json', 'utf8'));
-for (const asset of ['llms.txt', 'ai/index.json', 'ai/knowledge.json', 'ai/catalog.json']) {
+for (const asset of ['llms.txt', 'ai/index.json', 'ai/knowledge.json', 'ai/catalog.json', 'ai/references.json', 'ai/problems.json']) {
   assert(readFileSync(join('build', asset)).equals(readFileSync(join('static', asset))), asset);
 }
 const base = process.env.BASE_URL ?? '/';
@@ -16,6 +16,15 @@ for (const [locale, docs, prefix] of [
   ['en', 'i18n/en/docusaurus-plugin-content-docs/current', 'en/'],
 ]) {
   const dir = join('build', prefix);
+  const issues = JSON.parse(readFileSync(join(dir, 'ai/problems.json'), 'utf8'));
+  const help = readFileSync(join(dir, 'reference/troubleshooting/index.html'), 'utf8');
+  const sections = new Set(Array.from(help.matchAll(/\bid=["']?([\w-]+)["']?(?=[\s>])/g), m => m[1]));
+  for (const issue of issues) {
+    assert(sections.has(issue.id), locale + ' missing symptom ' + issue.id);
+  }
+  const matrix = readFileSync(join(dir, 'reference/compatibility/index.html'), 'utf8');
+  const comparisons = Array.from(matrix.matchAll(/#(tech-[a-z0-9-]+)(?=["'\s>])/g), m => m[1]);
+  assert.deepEqual(comparisons.sort(), explorer.techniques.map(t => t.id).sort(), locale + ' comparison links');
   const evidence = readFileSync(join(dir, 'reference/techniques/index.html'), 'utf8');
   const anchors = [...evidence.matchAll(/\bid=["']?(tech-[a-z0-9-]+)["']?(?=[\s>])/g)].map(m => m[1]);
   assert.deepEqual(anchors.sort(), knowledge.techniques.map(t => t.id).sort(), locale + ' technique links');
