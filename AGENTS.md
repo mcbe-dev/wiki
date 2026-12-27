@@ -40,3 +40,11 @@ Read [README](README.md) for the build and publishing workflow. Use Node.js 22+ 
 - Run `npm run gen-ai` after changes to page metadata, paths or download boxes. Keep both generated files under `static/` in sync. Every packaged ID needs a literal `AddonDownload` in both languages and a backticked entry in both design indexes. Experimental `bp-main` and `rp-main` pairs require an explicit `build.json` opt-in.
 - Use `npm ci --omit=dev` for document checks or `npm ci --include=dev` for a full site build when installing dependencies. Run `npm test` and `npm run check`. For site changes run `npm run build` followed by `node scripts/check-built-site.mjs` on the complete bilingual output. A single-locale preview cannot satisfy the full site check.
 - The optional entity reference count test skips unless `MS_LEARN_DIR` points to a local `minecraft-creator` checkout with the reference examples. Review warnings separately from failed checks.
+
+## Local wiki MCP
+
+Install with `npm ci --omit=dev` or the full install above. Point the client at `node` with the absolute path to `scripts/wiki-mcp.mjs` as its only argument. The stdio server reads the published JSON once at startup. Restart after `npm run prepare-site`. No Minecraft instance or network connection is needed for lookups. Test the transport with `node --test scripts/wiki-mcp.test.mjs`.
+
+- Start with `search_techniques` or `search_references` using `q`, `offset` and `limit`. `find_known_issues` accepts symptoms such as `보라`.
+- Pass a claim or rule ID to `get_claim`, a technique ID to `find_conflicts` and a technique or pack ID to `find_compatible_versions`. Missing runs leave compatibility unknown.
+- `get_reproduction_steps` accepts a pack, issue, technique or trial variant such as `R131-B`. Never report a pending test as passed.

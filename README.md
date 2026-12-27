@@ -127,3 +127,17 @@ The project's original writing, code, and trial add-ons use the [MIT License](LI
 See the [license guide](https://wiki.mcbe.dev/en/reference/license/) and [source registry](https://wiki.mcbe.dev/en/reference/sources/) for individual terms. The `private-research` source ID groups findings whose underlying material cannot be published.
 
 MCBE Dev Wiki is an independent community project unaffiliated with Mojang or Microsoft.
+
+## Wiki MCP
+
+[로컬 MCP 설정과 조회 예](AGENTS.md#local-wiki-mcp) · [증상별 해결 절차](docs/reference/troubleshooting.mdx)
+
+`npm ci --omit=dev` 뒤 다음과 같이 저장소의 절대 경로를 지정한다. 이 서버는 표준 입출력으로 로컬 위키 자료만 읽는다. 게임을 실행하거나 설정을 변경하지 않는다.
+
+```json
+{
+  "mcpServers": {
+    "mcbe-wiki": { "command": "node", "args": ["/absolute/path/to/wiki/scripts/wiki-mcp.mjs"] }
+  }
+}
+```
