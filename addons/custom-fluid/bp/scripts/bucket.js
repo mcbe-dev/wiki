@@ -1,7 +1,7 @@
 // Fills an empty bucket from a source, and gives the empty one back after pouring, which the game does (minecraft:block_placer).
 import { EntityComponentTypes, EquipmentSlot, GameMode, ItemStack, system, world } from "@minecraft/server";
 import { FLUIDS } from "./fluids.js";
-import { readDepth, readPlacement } from "./look.js";
+import { SOURCE, readPlacement, readRole } from "./look.js";
 
 const REACH = 5, STEP = 0.1;
 const filledAt = new Map();
@@ -15,7 +15,7 @@ function fill(player) {
     if (!block) return;
     const fluid = FLUIDS.findIndex(({ id }) => id === block.typeId);
     if (fluid < 0) { if (!block.isAir && !block.isLiquid) return; continue; }
-    if (readDepth(fluid, readPlacement(block.permutation)) !== 0) continue;
+    if (readRole(fluid, readPlacement(fluid, block.permutation)) !== SOURCE) continue;
     filledAt.set(player.id, system.currentTick);
     block.setType("minecraft:air");
     if (player.getGameMode() === GameMode.Creative) return;

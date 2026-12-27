@@ -6,8 +6,8 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT
-SCRIPTS = ['main.js', 'engine.js', 'look.js', 'bucket.js']
-VERSION = [1, 1, 0]
+SCRIPTS = ['main.js', 'engine.js', 'look.js', 'bucket.js', 'inside.js']
+VERSION = [1, 2, 0]
 FLAT = 8            # the models are this many times too flat and stretched by the block, so that turning shears them
 PER_MODEL = 64      # bone_visibility takes no more entries
 CORNERS = ['nw', 'ne', 'se', 'sw']
@@ -160,13 +160,20 @@ def read_fluids():
         path = os.path.join(folder, name, 'fluid.json')
         if not os.path.exists(path): continue
         with open(path, encoding='utf-8') as file: data = json.load(file)
-        unknown = set(data) - {'id', 'name', 'ticks', 'decay', 'slopeSearch', 'isRenewable', 'light', 'ticksPerFrame', 'stillTicksPerFrame', 'reactions'}
+        unknown = set(data) - {'id', 'name', 'ticks', 'decay', 'slopeSearch', 'isRenewable', 'light', 'ticksPerFrame', 'stillTicksPerFrame', 'reactions', 'inside'}
         assert not unknown, f'{path}: unknown settings {sorted(unknown)}'
         assert 1 <= data.get('decay', 1) <= 7 and data.get('ticks', 5) >= 1, f'{path}: decay goes from 1 to 7, ticks from 1'
         still, flow = Picture(os.path.join(folder, name, 'still.png')), Picture(os.path.join(folder, name, 'flow.png')).scroll()
         fluids.append({'ticks': 5, 'decay': 1, 'slopeSearch': 4, 'isRenewable': True, 'light': 0, 'ticksPerFrame': 2, 'stillTicksPerFrame': 2, 'reactions': [], **data, 'key': data['id'].replace(':', '_'), 'still': still, 'flow': flow})
     assert len({f['id'] for f in fluids}) == len(fluids), 'two fluids have the same id'
     return fluids
+
+def to_inside(inside, where, still):
+    unknown = set(inside) - {'fog', 'damage', 'current', 'sink', 'isExtinguishing'}
+    assert not unknown, f'{where}: "inside" has unknown settings {sorted(unknown)}'
+    colors = [still.frames[0][x, y][:3] for x in range(still.size) for y in range(still.size)]
+    average = '#' + ''.join(f'{round(sum(c[i] for c in colors) / len(colors) * 0.8):02x}' for i in range(3))
+    return {'fog': average, 'damage': 0, 'current': 1, 'sink': 1, 'isExtinguishing': False, **inside}
 
 def to_reaction(reaction, where):
     unknown = set(reaction) - {'with', 'from', 'self', 'other', 'sound'}
@@ -213,33 +220,37 @@ def main():
     settings, terrain, items, flipbooks, langs, block_sounds = [], {}, {}, [], {'en_US': [], 'ko_KR': []}, {}
     for f in fluids:
         heights_of = by_decay[f['decay']]
-        looks_of = []       # by model: (bone, shape number, depth)
+        looks_of = []       # by model: (bone, shape number, role: 0 source, 1 flowing, 2 falling, bits of the depths that flow in this shape)
         for m, shapes in enumerate(models):
             looks = []
             for b, shape in enumerate(shapes):
                 index = m * PER_MODEL + b
-                if shape == COVERED: looks += [(b, index, None)] * 4
+                if shape == COVERED: looks.append((b, index, None, 0))
                 else:
-                    for own in sorted(heights_of.get(shape, []), reverse=True): looks += [(b, index, 8 - own)] + ([(b, index, 8)] if own == 8 else [])
+                    owns = heights_of.get(shape, ())
+                    flowing = sum(1 << (8 - own) for own in owns if own < 8)
+                    looks += [(b, index, role, flowing) for role, fits in enumerate((8 in owns, flowing, 8 in owns)) if fits]
             if looks: looks_of.append((m, looks))
         models_used, numbered, covered, first, look = [], [], None, None, 0
-        number = f"({state('high')} * 256 + {state('middle')} * 16 + {state('low')})"
+        count = sum(len(looks) for _, looks in looks_of)
+        sizes = min((s for s in itertools.product(range(1, 17), repeat=3) if math.prod(s) >= count and s[0] <= s[1] <= s[2]), key=math.prod)
+        number = f"({state('high')} * {sizes[1] * sizes[2]} + {state('middle')} * {sizes[2]} + {state('low')})"
         within = lambda lo, hi: f'{number} == {lo}' if lo == hi else f'{number} >= {lo} && {number} <= {hi}'
         for m, looks in looks_of:
             ranges, start = {}, look
-            for b, index, depth in looks:
+            for b, index, role, flowing in looks:
                 ranges.setdefault(b, [look, look])[1] = look
-                if depth is None: covered = look if covered is None else covered
+                if role is None: covered = look
                 else:
-                    numbered.append([look, index, depth])
-                    if order[index] == full and depth == 0: first = look
+                    numbered.append([look, index, role] + [flowing] * (role == 1))
+                    if order[index] == full and role == 0: first = look
                 look += 1
             visible = {f's{b}': within(*ranges[b]) if b in ranges else '0' for b in range(len(models[m]))}
             models_used.append((within(start, look - 1), {'identifier': f'geometry.fluid_{m}', 'culling': f'fluid:model_{m}', 'bone_visibility': visible}))
         assert look <= 4096, f"{f['id']}: too many looks"
         # The first value of each state makes up the look of a block that was just placed: a full source
         rotate = lambda count, v: list(range(v, count)) + list(range(v))
-        states = {'fluid:high': rotate((look - 1) // 256 + 1, first // 256), 'fluid:middle': rotate(16, first // 16 % 16), 'fluid:low': rotate(16, first % 16), 'fluid:turn': [0, 1, 2, 3]}
+        states = {'fluid:high': rotate(sizes[0], first // (sizes[1] * sizes[2])), 'fluid:middle': rotate(sizes[1], first // sizes[2] % sizes[1]), 'fluid:low': rotate(sizes[2], first % sizes[2]), 'fluid:turn': [0, 1, 2, 3]}
         is_clear = f['still'].is_clear or f['flow'].is_clear
         pictures = make_pictures(f['still'], f['flow'], is_clear)
         for name, (source, image) in pictures.items():
@@ -268,7 +279,13 @@ def main():
         name = f.get('name', f['id']); name = {'en_US': name, 'ko_KR': name} if isinstance(name, str) else name
         langs['en_US'] += [f"tile.{f['id']}.name={name['en_US']}", f"item.{f['id']}_bucket={name['en_US']} Bucket"]
         langs['ko_KR'] += [f"tile.{f['id']}.name={name.get('ko_KR', name['en_US'])}", f"item.{f['id']}_bucket={name.get('ko_KR', name['en_US'])} 양동이"]
-        settings.append({k: f[k] for k in ('id', 'ticks', 'decay', 'slopeSearch', 'isRenewable')} | {'reactions': [to_reaction(r, f['id']) for r in f['reactions']], 'covered': covered, 'looks': numbered})
+        inside = to_inside(f.get('inside', {}), f['id'], f['still'])
+        if inside['fog']:
+            air = {'fog_start': 0.0, 'fog_end': 6.0 if is_clear else 2.0, 'fog_color': inside['fog'], 'render_distance_type': 'fixed'}
+            write(f"rp/fogs/{f['key']}.json", {'format_version': '1.16.100', 'minecraft:fog_settings': {'description': {'identifier': f"{f['id']}_fog"}, 'distance': {'air': air, 'weather': air}}}, 1)
+            inside['fog'] = f"{f['id']}_fog"
+        else: del inside['fog']
+        settings.append({k: f[k] for k in ('id', 'ticks', 'decay', 'slopeSearch', 'isRenewable')} | {'reactions': [to_reaction(r, f['id']) for r in f['reactions']], 'inside': inside, 'covered': covered, 'sizes': sizes, 'looks': numbered})
         count = math.prod(len(v) for v in states.values())
         print(f"{f['id']}: {len(heights_of)} shapes, {len(models_used)} models, {count} block permutations")
     print(f'{len(geometries)} models in all')
