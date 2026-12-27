@@ -10,6 +10,7 @@ import remarkJsonFragments from './src/plugins/remark-json-fragments.mjs';
 import localized404 from './src/plugins/localized-404.mjs';
 import remarkEnglishHeadingIds from './src/plugins/remark-english-heading-ids.mjs';
 import { REDIRECTS } from './src/redirects.mjs';
+import remarkEvidence, { remarkEvidenceHeadings } from './src/plugins/remark-evidence.mjs';
 import remarkRuleRefs from './src/plugins/remark-rule-refs.mjs';
 import { loadRules } from './scripts/rules.mjs';
 
@@ -42,6 +43,8 @@ const ruleLocales = [
   path.resolve(__dirname, 'docs'),
   path.resolve(__dirname, 'i18n/en/docusaurus-plugin-content-docs/current'),
 ].map((root) => ({ root, rules: loadRules(root) }));
+
+const evidence = { roots: { ko: ruleLocales[0].root, en: ruleLocales[1].root } };
 
 const config: Config = {
   title: isEn ? 'MCBE Dev Wiki' : 'MCBE 개발 위키',
@@ -83,10 +86,12 @@ const config: Config = {
           beforeDefaultRemarkPlugins: [
             [remarkJsonFragments, { en: isEn }],
             [remarkEnglishHeadingIds, { root: ruleLocales[0].root, enRoot: ruleLocales[1].root }],
+            [remarkEvidenceHeadings, evidence],
           ],
           remarkPlugins: [
             remarkDoubleTildeOnly,
             [remarkStaticVideo, { staticRoot: path.resolve(__dirname, 'static') }],
+            [remarkEvidence, evidence],
             [remarkRuleRefs, { locales: ruleLocales }],
           ],
         },

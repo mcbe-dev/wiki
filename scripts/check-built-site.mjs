@@ -46,14 +46,20 @@ for (const [locale, docs, prefix] of [
     }
   }
   const seen = new Set();
+  let citations = 0;
   for (const page of catalog.pages) {
     const entry = page[locale];
     const url = new URL(entry.url);
     assert(url.pathname.startsWith('/' + prefix), entry.url);
     const target = join('build', url.pathname, 'index.html');
     assert(statSync(target).size > 0, entry.url);
-    if (!entry.addons.length) continue;
     const html = readFileSync(target, 'utf8');
+    const ids = kind => [...html.matchAll(new RegExp('\\bid=["\']?' + kind + '-(\\d+)(?=["\'\\s>])', 'g'))].map(m => m[1]);
+    const refs = ids('cite');
+    assert.deepEqual(refs, ids('evidence'), entry.url + ' mismatched evidence notes');
+    assert.equal(refs.length, new Set(refs).size, entry.url + ' duplicate citations');
+    citations += refs.length;
+    if (!entry.addons.length) continue;
     for (const id of entry.addons) {
       const { file, size } = addons[id];
       const href = base + prefix + 'downloads/' + encodeURIComponent(file);
@@ -63,6 +69,8 @@ for (const [locale, docs, prefix] of [
     }
   }
   assert.deepEqual([...seen].sort(), Object.keys(addons).sort(), locale + ' missing downloads');
+  assert(citations > 0, locale + ' missing evidence references');
+  console.log(locale, citations, 'paired evidence references verified');
   console.log(locale, catalog.pages.length, 'indexed pages and', seen.size, 'downloads verified');
   const expected = [];
   const actual = [];

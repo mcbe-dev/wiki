@@ -1,0 +1,109 @@
+import path from 'node:path';
+import { MARKS, headingsOf } from '../../scripts/page-checks.mjs';
+
+const caution = new Set(['추론', '미검증', '충돌', '실측 필요', '단일 보고',
+  'inferred', 'unverified', 'conflict', 'needs measurement', 'single report']);
+const skip = new Set(['code', 'link', 'linkReference', 'html', 'mdxjsEsm', 'mdxFlowExpression', 'mdxTextExpression']);
+
+function documentInfo(file, roots) {
+  if (!file.path) return;
+  for (const [lang, root] of Object.entries(roots)) {
+    const rel = path.relative(root, file.path);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel) && /\.mdx?$/.test(rel)) {
+      return { lang, page: rel.replaceAll('\\', '/').replace(/\.mdx?$/, '') };
+    }
+  }
+}
+
+export function evidenceTags(node, lang) {
+  if (node.type !== 'inlineCode') return;
+  const match = /^(?:\{|&#123;)([^{}]+)(?:\}|&#125;)$/.exec(node.value);
+  if (!match) return;
+  const tags = match[1].split(',').map(t => t.trim());
+  if (tags.every(t => MARKS[lang].includes(t))) return tags;
+}
+
+// Keep marker text out of the TOC, but retain the original English slug in
+// both languages. Restore the nodes after Docusaurus has collected the TOC.
+export function remarkEvidenceHeadings({ roots }) {
+  return (tree, file) => {
+    const doc = documentInfo(file, roots);
+    if (!doc) return;
+    let ids;
+    function visit(node) {
+      if (node.type === 'heading' && node.children.some(c => evidenceTags(c, doc.lang))) {
+        const data = node.data ??= {};
+        if (!data.hProperties?.id) {
+          ids ??= new Map(headingsOf(String(file.value)).map(h => [h.line, h.id]));
+          const id = ids.get(node.position.start.line);
+          if (!id) throw Error('Missing original heading ID in ' + file.path);
+          data.hProperties = { ...data.hProperties, id };
+        }
+        data.evidenceHeading = node.children;
+        node.children = node.children.filter(c => !evidenceTags(c, doc.lang));
+      }
+      node.children?.forEach(visit);
+    }
+    visit(tree);
+  };
+}
+
+const jsx = (name, props, flow = false) => ({
+  type: flow ? 'mdxJsxFlowElement' : 'mdxJsxTextElement',
+  name, children: [],
+  attributes: Object.entries(props).map(([name, value]) => ({ type: 'mdxJsxAttribute', name, value: String(value) })),
+});
+
+function plain(node) {
+  if (node.name === 'EvidenceRef') return '';
+  return node.value ?? node.children?.map(plain).join('') ?? '';
+}
+
+export default function remarkEvidence({ roots }) {
+  return (tree, file) => {
+    const doc = documentInfo(file, roots);
+    if (!doc) return;
+    const { lang, page } = doc;
+    const notes = [];
+    function visit(node) {
+      if (!node.children || skip.has(node.type)) return;
+      if (node.data?.evidenceHeading) {
+        node.children = node.data.evidenceHeading;
+        delete node.data.evidenceHeading;
+      }
+      const items = node.children;
+      let start = 0;
+      for (const [i, child] of items.entries()) {
+        const tags = evidenceTags(child, lang);
+        if (!tags) {
+          visit(child);
+          continue;
+        }
+        const label = tags.join(' · ');
+        // The glossary and home table explain the labels themselves.
+        if (page === 'index' || page === 'basics/glossary') {
+          items[i] = { type: 'text', value: label };
+          continue;
+        }
+        const prev = items[i - 1], next = items[i + 1];
+        if (prev?.type === 'text') prev.value = prev.value.trimEnd();
+        // Move terminal punctuation ahead of the superscript.
+        if (next?.type === 'text' && /^[.,!?。](?:\s|$)/.test(next.value)) {
+          const punctuation = next.value[0];
+          next.value = next.value.slice(1);
+          if (prev?.type === 'text') prev.value += punctuation;
+          else items.splice(i, 0, {type: 'text', value: punctuation});
+        }
+        const index = items[i] === child ? i : i + 1;
+        const text = items.slice(start, index).map(plain).join('').trim().replace(/\s+/g, ' ');
+        const excerpt = text.length > 64 ? '…' + text.slice(-62) : text;
+        const n = notes.length + 1;
+        notes.push({ n, label, excerpt });
+        items[index] = jsx('EvidenceRef', { n, label, warning: tags.filter(t => caution.has(t)).join(' · ') });
+        start = index + 1;
+      }
+    }
+    visit(tree);
+    if (notes.length) tree.children.push(jsx('EvidenceNotes', { records: JSON.stringify(notes) }, true));
+  };
+}
