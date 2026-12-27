@@ -59,7 +59,7 @@ function plain(node) {
   return node.value ?? node.children?.map(plain).join('') ?? '';
 }
 
-export default function remarkEvidence({ roots }) {
+export default function remarkEvidence({ roots, records, commit }) {
   return (tree, file) => {
     const doc = documentInfo(file, roots);
     if (!doc) return;
@@ -97,17 +97,22 @@ export default function remarkEvidence({ roots }) {
         }
         const index = items[i] === child ? i : i + 1;
         const text = items.slice(start, index).map(plain).join('').trim().replace(/\s+/g, ' ');
-        const excerpt = text.length > 64 ? '…' + text.slice(-62) : text;
+        const excerpt = text.length > 64 ? '…' + Array.from(text).slice(-62).join('') : text;
         const n = ++count;
-        notes.push({ n, label, excerpt });
+        const line = child.position.start.line;
+        const details = records?.[lang]?.[page]?.[line]?.[tags.join(', ')];
+        const id = items[0]?.type === 'strong' && /^\[([A-Z]{1,5}-\d{2,3})\]$/.exec(plain(items[0]))?.[1];
+        const rule = id ? records?.rules[id] : undefined;
+        notes.push({ n, label, excerpt, line, rule, ...details });
         items[index] = jsx('EvidenceRef', { n, label, warning: tags.filter(t => caution.has(t)).join(' · ') });
         start = index + 1;
       }
     }
+    const fileName = path.relative(path.dirname(roots.ko), file.path).replaceAll('\\', '/');
     const blocks = [];
     function flush() {
       if (!notes.length) return;
-      blocks.push(jsx('EvidenceNotes', { records: JSON.stringify(notes) }, true));
+      blocks.push(jsx('EvidenceNotes', { records: JSON.stringify(notes), fileName, commit: commit ?? 'main' }, true));
       notes.length = 0;
     }
     for (const block of tree.children) {

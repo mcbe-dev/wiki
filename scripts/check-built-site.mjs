@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REDIRECTS } from '../src/redirects.mjs';
+import { evidenceRecords } from './evidence-records.mjs';
 
+const records = evidenceRecords();
 const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
 const explorer = JSON.parse(readFileSync('build/ai/catalog.json', 'utf8'));
 const knowledge = JSON.parse(readFileSync('build/ai/knowledge.json', 'utf8'));
@@ -58,6 +60,15 @@ for (const [locale, docs, prefix] of [
     const refs = ids('cite');
     assert.deepEqual(refs, ids('evidence'), entry.url + ' mismatched evidence notes');
     assert.equal(refs.length, new Set(refs).size, entry.url + ' duplicate citations');
+    assert.equal((html.match(/class=["']?wiki-notes__links\b/g) ?? []).length, refs.length, entry.url + ' source count');
+    for (const [line, tags] of Object.entries(records[locale][page.id] ?? {})) {
+      for (const { raw, image } of Object.values(tags)) {
+        if (!raw) continue;
+        assert(html.includes('/' + entry.file + '#L' + line), entry.url + ' missing article location');
+        assert(html.includes('/' + raw.file + '#L' + raw.line), entry.url + ' missing research location');
+        if (image) assert(html.includes(base + prefix + image.slice(1)), entry.url + ' missing screenshot');
+      }
+    }
     citations += refs.length;
     if (!entry.addons.length) continue;
     for (const id of entry.addons) {

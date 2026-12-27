@@ -12,6 +12,7 @@ import remarkEnglishHeadingIds from './src/plugins/remark-english-heading-ids.mj
 import { REDIRECTS } from './src/redirects.mjs';
 import remarkEvidence, { remarkEvidenceHeadings } from './src/plugins/remark-evidence.mjs';
 import remarkRuleRefs from './src/plugins/remark-rule-refs.mjs';
+import { evidenceRecords } from './scripts/evidence-records.mjs';
 import { loadRules } from './scripts/rules.mjs';
 
 // Keep the fast compiler and in-memory dev cache. Disk caches grow with
@@ -91,7 +92,7 @@ const config: Config = {
           remarkPlugins: [
             remarkDoubleTildeOnly,
             [remarkStaticVideo, { staticRoot: path.resolve(__dirname, 'static') }],
-            [remarkEvidence, evidence],
+            [remarkEvidence, { ...evidence, records: evidenceRecords(), commit }],
             [remarkRuleRefs, { locales: ruleLocales }],
           ],
         },

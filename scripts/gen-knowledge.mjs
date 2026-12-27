@@ -9,6 +9,8 @@ import Ajv from 'ajv';
 import { REPO, DOCS, codeKinds, environments, loadRuleData, verdict } from './gen-rules.mjs';
 import { fields, trials, companions } from './audit-research.mjs';
 import { addonIds } from './build-addons.mjs';
+import { resolveSource } from './source-location.mjs';
+export { resolveSource };
 
 const read = file => fs.readFileSync(path.join(REPO, file), 'utf8').replaceAll('\r', '');
 const json = file => JSON.parse(read(file));
@@ -26,13 +28,6 @@ const statuses = {
   server: ['observed', 'not-reproduced', 'inconclusive'],
   document: ['documented'], native: ['code', 'inconclusive'], simulation: ['simulated', 'inconclusive'],
 };
-
-export function resolveSource({ file, find }, cache = new Map()) {
-  if (!cache.has(file)) cache.set(file, read(file).split('\n'));
-  const matches = cache.get(file).flatMap((s, i) => s.includes(find) ? [i + 1] : []);
-  if (matches.length !== 1) throw Error(file + ' has ' + matches.length + ' matches for ' + find);
-  return { file, line: matches[0] };
-}
 
 export function loadFields() {
   const dir = path.join(REPO, 'knowledge');

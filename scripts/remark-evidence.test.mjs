@@ -4,19 +4,20 @@ import path from 'node:path';
 import { compile } from '@mdx-js/mdx';
 import gfm from 'remark-gfm';
 import { MARKS } from './page-checks.mjs';
+import { evidenceRecords } from './evidence-records.mjs';
 import remarkEvidence, { evidenceTags, remarkEvidenceHeadings } from '../src/plugins/remark-evidence.mjs';
 
 const options = { roots: { ko: path.resolve('docs'), en: path.resolve('i18n/en/docusaurus-plugin-content-docs/current') } };
 const props = node => Object.fromEntries(node.attributes.map(a => [a.name, a.value]));
 const collect = node => [node, ...(node.children ?? []).flatMap(collect)];
 
-async function render(value, lang = 'ko', page = 'sample') {
+async function render(value, lang = 'ko', page = 'sample', records) {
   let toc, nodes;
   const capture = fn => () => tree => { fn(tree); };
   await compile({ path: path.join(options.roots[lang], page + '.mdx'), value }, {
     remarkPlugins: [gfm, [remarkEvidenceHeadings, options],
       capture(tree => { toc = structuredClone(tree.children.filter(c => c.type === 'heading')); }),
-      [remarkEvidence, options], capture(tree => { nodes = collect(tree); })],
+      [remarkEvidence, { ...options, records }], capture(tree => { nodes = collect(tree); })],
   });
   return {
     toc, nodes,
@@ -65,4 +66,29 @@ test('split by section without restarting the page sequence or adding empty pane
   assert.deepEqual(notes.map(group => group.map(n => n.n)), [[1], [2, 3]]);
   assert.equal(nodes.filter(n => n.name === 'EvidenceMode').length, 1);
   assert(!(await render('`{"foo":true}`')).nodes.some(n => n.name === 'EvidenceMode'));
+});
+
+test('both languages resolve the cited paragraph, raw notes, screenshot and rule verdict independently', async () => {
+  const records = evidenceRecords();
+  for (const lang of ['ko', 'en']) {
+    const data = Object.values(records[lang]['content/custom-fluids']).flatMap(line => Object.values(line));
+    const illustrated = data.find(row => row.image?.endsWith('server-levels.jpg'));
+    assert.equal(illustrated.raw.file, 'native-notes/custom-fluid.md');
+    assert.match(illustrated.environment, /Dragonfly/);
+    assert(data.some(row => row.related?.some(r => r.claim === 'claim-custom-fluid-bucket')));
+  }
+  const sample = '- **[COL-34]** A `{measured}`\n- A **[COL-34]** B `{code}`';
+  const { notes } = await render(sample, 'en', 'sample', records);
+  assert.equal(notes[0][0].rule.conflict, true);
+  assert(notes[0][0].rule.environments.includes('Windows 1.26.65.1'));
+  assert(!notes[0][1].rule);
+  assert.equal(notes[0][1].line, 2);
+});
+
+test('ambiguous or missing evidence cannot silently point to another claim', () => {
+  const row = { tag: '실측', source: {file:'native-notes/custom-fluid.md', find:'## 헤엄치기'} };
+  const check = item => evidenceRecords({'content/custom-fluids':[item]}, {experiments:[], claims:[], rules:[]});
+  assert.throws(() => check({...row, ko: '없는 예시 문장'}), /0 matches/);
+  assert.throws(() => check({...row, ko: '액체'}), /matches/);
+  assert.throws(() => check({...row, image: '/img/unknown-image.png'}), /Invalid evidence image/);
 });

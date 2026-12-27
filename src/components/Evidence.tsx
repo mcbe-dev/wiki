@@ -4,7 +4,17 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import './evidence.css';
 
-type Note = { n: number; label: string; excerpt: string };
+type Note = {
+  n: number;
+  label: string;
+  excerpt: string;
+  line: number;
+  raw?: { file: string; line: number };
+  image?: string;
+  environment?: string;
+  rule?: { id: string; page: string; environments: string[]; conflict: boolean };
+  related?: { claim: string; anchor: string; text: string; builds: string[] }[];
+};
 
 function useEnglish() {
   return useDocusaurusContext().i18n.currentLocale === 'en';
@@ -79,10 +89,13 @@ export function EvidenceRef({ n, label, warning }: { n: string; label: string; w
   );
 }
 
-export function EvidenceNotes({ records }: { records: string }) {
+export function EvidenceNotes({ records, fileName, commit }: { records: string; fileName: string; commit: string }) {
   const en = useEnglish();
   const links = useBrokenLinks();
-  const legend = useBaseUrl('/#verification-level-marks');
+  const base = useBaseUrl('/');
+  const legend = base + '#verification-level-marks';
+  const source = (file: string, line: number) =>
+    'https://github.com/mcbe-dev/wiki/blob/' + commit + '/' + file + '#L' + line;
   const notes: Note[] = JSON.parse(records);
   return (
     <details className="wiki-notes">
@@ -91,14 +104,35 @@ export function EvidenceNotes({ records }: { records: string }) {
         <span>{en ? notes.length : notes.length + '건'}</span>
       </summary>
       <ol>
-        {notes.map(({ n, label, excerpt }) => {
+        {notes.map(({ n, label, excerpt, line, raw, image, environment, rule, related }) => {
           const id = 'evidence-' + n;
           links.collectAnchor(id);
           return (
             <li key={n} id={id} tabIndex={-1}>
               <a className="wiki-notes__back" href={'#cite-' + n}
                 aria-label={(en ? 'Back to reference ' : '본문으로 돌아가기 ') + n}>[{n}] ↩</a>
-              <div><strong>{label}</strong>{excerpt && <span className="wiki-notes__quote">{excerpt}</span>}</div>
+              <div className="wiki-notes__entry">
+                <strong>{label}</strong>{excerpt && <span className="wiki-notes__quote">{excerpt}</span>}
+                {environment && <div>{environment}</div>}
+                {rule && (
+                  <div>
+                    <a href={base + rule.page + '/#' + rule.id.toLowerCase()}>{rule.id}</a>
+                    {rule.conflict && <strong className="wiki-cite__warning">{en ? 'Conflict' : '충돌'}</strong>}
+                    {rule.environments.length > 0 && <span> · {en ? 'Recorded environments' : '기록된 환경'} · {rule.environments.join(', ')}</span>}
+                  </div>
+                )}
+                {related?.map(item => (
+                  <div key={item.claim}>
+                    <a href={base + 'reference/techniques/#' + item.anchor}>{en ? 'Related finding' : '관련 기록'}</a>
+                    {' · '}{item.text}{item.builds.length > 0 && ' (' + item.builds.join(', ') + ')'}
+                  </div>
+                ))}
+                <div className="wiki-notes__links">
+                  <a href={source(fileName, line)}>{en ? 'Article source' : '문서 원문'}</a>
+                  {raw && <a href={source(raw.file, raw.line)}>{en ? 'Research notes' : '원자료'}</a>}
+                  {image && <a href={base + image.slice(1)}>{en ? 'Screenshot' : '스크린샷'}</a>}
+                </div>
+              </div>
             </li>
           );
         })}
