@@ -71,7 +71,7 @@ world.afterEvents.playerSpawn.unsubscribe(handler);  // 같은 참조가 필요�
 
 ### 긴 작업과 틱 예산
 
-`system.runJob`의 반복 횟수를 고정값으로 가정하면 부하가 걸릴 때 완료 시각이 달라진다. Windows 1.26.65에서는 유휴 틱에서 약 18ms를 받았지만 틱 간격이 50ms를 넘자 한 틱에 한 단계만 진행했다. 진행률은 완료한 작업 수로 계산한다. `{실측}` [시험 조건](../design/addon-technique-ideas.mdx#12-성능과-렌더링-추가)
+`system.runJob`의 반복 횟수를 고정값으로 가정하면 부하가 걸릴 때 완료 시각이 달라진다. Windows 1.26.65에서는 유휴 틱에서 약 18ms를 받았지만 틱 간격이 50ms를 넘자 한 틱에 한 단계만 진행했다. 진행률은 완료한 작업 수로 계산한다. `{실측}` [시험 조건](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering)
 
 ## 플레이어 입장 처리
 
@@ -121,7 +121,7 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.
 
 
-검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#검증-수준-표기)를 따른다. 이 페이지의 근거는 커뮤니티 보고이며 Mojang 공식 문서와 다를 수 있다.
+검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다. 이 페이지의 근거는 커뮤니티 보고이며 Mojang 공식 문서와 다를 수 있다.
 
 ### 이벤트
 
@@ -182,7 +182,7 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 #### 아이템 사용
 
 - **아이템 사용 이벤트 구분**: 안정 API에서 `itemStartUse`와 `itemStopUse`는 충전 가능한 아이템의 충전 시작·중단에 대응한다. `itemReleaseUse`는 충전 해제, `itemCompleteUse`는 충전 완료, `itemUse`는 성공한 아이템 사용을 알린다. 이벤트의 플레이어는 `event.source`로 읽는다. 눌렀다 떼는 입력과 이 이벤트의 대응은 대상 아이템에서 따로 확인한다. [WorldAfterEvents](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldafterevents?view=minecraft-bedrock-stable#itemstartuse)
-- **누르고 있기**: `itemStartUse`에서 `runInterval` 시작(Map에 `source.id` 키), `itemStopUse`에서 `clearRun`. 성능상 최선은 시작 틱 저장 후 정지 시 차이 계산. ~2틱 안에 멈추지 않으면 "홀드"로 판정. 계속 쓰는 아이템 트릭: `minecraft:use_modifiers`(큰 `use_duration`, `movement_modifier` 1) + `minecraft:throwable`(긴 draw duration) + `minecraft:projectile`(format 1.21.90) 또는 `minecraft:food` + `use_modifiers`(format 1.26.30). 사용 중 아이템 lore/DP를 계속 바꾸면 `itemStopUse`가 누락된다. `use_modifiers`의 `use_duration` 3600과 `use_animation`만 준 아이템으로도 누를 때 `itemStartUse`, 뗄 때 `itemReleaseUse`와 `itemStopUse`가 왔고, 시작과 정지의 `useDuration` 차이가 누른 틱 수였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-카메라-입력-권한-안개-누르는-아이템), 2026-12-16 Windows 1.26.71.1).
+- **누르고 있기**: `itemStartUse`에서 `runInterval` 시작(Map에 `source.id` 키), `itemStopUse`에서 `clearRun`. 성능상 최선은 시작 틱 저장 후 정지 시 차이 계산. ~2틱 안에 멈추지 않으면 "홀드"로 판정. 계속 쓰는 아이템 트릭: `minecraft:use_modifiers`(큰 `use_duration`, `movement_modifier` 1) + `minecraft:throwable`(긴 draw duration) + `minecraft:projectile`(format 1.21.90) 또는 `minecraft:food` + `use_modifiers`(format 1.26.30). 사용 중 아이템 lore/DP를 계속 바꾸면 `itemStopUse`가 누락된다. `use_modifiers`의 `use_duration` 3600과 `use_animation`만 준 아이템으로도 누를 때 `itemStartUse`, 뗄 때 `itemReleaseUse`와 `itemStopUse`가 왔고, 시작과 정지의 `useDuration` 차이가 누른 틱 수였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **차징 취소**: `world.beforeEvents.itemUse`로 활 발사 취소 가능, `afterEvents.itemStartUse`는 불가. 빈 `world.beforeEvents.itemUse` 리스너만 등록해도 번들 드롭/우클릭이 깨지는 버그(MCPE-222669; 2026-08, 2026-10 재보고). 번들 컴포넌트의 우클릭 상호작용은 이 버그 말고는 취소할 방법이 없다는 보고 `{단일 보고}`. 먹기 취소 API 없음(슬롯 전환/장비 제거 트릭은 desync·삭제 위험).
 - **쇠뇌**: 전용 이벤트 없음, 장전 상태(`minecraft:charged_item`) 비공개. 완료 사용 시 "장전됨"을 기록하고 다음 사용을 발사로 간주(아이템 DP는 슬롯에 되돌려 써야 유지). shooter/throwable 컴포넌트는 스크립트에 비공개.
 - **커스텀 아이템 컴포넌트 `onUse`가 엔티티 조준 시 멈춤**(26.20 이후, `minecraft:interact_button`이 있을 때). 해결: 해당 컴포넌트 제거.
@@ -191,7 +191,7 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 #### 입력과 클릭 감지
 
 - **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. 터치의 `InputButton.Sneak`는 1틱 펄스. 인벤토리 화면이 열려 있는 동안에는 발생하지 않고, Jump 입력이 실제 점프를 보장하지도 않는다.
-- **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`. `Movement`와 `Jump` 권한을 꺼도 `getButtonState(InputButton.Jump)`는 누르는 동안 `Pressed`였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-카메라-입력-권한-안개-누르는-아이템), 2026-12-16 Windows 1.26.71.1).
+- **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`. `Movement`와 `Jump` 권한을 꺼도 `getButtonState(InputButton.Jump)`는 누르는 동안 `Pressed`였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
 - **점프 감지(자동 점프 포함)**: 한 `runInterval`에서 `isJumping`, `!isOnGround && !isInWater && !isClimbing`, 수직 속도 좁은 범위(비계 Y 속도 `0.15000152587890625`; float은 `===` 금지), 지면 복귀 시 캐시 리셋. 넉백(방패, 낚싯대, 급류, 슬라임)은 오탐 가능. 수동 점프만이면 `playerButtonInput`.

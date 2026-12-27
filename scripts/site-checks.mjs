@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import matter from 'gray-matter';
 import { walk } from './lib.mjs';
-import { proseLines } from './page-checks.mjs';
+import { anchorsOf, proseLines } from './page-checks.mjs';
 
 const fm = (f) => {
   try {
@@ -130,4 +130,42 @@ export function staleEnglishHits(repo, enRel = 'i18n/en/docusaurus-plugin-conten
     if (et !== undefined && kt > et) hits.push({ file: file.slice('docs/'.length), msg: `English twin last changed ${new Date(et * 1000).toISOString().slice(0, 10)}, Korean page ${new Date(kt * 1000).toISOString().slice(0, 10)}` });
   }
   return hits;
+}
+
+const pagePath = (rel) => '/' + rel.replace(/\.mdx?$/, '').replace(/(^|\/)index$/, '');
+
+// Paths of docs pages that existed in git history and are gone now. Empty outside a git checkout or in a shallow clone.
+export function removedPages(repo) {
+  const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
+  let log;
+  try {
+    if (git('rev-parse', '--is-shallow-repository').trim() === 'true') return [];
+    log = git('-c', 'core.quotePath=off', 'log', '-m', '--no-renames', '--diff-filter=D', '--format=', '--name-only', '--', 'docs');
+  } catch {
+    return [];
+  }
+  const gone = log.split('\n').filter((f) => /\.mdx?$/.test(f)).map((f) => pagePath(f.slice('docs/'.length)));
+  return [...new Set(gone)].filter((p) => !pageFile(path.join(repo, 'docs'), p)).sort();
+}
+
+function pageFile(root, page) {
+  return ['.mdx', '.md', '/index.mdx', '/index.md'].map((ext) => path.join(root, page + ext)).find((f) => fs.existsSync(f));
+}
+
+export function redirectErrors({ redirects, retired, docs, enDocs, removed = [] }) {
+  const errs = [];
+  const seen = new Set();
+  for (const from of [...redirects.flatMap((r) => r.from), ...retired]) {
+    if (seen.has(from)) errs.push(`${from} is listed twice`);
+    seen.add(from);
+    if (pageFile(docs, from)) errs.push(`${from} is an existing page`);
+  }
+  for (const { to } of redirects) {
+    const [page, anchor] = to.split('#');
+    const files = [pageFile(docs, page), pageFile(enDocs, page)];
+    if (files.some((f) => !f)) errs.push(`${to}: target page does not exist in both languages`);
+    else if (anchor && !anchorsOf(fs.readFileSync(files[1], 'utf8')).has(anchor)) errs.push(`${to}: target anchor does not exist`);
+  }
+  for (const p of removed) if (!seen.has(p)) errs.push(`${p} was removed. Add it to REDIRECTS with its new page, or to RETIRED if nothing replaces it`);
+  return errs;
 }

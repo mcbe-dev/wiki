@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { sidebarCollisions, orphanPages, communityDateHits, resolveDoc, staleEnglishHits } from './site-checks.mjs';
+import { sidebarCollisions, orphanPages, communityDateHits, resolveDoc, staleEnglishHits, redirectErrors } from './site-checks.mjs';
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'sc-')); }
 function wr(dir, rel, body) {
@@ -77,4 +77,22 @@ test('stale English: a Korean page committed after its English twin is reported'
   }
   delete process.env.D;
   assert.deepEqual(staleEnglishHits(repo).map((h) => h.file), ['a.mdx']);
+});
+
+test('redirects: targets, anchors, duplicates and removed pages are checked', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rd-'));
+  const [docs, enDocs] = ['ko', 'en'].map((l) => path.join(d, l));
+  for (const [root, text] of [[docs, '## 가\n'], [enDocs, '## A\n']]) {
+    fs.mkdirSync(path.join(root, 'x'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'x/index.mdx'), text);
+  }
+  const run = (redirects, retired = [], removed = []) => redirectErrors({ redirects, retired, docs, enDocs, removed });
+  assert.deepEqual(run([{ from: ['/old', '/older'], to: '/x#a' }], ['/gone'], ['/old', '/gone']), []);
+  assert.deepEqual(run([{ from: '/old', to: '/y' }, { from: '/x', to: '/x#b' }], ['/old'], ['/lost']), [
+    '/x is an existing page',
+    '/old is listed twice',
+    '/y: target page does not exist in both languages',
+    '/x#b: target anchor does not exist',
+    '/lost was removed. Add it to REDIRECTS with its new page, or to RETIRED if nothing replaces it',
+  ]);
 });

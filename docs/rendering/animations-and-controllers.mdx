@@ -107,7 +107,7 @@ BP 컨트롤러는 `on_entry`와 `on_exit`에 슬래시 명령(`/say hi`), 엔�
 ## 마지막 프레임 유지와 깜빡임
 
 - hold-on-last-frame은 불안정하다. 모든 본의 마지막 키프레임을 선형으로 하면 된다는 보고가 있고, `loop: "hold_on_last_frame"`이 마지막 자세를 유지한다.
-- `entity.playAnimation`에서 `stopExpression`을 생략하면 길이 없는 `loop` 애니메이션과 1초짜리 `hold_on_last_frame`이 약 5초 뒤 원래 자세로 돌아와 있었고, `stopExpression: "0"`을 주면 그 자세가 남았다. `animation_length`를 1000000으로 한 `hold_on_last_frame`은 생략해도 17초 뒤까지 남았다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-엔티티-머티리얼과-애니메이션의-화면-대조), 2026-12-16 Windows 1.26.71.1).
+- `entity.playAnimation`에서 `stopExpression`을 생략하면 길이 없는 `loop` 애니메이션과 1초짜리 `hold_on_last_frame`이 약 5초 뒤 원래 자세로 돌아와 있었고, `stopExpression: "0"`을 주면 그 자세가 남았다. `animation_length`를 1000000으로 한 `hold_on_last_frame`은 생략해도 17초 뒤까지 남았다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#16-on-screen-controls-for-entity-materials-and-animations), 2026-12-16 Windows 1.26.71.1).
 - 루프 애니메이션 끝에서 기본 자세로 튀면 첫 키프레임과 마지막 키프레임을 같게 하고(본이 시작 자세로 돌아와야 한다) 마지막 키프레임을 smooth가 아닌 linear로 한다.
 - 상태 사이에 간격이 있으면 컨트롤러 전환에서도 같은 깜빡임이 생기니 대기 끝 자세와 공격 끝 자세가 같은지 확인한다.
 - 마지막 타임스탬프에 키프레임이 없으면 눕기 루프 중 엔티티가 사라졌다. `animation_length`에 같은 키프레임을 추가한다.
@@ -121,13 +121,13 @@ BP 컨트롤러는 `on_entry`와 `on_exit`에 슬래시 명령(`/say hi`), 엔�
 "scale": "v.size = v.size ?? math.random_integer(1,10); v.anim_time = v.anim_time ?? 0; v.scale = v.size*math.sin(math.min(v.anim_time,3)*30); v.anim_time = v.anim_time + q.delta_time; return v.scale;"
 ```
 
-- `pre_animation`은 렌더 프레임마다 실행된다. `v.acc = v.acc + 1;`처럼 `q.delta_time`을 곱하지 않고 더한 값은 216fps 무렵 `q.life_time * 60`보다 약 3.5배 빨리 커졌으므로, 시간에 맞춰 움직일 값에는 `q.delta_time`을 곱한다([실측 기록](../design/content-rendering-claims.mdx#2-엔티티-속성-애니메이션), 2026-11-19 Windows 1.26.65.1).
+- `pre_animation`은 렌더 프레임마다 실행된다. `v.acc = v.acc + 1;`처럼 `q.delta_time`을 곱하지 않고 더한 값은 216fps 무렵 `q.life_time * 60`보다 약 3.5배 빨리 커졌으므로, 시간에 맞춰 움직일 값에는 `q.delta_time`을 곱한다([실측 기록](../design/content-rendering-claims.mdx#2-entities-properties-and-animations), 2026-11-19 Windows 1.26.65.1).
 - 컨트롤러 상태의 블렌드 가중치는 1을 넘어도 잘리지 않는다. z축 20도 애니메이션을 가중치 0, 1, 2, 3으로 재생하자 약 0, 20, 40, 60도로 기울어 진폭이 가중치에 비례했다(같은 실측).
 - 타이머가 진행되지 않으면 `q.anim_time` 대신 `q.delta_time`을 쓴다. `/playanimation`은 랜덤 크기에 거의 쓸 수 없으니 클라이언트 엔티티 `animations`와 `scripts.animate`에 정의한다.
 - 숨쉬기 대기: `math.cos(query.life_time * 120) * 10`(속도 120, 진폭 10)을 별도 루프 애니메이션으로 두고 팔다리 애니메이션과 분리한다.
 - `q.time_stamp`는 플레이어마다 같지 않다. 한 클라이언트 안에서는 같은 값으로 애니메이션하는 엔티티끼리 맞지만 클라이언트마다 값이 다르므로, 여러 플레이어가 같은 위상을 봐야 하는 애니메이션에 쓰지 않는다 `{단일 보고}`.
 - 애니메이션 속도: `anim_time_update: "query.anim_time + query.delta_time * 1.05"`(상수 대신 `query.ground_speed`도 가능).
-- 나머지는 `math.mod(a, b)`로 구한다. [Molang에서 거부되는 연산자](./molang.mdx#멈춤과-크래시-판별표)를 참고한다.
+- 나머지는 `math.mod(a, b)`로 구한다. [Molang에서 거부되는 연산자](./molang.mdx#freezes-and-crashes)를 참고한다.
 - 끊김 없는 회전: Y 회전 키프레임 하나에 `math.mod(query.anim_time * 360, 360)`을 쓴다(빠르게 하려면 720). 0에서 360으로 가는 키프레임 루프는 끝과 시작 각도가 달라 튄다.
 - property 기반 부드러운 본 회전: pre-animation에서 `q.bone_orientation_trs(bone)`(`queryable_geometry` 필요, 특수 좌표계)로 `t.old_rotation`을 얻고 `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time)`로 한다. property 범위는 0~360이다. `q.bone_orientation_trs().r.y`는 -90~90(오일러)으로 제한되므로 완전한 360도 회전에는 z도 바꿔야 한다.
 - 랜덤 `loop_delay`: 랜덤 변수를 쓴 `loop_delay`는 업데이트 후 한 번만 무작위가 된다. 대안은 `override_previous_animation`과 더 긴 `animation_length`, 또는 비헤이비어의 랜덤 루프 타이머로 깜빡임을 일으키는 것이다.
@@ -161,7 +161,7 @@ BP 컨트롤러는 `on_entry`와 `on_exit`에 슬래시 명령(`/say hi`), 엔�
 ## 표현 기법
 
 - Bedrock 엔티티 애니메이션에는 카메라 애니메이션이 없다.
-- 애니메이션 컨트롤러 상태에는 `variables`를 둘 수 있다. Windows 1.26.65.1의 컨트롤러 파서는 상태 안 `variables`의 각 변수에서 `input`(Molang 식)과 `remap_curve`(입력값을 출력값으로 바꾸는 점 목록)를 읽는다. 룩업 표나 이징 곡선을 식 없이 정의하는 용도다. 게임에서는 점 사이가 선형이었고 범위 밖 입력은 양 끝 값으로 고정됐다 `{코드, 실측}` (2026-12-07 역컴파일, [실측 기록](../design/addon-technique-ideas.mdx#61-remap_curve-룩업-가능) Windows 1.26.65).
+- 애니메이션 컨트롤러 상태에는 `variables`를 둘 수 있다. Windows 1.26.65.1의 컨트롤러 파서는 상태 안 `variables`의 각 변수에서 `input`(Molang 식)과 `remap_curve`(입력값을 출력값으로 바꾸는 점 목록)를 읽는다. 룩업 표나 이징 곡선을 식 없이 정의하는 용도다. 게임에서는 점 사이가 선형이었고 범위 밖 입력은 양 끝 값으로 고정됐다 `{코드, 실측}` (2026-12-07 역컴파일, [실측 기록](../design/addon-technique-ideas.mdx#61-remap_curve-lookup-works) Windows 1.26.65).
 - 날개 막 늘이기: 곡면 메시를 만들고 원점을 끝점에 둔 뒤 본 스케일로 늘인다.
 - 표정은 텍스처 교체나 스케일 0으로 숨기는 표정 모델로 만든다.
 - 긴 Molang 키프레임과 플립북 애니메이션은 Blockbench 편집기를 느리게 한다. Blockbench 애니메이션 작업 요령은 [모델링과 텍스처 도구](../tools/modeling.mdx)를 본다.

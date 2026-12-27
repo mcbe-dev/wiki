@@ -82,6 +82,7 @@ const topics = [
     'guides/custom-block-addon',
     'guides/connected-glass',
     'content/blocks',
+    'content/custom-fluids',
     'content/blocks-reports-definition',
     'content/blocks-reports-rendering',
   ]],

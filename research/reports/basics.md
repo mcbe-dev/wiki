@@ -23,13 +23,13 @@
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 50 |
-| 네이티브 참조 | 4 |
-| 두 신호가 같은 행 | 2 |
+| 네이티브 참조 | 5 |
+| 두 신호가 같은 행 | 3 |
 | 코드 표기 | 30 |
 | 바닐라 표기 | 3 |
 | 작동팩 표기 | 1 |
 | 문서 표기 | 21 |
-| 커뮤니티 언급 | 47 |
+| 커뮤니티 언급 | 46 |
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 31 |
 | 실측과 환경 언급 | 30 |
@@ -41,7 +41,7 @@
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [basics/file-formats](../../docs/basics/file-formats.mdx) | 0 | 6 | 1 | 12 | 0 | 0 |
+| [basics/file-formats](../../docs/basics/file-formats.mdx) | 0 | 6 | 2 | 12 | 0 | 0 |
 | [basics/format-version](../../docs/basics/format-version.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
 | [basics/loading-and-debugging](../../docs/basics/loading-and-debugging.mdx) | 1 | 1 | 1 | 2 | 0 | 0 |

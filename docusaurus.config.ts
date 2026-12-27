@@ -7,6 +7,9 @@ import topicSidebar from './src/plugins/topic-sidebar.mjs';
 import remarkDoubleTildeOnly from './src/plugins/remark-double-tilde-only.mjs';
 import remarkStaticVideo from './src/plugins/remark-static-video.mjs';
 import remarkJsonFragments from './src/plugins/remark-json-fragments.mjs';
+import localized404 from './src/plugins/localized-404.mjs';
+import remarkEnglishHeadingIds from './src/plugins/remark-english-heading-ids.mjs';
+import { REDIRECTS } from './src/redirects.mjs';
 import remarkRuleRefs from './src/plugins/remark-rule-refs.mjs';
 import { loadRules } from './scripts/rules.mjs';
 
@@ -77,7 +80,10 @@ const config: Config = {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
           sidebarItemsGenerator: topicSidebar,
-          beforeDefaultRemarkPlugins: [[remarkJsonFragments, { en: isEn }]],
+          beforeDefaultRemarkPlugins: [
+            [remarkJsonFragments, { en: isEn }],
+            [remarkEnglishHeadingIds, { root: ruleLocales[0].root, enRoot: ruleLocales[1].root }],
+          ],
           remarkPlugins: [
             remarkDoubleTildeOnly,
             [remarkStaticVideo, { staticRoot: path.resolve(__dirname, 'static') }],
@@ -88,6 +94,15 @@ const config: Config = {
         pages: false,
         theme: { customCss: './src/css/custom.css' },
       } satisfies Preset.Options,
+    ],
+  ],
+  plugins: [
+    localized404,
+    [
+      '@docusaurus/plugin-client-redirects',
+      {
+        redirects: REDIRECTS,
+      },
     ],
   ],
   themes: [

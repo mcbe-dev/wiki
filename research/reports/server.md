@@ -33,7 +33,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 82 |
+| 실측 표기 | 83 |
 | 네이티브 참조 | 22 |
 | 두 신호가 같은 행 | 7 |
 | 코드 표기 | 64 |
@@ -55,7 +55,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [guides/server-custom-blocks-items](../../docs/guides/server-custom-blocks-items.mdx) | 4 | 26 | 14 | 0 | 0 | 0 |
 | [server/camera-and-input](../../docs/server/camera-and-input.mdx) | 0 | 13 | 0 | 4 | 0 | 0 |
 | [server/crafting-data](../../docs/server/crafting-data.mdx) | 0 | 0 | 0 | 1 | 0 | 0 |
-| [server/custom-items-and-blocks](../../docs/server/custom-items-and-blocks.mdx) | 1 | 12 | 8 | 1 | 0 | 1 |
+| [server/custom-items-and-blocks](../../docs/server/custom-items-and-blocks.mdx) | 1 | 13 | 8 | 1 | 0 | 1 |
 | [server/dragonfly-notes](../../docs/server/dragonfly-notes.mdx) | 0 | 4 | 0 | 0 | 0 | 0 |
 | [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 0 | 2 | 0 | 0 |
 | [server/implementation-matrix](../../docs/server/implementation-matrix.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
@@ -70,7 +70,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 - server/camera-and-input ([139](../../docs/server/camera-and-input.mdx#L139), [189](../../docs/server/camera-and-input.mdx#L189), [217](../../docs/server/camera-and-input.mdx#L217), [239](../../docs/server/camera-and-input.mdx#L239))
 - server/crafting-data ([32](../../docs/server/crafting-data.mdx#L32))
-- server/custom-items-and-blocks ([150](../../docs/server/custom-items-and-blocks.mdx#L150))
+- server/custom-items-and-blocks ([151](../../docs/server/custom-items-and-blocks.mdx#L151))
 - server/fake-blocks-and-chunks ([27](../../docs/server/fake-blocks-and-chunks.mdx#L27), [69](../../docs/server/fake-blocks-and-chunks.mdx#L69))
 - server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [89](../../docs/server/performance.mdx#L89))
 - server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [99](../../docs/server/protocol-basics.mdx#L99), [196](../../docs/server/protocol-basics.mdx#L196), [223](../../docs/server/protocol-basics.mdx#L223), [305](../../docs/server/protocol-basics.mdx#L305), [349](../../docs/server/protocol-basics.mdx#L349))

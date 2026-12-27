@@ -15,10 +15,10 @@ Dragonfly(df-mc, Go, MIT)는 Bedrock 서버 소프트웨어를 Go로 만들 수 
 
 ## 다른 페이지의 Dragonfly 내용
 
-- [상자 창: 5.1 Dragonfly에서의 구현](../server-ui/chest-ui.mdx#51-dragonfly에서의-구현): 패킷 훅으로 엔티티 상자 창 열기
-- [모달 폼: 6.3 Dragonfly 쪽 제약](../server-ui/modal-forms.mdx#63-dragonfly-쪽-제약): `form.Custom`의 비공개 메서드 제약
+- [상자 창: 5.1 Dragonfly에서의 구현](../server-ui/chest-ui.mdx#51-implementation-in-dragonfly): 패킷 훅으로 엔티티 상자 창 열기
+- [모달 폼: 6.3 Dragonfly 쪽 제약](../server-ui/modal-forms.mdx#63-dragonfly-side-constraints): `form.Custom`의 비공개 메서드 제약
 - [multiselect](../server-ui/multiselect.mdx): `form.Custom`에 못 넣는 행을 원시 패킷으로 보내기
-- [서버 주도 DDUI 가이드: 4. 패킷](../ore-ui/ddui-server-guide.mdx#4-패킷-실측-코드): DDUI 패킷을 리스너를 감싸 가로채기
+- [서버 주도 DDUI 가이드: 4. 패킷](../ore-ui/ddui-server-guide.mdx#4-packets-measured-code): DDUI 패킷을 리스너를 감싸 가로채기
 - [HUD 아이템 아이콘](../design/hud-item-icons.mdx): 런타임 ID를 제목에 싣는 구성
 - [리소스팩 전달](resource-pack-delivery.mdx): 팩 적용 강제 설정과 팩 가공
 - [가짜 블록·청크](fake-blocks-and-chunks.mdx): 한 플레이어에게만 보내는 블록과 청크
@@ -26,9 +26,9 @@ Dragonfly(df-mc, Go, MIT)는 Bedrock 서버 소프트웨어를 Go로 만들 수 
 - [커스텀 아이템·블록](custom-items-and-blocks.mdx): 서버 코드로 정의하는 블록과 아이템
 - [제작 데이터](crafting-data.mdx): 플레이어별 레시피 잠금
 - [프로토콜 기초](protocol-basics.mdx): 접속 실측과 blob 캐시
-- [프로토콜 기초: 다중 버전 번역 계층](protocol-basics.mdx#다중-버전-번역-계층): go-multiversion과 legacy-version으로 여러 버전 받기
+- [프로토콜 기초: 다중 버전 번역 계층](protocol-basics.mdx#multi-version-translation-layer): go-multiversion과 legacy-version으로 여러 버전 받기
 - [서버 성능](performance.mdx): Dragonfly의 스레딩
-- [파티클: Script API로 파티클 띄우기](../rendering/particles.mdx#script-api로-파티클-띄우기): 커스텀 서버의 `SpawnParticleEffect` 항목(이 항목은 Dragonfly라는 이름을 적지 않는다)
+- [파티클: Script API로 파티클 띄우기](../rendering/particles.mdx#spawning-particles-from-the-script-api): 커스텀 서버의 `SpawnParticleEffect` 항목(이 항목은 Dragonfly라는 이름을 적지 않는다)
 
 ## 층
 
@@ -74,7 +74,7 @@ Dragonfly(df-mc, Go, MIT)는 Bedrock 서버 소프트웨어를 Go로 만들 수 
 | 잔디·균사체 퍼짐(`spreadDirt`)이 빛만 본다 | 빛을 막지 않는 커스텀 고체 블록 아래에서도 잔디가 남고 퍼진다 | 위에 꽉 찬 고체 블록(`model.Solid`)이 있으면 잔디를 흙으로 되돌리고 그런 흙으로는 퍼지지 않게 한다(바닐라와 같게) |
 | NetherNet 리스너에 묶을 로컬 주소와 알릴 공개 주소를 따로 정하는 설정이 없다. 리스너는 모든 인터페이스 주소를 ICE 후보로 내놓는다 | 1:1 NAT·터널 뒤 서버가 맞지 않는 주소를 알린다. 터널 뒤에서는 그 후보에 플레이어가 닿지 못하고 호스트 자신의 주소가 드러난다 | 리스너 설정에 로컬 주소(묶고 알리는 주소 하나)와 공개 주소(로컬 주소 대신 알리는 주소)를 더하고, 내놓는 후보도 그 주소로 바꾼다 `{코드}` |
 | `VoxelShapes` 를 보내지 않는다 | 1.26 클라이언트가 모양 목록이 없다는 로그를 남긴다 `{실측}` | 접속 때 기본 모양 `minecraft:empty`, `minecraft:unit_cube` 를 보낸다 |
-| 엔티티 속성을 보내지 않는다(`SyncActorProperty`, `AddActor.EntityProperties` 없음) `{코드}` | 엔티티의 정수·실수·참거짓·열거형 클라이언트 속성을 플레이어마다 덮어쓰는 `PlayerUpdateEntityOverrides` 를 바로 쓸 수 없다 | 속성 정의 동기화, 엔티티 추가 때 속성 값, 리소스팩 렌더 컨트롤러의 `query.property` 를 먼저 만든다. 글자(이름표)는 속성이 될 수 없다. 자기 플레이어에게는 `SyncActorProperty`가 적용되지 않으므로 플레이어 속성 스키마를 StartGame에 넣어야 하고, 스키마가 비면 `q.has_property`가 거짓이 되어 오류 없이 아무것도 그려지지 않는다([HUD에 서버 데이터 표시하기](../guides/hud-server-data.mdx#다른-길-플레이어-엔티티-속성과-geoui-실시간-미니맵)) `{코드}`(출처: race-minimap) |
+| 엔티티 속성을 보내지 않는다(`SyncActorProperty`, `AddActor.EntityProperties` 없음) `{코드}` | 엔티티의 정수·실수·참거짓·열거형 클라이언트 속성을 플레이어마다 덮어쓰는 `PlayerUpdateEntityOverrides` 를 바로 쓸 수 없다 | 속성 정의 동기화, 엔티티 추가 때 속성 값, 리소스팩 렌더 컨트롤러의 `query.property` 를 먼저 만든다. 글자(이름표)는 속성이 될 수 없다. 자기 플레이어에게는 `SyncActorProperty`가 적용되지 않으므로 플레이어 속성 스키마를 StartGame에 넣어야 하고, 스키마가 비면 `q.has_property`가 거짓이 되어 오류 없이 아무것도 그려지지 않는다([HUD에 서버 데이터 표시하기](../guides/hud-server-data.mdx#another-route-player-entity-properties-and-geoui-live-minimap)) `{코드}`(출처: race-minimap) |
 | `item.Usable` 의 `Use` 가 true 를 돌려주면 `Use` 전에 읽은 손 아이템을 되쓴다 `{코드}` | `Use` 안에서 바꾼 손 아이템이 되돌아간다 | 손 아이템을 고치는 `Use` 는 false 를 돌려준다 |
 | `HandleBlockBreak` 에 부순 면이 없다 `{코드}` | 블록의 한 면(예: 앞면)에서만 부수기를 막을 수 없다 | `block.Punchable` 의 `Punch(pos, face, tx, user)` 에서 플레이어마다 마지막으로 친 면을 기록하고, 그 면이 앞면이면 부수기를 취소한다 |
 | 엔티티를 월드와 함께 저장한다 `{코드}` | 서버가 띄운 표시용 엔티티가 월드를 다시 불러온 뒤 다시 나온다 | 표시용 엔티티가 `Tick` 에서 자기 블록이 없거나 세션이 모르는 엔티티면 스스로 지우고, 칼럼을 불러올 때 다시 만든다. 아래 최적화의 저장하지 않는 엔티티 종류를 둘 수도 있다 |
