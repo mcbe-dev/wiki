@@ -272,10 +272,42 @@ Vanilla has separate still and flowing blocks for water and for lava, and the cl
 | New fluid 1 (translucent) | `minecraft:flowing_water` + `liquid_depth` |
 | New fluid 2 (opaque) | `minecraft:flowing_lava` + `liquid_depth` |
 
-In the resource pack, change only the textures of `flowing_water` and `flowing_lava` in `blocks.json`. The game works out levels and slopes from `liquid_depth`, so no geometry is needed.
+`liquid_depth` is 0 for a source and grows with distance up to 7. Falling fluid is 8. The game works out levels and slopes from this value, so no geometry is needed. The server decides which level goes in which block, following the [flow rules](#spreading-like-water).
+
+![Front row: levels 0 to 7 of flowing_water and flowing_lava. Back row: flowing_water sharing a block with slabs and with transparent custom blocks](/img/content/custom-fluid/server-levels.jpg)
+
+![A falling column at level 8, spreading in four directions at level 1 on the ground](/img/content/custom-fluid/server-falling.jpg)
+
+In the resource pack, change only the textures of the two blocks. This example is laid out like the vanilla entry. Register `acid_still` and `acid_flow` in `terrain_texture.json` as well.
+
+```json title="blocks.json"
+{
+  "format_version": [1, 1, 0],
+  "flowing_water": {
+    "textures": { "down": "acid_still", "side": "acid_flow", "up": "acid_still" }
+  }
+}
+```
+
+```json title="textures/flipbook_textures.json"
+[
+  { "flipbook_texture": "textures/blocks/acid_flow", "atlas_tile": "acid_flow", "ticks_per_frame": 2, "replicate": 2 }
+]
+```
+
+| Face | Texture used |
+| --- | --- |
+| Still top | `up` |
+| Flowing top | `north` (or `side`, which covers it). It turns with the flow |
+| Sides | The texture for that direction, cut to the height of the fluid |
+| Bottom | `down` |
+
+The texture used for each face was read from the client code `{code (binary)}`.
 
 - Two new fluids is the limit. `flowing_water` is multiplied by the water color of the biome.
-- If the flowing texture picks up parts of the image next to it, add `"replicate": 2` to its entry in `flipbook_textures.json`.
+- A flowing top reads an area two tiles wide and two tiles high. Without `"replicate": 2`, it picks up neighboring images in the atlas. Add it to a one-frame texture that does not move, too `{measured}`.
+- `flowing_water` counts as the same fluid as vanilla water, so the two join where they touch `{measured}`. Lava has a shared material too, so the same is likely `{inferred}`.
+- To put the fluid in the same position as another block, send `flowing_water` with `Layer` 1 in `UpdateBlock`. All levels from 0 to 7 appeared with slabs and with transparent custom blocks, even without `minecraft:liquid_detection` on the custom block. `flowing_lava` is not visible when layered this way `{measured}`.
 - This does not work in ordinary worlds or on BDS, where placed `flowing_water` turns into `water` right away.
 
 ### Swimming in a custom block
