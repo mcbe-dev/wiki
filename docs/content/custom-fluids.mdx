@@ -272,10 +272,42 @@ python3 tools/recolor.py bedrock-samples/resource_pack fluids/honey honey_top,ho
 | 새 액체 1 (반투명) | `minecraft:flowing_water` + `liquid_depth` |
 | 새 액체 2 (불투명) | `minecraft:flowing_lava` + `liquid_depth` |
 
-리소스 팩에서는 `blocks.json`의 `flowing_water`와 `flowing_lava` 텍스처만 바꾼다. 단계와 경사는 게임이 `liquid_depth`로 계산하므로 지오메트리가 필요 없다.
+`liquid_depth`는 원천이 0이고 멀어질수록 커져 7까지 간다. 떨어지는 액체는 8이다. 단계와 경사는 게임이 이 값으로 계산하므로 지오메트리가 필요 없다. 어느 칸에 어떤 단계를 놓을지는 서버가 [흐름 규칙](#spreading-like-water)대로 정한다.
+
+![앞줄은 flowing_water와 flowing_lava의 단계 0~7, 뒷줄은 반 블록과 투명한 커스텀 블록에 겹친 flowing_water](/img/content/custom-fluid/server-levels.jpg)
+
+![단계 8로 떨어지는 기둥과 바닥에서 네 방향으로 퍼진 단계 1](/img/content/custom-fluid/server-falling.jpg)
+
+리소스 팩에서는 두 블록의 텍스처만 바꾼다. 아래는 바닐라 항목과 같은 구성으로 쓴 예다. `acid_still`과 `acid_flow`는 `terrain_texture.json`에도 등록한다.
+
+```json title="blocks.json"
+{
+  "format_version": [1, 1, 0],
+  "flowing_water": {
+    "textures": { "down": "acid_still", "side": "acid_flow", "up": "acid_still" }
+  }
+}
+```
+
+```json title="textures/flipbook_textures.json"
+[
+  { "flipbook_texture": "textures/blocks/acid_flow", "atlas_tile": "acid_flow", "ticks_per_frame": 2, "replicate": 2 }
+]
+```
+
+| 면 | 쓰는 텍스처 |
+| --- | --- |
+| 고인 윗면 | `up` |
+| 흐르는 윗면 | `north`(`side`로 묶어 적어도 된다). 흐르는 방향으로 돌아간다 |
+| 옆면 | 그 방향의 텍스처. 액체 높이만큼 잘린다 |
+| 아랫면 | `down` |
+
+면마다 쓰는 텍스처는 클라이언트 코드에서 읽었다 `{코드(바이너리)}`.
 
 - 새 액체는 두 개까지다. `flowing_water`에는 바이옴의 물 색이 곱해진다.
-- 흐르는 텍스처에 옆 그림이 섞여 보이면 `flipbook_textures.json`의 해당 항목에 `"replicate": 2`를 넣는다.
+- 흐르는 윗면은 텍스처를 가로세로 두 칸 크기로 읽는다. `"replicate": 2`를 빼면 아틀라스의 옆 그림이 섞여 보인다. 움직이지 않는 한 프레임짜리 텍스처에도 넣는다 `{실측}`.
+- `flowing_water`는 바닐라 물과 같은 액체로 취급되어 맞닿으면 이어진다 `{실측}`. 용암도 재질이 같으므로 마찬가지일 것이다 `{추정}`.
+- 다른 블록과 같은 칸에 넣으려면 `UpdateBlock`의 `Layer`를 1로 하여 `flowing_water`를 보낸다. 반 블록과 투명한 커스텀 블록에서 단계 0~7이 모두 나왔고, 커스텀 블록에 `minecraft:liquid_detection`이 없어도 됐다. `flowing_lava`는 이렇게 겹치면 보이지 않는다 `{실측}`.
 - 일반 월드와 BDS에서는 쓸 수 없다. 놓은 `flowing_water`가 바로 `water`로 바뀐다.
 
 ### 커스텀 블록에서 헤엄치기
