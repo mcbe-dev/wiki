@@ -2,12 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { compileCatalog, renderCatalog } from './gen-catalog.mjs';
 import Ajv from 'ajv';
 import { REPO, DOCS, codeKinds, environments, loadRuleData, verdict } from './gen-rules.mjs';
 import { fields, trials } from './audit-research.mjs';
 import { addonIds } from './build-addons.mjs';
 
-const read = file => fs.readFileSync(path.join(REPO, file), 'utf8').replaceAll('', '');
+const read = file => fs.readFileSync(path.join(REPO, file), 'utf8').replaceAll('\r', '');
 const json = file => JSON.parse(read(file));
 const schema = json('knowledge/schema.json');
 const ajv = new Ajv({ strict: true, allErrors: true });
@@ -143,6 +144,8 @@ export function renderTechniques(data, lang) {
     : '기법별로 빌드와 플랫폼에 따른 관찰 결과, 문서와 코드 근거, 아직 확인할 문제를 비교한다.';
   const lines = ['---', 'title: ' + title, 'description: ' + description,
     'sidebar_position: 0.5', 'sources: [repo-guide, private-research]', '---', '',
+    en ? '[Open the technique finder](./finder.mdx) · [Browse the add-on gallery](../design/gallery.mdx)'
+      : '[기술 검색기](./finder.mdx) · [예제 애드온 갤러리](../design/gallery.mdx)', '',
     en ? 'Start with the technique and follow its link for setup and limitations. Each result applies to its recorded conditions. Missing versions are unknown. Simulations describe the tester. Related packs can help reproduce a case.'
       : '각 기법의 ‘설정과 근거’에서 구현 방법과 주의점을 읽을 수 있다. 각 결과는 기록된 조건에만 적용한다. 버전이 빠진 경우는 미상이다. 시뮬레이션은 테스터에서 얻은 결과다. 관련 팩은 재현을 위한 참고 자료다.', '',
     en ? 'For example, the retained button count on Windows 1.26.52 did not recur on 1.26.65.1. Check both results under server UI before sizing a grid.'
@@ -179,6 +182,7 @@ export function planKnowledge() {
   const body = Object.entries(sections).map(([name, rows]) =>
     JSON.stringify(name) + ':[\n' + rows.map(r => JSON.stringify(r)).join(',\n') + '\n]').join(',\n');
   const files = new Map([['static/ai/knowledge.json', '{"schemaVersion":' + schemaVersion + ',\n' + body + '\n}\n']]);
+  files.set('static/ai/catalog.json', renderCatalog(compileCatalog(data, fields), english));
   for (const [lang, dir] of Object.entries(DOCS)) {
     const file = path.relative(REPO, path.join(dir, 'reference/techniques.mdx')).replaceAll('\\', '/');
     files.set(file, renderTechniques(data, lang));

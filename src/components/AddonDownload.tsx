@@ -1,4 +1,5 @@
 import React from 'react';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import Translate from '@docusaurus/Translate';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import addons from '@site/src/data/addons.json';
@@ -10,8 +11,10 @@ export default function AddonDownload({ id }: { id: string }): React.ReactElemen
   const a = registry[id];
   if (!a) throw new Error(`AddonDownload: unknown add-on ${id}`);
   const href = useBaseUrl(`/downloads/${encodeURIComponent(a.file)}`);
+  const anchor = 'pack-' + id;
+  useBrokenLinks().collectAnchor(anchor);
   return (
-    <div className="addon-download">
+    <div className="addon-download" id={anchor}>
       <a className="button button--primary" href={href} download={a.file}>
         <Translate id="addon.download">다운로드</Translate>: {a.file}
       </a>

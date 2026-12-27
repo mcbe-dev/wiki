@@ -4,9 +4,10 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
+const explorer = JSON.parse(readFileSync('build/ai/catalog.json', 'utf8'));
 const knowledge = JSON.parse(readFileSync('build/ai/knowledge.json', 'utf8'));
 const catalog = JSON.parse(readFileSync('build/ai/index.json', 'utf8'));
-for (const asset of ['llms.txt', 'ai/index.json', 'ai/knowledge.json']) {
+for (const asset of ['llms.txt', 'ai/index.json', 'ai/knowledge.json', 'ai/catalog.json']) {
   assert(readFileSync(join('build', asset)).equals(readFileSync(join('static', asset))), asset);
 }
 const base = process.env.BASE_URL ?? '/';
@@ -18,6 +19,22 @@ for (const [locale, docs, prefix] of [
   const evidence = readFileSync(join(dir, 'reference/techniques/index.html'), 'utf8');
   const anchors = [...evidence.matchAll(/\bid=["']?(tech-[a-z0-9-]+)["']?(?=[\s>])/g)].map(m => m[1]);
   assert.deepEqual(anchors.sort(), knowledge.techniques.map(t => t.id).sort(), locale + ' technique links');
+  const gallery = readFileSync(join(dir, 'design/gallery/index.html'), 'utf8');
+  const finder = readFileSync(join(dir, 'reference/finder/index.html'), 'utf8');
+  for (const row of explorer.techniques) {
+    assert(finder.includes(row.title[locale].replaceAll("'", '&#x27;')) || finder.includes(row.title[locale]), locale + ' ' + row.id);
+  }
+  for (const row of explorer.addons) {
+    const article = readFileSync(join(dir, row.article.replace(/\/index$/, ''), 'index.html'), 'utf8');
+    assert(article.includes('id=' + row.anchor + ' ') || article.includes('id=' + row.anchor + '>') ||
+      article.includes('id="' + row.anchor + '"'), locale + ' missing pack link ' + row.anchor);
+    assert.equal(row.file, addons[row.id].file);
+    const url = base + prefix + row.download.slice(1);
+    assert(gallery.includes('href="' + url + '"') || gallery.includes('href=' + url + ' '), 'missing ' + url);
+    for (const asset of [row.screenshot, row.recording].filter(Boolean)) {
+      assert(statSync(join(dir, asset)).size > 0, locale + ' ' + asset);
+    }
+  }
   const seen = new Set();
   for (const page of catalog.pages) {
     const entry = page[locale];

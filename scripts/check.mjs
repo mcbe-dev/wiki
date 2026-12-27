@@ -32,7 +32,7 @@ const { sources, errors } = loadRegistry(path.resolve(here, '../sources'));
 const lines = errors.map((e) => `ERR sources: ${e}`);
 const warnings = [];
 const report = (check, where, msg) => (SEVERITY[check] === 'error' ? lines : warnings).push(`${SEVERITY[check] === 'error' ? 'ERR' : 'WARN'} ${where}: [${check}] ${msg}`);
-const readPage = file => fs.readFileSync(file, 'utf8').replace(/\n/g, '\n');
+const readPage = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const legend = parseLegend(readPage(path.join(docs, 'index.mdx')));
 if (!legend) lines.push('ERR docs/index.mdx: no 검증 수준 표기 legend table found');
 const args = process.argv.slice(2);

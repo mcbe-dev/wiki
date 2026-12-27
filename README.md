@@ -4,6 +4,8 @@
 
 MCBE Dev Wiki is a bilingual field guide for Minecraft Bedrock Edition developers. It covers JSON UI, server forms, add-ons, the Script API, rendering, and server protocols. You can follow a guide, inspect the pack behind it, and check which behaviors someone has reproduced in Bedrock.
 
+[Technique finder](https://wiki.mcbe.dev/en/reference/finder/) · [Add-on gallery](https://wiki.mcbe.dev/en/design/gallery/) · [Offline search and filter definitions](catalog/README.md)
+
 Use `node scripts/find.mjs techniques rider --full` to compare implementation options or `node scripts/find.mjs addons --purposes showcase --video true` for recorded examples. Both commands use the same [catalog](static/ai/catalog.json) as the site.
 
 ## Find a starting point
@@ -69,6 +71,7 @@ Both `npm start` and `npm run build` run `npm run prepare-site` first. It merges
 | --- | --- |
 | Article or guide | Write the Korean original in [docs/](docs/) and the English version at the same relative path in [current/](i18n/en/docusaurus-plugin-content-docs/current/). |
 | Topic order or labels | Edit [topic-sidebar.mjs](src/plugins/topic-sidebar.mjs) and [English category labels](i18n/en/docusaurus-plugin-content-docs/current.json). Other translated interface strings live in [i18n/en/](i18n/en/). |
+| Search filter, pack purpose or gallery media | Edit [catalog/](catalog/README.md). Run `npm run gen-knowledge` and `node --test scripts/catalog.test.mjs`. |
 | Technique, evidence or open question | Edit [knowledge/](knowledge/README.md) or the cited source. Run `npm run gen-knowledge` and then `npm run gen-ai`. |
 | Page metadata, paths or downloads | Run `npm run gen-ai` after editing the articles. Include both generated files under `static/`. |
 | Shared code sample | Put one fenced block in [src/examples/](src/examples/) and import it in each MDX page that uses it. |

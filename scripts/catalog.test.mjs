@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { compileKnowledge } from './gen-knowledge.mjs';
+import { compileCatalog } from './gen-catalog.mjs';
+import { galleryFilters, techniqueFilters, search } from '../src/catalog/search.mjs';
+import { fields } from './audit-research.mjs';
+
+const knowledge = compileKnowledge();
+const data = compileCatalog(knowledge, fields);
+const find = (params, mode = 'techniques') => search(data, mode, new URLSearchParams(params));
+const pick = (id, mode) => find({ id }, mode)[0];
+
+test('bilingual query, identifiers, alternative, example and filter intersections', () => {
+  assert.equal(find({ q: '탑승자', feasibility: 'blocked' })[0].alternative, 'tech-rider');
+  assert.equal(find({ q: 'RIDER', example: true, multiplayer: 'local', stack: 'Molang', feasibility: 'conditional' })[0].id, 'tech-rider');
+  assert.equal(find({ q: 'COL 34', native: true, measured: true })[0].id, 'tech-forms');
+  assert.equal(find({ q: '체력 바', targets: 'server' })[0].id, 'tech-health-bar');
+  assert.equal(find({ q: 'Glass', feasibility: 'possible' })[0].id, 'tech-connected-glass');
+  assert.equal(find({ q: '슬라이더', feasibility: 'workaround', video: true })[0].id, 'tech-inventory-slider');
+  assert.equal(find({ q: '지형 미니맵', field: 'server-ui' })[0].id, 'tech-terrain-map');
+  assert.deepEqual(find({ q: 'rider', example: false, id: 'tech-rider' }), []);
+  assert.deepEqual(find({ q: 'missing data 1234567' }, 'addons'), []);
+});
+
+test('search distinguishes measurements, code, simulation and unknown versions', () => {
+  assert.equal(pick('tech-slot-input').measured, false);
+  assert.equal(pick('tech-first-person').build.length, 0);
+  const forms = pick('tech-forms');
+  assert.ok(forms.build.includes('1.26.52') && forms.build.includes('1.26.65.1'));
+  assert.ok(!forms.build.includes('1.26.70.3')); // code reading only
+  assert.equal(pick('tech-join-time').measured, true);
+  assert.deepEqual(pick('tech-join-time').build, []);
+  const pack = pick('slot-dock', 'addons');
+  assert.ok(pack.minEngine && pack.build.length === 0);
+  assert.equal(find({ id: pack.id, build: pack.minEngine }, 'addons').length, 0);
+  assert.equal(pick('tech-vv-camera').measured, false);
+  assert.equal(pick('tech-vv-camera').native, true);
+});
+
+test('gallery links each launcher, test pack, tutorial and reverse reference', () => {
+  assert.deepEqual(find({ q: 'slider', purposes: 'showcase', video: true }, 'addons').map(a => a.id), ['inventory-ui-slider']);
+  for (const purpose of ['showcase', 'tutorial', 'template', 'benchmark', 'research', 'regression']) {
+    assert.ok(find({ purposes: purpose }, 'addons').length);
+  }
+  for (const a of data.addons) {
+    assert.equal(decodeURIComponent(a.download), '/downloads/' + a.file);
+    assert.ok(a.commands.every(s => s.startsWith('/')));
+    for (const id of a.techniques) assert.ok(pick(id).addons.includes(a.id));
+  }
+  for (const t of data.techniques) {
+    for (const id of t.addons) assert.ok(pick(id, 'addons').techniques.includes(t.id));
+    assert.equal(t.image, t.addons.some(id => pick(id, 'addons').image));
+    assert.equal(t.video, t.addons.some(id => pick(id, 'addons').video));
+  }
+});
+
+test('every advertised filter is implemented and exposed to offline search', () => {
+  for (const [mode, filters] of [['techniques', techniqueFilters], ['addons', galleryFilters]]) {
+    for (const key of filters) {
+      const row = data[mode].find(r => Array.isArray(r[key]) ? r[key].length : r[key] !== undefined);
+      const value = Array.isArray(row[key]) ? row[key][0] : row[key];
+      assert.ok(find({ [key]: value }, mode).includes(row));
+      assert.equal(find({ [key]: 'invalid-value' }, mode).length, 0);
+    }
+  }
+  const args = ['scripts/find.mjs', 'techniques', '탑승자', '--feasibility', 'blocked', '--full'];
+  const result = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
+  assert.equal(result.id, 'tech-seat-bone');
+  assert.equal(result.findings[0].status, 'observed');
+});
+
+test('catalog rejects missing IDs, missing packs, incorrect observations and bad media', () => {
+  const read = file => JSON.parse(readFileSync('catalog/' + file + '.json', 'utf8'));
+  const cases = [
+    [t => t.pop(), /Missing catalog record/],
+    [(t, a) => a.push(a[0]), /Duplicate catalog ID/],
+    [(t, a) => { a[0].image = '/img/absent.png'; }, /invalid image/],
+    [(t, a) => { a[0].tested[0].build = '1.99.999'; }, /missing measurement/],
+    [t => { t[0].alternative = 'missing'; }, /invalid alternative/],
+    [t => { t[0].feasibility = 'yes'; }, /invalid feasibility/],
+  ];
+  for (const [change, expected] of cases) {
+    const t = read('techniques'), a = read('addons');
+    change(t, a);
+    assert.throws(() => compileCatalog(knowledge, fields, t, a), expected);
+  }
+});
