@@ -446,7 +446,7 @@
 3. 조준점을 블록에 두고 판 중앙·바깥 탭
 4. 기록 — 눌림색·게임 반응
 
-예상 — B만 색 변화 예상
+예상 — B의 주황 H는 hover, 초록은 눌림
 
 네이티브 확인 — [분기 T](NATIVE.md#t)
 
@@ -470,8 +470,8 @@
 - pad-stack.mcaddon · `/scriptevent rt:go 133 B`
 
 1. A — 기본 HUD
-2. B — always_accepts_input 전용 RP
-3. 인벤토리나 일시정지 화면의 빈 가장자리 뒤 버튼 탭
+2. B — HUD 유지와 always_accepts_input 전용 RP
+3. 일시정지 화면의 빈 가장자리 뒤 버튼 탭
 4. 기록 — 뒤쪽 활성·상단 입력
 
 예상 — 뒤 화면까지 이벤트가 전파될지 미정

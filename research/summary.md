@@ -12,7 +12,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 
 | 순서 | 분야 | 질문 | 첫 근거 |
 |---|---|---|---|
-| A · 1 | [JSON UI](reports/json-ui.md) | 터치 시험을 시작하기 전에 대조군부터 분리 | [README.md L24](../native-notes/r101-160/README.md#L24) |
+| A · 1 | [JSON UI](reports/json-ui.md) | 수정한 대조군으로 실제 터치 입력 확인 | [README.md L24](../native-notes/r101-160/README.md#L24) |
 | A · 2 | [Ore UI와 DDUI](reports/ore-ui.md) | 두 참가자 사이의 화면과 캐시 분리 | [forms-maps-actors.md L120](../native-notes/r101-160/forms-maps-actors.md#L120) |
 | A · 3 | [JSON UI](reports/json-ui.md) | 폼을 줄일 때 남는 버튼 수와 재평가 조건 | [06-collections-and-factory.json L469](../rules/06-collections-and-factory.json#L469) |
 | A · 4 | [아이템과 제작](reports/items.md) | 숫자 아이템 ID 경계를 빌드별로 분리 | [conflicts.mdx L31](../docs/json-ui/conflicts.mdx#L31) |
@@ -44,7 +44,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [엔티티](reports/entities.md) | 75 | 4 | 952 | 68 | 7 | 2 | 21 | 10 |
 | [Script API와 명령](reports/scripting.md) | 17 | 13 | 1474 | 51 | 3 | 3 | 98 | 7 |
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3359 | 85 | 105 | 6 | 128 | 3 |
-| [서버 UI와 인벤토리](reports/server-ui.md) | 28 | 26 | 2523 | 61 | 11 | 3 | 91 | 3 |
+| [서버 UI와 인벤토리](reports/server-ui.md) | 28 | 26 | 2527 | 61 | 11 | 3 | 92 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 522 | 5 | 0 | 0 | 4 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1755 | 158 | 27 | 13 | 89 | 14 |
@@ -61,7 +61,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 - 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 0쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
 - 규칙 604개 중 실측 표시 580개, 코드와 실측 표시가 모두 있는 규칙 574개, 자체 측정과 클라이언트 분석 짝 573개다. 짝이 없는 31개와 충돌 3개는 서로 다른 기준이다.
 - 시험 90개 중 보류 변형이 있는 ID는 43개다. 보류 267행은 89개 변형의 반복을 포함한다. 정적 판독 근거와 현장 관찰이 모두 부족한 ID는 11개다.
-- 본문 152쪽에서 한계 표현 653행을 찾았다. 이 중 67행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 71행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
+- 본문 152쪽에서 한계 표현 654행을 찾았다. 이 중 67행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 71행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
 
 ## 독립 안내가 필요한 주제
 

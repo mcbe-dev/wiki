@@ -6,13 +6,13 @@
 
 ## 검토한 질문
 
-### A · 터치 시험을 시작하기 전에 대조군부터 분리
+### A · 수정한 대조군으로 실제 터치 입력 확인
 
-R131의 기본·hover 구별, R133의 페이드, R140B의 정수 인덱스, R145B의 첫 매핑 범위를 점검해야 한다. Windows 판독만으로 모바일 결과를 확정할 수 없다.
+R131의 기본·hover 구별, R133의 페이드, R140B의 정수 인덱스, R145B의 첫 매핑 범위를 분리한 pad 1.1.0을 준비했다. Windows 판독만으로 모바일 결과를 확정할 수 없다.
 
 **완료 기준**  별도 시험 팩에서 한 요소씩 바꾼다. 실기 터치에서 무입력·hover·눌림·해제를 영상과 이벤트로 구별한 뒤 R146·149·150·159·160에 적용한다.
 
-[README.md L24](../../native-notes/r101-160/README.md#L24) · [ui.mjs L29](../../trials/r101-160/ui.mjs#L29) · [conflicts.mdx L39](../../docs/json-ui/conflicts.mdx#L39)
+[README.md L24](../../native-notes/r101-160/README.md#L24) · [ui.mjs L52](../../trials/r101-160/ui.mjs#L52) · [conflicts.mdx L39](../../docs/json-ui/conflicts.mdx#L39)
 
 ### A · 폼을 줄일 때 남는 버튼 수와 재평가 조건
 

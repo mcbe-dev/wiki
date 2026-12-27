@@ -1,7 +1,7 @@
 import { ItemStack, system, world } from "@minecraft/server";
 import { ActionFormData, uiManager } from "@minecraft/server-ui";
 
-const PACK_VERSION = "v1.0.0";
+const PACK_VERSION = "v1.0.1";
 const TEST_ITEM = "bwiki:touch_probes";
 const FIGURE = "bwiki:tp_figure";
 const FIGURE_EVENTS = [undefined, "c1", "c2", "c3", "c4"];

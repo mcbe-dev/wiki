@@ -82,3 +82,7 @@ node trials/r101-160/report.mjs build-preview/runtime/runs.csv
 ```
 
 verify는 산출물과 입력 모델을 검사하고 replay는 실제로 패키징된 BP의 진입점에 모의 이벤트를 보낸다. 모의 API는 게임 엔진 검사가 아니다. 출력은 build-preview/runtime/이다. 결과 원본은 이 폴더 밖에 보관한다. SHA256SUMS로 압축 내부 파일을 확인한다. 선택 검사로 mapprobe/에서 `go test ./...`를 실행한다. 로컬 JSON UI Tester가 있으면 `node trials/r101-160/preview.mjs <테스터 저장소> [바닐라 resource_pack 경로]`로 합성 화면을 확인한다. 바닐라가 없으면 rt.host만 직접 열어 검사하므로 기존 hud_screen.json 덮어쓰기에는 FILE-01 경고가 남는다. 설치·네이티브 분석·실측 결과를 대신하지 않는다.
+
+## 터치 대조 팩 1.1.0
+
+기존 실측은 이전 팩에 해당한다. 새 월드에 pad와 pad-stack을 각각 설치한다. R131B의 주황 H는 hover, 초록은 눌림이다. R133B는 일시 정지 화면만 비교한다. R140B는 0번 인덱스, R145B는 첫 매핑의 global 범위를 명시한다. [수정 근거](../../native-notes/r101-160/README.md)를 확인하고 이전 결과와 분리해 기록한다.

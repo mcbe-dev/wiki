@@ -34,10 +34,10 @@ function png(colors){
 function build(group,tag=group,lock=null){
   const files={}, ids=groups[group].map(r=>+r[0]);
   const put=(path,value)=>files[path]=value instanceof Uint8Array?value:strToU8(typeof value==='string'?value:json(value));
-  const ver=[1,0,0],id=k=>uuid(tag+'/'+k);
+  const ver=group==='pad'?[1,1,0]:[1,0,0],id=k=>uuid(tag+'/'+k);
   for(const side of ['bp','rp']){
     const b=side==='bp';
-    const manifest={format_version:2,header:{name:'RT '+tag+' '+side,description:'R101-160 v1.0.0 | disposable world only',uuid:id(side),version:ver,min_engine_version:[1,26,70]},
+    const manifest={format_version:2,header:{name:'RT '+tag+' '+side,description:'R101-160 v'+ver.join('.')+' | disposable world only',uuid:id(side),version:ver,min_engine_version:[1,26,70]},
       modules:[{type:b?'data':'resources',uuid:id(side+'module'),version:ver}]};
     if(b){
       manifest.modules.push({type:'script',language:'javascript',entry:'scripts/main.js',uuid:id('script'),version:ver});
@@ -96,7 +96,7 @@ for(const [n,g,title,a,b,action,metric,expected,native] of rows){
 }
 writeFileSync('CASES.md',book);
 add('runs.csv','\ufeff'+csv.join('\r\n')+'\r\n');
-for(const f of ['README.md','START.md','CASES.md','NATIVE.md','report.mjs','patch.mjs','mapprobe/go.mod','mapprobe/go.sum','mapprobe/patch.go','mapprobe/patch_test.go'])add(f,read(f));
+for(const f of ['README.md','START.md','CASES.md','NATIVE.md','report.mjs','patch.mjs','mapprobe/go.mod','mapprobe/go.sum','mapprobe/patch.go','mapprobe/patch_test.go'])add(f,read(f).replaceAll('](../../','](https://github.com/mcbe-dev/wiki/blob/main/'));
 writeFileSync(out+'/SHA256SUMS',sha.join('\n')+'\n');
 const quick=sha.map(x=>x.split('  ')[1]).filter(f=>!/^cost-\d/.test(f));
 writeFileSync(out+'/quick-kit.zip',zipSync({...Object.fromEntries(quick.map(f=>[f,readFileSync(out+'/'+f)])),SHA256SUMS:strToU8(sha.filter(line=>quick.includes(line.split('  ')[1])).join('\n')+'\n')},{level:0,mtime:new Date(2020,0,1)}));

@@ -37,7 +37,16 @@ for(const line of strFromU8(files.SHA256SUMS).trim().split('\n')){
   }
   assert.equal(bp.dependencies[0].uuid,rp.header.uuid);
   for(const d of get('rp/ui/_ui_defs.json').ui_defs)assert(pack['rp/'+d],d);
-  assert(get('rp/ui/rt.json').host);
+  const host=get('rp/ui/rt.json').host;
+  assert(host);
+  if(name==='pad.mcaddon'||name==='pad-stack.mcaddon'){
+    const find=k=>host.controls.find(row=>row['case'+k])['case'+k].controls[0].a;
+    assert.equal(find('131B').hover_control,'hover');
+    assert.equal(find('140B').property_bag['#collection_index'],0);
+    assert.equal(find('145B').button_mappings[0].scope,'global');
+    assert.deepEqual(bp.header.version,[1,1,0]);
+    if(name==='pad-stack.mcaddon')assert.equal(get('rp/ui/hud_screen.json').hud_screen.render_only_when_topmost,false);
+  }
   const cfg=JSON.parse(strFromU8(pack['bp/scripts/config.js']).split('=')[1].split(';')[0]);
   kits[cfg.tag]=cfg;
 }
@@ -50,7 +59,7 @@ for(const line of strFromU8(files['runs.csv']).trim().split('\n').slice(1)){
 }
 rows.forEach((r,i)=>{
   const n=i+101;assert.equal(+r[0],n);assert.equal(r.length,9);
-  assert(readFileSync('NATIVE.md','utf8').includes('## '+r[8]+'\n'));
+  assert(readFileSync('NATIVE.md','utf8').replaceAll('\r','').includes('## '+r[8]+'\n'));
   for(const m of kits.hud.variants[n]||'AB')assert.equal(commands.get(n+m)?.size,3);
 });
 const shapes=new Set();

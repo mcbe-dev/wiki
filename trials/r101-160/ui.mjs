@@ -45,7 +45,15 @@ function pad(){
         const two=n===137||k==='135B',dx=k==='137B'?16:22;
         const b=button('A','button.'+(direct[k]||'menu_select'),[two?-dx:0,0],w,n===138?24:w,k==='134B');
         if(k==='132A')b.prevent_touch_input=false;
-        if(k==='145B')b.button_mappings.push(mapTo('button.hotbar_inventory_button','button.rt_intermediate','global'));
+        if(k==='131B'){
+          b.hover_control='hover';
+          b.controls.push(node('hover',panel([node('box',art([1,.65,.1],[w,w])),node('caption',label('H'))])));
+        }
+        if(k==='140B')b.property_bag={'#collection_index':0};
+        if(k==='145B'){
+          b.button_mappings[0].scope='global';
+          b.button_mappings.push(mapTo('button.hotbar_inventory_button','button.rt_intermediate','global'));
+        }
         children.push(node('a',b));
         if(two)children.push(node('b',button('B','button.menu_select',[dx,0])));
       }
@@ -185,6 +193,6 @@ export function ui({group,tag,lock,put,base}){
   screen.root_panel.modifications[0].value=[node('runtime@rt.host',{})];
   // This isolated test world reserves titles. Keep the raw payload visible in the corner.
   screen.hud_title_text={visible:false};
-  if(tag==='pad-stack')screen.hud_screen={always_accepts_input:true};
+  if(tag==='pad-stack')screen.hud_screen={always_accepts_input:true,render_only_when_topmost:false,'$screen_animations':[]};
   put('rp/ui/hud_screen.json',screen);
 }
