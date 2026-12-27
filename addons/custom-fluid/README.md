@@ -1,5 +1,7 @@
 # custom-fluid
 
+이 작업은 온전히 FonnyFofo(@WanMine)의 디스코드 스레드에서 시작되었습니다. 깊이 감사드립니다.
+
 바닐라 물의 모양과 흐름 규칙을 따르는 커스텀 액체 템플릿입니다(Bedrock 1.26.71 기준). 원리와 한계는 `docs/content/custom-fluids.mdx`, 측정 조건은 `native-notes/custom-fluid.md`에 있습니다. 액체마다 폴더 하나를 두고 빌드하면 블록, 양동이, 텍스처, 스크립트가 만들어집니다.
 
 ## 액체 추가하기
