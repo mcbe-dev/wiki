@@ -1,0 +1,31 @@
+---
+title: 같은 기능을 네 서버에서 만들기
+description: BDS, Dragonfly, PocketMine-MP, Cloudburst Nukkit의 폼, 제목, 애드온 이식 경로와 재시험 기준
+sidebar_position: 1.1
+sources: [ms-learn, dragonfly, pmmp-upstream, cloudburst-nukkit, private-research]
+---
+
+개인 채굴 일지를 예로 든다. 플레이어가 창에서 과제를 시작하고 채굴할 때마다 그 플레이어에게만 진행도를 보낸다. 이 표는 각 프로젝트의 공개 문서와 코드에서 확인한 호출 경로다. 같은 프로토콜 버전에서 네 서버를 실행해 비교한 결과는 없다.
+
+| 구현 | 확장 방식 | 폼 | 제목 | 원문 |
+| --- | --- | --- | --- | --- |
+| BDS | BP와 Script API | [ActionFormData.show](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable) | [ScreenDisplay.setTitle](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/screendisplay?view=minecraft-bedrock-stable) | [Microsoft Learn](https://learn.microsoft.com/en-us/minecraft/creator/documents/bedrockserver/scripting?view=minecraft-bedrock-stable) |
+| Dragonfly | Go 라이브러리 | SendForm | SendTitle | [Player · Go](https://github.com/df-mc/dragonfly/blob/master/server/player/player.go) |
+| PocketMine-MP | PHP 플러그인 | [sendForm](https://github.com/pmmp/PocketMine-MP/blob/stable/src/player/Player.php) | [sendTitle](https://apidoc.pmmp.io/d0/d6f/classpocketmine_1_1player_1_1_player.html) | [PocketMine-MP](https://github.com/pmmp/PocketMine-MP) |
+| Cloudburst Nukkit | Java 플러그인 | showFormWindow | sendTitle | [Player · Java](https://github.com/CloudburstMC/Nukkit/blob/master/src/main/java/cn/nukkit/Player.java) |
+
+## 무엇을 그대로 쓸 수 있는가
+
+기존 BP 스크립트를 유지하려면 BDS에서 월드별 팩과 모듈 권한을 확인한다. [개인 채굴 일지](../design/trail-journal.mdx)의 Windows 단독 월드 결과를 전용 서버의 결과와 구분한다.
+
+Dragonfly에서는 Go로 서버를 확장하고 폼 처리와 플레이어 저장을 연결한다. PocketMine-MP에서는 PHP 플러그인에 폼 응답과 블록 파괴 이벤트를 연결한다. Nukkit에서는 Java 플러그인에서 창 ID와 응답을 연결한다. 표는 CloudburstMC의 Nukkit을 대상으로 하며 PowerNukkitX에는 따로 적용 여부를 확인한다.
+
+커스텀 서버에서는 BP의 동적 속성 대신 서버 저장소에 플레이어별 수를 보관하는 방식을 권한다. 클라이언트용 RP를 재사용하려면 [팩 전달](./resource-pack-delivery.mdx)과 제목 접두사를 각각 검증한다. 같은 문자열을 보내도 다른 팩이 HUD를 덮어쓸 수 있다.
+
+## 같은 조건으로 비교하기
+
+1. 서버 빌드 또는 커밋, 클라이언트 빌드, 프로토콜, 모듈과 플러그인 버전을 적고 동일 RP의 순서를 고정한다.
+2. A만 폼을 연 뒤 취소한다. 다시 열어 시작하고 세 블록을 캔다. 서버의 수와 A의 HUD, B의 무변화를 각각 기록한다.
+3. 재접속 뒤 수를 확인하고 다른 제목을 보낸다. RP를 빼고 재실행해 서버 데이터와 화면 문제를 분리한다.
+
+각 단계에 미시험, 성공, 실패, 해당 없음 중 하나와 로그를 남긴다. 개발 브랜치의 메서드 이름만으로 특정 릴리스의 호환성이나 성능을 판단할 수 없다.

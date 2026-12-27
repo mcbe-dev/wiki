@@ -2,7 +2,7 @@
 
 [조사 방법과 한계](README.md) · [규칙별 대조](reports/rules.md) · [런타임 시험](reports/runtime.md) · [연구 순서](research-backlog.json)
 
-한국어 원문 356쪽과 영어 대응본 356쪽을 읽어 색인화했다. 한국어의 본문 183쪽, 발췌 레퍼런스 134쪽, 생성 문서 16쪽, 안내·색인 23쪽을 구분했다. 배포 팩은 56개다.
+한국어 원문 357쪽과 영어 대응본 357쪽을 읽어 색인화했다. 한국어의 본문 184쪽, 발췌 레퍼런스 134쪽, 생성 문서 16쪽, 안내·색인 23쪽을 구분했다. 배포 팩은 56개다.
 
 ## 다음 작업
 
@@ -16,7 +16,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | A · 2 | [Ore UI와 DDUI](reports/ore-ui.md) | 두 참가자 사이의 화면과 캐시 분리 | [forms-maps-actors.md L120](../native-notes/r101-160/forms-maps-actors.md#L120) |
 | A · 3 | [JSON UI](reports/json-ui.md) | 폼을 줄일 때 남는 버튼 수와 재평가 조건 | [06-collections-and-factory.json L469](../rules/06-collections-and-factory.json#L469) |
 | A · 4 | [아이템과 제작](reports/items.md) | 숫자 아이템 ID 경계를 빌드별로 분리 | [conflicts.mdx L31](../docs/json-ui/conflicts.mdx#L31) |
-| A · 5 | [서버와 프로토콜](reports/server.md) | 서버 팩 강제와 클라이언트 확인 창 분리 | [server-software.mdx L69](../docs/server/server-software.mdx#L69) |
+| A · 5 | [서버와 프로토콜](reports/server.md) | 서버 팩 강제와 클라이언트 확인 창 분리 | [server-software.mdx L71](../docs/server/server-software.mdx#L71) |
 | A · 6 | [블록](reports/blocks.md) | 블록 상태 변경 뒤 커스텀 콜백 보존 | [blocks.mdx L152](../docs/content/blocks.mdx#L152) |
 | A · 7 | [Script API와 명령](reports/scripting.md) | 이벤트 취소 뒤 구독자 호출 순서 | [events.mdx L136](../docs/scripting/events.mdx#L136) |
 | A · 8 | [JSON UI](reports/json-ui.md) | 이미 존재하는 화면 속성 실측을 먼저 연결 | [10-screen-hosts-and-data.json L836](../rules/10-screen-hosts-and-data.json#L836) |
@@ -50,7 +50,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1755 | 158 | 27 | 13 | 89 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 244 | 16 | 0 | 0 | 6 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 173 | 14 | 0 | 0 | 14 | 2 |
-| [서버와 프로토콜](reports/server.md) | 11 | 10 | 915 | 82 | 22 | 7 | 27 | 1 |
+| [서버와 프로토콜](reports/server.md) | 12 | 11 | 929 | 82 | 22 | 7 | 27 | 1 |
 | [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 522 | 17 | 0 | 0 | 25 | 4 |
 | [도구와 AI](reports/tools.md) | 11 | 10 | 1155 | 3 | 5 | 0 | 17 | 2 |
 | [공통 색인과 복합 연구](reports/shared.md) | 19 | 6 | 1101 | 6 | 500 | 0 | 28 | 0 |
@@ -69,8 +69,8 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 
 | 주제 | 제목 | 헤딩 | 본문 | 보강할 내용 |
 |---|---|---|---|---|
-| [PocketMine-MP 플러그인의 아이템과 폼](../docs/server/index.mdx) | 0 | 0 | 16 | BDS와 다른 아이템 등록 및 폼 응답을 작은 플러그인으로 비교한다. |
-| [Nukkit 계열 플러그인 호환성](../docs/server/index.mdx) | 0 | 0 | 7 | Nukkit과 PowerNukkitX에 같은 동작을 구현하고 빌드별 차이를 적는다. |
+| [PocketMine-MP 플러그인의 아이템과 폼](../docs/server/index.mdx) | 0 | 0 | 17 | BDS와 다른 아이템 등록 및 폼 응답을 작은 플러그인으로 비교한다. |
+| [Nukkit 계열 플러그인 호환성](../docs/server/index.mdx) | 0 | 0 | 8 | Nukkit과 PowerNukkitX에 같은 동작을 구현하고 빌드별 차이를 적는다. |
 | [Geyser에서의 팩과 입력 차이](../docs/server/server-software.mdx) | 0 | 0 | 30 | 같은 메뉴의 팩 적용과 선택 결과를 브리지 유무에 따라 비교한다. |
 | [팩 제거와 재설치 뒤 저장 데이터](../docs/scripting/dynamic-properties-and-storage.mdx) | 0 | 0 | 9 | 복제 월드에서 원래 UUID와 새 UUID의 읽기 결과 및 복구 절차를 정리한다. |
 | [복수 팩 호환성 검사](../docs/guides/pack-delivery-debugging.mdx) | 0 | 1 | 17 | 플레이어 정의, UI 변경, 텍스처가 겹칠 때 순서별 승자와 병합 범위를 정리한다. |
