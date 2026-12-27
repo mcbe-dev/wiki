@@ -239,21 +239,20 @@ export function renderIndexPage(chapters, lang, legend) {
   return out.join('\n') + '\n';
 }
 
-const BULLET = /^- \*\*\[([A-Z]{1,5}-\d{2,3})\]\*\* .*$/;
+const BULLET = /^- \*\*\[([A-Z]{1,5}-\d{2,3})\]\*\* .*$/gm;
 
 export function syncBullets(text, byId, lang, depth = 1) {
   const unknown = [];
-  const lines = text.split('\n').map((line) => {
-    const m = line.match(BULLET);
-    if (!m) return line;
-    const r = byId[m[1]];
+  // Match the line body only so both CRLF and LF checkouts retain their terminators.
+  const updated = text.replace(BULLET, (line, id) => {
+    const r = byId[id];
     if (!r) {
-      unknown.push(m[1]);
+      unknown.push(id);
       return line;
     }
     return renderBullet(r, lang, depth);
   });
-  return { text: lines.join('\n'), unknown };
+  return { text: updated, unknown };
 }
 
 function walk(p) {

@@ -16,6 +16,18 @@ test('renders a topic bullet with level and source', () => {
   assert.equal(renderBullet(rule({ status: 'proposed' }), 'en', 0), '- **[BND-01]** (proposal) Use `a|b` ([record](./design/x.mdx)). `{vanilla, code (source)}` ([Source](./reference/source-abbreviations.mdx): VN)');
 });
 
+test('rule sync catches stale bullets on both LF and CRLF checkouts and retains line endings', () => {
+  const byId = { 'BND-01': rule() };
+  for (const eol of ['\n', '\r\n']) {
+    const lines = ['Intro', '- **[BND-01]** old', '- **[BND-99]** missing', ''];
+    const result = syncBullets(lines.join(eol), byId, 'en');
+    lines[1] = renderBullet(byId['BND-01'], 'en');
+    assert.equal(result.text, lines.join(eol));
+    assert.deepEqual(result.unknown, ['BND-99']);
+    assert.deepEqual(syncBullets(result.text, byId, 'en'), result);
+  }
+});
+
 test('chapter table escapes pipes and rebases links two levels deep', () => {
   const page = renderChapterPage(chapter([rule()]), 'ko');
   assert.match(page, /\| BND-01 \| 실측 미확인 \| `a\\\|b`를 쓴다\(\[기록\]\(\.\.\/\.\.\/design\/x\.mdx\)\)\. \| 바닐라, 코드\(소스\) \| - \| VN \|/);
