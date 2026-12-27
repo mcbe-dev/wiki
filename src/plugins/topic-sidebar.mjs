@@ -65,6 +65,8 @@ const topics = [
     'guides/hud-server-data',
     'server-ui/hud-and-titles',
     'design/hud-item-icons',
+    'design/trail-journal',
+    'design/hud-routing',
     'design/json-ui-performance/hud-queue',
     'design/json-ui-performance/hud-sampling',
     'design/json-ui-performance/radar-lab',

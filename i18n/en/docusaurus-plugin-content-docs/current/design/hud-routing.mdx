@@ -1,0 +1,42 @@
+---
+title: Combine HUD state and alerts
+description: Choose between a dirty HUD frame, subtitle and action bar with packet counts and a collision test.
+sidebar_position: 1.6
+sources: [private-research, repo-guide]
+---
+
+Use the [personal journal](./trail-journal.mdx) for a single occasional notification. For a permanent status display and frequent alerts, test a single title sender first. Two independent prefixes can still overwrite the same title channel.
+
+## How to compare
+
+Enable only [HUD Bus](./json-ui-performance/field-suite.mdx). Run one command at a time and wait for the final Bus line. Keep the same world and input. Capture the title sequence and the whole screen separately.
+
+```text
+/scriptevent bwiki:bus full
+/scriptevent bwiki:bus dirty
+/scriptevent bwiki:bus alerts
+/scriptevent bwiki:bus split
+/scriptevent bwiki:bus collision
+```
+
+## Totals in the packet sample
+
+In the Windows 1.26.71.1 records, dirty had 56 titles. Alerts had 56 titles and 21 action bars. Split had 56 titles and 76 subtitles.
+
+| Mode | Titles | Subtitles | Action bars | Recorded title packet bytes |
+| --- | --- | --- | --- | --- |
+| full | 100 | 0 | 0 | 4322 |
+| dirty | 56 | 0 | 0 | 2430 |
+| alerts | 56 | 0 | 21 | 2738 |
+| split | 56 | 76 | 0 | 3309 |
+| collision | 57 | 0 | 0 | 2457 |
+
+The [packet CSV](https://github.com/mcbe-dev/wiki/blob/main/addons/hud-bus/results/packets-1-26-71-1.csv) includes a repeated first round for full and dirty. Each row above gives the constant counts per run. The table does not sum duplicate rounds or estimate total network traffic.
+
+## Choose by channel ownership
+
+- Use dirty when one title frame can reconstruct the whole display. This trace saved 44 title calls compared with full. Counters do not measure latency.
+- Try alerts for brief notices if the action bar is free. Check for overwritten vanilla hints. Test split if a subtitle must follow the title and measure the extra updates.
+- If another pack owns titles, keep the task state in the script and show it on request in a [form](../guides/reskin-server-form.mdx). Use collision to insert an unrelated title and check the next complete frame. A form also competes for focus.
+
+Does display order hold with another title sender or multiple connected players? Retest by recording missing alerts, stale values, time to recovery and unintended output to a second player. Treat a video and a packet sequence as separate evidence.

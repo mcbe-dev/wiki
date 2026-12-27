@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 28쪽 중 본문 26쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 29쪽 중 본문 27쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -33,7 +33,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 15 |
 | 실측과 환경 언급 | 22 |
-| 재현 자료 경로 | 120 |
+| 재현 자료 경로 | 121 |
 | 추가 확인 후보 | 93 |
 | 충돌 표시 후보 | 3 |
 
@@ -42,6 +42,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
 | [design/hud-item-icons](../../docs/design/hud-item-icons.mdx) | 1 | 1 | 0 | 1 | 0 | 1 |
+| [design/hud-routing](../../docs/design/hud-routing.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [design/invui/block-buttons](../../docs/design/invui/block-buttons.mdx) | 1 | 1 | 0 | 1 | 1 | 1 |
 | [design/invui/container-button-scope](../../docs/design/invui/container-button-scope.mdx) | 1 | 2 | 0 | 3 | 1 | 1 |
 | [design/invui/ddui/basic-components](../../docs/design/invui/ddui/basic-components.mdx) | 0 | 0 | 0 | 2 | 1 | 1 |

@@ -1,0 +1,42 @@
+---
+title: HUD 상태와 알림을 함께 보내기
+description: 제목 프레임, 부제목과 액션 바 조합을 패킷 수와 충돌 시험으로 비교한다.
+sidebar_position: 1.6
+sources: [private-research, repo-guide]
+---
+
+간헐적으로 한 줄만 보여 줄 때는 [개인 채굴 일지](./trail-journal.mdx)로 시작한다. 상시 상태와 잦은 알림을 함께 쓰려면 제목을 보내는 주체를 하나로 모아 시험한다. 두 팩의 접두사가 달라도 같은 제목 채널에 쓰면 덮어쓸 수 있다.
+
+## 대조 순서
+
+[HUD Bus](./json-ui-performance/field-suite.mdx)만 켜고 한 줄씩 실행한다. 매번 마지막 Bus 메시지를 기다린다. 월드와 입력을 유지하고 제목 순번과 전체 화면을 별도로 기록한다.
+
+```text
+/scriptevent bwiki:bus full
+/scriptevent bwiki:bus dirty
+/scriptevent bwiki:bus alerts
+/scriptevent bwiki:bus split
+/scriptevent bwiki:bus collision
+```
+
+## 패킷 기록 비교
+
+Windows 1.26.71.1 자료에서 dirty의 제목 수는 56회였다. alerts는 제목 56회와 액션 바 21회, split은 제목 56회와 부제목 76회였다.
+
+| 모드 | 제목 | 부제목 | 액션 바 | 기록된 제목 패킷 바이트 |
+| --- | --- | --- | --- | --- |
+| full | 100 | 0 | 0 | 4322 |
+| dirty | 56 | 0 | 0 | 2430 |
+| alerts | 56 | 0 | 21 | 2738 |
+| split | 56 | 76 | 0 | 3309 |
+| collision | 57 | 0 | 0 | 2457 |
+
+[패킷 CSV](https://github.com/mcbe-dev/wiki/blob/main/addons/hud-bus/results/packets-1-26-71-1.csv)에서 full과 dirty의 1회차가 반복된다. 표는 각 실행에서 동일했던 값을 한 번씩 적었다. 중복 회차를 합산하거나 전체 네트워크 전송량을 추정하지 않는다.
+
+## 다른 기능이 사용하는 채널에 따른 선택
+
+- 제목 한 번으로 전체 화면을 복구할 수 있으면 dirty를 쓴다. 이 자료에서 full보다 제목 호출이 44회 줄었다. 화면 지연은 별도로 잰다.
+- 액션 바가 비어 있으면 짧은 공지는 alerts로 시험한다. 바닐라 안내가 덮이는지 확인한다. 제목에 딸린 부제목이 필요하면 split의 추가 갱신을 측정한다.
+- 다른 팩이 제목을 사용한다면 과제 상태는 스크립트에 보관하고 필요할 때 [폼](../guides/reskin-server-form.mdx)으로 연다. collision으로 다른 제목을 끼워 넣고 다음 전체 프레임에서 복구되는지 본다. 폼끼리도 초점이 충돌할 수 있다.
+
+다른 팩이 제목을 쓸 때와 여러 플레이어가 접속할 때도 같은 순서로 표시되는가? 재시험에서는 알림 누락, 오래된 값, 복구까지의 시간과 두 번째 플레이어에게 잘못 표시된 내용을 남긴다. 화면 녹화와 패킷 순번을 구분한다.
