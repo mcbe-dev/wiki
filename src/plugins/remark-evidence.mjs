@@ -64,6 +64,7 @@ export default function remarkEvidence({ roots }) {
     const doc = documentInfo(file, roots);
     if (!doc) return;
     const { lang, page } = doc;
+    let count = 0;
     const notes = [];
     function visit(node) {
       if (!node.children || skip.has(node.type)) return;
@@ -97,13 +98,29 @@ export default function remarkEvidence({ roots }) {
         const index = items[i] === child ? i : i + 1;
         const text = items.slice(start, index).map(plain).join('').trim().replace(/\s+/g, ' ');
         const excerpt = text.length > 64 ? '…' + text.slice(-62) : text;
-        const n = notes.length + 1;
+        const n = ++count;
         notes.push({ n, label, excerpt });
         items[index] = jsx('EvidenceRef', { n, label, warning: tags.filter(t => caution.has(t)).join(' · ') });
         start = index + 1;
       }
     }
-    visit(tree);
-    if (notes.length) tree.children.push(jsx('EvidenceNotes', { records: JSON.stringify(notes) }, true));
+    const blocks = [];
+    function flush() {
+      if (!notes.length) return;
+      blocks.push(jsx('EvidenceNotes', { records: JSON.stringify(notes) }, true));
+      notes.length = 0;
+    }
+    for (const block of tree.children) {
+      // Leave a legacy Korean anchor immediately adjacent to the heading it aliases.
+      if (block.type === 'heading' || (block.name === 'span' && block.attributes?.some(a => a.value === 'rule-anchor'))) flush();
+      visit(block);
+      blocks.push(block);
+    }
+    if (!count) return;
+    flush();
+    const first = blocks.findIndex(b => b.type !== 'mdxjsEsm' && b.type !== 'yaml');
+    const afterTitle = blocks[first]?.type === 'heading' && blocks[first].depth === 1;
+    blocks.splice(first + Number(afterTitle), 0, jsx('EvidenceMode', {}, true));
+    tree.children = blocks;
   };
 }

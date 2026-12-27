@@ -59,3 +59,10 @@ test('definitions in the legend have no footnotes', async () => {
   assert.equal(notes.length, 0);
   assert(nodes.some(n => n.type === 'text' && n.value === '실측'));
 });
+
+test('split by section without restarting the page sequence or adding empty panels', async () => {
+  const { nodes, notes } = await render('Intro `{실측}`\n\n## A\n\n## B\n\n- X `{코드}`\n- Y `{바닐라}`');
+  assert.deepEqual(notes.map(group => group.map(n => n.n)), [[1], [2, 3]]);
+  assert.equal(nodes.filter(n => n.name === 'EvidenceMode').length, 1);
+  assert(!(await render('`{"foo":true}`')).nodes.some(n => n.name === 'EvidenceMode'));
+});
