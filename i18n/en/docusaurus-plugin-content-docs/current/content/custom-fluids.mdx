@@ -15,7 +15,7 @@ This page began entirely with the Discord thread by **FonnyFofo** (@WanMine). Ma
 
 Add-ons have no feature that defines a fluid. If block geometry draws the surface and a script works out the flow, a block can still spread in the same shapes as vanilla water. If you can change the server software, you can also use the game's own water renderer and its swimming check.
 
-![Vanilla water on the left, acid made with the template on the right. Both fall off a stone block and spread on the ground](/img/content/custom-fluid/water-and-acid.jpg)
+![The eight fluids in the template, as still pools in front and running down steps behind](/img/content/custom-fluid/eight-fluids.jpg)
 
 | Environment | Method | Shape | Swimming | Number of new fluids |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ The add-on and the rendering were checked on Windows 1.26.71.1 and BDS of the sa
 
 ## Download the template
 
-The add-on below contains acid that spreads like water and magma that spreads like lava. Take a bucket from the creative inventory to pour one, and use an empty bucket to pick up a source.
+The add-on below contains eight fluids. Acid, ender fluid, cryo fluid and mercury spread far, like water. Magma, crude oil, liquid honey and sculk fluid spread a short way, like lava. Take a bucket from the creative inventory to pour one, and use an empty bucket to pick up a source.
 
 <AddonDownload id="custom-fluid" />
 
@@ -63,6 +63,23 @@ To make a new fluid, copy the `fluids/acid` folder in the [template source](http
 | `light` | 0 | Light level (0 to 15) |
 | `reactions` | `[]` | [Blocks that form when it meets another fluid](#what-forms-when-fluids-meet) |
 | `inside` | `{}` | [Movement, fog and damage inside the fluid](#inside-the-fluid) |
+
+### Making fluid textures from vanilla ones
+
+`tools/recolor.py` recolors vanilla textures into `still.png`, `flow.png` and the bucket icon. It reads the originals from the `resource_pack` folder of [bedrock-samples](https://github.com/Mojang/bedrock-samples), which Mojang publishes.
+
+```bash
+python3 tools/recolor.py bedrock-samples/resource_pack fluids/acid water "#78FF46" 0.7
+python3 tools/recolor.py bedrock-samples/resource_pack fluids/cryo lava "#1C74D0:#E6FCFF"
+python3 tools/recolor.py bedrock-samples/resource_pack fluids/honey honey_top,honey_side
+```
+
+- The third value is the base picture: `water`, `lava` or the name of a block texture. With two names and a comma, the first is the still surface and the second the flowing one.
+- A single color is multiplied with the picture. This suits water, which is drawn in gray.
+- Two colors with a `:` replace the range from the darkest to the brightest point. This suits a picture that already has a color, such as lava.
+- The last value is the opacity. Without it the fluid is opaque.
+
+The originals of these pictures belong to Mojang. Follow the [Minecraft End User License Agreement](https://www.minecraft.net/eula) when you distribute them.
 
 ## The shape of a fluid surface
 
@@ -127,12 +144,14 @@ One block state holds 16 values at most. The template writes a number for the sh
 
 The level has no state of its own. Several levels share a shape, so writing the level as well would take about twice as many permutations. The shape number only separates sources, flowing cells and falling cells, and the script remembers the exact level. After the world is reopened, it takes the level that fits both the shape and the distance to the nearest source or falling cell. In a test that restarted the server in the middle of a flow, all 236 cells went on to the same levels as water `{measured}`.
 
+The level cannot be told while the way to the source leads through a chunk that is not loaded. The template then leaves the flow and the shape of that cell alone until the chunk is back. Without this wait, a stream across the edge of the simulation distance loses cells `{measured}`.
+
 | Fluid | Shapes at rest | Geometries | Block permutations |
 | --- | --- | --- | --- |
 | `decay` 1 (water) | 858 | 14 | 3,640 |
 | `decay` 2 (lava in the Overworld) | 1,043 | 17 | 4,368 |
 
-A pack with both fluids still has 17 geometries. Fluids that only differ in texture share them. A world with more than 65,536 custom block permutations shows a warning, so stay at about fifteen fluids.
+A pack with four fluids of `decay` 1 and four of `decay` 2 still has 17 geometries. It has 32,032 permutations in all. Fluids that only differ in texture share them. A world with more than 65,536 custom block permutations shows a warning, so stay at about fifteen fluids.
 
 Steep shapes that appear only for a moment while a fluid spreads or drains would bring the count to 2,044. The template shows the nearest shape in their place.
 
@@ -167,7 +186,9 @@ Working out the flow makes ticks longer. The template handles 64 cells per tick 
 
 `reactions` in the template decides which block forms, by the direction of the contact and by whether the cell is a source. The other fluid can be vanilla water, vanilla lava or another custom fluid.
 
-![Cobblestone where magma met vanilla water from the side](/img/content/custom-fluid/magma-meets-water.jpg)
+![28 basins in which the eight fluids meet in pairs, with a different block at each contact](/img/content/custom-fluid/meeting-blocks.jpg)
+
+The eight example fluids make a different block for each of their 28 pairs. For example, cryo fluid and magma make smooth basalt, liquid honey and magma a honeycomb block, mercury and cryo fluid packed ice. The [template's README](https://github.com/mcbe-dev/wiki/tree/main/addons/custom-fluid#readme) has the whole table.
 
 | Setting | Value |
 | --- | --- |
@@ -220,7 +241,8 @@ A fall from 20 blocks up did no damage, and the jump and forward keys brought th
 - Rounded corner heights differ from vanilla by up to about 0.9 pixels.
 - The flowing texture turns in steps of 45°. In vanilla it follows the exact direction of the flow.
 - Other blocks cannot be waterlogged with a custom fluid.
-- An update that changes how states are numbered scrambles the shapes of fluids already placed. This includes going from template 1.1.0 to 1.2.0. After release, try it on a copy of the world before you change `decay` or add a fluid with a different `decay`.
+- An update that changes how states are numbered scrambles the shapes of fluids already placed. This includes going from template 1.1.0 to 1.2.0 or later. After release, try it on a copy of the world before you change `decay` or add a fluid with a different `decay`.
+- Adding or removing a fluid changes the pack UUIDs, so apply the packs to the world again. This includes 1.3.0, which grew to eight fluids.
 
 ## Still pools from a vanilla block
 
