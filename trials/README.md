@@ -12,3 +12,11 @@
 | [r161-190/](./r161-190/README.md) | R161–R190 Vibrant Visuals 화면 필터 연구 키트 (결과는 `native-notes/runtime-trials-1-26-71/`) |
 | [render-layers/](./render-layers/README.md) | Layer Lab 렌더 레이어 대조용 팩 생성기 (`generate.py`, `spin.py`, Windows 1.26.71.1) |
 | [render-masks/](./render-masks/README.md) | 엔티티 마스크·스텐실 프로브 생성기 (`native-notes/render-masks/findings.md` 대응, Windows 1.26.71.1) |
+
+## 실측 로그 자동 대조
+
+`node scripts/regression.mjs --bus trials/hud-bus/windows-1.26.71.1.txt`는 [실제 단독 시험](./hud-bus/windows-1.26.71.1.txt)의 마지막 Bus 행을 읽고 400틱을 다시 계산한다. 새 시험은 같은 형식의 콘솔 로그를 넣는다. 제목 수와 글자 수, 건너뛴 횟수와 보조 호출 수를 비교한다. 경과 시간과 화면 반응은 별도로 확인한다.
+
+`node scripts/regression.mjs baseline.json static/ai/knowledge.json`은 보관해 둔 knowledge.json과 현재 시험을 비교한다. 빌드만 다르게 허용하려면 `--across`를 붙인다. 입력·기기·설정·단위가 다르면 별도 행으로 남긴다. 측정값이나 반복 수가 바뀌거나 자료가 빠지면 종료 코드 2와 검토할 원자료를 출력한다. 보류와 문서 참조도 검토 대상이다. 값의 변경만으로 성능 저하를 확정하지 않는다.
+
+Bedrock MCP가 직접 연결된 단독 시험 월드에서 HUD Bus 1.1.0만 활성화한다. `node scripts/measure-bus.mjs 18088 full` 또는 끝에 `dirty`를 쓴다. 포트는 현재 시험 인스턴스의 값으로 바꾼다. 실행 시 게임에 해당 명령을 한 번 보내고 새 채팅 기록에서 완료 행만 출력한다. 채팅 기록 수집 기능이 필요하다. 다른 플레이어가 있는 월드에서는 실행하지 않는다.
