@@ -159,7 +159,7 @@ function Cover({ pack, base, en }: { pack: Pack; base: string; en: boolean }) {
   </div>;
 }
 
-type Reference = {id:string; title:Record<string,string>; page?:string; index?:string; line?:number; verdict?:string};
+type Reference = {id:string; title:Record<string,string>; page?:string; anchor?:string; index?:string; line?:number; verdict?:string};
 function Related({ q, en }: {q:string; en:boolean}) {
   const [data, setData] = useState<Reference[]>([]);
   useEffect(() => {
@@ -172,7 +172,7 @@ function Related({ q, en }: {q:string; en:boolean}) {
   return rows.length ? <details>
     <summary>{en ? 'Pages, rules and research files (text search only)' : '문서·규칙·연구 자료 (검색어만 적용)'} · {rows.length}</summary>
     <ul>{rows.slice(0,limit).map((r,i) => <li key={i}>{r.page
-      ? <Link to={doc(r.page)}>{r.verdict && r.id + ' · ' + label(r.verdict,en) + ' · '}{r.title[en?'en':'ko']}</Link>
+      ? <Link to={doc(r.page)+(r.anchor?"#"+r.anchor:"")}>{r.verdict && r.id + ' · ' + label(r.verdict,en) + ' · '}{r.title[en?'en':'ko']}</Link>
       : <a href={source + 'blob/main/' + r.index + '#L' + r.line}>{r.id}</a>}</li>)}</ul>
     {rows.length > limit && <button type="button" onClick={()=>setLimit(limit+24)}>{en?'More':'더 보기'}</button>}
   </details> : null;

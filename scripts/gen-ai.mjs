@@ -64,6 +64,7 @@ export function planAI() {
     '> Minecraft Bedrock add-ons, UI, rendering, Script API and servers. Korean originals and English translations.',
     '',
     '- [Bilingual document index](' + site + 'ai/index.json) lists page IDs, descriptions, URLs, repository files, source IDs and downloadable add-ons.',
+    '- [Symptoms](' + site + 'ai/problems.json) links reproduction steps and fixes to findings and rules.',
     '- [Search catalog](' + site + 'ai/catalog.json) lists implementation options, related evidence and add-on downloads. Filter recorded builds separately from manifest minimums.',
     '- [Technique evidence](' + site + 'ai/knowledge.json) connects claims, versions, open questions, rules and trial results. Join technique.page to the document index. A trial marked hold or unsupported provides no observation.',
     '- [Repository](https://github.com/mcbe-dev/wiki) includes rules/*.json, sources/, addons/, trials/ and native-notes/.',

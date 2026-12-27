@@ -1,3 +1,4 @@
+import {compileProblems, renderProblems} from './problems.mjs';
 import {matrix} from './recheck.mjs';
 // Hand-curated statements and existing rule/trial records keep independent verdicts.
 import fs from 'node:fs';
@@ -183,7 +184,11 @@ export function planKnowledge() {
   const body = Object.entries(sections).map(([name, rows]) =>
     JSON.stringify(name) + ':[\n' + rows.map(r => JSON.stringify(r)).join(',\n') + '\n]').join(',\n');
   const files = new Map([['static/ai/knowledge.json', '{"schemaVersion":' + schemaVersion + ',\n' + body + '\n}\n']]);
+  const catalog = compileCatalog(data, fields);
+  const problems = compileProblems(catalog);
+  files.set('static/ai/problems.json',JSON.stringify(problems,null,2)+'\n');
   const references = [
+    ...problems.map(p=>({...p, kind:'issue', page:'reference/troubleshooting', anchor:p.id})),
     ...data.rules.map(r => ({ id:r.id, kind:'rule', title:r.text, page:r.page, verdict:r.verdict })),
     ...companions().filter(c => c.exists).map(c => ({
       id:c.file, kind:'record', title:{ko:c.file, en:c.file}, keywords:c.documents.join(' '),
@@ -191,10 +196,10 @@ export function planKnowledge() {
     })),
   ];
   files.set('static/ai/references.json', '[\n' + references.map(r=>JSON.stringify(r)).join(',\n') + '\n]\n');
-  const catalog = compileCatalog(data, fields);
   files.set('static/ai/catalog.json', renderCatalog(catalog, english));
   for (const [lang, dir] of Object.entries(DOCS)) {
     const file = path.relative(REPO, path.join(dir, 'reference/techniques.mdx')).replaceAll('\\', '/');
+    files.set(file.replace('techniques.mdx','troubleshooting.mdx'), renderProblems(problems,lang));
     files.set(file, renderTechniques(data, lang));
     files.set(file.replace('techniques.mdx','compatibility.mdx'), matrix(catalog,lang));
   }
