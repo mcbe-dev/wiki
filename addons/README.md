@@ -22,6 +22,7 @@
 | [hud-bus/](./hud-bus/) | `docs/design/json-ui-performance/field-suite.mdx` |
 | [hud-expression-cost/](./hud-expression-cost/) | `docs/design/json-ui-performance/binding-expression-caching.mdx` |
 | [hud-queue/](./hud-queue/) | `docs/design/json-ui-performance/hud-queue.mdx` |
+| [trail-journal/](./trail-journal/GUIDE.ko.md) | `docs/design/trail-journal.mdx` |
 | [hud-quickstart/](./hud-quickstart/GUIDE.ko.md) | `docs/server-ui/hud-and-titles.mdx` 10절 |
 | [hud-sampling/](./hud-sampling/) | `docs/design/json-ui-performance/hud-sampling.mdx` |
 | [inventory-buttons/](./inventory-buttons/) | `docs/design/invui/inventory-buttons.mdx` |
