@@ -12,6 +12,8 @@ let budget = PER_TICK;
 /** How long an exact depth is remembered at least, and how many are looked through in one tick. */
 const REMEMBER = 40, FORGET_PER_TICK = 32;
 const SAVE_EVERY = 40;
+/** How long a cell waits before it looks again whether the chunks beside it are loaded. */
+const LOOK_AGAIN = 20;
 const WEST = [-1, 0, 0], EAST = [1, 0, 0], NORTH = [0, 0, -1], SOUTH = [0, 0, 1], UP = [0, 1, 0], DOWN = [0, -1, 0];
 const BY_NAME = { West: WEST, East: EAST, North: NORTH, South: SOUTH, Up: UP, Down: DOWN };
 const SIDES = [WEST, EAST, NORTH, SOUTH];
@@ -36,6 +38,9 @@ class Flow {
     this.placed = new Map();     // solid blocks and air to write: key -> [x, y, z, block]
     this.written = new Map();    // own writes, to tell them from those of others: key -> [tick, block, shown state]
     this.shown = new Map();      // the shown state of the fluid cells that were read in this tick
+    this.unsure = new Set();     // cells whose depth could not be told in this tick, as the way to the source leaves the loaded chunks
+    this.flowed = new Set();     // cells that got a new depth in this tick
+    this.unfinished = new Map(); // cells that wait for the chunks beside them to show their shape: key -> [x, y, z]
     this.reported = new Map();   // changes that blocks reported since the last tick: key -> [x, y, z]
     this.poured = [];            // blocks that others placed since the last tick
     this.placedNow = new Set();  // blocks of others that were already handled in this tick
@@ -61,7 +66,8 @@ class Flow {
       this.shown.set(key, placement);
       if (known && known[4] === placement) return fluid * 16 + known[3];
       const [depth, isSure] = this.derive(fluid, placement, x, y, z);
-      if (isSure && !this.isForgetting) this.remember(key, x, y, z, fluid, depth, placement);
+      if (!isSure) this.unsure.add(key);
+      else if (!this.isForgetting) this.remember(key, x, y, z, fluid, depth, placement);
       return fluid * 16 + depth;
     }
     let kind = kinds.get(type);
@@ -163,11 +169,11 @@ class Flow {
   }
   /** Whether a chunk has already had its turn in this tick. */
   isBefore(cx, cz) { return !this.current || cx < this.current.x || (cx === this.current.x && cz <= this.current.z); }
-  schedule(x, y, z, fluid, isForced = false) {
+  schedule(x, y, z, fluid, isForced = false, delay = FLUIDS[fluid].ticks) {
     const chunk = this.chunkAt(x, z), key = toKey(x, y, z), count = chunk.keys.get(key) ?? 0;
     if (count > 0 && !isForced) return;
     chunk.keys.set(key, count + 1);
-    const entry = { at: chunk.last + FLUIDS[fluid].ticks, x, y, z, key };
+    const entry = { at: chunk.last + delay, x, y, z, key };
     let index = chunk.waiting.length;
     while (index > 0 && chunk.waiting[index - 1].at > entry.at) index--;
     chunk.waiting.splice(index, 0, entry);
@@ -182,6 +188,8 @@ class Flow {
     this.cells.set(key, depth < 0 ? AIR : fluid * 16 + depth);
     if (depth < 0) { this.known.delete(key); this.placed.set(key, [x, y, z, "minecraft:air"]); }
     else this.remember(key, x, y, z, fluid, depth);
+    this.unsure.delete(key);
+    this.flowed.add(key);
     this.touch(x, y, z);
     // Seen in the game: a cell of lava comes before the neighbours that it wakes, a cell of water after them
     const isFirst = depth >= 0 && FLUIDS[fluid].decay > 1;
@@ -242,13 +250,18 @@ class Flow {
   isOpen(x, y, z) { const cell = this.read(x, y, z); return cell === AIR || cell === SOFT; }
   isBlocking(x, y, z) { const cell = this.read(x, y, z); return cell === BLOCKED || cell === UNLOADED; }
 
+  /** Whether the depth of a cell, or of one beside it, depends on chunks that are not loaded. */
+  isUnsure(x, y, z) {
+    return this.unsure.has(toKey(x, y, z)) || SIDES.some(([dx, , dz]) => this.read(x + dx, y, z + dz) === UNLOADED || this.unsure.has(toKey(x + dx, y, z + dz)));
+  }
+
   run(x, y, z) {
     const cell = this.read(x, y, z);
     if (cell < 0) return;
     const fluid = cell >> 4, { decay, isRenewable } = FLUIDS[fluid];
     let depth = cell & 15;
     // Beyond the loaded chunks may be what feeds this cell
-    if (depth > 0 && SIDES.some(([dx, , dz]) => this.read(x + dx, y, z + dz) === UNLOADED)) { this.schedule(x, y, z, fluid); return; }
+    if (depth > 0 && this.isUnsure(x, y, z)) { this.schedule(x, y, z, fluid, false, Math.max(LOOK_AGAIN, FLUIDS[fluid].ticks)); return; }
     if (this.react(x, y, z, fluid, depth)) return;
     if (depth > 0) {
       let highest = -1, sources = 0;
@@ -345,6 +358,8 @@ class Flow {
     this.forget();
     this.cells.clear();
     this.shown.clear();
+    this.unsure.clear();
+    this.flowed.clear();
     for (const [key, [tick]] of this.written) if (now - tick > 2) this.written.delete(key);
   }
 
@@ -363,11 +378,24 @@ class Flow {
     for (const [key, [x, y, z]] of this.changed) {
       const cell = this.read(x, y, z);
       if (cell < 0) continue;
+      // The corners need all cells around, and a cell that nothing flowed into looks right as it is
+      if (!this.flowed.has(key) && this.isShapeUnsure(x, y, z)) { this.unfinished.set(key, [x, y, z]); continue; }
       const fluid = cell >> 4, depth = cell & 15, placement = this.findShown(fluid, depth, x, y, z);
       this.remember(key, x, y, z, fluid, depth, placement);
       if (this.shown.get(key) !== placement) write(key, x, y, z, toPermutation(fluid, placement), placement);
     }
     this.changed.clear();
+  }
+  isShapeUnsure(x, y, z) {
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      if (this.read(x + dx, y, z + dz) === UNLOADED || this.unsure.has(toKey(x + dx, y, z + dz))) return true;
+    }
+    return false;
+  }
+  /** Shows the cells again that had to wait for the chunks beside them. */
+  finish() {
+    for (const [key, cell] of this.unfinished) this.changed.set(key, cell);
+    this.unfinished.clear();
   }
   findShown(fluid, depth, x, y, z) {
     const own = this.heightAt(fluid, x, y, z);
@@ -415,6 +443,7 @@ class Flow {
     this.before = undefined;
     this.cells.clear();
     this.shown.clear();
+    this.unsure.clear();
   }
   onPoured(block, previous) { if (!this.isOwnWrite(block)) this.poured.push([block, previous]); }
   takePoured() {
@@ -527,6 +556,7 @@ export function start() {
     const all = [...flows.values()], first = now % (all.length || 1);
     for (const flow of [...all.slice(first), ...all.slice(0, first)]) {
       if (flow.unchecked && now % 20 === 0) flow.wakeLoaded();
+      if (now % LOOK_AGAIN === 0) flow.finish();
       flow.tick(now);
     }
     for (const watcher of watchers) watcher(now);

@@ -7,7 +7,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT
 SCRIPTS = ['main.js', 'engine.js', 'look.js', 'bucket.js', 'inside.js']
-VERSION = [1, 2, 0]
+VERSION = [1, 3, 0]
 FLAT = 8            # the models are this many times too flat and stretched by the block, so that turning shears them
 PER_MODEL = 64      # bone_visibility takes no more entries
 CORNERS = ['nw', 'ne', 'se', 'sw']
@@ -164,7 +164,8 @@ def read_fluids():
         assert not unknown, f'{path}: unknown settings {sorted(unknown)}'
         assert 1 <= data.get('decay', 1) <= 7 and data.get('ticks', 5) >= 1, f'{path}: decay goes from 1 to 7, ticks from 1'
         still, flow = Picture(os.path.join(folder, name, 'still.png')), Picture(os.path.join(folder, name, 'flow.png')).scroll()
-        fluids.append({'ticks': 5, 'decay': 1, 'slopeSearch': 4, 'isRenewable': True, 'light': 0, 'ticksPerFrame': 2, 'stillTicksPerFrame': 2, 'reactions': [], **data, 'key': data['id'].replace(':', '_'), 'still': still, 'flow': flow})
+        bucket = os.path.join(folder, name, 'bucket.png')
+        fluids.append({'ticks': 5, 'decay': 1, 'slopeSearch': 4, 'isRenewable': True, 'light': 0, 'ticksPerFrame': 2, 'stillTicksPerFrame': 2, 'reactions': [], **data, 'key': data['id'].replace(':', '_'), 'still': still, 'flow': flow, 'bucket': Image.open(bucket).convert('RGBA') if os.path.exists(bucket) else None})
     assert len({f['id'] for f in fluids}) == len(fluids), 'two fluids have the same id'
     return fluids
 
@@ -274,7 +275,7 @@ def main():
                           + [{'condition': f"{state('turn')} == {t}", 'components': turn(t)} for t in (1, 2, 3)]}})
         write(f"bp/items/{f['key']}_bucket.json", {'format_version': '1.21.90', 'minecraft:item': {'description': {'identifier': f"{f['id']}_bucket", 'menu_category': {'category': 'equipment'}},
             'components': {'minecraft:icon': f"{f['key']}_bucket", 'minecraft:max_stack_size': 1, 'minecraft:use_modifiers': {'use_duration': 0, 'movement_modifier': 1}, 'minecraft:block_placer': {'block': f['id']}}}})
-        write(f"rp/textures/items/{f['key']}_bucket.png", make_bucket(f['still']))
+        write(f"rp/textures/items/{f['key']}_bucket.png", f['bucket'] or make_bucket(f['still']))
         items[f"{f['key']}_bucket"] = {'textures': f"textures/items/{f['key']}_bucket"}
         name = f.get('name', f['id']); name = {'en_US': name, 'ko_KR': name} if isinstance(name, str) else name
         langs['en_US'] += [f"tile.{f['id']}.name={name['en_US']}", f"item.{f['id']}_bucket={name['en_US']} Bucket"]
