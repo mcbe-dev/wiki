@@ -1498,3 +1498,22 @@ test('particle depth grid disappears behind opaque walls and returns after remov
   assert.equal(open.pixels, clear.pixels);
   assert.equal(front.grid[1][2], 1);
 });
+
+test('two east culling rules rotate together and preserve full collision', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'rails', 'resource_packs', 'rails', 'block_culling');
+  const rules = name => read(dir, name + '.json')['minecraft:block_culling_rules'].rules;
+  assert.deepEqual(rules('single'), rules('pair').slice(0, 1));
+  assert.deepEqual(rules('pair'), ['first', 'second'].map(bone =>
+    ({ direction: 'east', condition: 'same_block', geometry_part: { bone } })));
+  const rows = result('rails');
+  for (const row of rows.slice(0, 7)) {
+    const index = ['railSouth', 'railWest', 'railNorth', 'railEast'].indexOf(row.frame);
+    const expected = Array.from({ length: 5 }, () => [49, 49, 49]);
+    if (index >= 0) expected[index] = [0, 49, 0];
+    if (index === 3) expected[4] = [49, 49, 0];
+    assert.deepEqual(row.grid, expected);
+  }
+  assert.deepEqual(rows.slice(7).map(r => [r.stand, r.y]), [['open', -51], ['east', -51], ['off', -52]]);
+});

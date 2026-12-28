@@ -22,7 +22,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 165 |
+| 실측 표기 | 166 |
 | 네이티브 참조 | 27 |
 | 두 신호가 같은 행 | 13 |
 | 코드 표기 | 74 |
@@ -31,10 +31,10 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 69 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 67 |
-| 실측과 환경 언급 | 58 |
-| 재현 자료 경로 | 85 |
-| 추가 확인 후보 | 92 |
+| 실측과 버전 언급 | 68 |
+| 실측과 환경 언급 | 59 |
+| 재현 자료 경로 | 86 |
+| 추가 확인 후보 | 93 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -46,7 +46,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [design/render-layers](../../docs/design/render-layers.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 1 | 25 | 4 | 16 | 1 | 2 |
 | [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 1 | 2 | 1 | 0 |
-| [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 2 | 0 | 2 | 0 | 0 |
+| [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
 | [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 11 | 0 | 3 | 0 | 0 |
 | [rendering/fog-and-sky](../../docs/rendering/fog-and-sky.mdx) | 2 | 4 | 1 | 3 | 0 | 0 |
@@ -71,7 +71,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - design/render-layers ([57](../../docs/design/render-layers.mdx#L57))
 - rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [128](../../docs/rendering/attachables-and-items.mdx#L128), [130](../../docs/rendering/attachables-and-items.mdx#L130), [147](../../docs/rendering/attachables-and-items.mdx#L147), [165](../../docs/rendering/attachables-and-items.mdx#L165), [180](../../docs/rendering/attachables-and-items.mdx#L180), [195](../../docs/rendering/attachables-and-items.mdx#L195), [210](../../docs/rendering/attachables-and-items.mdx#L210), [250](../../docs/rendering/attachables-and-items.mdx#L250), [273](../../docs/rendering/attachables-and-items.mdx#L273), [307](../../docs/rendering/attachables-and-items.mdx#L307), [338](../../docs/rendering/attachables-and-items.mdx#L338), [342](../../docs/rendering/attachables-and-items.mdx#L342), [344](../../docs/rendering/attachables-and-items.mdx#L344), [370](../../docs/rendering/attachables-and-items.mdx#L370), [400](../../docs/rendering/attachables-and-items.mdx#L400))
 - rendering/block-ghosts ([22](../../docs/rendering/block-ghosts.mdx#L22), [68](../../docs/rendering/block-ghosts.mdx#L68))
-- rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [39](../../docs/rendering/block-rendering.mdx#L39))
+- rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [48](../../docs/rendering/block-rendering.mdx#L48), [57](../../docs/rendering/block-rendering.mdx#L57))
 - rendering/depth-and-stencil ([25](../../docs/rendering/depth-and-stencil.mdx#L25), [29](../../docs/rendering/depth-and-stencil.mdx#L29), [52](../../docs/rendering/depth-and-stencil.mdx#L52), [93](../../docs/rendering/depth-and-stencil.mdx#L93))
 - rendering/far-entities ([128](../../docs/rendering/far-entities.mdx#L128), [132](../../docs/rendering/far-entities.mdx#L132), [134](../../docs/rendering/far-entities.mdx#L134))
 - rendering/fog-and-sky ([69](../../docs/rendering/fog-and-sky.mdx#L69), [72](../../docs/rendering/fog-and-sky.mdx#L72), [73](../../docs/rendering/fog-and-sky.mdx#L73), [117](../../docs/rendering/fog-and-sky.mdx#L117))

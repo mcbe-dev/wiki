@@ -519,3 +519,13 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 walls RP
 5. 전체를 다시 돌로 채우고 `/particle aw:alpha_plain 0.125 -50.125 -3.0`으로 [벽 앞](results/wallFront.png)에 하나를 더 놓았다. 가운데 표식 위치에 더 큰 사각형이 보였다. 원래 입자가 벽을 통과했다는 증거로 세지 않았다.
 
 800px 너비 원본에서 R ＜ 50, G와 B 각각 ＞ 180인 픽셀을 셌다. grid는 x = 272, 384, 464, 544, 592와 y = 156, 236, 316의 교점이다. 이 실험의 새 콘텐츠 로그는 확인되지 않았다.
+
+## rails
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 rails BP·RP 한 쌍, 안정 `@minecraft/server` 2.12.0. [정적 분석](../../native-notes/addon-runtime/rails.md) · [배치 코드](rails.js) · [판독값과 좌표](results/rails.json)
+
+1. 정오에 `/fill -10 -53 -6 10 -53 6 black_concrete`, `/camera @s set minecraft:free pos 0.5 -44.0 0.5 rot 90 0`을 실행하고 HUD를 숨긴다.
+2. `/scriptevent aw:rails open`으로 시작한다. 화면 왼쪽부터 Y 회전 270°, 180°, 90°, 0°인 두 규칙 블록, 마지막은 0°인 한 규칙 블록이다. 모두 가로대 세 개를 쓴다. 가운데 본에는 규칙이 없다.
+3. 이벤트 인자를 [open](results/railOpen.png), [other](results/railOther.png), [east](results/railEast.png), [north](results/railNorth.png), [west](results/railWest.png), [south](results/railSouth.png), [open 재실행](results/railClear.png) 순으로 바꾼다. other는 동쪽에 다른 ID를 놓는다. 네 방향은 해당 방향에 같은 ID의 회전 0° 블록을 놓는다.
+4. 1000px 너비 화면에서 중심 X는 90, 295, 500, 705, 910이고 Y는 276이다. 첫째·셋째는 X, 나머지는 Y에 −21, 0, 21을 더한 곳마다 7×7 영역에서 R ＞ 180, G ＞ 120인 픽셀을 셌다. 각 영역에서 49 또는 0을 얻었다. 이웃 블록은 세지 않았다.
+5. open에서 `/summon armor_stand -2.5 -49 0.18`로 바깥 본 위에 거치대 하나를 떨어뜨린다. open, east, off를 각각 실행하고 1초 이상 뒤에 `/scriptevent aw:rails height`로 발 위치를 기록한다. 전체 충돌 상자에서 Y = −51, −51, 블록 제거 뒤 −52였다.

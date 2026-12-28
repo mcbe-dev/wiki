@@ -490,6 +490,58 @@ export function generate(out) {
     }
     return [...actors, pack(root, 'positions', 'positions', {}, undefined, version, '2.12.0')];
   }, [{ pack_id: positions, version }]);
+  const rails = uuid('rails/rp');
+  scenario('rails', root => {
+    const def = pack(root, 'rails', 'rails', {}, undefined, version, '2.12.0', [{ uuid: rails, version }]);
+    const dir = join(root, 'resource_packs/rails');
+    const blocks = join(root, 'behavior_packs/rails/blocks');
+    mkdirSync(blocks);
+    for (const sub of ['block_culling', 'models/blocks']) mkdirSync(join(dir, sub), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial rails', description: 'Two rail culling controls', uuid: rails, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('rails/resources'), version }]
+    });
+    const identifier = 'geometry.aw_rails';
+    json(join(dir, 'models/blocks/rails.geo.json'), {
+      format_version: '1.21.0',
+      'minecraft:geometry': [{
+        description: { identifier, texture_width: 16, texture_height: 16 },
+        bones: ['first', 'fixed', 'second'].map((name, i) => ({
+          name, pivot: [0, 0, 0], cubes: [{ origin: [-6, 0, i * 5 - 6], size: [12, 16, 2], uv: [0, 0] }]
+        }))
+      }]
+    });
+    for (const name of ['single', 'pair']) {
+      const id = 'aw:' + name;
+      json(join(dir, 'block_culling', name + '.json'), {
+        format_version: '1.21.80',
+        'minecraft:block_culling_rules': {
+          description: { identifier: id },
+          rules: (name === 'single' ? ['first'] : ['first', 'second']).map(bone => ({
+            direction: 'east', condition: 'same_block', geometry_part: { bone }
+          }))
+        }
+      });
+      json(join(blocks, name + '.json'), {
+        format_version: '1.26.30',
+        'minecraft:block': {
+          description: { identifier: id, states: { 'aw:turn': [0, 1, 2, 3] } },
+          components: {
+            'minecraft:geometry': { identifier, culling: id },
+            'minecraft:material_instances': { '*': { texture: 'gold_block', render_method: 'opaque' } },
+            'minecraft:collision_box': true
+          },
+          permutations: [1, 2, 3].map(turn => ({
+            condition: "q.block_state('aw:turn') == " + turn,
+            components: { 'minecraft:transformation': { rotation: [0, turn * 90, 0] } }
+          }))
+        }
+      });
+    }
+    return [def];
+  }, [{ pack_id: rails, version }]);
+
   const walls = uuid('walls/rp');
   scenario('walls', root => {
     const dir = join(root, 'resource_packs/walls');
