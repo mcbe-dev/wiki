@@ -2601,3 +2601,72 @@ test('armor meter checks three property lifetimes on both custom and iron armor'
     }
   }
 });
+
+test('swing subscription filters reproduce tick lists for hand and source together', () => {
+  const types = result('swing-types');
+  assert.deepEqual(types.tests.map(([v]) => v), versions);
+  assert.deepEqual(types.tests.filter(([, pass]) => pass).map(([v]) => v), versions.slice(25));
+  const rows = result('swing');
+  assert.equal(rows.length, 126);
+  const core = rows.filter(x => [1, 2].includes(x.world));
+  assert.equal(core.length, 84);
+  const counts = {};
+  for (const row of rows) {
+    const expected = {};
+    function add(name, tick) {
+      (expected[name] ??= []).push(tick);
+      if (row.world === 1 || row.world === 2) counts[name] = (counts[name] ?? 0) + 1;
+    }
+    for (const [tick, kind, src, hand] of row.events) {
+      if (kind !== 'swing') continue;
+      add(hand ? 'item' : 'empty', tick);
+      if (['Mine', 'Attack', 'Build'].includes(src)) add(src.toLowerCase(), tick);
+      if (src === 'Attack') add(hand ? 'attackItem' : 'attackEmpty', tick);
+    }
+    assert.deepEqual(row.filters, expected);
+  }
+  assert.deepEqual(counts, { attack: 283, attackItem: 234, attackEmpty: 49, item: 246, empty: 69, mine: 24, build: 2 });
+  assert.deepEqual(rows.filter(x => x.blockedByWool).map(x => [x.n, x.ray[1]]),
+    [10, 11, 12].map(n => [n, 'minecraft:red_wool']));
+});
+
+test('swing counts distinguish attack, hit, cancelled damage and resistance', () => {
+  const rows = result('swing').filter(x => [1, 2].includes(x.world));
+  const events = (x, name) => x.events.filter(e => e[1] === name);
+  const single = rows.filter(x => x.pattern === 'tap' && events(x, 'hit').length);
+  assert.equal(single.length, 13);
+  assert.deepEqual(single.filter(x => x.target === 'cancel').map(x => events(x, 'hurt').length), [0, 0, 0]);
+  assert.deepEqual(single.filter(x => x.target === 'resist').map(x => events(x, 'hurt')[0][2]), [0, 0, 0, 0]);
+  const delta = single.map(x => events(x, 'hit')[0][0] - events(x, 'swing')[0][0]);
+  assert.deepEqual(delta.sort(), [...Array(11).fill(0), 1, 1]);
+  for (const x of rows) {
+    if (x.initial) assert.equal(x.initial - x.final, events(x, 'hurt').reduce((s, e) => s + e[2], 0));
+    if (x.pattern === 'hold' && x.hand === 'empty') assert.equal(events(x, 'swing').length, x.target === 'mine' ? 8 : 1);
+  }
+  for (const [ms, swings, hits, hurts] of [
+    [80, [2, 3, 3, 3, 3, 4, 4, 4], [0, 0, 7, 8, 8, 8, 8, 8], [0, 0, 2, 2, 2, 2, 2, 2]],
+    [180, [7, 7, 8, 8], [8, 8, 8, 8], [3, 3, 3, 3]],
+    [320, [8, 8, 8, 8], [8, 8, 8, 8], [4, 4, 4, 4]]
+  ]) {
+    const tests = rows.filter(x => x.target === 'cow' && x.hand === 'blade' && x.pattern === 'p' + ms);
+    for (const [event, expected] of Object.entries({ swing: swings, hit: hits, hurt: hurts })) {
+      assert.deepEqual(tests.map(x => events(x, event).length).sort(), expected);
+    }
+  }
+});
+
+test('swing aim control distinguishes a calf from an adult at two pitches', () => {
+  const rows = result('swing').filter(x => x.world === 3);
+  for (const target of ['adult', 'calf']) for (const pitch of [16, 24]) {
+    const subset = rows.filter(x => x.pitch === pitch && x.target === target);
+    assert.equal(subset.length, 5);
+    for (const x of subset) {
+      assert.equal(x.baby, target === 'calf');
+      assert.equal(x.height, x.baby ? 0.65 : 1.3);
+      const contact = x.events.some(e => e[1] === 'hit' && e[3]);
+      assert.equal(contact, !(x.baby && pitch === 16));
+      assert.equal(x.aim.length, x.filters.attack.length + 1);
+      assert.ok(x.aim.every(([, view, eye]) => view && eye === contact));
+    }
+  }
+});

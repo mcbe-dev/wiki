@@ -278,6 +278,32 @@ Windows 1.26.70.3에서 안정판 `@minecraft/server` 2.6.0을 선언하고 실�
 
 Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했을 때 `world.afterEvents.entityHitEntity`의 무필터 구독과 `entityTypes: ["minecraft:player"]` 구독은 각각 한 번 호출됐다. 같은 사건에서 양 타입만 지정한 구독은 호출되지 않았다. 타격 대상 타입만 고려하는 필터라고 가정하지 말고, 필요한 경우 콜백의 `hitEntity.typeId`를 확인한다. 이벤트별 필터 동작은 별도로 검증한다.
 
+import SwingStart from '@site/src/examples/SwingStart.mdx';
+
+### 허공과 엔티티를 향한 공격 감지
+
+**공격 동작으로 스킬을 발동하려면 `playerSwingStart`에 `Attack` 필터를 준다.** 빈손이면 `heldItemStack`이 없다. 빈손만 받으려면 `HeldItemOption`을 추가로 가져와 구독 옵션에 `heldItemOption: HeldItemOption.NoItem`을 넣는다. 무엇이든 들고 있을 때만 받으려면 `AnyItem`을 쓴다.
+
+<SwingStart />
+
+대상이 필요하면 `entityHitEntity`의 `damagingEntity`와 `hitEntity`를 쓴다. 피해가 실제로 적용된 근접 공격만 세려면 `entityHurt`의 after에서 `damageSource.cause`가 `EntityDamageCause.entityAttack`이고 `damage > 0`인지 검사한다. 한 스킬을 휘두름과 명중 양쪽에서 발동하면 같은 공격을 두 번 처리할 수 있다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능 끔, BP 하나, 안정 `@minecraft/server` 2.12.0. 두 로컬 서바이벌 월드에서 84회 시험했다. 휘두름 315건에서 공격 필터는 283건을 받았다. 빈손 49건과 아이템을 든 234건으로 나뉘었고, 채굴 24건과 설치·레버·눈덩이·버리기 각 2건은 빠졌다. 허공 한 번 공격은 6회 모두 `Attack` 한 건이었다. 좌클릭을 1.51초 유지하면 두 월드 모두 허공과 소는 한 번씩, 돌을 맨손으로 캘 때는 `Mine` 여덟 번씩 나왔다.
+
+| 철검으로 같은 소에 입력 8회 | 시험 횟수 | Attack | 명중 | 양수 피해 |
+| --- | --- | --- | --- | --- |
+| 80ms 간격 | 8 | 2–4 | 0·7·8 | 0·2 |
+| 180ms 간격 | 4 | 7–8 | 8 | 3 |
+| 320ms 간격 | 4 | 8 | 8 | 4 |
+
+`{실측}` 간격은 입력 요청값이다. 80ms에서 두 회차는 명중이 없었고 나머지 여섯 회차는 7–8건씩 명중했다. 한 번씩 눌러 명중한 13건 중 11건은 명중 후 같은 틱에 휘두름이 왔고 두 건은 휘두름 다음 틱에 명중했다. 피해를 before에서 취소한 명중 3건은 피해 after가 없었다. 저항 V에 명중한 4건은 피해 after가 0으로 왔다. 휘두름이 온 틱에 명중 기록이 비어 있다는 이유만으로 빗나갔다고 판정할 수 없다.
+
+`{실측}` **시선 조회로 명중을 대신하면 작은 표적에서 어긋날 수 있다.** 서 있는 플레이어 정면 2.5블록에 소를 고정했다. `getEntitiesFromViewDirection`은 송아지를 아래로 16° 겨눈 5회에도 모두 잡았지만 한 번도 명중하지 않았다. 24°에서 5회, 성체는 두 각도에서 총 10회 모두 명중했다. 발 위치보다 1.62 위에서 시작한 `getEntitiesFromRay`는 20회 모두 명중 유무와 일치했다.
+
+`{코드}` 예제의 타입 검사는 안정판 33개 중 2.5.0–2.12.0에서 통과했다. [두 구독 조건](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingeventoptions?view=minecraft-bedrock-stable)을 함께 지정하면 둘 다 만족해야 한다. [입력 절차·화면·틱별 원자료](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#swing)
+
+다른 자세의 눈높이, 모바일 터치, 원격 서버에서의 이벤트 순서와 초당 입력 상한은 확인하지 않았다.
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.
@@ -357,7 +383,7 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
 - **점프 감지(자동 점프 포함)**: 한 `runInterval`에서 `isJumping`, `!isOnGround && !isInWater && !isClimbing`, 수직 속도 좁은 범위(비계 Y 속도 `0.15000152587890625`; float은 `===` 금지), 지면 복귀 시 캐시 리셋. 넉백(방패, 낚싯대, 급류, 슬라임)은 오탐 가능. 수동 점프만이면 `playerButtonInput`.
-- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/Drop 등, `EntitySwingSource`)로 허공 펀치 감지. stable `@minecraft/server` 2.5.0(1.26.0, 2026-02-10 게시)부터 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 그 전에는 beta 전용이었다(stable 1.9.0에선 undefined). 상호작용 포함 모든 스윙에 발생, 약 6 cps로 제한(CPS 계산엔 `entityHitEntity`가 정확), 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션을 강제로 실행하는 API는 없다. stable 2.11.0과 27.0 프리뷰의 2.14.0-beta 타입 어디에도 `swing()` 메서드가 없다 `{코드}`(출처: npm-minecraft-server 타입 정의). 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
+- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/DropItem 등, `EntitySwingSource`)로 허공 펀치 감지. stable `@minecraft/server` 2.5.0(1.26.0, 2026-02-10 게시)부터 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 그 전에는 beta 전용이었다(stable 1.9.0에선 undefined). 상호작용도 포함한다. 초당 약 6회라는 보고와 명중으로 클릭을 세라는 조언은 [연타 대조](#detecting-attacks-in-the-air-and-against-entities)와 함께 본다. 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션을 강제로 실행하는 API는 없다. stable 2.11.0과 27.0 프리뷰의 2.14.0-beta 타입 어디에도 `swing()` 메서드가 없다 `{코드}`(출처: npm-minecraft-server 타입 정의). 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
   - **Windows 1.26.70.3 실측:** 새 평지 시험 월드에서 Swing BP 1.0.0과 안정 Script API 2.12.0을 사용했다. 일반 팩 경고가 있었으나 `BEGIN`과 실제 이벤트 수신으로 스크립트 실행을 확인했다. 맨손 허공 휘두르기는 `Attack`(1896틱, 순번 9), 실제 흙 설치는 `Build`(2220틱, 순번 13)였고 설치 칸은 2225틱에 공기로 복구됐다. Creative에서 갑옷 거치대를 겨눈 회차는 `Attack`이었지만 거치대가 사라지고 `HIT_TARGET`이 없어 타격 대조에서 제외했다. 별도 Survival 회차에서는 약 2.5블록 거리의 전용 거치대에 대한 `HIT_TARGET`(3356틱, 순번 3)과 같은 틱의 `Attack` 스윙(순번 4, `held: null`)을 관측했다. 이 기록은 해당 입력의 구분까지 뒷받침하며, 일반적인 이벤트 순서나 `None` 의미는 판정하지 않는다. 수치와 별도 바이너리 문자열 기록은 `addons/re12-probes/results/client-player-swing-start-1-26-70-3.json`에 있다. [이벤트 API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingstartafterevent?view=minecraft-bedrock-stable) · [스윙 분류](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityswingsource?view=minecraft-bedrock-stable)
 - **모바일 허공 좌클릭**: 창(spear) 아이템 컴포넌트를 쓴 아이템으로 감지한다. 26.50에서는 동작했고 26.60에서는 버그가 있다는 보고다 `{단일 보고}`.
 - **26.60 이후 허공 좌클릭**: 스크립트 스윙 이벤트로 잘 감지된다는 보고와, 모바일에서는 애니메이션 컨트롤러만 동작하고 PC에서도 클릭이 자주 잡히지 않는다는 보고가 엇갈린다 `{충돌}`.

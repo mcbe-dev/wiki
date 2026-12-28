@@ -747,3 +747,19 @@ Windows 정식판 1.26.71.1, 실험·멀티플레이·LAN 끔. 각기 새 로컬
 빨강·노랑·초록·청록이 각각 한 부위다. 양끝은 고정 표식이고 긴 막대 옆부터 1, 2, 4, …, 256을 더한다. 정상 팩에서 윗줄은 `query.armor_damage_slot`의 손상량이고 아랫줄은 아이템별 고정 최댓값에서 뺀 값이다. display는 두 줄을 판독한 수치, 표식까지 없으면 null이다. 저장소 루트에서 Pillow로 `python trials/addon-runtime/armor-read.py`를 실행해 원본 750×404 화면 13장을 확인할 수 있다. 카메라와 자세가 달라지면 픽셀 좌표를 다시 맞춘다.
 
 초기 진단에서는 락을 읽는 코드가 임시 스택에서 바로 unbreakable을 읽어 InvalidItemStackError로 중단됐다. 해당 실행은 수치 집계에서 제외하고 참조를 보관한 새 월드에서 life로 실패 형태를 재현했다. 오류가 계속 쌓였던 최초의 아이템 문맥 대조도 자동 해제 조건을 넣어 다시 실행했다.
+
+## swing
+
+[스크립트](swing.js) · [126회 입력 기록](results/swing.json) · [예제의 선언별 검사](results/swing-types.json) · [네이티브](../../native-notes/addon-runtime/swing.md)
+
+Windows 정식판 1.26.71.1 로컬 평지 네 곳. 실험·멀티플레이·LAN 끔. swing BP 하나, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 별도 RP 없음. 원점의 바닥과 장비를 바꾸고 실험대 근처의 드롭을 정리하므로 빈 일회용 월드에서만 시험한다.
+
+1. `/scriptevent aw:swing start`로 서바이벌로 바꾼다. 예를 들어 `/scriptevent aw:swing cow blade p80`을 보낸 뒤 0.65초 이상 기다리고 아래 입력을 한 세트 보낸다. 손을 놓고 0.55초 이상 지나 `/scriptevent aw:swing stop`으로 한 행을 남긴다. 300틱을 넘기면 자동 종료한다. 각 행의 target, hand, pattern을 이 순서로 명령에 쓴다. 각도는 마지막 인수이며 생략하면 소를 볼 때 아래 16°, 그 외에는 수평이다.
+2. air는 허공, cow는 정면 2.5블록에 매 틱 위치를 고정한 소다. 체력 증가와 감속을 걸었다. cancel은 같은 대상의 피해 before만 취소하고, resist는 저항 V를 건다. mine은 돌, place는 돌에 양털 놓기, lever는 레버다. empty는 빈손, blade·stick·pick은 철검·막대기·철 곡괭이, ball·wool은 눈덩이·빨간 양털 12개다. [명중](results/swingHit.png) · [피해 취소](results/swingCancel.png) · [돌](results/swingMine.png) · [양털](results/swingPlace.png)
+3. Bedrock MCP의 feed로 down과 up을 보냈다. tap은 85ms, hold는 1,510ms 유지한다. place·lever·ball은 우클릭, 나머지는 좌클릭이다. drop은 Q를 100ms 누른다. p80·p180·p320은 여덟 번 누른다. 누름과 다음 누름 전 대기 요청은 각각 40/40, 55/125, 55/265ms다. 한 세트는 한 batch로 보냈다. 이 숫자는 입력 요청이며 각 프레임이 받은 시각은 측정하지 않았다.
+4. world 1의 38개 조건을 world 2에서 역순으로 반복하고 p80을 8회 추가했다. 두 월드 84회가 본시험이다. 7개 필터의 틱 목록 907건은 전체 스윙 315건에서 조건을 적용해 얻은 목록과 일치했다. world 1의 13·23·24번은 소가 시선 조회에 있었지만 명중하지 않았다. 이때 크기를 기록하지 않아 원인을 확정할 수 없다. world 2의 43번은 높이 0.65인 송아지였다.
+5. world 3의 20회는 [바닐라 소 이벤트](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/cow.json)로 [성체](results/swingAdult.png)(adult)와 송아지(calf)를 지정했다. 송아지 [16°](results/swingHigh.png)와 [24°](results/swingLow.png)를 비교한다. 조건마다 한 번씩 누른 4회와 여덟 번 누른 1회를 합쳐 다섯 번이다. height는 충돌 상자 세로 전체 길이, aim은 [경과 틱, 시선 조회의 첫 엔티티가 표적인지, 발 위치 +1.62에서 같은 방향으로 조회한 목록에 있는지]다. 두 조회 모두 5블록까지 검사했다.
+
+events는 [경과 틱, 종류, 부가값…]이다. swing은 출처·아이템·수량, hit는 종류·해당 표적 여부, beforeHurt는 피해량·취소 여부·원인, hurt는 피해량·원인이다. filters의 빈 배열은 생략한다. initial과 final은 대상의 체력이다. 5틱에 차단물을 확인한 ray와 스윙 중 aim은 구분한다. world 0은 조정용 22회다. 9번에서 양털 두 개가 놓여 10~12번 시야에 남았다. 13번 전에 치우고 세 조건을 다시 시험했다. 본시험부터는 매번 앞 세 칸을 비웠다. aim과 높이는 world 2부터 기록했다. 모든 월드에 대한 코드 검사는 같은 필드가 있는 행끼리만 비교한다.
+
+[예제](../../src/examples/SwingStart.mdx)의 JS 코드만 별도 파일로 저장하고 [버전 대조](#levels)의 캐시를 사용해 `node trials/addon-runtime/api-check.mjs CACHE swing-example.js --json`으로 검사했다. 이 선언 검사에는 전체 실측 스크립트가 포함되지 않는다. 게임의 이전 빌드를 실행한 결과로 해석하지 않는다.

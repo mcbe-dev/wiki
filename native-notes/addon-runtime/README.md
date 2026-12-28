@@ -100,3 +100,7 @@
 ## armorgauge
 
 [장비 손상량과 어태처블의 내구도 쿼리](armorgauge.md)
+
+## swing
+
+[공격 휘두름의 손 아이템과 출처 필터](swing.md)

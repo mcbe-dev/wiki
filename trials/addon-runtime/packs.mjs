@@ -504,6 +504,10 @@ export function generate(out) {
     }, [{ pack_id: rp, version }]);
   }
 
+  scenario('swing', root => [
+    pack(root, 'swing', 'swing', {}, undefined, version, '2.12.0', [], [1, 26, 70])
+  ]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
