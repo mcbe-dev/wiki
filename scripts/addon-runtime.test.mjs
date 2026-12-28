@@ -1224,3 +1224,22 @@ test('machine display writes distinguish missing events from overwritten clicks'
     same: [20, 20, 20], stale: [19, 15, 0], guard: [19, 13, 13]
   });
 });
+
+test('inventory toggle defaults and saved form values have separate lifetimes', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'retain');
+  const ui = read(dir, 'resource_packs/retain/ui/inventory_screen.json');
+  const panel = ui.recipe_inventory_screen_content.modifications[0].value[0].aw_retain;
+  const [a, b, c, d] = panel.controls.map(entry => Object.values(entry)[0]);
+  assert.deepEqual([a, b, c, d].map(v => v.toggle_default_state), [false, false, false, true]);
+  assert.equal(a.toggle_name, b.toggle_name);
+  assert.equal(b.bindings, undefined);
+  assert.deepEqual(c.bindings, [{ binding_type: 'view', source_control_name: 'aw_A',
+    source_property_name: '#toggle_state', target_property_name: '#toggle_state' }]);
+  const rows = result('retain');
+  assert.deepEqual(rows.filter(r => r.op === 'spawn').map(r => [r.session, r.value]), [[1, null], [2, true]]);
+  assert.deepEqual(rows.filter(r => r.op === 'show').map(r => r.defaultValue), [false, true, true, true, false]);
+  assert.deepEqual(rows.filter(r => r.op === 'save').map(r => [r.submitted, r.value]), [[true, true], [false, false]]);
+  assert.deepEqual(rows.filter(r => r.op === 'cancel').map(r => r.value), [true, true, false]);
+});

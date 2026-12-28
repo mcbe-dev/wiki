@@ -1,6 +1,6 @@
 ---
 title: 입력, 버튼, 토글
-description: button_mappings, 버튼 ID, 토글 8상태, 라디오 탭, 포커스, 상자 입력, 하이퍼링크 허용 목록(INP-01~57).
+description: button_mappings, 버튼 ID, 토글 8상태, 라디오 탭, 포커스, 상자 입력, 하이퍼링크 허용 목록(INP-01~58).
 sidebar_position: 7
 sources:
   - repo-guide
@@ -12,6 +12,8 @@ sources:
   - advancementpack
   - starlibv2
 ---
+
+import RetainSetting from '@site/src/examples/RetainSetting.mdx';
 
 입력 컨트롤은 화면이 사용자의 조작을 받는 부분이다. 세 가지를 다룬다.
 
@@ -310,6 +312,27 @@ checked_locked_hover_control  unchecked_locked_hover_control
 - **[INP-35]** 라디오 그룹은 부모가 아니라 `toggle_name`으로 묶였다. 엔진의 라디오 갱신은 부모를 보지 않고 같은 `toggle_name` 해시의 토글을 끈다. 같은 이름의 토글 48개를 가로 스택 6줄에 나눠 두어도 한 번에 하나만 선택됐다. `toggle_group_default_selected: -1`이면 처음에 아무것도 선택되지 않는다. Windows 1.26.65.1에서도 같았다: 서로 다른 부모 `stack_panel` 두 곳에 둔 같은 `toggle_name` 토글은 하나를 누르면 다른 부모의 토글이 꺼졌고, grid가 만든 토글끼리도 배타적이었다([실측 기록](../design/json-ui-claims.mdx)). `{실측, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): FFR, NB-814, NB-818 (Windows 1.26.70.3))
 - **[INP-56]** 모든 컨트롤이 읽는 토글, 슬라이더 관리 속성: `toggle_manager_behavior`는 `default`, `select`, `gather`, `clear` 가운데 하나의 문자열이고, 문자열이 아니면 `JSON UI parse failure - expected a string.` 경고가 난다. `toggle_manage_groups`, `slider_manage_groups`는 문자열 배열, `slider_manager_behavior`는 문자열이다(받는 값 목록은 찾지 못함). `use_last_focus`(기본 거짓)는 같은 공통 파서가 `focus_container`가 참일 때만 읽는다. 그래서 `focus_container` 없는 컨트롤에 두면 `Unknown property [use_last_focus]`로 보고된다. 각 값의 효과는 읽지 않았다. `{코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): NB-404, 0x145e57650 (Windows 1.26.70.3), 실측: jui70-kb3 kb31-parse-logs, kb31-known-props (Windows 1.26.70.3, 2026-12-12))
 - **[INP-36]** 서버 폼 안의 탭과 목록 선택은 서버를 거치지 않고 라디오 토글로 바꿀 수 있다. 칸 토글의 `checked` 상태 컨트롤 안에 그 칸의 상세 패널을 두면 칸을 누를 때 상세만 바뀌고 폼은 닫히지 않는다. 서버 폼 컨트롤러가 응답을 보내고 폼을 닫는 처리기는 `button.form_button_click`과 `button.submit_custom_form`뿐이다. 서버에 알릴 동작(진행 버튼)만 폼 버튼(`button.form_button_click`)으로 둔다. `toggle_group_default_selected`는 파싱 때 한 번 읽는 정적 값이고 바인딩으로 바뀌는 것은 `#toggle_group_forced_index`뿐이라, 처음 열 탭마다 레이아웃을 따로 두고 제목으로 고른다. `{실측, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): FFR, NB-816, NB-818, NB-813, NB-814, NB-843, NB-921 (Windows 1.26.70.3))
+
+### 인벤토리를 다시 열어도 설정을 유지하려면
+
+- **[INP-58]** 일반 인벤토리 토글의 `#toggle_state`는 현재 화면에서 읽는 값이다. 같은 `toggle_name`만으로 두 비라디오 토글이 연동되지 않았다. 뷰 바인딩으로 연동한 경우에도 닫고 다시 열면 각각 `toggle_default_state`로 돌아갔다. `{코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): Windows 1.26.71.1 바이너리 0x145E58940, native-notes/addon-runtime/retain.md, 실측: trials/addon-runtime/README.md (retain))
+
+Windows 정식판 1.26.71.1의 로컬 월드에서 실험 기능을 끄고 클래식 인벤토리를 마우스로 조작했다. A와 B는 라디오가 아닌 같은 `toggle_name`을 썼고, C는 A의 `#toggle_state`를 자신의 `#toggle_state`에 연결했다. D만 `toggle_default_state: true`로 시작했다.
+
+| 조작 | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| 처음 열기 | 꺼짐 | 꺼짐 | 꺼짐 | 켜짐 |
+| A 클릭 | 켜짐 | 꺼짐 | 켜짐 | 켜짐 |
+| 이어서 B와 D 클릭 | 켜짐 | 켜짐 | 켜짐 | 꺼짐 |
+| 닫고 다시 열기 | 꺼짐 | 꺼짐 | 꺼짐 | 켜짐 |
+
+크리에이티브와 서바이벌에서 모두 기본값으로 돌아갔다. B를 독립적으로 켠 뒤 A를 켰다 끄면 C만 따라갔다. 두 표시를 연동하려면 한쪽을 기준으로 삼는다. 화면을 닫은 뒤에도 필요한 설정은 별도로 저장한다.
+
+**스크립트를 쓸 수 있다면** 별도 설정 폼에서 제출한 값을 플레이어 동적 속성에 저장하고 다음 폼의 `defaultValue`로 읽는다. 아래 함수는 플레이어를 인자로 호출한다. 인벤토리 클릭을 스크립트가 읽거나 저장된 값을 인벤토리에 자동으로 주입하는 기능은 없다.
+
+<RetainSetting />
+
+안정 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.0.0에서 켜고 저장한 뒤, 꺼 놓고 취소해도 다시 켜져 있었다. 게임을 종료하고 같은 월드에 재입장한 뒤에도 폼은 켜져 있었고, 끄고 저장하면 다음 폼은 꺼졌다. 다른 계정·원격 서버·터치는 미측정이다. 재현 팩과 화면 기록은 `trials/addon-runtime/README.md`의 `retain`에 있다.
 
 ## 슬라이더, 툴팁, 화면 읽기 속성
 

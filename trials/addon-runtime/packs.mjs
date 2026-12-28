@@ -174,8 +174,42 @@ export function generate(out) {
     }
     return bps;
   });
-  const rp = uuid('forms/rp');
   const version = [1, 0, 0];
+  const retain = uuid('retain/rp');
+  scenario('retain', root => {
+    const dir = join(root, 'resource_packs/retain');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial retain', description: 'Inventory toggle lifetime', uuid: retain, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('retain/resources'), version }]
+    });
+    const controls = ['A', 'B', 'C', 'D'].map((letter, i) => {
+      const face = on => ({ type: 'label', text: letter + (on ? ' ON' : ' OFF'), color: on ? [0, 1, 0] : [1, 0.5, 0.5], layer: 2 });
+      return { ['aw_' + letter]: {
+        type: 'toggle', size: [50, 20], offset: [0, i * 22], anchor_from: 'top_left', anchor_to: 'top_left',
+        toggle_name: i < 2 ? 'aw_pair' : 'aw_' + letter, toggle_default_state: i === 3,
+        toggle_on_button: 'toggle.toggle_on', toggle_off_button: 'toggle.toggle_off',
+        checked_control: 'yes', unchecked_control: 'no', checked_hover_control: 'yes', unchecked_hover_control: 'no',
+        button_mappings: [{ from_button_id: 'button.menu_select', to_button_id: 'button.menu_select', mapping_type: 'pressed' }],
+        controls: [{ yes: face(true) }, { no: face(false) }],
+        ...(i === 2 ? { bindings: [{ binding_type: 'view', source_control_name: 'aw_A',
+          source_property_name: '#toggle_state', target_property_name: '#toggle_state' }] } : {})
+      } };
+    });
+    json(join(dir, 'ui/inventory_screen.json'), {
+      namespace: 'crafting', recipe_inventory_screen_content: { modifications: [{
+        array_name: 'controls', operation: 'insert_back', value: [{
+          aw_retain: { type: 'panel', size: [50, 88], offset: [3, 12], layer: 100,
+            anchor_from: 'top_left', anchor_to: 'top_left', controls }
+        }]
+      }] }
+    });
+    return [pack(root, 'retain', 'retain', {}, undefined, version, '2.12.0', [
+      { module_name: '@minecraft/server-ui', version: '2.0.0' }, { uuid: retain, version }
+    ])];
+  }, [{ pack_id: retain, version }]);
+  const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
   for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {
     const legacy = variant === 'legacy' || variant === 'readback';

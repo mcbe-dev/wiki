@@ -9,7 +9,7 @@
 | 두 표기 없음 | 5 | MOD-20, BND-03, ANI-07, ALT-02, DBG-13 |
 | 실측만 있고 코드 없음 | 6 | EXP-60, EXP-63, EXP-64, DBG-02, DBG-03, DBG-04 |
 | 코드만 있고 실측 없음 | 19 | LAY-70, INP-30, INP-53, INP-55, HOST-47, HOST-54, ALT-08, ALT-10, DBG-05, DBG-07, DBG-10, DBG-11, DBG-14, DBG-20, DBG-21, DBG-23, DBG-26, DBG-28, DBG-29 |
-| 둘 다 있으나 자체 실측·클라이언트 분석 짝 미확인 | 1 | DBG-22 |
+| 둘 다 있으나 자체 실측·클라이언트 분석 짝 미확인 | 2 | INP-58, DBG-22 |
 
 ## 근거가 있어도 남는 세부 질문
 
@@ -64,6 +64,7 @@
 | [INP-30](../../rules/07-input-buttons-toggles.json#L699) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-53](../../rules/07-input-buttons-toggles.json#L775) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-55](../../rules/07-input-buttons-toggles.json#L799) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
+| [INP-58](../../rules/07-input-buttons-toggles.json#L835) | observed | binary | 해당 화면·기기에서 대조군과 실측 |
 | [ANI-06](../../rules/09-images-and-animation.json#L93) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |
 | [ANI-07](../../rules/09-images-and-animation.json#L110) | unverified | — | 표본 버전 고정 후 재집계 |
 | [HOST-17](../../rules/10-screen-hosts-and-data.json#L261) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |

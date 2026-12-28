@@ -330,3 +330,21 @@ pool과 entry는 수량을 3 다음 7로 설정하고 풀이나 항목에 조건
 5. events는 [서버 스크립트 틱, 단계, 상태, 부가값]이다. 상태 하위 비트는 스위치, 다음 비트는 표시다. before와 after의 부가값은 isFirstEvent, use와 write는 쓰기 전 상태다. later는 2틱 후 판독이다. gaps는 연속 onTick 사이 1틱이 아닌 횟수, errors는 표시 쓰기 직후 불일치 횟수다. 각 구간에서 요청과 이벤트를 따로 세었다. 두 시계를 맞춰 개별 요청을 특정하지 않았다.
 
 예비 월드의 75ms 입력에서는 2틱 조건 두 구간에 before가 없었다. 송신 요청 수를 확인한 본 실험에서는 0/10과 2/10이었다. 예비 기록은 집계에서 제외했다. 본 실험도 140회 입력 시도, 136건의 송신 요청(TriggerType 1이 135건, 2가 1건), 96건의 before(최초 95건)를 구분한다. [네이티브 판독](../../native-notes/addon-runtime/switchboard.md)
+
+## retain
+
+Windows 1.26.71.1, 클래식 UI, 1920×1061 클라이언트, GUI 480×266, 마우스·키보드. 위 공통 설정으로 `retain` BP와 RP만 넣는다. 안정 서버 2.12.0, 서버 UI 2.0.0. 인벤토리에는 RP가 `crafting.recipe_inventory_screen_content`에 패널을 추가한다. [BP](retain.js)는 별도 모달 폼만 처리한다. [네이티브 판독](../../native-notes/addon-runtime/retain.md) · [스크립트 기록](results/retain.json)
+
+아래 그림은 게임 화면에서 MCP로 해당 영역만 캡처했다. 인벤토리는 위에서부터 A·B·C·D다. A·B는 같은 이름, C는 A의 상태를 읽는 뷰 바인딩, D는 기본값 true다.
+
+| 순서 | 조작과 실제 화면 |
+| --- | --- |
+| 크리에이티브 | [처음](results/retain/start.png) → [A](results/retain/a.png) → [B와 D도 클릭](results/retain/abd.png) → [인벤토리 키로 닫고 다시 열기](results/retain/reopen.png) |
+| 같은 월드 | [A와 D를 바꾼 뒤](results/retain/tab.png) → [Esc로 닫고 다시 열기](results/retain/esc.png) |
+| `/gamemode survival @s` | [처음](results/retain/survival.png) → [A·B·D 클릭](results/retain/sset.png) → [인벤토리 키로 닫고 다시 열기](results/retain/sreopen.png) |
+| 설정 폼 | 인벤토리를 닫고 `/scriptevent aw:retain show`로 매번 연다. [처음](results/retain/initial.png) → [켜고 Save](results/retain/enabled.png) → [다시 열기](results/retain/saved.png) → [끄고 Esc](results/retain/changed.png) → [다시 열기](results/retain/canceled.png) |
+| 화면 분리 | 폼을 Esc로 닫고 [인벤토리 열기](results/retain/postform.png) → [A 클릭](results/retain/prequit.png) → Esc, 저장 후 나가기, 게임 프로세스 종료 |
+| 같은 계정·월드 재시작 | [인벤토리](results/retain/restart.png) → 닫고 [폼 열기](results/retain/restored.png) → 끄고 Save → [다시 열기](results/retain/cleared.png) → Esc |
+| 역순 대조 | 인벤토리에서 [B](results/retain/b.png) → [A](results/retain/ba.png) → [A 재클릭](results/retain/back.png) → [Esc 후 다시 열기](results/retain/final.png) |
+
+매번 인벤토리를 닫은 다음 HUD로 돌아온 뒤 다시 열었다. 폼의 미설정 값은 null로 기록하고 기본값 false를 전달했다. session 1과 2는 서로 다른 프로세스다. 다른 계정, 포켓 UI 및 원격 서버는 측정하지 않았다.
