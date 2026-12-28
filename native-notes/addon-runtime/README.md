@@ -116,3 +116,7 @@
 ## tint
 
 [점수 쿼리가 허용되는 위치와 동기화 속성](tint.md)
+
+## rideyaw
+
+[장식용 승객의 yaw와 좌석 회전 설정](rideyaw.md)

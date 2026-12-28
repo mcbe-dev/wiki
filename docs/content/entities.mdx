@@ -97,7 +97,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
 ### format_version과 스키마 오류
 
-- `found in the input, but is not present in the Schema`는 컴포넌트에 비해 엔티티 `format_version`이 낮다는 뜻인 경우가 대부분이다. `minecraft:is_sheared`, `rotation_locked_to_vehicle`, `remove_in_peaceful`, interact의 `swing`, `damage_sensor`의 `deals_damage`에서 보고됐다. 1.21.100 이상으로 올린다. 다만 `remove_in_peaceful`은 format을 올려도 풀리지 않는다(아래). 이벤트나 `minecraft:on_death` 같은 리스너를 엉뚱한 위치에 둬도 같은 경고가 난다. 이벤트는 `"events"` 안에 있어야 한다.
+- `found in the input, but is not present in the Schema`는 컴포넌트에 비해 엔티티 `format_version`이 낮다는 뜻인 경우가 대부분이다. `minecraft:is_sheared`, `remove_in_peaceful`, interact의 `swing`, `damage_sensor`의 `deals_damage`에서 보고됐다. 각 컴포넌트의 최소 형식을 확인한다. `minecraft:rotation_locked_to_vehicle`는 [승객 회전과 형식별 실측](../guides/rider-animation.mdx#when-seat-settings-have-no-effect)도 본다. 다만 `remove_in_peaceful`은 format을 올려도 풀리지 않는다(아래). 이벤트나 `minecraft:on_death` 같은 리스너를 엉뚱한 위치에 둬도 같은 경고가 난다. 이벤트는 `"events"` 안에 있어야 한다.
 - 최신 format은 대략 최신 게임 버전과 같다(2026-08-20 기준 엔티티 1.26.40, 게임 26.44). bridge.는 format 1.26.20 이상을 지원하지 않으므로 VS Code를 권한다.
 - format을 올린 뒤 엔티티가 사라지면 `"minecraft:fire_immune": true` 같은 옛 형식이 원인이다(content log: `expected an object`). Blockception VSCode 플러그인이 오래된 컴포넌트를 표시한다.
 - 반대 사례로, 쫓아오지 않던 몹이 `attack` 컴포넌트 추가와 format 1.26에서 1.16으로의 변경으로 고쳐졌다는 보고가 있다. `{단일 보고}`
@@ -424,8 +424,9 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 **좌석 키** `{코드, 실측}`
 
 - `seats[].position`은 숫자 3개만 받는다. Molang 문자열을 주면 `seats[0] -> position: Expected [x, y, z].`로 엔티티가 로드되지 않는다.
+- 아래 좌석 회전 결과는 **기존 카트 형식에서** 확인했다. 탈것 정의 `1.26.60`부터 `seats`는 배열로 쓰며, 이 빌드에서 좌석 숫자가 읽혀도 회전 제한이 적용되지 않은 사례가 있다. [승객 회전과 형식별 실측](../guides/rider-animation.mdx#when-seat-settings-have-no-effect)을 먼저 본다.
 - `rotate_rider_by`는 Molang이고 서버 틱마다 평가된다. 클라이언트에서 탑승자 몸 yaw에 쓰이는 값은 **탑승자 문맥**으로 평가한 값이다(`q.has_rider ? 90 : 0`을 준 카트에서 탑승자 몸은 0도, 상수 90은 90도). 바닐라 보트가 `q.has_any_family(...)`로 탑승자 종류를 보는 것도 이 때문이다. 몸 yaw만 바꾸고 위치, pitch, roll은 바꾸지 않는다. `q.life_time * 90`을 주면 탑승자 몸이 계속 돈다.
-- `lock_rider_rotation` 기본값 181은 "제한 없음"이다. 이 두 키는 렌더용 몸 회전에만 걸리고, BDS 스크립트의 `getRotation()` 값은 바꾸지 않았다.
+- `lock_rider_rotation`을 생략하면 181로 읽힌다. 181을 직접 쓴 경우와 탑승 직후 화면 방향이 달라질 수 있다. 기존 시험의 비플레이어 승객은 BDS의 `getRotation()`이 바뀌지 않았다. 승객 자체의 yaw까지 맞추려면 [승객의 `minecraft:rotation_locked_to_vehicle`](../guides/rider-animation.mdx#align-a-decorative-passenger)를 확인한다.
 - 컴포넌트 그룹으로 좌석 목록을 바꾸면 3틱 안에 새 위치로 옮겨지지만 보간 없이 순간 이동한다. 연속 애니메이션에는 맞지 않는다.
 
 **탑승자가 탈것 값을 읽을 수 있나** `{코드}`
@@ -449,7 +450,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 1. 카트 애니메이션은 `q.time_stamp`와 카트 프로퍼티(`client_sync: true`)만으로 쓴다. 예: 출렁임 `math.sin(((q.time_stamp / 20) / q.property('ns:per') + q.property('ns:off')) * 360) * q.property('ns:amp')`. 카트만 아는 `v.` 변수나 컨트롤러 상태 시간을 쓰면 그 값도 프로퍼티로 옮긴다.
 2. 플레이어(`player.json`)에 같은 이름의 프로퍼티와 좌석 위치 프로퍼티를 두고, 스크립트가 매 틱 탑승 중인 플레이어에게 카트 프로퍼티와 `getComponent('rideable').getSeats()[i].position`을 복사한다(값이 바뀔 때만 `setProperty`).
 3. 탑승자 `pre_animation`이 같은 식으로 카트 루트의 회전 `[pitch, 0, roll]`을 구하고, 루트 본에 같은 회전과 함께 좌석 피벗 보정 위치를 준다. 좌석 벡터 s를 pitch(X) 다음 roll(Z) 순서로 돌린 차이를 d라 하면 위치는 `[d.x, d.y, -d.z] × 16 / 0.9375`(플레이어 렌더 크기 보정)이고, roll은 반대 부호로 돌린다. 출렁임 높이는 그대로 더한다.
-4. 좌석에 `lock_rider_rotation`을 줘서 탑승자 몸 yaw를 카트 yaw에 묶는다. 몸이 카트와 다른 쪽을 보면 보정 축이 틀어진다.
+4. 키트의 `1.21.90` 카트는 좌석에 `lock_rider_rotation`을 줘서 탑승자 몸 yaw를 카트 yaw에 묶는다. 몸이 카트와 다른 쪽을 보면 보정 축이 틀어진다.
 5. 이렇게 하면 카트를 추가할 때 탑승자 쪽은 고칠 것이 없다. 카트 JSON에 프로퍼티 기본값과 좌석 위치만 정하면 된다.
 
 한계: 1인칭 카메라는 루트 본 애니메이션을 따라가지 않고 손만 흔들리므로 `!variable.is_first_person`일 때만 켠다. `player.json`/`player.entity.json`을 덮어쓰므로 같은 파일을 덮어쓰는 애드온과 함께 쓸 수 없다. 클래식 스킨에서 확인했고 페르소나 스킨과 다른 플레이어 시점은 시험하지 않았다. float 프로퍼티의 `default`와 `range`는 `0.0`처럼 소수점을 붙여 써야 한다(`0`이면 타입 불일치로 프로퍼티 전체가 빠짐). 루프 애니메이션만 필요하면 스크립트 없이 탑승자 애니메이션이 `q.is_riding_any_entity_of_type`로 카트 종류를 골라 같은 상수와 `q.time_stamp`를 쓰는 방법도 있지만, 카트마다 플레이어 애니메이션을 고쳐야 하고 이벤트는 전달할 수 없다.

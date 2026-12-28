@@ -733,6 +733,139 @@ export function generate(out) {
     }, [{ pack_id: rp, version }]);
   }
 
+  for (const name of ['rideyaw', 'ridefmt', 'ridenames']) {
+    const rideRp = uuid(name + '/rp');
+    scenario(name, root => {
+      const seats = [
+        [null, null], [null, 45], [0, 45], [1, 45], [30, 45],
+        [60, 45], [90, 45], [120, 45], [179, 45], [180, 45],
+        [180.5, 45], [181, 45], [182, 45], [0, null], [90, 'q.has_rider ? -90 : 90']
+      ];
+      const formats = ['1.21.90', '1.26.59', '1.26.60', '1.26.69', '1.26.70'];
+      const revisions = ['1.21.90', '1.21.100', '1.21.110', '1.21.119', '1.21.120', '1.21.129',
+        '1.21.130', '1.21.131', '1.26.0', '1.26.59', '1.26.60', '1.26.70'];
+      const def = pack(root, 'rideyaw', 'rideyaw', { seats, revisions }, undefined, version, '2.12.0',
+        [{ uuid: rideRp, version }], [1, 26, 70], name);
+      const bp = join(root, 'behavior_packs/rideyaw/entities'), rp = join(root, 'resource_packs/rideyaw');
+      mkdirSync(bp);
+      for (const part of ['entity', 'models/entity', 'render_controllers', 'textures/aw']) {
+        mkdirSync(join(rp, part), { recursive: true });
+      }
+      json(join(rp, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki ' + name, description: 'Seat and passenger axes', uuid: rideRp, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      for (const color of ['red', 'green']) {
+        const source = '../../addons/re12-probes/fixtures/worn-attachable-controls/rp/textures/wa/' + color + '.png';
+        writeFileSync(join(rp, 'textures/aw/' + color + '.png'), readFileSync(new URL(source, import.meta.url)), { flag: 'wx' });
+      }
+      const face = { uv: [0, 0], uv_size: [16, 16] };
+      const uv = Object.fromEntries(['north', 'south', 'east', 'west', 'up', 'down'].map(side => [side, face]));
+      for (const name of ['seat', 'guest']) {
+        const cubes = name === 'seat' ? [
+          { origin: [-3, 8, -3], size: [6, 2, 6], uv },
+          { origin: [-2, 8, -34], size: [4, 2, 4], uv }
+        ] : [{ origin: [-2, 0, -21.2], size: [4, 2, 4], uv }];
+        json(join(rp, 'models/entity/' + name + '.geo.json'), {
+          format_version: '1.16.0',
+          'minecraft:geometry': [{
+            description: { identifier: 'geometry.aw.yaw_' + name, texture_width: 16, texture_height: 16,
+              visible_bounds_width: 7, visible_bounds_height: 6, visible_bounds_offset: [0, 1, 0] },
+            bones: [{ name: 'root', pivot: [0, 0, 0], cubes }]
+          }]
+        });
+      }
+      json(join(rp, 'render_controllers/yaw.json'), {
+        format_version: '1.8.0', render_controllers: { 'controller.render.aw_yaw': {
+          geometry: 'Geometry.default', textures: ['Texture.default'], materials: [{ '*': 'Material.default' }]
+        } }
+      });
+      mkdirSync(join(rp, 'animations'));
+      json(join(rp, 'animations/yaw.animation.json'), {
+        format_version: '1.8.0', animations: {
+          'animation.aw.match_body': { loop: true, bones: { root: {
+            rotation: [0, 'q.body_y_rotation - q.ride_body_y_rotation', 0]
+          } } },
+          'animation.aw.follow_yaw': { loop: true, bones: { root: {
+            rotation: [0, 'q.ride_body_y_rotation - q.body_y_rotation', 0]
+          } } }
+        }
+      });
+      const passengers = ['guest', 'locked', 'visual', 'head', 'match'];
+      for (const [i, [lock, turn]] of [...seats, ...passengers.map(() => [null, null])].entries()) {
+        const guest = i >= seats.length, name = guest ? 'guest' : 'seat';
+        const key = guest ? passengers[i - seats.length] : 'seat_' + i;
+        const id = 'aw:yaw_' + key;
+        const components = {
+          'minecraft:type_family': { family: [guest ? 'aw_guest' : 'aw_seat'] },
+          'minecraft:collision_box': { width: 0.45, height: 0.5 },
+          'minecraft:health': { value: 20, max: 20 },
+          'minecraft:physics': { has_gravity: false },
+          'minecraft:persistent': {}
+        };
+        if (key === 'locked') components['minecraft:rotation_locked_to_vehicle'] = {};
+        if (key === 'head') components['minecraft:body_rotation_always_follows_head'] = {};
+        if (!guest) components['minecraft:rideable'] = {
+          seat_count: 1, family_types: ['aw_guest', 'player'],
+          seats: [{ position: [0, 0.5, 0],
+            ...(lock === null ? {} : { lock_rider_rotation: lock }),
+            ...(turn === null ? {} : { rotate_rider_by: turn }) }]
+        };
+        json(join(bp, key + '.json'), {
+          format_version: '1.26.70', 'minecraft:entity': {
+            description: { identifier: id, is_summonable: true, is_spawnable: false }, components
+          }
+        });
+        json(join(rp, 'entity/' + key + '.entity.json'), {
+          format_version: '1.10.0', 'minecraft:client_entity': { description: {
+            ...((key === 'visual' || key === 'match') ? {
+              animations: { follow: key === 'match' ? 'animation.aw.match_body' : 'animation.aw.follow_yaw' },
+              scripts: { animate: [{ follow: 'q.is_riding' }] }
+            } : {}),
+            identifier: id, materials: { default: 'entity_alphatest' }, geometry: { default: 'geometry.aw.yaw_' + name },
+            textures: { default: 'textures/aw/' + (guest ? 'green' : 'red') },
+            render_controllers: ['controller.render.aw_yaw']
+          } }
+        });
+      }
+      if (name === 'ridenames') for (const [i, format] of revisions.entries()) {
+        for (const group of ['body_rotation_locked_to_vehicle', 'rotation_locked_to_vehicle', 'baseline']) {
+          const key = group + '_' + i, id = 'aw:yaw_' + key;
+          const source = JSON.parse(readFileSync(join(bp, 'guest.json'), 'utf8'));
+          source.format_version = format;
+          source['minecraft:entity'].description.identifier = id;
+          if (group !== 'baseline') source['minecraft:entity'].components['minecraft:' + group] = {};
+          json(join(bp, key + '.json'), source);
+          const client = JSON.parse(readFileSync(join(rp, 'entity/guest.entity.json'), 'utf8'));
+          client['minecraft:client_entity'].description.identifier = id;
+          json(join(rp, 'entity/' + key + '.entity.json'), client);
+        }
+      }
+      if (name === 'ridefmt') for (const group of ['fmt', 'old', 'edge']) {
+        for (let i = 0; i < seats.length; i++) {
+          const key = group + '_' + i, id = 'aw:yaw_' + key;
+          const template = 'seat_' + (group === 'old' ? i : group === 'edge' ? [2, 7, 14][Math.floor(i / 5)] : 2);
+          const source = JSON.parse(readFileSync(join(bp, template + '.json'), 'utf8'));
+          source.format_version = group === 'old' ? '1.26.59' : formats[i % 5];
+          source['minecraft:entity'].description.identifier = id;
+          const c = source['minecraft:entity'].components;
+          if (group === 'fmt' && i >= 5 && i < 10) c['minecraft:rideable'].seats = c['minecraft:rideable'].seats[0];
+          if (group === 'fmt' && i >= 10) {
+            c['minecraft:input_ground_controlled'] = {};
+            c['minecraft:movement'] = { value: 0.3 };
+            c['minecraft:movement.basic'] = {};
+          }
+          json(join(bp, key + '.json'), source);
+          const client = JSON.parse(readFileSync(join(rp, 'entity/' + template + '.entity.json'), 'utf8'));
+          client['minecraft:client_entity'].description.identifier = id;
+          json(join(rp, 'entity/' + key + '.entity.json'), client);
+        }
+      }
+      return [def];
+    }, [{ pack_id: rideRp, version }]);
+  }
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

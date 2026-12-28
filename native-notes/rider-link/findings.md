@@ -160,7 +160,7 @@
 1. `ActorDataBoundingBoxComponent` 첫 float이 크기 배율인지(정적 판독으로는 미확정, BDS의 2배 결과와는 맞음).
 2. `OffsetsComponent[0]`의 정체와 플레이어 -0.4의 출처.
 3. `max_rider_count` 기본값, `passenger_max_width`와 `family_types` 타입.
-4. `lock_rider_rotation`이 잠금 표시로 바뀌는 함수, 머리 yaw 제한을 거는 곳(`MobPassengerRotationSystem` `0x14c33f1c0` 후보).
+4. [후속 판독과 형식별 대조](../addon-runtime/rideyaw.md)에서 기존 등록 경로의 키 존재 표시를 찾았다. `MobPassengerRotationSystem`은 플래그 126에서 두 방향을 복사한다. 머리 yaw 제한 전체와 새 형식의 콜백 실행 여부는 남아 있다.
 5. 낙타 본 자세 경로의 렌더러 쪽 소비자.
 6. 다른 플레이어 시점, 멀티플레이 서버, 페르소나 스킨.
 7. 회전 순서(X 다음 Z)를 큰 각도에서 판별하는 것.

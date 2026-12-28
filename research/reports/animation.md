@@ -22,7 +22,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 17 |
+| 실측 표기 | 23 |
 | 네이티브 참조 | 0 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 9 |
@@ -31,10 +31,10 @@
 | 문서 표기 | 0 |
 | 커뮤니티 언급 | 3 |
 | 추론 표기 | 0 |
-| 실측과 버전 언급 | 17 |
-| 실측과 환경 언급 | 17 |
-| 재현 자료 경로 | 42 |
-| 추가 확인 후보 | 6 |
+| 실측과 버전 언급 | 21 |
+| 실측과 환경 언급 | 18 |
+| 재현 자료 경로 | 43 |
+| 추가 확인 후보 | 7 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
@@ -48,7 +48,7 @@
 | [guides/motion-pet](../../docs/guides/motion-pet.mdx) | 0 | 2 | 0 | 0 | 1 | 1 |
 | [guides/motion-press](../../docs/guides/motion-press.mdx) | 0 | 2 | 0 | 0 | 1 | 1 |
 | [guides/motion-spell](../../docs/guides/motion-spell.mdx) | 0 | 2 | 0 | 0 | 1 | 1 |
-| [guides/rider-animation](../../docs/guides/rider-animation.mdx) | 0 | 1 | 0 | 1 | 1 | 0 |
+| [guides/rider-animation](../../docs/guides/rider-animation.mdx) | 0 | 7 | 0 | 2 | 1 | 0 |
 | [rendering/animations-and-controllers](../../docs/rendering/animations-and-controllers.mdx) | 1 | 3 | 0 | 1 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
@@ -57,5 +57,5 @@
 
 - guides/motion-kart ([32](../../docs/guides/motion-kart.mdx#L32), [86](../../docs/guides/motion-kart.mdx#L86), [88](../../docs/guides/motion-kart.mdx#L88))
 - guides/motion-monster ([31](../../docs/guides/motion-monster.mdx#L31))
-- guides/rider-animation ([12](../../docs/guides/rider-animation.mdx#L12))
+- guides/rider-animation ([12](../../docs/guides/rider-animation.mdx#L12), [53](../../docs/guides/rider-animation.mdx#L53))
 - rendering/animations-and-controllers ([151](../../docs/rendering/animations-and-controllers.mdx#L151))

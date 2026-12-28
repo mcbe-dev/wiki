@@ -2875,3 +2875,110 @@ test('same-tick score A to B to A can leave the wrong texture if writes compare 
   assert.equal(next, 25);
   assert.deepEqual([delays.length, Math.min(...delays), Math.max(...delays)], [18, 1, 3]);
 });
+
+test('passenger yaw follows both actor and body with the passenger component on 1.26.70', t => {
+  const root = scratch(t);
+  generate(root);
+  const entity = (kit, key) => read(root, kit, 'behavior_packs/rideyaw/entities', key + '.json');
+  const locked = entity('rideyaw', 'locked');
+  const example = readFileSync(new URL('../src/examples/RiderYaw.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(example.split('```json')[1].split('```')[0]), locked);
+  assert.deepEqual(locked['minecraft:entity'].components['minecraft:rotation_locked_to_vehicle'], {});
+  const rows = result('rideyaw');
+  const poses = rows.filter(r => r.both === 'pose');
+  assert.equal(poses.length, 450);
+  const look = { base: 137, east: 137, west: -125, wrap: 0, tilt: -80, zero: 0 };
+  const heading = { base: 0, east: -90, west: 90, wrap: 170, tilt: 30, zero: 0 };
+  const angle = (a, b) => Math.abs((a - b + 540) % 360 - 180);
+  assert.equal(new Set(poses.map(r => [r.kind, r.i, r.step].join())).size, poses.length);
+  for (const r of poses) {
+    const def = entity('rideyaw', 'seat_' + r.i);
+    const seat = def['minecraft:entity'].components['minecraft:rideable'].seats[0];
+    assert.equal(def.format_version, '1.26.70');
+    assert.equal(r.aboard, true);
+    assert.deepEqual(r.delta, [0, 0.5, 0]);
+    assert.equal(r.lock, seat.lock_rider_rotation ?? 181);
+    assert.equal(r.turn, typeof seat.rotate_rider_by === 'number' ? seat.rotate_rider_by : 0);
+    assert.deepEqual(r.cart, [0, heading[r.step]]);
+    assert.equal(r.rider[1], r.kind === 'locked' ? heading[r.step] : look[r.step]);
+    assert.ok(angle(r.rider[1], r.aim) < 0.01);
+  }
+  const sweep = rows.filter(r => r.both === 'sweep');
+  assert.equal(sweep.length, 72);
+  for (const [i, r] of sweep.entries()) {
+    const yaw = (i * 35 + 175) % 360 - 180;
+    assert.deepEqual([r.sweep, r.dt, r.i, r.same], [i, 1, i % 15, 15]);
+    assert.deepEqual(r.before, [35, yaw]);
+    assert.deepEqual(r.prev, [0, i ? sweep[i - 1].cart[1] : 0]);
+    assert.deepEqual(r.cart, [25, yaw]);
+    assert.deepEqual(r.rider, [0, yaw]);
+  }
+  const frames = rows.filter(r => r.frame);
+  assert.equal(new Set(frames.map(r => r.frame)).size, 44);
+  assert.equal(frames.flatMap(r => r.bearings).length, 654);
+  for (const r of frames) {
+    const png = readFileSync(new URL('../trials/addon-runtime/results/' + r.frame, import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1220, 657]);
+    assert.equal(r.bearings.length, r.frame.includes('-fmt-') ? 12 : 15);
+  }
+  for (const [kind, max] of Object.entries({ guest: 110.21, locked: 0.37, head: 110.21, visual: 59.38, match: 157.97 })) {
+    const offsets = frames.filter(r => r.frame.startsWith('rideyaw-' + kind + '-'))
+      .flatMap(r => r.bearings.map(pair => angle(...pair)));
+    assert.equal(offsets.length, 90);
+    assert.equal(+Math.max(...offsets).toFixed(2), max);
+  }
+});
+
+test('seat settings, format boundary and the actual player input have distinct evidence', t => {
+  const root = scratch(t);
+  generate(root);
+  const rows = result('rideyaw');
+  const seats = rows.filter(r => r.both === 'seat');
+  assert.equal(seats.filter(r => r.aboard).length, 204);
+  assert.deepEqual(seats.filter(r => r.reason === 'seats: expected an array').map(r => r.i), [7, 8, 9]);
+  for (const r of seats.filter(r => r.aboard)) {
+    assert.equal(r.rider[1], r.kind.endsWith('fix') ? r.cart[1] : 137);
+  }
+  const cursor = rows.filter(r => r.local === 'cursor');
+  const player = (via, i) => cursor.filter(r => r.via === via && r.i === i).map(r => r.rider[1]);
+  assert.equal(cursor.length, 34 * 4);
+  assert.ok(cursor.every(r => r.aboard));
+  const free = [-0.0055, 83.1469, -83.1579, -83.1579];
+  const fixed = [45, 45, 45, 135];
+  const frame = (group, pose) => rows.find(r => r.frame === 'rideyaw-' + group + '-' + pose + '.png').bearings;
+  for (const [i, v] of ['1.21.90', '1.26.59', '1.26.60', '1.26.69', '1.26.70'].entries()) {
+    const entry = key => read(root, 'ridefmt/behavior_packs/rideyaw/entities', key + '.json');
+    const edge = entry('edge_' + i);
+    const single = entry('fmt_' + (5 + i));
+    assert.equal(edge.format_version, v);
+    assert.equal(single.format_version, v);
+    const seat = single['minecraft:entity'].components['minecraft:rideable'].seats;
+    assert.deepEqual([seat], edge['minecraft:entity'].components['minecraft:rideable'].seats);
+    assert.deepEqual([seat.lock_rider_rotation, seat.rotate_rider_by], [0, 45]);
+    assert.deepEqual(player('e', i), i < 2 ? fixed : free);
+    assert.ok(Math.abs(frame('edge', 'base')[i][1] - (i < 2 ? 45 : 78)) < 1);
+    assert.ok(Math.abs(frame('edgefix', 'base')[i][1] - (i < 2 ? 45 : 0)) < 1);
+  }
+  assert.deepEqual(player('o', 3), [45, 46, 44, 134]);
+  assert.deepEqual(player('o', 4), [45, 75, 15, 105]);
+  assert.deepEqual(player('o', 13), [0, 0, 0, 90]);
+  assert.deepEqual(player('o', 2), fixed);
+  assert.deepEqual(player('p', 2), free);
+  assert.deepEqual(player('r', 2), free);
+  const omitted = cursor.find(r => r.via === 'o' && r.i === 1);
+  const explicit = cursor.find(r => r.via === 'o' && r.i === 11);
+  assert.deepEqual([omitted.lock, omitted.rider[1], explicit.lock, explicit.rider[1]], [181, -0.0055, 181, 45]);
+  const writes = rows.filter(r => r.local === 'write');
+  assert.equal(writes.length, 60);
+  assert.ok(writes.every(r => r.rider[1] === -0.0055));
+  assert.ok(rows.filter(r => r.local === 'passive').every(r => r.rider[1] === 137));
+  const names = rows.filter(r => r.both === 'name');
+  assert.equal(names.length, 36);
+  assert.equal(new Set(names.map(r => r.revision)).size, 12);
+  for (const r of names) {
+    const test = read(root, 'ridenames/behavior_packs/rideyaw/entities', r.group + '_' + r.i + '.json');
+    assert.equal(test.format_version, r.revision);
+    if (r.group === 'body_rotation_locked_to_vehicle') assert.match(r.reason, /not present in the Schema/);
+    else assert.equal(r.rider[1], r.group === 'baseline' ? 137 : -90);
+  }
+});
