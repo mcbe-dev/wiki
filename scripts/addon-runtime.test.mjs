@@ -1542,3 +1542,40 @@ test('double chest mirrors persist while two extra controls leave diamonds on th
   }
   assert.deepEqual(pixels('Merge'), pixels('Reload'));
 });
+
+test('four quarter turns and fifteen visual states resolve sixty yaw bins after reload', t => {
+  const root = scratch(t);
+  generate(root);
+  const block = read(root, 'spin', 'behavior_packs', 'spin', 'blocks', 'spin.json')['minecraft:block'];
+  assert.deepEqual(block.description.states['aw:f'], Array.from({ length: 15 }, (_, i) => i));
+  assert.equal(block.components['minecraft:geometry'].n_way_visual_rotation.y, 'aw:f');
+  assert.deepEqual(block.permutations.map(p => p.components['minecraft:transformation'].rotation[1]), [90, 180, 270]);
+  const [grid, order, reload, ...placed] = result('spin');
+  assert.deepEqual(reload.cells, order.cells);
+  assert.deepEqual(reload.angles, order.angles);
+  const wrap = a => (a % 60 + 60) % 60;
+  const hits = ['00100', '00010', '10000', '01000'];
+  for (const frame of [grid, order]) {
+    assert.equal(frame.cells.length, 60);
+    assert.equal(new Set(frame.angles.map(a => wrap(Math.round(a / 6)))).size, 60);
+    frame.cells.forEach(([q, f, ray], i) => {
+      assert.equal(ray, hits[q]);
+      const step = wrap(4 * f - 15 * q);
+      assert.equal(wrap(Math.round(frame.angles[i] / 6)), step);
+      if (frame === order) assert.equal(step, i);
+    });
+  }
+  const cycles = placed.splice(24);
+  assert.equal(placed.length, 24);
+  assert.equal(cycles.length, 2);
+  for (const { ticks, states } of cycles) {
+    assert.equal(states.length, 61);
+    states.forEach(([a, b], i) => {
+      assert.equal(ticks[i] - ticks[0], 2 * i);
+      assert.equal(wrap(4 * a[1] - 15 * a[0]), wrap(i));
+      assert.equal(wrap(4 * b[1] - 15 * b[0]), wrap(-i));
+    });
+    assert.deepEqual(states[0], states[60]);
+  }
+  for (const { yaw, q, f } of placed) assert.equal(wrap(4 * f - 15 * q), wrap(Math.round(yaw / 6)));
+});

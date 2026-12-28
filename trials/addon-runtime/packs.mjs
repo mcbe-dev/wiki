@@ -490,6 +490,57 @@ export function generate(out) {
     }
     return [...actors, pack(root, 'positions', 'positions', {}, undefined, version, '2.12.0')];
   }, [{ pack_id: positions, version }]);
+  const spin = uuid('spin/rp');
+  scenario('spin', root => {
+    const def = pack(root, 'spin', 'spin', {}, undefined, version, '2.12.0', [{ uuid: spin, version }]);
+    const dir = join(root, 'resource_packs/spin');
+    const blocks = join(root, 'behavior_packs/spin/blocks');
+    mkdirSync(blocks);
+    mkdirSync(join(dir, 'models/blocks'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial spin', description: 'Rotation calibration', uuid: spin, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('spin/resources'), version }]
+    });
+    const names = ['center', 'spin'];
+    json(join(dir, 'models/blocks/spin.geo.json'), {
+      format_version: '1.21.0',
+      'minecraft:geometry': names.map(name => ({
+        description: { identifier: 'geometry.aw_' + name, texture_width: 16, texture_height: 16 },
+        bones: [{ name: 'tip', pivot: [0, 0, 0], cubes: [
+          { origin: [-1, 15.75, name === 'center' ? -1 : 4], size: [2, 0.25, 2], uv: [0, 0] }
+        ] }]
+      }))
+    });
+    for (const name of names) {
+      const active = name === 'spin';
+      json(join(blocks, name + '.json'), {
+        format_version: '1.26.70',
+        'minecraft:block': {
+          description: {
+            identifier: 'aw:' + name,
+            ...(active ? { states: { 'aw:q': [0, 1, 2, 3], 'aw:f': Array.from({ length: 15 }, (_, i) => i) } } : {})
+          },
+          components: {
+            'minecraft:geometry': {
+              identifier: 'geometry.aw_' + name,
+              ...(active ? { n_way_visual_rotation: { y: 'aw:f' } } : {})
+            },
+            'minecraft:material_instances': { '*': { texture: 'gold_block', render_method: 'opaque' } },
+            'minecraft:selection_box': { origin: [-2, 0, -7], size: [4, 16, 4] },
+            'minecraft:collision_box': false,
+            ...(active ? { 'aw:align': {} } : {})
+          },
+          ...(active ? { permutations: [1, 2, 3].map(q => ({
+            condition: "q.block_state('aw:q') == " + q,
+            components: { 'minecraft:transformation': { rotation: [0, q * 90, 0] } }
+          })) } : {})
+        }
+      });
+    }
+    return [def];
+  }, [{ pack_id: spin, version }]);
+
   const rails = uuid('rails/rp');
   scenario('rails', root => {
     const def = pack(root, 'rails', 'rails', {}, undefined, version, '2.12.0', [{ uuid: rails, version }]);

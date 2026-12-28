@@ -338,6 +338,26 @@ Using `q.block_state('minecraft:block_face')` without the trait gives `making us
 - Random rotation: a lily pad style texture gets position-based random rotation with the material instance `"isotropic": true`. To randomize per placement, use `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])` in `beforeOnPlayerPlace`.
 - Custom directional blocks with state-based rotation rotate wrongly when saved in a structure and rotated. Pipe/connection blocks placed by scripts need their connection state recomputed after loading a structure (unresolved).
 
+import SpinPlacement from '@site/src/examples/SpinPlacement.mdx';
+
+### A 60-way block in 6° steps without entities
+
+**Use one block, one model and two states.** The example marker points north at player yaw 0°. The placement script chooses the direction once.
+
+1. In `description.states` on `aw:spin`, list the integers 0–3 for `aw:q` and 0–14 for `aw:f` in ascending order. Include `"aw:align": {}` in the base components.
+2. Add `"n_way_visual_rotation": { "y": "aw:f" }` beside the model identifier in the base `minecraft:geometry`. An off-center marker makes the angles easy to see.
+3. When `aw:q` is 1, 2 or 3, set Y in `minecraft:transformation.rotation` to 90, 180 or 270 respectively. Zero uses the default. Leave geometry untouched in these three permutations.
+
+<SpinPlacement />
+
+The two rotations have opposite signs when measured in the player's yaw convention from above. The marker turns by `24 × f − 90 × q` modulo one revolution. For example, step one uses `q = 1, f = 4`, giving 96° − 90° = 6°. If the block has other states, apply both changes with `withState` on the original `permutationToPlace` to preserve them.
+
+`{measured}` Windows stable 1.26.71.1, local flat world, experiments off, block format 1.26.70, stable `@minecraft/server` 2.12.0. All 60 markers placed in order fell in distinct 6° bins. Maximum measured image error was 0.89° before and after reopening the world. In 24 right-click placements, a requested 3° read back as about 2.9992° and selected step zero. Use the actual reading near rounding boundaries.
+
+To advance one step, set `d = 1` or `d = -1` and update **both states on every step** with `q = mod(q + d, 4)` and `f = mod(f + 4 * d, 15)`. The `mod` helper above wraps negative remainders. Two blocks turning in opposite directions every two ticks each returned to their initial states after 60 updates. `{measured}`
+
+**The selection box did not follow all 60 steps.** Downward rays at an off-center selection box hit one of four directions according to `aw:q`, independently of `aw:f`. Give furniture a selectable center base instead of relying on a narrow handle. See `spin` in `trials/addon-runtime/README.md`. Collision boxes and structure rotation remain untested.
+
 ### Connection and stair traits
 
 - `minecraft:connection` trait: `enabled_states: ["minecraft:cardinal_connections"]` adds the automatically managed `minecraft:connection_north/south/east/west` states. It can be used in `bone_visibility` or permutations without scripts and is reflected faster than the script method. There are no up/down connections, and it cannot be limited to similar blocks or tags. It connects to vanilla full blocks, custom blocks without `connection_rule`, and blocks with the `minecraft:has_fence_connections` tag under a rule other than "none". Using `y_rotation_offset` breaks connections with blocks that have no offset. Putting a connection trait or the `has_fence_connections` tag in a permutation crashes the game (MCPE-236302).

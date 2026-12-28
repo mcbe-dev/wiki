@@ -539,3 +539,19 @@ Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능 끔,
 3. 같은 방식으로 [52](results/extraSwap.png), [53](results/extraPlace.png), [52](results/extraMerge.png)를 누른다. 본래 격자 마지막 두 칸에서도 교환되고 합쳐졌다. 닫은 뒤 `/scriptevent aw:extra saved`를 실행하고 1초 이상 기다려 저장 종료한다.
 4. 같은 월드에 다시 들어와 start 없이 `/scriptevent aw:extra reload`를 실행하고 [다시 연다](results/extraReload.png). 52번 다이아몬드 7개, 53번 에메랄드 4개였다. [52에서 일부 집기](results/extraHold.png) → [54](results/extraAgain.png) → [55](results/extraAgainLast.png) → [52로 복귀](results/extraReturn.png) 후 닫고 `/scriptevent aw:extra final`로 기록한다.
 5. JSON 앞 네 줄은 콘텐츠 로그의 상태별 size와 getItem(52~55) 결과다. Error는 예외의 name이다. cyan은 480px 너비 화면의 추가 네 칸, 본래 두 칸, 커서 순으로 R ＜ 160, G ＞ 190, B ＞ 170인 픽셀 수다. 중심은 (126, 96/120/144/168), (295/313, 143), (135, 191)이며 각 축 −7부터 +6까지 센다. 수량은 로그에서 확인한다.
+
+## spin
+
+Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능·LAN·멀티플레이 끔. spin BP와 RP만 활성화했다. 블록 1.26.70, 안정 `@minecraft/server` 2.12.0. [배치와 상태 판독](spin.js) · [화면 판독](spin-read.py) · [기록](results/spin.json) · [정적 분석](../../native-notes/addon-runtime/spin.md)
+
+1. 빈 실험 월드에서 정오에 `/tp @s 9 -58 1`, `/fill -10 -53 -6 10 -53 6 black_concrete`, `/camera @s set minecraft:free pos 0.0 -44.0 0.0 rot 90 0` 순으로 준비한다. HUD를 숨긴다. 이벤트 명령은 `/scriptevent aw:spin center`의 마지막 인자만 바꾼다.
+2. [center](results/spinCenter.png)로 표식의 기준점을 잡고 [corners](results/spinCorners.png)로 축을 읽는다. 왼쪽 위 빨강은 (4, −52, 2), 오른쪽 위 파랑은 (−5, −52, 2), 왼쪽 아래 초록은 (4, −52, −3)이다. 화면 아래는 북쪽이고 왼쪽은 동쪽이다.
+3. [grid](results/spinGrid.png)는 왼쪽 위부터 행 우선으로 q 하나에 f를 0~14까지 넣는다. [order](results/spinOrder.png)는 같은 순서로 시선 각도를 0°부터 6°씩 올린다. 각 셀의 위에서 +Z, +X, −Z, −X 방향으로 5/16칸 떨어진 곳과 중앙에 수직 광선을 쏜다. cells의 세 번째 값이 이 순서대로 맞음(1)과 빗나감(0)을 기록한다. 선택 상자만 있고 충돌은 껐다.
+4. 저장 종료 후 같은 월드에서 카메라를 다시 고정하고 [read](results/spinRead.png)를 실행한다. 블록을 다시 놓지 않는다. 60개 상태·광선과 화면이 order와 일치했다. Python 3.10 이상에 Pillow, NumPy를 설치하고 저장소 루트에서 `python trials/addon-runtime/spin-read.py`를 실행하면 표식의 픽셀 중심에서 각도를 다시 구한다. 1800px 폭에서 grid의 최대 오차는 1.13°, order와 read는 0.89°였다. 이는 화면 판독 오차를 포함한다.
+5. `/camera @s clear` 후 `/scriptevent aw:spin yaw -3`처럼 request 값을 순서대로 넣는다. 이 명령은 발판을 만들고 직전 블록을 치우며 플레이어의 위치·시선과 손의 아이템을 바꾼다. 매번 발판을 한 번 우클릭한다. yaw는 beforeOnPlayerPlace가 실제로 읽은 값이다. q·f는 onPlace에서 다시 읽은 상태다. 총 24쌍이 일치했다.
+
+예비 시험에서 두 회전이 같은 부호라고 가정해 q를 −k mod 4, f를 (k − 15q)/4 mod 15로 놓자 첫 세 방향이 약 0°, −175°, 12°로 튀었다. 이 식은 폐기했다. 최종 식은 24f − 90q가 6k와 한 바퀴 단위로 같도록 한다. 0°일 때 표식은 모델 원점에서 +Z 쪽에 두었고 광선을 위한 선택 상자는 블록 기준 −Z에 놓았다.
+
+### 역회전 대조
+
+같은 팩 구성으로 별도 평지에서 `/fill -4 -53 -3 5 -53 3 black_concrete`와 `/camera @s set minecraft:free pos 1.0 -49.0 0.5 rot 90 0`을 실행한다. `/scriptevent aw:spin cycle`로 두 표식을 서로 반대 방향으로 2틱마다 한 단계씩 돌린다. 종료 후 같은 명령으로 한 번 더 반복했다. [두 번째 시작 전](results/spinZero.png) · [진행 중](results/spinTurn.png) · [반 바퀴 이후](results/spinBack.png) · [한 바퀴 후](results/spinEnd.png). 중간 캡처 시점은 틱과 동기화하지 않았다. 마지막 두 cycle 행의 states는 매번 쓰기 전에 읽은 정방향과 역방향의 [q, f] 쌍이다. 두 실행 모두 120틱 뒤 두 블록이 [0, 0]으로 돌아왔다. 대량 설치 성능은 측정하지 않았다.

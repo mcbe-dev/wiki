@@ -338,6 +338,26 @@ tile.wiki:toggle_block.name=Toggle Block
 - 랜덤 회전: 수련잎식 텍스처는 material instance `"isotropic": true`로 위치 기반 무작위 회전을 준다. 설치마다 무작위로 하려면 `beforeOnPlayerPlace`에서 `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])`를 쓴다.
 - 상태 기반 회전 커스텀 방향 블록은 구조물로 저장해 회전하면 잘못 돈다. 스크립트로 놓은 파이프/연결 블록은 구조물 로드 후 연결 상태를 다시 계산해야 한다(미해결).
 
+import SpinPlacement from '@site/src/examples/SpinPlacement.mdx';
+
+### 엔티티 없이 6°씩 도는 60방향 블록
+
+**블록 하나에 모델 하나와 상태 두 개를 쓴다.** 예제의 표식은 시선의 수평각이 0°일 때 북쪽을 가리킨다. 설치 시점에만 스크립트로 방향을 고른다.
+
+1. `aw:spin`의 `description.states`에 `aw:q`는 0~3, `aw:f`는 0~14의 정수를 오름차순으로 나열한다. 기본 컴포넌트에 `"aw:align": {}`을 넣는다.
+2. 기본 `minecraft:geometry`의 모델 식별자 옆에 `"n_way_visual_rotation": { "y": "aw:f" }`를 넣는다. 모델 중심에서 벗어난 표식을 써야 각도를 구별하기 쉽다.
+3. `aw:q`가 1, 2, 3일 때 `minecraft:transformation.rotation`의 Y를 각각 90, 180, 270으로 정한다. 0은 기본값이다. 세 조건에서 지오메트리를 다시 지정하지 않는다.
+
+<SpinPlacement />
+
+위에서 본 시선 기준으로 두 회전은 부호가 다르다. 표식의 회전량은 한 바퀴를 주기로 `24 × f − 90 × q`다. 예를 들어 한 단계는 `q = 1, f = 4`이므로 96° − 90° = 6°가 된다. 다른 상태도 있는 블록이라면 원래 `permutationToPlace`에 두 상태만 `withState`로 바꿔 나머지를 유지한다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 블록 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 순서대로 배치한 60개 표식이 서로 다른 6° 구간에 들어갔다. 화면에서 잰 최대 오차는 0.89°였고 재접속 후에도 같았다. 우클릭 설치 24회 중 요청한 3°가 약 2.9992°로 읽혀 0단계로 내려간 경우가 있었다. 경계에서는 실제로 읽은 각도를 사용한다.
+
+회전을 한 단계씩 진행할 때 방향을 `d = 1` 또는 `d = -1`로 정하고 `q = mod(q + d, 4)`, `f = mod(f + 4 * d, 15)`를 **매 단계 함께** 적용한다. 위의 `mod`는 음수 나머지를 범위 안으로 돌린다. 두 블록을 서로 반대로 2틱마다 돌렸을 때 각각 60번 갱신한 뒤 처음 상태로 돌아왔다. `{실측}`
+
+**선택 상자는 60방향으로 돌지 않았다.** 중심에서 벗어난 선택 상자에 위에서 광선을 쏘자 `aw:q`에 따라 맞는 위치가 네 방향으로 나뉘었고 `aw:f`는 영향을 주지 않았다. 가구 손잡이처럼 가는 부분에만 클릭 영역을 맞추기보다 가운데 받침을 선택할 수 있게 설계한다. 재현 자료는 `trials/addon-runtime/README.md`의 `spin`에 있다. 충돌 상자와 구조물 회전은 미검증이다.
+
 ### 연결과 계단 트레이트
 
 - `minecraft:connection` 트레이트: `enabled_states: ["minecraft:cardinal_connections"]`가 자동 관리되는 `minecraft:connection_north/south/east/west` 상태를 더한다. `bone_visibility`나 퍼뮤테이션에서 스크립트 없이 쓸 수 있고 스크립트 방식보다 빠르게 반영된다. 상하 연결은 없고 비슷한 블록이나 태그로 제한할 수 없다. 바닐라 풀블록, `connection_rule` 없는 커스텀 블록, "none"이 아닌 규칙에 `minecraft:has_fence_connections` 태그가 있는 블록에 연결된다. `y_rotation_offset`을 쓰면 오프셋 없는 블록과 연결이 깨진다. 퍼뮤테이션에 connection 트레이트나 `has_fence_connections` 태그를 두면 게임이 크래시한다(MCPE-236302).
