@@ -18,7 +18,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 57 |
+| 실측 표기 | 58 |
 | 네이티브 참조 | 9 |
 | 두 신호가 같은 행 | 5 |
 | 코드 표기 | 17 |
@@ -27,8 +27,8 @@
 | 문서 표기 | 13 |
 | 커뮤니티 언급 | 45 |
 | 추론 표기 | 1 |
-| 실측과 버전 언급 | 40 |
-| 실측과 환경 언급 | 26 |
+| 실측과 버전 언급 | 41 |
+| 실측과 환경 언급 | 27 |
 | 재현 자료 경로 | 16 |
 | 추가 확인 후보 | 23 |
 | 충돌 표시 후보 | 5 |
@@ -39,7 +39,7 @@
 |---|---|---|---|---|---|---|
 | [content/blocks-reports-definition](../../docs/content/blocks-reports-definition.mdx) | 1 | 0 | 0 | 3 | 0 | 0 |
 | [content/blocks-reports-rendering](../../docs/content/blocks-reports-rendering.mdx) | 1 | 4 | 0 | 6 | 0 | 0 |
-| [content/blocks](../../docs/content/blocks.mdx) | 3 | 41 | 8 | 12 | 0 | 0 |
+| [content/blocks](../../docs/content/blocks.mdx) | 3 | 42 | 8 | 12 | 0 | 0 |
 | [guides/connected-glass](../../docs/guides/connected-glass.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/custom-block-addon](../../docs/guides/custom-block-addon.mdx) | 3 | 11 | 1 | 1 | 0 | 0 |
 

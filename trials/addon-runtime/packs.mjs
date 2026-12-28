@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { versions as levels } from './api-check.mjs';
+import { schemaFor } from './palette.mjs';
 import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
@@ -357,6 +358,31 @@ export function generate(out) {
     }
     return def;
   }));
+
+  for (const revision of [1, 2, 3, 4]) scenario('palette' + revision, root => {
+    const def = pack(root, 'palette', 'palette', { revision }, undefined, [1, 0, revision - 1], '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs/palette');
+    writeFileSync(join(dir, 'scripts/codec.js'), readFileSync(new URL('palette.mjs', import.meta.url)));
+    const fields = schemaFor(revision).find(([type]) => type === 'aw:dial')[1];
+    mkdirSync(join(dir, 'blocks'));
+    json(join(dir, 'blocks/dial.json'), {
+      format_version: '1.26.70',
+      'minecraft:block': {
+        description: { identifier: 'aw:dial', states: Object.fromEntries(fields) },
+        components: {
+          'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+          'minecraft:material_instances': { '*': { texture: 'gold_block', render_method: 'opaque' } }
+        },
+        permutations: ['n', 'e', 's', 'w'].map((side, i) => ({
+          condition: "q.block_state('aw:side') == '" + side + "'",
+          components: { 'minecraft:material_instances': { '*': {
+            texture: ['gold_block', 'iron_block', 'emerald_block', 'diamond_block'][i], render_method: 'opaque'
+          } } }
+        }))
+      }
+    });
+    return [def];
+  });
 
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');

@@ -665,3 +665,19 @@ node $cli $dir trials/addon-runtime/api-cases --json
 - [bench](#bench) 로컬 월드에서 start 후 (2,64,−2), (−2,64,2), (−2,64,−2)에 제작대를 하나씩 추가했다. `/scriptevent aw:bench put0` 등으로 철괴를 선택한 뒤 각 제작대 (x,y,z)에 대해 (x+0.5,y,z−1.5)에서 높이 y+0.875의 네 점을 향하도록 텔레포트한다. 좌표는 위의 XZ 기준이고 시점은 발 위 1.62다. 12회 모두 원하는 칸만 채워졌다. [음수 위치 첫 칸](results/benchNW0.png) · [네 칸](results/benchNW3.png). benchneg는 첫 입력과 결과만 남기고 누르고 있는 동안 무시한 행은 생략했다.
 - [benchpair](#benchpair)와 같은 구성의 새 Windows BDS 두 곳에서 `scriptevent aw:benchpair edges`를 실행했다. 모의 플레이어 A가 높이 0.875, 다른 축 0.25를 고정한 채 X 또는 Z를 0, 1/64, 0.499, 0.5, 0.501, 63/64, 1로 바꾼다. 기준 블록은 (0,64,2)와 (−2,64,−2)다. `edgesraw`는 부호 보정만 적용한 중간 버전이다. 재현하려면 시험 사본의 [cell](bench.js)에서 0을 거르는 첫 줄만 뺀다. `edgesfixed`는 현행 키트다.
 - BDS는 양 끝에서 모두 0을 줬다. 중간 버전은 끝점 8회에도 철괴를 소비했다. 수정 뒤 끝점에서는 5개와 상태 0이 유지되고, 내부 20회에서만 4개가 남았다. 각 축의 0.5는 큰 값 쪽 칸이었다. 세 번째 BDS의 start(pairguard)에서 바뀐 예제도 두 모의 플레이어의 24쌍마다 먼저 온 요청만 반영했고, 제작 틱 파괴 후 철괴 네 개만 떨어졌다. 모의 입력은 마우스가 정확한 끝점에 도달할 수 있는지 판정하지 않는다.
+
+## palette
+
+[번호표와 변환기](palette.mjs) · [실측 스크립트](palette.js) · [기록](results/palette.json) · [28개 배치 확인용 화면](results/paletteWorld.png) · [네이티브 대조](../../native-notes/addon-runtime/palette.md)
+
+2026-12-29 Windows 정식판 1.26.71.1. 로컬 크리에이티브 평지, 멀티플레이·LAN·실험 기능 끔. 모든 월드에서 BP 하나와 안정 `@minecraft/server` 2.12.0, 최소 엔진과 블록 형식 1.26.70을 썼다. 자체 번호표이며 외부 애드온 파일은 사용하지 않았다.
+
+1. 새 palette1 월드에서 `/scriptevent aw:palette save`를 실행한다. 5종 48개를 번호 순으로 해석한 뒤 키 순서를 뒤집어도 ID, 전체 상태와 재인코딩한 번호가 모두 맞는지 본다. `xyz`가 고른 위치에 돌 1, 원목 3, aw:dial 24개만 실제로 놓는다. 버튼과 초는 스크립트 해석까지만 대조한다. 스크린샷의 색은 방향만 표시하며 단계와 활성 상태는 로그로 확인한다.
+2. 같은 `aw:palette` 키에 `{version, rows}`와 `{version, codes}` 문자열을 차례로 써서 키를 만들기 전 대비 `getDynamicPropertyTotalByteCount()` 증가량을 잰다. 48개짜리 이 예제는 각각 문자 수 3760과 157, 증가량 3772와 169다. 숫자 세 개는 이후 별도 키에 쓴다. 딕셔너리는 BP에 있으며 이 비용에 포함하지 않았다.
+3. save 완료 후 월드에서 나가 클라이언트를 닫는다. `world.mjs`의 `--copy-db`로 저장된 월드를 각각 복사해 palette1, palette2, palette3, palette4를 적용한다. 한 사본에는 한 버전만 둔다. 같은 헤더 UUID와 다른 BP 버전(1.0.0–1.0.3)이다. 각 사본에서 `/scriptevent aw:palette check`를 한 번 실행한다.
+4. 버전 2의 사용자 정의 상태는 키 순서와 값 배열을 바꿨다. 버전 3과 4는 단계 4를 뺐고 남은 값은 각각 [7,0]과 [0,7]이다. `direct`는 과거 번호를 현재 표에 그대로 넣었을 때의 일치 여부이며 null은 범위 밖이다. `translated`는 옛 표로 푼 뒤 재인코딩한 값이며 null은 누락이다. `resolved`는 옛 상태를 현재 엔진에서 해석한 결과, `live`는 실제 배치된 블록이다. 일치 시 exact, 다르면 반환값을 기록했다. 단계가 사라진 8개는 두 결과가 모두 바뀌었다.
+5. 원본을 **다시** 두 개 복사해 palette2와 palette3을 따로 적용한다. `/scriptevent aw:palette migrate` 후 저장·종료하고 같은 월드에서 `/scriptevent aw:palette verify`를 실행한다. move2는 버전 2로 저장했고 move3은 26번에서 쓰기 전에 멈췄다. verify2와 verify3의 번호를 각자 저장된 버전으로 풀면 둘 다 원본 48개가 된다. 단일 JS 콜백에서 완성한 뒤 한 번 쓰는 예제이며 중간 강제 종료 내구성은 측정하지 않았다.
+6. 별도 palette1 로컬 월드와 Windows BDS 1.26.71.1(외부 접속 없음, Beta APIs 끔)의 콘솔에서 `scriptevent aw:palette variants`, `scriptevent aw:palette directions`를 각각 실행한다. 로컬 명령은 앞에 /를 붙인다. variants는 7개 값 목록의 순회와 복사를 비교한 뒤 15개 블록의 각 상태 값 곱을 생성한다. 입력 상태의 키 순서에 따라 resolve에는 객체 한 개를, withState에는 연속 변경을 적용한다. 반환 ID와 전체 상태가 맞은 수가 exact와 chained다. 331개 중 각각 183개다. 테스트한 15개에 한해 값 곱이 4096개를 넘으면 건너뛰는 자체 상한을 넣었다.
+7. directions에서 상자와 문의 숫자 방향·문자열 방향을 한쪽만 지정하거나 순서를 바꾼다. oldFirst는 숫자 키를 먼저 넣은 객체, newFirst는 그 역순이다. endNew와 endOld는 withState에서 각각 문자열과 숫자로 끝낸다. 둘 다 마지막 값이 단독으로 들어갔을 때와 같았다. 상자 18쌍, 문 12쌍의 결과가 순서에 따라 달랐다. 문의 경첩·열림·상단 비트는 false로 고정했다.
+
+초기 표에서 호환 키 stone_type과 old_log_type을 생략해 0번에서 실패한 기록을 draft에 남겼다. 초기 후보 검사도 validValues를 Set에 직접 넘겨 실패했다. 현재 variants는 그 실패를 copy, distinct, forOf로 따로 재현하고 Array.from으로 복사해 진행한다. 로컬과 BDS에서 두 시험의 정리 전 JSON 행이 일치했다. BDS에 사용한 실행 파일은 [이전 대조와 같은 정식판](../../native-notes/addon-runtime/vault.md#bds)이다.

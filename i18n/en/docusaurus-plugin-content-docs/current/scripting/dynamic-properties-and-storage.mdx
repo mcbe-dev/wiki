@@ -125,6 +125,37 @@ We read the item on the ground, in the slot after pickup and on the placed block
 
 `block.getItemStack(1, true)` produced a `(+DATA)` label but no block keys. Placing that item in a Creative control also produced empty storage. Conversely, the Survival drop that restored both values had an empty ordinary `getDynamicPropertyIds()` array. `{code}` The loot function and the block property setter on items use the same block-specific storage format. Checking only a label or ordinary keys can mislead in either direction. [Test packs and original records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#drops)
 
+import StatePalette from '@site/src/examples/StatePalette.mdx';
+
+### Saving block states as numbers
+
+**Use a versioned palette when the set of blocks is known.** Fix the order of state names and values per type, then assign disjoint ranges. Save one version for the whole list. A code is unique only within that version of the palette. Other packs need the same table to interpret it. Command data values use a separate scheme.
+
+The sample gives stone 0, oak logs 1–3, acacia buttons 4–15, yellow candles 16–23 and a custom block 24–47. The custom block has four sides, three levels and two active states. Use the **index of each value** to compute `24 + (side × 3 + level) × 2 + active`. With levels `[0, 4, 7]`, the index of 4 is 1.
+
+Copy `trials/addon-runtime/palette.mjs` from the wiki repository to `scripts/codec.js` in the BP. Use the following functions in the same directory. Save the result of `snapshot` with `JSON.stringify`. The migration writes only after the new palette and the game both accept every decoded entry unchanged. If conversion fails, keep the old data and palette until you decide how to map the missing states.
+
+<StatePalette />
+
+`{measured}` Windows release 1.26.71.1, local flat worlds, experiments off, stable `@minecraft/server` 2.12.0. We compared the block IDs and states of 48 combinations across five types. Writing full JSON and then a list of codes to the same world dynamic property increased total usage by 3,772 bytes and 169 bytes respectively. That excludes the palette in the script. Separate numeric properties retained `2³¹`, `2³²+1` and `2⁵³−1` across a reload. The sample accepts only safe integers.
+
+| Result after updating the BP with the same header UUID | Handling |
+| --- | --- |
+| Reordering keys and values changed 23 entries when old codes were read directly with the new table. | Decoding with the old table first mapped 26 to 35. All 48 matched after saving and reopening. |
+| After removing level 4, both `resolve` and the stored blocks changed eight entries. With `[7, 0]` they gave 7, and with `[0, 7]` they gave 0. | The sample stopped before writing at the first missing entry, 26. The original version and all 48 codes survived a reload. To preserve placed blocks too, record them separately before changing the pack. |
+
+### Filtering candidates for a palette
+
+`{measured}` A local client and Windows BDS on the same build agreed. The products of state value lists for 15 types yielded 331 candidates. Both `resolve` and successive `withState` calls completed without exceptions, but only 183 candidates per method matched the input ID and every state.
+
+- All seven tested `BlockStates.get(name).validValues` lists passed `Array.isArray`, yet `for...of`, `[...values]` and `new Set(values)` threw TypeError. Copying with `Array.from(values)` preserved the values.
+- Only one of seven stone candidates and three of twelve oak log candidates returned the same ID and states. With `stone_type: "granite"`, the block ID became `minecraft:granite`. All twelve acacia button and eight yellow candle entries matched.
+- Chests and wooden doors link the numeric direction to `minecraft:cardinal_direction`. Reversing key order changed the direction for 30 of 40 pairs. When the directions conflicted, the last one supplied took effect. To change just the direction use `permutation.withState("minecraft:cardinal_direction", "east")`.
+
+`{code}` Reading the state list and resolving a candidate use separate paths. Handle exceptions and compare `type.id` and `getAllStates()` after resolution.
+
+These counts describe returned permutations. They do not establish persistence after placement or neighbor updates, waterlogging, container contents or behavior on other game builds.
+
 ## Storage on entities and players
 
 ```javascript

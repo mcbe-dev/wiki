@@ -1,0 +1,18 @@
+```js
+import { BlockPermutation, world } from "@minecraft/server";
+import { makePalette, schemaFor, translate } from "./codec.js";
+
+function snapshot(blocks, version) {
+  const table = makePalette(schemaFor(version));
+  const codes = blocks.map(b => table.encode(b.typeId, b.permutation.getAllStates()));
+  return { version, codes };
+}
+
+function migrate(key, version) {
+  const raw = world.getDynamicProperty(key);
+  if (typeof raw !== "string") throw Error("Missing saved palette");
+  const next = translate(JSON.parse(raw), version,
+    (type, states) => BlockPermutation.resolve(type, states));
+  world.setDynamicProperty(key, JSON.stringify(next));
+}
+```

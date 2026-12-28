@@ -8,6 +8,7 @@ import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs'
 import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
+import { makePalette, schemaFor, translate } from '../trials/addon-runtime/palette.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
 
 const result = name => JSON.parse(readFileSync(new URL('../trials/addon-runtime/results/' + name + '.json', import.meta.url)));
@@ -2066,4 +2067,166 @@ test('signed workbench cells consume one ingot and ambiguous top edges leave ite
   const pairs = records.filter(r => r.run === 'pairguard' && r.action);
   assert.equal(pairs.length, 24);
   for (const r of pairs) assert.deepEqual(r.results, [r.action, 'changed']);
+});
+
+test('versioned block codes invert every field combination and reject invalid data before writing', t => {
+  const root = scratch(t);
+  generate(root);
+  const rows = result('palette');
+  const original = makePalette(schemaFor(1));
+  const codes = Array.from({ length: 48 }, (_, i) => i);
+  assert.deepEqual(original.decode(26), { type: 'aw:dial', states: { 'aw:side': 'n', 'aw:level': 4, 'aw:armed': false } });
+  const reverse = obj => Object.fromEntries(Object.entries(obj).reverse());
+  const source = { version: 1, codes: [...codes] };
+  const resolve = (id, states) => ({ type: { id }, getAllStates: () => reverse(states) });
+  const manifest = n => read(root, 'palette' + n, 'behavior_packs', 'palette', 'manifest.json');
+  for (const revision of [1, 2, 3, 4]) {
+    const dir = join(root, 'palette' + revision, 'behavior_packs', 'palette');
+    const pack = manifest(revision);
+    assert.equal(pack.header.uuid, manifest(1).header.uuid);
+    assert.deepEqual(pack.header.version, [1, 0, revision - 1]);
+    assert.deepEqual(pack.dependencies, [{ module_name: '@minecraft/server', version: '2.12.0' }]);
+    assert.equal(readFileSync(join(dir, 'scripts', 'codec.js'), 'utf8'),
+      readFileSync(new URL('../trials/addon-runtime/palette.mjs', import.meta.url), 'utf8'));
+    const fields = Object.entries(read(dir, 'blocks', 'dial.json')['minecraft:block'].description.states);
+    assert.deepEqual(fields, schemaFor(revision).at(-1)[1]);
+    const target = makePalette(schemaFor(revision));
+    assert.equal(target.count, revision > 2 ? 40 : 48);
+    for (let i = 0; i < target.count; i++) {
+      const { type, states } = target.decode(i);
+      assert.equal(target.encode(type, reverse(states)), i);
+    }
+    const batch = rows.filter(r => r.run === 'check' + revision);
+    assert.equal(batch.find(r => r.checked).distinct, target.count);
+    assert.deepEqual(batch.find(r => r.limits).limits, [2 ** 31, 2 ** 32 + 1, Number.MAX_SAFE_INTEGER]);
+    assert.deepEqual(batch.filter(r => 'code' in r).map(r => r.code), codes);
+    for (const r of batch.filter(r => 'code' in r)) {
+      const { type, states } = original.decode(r.code);
+      if (r.code >= target.count) assert.equal(r.direct, null);
+      else {
+        const readAs = target.decode(r.code);
+        assert.equal(r.direct, original.encode(readAs.type, readAs.states) === r.code);
+      }
+      if (revision > 2 && states['aw:level'] === 4) {
+        assert.throws(() => target.encode(type, states), /aw:level/);
+        assert.equal(r.translated, null);
+        assert.deepEqual(r.live, r.resolved);
+        assert.deepEqual(r.live, { type, states: { ...states, 'aw:level': revision === 3 ? 7 : 0 } });
+      } else {
+        assert.equal(r.translated, target.encode(type, states));
+        assert.equal(r.resolved, 'exact');
+        if (r.code < 4 || r.code >= 24) assert.equal(r.live, 'exact');
+        else assert.equal(r.live, undefined);
+      }
+    }
+  }
+  assert.equal(rows.filter(r => r.run === 'check2' && r.direct === false).length, 23);
+  const moved = translate(source, 2, resolve);
+  assert.equal(moved.codes[26], 35);
+  assert.deepEqual(translate(moved, 1, resolve), source);
+  assert.throws(() => translate(source, 3, resolve), /Entry 26.*aw:level/);
+  assert.throws(() => translate(source, 4, resolve), /Entry 26.*aw:level/);
+  assert.throws(() => translate(source, 1, () => resolve('minecraft:stone', { stone_type: 'stone' })), /Engine changed/);
+  assert.deepEqual(source, { version: 1, codes });
+  const stored = rows.find(r => r.stored);
+  assert.deepEqual([stored.stored, stored.lengths, stored.delta], [28, [3760, 157], [3772, 169]]);
+  for (const bad of [-1, 0.5, NaN, Infinity, 48, '1', null]) assert.throws(() => original.decode(bad));
+  assert.throws(() => schemaFor(0));
+  assert.throws(() => original.encode('missing', {}));
+  assert.throws(() => original.encode('minecraft:stone', {}));
+  assert.throws(() => original.encode('minecraft:stone', { stone_type: 'granite' }));
+  assert.throws(() => original.encode('minecraft:stone', { other: 'stone' }));
+  assert.throws(() => original.encode('aw:dial', { ...original.decode(26).states, 'aw:level': '4' }));
+  assert.throws(() => makePalette([['x', []], ['x', []]]));
+  for (const fields of [[['x', [1, 1]]], [['x', [1]], ['x', [2]]], [['x', []]]]) {
+    assert.throws(() => makePalette([['t', fields]]));
+  }
+  const bits = Array.from({ length: 53 }, (_, i) => ['k' + i, [false, true]]);
+  assert.throws(() => makePalette([['x', bits]]), /safe integer/);
+  const large = makePalette([['x', bits.slice(1)]]);
+  const wide = 2 ** 52 - 3;
+  assert.equal(large.encode('x', large.decode(wide).states), wide);
+  const noIterator = ['x', 'y'];
+  Object.defineProperty(noIterator, Symbol.iterator, { value: undefined });
+  assert.throws(() => new Set(noIterator));
+  assert.equal(makePalette([['a', [['b', noIterator]]]]).encode('a', { b: 'y' }), 1);
+});
+
+test('state value iteration and conflicting direction aliases agree across client and BDS', () => {
+  const rows = result('palette');
+  const section = tag => rows.filter(r => r.run === tag).map(({ run, ...data }) => data);
+  const a = section('local');
+  assert.deepEqual(a, section('bds'));
+  const lists = a.filter(r => r.list);
+  assert.equal(lists.length, 7);
+  for (const r of lists) {
+    assert.equal(r.array, true);
+    assert.equal(r.iterator, 'undefined');
+    for (const k of ['copy', 'distinct', 'forOf']) assert.match(r[k], /not iterable/);
+    for (const k of ['from', 'slice', 'json']) assert.equal(r[k], r.length);
+    assert.equal(r.equal, true);
+    assert.equal(r.index.length, r.length);
+  }
+  const scans = a.filter(r => r.scan);
+  assert.equal(scans.length, 15);
+  const total = k => scans.reduce((n, row) => n + row[k], 0);
+  assert.deepEqual(['product', 'exact', 'chained', 'invalid', 'withErrors'].map(total), [331, 183, 183, 0, 0]);
+  for (const s of scans) {
+    assert.equal(s.fields.reduce((n, [, size]) => n * size, 1), s.product);
+    assert.equal(Object.values(s.types).reduce((n, x) => n + x, 0), s.product);
+    assert.equal(s.exact, s.chained);
+  }
+  for (const [id, product, exact] of [['stone', 7, 1], ['oak_log', 12, 3], ['acacia_button', 12, 12],
+    ['yellow_candle', 8, 8], ['chest', 24, 4], ['wooden_door', 128, 32]]) {
+    const s = scans.find(s => s.scan === 'minecraft:' + id);
+    assert.deepEqual([s.product, s.exact], [product, exact]);
+  }
+  const links = section('linklocal');
+  assert.deepEqual(links, section('linkbds'));
+  for (const [type, names, changed] of [['minecraft:chest', ['north', 'north', 'north', 'south', 'west', 'east'], 18],
+    ['minecraft:wooden_door', ['south', 'west', 'north', 'east'], 12]]) {
+    const pairs = links.filter(r => r.direction === type && r.facing);
+    assert.equal(pairs.length, names.length * 4);
+    assert.equal(pairs.filter(r => r.oldFirst[1] !== r.newFirst[1]).length, changed);
+    for (const r of pairs) {
+      assert.equal(r.onlyOld[1], names[r.n]);
+      assert.equal(r.onlyNew[1], r.facing);
+      for (const k of ['newFirst', 'endOld', 'writeOld']) assert.deepEqual(r[k], r.onlyOld);
+      for (const k of ['oldFirst', 'endNew', 'writeNew']) assert.deepEqual(r[k], r.onlyNew);
+    }
+  }
+});
+
+test('the wiki example upgrades whole lists only and reloaded copies keep the expected data', () => {
+  const rows = result('palette');
+  const js = readFileSync(new URL('../src/examples/StatePalette.mdx', import.meta.url), 'utf8');
+  let saved;
+  const world = { getDynamicProperty: () => saved, setDynamicProperty: (key, value) => { saved = value; } };
+  const BlockPermutation = { resolve: (id, states) => ({ type: { id }, getAllStates: () => states }) };
+  const [snapshot, migrate] = Function('world', 'BlockPermutation', 'makePalette', 'schemaFor', 'translate',
+    js.trim().split('\n').slice(3, -1).join('\n') + '\nreturn [snapshot, migrate];'
+  )(world, BlockPermutation, makePalette, schemaFor, translate);
+  const table = makePalette(schemaFor(1));
+  const blocks = Array.from({ length: table.count }, (_, i) => {
+    const r = table.decode(i);
+    return { typeId: r.type, permutation: BlockPermutation.resolve(r.type, r.states) };
+  });
+  const original = JSON.stringify(snapshot(blocks, 1));
+  assert.equal(original.length, rows.find(r => r.stored).lengths[1]);
+  assert.throws(() => migrate('aw:palette', 2));
+  for (const v of [2, 3]) {
+    saved = original;
+    if (v === 2) migrate('aw:palette', v);
+    else {
+      assert.throws(() => migrate('aw:palette', v), /Entry 26/);
+      assert.equal(saved, original);
+      assert.equal(rows.find(r => r.run === 'move3' && r.blocked).unchanged, true);
+    }
+    for (const run of ['move' + v, 'verify' + v]) {
+      const log = rows.find(r => r.run === run && 'storedVersion' in r);
+      assert.deepEqual(JSON.parse(saved), { version: log.storedVersion, codes: log.codes });
+      assert.equal(log.matched, 48);
+      assert.equal(log.storedVersion, v === 2 ? 2 : 1);
+    }
+  }
 });
