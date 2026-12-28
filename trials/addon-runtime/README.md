@@ -791,3 +791,42 @@ events는 [경과 틱, 종류, 부가값…]이다. swing은 출처·아이템·
 salvo 외의 path는 [경과 틱, 투사체 순번, x, y, z, vx, vy, vz], launched는 [틱, 위치, 요청 벡터, 직후 속도, 반사 플래그, 소유자 일치]다. hits의 at과 vector는 이벤트, position과 velocity는 투사체에서 읽었다. reuse는 [재발사 벡터, 직후 속도]다. entity는 [틱, 엔티티 종류, 표적 일치, 출처 일치, 위치, 방향], damage는 [틱, 양, 원인, 사수 일치, 투사체 일치, damagingEntity 종류]다. 좌표와 속도는 소수 다섯 자리까지 기록했다.
 
 예비 시험에서 바닐라 투사체 런타임 ID와 함께 isolated_physics를 기본값으로 두면 효과가 없다는 진단을 확인했다. 처음에는 투사체가 사라지는 즉시 관측을 끝내 remove_on_hit의 후속 콜백을 놓쳤다. 한 틱 더 기다리고 유효성을 다시 확인하는 본시험만 집계했다.
+
+## tint
+
+[결과](results/tint.json) · [스크립트](tint.js) · [화면 판독](tint-read.py) · [BP·RP 예제](../../src/examples/ScoreTint.mdx) · [네이티브](../../native-notes/addon-runtime/tint.md)
+
+2026-12-29 Windows 정식판 1.26.71.1. 실험 기능·멀티플레이·LAN 끔. 로컬 크리에이티브 평지 사본마다 아래 BP와 RP 한 쌍만 적용했다. 최소 엔진과 플레이어 엔티티 1.26.70, BP 컨트롤러 1.20.70, 아이템 1.21.60, 어태처블 1.10.0, RP 컨트롤러 1.8.0. 기존 [플레이어 정의](../../addons/rider-link-kit/bp/entities/player.json)의 속성을 교체하고 [착용 대조군](../../addons/re12-probes/fixtures/worn-attachable-controls)의 단색 PNG를 썼다. 플레이어 정의, 장비, 카메라와 원점 부근 블록 등을 바꾸므로 일회용 월드에만 적용한다.
+
+### 스크립트 없는 tintplain
+
+스크립트 모듈과 API 의존성이 없다. 아래 명령을 차례로 채팅에 보낸다.
+
+```mcfunction
+/gamerule sendcommandfeedback false
+/time set noon
+/gamerule dodaylightcycle false
+/fill -3 63 -3 3 63 3 black_concrete
+/fill -4 64 -4 4 72 -4 black_concrete
+/tp @s 0.5 64 0.5 0 0
+/camera @s set minecraft:free pos 0.5 66.95 3.5 rot 0 180
+/hud @s hide all
+/scoreboard objectives add aw_dye dummy
+/replaceitem entity @s slot.armor.chest 0 aw:tint_chest
+```
+
+1. `/scoreboard players set @s aw_dye 0`에서 점수를 0, 1, 2, 3, −5, 2 순으로 바꾼다. `/scoreboard players reset @s aw_dye`, 1 설정, `/scoreboard objectives remove aw_dye`도 비교한다. 각 입력 후 2초 안팎에 촬영했다. 실험 중 0·1·2를 먼저 예행했고 삭제 장면은 명령 피드백이 사라진 뒤 찍었다. 목표를 다시 만들어 2 → 삭제 → 1도 반복했다.
+2. 위쪽 흰 블록 둘은 독립적인 명령 조건이다. 매번 `/fill -1 68 -4 1 68 -4 black_concrete`로 지운다. 점수 3이면 `/execute if score @s aw_dye matches 3 run setblock -1 68 -4 white_concrete`와 `/execute if entity @s[has_property={aw:event=2}] run setblock 1 68 -4 white_concrete`로 확인한다. 삭제 후에는 첫 조건을 `unless score @s aw_dye matches -99..99`로 썼다. 이는 시험한 점수 범위에 해당하는 값이 남지 않았는지만 가린다.
+3. [0](results/tintPlainZero.png) · [1](results/tintPlainOne.png) · [2](results/tintPlainTwo.png) · [3](results/tintPlainHigh.png) · [−5](results/tintPlainLow.png) · [점수 삭제](results/tintPlainUnset.png) · [목표 삭제](results/tintPlainDrop.png). plain 행은 명령 입력과 두 조건, 실제 화면을 기록했다. 새 콘텐츠 로그가 없어 스크립트로 읽은 값은 없다.
+
+### 안정 API 대조
+
+tint와 tintbad는 안정 `@minecraft/server` 2.12.0이다. `/scriptevent aw:tint start`로 시작해 같은 명령의 마지막 단어만 바꾼다. 각 단계는 최소 8틱 기다린다. 시험 스크립트의 paint는 같은 틱 중복 비교 문제를 재현한다. [위키의 갱신 예제](../../src/examples/ScoreDye.mdx)는 비교를 빼고 마지막 점수를 한 번 쓴다. 1.x에서는 isValid가 메서드이므로 타입 검사 통과만으로 같은 처리를 보장하지 않는다.
+
+- score 1~14는 start, 0, 2, -1, 3, 4, 5, -5, 1, clear, unset, 2, drop, 2다. clear는 덮어쓰기만 해제하고 unset은 참가자를 지우며 drop은 목표를 지운다. 이후 `/scoreboard players set @s aw_dye 1`을 보내고 check, sync 순으로 기록한다. `/scoreboard objectives add aw_keep dummy`, `/scoreboard players set @s aw_keep 9` 뒤 unset, 1을 보낸다. 19~26은 16777215부터 16777221까지와 2147483647이다. 1을 설정하고 저장 후 재입장해 check, 2로 마친다.
+- before, immediate, next, end는 각각 변경 전, 같은 콜백, 1틱과 8틱 뒤의 [스크립트 제한값, BP 제한값, 원점수(±100 제한), 개인 표시의 기본값, 비동기화 값, BP 나머지]다. direct는 참가자 객체 대신 플레이어로 직접 조회한 결과다. undefined는 null, 예외는 이름만 남겼다. 예비 시험에서는 마지막 점수 삭제 후 직접 조회부터 실패해 뒤 15번도 중단됐다. 재설정 뒤 복구했다. 본시험은 유효한 참가자를 먼저 확인하고 직접 조회는 별도로 감쌌다.
+- 화면 왼쪽부터 머리·가슴·다리·발이다. 앞 네 속성에 대응하며 마지막은 본인 화면에만 다른 인덱스를 지정했다. colors는 빨강 0, 초록 1, 파랑 2다. [점수 4](results/tintFour.png) · [외부 변경](results/tintExternal.png) · [갱신](results/tintSync.png) · [저장 전](results/tintSaved.png) · [재입장](results/tintReload.png). 실제 타 계정 관찰은 없었다.
+- tintbad는 오류 대조군이다. start, 2, 0 사이에 43틱 이상 기다린다. [점수 2](results/tintBadTwo.png)에서 세 번째는 RP 점수 쿼리, 네 번째는 비동기화 속성이다. BP의 잘못된 이벤트도 따로 호출한다. errors의 수는 로그 줄 수이며 렌더링 중 반복된다. 처음 두 표시와 서버 기록은 대조군에서도 정상이다.
+- 새 tint 월드에서 start 다음 burst를 한 번 보낸다. base로 5틱 기다린 다음 같은 틱에 a와 b를 각각 쓴다. path는 [시작, 두 번 쓴 직후, 이후 1~5틱]이고 각 표본은 [기존 속성과 매번 비교, BP 전환, 두 번 모두 쓰기, 마지막만 쓰기]다. 이때 개인 덮어쓰기를 해제한다. 5틱 안에 최종값을 읽었는지와 처음 읽은 틱을 구분한다.
+
+Pillow가 설치된 환경에서 `python trials/addon-runtime/tint-read.py`로 33장 105개 표식을 다시 읽는다. 같은 자유 카메라의 480×259 PNG에서 표식 내부 각 9×11픽셀의 색을 확인한다. 이 방법으로 첫 렌더 프레임의 시각을 판단하지 않는다.

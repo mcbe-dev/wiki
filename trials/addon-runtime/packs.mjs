@@ -620,6 +620,119 @@ export function generate(out) {
     return [def];
   }, [{ pack_id: ricochet, version }]);
 
+  for (const mode of ['tint', 'tintbad', 'tintplain']) {
+    const rp = uuid(mode + '/rp');
+    scenario(mode, root => {
+      const plain = mode === 'tintplain';
+      const bp = join(root, 'behavior_packs/tint'), dir = join(root, 'resource_packs/tint');
+      const def = plain ? { pack_id: uuid(mode + '/bp'), version } : pack(root, 'tint', 'tint', { mode },
+        undefined, version, '2.12.0', [{ uuid: rp, version }], [1, 26, 70], mode);
+      if (plain) {
+        mkdirSync(bp, { recursive: true });
+        json(join(bp, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki trial tintplain', description: 'Score display without scripts',
+            uuid: def.pack_id, version, min_engine_version: [1, 26, 70] },
+          modules: [{ type: 'data', uuid: uuid(mode + '/data'), version }], dependencies: [{ uuid: rp, version }]
+        });
+      }
+      for (const part of ['entities', 'items']) mkdirSync(join(bp, part));
+      for (const part of ['attachables', 'models/entity', 'render_controllers', 'textures/aw']) {
+        mkdirSync(join(dir, part), { recursive: true });
+      }
+      const base = new URL('../../addons/rider-link-kit/bp/entities/player.json', import.meta.url);
+      const player = JSON.parse(readFileSync(base, 'utf8'));
+      const prop = (sync = true, range = [0, 2]) => ({ type: 'int', range, default: 0, client_sync: sync });
+      player['minecraft:entity'].description.properties = plain ? { 'aw:event': prop() } : {
+        'aw:dye': prop(), 'aw:event': prop(), 'aw:raw': prop(true, [-100, 100]),
+        'aw:preview': prop(), 'aw:hidden': prop(false), 'aw:mod': prop(false)
+      };
+      const entity = player['minecraft:entity'];
+      entity.description.animations = {};
+      entity.description.scripts = { animate: plain ? ['event'] : ['event', 'mod'] };
+      const controllers = {};
+      for (const [name, formula] of [
+        ['event', "math.clamp(query.scoreboard('aw_dye'), 0, 2)"],
+        ['mod', "math.mod(math.max(0, query.scoreboard('aw_dye')), 3)"]
+      ]) {
+        if (plain && name === 'mod') continue;
+        const id = 'controller.animation.aw.tint_' + name;
+        entity.description.animations[name] = id;
+        const states = {};
+        controllers[id] = { initial_state: 'c0', states };
+        for (let i = 0; i < 3; i++) {
+          const key = 'aw:' + name + '_' + i;
+          entity.events[key] = { set_property: { ['aw:' + name]: i } };
+          states['c' + i] = {
+            on_entry: ['@s ' + key],
+            transitions: [0, 1, 2].filter(j => i !== j).map(j => ({ ['c' + j]: formula + ' == ' + j }))
+          };
+        }
+      }
+      mkdirSync(join(bp, 'animation_controllers'));
+      json(join(bp, 'animation_controllers/tint.json'), { format_version: '1.20.70', animation_controllers: controllers });
+      if (mode === 'tintbad') entity.events['aw:refresh'] = {
+        set_property: {
+          'aw:event': "math.clamp(query.scoreboard('aw_dye'), 0, 2)",
+          'aw:mod': "math.mod(math.max(0, query.scoreboard('aw_dye')), 3)"
+        }
+      };
+      json(join(bp, 'entities/player.json'), player);
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki trial ' + mode, description: 'Wearable score display', uuid: rp, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(mode + '/resources'), version }]
+      });
+      const colors = ['red', 'green', 'blue'];
+      for (const color of colors) {
+        const source = '../../addons/re12-probes/fixtures/worn-attachable-controls/rp/textures/wa/' + color + '.png';
+        writeFileSync(join(dir, 'textures/aw/' + color + '.png'), readFileSync(new URL(source, import.meta.url)), { flag: 'wx' });
+      }
+      const queries = ["q.property('aw:dye')", "q.property('aw:event')", "q.property('aw:raw')", "q.property('aw:preview')"];
+      if (mode === 'tintbad') {
+        queries[2] = "q.scoreboard('aw_dye')";
+        queries[3] = "q.property('aw:hidden')";
+      }
+      for (const [i, slot] of ['head', 'chest', 'legs', 'feet'].entries()) {
+        if (plain && slot !== 'chest') continue;
+        const id = 'aw:tint_' + slot, geometry = 'geometry.aw.tint_' + slot;
+        const controller = 'controller.render.aw.tint_' + slot;
+        json(join(bp, 'items/' + slot + '.json'), {
+          format_version: '1.21.60', 'minecraft:item': {
+            description: { identifier: id, menu_category: { category: 'items' } },
+            components: {
+              'minecraft:icon': 'stick', 'minecraft:max_stack_size': 1, 'minecraft:wearable': { slot: 'slot.armor.' + slot }
+            }
+          }
+        });
+        const face = { uv: [0, 0], uv_size: [16, 16] };
+        const uv = Object.fromEntries(['north', 'south', 'east', 'west', 'up', 'down'].map(side => [side, face]));
+        json(join(dir, 'models/entity/' + slot + '.geo.json'), {
+          format_version: '1.16.0', 'minecraft:geometry': [{ description: {
+            identifier: geometry, texture_width: 16, texture_height: 16,
+            visible_bounds_width: 8, visible_bounds_height: 8, visible_bounds_offset: [0, 2, 0]
+          }, bones: [{ name: 'swatch', binding: "'body'", pivot: [0, 0, 0],
+            cubes: [{ origin: [plain ? -3 : -15 + 8 * i, 42, 0], size: [6, 7, 0.5], uv }] }] }]
+        });
+        json(join(dir, 'attachables/' + slot + '.json'), {
+          format_version: '1.10.0', 'minecraft:attachable': { description: {
+            identifier: id, materials: { default: 'entity_alphatest' },
+            textures: Object.fromEntries(colors.map(c => [c, 'textures/aw/' + c])),
+            geometry: { default: geometry }, render_controllers: [controller]
+          } }
+        });
+        json(join(dir, 'render_controllers/' + slot + '.json'), {
+          format_version: '1.8.0', render_controllers: { [controller]: {
+            arrays: { textures: { 'Array.dyes': colors.map(c => 'Texture.' + c) } },
+            geometry: 'Geometry.default', materials: [{ '*': 'Material.default' }],
+            textures: ['Array.dyes[' + queries[i] + ']']
+          } }
+        });
+      }
+      return [def];
+    }, [{ pack_id: rp, version }]);
+  }
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

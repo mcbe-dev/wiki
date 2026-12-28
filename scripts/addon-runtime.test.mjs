@@ -2785,3 +2785,93 @@ test('ricochet example matches the kit and reflects its own shots on all six fac
   }
   assert.deepEqual([local.get('demo1').hits[0].tick, local.get('demo1').damage[0][0]], [27, 44]);
 });
+
+test('score textures follow BP transitions, preserve identity edge cases and reject two client reads', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = join(root, 'tintplain', 'behavior_packs', 'tint');
+  const rp = join(root, 'tintplain', 'resource_packs', 'tint');
+  assert.deepEqual(read(bp, 'manifest.json').modules.map(m => m.type), ['data']);
+  const doc = readFileSync(new URL('../src/examples/ScoreTint.mdx', import.meta.url), 'utf8');
+  const [fields, ac, rc] = doc.split('```').filter(x => x.startsWith('json')).map(s => JSON.parse(s.slice(s.indexOf('\n'))));
+  const entity = read(bp, 'entities', 'player.json')['minecraft:entity'];
+  for (const [section, group] of Object.entries(fields)) {
+    for (const [key, value] of Object.entries(group)) assert.deepEqual(entity[section][key], value);
+  }
+  assert.deepEqual(read(bp, 'animation_controllers', 'tint.json'), ac);
+  assert.deepEqual(read(rp, 'render_controllers', 'chest.json'), rc);
+  const key = entity.description.animations.event;
+  const states = ac.animation_controllers[key].states;
+  for (let i = 0; i < 3; i++) {
+    const state = states['c' + i];
+    const event = state.on_entry[0].slice(3);
+    assert.equal(entity.events[event].set_property['aw:event'], i);
+    assert.deepEqual(state.transitions.map(s => Object.keys(s)[0]), Object.keys(states).filter(s => s !== 'c' + i));
+  }
+  const rows = result('tint'), sample = name => rows.filter(r => r.test === name);
+  const frames = rows.filter(x => x.frame);
+  assert.equal(frames.length, 33);
+  assert.equal(frames.flatMap(x => x.colors).length, 105);
+  for (const { frame } of frames) {
+    const png = readFileSync(new URL('../trials/addon-runtime/results/' + frame, import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [480, 259]);
+  }
+  const clamp = v => Math.min(2, Math.max(0, v));
+  const plain = sample('plain');
+  assert.equal(plain.length, 9);
+  for (const x of plain) {
+    assert.equal(x.checked, clamp(Number(x.step) || 0));
+    assert.deepEqual(x.colors, [x.checked]);
+  }
+  const score = sample('score');
+  assert.equal(score.length, 29);
+  for (const x of score) {
+    const n = x.score ?? 0;
+    assert.equal(x.end[1], clamp(n));
+    assert.equal(x.end[5], Math.fround(Math.max(n, 0)) % 3);
+    if (x.step !== 'check') {
+      assert.equal(x.end[0], clamp(n));
+      assert.deepEqual(x.immediate, x.before);
+    }
+    if (x.frame) assert.deepEqual(x.colors.slice(0, 3), [x.end[0], x.end[1], Math.max(x.end[2], 0) % 3]);
+  }
+  assert.deepEqual(score.filter(x => x.step === 'unset').map(x => [x.identity, x.direct]), [[false, 'Error'], [true, null]]);
+  assert.deepEqual(score.filter(x => x.step === 'check').map(x => x.colors), [[2, 1, 2, 0], [1, 1, 1, 0]]);
+  assert.deepEqual([9, 10, 27, 28].map(n => [score[n - 1].end[3], score[n - 1].colors[3]]), [[0, 2], [0, 0], [0, 2], [0, 0]]);
+  assert.equal(score[20].score % 3, 2);
+  assert.equal(score[20].end[5], 1);
+  const controls = sample('control');
+  assert.equal(controls.length, 3);
+  for (const x of controls) {
+    assert.equal(x.error, 'InvalidArgumentError');
+    assert.deepEqual(x.colors, [x.score, x.score, 0, 0]);
+  }
+  const messages = Object.keys(sample('errors')[0].messages).join('\n');
+  for (const phrase of ['Failed to resolve query', 'only be used within behavior packs', 'property does not exist']) {
+    assert.ok(messages.includes(phrase));
+  }
+});
+
+test('same-tick score A to B to A can leave the wrong texture if writes compare against the current property', () => {
+  const rows = result('tint').filter(r => r.test === 'burst');
+  assert.equal(rows.length, 27);
+  assert.equal(new Set(rows.map(x => [x.base, x.a, x.b].join())).size, 27);
+  const delays = [];
+  let stale = 0, next = 0;
+  for (const { base, a, b, path, elapsed, score } of rows) {
+    assert.equal(elapsed, 5);
+    assert.equal(score, b);
+    assert.deepEqual(path[0], [base, base, base, base]);
+    assert.deepEqual(path[1], path[0]);
+    const skip = a !== base && b === base;
+    assert.deepEqual(path.at(-1), [skip ? a : b, b, b, b]);
+    if (skip) stale++;
+    assert.deepEqual(path[3].slice(2), [b, b]);
+    assert.equal(path[2][2], path[2][3]);
+    if (path[2][3] === b) next++;
+    if (b !== base) delays.push(path.findIndex(r => r[1] === b) - 1);
+  }
+  assert.equal(stale, 6);
+  assert.equal(next, 25);
+  assert.deepEqual([delays.length, Math.min(...delays), Math.max(...delays)], [18, 1, 3]);
+});
