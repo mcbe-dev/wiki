@@ -1659,3 +1659,58 @@ test('target changes, death and removal differ and stable target codes survive s
   }
   assert.equal(simultaneous, 30);
 });
+
+test('vault distinguishes overwrite, exchange, remainder and cursor recovery with and without space', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = [root, 'vault', 'behavior_packs', 'vault'];
+  assert.equal(read(...bp, 'manifest.json').dependencies[0].version, '2.12.0');
+  const js = readFileSync(join(...bp, 'scripts', 'main.js'), 'utf8').replaceAll('\r', '');
+  const example = readFileSync(new URL('../src/examples/VaultDeposit.mdx', import.meta.url), 'utf8');
+  assert.ok(js.includes(example.trim().split('\n').slice(1, -1).join('\n').replaceAll('\r', '')));
+  const all = result('vault');
+  const stone = n => ['minecraft:stone', n];
+  const dirt = ['minecraft:dirt', 3];
+  for (const run of ['room', 'full']) {
+    const rows = all.filter(x => x.run === run);
+    assert.equal(rows.filter(x => x.test).length, 16);
+    const probe = name => rows.find(x => x.test === name);
+    for (const name of ['move occupied', 'move equal', 'move different count'])
+      assert.deepEqual(probe(name).after, [null, stone(5), null]);
+    assert.deepEqual(probe('move empty source').after, empty);
+    assert.equal(probe('move empty source').error, null);
+    for (const name of ['move same slot', 'move invalid']) assert.deepEqual(probe(name).after, probe(name).before);
+    assert.equal(probe('move invalid').error, 'Error');
+    assert.deepEqual(probe('swap occupied').after, [dirt, stone(5), null]);
+    assert.deepEqual(probe('swap empty source').after, [dirt, null, null]);
+    for (const [name, count] of [['transfer partial', 3], ['transfer full', 5]]) {
+      assert.deepEqual(probe(name).after[0], stone(count));
+      assert.deepEqual(probe(name).rest, stone(count));
+    }
+    assert.deepEqual(probe('transfer gap first').after, [null, stone(5), stone(62)]);
+    for (const name of ['transfer merge first', 'transfer self'])
+      assert.deepEqual(probe(name).after, [null, stone(64), stone(3)]);
+    assert.deepEqual(rows.find(x => x.occupied), { run, occupied: 'occupied', moved: 'moved', repeated: 'stale',
+      first: ['minecraft:emerald', 5] });
+    const stages = rows.filter(x => x.stage);
+    assert.deepEqual(stages.map(x => x.stage), run === 'room'
+      ? ['before', 'deposit', 'closed', 'swap', 'reload', 'escape', 'settled', 'last']
+      : ['before', 'deposit', 'swap', 'full', 'escape', 'settled', 'recovered']);
+    if (run === 'full') assert.equal(rows.find(x => 'empty' in x).empty, 0);
+    for (const r of stages) {
+      assert.equal(r.owner, true);
+      const ground = run === 'full' && ['escape', 'settled'].includes(r.stage);
+      assert.equal(r.drops, ground ? 1 : 0);
+      assert.equal(r.found.length + r.drops, 1);
+      const { where, slot, ...tool } = (ground ? r.dropped : r.found)[0];
+      assert.deepEqual(tool, { item: ['minecraft:diamond_pickaxe', 1], name: 'Field pick',
+        lore: ['First line', 'Second line'], serial: 'v1', damage: 137, enchant: [['unbreaking', 2]] });
+      if (!ground) {
+        const chest = ['deposit', 'closed', 'swap', 'reload', 'full'].includes(r.stage);
+        assert.equal(where, chest ? 'chest' : 'player');
+        assert.equal(slot, chest ? (['closed', 'deposit'].includes(r.stage) ? 1 : 0)
+          : (['before', 'recovered'].includes(r.stage) ? 8 : 1));
+      }
+    }
+  }
+});

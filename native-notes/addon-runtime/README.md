@@ -64,3 +64,7 @@
 ## aim
 
 [공격 목표 교체와 queue_command의 실행자](aim.md)
+
+## vault
+
+[지정 슬롯의 이동과 교환, 전송 잔량과 상자 저장](vault.md)

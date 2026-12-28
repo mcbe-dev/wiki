@@ -256,6 +256,8 @@ export function generate(out) {
     return [def];
   });
 
+  scenario('vault', root => [pack(root, 'vault', 'vault', {}, undefined, version, '2.12.0')]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

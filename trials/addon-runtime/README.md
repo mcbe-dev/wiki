@@ -579,3 +579,14 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능·LA
 5. 별도 새 월드의 aimcopy에서 `/scriptevent aw:aimcopy crowd`로 210틱 동안 같은 시간표를 세 번 돌린다. 좌우 16마리씩 총 32마리다. 목표를 만들고 11과 22를 배정한다. 점수 변화를 매 틱 확인하고 바뀔 때와 고정 판독 시점에 기록한다. 이전 틱과 비교해 양쪽에 모두 신규 양수 점수가 있는 틱을 셌다. 중간 한 틱 안에서의 명령 간 순서는 판독하지 않았다.
 
 예비 실행은 scan_interval 1에 성능 관련 콘텐츠 오류가 났고, 첫 점수를 받기 전 엔티티의 getScore가 Failed to resolve identity를 던졌다. 간격을 10으로 바꾸고 scoreboardIdentity가 있을 때만 읽었다. 예비 실행은 집계에서 제외했다.
+
+## vault
+
+2026-12-29 Windows 정식판 1.26.71.1, 클래식 UI, 새 로컬 크리에이티브 평지 두 곳, 멀티플레이·LAN·실험 끔, vault BP 하나, 안정 `@minecraft/server` 2.12.0. [스크립트](vault.js) · [두 실행의 로그](results/vault.json) · [네이티브](../../native-notes/addon-runtime/vault.md)
+
+**폐기할 월드 전용.** 돌 곡괭이 한 개가 0번에 있고 나머지가 빈 상태에서 시작한다. 0·3·6,65,3의 빈 좌표 세 곳에 보관함을 만들고 내부를 여러 번 비운다. full은 바닥과 인벤토리도 채운다. 아래 메시지는 `/scriptevent aw:vault start`처럼 보낸다.
+
+1. 두 월드에서 각각 start 후 5틱 이상 기다린다. test 행의 before·after는 [원본 5번, 대상 0번, 대상 1번]이며 각 칸은 [typeId, 수량] 또는 null이다. rest는 반환 스택, error는 예외 이름이다. 16가지 대조를 두 번 진행했다. 동일 슬롯 이동은 변화가 없고 범위 밖 이동은 Error였다. 같은 상자에 transferItem을 쓰면 재배치됐다. 셜커 대조 3건은 호출 직후에만 읽고 비웠다. 그때 예외가 없었으며 중첩 보존 여부를 시험하지 않았다.
+2. [room 입고](results/vaultDeposit.png)에서 상자를 연 뒤 아무것도 집지 않고 Esc로 닫고 closed를 보냈다. swap으로 에메랄드와 자리를 바꿔 [확인](results/vaultSwap.png)하고 저장 후 월드를 나갔다. 같은 월드에서 reload를 보내고 [다시 열어](results/vaultReopen.png) 0번을 좌클릭해 [커서에 든 채](results/vaultCarry.png) Esc로 닫았다. escape, 1초 이상 뒤 settled를 보냈다. [단축바에 돌아온 상태](results/vaultAfter.png)를 확인하고 다시 저장·재진입해 last를 보냈다. [두 번째 재진입](results/vaultLast.png)
+3. full 월드에서는 start 뒤 swap, full을 순서대로 보내고 빈칸 0개를 확인했다. [가득 찬 인벤토리](results/vaultFull.png)에서 [같은 동작](results/vaultFullCarry.png)으로 닫고 escape, settled를 보냈다. [상자](results/vaultFullAfter.png)와 [바닥](results/vaultFloor.png)을 대조했다. `/replaceitem entity @s slot.hotbar 8 air`로 돌 한 묶음을 비우고 `/tp @s 0.5 64 2.3`으로 다가간 뒤 recovered를 보냈다. [회수 후](results/vaultRecovered.png)
+4. stage 행은 명령 처리 시점의 관측이다. found는 플레이어와 두 일반 상자에서 찾은 다이아몬드 곡괭이, drops는 첫 상자 반경 8의 해당 아이템 엔티티 수다. 첫 실행 후 두 번째 실행에 full 준비와 바닥 스택의 상세 기록을 더했다. 두 월드 모두 원본 장비 1개에 대해서만 비교했다. 이름이나 일련번호를 다시 만드는 방식은 사용하지 않았다. owner는 월드 속성과 명령 실행자 ID의 일치 여부에 한정된다. 별도 계정의 접근 권한과 동시성은 검증하지 않았다.
