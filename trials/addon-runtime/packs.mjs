@@ -176,6 +176,30 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  scenario('torchpower', root => {
+    const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/torchpower/blocks');
+    mkdirSync(dir);
+    for (const [key, min_power, propagates_power, conductor] of [
+      ['base', 1, false], ['pass', 1, true], ['solid', 1, false, true],
+      ['both', 1, true, true], ['zero', 0, false], ['off', 1, false, false]
+    ]) {
+      json(join(dir, key + '.json'), {
+        format_version: '1.26.70',
+        'minecraft:block': {
+          description: { identifier: 'aw:torch_' + key },
+          components: {
+            'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+            'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+            'minecraft:redstone_consumer': { min_power, propagates_power },
+            ...(conductor === undefined ? {} : { 'minecraft:redstone_conductivity': { redstone_conductor: conductor } }),
+            'aw:meter': {}
+          }
+        }
+      });
+    }
+    return [def];
+  });
   scenario('pistontrace', root => {
     const def = pack(root, 'pistontrace', 'pistontrace', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/pistontrace');

@@ -627,6 +627,30 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
 
+import TorchInput from '@site/src/examples/TorchInput.mdx';
+
+### Redstone torches attached to a side face
+
+With a torch **attached to the target's own side**, a vanilla lamp read 0 and a custom consumer read 15, even with `propagates_power: false`. Standing the torch on the floor in the same adjacent cell gave 15 for both.
+
+`{measured}` Windows release 1.26.71.1, block format 1.26.70, stable `@minecraft/server` 2.12.0, local flat worlds with experiments off. Values are the target's `getRedstonePower()` readings. A separate lamp sat next to the target, diagonal to the source.
+
+| Source | Vanilla lamp | Six custom consumers | Separate lamp beside consumer |
+| --- | ---: | ---: | --- |
+| Torch attached to any horizontal face | 0 | 15 | Off |
+| Torch standing on adjacent stone | 15 | 15 | Off |
+| Torch standing on the target | 0 | 0 | Off |
+| Torch directly underneath | 15 | 15 | On only with `propagates_power: true` |
+| Adjacent redstone block | 15 | 15 | Off |
+
+For **a single input**, call `singleInputPower(e.block, e.powerLevel)` in `onRedstoneUpdate` to adjust the value used by your device. A torch attached on the east side has `torch_facing_direction` west, toward its support. This helper leaves the circuit unchanged.
+
+<TorchInput />
+
+- Set `min_power: 0` for updates when power turns off. At 1 the reading returned to 0 after removal without a falling event. At 0 we received both the initial 0 and the 15 → 0 transition.
+- With multiple sources this filter masks other inputs. Adding and removing a redstone block opposite a hand-placed torch changed the vanilla lamp from 0 → 15 → 0. The consumer stayed at 15 without another callback. Consider sensing each input separately.
+- `{code}` The power query returns one value per position. The internal branch responsible for the face difference remains unidentified. See `torchpower` in `trials/addon-runtime/README.md` for reproduction.
+
 ## 14. Other components
 
 - `minecraft:friction`: lower values are more slippery. After the same push, an entity slid 5.5 blocks in 60 ticks on 0.1, 2.2 blocks on a block without the value, and 1.1 blocks on 0.9 `{measured}` (2026-12-07 Windows 1.26.65). The default is 0.4. On BDS 1.26.70.3 the same push moved an entity 2.203 blocks on a block without the value, on a 0.4 block and on vanilla stone alike (0.3 gave 2.755, 0.5 gave 1.835, 0.6 gave 1.572) `{measured}` (BDS 1.26.70.3 Linux, 2026-12-09). One value changes two internal things together, so a soul sand style block is impossible. If you want the default, omit it.

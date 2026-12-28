@@ -1395,3 +1395,29 @@ test('piston break sources survive disabled drops and exclude same-tick controls
     assert.equal(row('stop', 'read', 20).line[1][0], 'aw:immovable');
   }
 });
+
+test('wall torch input, falling events and outgoing lamp power are distinct', () => {
+  const example = readFileSync('src/examples/TorchInput.mdx', 'utf8').split('```js')[1].split('```')[0].trim();
+  assert.ok(readFileSync('trials/addon-runtime/torchpower.js', 'utf8').replaceAll('\r', '').includes(example.replaceAll('\r', '')));
+  const faces = { east: 'west', west: 'east', north: 'south', south: 'north' };
+  for (const name of ['torches', 'torchfilter']) {
+    const rows = result(name);
+    const matrix = rows.filter(r => r.op === 'read' && r.t === 24);
+    assert.equal(new Set(matrix.map(r => r.row + '/' + r.col)).size, 56);
+    for (const { row, col, target, lamp, face } of matrix) {
+      const wall = Object.hasOwn(faces, row);
+      if (wall) assert.equal(face, faces[row]);
+      const power = row === 'above' || (wall && col === 'lamp') ? 0 : 15;
+      assert.equal(target[1], power);
+      assert.equal(lamp[1], row === 'below' && ['lamp', 'pass', 'both'].includes(col) ? 15 : 0);
+      if (col === 'lamp') continue;
+      const events = rows.filter(r => r.op === 'event' && r.t <= 56 && r.row === row && r.col === col);
+      const levels = power ? [15] : [];
+      assert.deepEqual(events.map(e => e.level), col === 'zero' ? [0, ...levels, ...(power ? [0] : [])] : levels);
+      if (name === 'torchfilter') for (const e of events) assert.equal(e.filtered, wall ? 0 : e.level);
+    }
+  }
+  const hand = col => result('torches').filter(r => r.op === 'hand' && r.col === col).map(r => r.target[1]);
+  assert.deepEqual(hand('lamp'), [0, 15, 0, 0]);
+  assert.deepEqual(hand('base'), [15, 15, 15, 0]);
+});

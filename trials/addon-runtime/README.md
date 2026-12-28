@@ -432,3 +432,21 @@ Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.
 | command, silent | 각각 setblock air destroy와 setType으로 popped 블록을 제거했다. 두 줄 모두 onBreak가 왔고 원인 블록은 없었다. 첫 월드 t=0, 둘째 t=4다. |
 
 각 월드에서 확장 8건(t=4), 수축 8건(t=14), onBreak 5건(피스톤 3, 대조 2), playerBreakBlock 0건이었다. 첫 월드는 에메랄드 4개(피스톤 3, command 1)와 횃불 2개가 각각 한 번 생성됐고 둘째는 아이템 생성 0건이었다. 4틱은 이 장치에서 관찰한 지연이다. sync는 같은 틱의 독립적인 파괴를 구별하는 대조이며 같은 좌표에서 충돌하는 쓰기는 시험하지 않았다. 다른 방향, 슬라임 부착, 원격 서버는 미측정이다.
+
+## torchpower
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.26.70. [전력 기록 코드](torchpower.js) · [네이티브 판독](../../native-notes/addon-runtime/torchpower.md). 실험 기능·LAN·멀티플레이를 끈 새 평지 크리에이티브 월드 두 곳에서 각각 torchpower BP 하나와 월드 RP 없음을 확인했다.
+
+### 재현과 기록
+
+1. **빈 실험 월드 전용**이다. 플레이어를 평지의 (0.5, −60, 0.5)에 두고 `/scriptevent aw:torches run`을 한 번 실행한다. X −15부터 5칸씩 7열, Z −17부터 5칸씩 8행에 Y −57 높이로 대상을 설치한다. 옆 램프는 +Z, 남북 입력에서는 +X에 있다. 전원 설치는 상대 12틱, 제거는 36틱이다.
+2. [원본 대조](results/torches.json)와 [필터 추가 후 반복](results/torchfilter.json)의 read는 8·13·16·24·37·44·56틱에 대상, 옆 램프, 전원의 종류와 getRedstonePower()를 기록했다. null은 조회값 없음이다. face는 전원의 torch_facing_direction이다. event에는 이전·현재 입력과 대상 조회값이 있고 반복에서만 filtered를 추가했다. 장치를 직접 바꾸지 않고 보정값만 기록했다.
+3. 첫 월드에서는 회로가 꺼진 후 [바닐라 램프](results/torch-handlamp.png)와 [base](results/torch-handbase.png)의 동쪽 면에 횃불을 각각 마우스로 붙였다. `/scriptevent aw:torches check`로 east 전체를 읽었다. 두 대상의 서쪽에 레드스톤 블록을 추가하고 제거한 뒤 마지막으로 횃불을 제거했다. 각 단계에서 같은 명령을 보냈다. hand 385·538·589·730틱 순으로 대상 램프는 0·15·0·0, base는 15·15·15·0이었다. base의 수동 입력 이벤트는 355틱 한 번이다.
+4. 예비 배치에서 횃불 위치 방향을 그대로 상태로 쓰니 지지 블록이 없어 24틱에 공기가 됐다. 이 실행은 비교에서 제외했다. 본 실험은 횃불에서 지지 블록을 보는 방향을 지정했고 손 배치도 동쪽에서 west를 확인했다.
+
+### 판독
+
+- lamp는 바닐라 램프다. base는 min_power 1, propagates_power false, 전도 설정 생략이다. pass는 전파만 true, solid는 redstone_conductor만 true, both는 둘 다 true다. zero는 최소 입력을 0으로, off는 전도 설정을 명시적으로 false로 바꿨다.
+- east, west, south, north는 대상 벽에 붙인 횃불이다. side는 동쪽 돌 위에 세운 횃불, above와 below는 대상 바로 위와 아래에 세운 횃불, block은 동쪽 레드스톤 블록이다.
+- 두 월드에서 56개 배치의 24틱 판독이 일치했다. 벽 부착 4방향에서 대상 램프 0, 커스텀 6종 전부 15였다. side, below, block은 모두 15, above는 모두 0이었다. 별도 램프는 below의 lamp, pass, both에서만 켜졌다.
+- 필터 실행에서 커스텀 24개 벽 입력이 15에서 0으로 보정됐고 side, below, block의 18개는 15를 유지했다. zero는 초기 0과 전원이 들어온 7행의 하강 이벤트를 받았다. 나머지 열에는 하강 이벤트가 없었다. 필터는 단일 전원과 로드된 이웃을 가정한다. 중첩된 신호 분리, 청크 재로드, 원격 서버는 미검증이다.
