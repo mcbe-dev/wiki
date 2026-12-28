@@ -881,3 +881,112 @@ test('a failing protection callback keeps its prior write and a changed listener
   });
   assert.deepEqual(log.errors.map(s => s.split(' at ')[0]), errors);
 });
+
+test('changing block states shifts the next scheduled tick even at a constant period', t => {
+  const root = scratch(t);
+  generate(root);
+  const periods = { fast: [3, 3], slow: [9, 9], switch: [3, 9], reverse: [3, 9],
+    sleep: [0, 9], wake: [0, 9], pulse: [0, 9], steady: [3, 3] };
+  for (const [id, [off, on]] of Object.entries(periods)) {
+    const b = read(root, 'timer', 'behavior_packs/timer/blocks', id + '.json')['minecraft:block'];
+    assert.deepEqual(b.components['aw:timer'], {});
+    assert.deepEqual(b.components['minecraft:tick']?.interval_range, off ? [off, off] : undefined);
+    assert.deepEqual(b.permutations[0].components['minecraft:tick'].interval_range, [on, on]);
+  }
+  const runs = result('timer');
+  assert.deepEqual(runs.map(r => r.begin.delay), [10, 11, 13, 16, 16, 13, 11, 10, 0, 0]);
+  for (const { begin, cells, logRows } of runs) {
+    assert.equal(logRows, begin.resume ? 10 : 9);
+    assert.deepEqual(cells.map(c => c.id), Object.keys(periods));
+    for (const { id, initial, changes, calls, start, tick } of cells) {
+      assert.equal(start, begin.tick);
+      assert.equal(tick - start, 56);
+      const fixed = id === 'fast' || id === 'slow';
+      assert.equal(initial, ['reverse', 'sleep', 'pulse'].includes(id));
+      const d = begin.delay;
+      assert.deepEqual(changes, begin.resume || fixed ? [] :
+        [[d, !initial], [d + (id === 'pulse' ? 2 : 17), initial]]);
+      let state = initial;
+      let next = begin.resume ? ({ slow: 6, reverse: 6, sleep: 6, pulse: 9, wake: 0 }[id] ?? 3) : periods[id][+state];
+      const expected = [];
+      for (let i = 1; i < 56; i++) {
+        if (next === i) {
+          expected.push([i, state]);
+          next += periods[id][+state];
+        }
+        if (changes.some(c => c[0] === i)) {
+          state = !state;
+          next = i + periods[id][+state];
+        }
+      }
+      assert.deepEqual(calls, expected, id + ' ' + d);
+    }
+  }
+});
+
+test('synchronous exceptions in either pack preserve the cancellation boundary', t => {
+  const root = scratch(t);
+  generate(root);
+  const data = result('fault');
+  const [log] = result('fault-log');
+  assert.equal(log.rows, data.length * 4);
+  const seen = new Set();
+  const errors = [];
+  for (const { order, group, excluded } of data) {
+    const { actor, run, mode } = group[0];
+    const names = [...order];
+    const uuids = names.map(role => read(root, 'fault-' + order, 'behavior_packs/fault-' + role, 'manifest.json').header.uuid);
+    assert.deepEqual(read(root, 'fault-' + order, 'world_behavior_packs.json').map(p => p.pack_id), uuids);
+    assert.deepEqual(group.map(r => r.role), [...names, ...names]);
+    assert.deepEqual(group.map(r => r.op), ['armed', 'armed', 'result', 'result']);
+    for (const r of group) assert.deepEqual([r.actor, r.mode, r.run], [actor, mode, run]);
+    const rows = group.slice(2);
+    const n = rows.find(r => r.role === actor).events.filter(e => e[0] === 'before').length;
+    if (mode === 'early' || mode === 'late') {
+      for (let i = 0; i < n; i++) errors.push('AW fault ' + actor + ' ' + mode);
+    }
+    if (excluded) {
+      assert.equal(excluded, 'multiple');
+      assert.ok(n > 1);
+      continue;
+    }
+    seen.add([order, run, actor, mode].join('/'));
+    const deny = mode === 'deny' || mode === 'late';
+    for (const row of rows) {
+      assert.equal(row.end, deny ? 'minecraft:stone' : 'minecraft:air');
+      const skipped = deny && actor === order[0] && row.role !== actor;
+      assert.deepEqual(row.events.map(([op, , ...values]) => [op, ...values]),
+        skipped ? [] : [['before', false, deny && actor === row.role], ...(deny ? [] : [['after', 'minecraft:stone']])]);
+    }
+  }
+  assert.equal(seen.size, 32);
+  assert.equal(data.filter(r => !r.excluded).length, 32);
+  assert.deepEqual(log.errors, errors);
+});
+
+test('rapid toggles stall a three-tick machine while rewriting an unchanged state keeps its cadence', () => {
+  const runs = result('timer-rapid');
+  assert.deepEqual(runs.map(r => r.begin.delay), [1, 2, 3, 4, 4, 3, 2, 1]);
+  for (const { cells, begin, logRows } of runs) {
+    assert.equal(logRows, 9);
+    const byId = Object.fromEntries(cells.map(c => [c.id, c]));
+    assert.deepEqual(byId.reverse.calls, byId.slow.calls.map(([when]) => [when, true]));
+    assert.deepEqual(byId.fast.calls.map(c => c[0]), Array.from({ length: 18 }, (_, i) => (i + 1) * 3));
+    assert.deepEqual(byId.slow.calls.map(c => c[0]), [9, 18, 27, 36, 45, 54]);
+    const steps = [];
+    for (let dt = 10; dt < 40; dt += begin.delay) steps.push(dt);
+    assert.deepEqual(byId.reverse.changes, steps.map(i => [i, true]));
+    for (const id of ['switch', 'steady']) {
+      const cell = byId[id];
+      assert.deepEqual(cell.changes, steps.map((dt, i) => [dt, !(i % 2)]));
+      let state = false, next = 3;
+      const expected = [];
+      for (let dt = 1; dt < 56; dt++) {
+        if (steps.includes(dt)) state = !state;
+        if (dt === next) expected.push([dt, state]);
+        if (dt === next || steps.includes(dt)) next = dt + (id === 'switch' && state ? 9 : 3);
+      }
+      assert.deepEqual(cell.calls, expected);
+    }
+  }
+});

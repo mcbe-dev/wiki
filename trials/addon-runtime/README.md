@@ -231,3 +231,23 @@ u1·u5는 배치 설정에서 놓는 블록만 바뀌었다. u2·u4는 파일명
 5. `guard`가 입력당 한 번인 묶음만 채택한다. early의 세 번째 입력에 콜백이 없던 묶음과 late의 첫 입력에서 세 번 들어온 묶음을 제외하고 각각 1부터 다시 실행했다. 준비·판독 104행과 의도한 예외 10건을 콘텐츠 로그에서 대조했다. 제외한 묶음과 중복 호출도 여기에 포함한다.
 
 48건 중 취소한 4건은 돌이 남고 after가 없었다. early는 돌이 깨졌고 late는 남았다. 두 조건 모두 뒤의 before가 실행됐다. reward의 뒤에 등록한 두 after도 실행됐다. swap의 첫 입력에서는 교체를 기록하고도 기존 old와 tail이 왔다. 다음 두 입력부터 tail, new 순으로 실행됐다. defer와 reload도 대상 신호의 다음 입력부터 순서가 바뀌었다. [실제 팩에서 적용할 때](../../docs/scripting/events.mdx#callback-failures-and-subscription-changes).
+
+## fault
+
+[팩 코드](fault.js) · [입력별 두 팩의 기록](results/fault.json) · [오류 대조](results/fault-log.json) · [신호 복귀 분기](../../native-notes/addon-runtime/events.md#독립된-팩에서-파괴-전-신호가-끝나는-위치)
+
+Windows 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 서버 모듈 2.12.0. 별도 인스턴스에 `fault-AB`와 `fault-BA`를 각각 새 평지 월드로 가져온다. 같은 두 헤더와 모듈을 쓰고 활성 목록만 뒤집었다. 저장된 활성 순서를 manifest와 대조했다.
+
+1. `/scriptevent aw:fault A allow 1`로 돌을 준비한다. 두 팩의 armed를 본 뒤 맨손으로 한 번 직접 부수려고 시도하고 `/scriptevent aw:fault read`로 두 result를 받는다. A는 준비를 맡고 지정한 역할만 취소하거나 예외를 낸다. before에는 진입과 반환 또는 예외 직전의 취소값을 기록한다. after는 원래 블록 종류를 기록한다.
+2. 활성 순서대로 역할을 하나씩 지정하고 각 역할에서 allow, early, deny, late를 시험한다. early는 쓰기 전 예외, deny는 취소, late는 취소 후 예외다. 회차를 2로 바꾸고 각 역할의 조건 순서를 뒤집는다.
+3. 35회 중 중복 입력 3건은 `excluded`에 남기고 같은 조건을 다시 실행했다. 두 팩의 준비·결과 140행과 의도한 예외 22건은 중복분을 포함한 콘텐츠 로그 대조 수다. 중복을 제외한 32건은 허용 16, 취소 16이었다. 앞 팩이 취소한 8건만 뒷 팩의 before가 비었다. 허용하면 두 팩 모두 after를 한 번씩 받았고 취소하면 모두 받지 못했다.
+
+## timer
+
+[팩 코드](timer.js) · [배치 및 재입장 기록](results/timer.json) · [연속 전환 기록](results/timer-rapid.json) · [주기 선택 경로](../../native-notes/addon-runtime/blocks.md#b5-주기-선택과-다음-틱)
+
+같은 빌드와 환경에서 `timer`를 사용한다. 블록 형식과 엔진 하한은 1.26.30이다. 여덟 블록의 공통 컴포넌트에 같은 onTick을 두고 주기를 고정했다. fast와 slow는 각각 3틱과 9틱이다. steady는 두 상태 모두 3틱, switch와 reverse는 꺼졌을 때 3틱, 켰을 때 9틱이다. sleep, wake, pulse는 켰을 때만 9틱이다. reverse, sleep, pulse만 켜진 채 시작한다.
+
+1. `/scriptevent aw:timer 1 10`을 보낸다. 기존 블록을 지우고 15틱 뒤 동시에 배치한다. 다음 명령은 sample 8개가 모두 온 뒤에만 보낸다. 첫 숫자는 1부터 8까지 회차이고 두 번째는 순서대로 10, 11, 13, 16, 16, 13, 11, 10이다. 배치 기준 해당 틱과 17틱 뒤에 상태를 뒤집는다. pulse만 2틱 뒤에 다시 켠다. calls와 changes는 각각 호출과 변경 시점의 상대 틱 및 상태다.
+2. 8회가 끝난 뒤 저장하고 같은 월드에 두 번 재접속한다. 각 입장 후 56틱 이상 기다린다. 재입장 때에는 다시 배치하지 않고 initialSpawn을 기준으로 기록한다. 로그 대조 수에는 재입장의 ready도 포함한다. 첫 회차는 새 월드에서 시작한다.
+3. 별도 새 월드에서 마지막 숫자만 1, 2, 3, 4, 4, 3, 2, 1로 바꾼다. 10틱부터 40틱 미만까지 이 간격으로 steady와 switch를 뒤집고 reverse에는 현재 값을 다시 쓴다. fast와 slow는 건드리지 않는다. 틱 번호는 system.currentTick 기준이며 실제 경과 시간과 다르다.

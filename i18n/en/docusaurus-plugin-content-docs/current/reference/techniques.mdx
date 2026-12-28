@@ -74,7 +74,10 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The state list gates a hook before queuing. Dispatch combines it with the base list, retaining the state entry for duplicate IDs.
 - **Observed · Windows · 1.26.71.1** The base A received all 32 pre-placement calls. Four on-state placements with none of the hooks in the last list had no place, tick or player-break callbacks. On break the current block was air and brokenBlockPermutation retained the old state.
 - **Code review · Windows · 1.26.71.1** Pre-placement has a separate bit and event. Tick and player-break check their bits in the selected list before combining it with the base.
-- **Open question** When only the active state defines minecraft:tick or the interval changes by state, when does the next scheduled tick run?
+- **Observed · Windows · 1.26.71.1** Even with a fixed three-tick period, changing state delayed the next call by three ticks. Toggling every tick or every other tick suppressed all calls for 30 ticks.
+- **Code review · Windows · 1.26.71.1** The scheduling path reads two integers from the tick configuration and passes the lower endpoint directly when both endpoints match.
+- **Observed · Windows · 1.26.71.1** When toggling every three ticks, all 26 callbacks coinciding with transitions read the new state.
+- **Open question** How does the remaining delay before unloading affect the first production tick and output quantity after reloading?
 
 ### Connect glass of the same color<RuleAnchor id="tech-connected-glass" />
 
@@ -276,7 +279,9 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** With one pack, throwing before canceling allowed the break. Throwing after cancellation left the stone in place and both later subscribers read true. Throwing in the first after callback did not stop the next two.
 - **Observed · Windows · 1.26.71.1** Replacing the second listener inside the first after callback left the original listener on that action. The next two actions ran the previous third listener followed by the replacement.
 - **Code review · Windows · 1.26.71.1** The after-break signal defers additions and removals in separate lists until its dispatch depth reaches zero.
-- **Open question** If the first pack throws synchronously before or after canceling, which callbacks in the second pack run and what happens to the block?
+- **Observed · Windows · 1.26.71.1** Over 32 attempts with two packs, an exception after the first pack canceled skipped the second pack. Throwing before cancellation allowed both after callbacks.
+- **Code review · Windows · 1.26.71.1** On return from a before-break signal, the outer loop retains the cancellation byte and uses it to decide whether to advance.
+- **Open question** When protection changes during sustained mining, does each completed break grant only one reward?
 
 ### Detect an open chest<RuleAnchor id="tech-container-filter" />
 

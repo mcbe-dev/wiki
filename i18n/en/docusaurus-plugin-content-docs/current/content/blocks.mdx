@@ -191,9 +191,30 @@ To place a machine already switched on, change `event.permutationToPlace` in `be
 | A′ with B | A′, B |
 | C or B → C | All three silent |
 
-Each listed component ran once after placement, eight times over 24 ticks, and once on a direct player break. In all four silent cases an adjacent control still ticked eight times. We also confirmed world placement and break events and air at the end. We did not remove `minecraft:tick` or change its interval by state, or test random ticks or explosions.
+Each listed component ran once after placement, eight times over 24 ticks, and once on a direct player break. In all four silent cases an adjacent control still ticked eight times. We also confirmed world placement and break events and air at the end. We did not test random ticks or explosions.
 
 `{code}` The engine selects the pre-placement handler separately. For post-placement, tick and player break it checks the bit for the specific hook before combining the selected and base lists. See `trials/addon-runtime` for packs and per-input logs and `native-notes/addon-runtime/blocks.md` for the native branches.
+
+### When display updates delay machine ticks
+
+If a machine updates its progress display every tick, **avoid counting work time solely through the same block’s periodic callback**. Store the last work time or the deadline separately. Change display states only when needed. To check at a specific time, use a separate timer that does not depend on the changing block state.
+
+We kept the same `onTick` on Windows release 1.26.71.1 in local Creative with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0. The first transition came 10, 11, 13 or 16 ticks after placement. Across eight runs including reverse order, the new period started at the transition. `{measured}`
+
+| Change at tick 10 after placement | Last call before change | Next call |
+| --- | --- | --- |
+| Toggle a state and keep a period of 3 | 9 | 13 |
+| Change from 3 to 9 | 9 | 19 |
+| Change from 9 to 3 | 9 | 13 |
+| Disable a period of 9, then enable it at tick 12 | 9 | 21 |
+
+In eight additional runs, toggling a three-tick block **every tick or every two ticks** produced no calls during ticks 10 through 39. After the last change at tick 39 or 38, calls resumed at 42 or 41 respectively. Toggling every three ticks still yielded calls at 13, 16 and 19. Writing the current state again on a nine-tick block matched the untouched control at 9, 18, 27, 36, 45 and 54.
+
+**A call may still run when a transition coincides with the due tick.** In the two runs that toggled every three ticks, 18 calls on the fixed-period block and eight on the variable-period block coincided with transitions. All 26 read the new state. If production requires a complete period since the transition, check elapsed time in the callback too.
+
+On two rejoins, the first observed call for blocks with a period of nine came six or nine ticks after initial spawn in the same world. Later calls were nine ticks apart. We did not establish whether the remaining delay survived saving.
+
+`{code}` We traced the fixed interval from the block configuration to the scheduling function. The fate of a previous queue entry remains unknown. See `trials/addon-runtime/timer.js`, `results/timer.json` and `results/timer-rapid.json`.
 
 ### Example: a block that swaps its texture with a boolean state
 

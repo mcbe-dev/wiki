@@ -167,7 +167,22 @@ Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 `@minecr
 
 after에서 즉시 교체한 경우와 `system.run`으로 미룬 경우의 호출 순서는 같았다. before 콜백에서는 구독을 직접 바꿀 수 없어 `system.run`으로 교체했고, 다음 파괴부터 새 before가 마지막에 왔다. [파괴 전 신호](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeeventsignal?view=minecraft-bedrock-stable) · [파괴 후 신호](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockaftereventsignal?view=minecraft-bedrock-stable)
 
-`{코드}` 파괴 후 신호는 순회 도중 추가와 해제를 따로 보관했다가 마지막 순회가 끝나면 반영한다. 예외 동작은 한 팩의 동기 콜백에서 관찰했다. 다른 팩으로 넘어가는 경우와 비동기 실패는 확인하지 않았다. 재현 자료는 `trials/addon-runtime/dispatch.js`와 `results/dispatch*.json`에 있다.
+`{코드}` 파괴 후 신호는 순회 도중 추가와 해제를 따로 보관했다가 마지막 순회가 끝나면 반영한다. 예외 동작은 한 팩의 동기 콜백에서 관찰했다. 재현 자료는 `trials/addon-runtime/dispatch.js`와 `results/dispatch*.json`에 있다.
+
+### 두 팩 중 하나가 예외를 던질 때
+
+보상은 실제 파괴가 끝난 after에서 처리한다. 보호 팩의 before가 실패해도 다른 팩의 before와 after가 모두 실행될 수 있다.
+
+Windows 정식판 1.26.71.1의 로컬 크리에이티브에서 실험 기능을 끄고 독립된 두 팩이 각각 `@minecraft/server` 2.12.0으로 돌의 파괴 전후를 구독했다. 활성 순서와 예외를 내는 팩을 바꿔 직접 파괴 32건을 비교했다. 다른 팩은 값을 읽기만 했다. `{실측}`
+
+| 조건 | 횟수 | 앞·뒤 팩의 before 호출 | 결과 |
+| --- | --- | --- | --- |
+| 취소 없이 정상 반환 | 8 | 둘 다 | 공기, 두 after 실행 |
+| 취소 전에 동기 예외 | 8 | 둘 다 | 공기, 두 after 실행 |
+| 앞 팩이 취소 후 정상 반환 또는 예외 | 각각 4 | 앞만 | 돌 유지, after 없음 |
+| 뒤 팩이 취소 후 정상 반환 또는 예외 | 각각 4 | 둘 다 | 돌 유지, after 없음 |
+
+`{코드}` 신호가 돌아온 뒤 바깥 반복문은 취소값으로 다음 신호에 진행할지 결정한다. 예외가 발생한 경우의 결과는 위의 실측 범위로 한정한다. 비동기 실패와 원격 서버는 미확인이다. `trials/addon-runtime/fault.js`와 `results/fault.json`에 재현 코드와 제외한 중복 입력이 있다.
 
 ## after 이벤트 처리 순서
 

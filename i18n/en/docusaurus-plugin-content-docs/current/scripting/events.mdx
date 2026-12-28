@@ -167,7 +167,22 @@ In the same local Windows environment, one pack registered three callbacks each 
 
 Replacing the after listener immediately or via `system.run` produced the same listener order. The before callback cannot change subscriptions directly, so we deferred that replacement via `system.run`. The new before listener ran last starting with the next break. [Before signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeeventsignal?view=minecraft-bedrock-stable) · [After signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockaftereventsignal?view=minecraft-bedrock-stable)
 
-`{code}` The after signal queues additions and removals separately while iterating and applies them when the outermost loop finishes. The exception results cover synchronous callbacks in a single pack. Cross-pack effects and asynchronous failures remain untested. See `trials/addon-runtime/dispatch.js` and `results/dispatch*.json`.
+`{code}` The after signal queues additions and removals separately while iterating and applies them when the outermost loop finishes. The exception results cover synchronous callbacks in a single pack. See `trials/addon-runtime/dispatch.js` and `results/dispatch*.json`.
+
+### When one of two packs throws
+
+Award rewards after a confirmed break. If a protection callback fails, both the before and after callbacks of another pack may still run.
+
+On Windows release 1.26.71.1 in local Creative with experiments off, two independent packs subscribed to player breaks before and after the action using `@minecraft/server` 2.12.0. We reversed the active order and varied which pack threw across 32 attempts to break stone by hand. The observer only read the event. `{measured}`
+
+| Condition | Attempts | Before callbacks | Outcome |
+| --- | --- | --- | --- |
+| Return normally without canceling | 8 | Both | Air, both after callbacks ran |
+| Throw synchronously before canceling | 8 | Both | Air, both after callbacks ran |
+| First pack cancels, then returns or throws | 4 each | First only | Stone remained, no after callbacks |
+| Second pack cancels, then returns or throws | 4 each | Both | Stone remained, no after callbacks |
+
+`{code}` When the signal returns, the outer loop checks the cancellation flag to decide whether to continue to the next signal. The exception results cover the tested cases only. Asynchronous failures and remote servers remain untested. See `trials/addon-runtime/fault.js` and `results/fault.json` for the code and excluded repeated inputs.
 
 ## Order of after-event handling
 

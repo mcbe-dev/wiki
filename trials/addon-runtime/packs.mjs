@@ -257,6 +257,30 @@ export function generate(out) {
       }));
     }
   }
+  for (const order of ['AB', 'BA']) {
+    scenario('fault-' + order, root => [...order].map(role =>
+      pack(root, 'fault-' + role, 'fault', { role }, undefined, version, '2.12.0')
+    ));
+  }
+  scenario('timer', root => {
+    const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/timer/blocks');
+    mkdirSync(dir);
+    const tick = n => n ? { 'minecraft:tick': { interval_range: [n, n], looping: true } } : {};
+    for (const [name, off, on] of [
+      ['fast', 3, 3], ['slow', 9, 9], ['switch', 3, 9], ['reverse', 3, 9],
+      ['sleep', 0, 9], ['wake', 0, 9], ['pulse', 0, 9], ['steady', 3, 3]
+    ]) {
+      const config = block('base');
+      const data = config['minecraft:block'];
+      data.description.identifier = 'aw:' + name;
+      delete data.components['aw:a'];
+      Object.assign(data.components, { 'aw:timer': {} }, tick(off));
+      data.permutations[0].components = tick(on);
+      json(join(dir, name + '.json'), config);
+    }
+    return [def];
+  });
   scenario('block-life', root => {
     const def = pack(root, 'life', 'life', { cases: lifeCases }, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/life/blocks');
