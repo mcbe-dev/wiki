@@ -906,3 +906,35 @@ node trials/addon-runtime/world.mjs "$out/citytarget" $lab "$out/placed.mcworld"
 - 각 회전마다 20종 바닥 60,501칸의 불일치 0, 모서리 80개 일치, 상자 20개 첫 칸의 자수정 수량 1~20과 이름 일치. [회전 전 경계](results/city-corner.png)와 [90° 경계](results/city-corner-east.png)의 파란 청금석은 structure_void로 유지한 자리다. 바로 옆 청금석은 공기로 지워졌다. 전체 사진은 북쪽, 확대는 남쪽이 위다. 0°와 두 확대 사진은 같은 파일로 먼저 배치한 로컬 반복에서, 다른 사진은 마지막 반복에서 찍었다. 틱 수에는 매 칸 읽기와 대기가 포함된다.
 - [TickingAreaManager](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/tickingareamanager?view=minecraft-bedrock-stable)의 제거와 재생성을 같은 틱에 붙인 예비 시험에서 로컬(sameTickLocal)은 완료했다. BDS(sameTick·heartbeat)는 6개까지 진행했다. heartbeat의 80~480틱에서 25청크를 쓰는 동안 일곱째 영역 (−37,−87)~(26,−24)의 양쪽 Z 끝 중 −24 쪽 두 모서리가 계속 로드되지 않았다. 예비 코드는 제거 직후 대기와 200틱 타임아웃이 없었고 heartbeat에서는 40틱마다 네 모서리를 읽었다. 원인은 분리하지 못했다. 최종 코드는 제거와 다음 생성을 다른 틱으로 나누고 각 로드에 200틱 제한을 뒀다. 정상 완료마다 사용 청크 수가 0으로 돌아왔다.
 - 별도 BDS에서 맨 끝 파일 p3_4를 빼거나(missing), p0_0으로 대체해 크기를 바꿨다(wrong). 둘 다 해당 ID를 지목한 예제의 사전 검사에서 멈췄다. 구조물 파일 자체의 손상, 동일 이름을 쓰는 두 팩, 네트워크 접속, 거대한 실제 도시와 자연 생성은 시험하지 않았다.
+
+## statepool
+
+[자연 생성·직접 배치·화면 대조 396행](results/statepool.json) · [키트 생성](packs.mjs) · [호출과 집계](statepool.js) · [정수 변환 및 회전](../../native-notes/addon-runtime/statepool.md)
+
+2026-12-29 Windows 정식판 1.26.71.1 로컬과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1, 접속자 없는 BDS 콘솔. 별도 월드에 statepool BP 하나, RP 없음, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0, 실험 기능 모두 끔. 블록 형식 1.20.80에서 정수 상태 aw:extra_count 0~3의 재질을 금·철·에메랄드·다이아몬드로 나눴다. 방향용 aw:compass에는 placement_direction 트레이트로 minecraft:cardinal_direction을 추가했다. 풀 블록에 식물 생존 조건은 붙이지 않았다.
+
+```powershell
+node trials/addon-runtime/packs.mjs $out
+node trials/addon-runtime/world.mjs "$out/statepool" $lab "$out/statepool.mcworld" --terrain
+```
+
+- 위 준비 절차의 `$out`과 `$lab`을 쓴다. 새 오버월드 시드 122871. 플레이어는 `/scriptevent aw:statepool all`, BDS 콘솔은 슬래시 없이 실행한다. 기존 블록을 지우므로 폐기할 월드에서만 쓴다. `[statepool]`과 `poolDone`을 확인한다. `small`은 자연 생성을 생략한 1회 예비 점검용이다.
+- natural은 스크립트로 피처를 놓기 전에 네 곳에서 8×8청크씩 읽었다. 피처 룰 형식 1.13.0, surface_pass, 청크마다 조건별 1회, Y=286. X/Z 오프셋은 생성 순번 i가 0~7이면 (2+i,6), 8~15이면 (i−6,10)이다. 각 조건의 64칸씩 네 묶음에 대해 상태별 수와 공기·다른 블록 수를 집계했다. 같은 시드의 두 환경에서 이 64행이 일치했다. 시드가 달라지면 개수도 달라질 수 있다.
+- forced는 Y=230의 16×16 격자를 매번 공기로 지우고 `Dimension.placeFeature`로 조건마다 8회전 × 256칸에 놓았다. 64번마다 한 틱 이상 넘긴 뒤 블록을 읽는다. placed는 참 반환 개수, errors는 예외 횟수, values는 상태 0·1·2·3 개수다. faces의 각 행은 해당 숫자 상태의 북·동·남·서 개수다. 매회 반환과 실제 블록 개수가 맞았다. 자연 생성 네 곳을 확인한 뒤 실행한 직접 배치의 분포는 두 환경에서 달랐다.
+- plain은 이름 하나에 가중치 1, fixed는 상태 2 단일 기술자다. equal·norot·current·facing·straight는 네 상태의 가중치를 모두 1로 뒀다. 회전은 plain, fixed, equal, heavy, current, facing만 켰다. current만 피처 형식 1.26.70, 나머지는 1.21.40이다. facing·straight만 방향 블록이다. 배치·생존 조건 검사는 모든 피처에서 참이다.
+
+| 조건 | 순서대로 준 가중치 | 자연 생성 256칸 | 로컬 직접 배치 2,048칸 | BDS 직접 배치 2,048칸 |
+| --- | --- | --- | --- | --- |
+| equal | 1, 1, 1, 1 | 60/65/65/66 | 494/497/545/512 | 507/537/501/503 |
+| heavy | 1, 1, 1, 9 | 19/26/24/187 | 181/166/163/1538 | 178/169/177/1524 |
+| one | 0, 0, 0, 1 | 모두 3 | 모두 3 | 모두 3 |
+| zero·quarter | 모두 0 또는 모두 0.25 | 모두 공기 | 모두 거짓, 공기 | 모두 거짓, 공기 |
+| half | 0.5, 0.5, 1, 2 | 모두 2 | 모두 2 | 모두 2 |
+| scaled | 1, 1, 2, 4 | 45/27/60/124 | 244/286/522/996 | 239/266/509/1034 |
+| fraction | 1.5, 1.5, 1, 2 | 49/105/102/0 | 416/839/793/0 | 393/816/839/0 |
+| double | 3, 3, 2, 4 | 63/68/38/87 | 525/548/290/685 | 518/507/330/693 |
+| reverse | 2, 1, 0.5, 0.5 | 180/76/0/0 | 1343/705/0/0 | 1382/666/0/0 |
+
+[plain·fixed](results/statepool-base.png) · [equal·heavy](../../static/img/design/addon-runtime/statepool-weight.png) · [half·fraction](results/statepool-decimal.png) · [scaled·double](results/statepool-integer.png)
+
+screen은 로컬의 마지막 직접 배치(run 7)에서 각 쌍의 왼쪽과 오른쪽이다. 측정이 끝난 뒤 Y=229에 검은 바탕을 깔고 위에서 수직으로 보았다. 864×465 PNG의 X 시작은 13 또는 457, Y 시작은 35다. 각 축에서 `round((칸 번호 + 0.5) × 394 / 16)`을 더해 중심 11×11픽셀의 평균 RGB를 읽었다. R−B가 50 초과면 금, G−B와 G−R 모두 50 초과면 에메랄드, B−R이 50 초과면 다이아몬드, 남은 칸은 철로 집계했다. 8개 판의 상태별 개수가 해당 로그와 모두 일치했다. 이 기준은 이 화면에 한정한다.

@@ -3178,3 +3178,83 @@ test('city pack round trips preserve every floor, marker, chest and void control
   ]);
   assert.ok(!rows.some(r => ['missing', 'wrong'].includes(r.run) && r.id));
 });
+
+test('statepool ships its tested feature definition and sixteen independent rules', t => {
+  const root = scratch(t);
+  generate(root);
+  const folder = join(root, 'statepool/behavior_packs/statepool');
+  const example = readFileSync(new URL('../src/examples/StatePool.mdx', import.meta.url), 'utf8');
+  const config = JSON.parse(readFileSync(join(folder, 'scripts/main.js'), 'utf8').match(/const cfg = (.*);/)[1]);
+  assert.deepEqual(JSON.parse(example.slice(example.indexOf('{'), example.lastIndexOf('}') + 1)),
+    read(folder, 'features/pool_equal.json'));
+  assert.equal(config.ids.length, 16);
+  const positions = new Set();
+  for (const id of config.ids) {
+    const fname = 'pool_' + id;
+    const feature = read(folder, 'features', fname + '.json');
+    assert.equal(feature.format_version, id === 'current' ? '1.26.70' : '1.21.40');
+    const single = feature['minecraft:single_block_feature'];
+    const rule = read(folder, 'feature_rules', fname + '_rule.json')['minecraft:feature_rules'];
+    assert.equal(rule.description.places_feature, single.description.identifier);
+    assert.equal(rule.description.identifier, 'aw:' + fname + '_rule');
+    const { x, y, z } = rule.distribution;
+    assert.ok(x >= 0 && x < 16 && z >= 0 && z < 16 && y === 286);
+    positions.add([x, y, z].join());
+    if (['fixed', 'plain'].includes(id)) continue;
+    assert.deepEqual(single.places_block.map(r => r.block.states['aw:extra_count']), [0, 1, 2, 3]);
+    if (id === 'equal') assert.ok(single.places_block.every(x => x.weight === 1));
+    if (id === 'heavy') assert.deepEqual(single.places_block.map(x => x.weight), [1, 1, 1, 9]);
+  }
+  assert.equal(positions.size, 16);
+});
+
+test('statepool separates orientation from variant selection and preserves fractional failures', () => {
+  const rows = result('statepool');
+  const natural = env => rows.filter(r => r.method === 'natural' && r.env === env).map(({ env, ...r }) => r);
+  assert.deepEqual(natural('local'), natural('bds'));
+  const add = (a, b) => a + b;
+  const zero = ['quarter', 'zero'];
+  for (const env of ['local', 'bds']) {
+    const records = rows.filter(r => r.env === env);
+    assert.deepEqual(records.find(r => r.poolDone), { env, poolDone: true, after: 0 });
+    for (const [method, runs, cells] of [['natural', 4, 64], ['forced', 8, 256]]) {
+      const group = records.filter(r => r.method === method);
+      assert.equal(group.length, runs * 16);
+      assert.equal(new Set(group.map(r => r.id + ':' + r.run)).size, group.length);
+      for (const r of group) {
+        const success = zero.includes(r.id) ? 0 : cells;
+        assert.equal(r.other, 0);
+        assert.equal(r.air, cells - success);
+        assert.equal(r.values.reduce(add), success);
+        if (method === 'forced') assert.deepEqual([r.placed, r.errors], [success, 0]);
+        const fixed = { plain: 0, fixed: 2, one: 3, half: 2 }[r.id];
+        if (fixed !== undefined) assert.equal(r.values[fixed], cells);
+        if (r.id === 'fraction') assert.equal(r.values[3], 0);
+        if (r.id === 'reverse') assert.deepEqual(r.values.slice(2), [0, 0]);
+        if (r.id === 'facing' || r.id === 'straight') {
+          assert.deepEqual(r.faces.map(a => a.reduce(add)), r.values);
+          if (r.id === 'straight') assert.deepEqual(r.faces.map(a => a[2]), r.values);
+          else assert.ok([0, 1, 2, 3].every(i => r.faces.some(a => a[i] > 0)));
+        }
+      }
+      const totals = id => [0, 1, 2, 3].map(i => group.filter(r => r.id === id).reduce((s, r) => s + r.values[i], 0));
+      for (const id of ['equal', 'norot', 'current', 'heavy', 'scaled', 'double', 'facing', 'straight']) {
+        assert.ok(totals(id).every(n => n > 0));
+      }
+      assert.ok(totals('heavy')[3] > runs * cells * 0.65);
+      if (method === 'natural') {
+        assert.deepEqual(totals('equal'), [60, 65, 65, 66]);
+        assert.deepEqual(totals('heavy'), [19, 26, 24, 187]);
+        assert.deepEqual(totals('scaled'), [45, 27, 60, 124]);
+      }
+    }
+  }
+  const images = rows.filter(r => r.method === 'screen');
+  assert.equal(images.length, 8);
+  for (const r of images) {
+    const folder = r.file === 'statepool-weight.png' ? 'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + r.file, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [864, 465]);
+    assert.deepEqual(r.values, rows.find(x => x.method === 'forced' && x.env === r.env && x.run === r.run && x.id === r.id).values);
+  }
+});

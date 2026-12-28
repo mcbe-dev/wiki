@@ -109,7 +109,7 @@ Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 무한 월드 다�
 
 ## 4. 피처 타입별 노트
 
-- `single_block_feature`는 상태로 교체할 수 있다(ore_feature는 불가). `places_block`에 `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}`를 쓴다. 가중치 배열 `[{block:{name, states:{...}}, weight}]`는 보고 당시의 최신 프리뷰에서 동작했다(프리뷰 번호는 기록되지 않았다) `{단일 보고}`. 배치마다 항목 하나가 무작위로 골라지므로 같은 블록의 상태 변형을 섞어 놓을 수 있고, format 1.21.40에서 `randomize_rotation`, `enforce_survivability_rules`, `enforce_placement_rules`와 함께 쓴 예가 있다. 블록 트레이트(`placement_position`/`block_face`)는 피처 배치에서 적용되지 않는 것으로 보인다. `may_attach_to`에는 방향 키와 블록 목록이나 `{ "tags": "query.any_tag('log')" }`를 준다. 가중치가 조용히 잘린다.
+- `single_block_feature`는 `places_block`에 `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}`처럼 상태를 지정할 수 있다. [같은 블록에서 상태를 섞는 예](#random-block-states)는 정식판에서 가중치 배열을 검증했다. 이전 프리뷰 보고에는 빌드 번호가 없다. `placement_position` 트레이트의 `block_face`가 적용되지 않았다는 사례가 있다. `may_attach_to`에는 방향 키와 블록 목록이나 `{ "tags": "query.any_tag('log')" }`를 준다.
 - `ore_feature`는 광석류에 적합하고 scatter + single block보다 빠르다. 버그: `place`로 클라이언트 비동기(242115), x/z +8 오프셋(242122), `count` 이름 오류(242125), `may_replace`가 조용히 필수(242127), `may_replace`의 블록 상태 무시(242128), `may_replace`에 태그 블록 기술자 불가(242124), 출력 위치 항상 (0,0,0)(242129). 큰 광석(약 200블록은 크래시)은 음수 방향 16블록에서 멈추니 scatter로 +8,+8 오프셋을 준다. 바닐라 광석 희귀도는 같은 ID의 룰을 덮어 scatter_chance로 바꾼다. -64 쪽으로 더 흔하게 하려면 triangle `[-16, -64]`를 쓴다. 광석에는 지그소가 아니라 피처를 쓴다.
 - `scatter_feature`로 기둥은 `y` 분포만 주고 step_size 없이 만든다. 청크의 모든 표면 블록을 덮으려면 피처 룰이 Feature A를 0,-64,0에 1회 놓고 A = scatter(`fixed_grid` x/z 0..15, `"y": "q.above_top_solid(v.worldx, v.worldz)"`, 256회), B = single block feature로 한다. 전체 Y 범위를 덮으려면 iterations를 차원에 맞춰야 하며(예 64x320) 큰 수는 월드 로드를 늦춘다.
 - 표면에 블록 하나를 놓을 때는 피처 룰 분포에 `"y": "query.heightmap(v.worldx, v.worldz)"`를 두고 scatter 피처의 y는 `0`으로 둔다. scatter는 heightmap 높이에서 돌고 블록을 오프셋 0에 놓는다. heightmap 쿼리를 피처 쪽에 두자 블록이 y 130 근처에 놓였다. 청크마다 16x16 윗면을 채우려면 룰의 iterations를 256으로 하고 x, z를 0..15 고정 격자로 두며 heightmap 쿼리는 한 곳에만 둔다.
@@ -135,6 +135,33 @@ Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 무한 월드 다�
 - 이끼 번짐(뼛가루)은 바닐라 피처 `minecraft:moss_patch_bonemeal_feature`(`minecraft:vegetation_patch_feature`, format 1.16.0)의 `replaceable_blocks`가 정한다. `BP/features/`에 복사해 블록을 추가한다(식별자를 덮어쓰므로 피처 룰 불필요).
 - 나무 피처에서 잎을 없애려면 `leaf_blocks`를 공기로 한다. `branch_start_offset_from_top`의 `range_min`은 0 이하여야 한다.
 - `{실측}` 2026-12-07 Windows 1.26.65 ([기록](../design/addon-technique-ideas.mdx#11-entities-items-and-worldgen)): `search_feature`는 유효 위치가 `required_successes`보다 적으면 아무것도 놓지 않고 많으면 그 수만큼만 놓는다. `growing_plant_feature`는 `height_distribution` 범위만큼 자라고 바닥에 닿으면 멈춘다. 상태가 있는 블록은 `{ "name": ..., "states": {...} }` 객체 표기만 되고, `"ns:b[\"s\"=3]"` 문자열은 오류 없이 `minecraft:unknown`을 놓는다. `height_difference_filter_feature`는 동서남북 축 위 칸만 비교하는 것으로 보였다. 스크립트 `runCommand("place feature ...")`는 결과 0이고 `dimension.placeFeature`로는 놓였다.
+
+import StatePool from '@site/src/examples/StatePool.mdx';
+
+### 블록 상태를 무작위로 생성하기
+
+꽃 한 칸마다 꽃송이 수를 다르게 하려면 **같은 블록을 상태값별로 한 번씩 `places_block` 배열에 넣고 `weight`는 양의 정수로 쓴다.** `randomize_rotation`은 방향을 바꾼다. 커스텀 숫자 상태는 각 `block.states`에 직접 지정한다.
+
+예를 들어 `aw:petal`에 정수 상태 `"aw:extra_count": [0, 1, 2, 3]`을 선언했다면 아래 피처를 쓴다. 피처 룰의 `description.places_feature`는 `aw:pool_equal`이다. 식물에 지지면 조건이 있다면 배치할 바닥도 확인한다. [공식 피처 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/featuresreference/examples/features/minecraft_single_block_feature)
+
+<StatePool />
+
+![왼쪽은 같은 가중치로 금·철·에메랄드·다이아몬드가 섞인 판, 오른쪽은 상태 3의 가중치를 9로 올려 다이아몬드가 늘어난 판](/img/design/addon-runtime/statepool-weight.png)
+
+`{실측}` 한 블록의 상태 0·1·2·3에 금·철·에메랄드·다이아몬드 텍스처를 대응시켰다. 로컬에서 마지막으로 직접 놓은 256칸 중 상태 3은 왼쪽 65칸, 오른쪽 192칸이었다.
+
+**소수 가중치는 원하는 비율을 정수로 확대한다.** 내부에서 항목마다 합산과 차감 결과를 정수로 바꾼다. 아래는 같은 시드의 새 청크 256개에서 각 상태를 센 값이다. 로컬과 BDS가 일치했다. 0.25 네 개를 넣으면 한 칸도 생성되지 않았다.
+
+| 입력 순서 | 상태 0 | 상태 1 | 상태 2 | 상태 3 | 공기 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 상태 생략, 회전 켬 | 256 | 0 | 0 | 0 | 0 |
+| 1, 1, 1, 1 | 60 | 65 | 65 | 66 | 0 |
+| 1, 1, 1, 9 | 19 | 26 | 24 | 187 | 0 |
+| 0.25, 0.25, 0.25, 0.25 | 0 | 0 | 0 | 0 | 256 |
+| 0.5, 0.5, 1, 2 | 0 | 0 | 256 | 0 | 0 |
+| 1, 1, 2, 4 | 45 | 27 | 60 | 124 | 0 |
+
+`{실측}` Windows 정식판과 Windows BDS 1.26.71.1, 실험 기능 끔, 블록 형식 1.20.80, 피처 형식 1.21.40에서 확인했다. `minecraft:cardinal_direction`을 노출한 별도 블록은 회전을 켰을 때 4방향, 껐을 때 남쪽만 나왔고 두 조건 모두 네 숫자 상태가 나왔다. [실험 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#statepool)에는 `placeFeature`로 조건마다 2,048번 시도한 결과도 있다. 실제 꽃의 생존 조건과 부착면에 따른 자동 회전은 따로 확인해야 한다.
 
 ## 5. 지형 변형과 바닐라 생성 수정/제거
 

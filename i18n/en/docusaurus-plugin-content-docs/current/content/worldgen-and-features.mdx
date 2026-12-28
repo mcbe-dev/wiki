@@ -109,7 +109,7 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 
 ## 4. Notes by feature type
 
-- `single_block_feature` can replace by state (ore_feature cannot). Use `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}` in `places_block`. The weighted array `[{block:{name, states:{...}}, weight}]` worked in the Preview that was latest at the time of the report (the Preview number was not recorded) `{single report}`. Each placement picks one entry at random, so a feature can mix state variants of the same block; one example used it in format 1.21.40 together with `randomize_rotation`, `enforce_survivability_rules` and `enforce_placement_rules`. Block traits (`placement_position`/`block_face`) seem not to apply in feature placement. For `may_attach_to` give direction keys and a block list or `{ "tags": "query.any_tag('log')" }`. Weights are silently truncated.
+- Use a state descriptor such as `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}` in `places_block` for a `single_block_feature`. The [state variation example](#random-block-states) tests weighted entries on stable. The earlier Preview report gave no build number. A report suggests that the `placement_position` trait’s `block_face` can be ignored. For `may_attach_to` give direction keys and a block list or `{ "tags": "query.any_tag('log')" }`.
 - `ore_feature` suits ore-like things and is faster than scatter + single block. Bugs: client async with `place` (242115), x/z +8 offset (242122), wrong `count` name (242125), `may_replace` silently required (242127), block states ignored in `may_replace` (242128), tag block descriptors impossible in `may_replace` (242124), output position always (0,0,0) (242129). Large ores (about 200 blocks crash) stop at 16 blocks in the negative direction, so give a +8,+8 offset with scatter. Change vanilla ore rarity by overriding the rule with the same ID and using scatter_chance. To make it more common toward -64, use triangle `[-16, -64]`. For ore use features, not jigsaw.
 - With `scatter_feature`, make pillars by giving only the `y` distribution with no step_size. To cover every surface block of a chunk, the feature rule places Feature A once at 0,-64,0, with A = scatter (`fixed_grid` x/z 0..15, `"y": "q.above_top_solid(v.worldx, v.worldz)"`, 256 times) and B = a single block feature. To cover the full Y range, iterations must match the dimension (for example 64x320), and large numbers slow world loading.
 - To place one block on the surface, put `"y": "query.heightmap(v.worldx, v.worldz)"` in the feature rule distribution and set the scatter feature's y to `0`. The scatter runs at the heightmap height and places its block at offset 0. With the heightmap query in the feature instead, blocks landed around y 130. To fill a 16x16 top layer per chunk, set the rule's iterations to 256 with x and z as a fixed grid over 0..15, and keep the heightmap query in one place.
@@ -135,6 +135,33 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 - Moss spread (bone meal) is decided by `replaceable_blocks` of the vanilla feature `minecraft:moss_patch_bonemeal_feature` (`minecraft:vegetation_patch_feature`, format 1.16.0). Copy it into `BP/features/` and add blocks (it overrides the identifier, so no feature rule is needed).
 - To remove leaves from a tree feature, set `leaf_blocks` to air. The `range_min` of `branch_start_offset_from_top` must be 0 or less.
 - `{measured}` Windows 1.26.65, 2026-12-07 ([record](../design/addon-technique-ideas.mdx#11-entities-items-and-worldgen)): `search_feature` places nothing when there are fewer valid positions than `required_successes`, and places only that many when there are more. `growing_plant_feature` grows within the `height_distribution` range and stops at the floor. Blocks with states work only in the `{ "name": ..., "states": {...} }` object form; the string `"ns:b[\"s\"=3]"` places `minecraft:unknown` without an error. `height_difference_filter_feature` appeared to compare only cells on the north, south, east, and west axes. A script `runCommand("place feature ...")` gave result 0, while `dimension.placeFeature` placed it.
+
+import StatePool from '@site/src/examples/StatePool.mdx';
+
+### Random block states
+
+For varying flower counts, **add one entry per state of the same block in `places_block` and use positive integer weights.** `randomize_rotation` changes orientation. Specify the custom numeric state explicitly inside each `block.states`.
+
+This example expects `aw:petal` to declare the integer state `"aw:extra_count": [0, 1, 2, 3]`. Set `description.places_feature` in the rule to `aw:pool_equal`. Check the substrate if the plant needs support. [Feature reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/featuresreference/examples/features/minecraft_single_block_feature)
+
+<StatePool />
+
+![The left grid mixes gold, iron, emerald and diamond with equal weights. The right grid has more diamond cells after raising the weight of state 3 to nine.](/img/design/addon-runtime/statepool-weight.png)
+
+`{measured}` The block uses gold, iron, emerald and diamond textures for states 0, 1, 2 and 3. On the final local pass of 256 direct placements, state 3 covered 65 cells on the left and 192 on the right.
+
+**Scale fractional ratios to integers.** The selection code converts each running sum and each subtraction to an integer. These counts came from 256 new chunks on one seed and matched on the client and BDS. Four weights of 0.25 left every target empty.
+
+| Input in order | State 0 | State 1 | State 2 | State 3 | Air |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| State omitted, rotation on | 256 | 0 | 0 | 0 | 0 |
+| 1, 1, 1, 1 | 60 | 65 | 65 | 66 | 0 |
+| 1, 1, 1, 9 | 19 | 26 | 24 | 187 | 0 |
+| 0.25, 0.25, 0.25, 0.25 | 0 | 0 | 0 | 0 | 256 |
+| 0.5, 0.5, 1, 2 | 0 | 0 | 256 | 0 | 0 |
+| 1, 1, 2, 4 | 45 | 27 | 60 | 124 | 0 |
+
+`{measured}` Windows stable and Windows BDS 1.26.71.1, experiments off, block format 1.20.80 and feature format 1.21.40. A separate block exposing `minecraft:cardinal_direction` faced all four ways with rotation enabled and only south with it disabled. Both cases yielded all four numeric states. The [trial log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#statepool) also covers 2,048 `placeFeature` attempts per case. Actual flower survival rules and automatic rotation against an attachment face need separate tests.
 
 ## 5. Terrain changes and modifying/removing vanilla generation
 

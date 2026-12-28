@@ -927,6 +927,74 @@ export function generate(out) {
     return [def];
   });
 
+  scenario('statepool', root => {
+    const kind = 'aw:petal';
+    const state = 'aw:extra_count';
+    const values = [0, 1, 2, 3];
+    const exact = (n, name = kind) => ({ name, states: { [state]: n } });
+    const mix = (weights, name = kind) => weights.map((weight, i) => ({ block: exact(i, name), weight }));
+    const equal = [1, 1, 1, 1];
+    const cases = [
+      ['plain', [{ block: kind, weight: 1 }], true],
+      ['fixed', exact(2), true],
+      ['equal', mix(equal), true],
+      ['heavy', mix([1, 1, 1, 9]), true],
+      ['norot', mix(equal), false],
+      ['one', mix([0, 0, 0, 1]), false],
+      ['current', mix(equal), true, '1.26.70'],
+      ['facing', mix(equal, 'aw:compass'), true],
+      ['straight', mix(equal, 'aw:compass'), false],
+      ['quarter', mix([0.25, 0.25, 0.25, 0.25]), false],
+      ['half', mix([0.5, 0.5, 1, 2]), false],
+      ['fraction', mix([1.5, 1.5, 1, 2]), false],
+      ['scaled', mix([1, 1, 2, 4]), false],
+      ['double', mix([3, 3, 2, 4]), false],
+      ['reverse', mix([2, 1, 0.5, 0.5]), false],
+      ['zero', mix([0, 0, 0, 0]), false]
+    ];
+    const ids = cases.map(([id]) => id);
+    const def = pack(root, 'statepool', 'statepool', { ids }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs/statepool');
+    for (const path of ['blocks', 'features', 'feature_rules']) mkdirSync(join(dir, path));
+    for (const type of ['petal', 'compass']) {
+      const description = { identifier: 'aw:' + type, states: { [state]: values } };
+      if (type === 'compass') description.traits = {
+        'minecraft:placement_direction': { enabled_states: ['minecraft:cardinal_direction'] }
+      };
+      const material = i => ({ 'minecraft:material_instances': { '*': {
+        texture: ['gold_block', 'iron_block', 'emerald_block', 'diamond_block'][i], render_method: 'opaque'
+      } } });
+      json(join(dir, 'blocks', type + '.json'), {
+        format_version: '1.20.80',
+        'minecraft:block': {
+          description,
+          components: { 'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' }, ...material(0) },
+          permutations: values.slice(1).map(i => ({ condition: "q.block_state('" + state + "') == " + i, components: material(i) }))
+        }
+      });
+    }
+    for (const [i, [id, places_block, randomize_rotation, format_version = '1.21.40']] of cases.entries()) {
+      const name = 'pool_' + id;
+      json(join(dir, 'features', name + '.json'), {
+        format_version,
+        'minecraft:single_block_feature': {
+          description: { identifier: 'aw:' + name }, places_block, randomize_rotation,
+          enforce_survivability_rules: true, enforce_placement_rules: true
+        }
+      });
+      json(join(dir, 'feature_rules', name + '_rule.json'), {
+        format_version: '1.13.0',
+        'minecraft:feature_rules': {
+          description: { identifier: 'aw:' + name + '_rule', places_feature: 'aw:' + name },
+          conditions: { placement_pass: 'surface_pass',
+            'minecraft:biome_filter': [{ test: 'has_biome_tag', operator: '!=', value: 'nether' }] },
+          distribution: { iterations: 1, coordinate_eval_order: 'zyx', x: 2 + i % 8, y: 286, z: 6 + 4 * Math.floor(i / 8) }
+        }
+      });
+    }
+    return [def];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

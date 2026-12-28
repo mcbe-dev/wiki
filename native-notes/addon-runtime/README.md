@@ -128,3 +128,7 @@
 ## city
 
 [구조물 크기 상한과 월드 저장 키](city.md)
+
+## statepool
+
+[한 블록 피처의 소수 가중치와 방향 선택](statepool.md)
