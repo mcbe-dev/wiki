@@ -1452,6 +1452,182 @@
     ]
   },
   {
+    "id": "job-queue",
+    "title": {
+      "ko": "건축 중 클릭 처리와 작업 취소",
+      "en": "Scheduling clicks during builds and cancelling jobs"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "latency",
+        "text": {
+          "ko": "두 로컬 월드에서 FIFO의 실제 클릭 대기는 63–168틱이었다. 동급 교대와 8·4·3·1 배분은 대기 0틱이었고 후자는 최하위 작업도 첫 틱에 시작했다.",
+          "en": "Across two local worlds FIFO clicks waited 63–168 ticks. Rotating ties and weighted service both gave zero-tick waits here. Weighted service also started the lowest lane in tick one."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "실제 클릭 8건의 대기"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"fifo\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"priority\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"fair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"fifo\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"priority\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"fair\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "jobs의 start 후 세 정책마다 금 블록을 네 번 우클릭한다. 다른 월드에서 정책 순서를 뒤집어 표시·설치 시각과 재검사 결과를 비교한다.",
+            "en": "Run start in jobs, right-click the gold block four times per policy and reverse the order in a fresh world. Compare marker ticks, bulk writes and block readback."
+          }
+        }
+      },
+      {
+        "key": "throughput",
+        "text": {
+          "ko": "표시 없이 한 칸마다 yield한 생성기 네 개가 3,072칸을 네 번 모두 2틱에 썼다. 첫 틱 처리량은 1,490–1,952칸이었다.",
+          "en": "Four generators yielding per cell wrote 3,072 blocks in two ticks on each of four runs. First-tick counts ranged from 1,490 to 1,952."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "첫 틱 처리량은 1,490–1,952칸"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"native\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"nativeback\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"native\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"nativeback\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "각 로컬 월드에서 native와 nativeback을 실행해 runs의 첫 틱과 마지막 틱을 확인한다.",
+            "en": "In each local world use native and nativeback and compare the first and final ticks in runs."
+          }
+        }
+      },
+      {
+        "key": "cleanup",
+        "text": {
+          "ko": "두 로컬 시험에서 시작 전과 자기 취소 모두 25틱 뒤 finally 기록이 없었다. 같은 버전 Windows BDS에서 시작 전 return도 정리를 건너뛰었고 직접 반납은 한 번씩 성공했다.",
+          "en": "Local jobs cancelled before their first step or from inside step three showed no finally after 25 ticks. On Windows BDS a pre-start return also skipped cleanup. Explicit releases each ran once."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "시작 전에는 생성기"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"t\":28320,\"done\":\"cancel\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"t\":28011,\"done\":\"cancel\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"bds\":1,\"t\":26961"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"bds\":2,\"t\":26962"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "jobs에서 cancel을 실행하고 별도 BDS 두 곳에서 clean으로 단계 수, finally, held와 반납 횟수를 비교한다.",
+            "en": "Run cancel in jobs and clean in two isolated BDS worlds. Compare steps, finally, held and release counts."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "Windows 엔진에서 취소 대상의 바이트와 번호를 대조해 연속 범위에서 제거하거나 실행 중 레코드에 다음 반복을 건너뛸 표시를 한다.",
+          "en": "The Windows engine matches a byte and ID to remove a pending record or mark an active record to skip further iterations."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/jobs.md",
+            "find": "## 등록과 취소 대상"
+          },
+          {
+            "file": "native-notes/addon-runtime/jobs.md",
+            "find": "## 대기열 제거와 실행 중 표시"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "동급 대기열이 길거나 원격·모바일에서 실행하면 실제 표시까지 얼마나 걸리는가?",
+          "en": "How long until display with a long queue of peers, a remote connection or a mobile device?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "같은 단계에 작업이 많이 쌓인 경우"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "pitch",
     "title": {
       "ko": "비플레이어 엔티티 회전 유지",

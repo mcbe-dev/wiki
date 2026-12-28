@@ -8,6 +8,7 @@ import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs'
 import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
+import { makeQueue } from '../trials/addon-runtime/queue.mjs';
 import { makePalette, schemaFor, translate } from '../trials/addon-runtime/palette.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
 
@@ -2229,4 +2230,108 @@ test('the wiki example upgrades whole lists only and reloaded copies keep the ex
       assert.equal(log.storedVersion, v === 2 ? 2 : 1);
     }
   }
+});
+
+test('queue rotates equal priorities, limits work and recovers after a throwing step', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = join(root, 'jobs/behavior_packs/jobs');
+  assert.deepEqual(read(bp, 'manifest.json').dependencies, [{ module_name: '@minecraft/server', version: '2.12.0' }]);
+  assert.equal(readFileSync(join(bp, 'scripts/queue.js'), 'utf8'),
+    readFileSync(new URL('../trials/addon-runtime/queue.mjs', import.meta.url), 'utf8'));
+  assert.throws(() => makeQueue('unknown'));
+  const q = makeQueue(), seen = [];
+  for (const n of [-1, 4, NaN, 1.2]) assert.throws(() => q.enqueue(n, () => true));
+  assert.throws(() => q.drain(-1));
+  const skip = q.enqueue(0, () => assert.fail());
+  skip();
+  const cancel = q.enqueue(0, () => { seen.push(1); cancel(); return false; });
+  q.enqueue(0, () => q.drain(99));
+  q.enqueue(3, () => { seen.push(2); return true; });
+  assert.equal(q.drain(0), 0);
+  assert.equal(q.drain(2), 2);
+  assert.deepEqual(seen, [1]);
+  assert.throws(() => q.drain(2), /nested/);
+  assert.equal(q.pending, 1);
+  assert.equal(q.drain(8), 1);
+  assert.deepEqual(seen, [1, 2]);
+  // Sustained demand in every lane, independent of engine timing.
+  for (const [policy, expected] of [['fair', [800, 400, 300, 100]], ['priority', [1600, 0, 0, 0]]]) {
+    const demand = makeQueue(policy), counts = [0, 0, 0, 0];
+    counts.forEach((_, i) => demand.enqueue(i, () => { counts[i]++; return false; }));
+    for (let i = 0; i < 100; i++) demand.drain(16);
+    assert.deepEqual(counts, expected);
+  }
+});
+
+test('six block queues replay every measured tick and distinguish input wait from throughput', () => {
+  const rows = result('jobs').filter(r => r.policy);
+  const clicks = [], native = [];
+  for (const world of ['up', 'down']) {
+    const list = rows.filter(r => r.world === world);
+    const order = ['fifo', 'priority', 'fair'];
+    assert.deepEqual(list.map(r => r.policy), world === 'up'
+      ? [...order, 'native', 'nativeback'] : [...order.reverse(), 'nativeback', 'native']);
+    for (const r of list) {
+      const steps = [], totals = [0, 0, 0, 0, 0, 0];
+      for (const [from, to, ...writes] of r.runs) {
+        assert.equal(from, steps.length + 1);
+        assert.ok(from <= to && to <= r.end);
+        for (let dt = from; dt <= to; dt++) {
+          steps.push(writes);
+          writes.forEach((n, i) => { totals[i] += n; });
+        }
+      }
+      assert.equal(r.errors, 0);
+      assert.equal(r.end, steps.length);
+      assert.deepEqual(r.count, [2048, 512, 384, 128]);
+      assert.deepEqual(totals.slice(0, 4), r.count);
+      if (r.policy.startsWith('native')) {
+        assert.deepEqual([r.end, ...totals.slice(4), r.inputs.length], [2, 0, 0, 0]);
+        native.push(steps[0].reduce((a, b) => a + b));
+        continue;
+      }
+      assert.deepEqual([r.end, ...totals.slice(4), r.inputs.length], [193, 12, 4, 16]);
+      assert.deepEqual(r.inputs.filter(x => !x.manual).map(x => x.queued), Array.from({ length: 12 }, (_, i) => 1 + 12 * i));
+      const q = makeQueue(r.policy), left = [...r.count];
+      let writes, tick;
+      left.forEach((_, i) => q.enqueue(i, () => { writes[i]++; return --left[i] === 0; }));
+      for (tick = 1; tick <= r.end; tick++) {
+        writes = [0, 0, 0, 0, 0, 0];
+        for (const input of r.inputs.filter(x => x.queued === tick)) {
+          q.enqueue(0, () => {
+            writes[input.manual ? 5 : 4]++;
+            assert.equal(input.applied, tick);
+            assert.equal(input.wait, tick - input.queued);
+            if (r.policy === 'fifo' && input.manual) clicks.push(input.wait);
+            if (r.policy !== 'fifo') assert.equal(input.wait, 0);
+            return true;
+          });
+        }
+        assert.equal(q.drain(16), 16);
+        assert.deepEqual(writes, steps[tick - 1]);
+      }
+      assert.equal(q.pending, 0);
+      const times = [steps.findLastIndex(x => x[0]) + 1, steps.findIndex(x => x[3]) + 1, steps.findLastIndex(x => x[3]) + 1];
+      assert.deepEqual(times, { fifo: [128, 185, 192], priority: [129, 186, 193], fair: [193, 1, 128] }[r.policy]);
+    }
+  }
+  assert.deepEqual([clicks.length, Math.min(...clicks), Math.max(...clicks)], [8, 63, 168]);
+  assert.deepEqual([Math.min(...native), Math.max(...native)], [1490, 1952]);
+});
+
+test('clearJob, generator return and explicit release have distinct cleanup results', () => {
+  const rows = result('jobs');
+  const local = rows.filter(r => r.done === 'cancel');
+  assert.equal(local.length, 2);
+  for (const r of local) assert.deepEqual([r.early, r.self, r.ordinary, r.finalized], [0, 3, 12, ['ordinary']]);
+  const bds = rows.filter(r => r.bds);
+  assert.equal(bds.length, 2);
+  assert.deepEqual(bds[0].cleanup, bds[1].cleanup);
+  assert.deepEqual(bds[0].cleanup.map(r => [r.mode, r.steps, r.finally, r.release, r.held, r.returned ?? null]), [
+    ['ordinary', 12, 1, 1, false, null], ['earlyReturn', 0, 0, 0, true, true],
+    ['earlyRelease', 0, 0, 1, false, null], ['self', 3, 0, 0, true, null],
+    ['selfReturn', 3, 1, 1, false, true], ['selfRelease', 3, 0, 1, false, null],
+    ['cooperate', 3, 1, 1, false, null]
+  ]);
 });

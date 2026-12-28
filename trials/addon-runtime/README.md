@@ -681,3 +681,18 @@ node $cli $dir trials/addon-runtime/api-cases --json
 7. directions에서 상자와 문의 숫자 방향·문자열 방향을 한쪽만 지정하거나 순서를 바꾼다. oldFirst는 숫자 키를 먼저 넣은 객체, newFirst는 그 역순이다. endNew와 endOld는 withState에서 각각 문자열과 숫자로 끝낸다. 둘 다 마지막 값이 단독으로 들어갔을 때와 같았다. 상자 18쌍, 문 12쌍의 결과가 순서에 따라 달랐다. 문의 경첩·열림·상단 비트는 false로 고정했다.
 
 초기 표에서 호환 키 stone_type과 old_log_type을 생략해 0번에서 실패한 기록을 draft에 남겼다. 초기 후보 검사도 validValues를 Set에 직접 넘겨 실패했다. 현재 variants는 그 실패를 copy, distinct, forOf로 따로 재현하고 Array.from으로 복사해 진행한다. 로컬과 BDS에서 두 시험의 정리 전 JSON 행이 일치했다. BDS에 사용한 실행 파일은 [이전 대조와 같은 정식판](../../native-notes/addon-runtime/vault.md#bds)이다.
+
+## jobs
+
+[큐 모듈](queue.mjs) · [설치와 취소 시험](jobs.js) · [기록](results/jobs.json) · [첫 월드 fair 종료 화면](results/jobfair.png) · [네이티브 대조](../../native-notes/addon-runtime/jobs.md)
+
+2026-12-29 Windows 정식판 1.26.71.1, 크리에이티브 평지 두 곳, 멀티플레이·LAN·실험 기능 끔. jobs BP 하나, 최소 엔진 1.26.70과 안정 `@minecraft/server` 2.12.0. 우선순위 네 단계를 직접 구현했다. **빈 시험 월드 전용이다.** 바닥과 표시 영역을 채우고 x=-8…7, y=64…75, z=6…21 전체를 덮어쓴다. 시작할 때 두 모서리를 확인하는 것만으로는 내부를 보호하지 못한다.
+
+1. `/scriptevent aw:jobs start`로 발판과 금 블록을 만든다. 첫 월드(up)는 같은 접두사에 fifo, priority, fair, native, nativeback, cancel을 차례로 보낸다. 둘째(down)는 fair, priority, fifo, nativeback, native, cancel 순이다. 매번 done을 확인하고 다음 명령을 보낸다.
+2. 앞 세 시험에서는 명령을 보낸 뒤 금 블록을 향해 곡괭이를 든 채 약 1.3초마다 우클릭을 네 번 한다. 버튼을 놓고 다시 누른다. before에서 취소하고 첫 입력만 큐에 넣는다. 1틱부터 12틱 간격으로 자동 표시도 12개 넣는다. 우클릭은 에메랄드 블록, 자동 표시는 철 블록이다. 둘 다 최상위 단계에서 한 칸만 쓴다. 193틱에 끝나는 것은 표시를 총 16개 넣은 이 조건이다.
+3. 매 틱 16회 호출하며 배경 작업은 한 번에 한 칸씩 쓴다. fifo는 앞 작업을 끝내고 다음으로 넘어간다. priority와 fair는 같은 단계에서 한 칸마다 맨 뒤로 보낸다. priority는 대기 중인 가장 높은 단계만 고른다. fair는 네 단계가 모두 바쁘면 8·4·3·1회를 배분한다. 단계 0의 일을 꼭 8회씩 끝내는 규칙은 아니다. 표시도 0의 차례를 쓴다. 취소된 작업 역시 꺼낼 때 한 차례를 쓴다. 한 콜백에서 큐를 다시 비울 수 없다.
+4. native와 nativeback은 0→3과 3→0 순서로 생성기 네 개를 등록한다. 표시를 추가하지 않는다. 한 칸마다 yield하며 각 시험마다 자재를 바꾼다. 마지막 쓰기가 끝나고 별도 생성기가 모든 칸을 다시 읽어 errors와 실제 입력 시각을 기록한다. 시간은 system.currentTick 기준이고 화면에 표시될 때까지 걸리는 시간은 재지 않았다.
+5. cancel은 12번 반복할 세 생성기 중 하나는 등록 직후, 하나는 자기 3번째 단계에서 clearJob으로 취소한다. 나머지는 끝까지 둔다. 25틱 뒤 finally를 기록한 것은 두 월드 모두 마지막 하나뿐이다.
+6. 별도 Windows BDS 1.26.71.1 시험 월드 두 곳에서 같은 BP와 실험 기능 끔, 외부 접속 없이 콘솔로 `scriptevent aw:jobs clean`을 각각 실행했다. JS에서 선점한 자리 하나를 held로 표시하고 반납 횟수를 센다. earlyReturn과 selfReturn은 clearJob 뒤 각각 즉시, system.run에서 생성기의 return을 호출한다. earlyRelease와 selfRelease는 취소한 쪽에서 직접 반납한다. cooperate는 3번째 단계에서 생성기 안의 return으로 끝낸다. 이 예제의 finally에는 yield가 없다.
+
+runs 각 행은 [첫 틱, 끝 틱(포함), 단계 0, 1, 2, 3, 자동, 클릭]이다. 같은 수가 이어진 틱을 합쳤으며 뒤 여섯 값은 **틱당** 쓴 수다. start는 명령을 받은 틱, end와 runs와 inputs는 시작과의 차이, t는 결과를 출력한 원래 틱이다. 정적인 재생 검사는 기록의 입력 순서와 시간으로 각 큐를 재실행한다. 기본 생성기의 처리량은 측정값만 대조한다.

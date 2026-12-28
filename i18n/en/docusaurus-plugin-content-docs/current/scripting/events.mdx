@@ -96,6 +96,32 @@ After each break `event.block` was air, yet the filters matched the broken block
 
 Count completed units of work when reporting progress for `system.runJob`. On Windows 1.26.65 an idle tick allowed roughly 18 ms, but a tick interval above 50 ms left only one step per tick. A fixed estimate of iterations per tick would drift under load. `{measured}` [Trial conditions](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering)
 
+import JobQueue from '@site/src/examples/JobQueue.mdx';
+
+### Keeping controls responsive during bulk placement
+
+**Give clicks short jobs and reserve a turn for background work each tick.** A building tool can queue a one-block indicator when the player presses a button while a wall is going up. Copy the [queue module](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/queue.mjs) into the BP as `scripts/queue.js`.
+
+<JobQueue />
+
+Use `submit(0, 1, showMarker)` for the indicator and `const cancel = submit(3, cells.length, placeOne)` for background work. Have `placeOne(i)` write one cell. Jobs of equal priority take turns after each cell. Copy the coordinates on submission and recheck chunk availability and block state at execution. Calling `cancel()` skips future steps. Blocks already placed remain in the world.
+
+`{measured}` Windows stable 1.26.71.1, two local flat worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. The four lanes started with 2,048, 512, 384 and 128 cells. Each run added 12 automatic markers and four actual right-clicks. The queue processed 16 cells per tick. We reversed the policy order in the second world. Wait is the difference between the before-event tick and the tick when the server wrote the marker.
+
+| Policy | Wait for eight clicks | Top 2,048 finished | Bottom 128 started → finished |
+| --- | --- | --- | --- |
+| FIFO, finish one job before the next | 63–168 ticks | Tick 128 | Ticks 185 → 192 |
+| Highest priority first, rotate ties | All 0 ticks | Tick 129 | Ticks 186 → 193 |
+| 8, 4, 3 and 1 turns, skip empty lanes | All 0 ticks | Tick 193 | Ticks 1 → 128 |
+
+`{measured}` All policies finished 3,088 cells in 193 ticks with every block verified. In a separate control, four `system.runJob` generators wrote the same 3,072 cells without markers, yielding after each cell. All four runs took two ticks. The first tick accounted for 1,490–1,952 cells. The example chooses a limit of 16 calls. The time each step takes depends on the work it does.
+
+**Release resources explicitly on cancellation.** `{measured}` In both worlds, calling `system.clearJob` before the first step prevented the job from starting. A job that cleared itself on step three ran three times. Neither had entered `finally` after 25 ticks. The normal job entered it once after 12 steps. In two further runs on Windows BDS of the same version, calling `.return()` on an unstarted generator reported `done` but skipped cleanup. Returning from inside the running generator on a stop request or calling an idempotent release function on cancellation freed the reservation once.
+
+`{code}` The local Windows engine can remove a pending record by ID or flag it to skip further iterations. [Procedure and data](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jobs)
+
+Click latency with many jobs at the same priority, network round trips, display latency and mobile throughput remain untested.
+
 ## Handling player join
 
 `playerJoin` has no Player object, only an id and a name. For first-join handling, use `playerSpawn` and `initialSpawn`.

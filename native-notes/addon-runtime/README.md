@@ -84,3 +84,7 @@
 ## palette
 
 [블록 상태 목록, 유효값 배열과 퍼뮤테이션 해석](palette.md)
+
+## jobs
+
+[runJob 등록과 clearJob의 두 취소 경로](jobs.md)

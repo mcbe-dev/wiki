@@ -384,6 +384,12 @@ export function generate(out) {
     return [def];
   });
 
+  scenario('jobs', root => {
+    const bp = pack(root, 'jobs', 'jobs', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    writeFileSync(join(root, 'behavior_packs/jobs/scripts/queue.js'), readFileSync(new URL('queue.mjs', import.meta.url)));
+    return [bp];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
