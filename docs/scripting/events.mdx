@@ -14,6 +14,10 @@ sources:
   - better-pm-ac
 ---
 
+import CancelGuards from '@site/src/examples/CancelGuards.mdx';
+import BreakFilter from '@site/src/examples/BreakFilter.mdx';
+import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+
 ## 이벤트의 네 갈래
 
 이벤트는 "구독(subscribe)한 콜백이 이벤트 객체를 받는" 방식으로 쓴다. 공식 문서는 이벤트를 네 묶음으로 나눈다(출처: ms-learn, `creator/Documents/scripting/events.md`).
@@ -69,9 +73,54 @@ const handler = world.afterEvents.playerSpawn.subscribe((e) => { /* ... */ });
 world.afterEvents.playerSpawn.unsubscribe(handler);  // 같은 참조가 필요하다
 ```
 
+### 블록 종류와 상태 필터를 함께 쓸 때
+
+**특정 상태만 보호하려면 `permutations`만 넘긴다.** 참나무 원목 전체를 `blockTypes`에도 넣으면 다른 축까지 막힌다. 대상이 없을 때는 구독을 건너뛴다. 이미 구독했다면 반환된 콜백으로 `unsubscribe`한다.
+
+<BreakFilter />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 월드, 실험 기능 끔, `@minecraft/server` 2.12.0에서 파괴 전후에 같은 [BlockEventOptions](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockeventoptions?view=minecraft-bedrock-stable)를 각각 등록했다. 취소 없이 돌·유리·축이 다른 참나무 원목 세 종류를 한 번씩 부수고 역순으로 반복했다. 아래 숫자는 전후 각각 10회 중의 호출 수다.
+
+| `blockTypes` | `permutations` | 통과한 대상 | 전 / 후 |
+| --- | --- | --- | --- |
+| 생략 또는 빈 배열 | 생략 또는 빈 배열 | 네 조합 모두 전체 | 각 10 / 10 |
+| 유리 | 생략 | 유리 | 2 / 2 |
+| 생략 | X축 원목 | X축 원목 | 2 / 2 |
+| 유리 | X축 원목 | 유리와 X축 원목 | 4 / 4 |
+| 참나무 원목 | X축 원목 | X·Y·Z축 원목 | 6 / 6 |
+| 공기 | 생략 | 없음 | 0 / 0 |
+
+파괴 후의 `event.block`은 모두 공기였지만 필터 결과는 깨진 블록과 일치했다. 원래 상태는 `brokenBlockPermutation`에서 읽는다. `{코드}` 파괴 전후 모두 한 목록이 일치하면 다른 목록을 검사하지 않아도 통과하고 두 목록이 모두 비어도 통과하는 분기가 있다. 다른 이벤트나 네임스페이스 필터에 이 표를 그대로 적용하지 않는다.
+
 ### 긴 작업과 틱 예산
 
 `system.runJob`의 반복 횟수를 고정값으로 가정하면 부하가 걸릴 때 완료 시각이 달라진다. Windows 1.26.65에서는 유휴 틱에서 약 18ms를 받았지만 틱 간격이 50ms를 넘자 한 틱에 한 단계만 진행했다. 진행률은 완료한 작업 수로 계산한다. `{실측}` [시험 조건](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering)
+
+import JobQueue from '@site/src/examples/JobQueue.mdx';
+
+### 대량 설치 중 클릭을 먼저 처리하기
+
+**플레이어 입력은 짧게 나누고, 배경 작업에도 매 틱 차례를 준다.** 예를 들어 건축 애드온이 벽을 짓는 사이에 들어온 버튼 입력은 블록 한 개를 바꾸는 작업으로 등록한다. [큐 모듈](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/queue.mjs)을 BP의 `scripts/queue.js`로 복사한다.
+
+<JobQueue />
+
+`submit(0, 1, showMarker)`로 표시를 예약하고 `const cancel = submit(3, cells.length, placeOne)`으로 배경 작업을 등록한다. `placeOne(i)`는 한 칸만 바꾼다. 같은 우선순위에 작업이 여럿이면 한 칸씩 교대한다. 등록할 때 좌표를 복사하고 실행 시 청크와 블록의 현재 상태를 다시 확인한다. `cancel()`은 이후 단계를 건너뛴다. 이미 놓은 블록은 남는다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지 두 곳, 실험 기능 끔, BP 하나, 안정 `@minecraft/server` 2.12.0. 2,048·512·384·128칸을 네 단계에 맡기고 도중에 자동 표시 12개와 실제 우클릭 표시 4개를 추가했다. 한 틱에 16칸씩 처리하고 두 번째 월드에서는 순서를 뒤집었다. 클릭 대기는 before 이벤트에서 등록한 틱과 서버가 표시 블록을 쓴 틱의 차이다.
+
+| 방식 | 실제 클릭 8건의 대기 | 최상위 2,048칸 완료 | 최하위 128칸 시작 → 완료 |
+| --- | --- | --- | --- |
+| 한 작업을 끝까지 처리하는 FIFO | 63–168틱 | 128틱 | 185 → 192틱 |
+| 최상위부터, 동급끼리 한 칸씩 교대 | 전부 0틱 | 129틱 | 186 → 193틱 |
+| 단계별 8·4·3·1칸, 빈 차례는 건너뜀 | 전부 0틱 | 193틱 | 1 → 128틱 |
+
+`{실측}` 세 방식 모두 193틱에 3,088칸을 마쳤고 다시 읽은 블록은 모두 맞았다. 따로 `system.runJob` 네 개에 표시 없이 같은 3,072칸을 맡기고 한 칸마다 `yield`하자, 네 번 모두 2틱에 끝났지만 첫 틱 처리량은 1,490–1,952칸이었다. 위의 16은 예제에서 정한 호출 횟수다. 한 단계에 걸리는 시간은 작업에 따라 달라진다.
+
+**취소할 때 자원도 직접 반납한다.** `{실측}` 두 월드에서 `clearJob`으로 시작 직전에 지운 작업은 0회, 세 번째 단계에서 자신을 지운 작업은 3회 실행됐다. 25틱 뒤 두 경우 모두 `finally` 기록이 없었다. 정상 종료한 작업은 12회 실행 뒤 한 번 기록했다. 같은 정식판 Windows BDS에서 두 번 더 비교했다. 시작 전에는 생성기 `.return()`의 `done`이 참이어도 정리되지 않았다. 실행 중 취소 요청을 보고 생성기 안에서 직접 `return`하거나, 취소한 쪽에서 중복 호출을 막은 반납 함수를 부르면 한 번씩 정리됐다.
+
+`{코드}` Windows 로컬 엔진에는 ID를 찾아 대기열에서 빼는 경로와 표시를 남겨 다음 반복을 건너뛰는 경로가 있다. [시험 순서와 원자료](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jobs)
+
+같은 단계에 작업이 많이 쌓인 경우의 클릭 지연, 네트워크 왕복·화면 반영 시간과 모바일 처리량은 측정하지 않았다.
 
 ## 플레이어 입장 처리
 
@@ -102,6 +151,119 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 // /scriptevent my:ping hello
 ```
 
+import PackSignals from '@site/src/examples/PackSignals.mdx';
+
+### 다른 팩에서 제공하는 기능 확인하기
+
+**연동할 팩끼리 요청과 응답 ID를 미리 정한다.** 예를 들어 제작대 팩이 분쇄 기능을 찾아 메뉴를 여는 경우다. 아래는 기능을 제공하는 팩의 응답 부분이다. 이 방식으로는 약속에 참여한 팩만 찾을 수 있다.
+
+<PackSignals />
+
+요청 쪽에서는 먼저 `awbus:reply`를 구독한다. 요청마다 새 `nonce`를 대기 목록에 넣고 `awbus:query`에 `v`와 `nonce`를 보낸다. 응답의 형식과 버전, 대기 중인 번호를 검사하고, 같은 요청에 대한 같은 팩의 답은 한 번만 반영한다. 대기가 끝나면 번호를 지우고 답이 없는 기능은 숨긴다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 두 BP 순서를 바꿔도 정상 응답은 요청과 같은 틱에 왔다. 잘못된 버전, 다른 번호, 중복 답은 예제에서 걸러냈다. 8틱에 창을 닫자 12틱 뒤 답한 팩과 응답 팩을 뺀 월드 모두 목록이 비었다. **응답 없음만으로 미설치를 판정할 수 없다.** 이 숫자는 시험에서 정한 값이다.
+
+`system.sendScriptEvent`로 받은 쪽에서 `sourceType`은 `Server`였고 발신 엔티티·블록·대화 시작자는 없었다. 메시지에 적은 팩 이름은 발신자를 인증하지 않는다. 이를 근거로 아이템이나 권한을 지급하지 않는다.
+
+### 스크립트 이벤트가 누락될 때
+
+| 증상 | 확인한 동작과 대응 `{실측}` |
+| --- | --- |
+| 무필터 구독에만 도착 | API로 보낸 `coop:sub:test`는 `coop`과 `coop:sub` 필터가 모두 놓쳤다. `coop:sub.test`는 `coop`에 도착했다. 콜론은 한 번만 쓰고 대소문자도 맞춘다. |
+| 두 번째 필터가 먹지 않음 | 같은 함수를 서로 다른 필터로 두 번 등록하면 처음 것만 남았다. `{ namespaces: ['coop', 'bee'] }`로 한 번에 지정하면 둘 다 받았다. 빈 배열은 아무것도 받지 못했다. |
+| 필터를 바꾼 뒤 끊김 | 같은 신호를 처리하는 중에 같은 함수를 해제하고 다시 등록하자 양쪽에서 빠졌다. 순회가 끝난 뒤 별도 틱에서 교체하면 새 필터만 작동했다. |
+| 긴 JSON이 도착하지 않음 | `Dimension.runCommand`의 `scriptevent` 평문은 한글과 ASCII 모두 UTF-8 2,048바이트까지 도착했다. 2,049바이트에서는 예외 없이 `successCount`가 0이었다. API 직접 전송은 2,049바이트도 도착했다. |
+
+같은 환경의 재현 자료는 `trials/addon-runtime/README.md`의 `registry`에 있다. 직접 전송의 최대 길이와 원격 서버의 응답 시간은 확인하지 않았다.
+
+## 같은 팩과 다른 팩에서 취소가 전달되는 범위
+
+지역 보호와 도구 제한을 각각 구독한다면 **막아야 할 때만 `event.cancel = true`를 쓴다.** 두 번째 구독자가 매번 `event.cancel = isBlocked`를 대입하면 자기 조건이 거짓일 때 앞선 보호 결정을 풀 수 있다. 다음 예제에서는 보호 대상인 다이아몬드 블록과 채굴이 잠긴 플레이어를 별도로 검사한다.
+
+<CancelGuards />
+
+Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 `@minecraft/server`(요청 2.6.0, 실행 2.12.0)의 `explosion`, `playerBreakBlock`, `playerInteractWithBlock`을 비교했다. 한 팩에서는 두 콜백이 **같은 이벤트 객체**를 받았다. 첫 콜백이 취소해도 다음 콜백은 실행됐고 `true`를 읽은 뒤 `false`로 바꿀 수 있었다. 두 팩에 하나씩 등록했을 때는 첫 팩이 취소하면 뒷 팩의 콜백이 호출되지 않았다. `{실측}`
+
+| 실행 순서상 첫 동작 → 둘째 동작 | 한 팩 안의 두 구독자 | 팩마다 구독자 한 개 |
+| --- | --- | --- |
+| 유지 → 유지, 또는 false → false | 둘 다 호출, 허용 | 둘 다 호출, 허용 |
+| 유지 → true, 또는 false → true | 둘 다 호출, 취소 | 둘 다 호출, 취소 |
+| true → 유지, 또는 true → true | 둘 다 호출, 취소 | 첫 팩만 호출, 취소 |
+| true → false | 둘 다 호출, **허용** | 첫 팩만 호출, **취소** |
+
+‘유지’는 `cancel`에 쓰지 않은 경우다. 순서는 한 팩에서는 구독 순서, 두 팩에서는 이 시험의 `world_behavior_packs.json` 배열 순서와 일치했다. A와 B의 순서를 뒤집어도 먼저 실행된 쪽을 기준으로 표와 같았다. 이 표는 의존성이 없는 두 팩을 비교했다.
+
+허용하면 폭발 대상 유리 또는 직접 부순 돌이 공기가 됐고, 레버는 꺼짐에서 켜짐으로 바뀌었다. 대응하는 after 이벤트는 한 번씩 왔다. 취소하면 대상은 그대로였고 after는 오지 않았다. 입력이 확인된 168건에 대한 결과다. 반복 입력과 누락은 `trials/addon-runtime/results/events-held.json`에 분리했다.
+
+`{코드}` 같은 빌드의 신호 내부 반복문은 매 구독자 뒤에 취소값을 검사하지 않는다. 그 신호의 처리가 끝난 뒤 바깥 반복문이 최종값을 읽어 다음 신호로 넘어갈지 결정한다. 로깅이나 보상 지급을 설계할 때 뒤 팩의 before가 반드시 호출된다고 가정하지 않는다.
+
+import InteractionGuard from '@site/src/examples/InteractionGuard.mdx';
+
+### 블록 종류별로 상호작용 막기
+
+**보호할 블록은 before가 올 때마다 취소한다.** `isFirstEvent`는 한 번만 보여 줄 안내나 폼에 쓴다. 예제는 바닐라 문, 다락문, 버튼, 상자류와 배럴을 막는다. 허용할 종류는 `blocked`에서 뺀다. 레버와 제작대처럼 따로 관리할 블록은 ID를 추가한다.
+
+<InteractionGuard />
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0, BP 하나. 크리에이티브 평지 두 곳에서 일반 문 위·아래, 구리 문, 나무·구리 다락문, 돌·나무 버튼, 레버, 일반·함정·구리·엔더 상자, 배럴, 제작대의 14개 지점을 시험했다. 레버와 제작대는 모든 블록 취소 조건으로 대조했다. 두 번째 월드에서는 정책 순서를 뒤집었다.
+
+| 입력과 처리 | 상호작용 after가 발생한 시험 | 그중 창이 열린 시험 |
+| --- | --- | --- |
+| 한 번 눌러 그대로 허용 | 28 / 28 | 12 |
+| 약 1초 동안 눌러 매번 취소 | 0 / 28 | 0 |
+| 약 1초 동안 눌러 첫 이벤트만 취소 | 28 / 28 | 12 |
+
+`{실측}` 첫 이벤트만 막으면 4–7틱 뒤 `isFirstEvent === false`인 입력에서 같은 블록이 동작했다. 레버는 두 번 토글되어 원래 상태로 돌아온 경우도 있었다. 제작대도 `blockContainerOpened`를 발생시켰다. 나무 버튼의 첫 입력과 레버 입력이 누락된 두 기록은 보존하고 다시 측정했다.
+
+**옆 칸에 설치를 허용할 때는 대상·면·자세·아이템을 함께 제한한다.** `{실측}` 블록을 손에 들었다는 이유로 허용하면, 서서 빨간 양털을 든 채 상자를 열고 버튼을 누를 수 있었다. 웅크리기만 검사해도 빈손이면 상자가 열렸다. 예제에서 `allowWool`을 켜는 조건처럼 일반 상자와 배럴의 북쪽 면에서 웅크리고 빨간 양털을 들었을 때는 두 월드 모두 옆에 한 칸씩 놓이고 창은 열리지 않았다. 매번 취소하면 설치도 막혔다.
+
+`{실측}` 로컬과 같은 버전의 Windows BDS에서 바닐라 기본 상태 1,507개를 조회했다. `one_way_collidable`은 문 22종 외에 다락문 22종과 울타리 문 13종에도 붙었다. `trapdoors`는 다락문 22종에서만 나왔고 버튼 15종에는 공통 태그가 없었다. 참나무 다락문의 ID는 `minecraft:trapdoor`다. `_trapdoor`로 끝나는 ID만 고르면 놓친다.
+
+`{실측}` 상자와 문은 좌클릭으로 부술 수 있었다. 옆 칸에 레드스톤 블록을 놓으면 일반·구리 문과 나무·구리 다락문 모두 클릭 이벤트 없이 열렸다. 파괴와 전원 변경은 별개로 다룬다.
+
+`{코드}` 이벤트 객체는 첫 입력 표시를 복사하고 취소값을 별도로 초기화한다. [실험 절차·화면·틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#blockguard)
+
+다른 아이템과 면의 설치 예외, 호퍼 반출, 터치 입력과 원격 클라이언트의 화면 반영 시점은 검증하지 않았다.
+
+### 유리에서만 보호가 풀리는 경우
+
+`{실측}` 같은 빌드에서 서버 모듈 2.12.0으로 두 팩이 `playerBreakBlock`을 구독했다. A가 모든 블록의 파괴를 취소한 뒤 **같은 팩**의 유리 전용 구독자가 `cancel = false`를 썼다. B는 이 조건에서 `false`만 썼다. 돌 12회는 전부 취소됐지만 유리 12회는 같은 객체에서 취소가 풀려 모두 깨졌다. 반대로 B가 먼저 취소한 12회는 유리도 포함해 A의 두 콜백 모두 오지 않았다.
+
+두 팩의 순서와 의존성 없음·A가 B에 의존·B가 A에 의존을 조합한 6개 월드에서 활성 목록의 첫 팩부터 호출됐다. 대입하지 않는 대조군까지 포함해 72회 중 36회 허용, 36회 취소였다. `dependencies`를 보호 로직의 실행 순서 지정에 쓰지 않는다.
+
+### 콜백이 실패하거나 구독자가 바뀔 때
+
+**예외만으로 블록 파괴가 취소되지는 않았다.** 보호 판정을 먼저 끝내고, 취소할 때는 실패할 수 있는 부가 처리보다 먼저 `event.cancel = true`를 쓴다. 보상 처리를 끌 때는 핸들러 안에서도 활성 상태를 확인한다. 같은 입력을 받는 다른 핸들러가 구독을 해제해도 현재 호출이 남아 있을 수 있다.
+
+같은 Windows 로컬 환경에서 팩 하나로 `playerBreakBlock`의 before와 after에 각각 세 콜백을 순서대로 등록했다. 여덟 조건마다 첫 입력만 다르게 처리한 뒤 같은 돌을 두 번 더 놓고 직접 부쉈다. 조건 순서를 뒤집어 반복한 총 48건이다. `{실측}`
+
+| 첫 입력에서 한 일 | 첫 입력 결과 | 다음 두 입력 |
+| --- | --- | --- |
+| 허용 또는 취소만 함 | 허용하면 공기, 취소하면 돌 유지 | 모두 허용 |
+| 첫 before에서 취소를 쓰기 전에 예외 | 뒤의 두 before가 false를 읽고 돌이 깨짐 | 모두 허용 |
+| 취소를 true로 쓴 뒤 예외 | 뒤의 두 before가 true를 읽고 돌 유지, after 없음 | 모두 허용 |
+| 첫 after에서 예외 | 돌은 이미 깨짐, 뒤의 두 after도 실행 | 세 after 모두 실행 |
+| 첫 after에서 두 번째 구독자를 교체 | 기존 두 번째, 세 번째 순 | 세 번째, 새 구독자 순 |
+
+after에서 즉시 교체한 경우와 `system.run`으로 미룬 경우의 호출 순서는 같았다. before 콜백에서는 구독을 직접 바꿀 수 없어 `system.run`으로 교체했고, 다음 파괴부터 새 before가 마지막에 왔다. [파괴 전 신호](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeeventsignal?view=minecraft-bedrock-stable) · [파괴 후 신호](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockaftereventsignal?view=minecraft-bedrock-stable)
+
+`{코드}` 파괴 후 신호는 순회 도중 추가와 해제를 따로 보관했다가 마지막 순회가 끝나면 반영한다. 예외 동작은 한 팩의 동기 콜백에서 관찰했다. 재현 자료는 `trials/addon-runtime/dispatch.js`와 `results/dispatch*.json`에 있다.
+
+### 두 팩 중 하나가 예외를 던질 때
+
+보상은 실제 파괴가 끝난 after에서 처리한다. 보호 팩의 before가 실패해도 다른 팩의 before와 after가 모두 실행될 수 있다.
+
+Windows 정식판 1.26.71.1의 로컬 크리에이티브에서 실험 기능을 끄고 독립된 두 팩이 각각 `@minecraft/server` 2.12.0으로 돌의 파괴 전후를 구독했다. 활성 순서와 예외를 내는 팩을 바꿔 직접 파괴 32건을 비교했다. 다른 팩은 값을 읽기만 했다. `{실측}`
+
+| 조건 | 횟수 | 앞·뒤 팩의 before 호출 | 결과 |
+| --- | --- | --- | --- |
+| 취소 없이 정상 반환 | 8 | 둘 다 | 공기, 두 after 실행 |
+| 취소 전에 동기 예외 | 8 | 둘 다 | 공기, 두 after 실행 |
+| 앞 팩이 취소 후 정상 반환 또는 예외 | 각각 4 | 앞만 | 돌 유지, after 없음 |
+| 뒤 팩이 취소 후 정상 반환 또는 예외 | 각각 4 | 둘 다 | 돌 유지, after 없음 |
+
+`{코드}` 신호가 돌아온 뒤 바깥 반복문은 취소값으로 다음 신호에 진행할지 결정한다. 예외가 발생한 경우의 결과는 위의 실측 범위로 한정한다. 비동기 실패와 원격 서버는 미확인이다. `trials/addon-runtime/fault.js`와 `results/fault.json`에 재현 코드와 제외한 중복 입력이 있다.
+
 ## after 이벤트 처리 순서
 
 같은 틱에 발생한 after 이벤트는 엔진이 정한 고정 순서로 전달된다. Mojang의 순서표(bedrock-samples의 `engine-after-events-ordering.json`)는 모듈 버전별 목록이며, 예를 들어 1.3.0에서는 `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave` 순이고, 1.4.0에서는 `ScriptEventCommandMessage`가 가장 앞에 오고 `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, 아이템 사용 계열, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit`, `TripWireTrip`이 이어진다(출처: bedrock-samples).
@@ -115,6 +277,32 @@ Windows 1.26.70.3에서 안정판 `@minecraft/server` 2.6.0을 선언하고 실�
 ### `entityHitEntity`의 타입 필터 대조
 
 Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했을 때 `world.afterEvents.entityHitEntity`의 무필터 구독과 `entityTypes: ["minecraft:player"]` 구독은 각각 한 번 호출됐다. 같은 사건에서 양 타입만 지정한 구독은 호출되지 않았다. 타격 대상 타입만 고려하는 필터라고 가정하지 말고, 필요한 경우 콜백의 `hitEntity.typeId`를 확인한다. 이벤트별 필터 동작은 별도로 검증한다.
+
+import SwingStart from '@site/src/examples/SwingStart.mdx';
+
+### 허공과 엔티티를 향한 공격 감지
+
+**공격 동작으로 스킬을 발동하려면 `playerSwingStart`에 `Attack` 필터를 준다.** 빈손이면 `heldItemStack`이 없다. 빈손만 받으려면 `HeldItemOption`을 추가로 가져와 구독 옵션에 `heldItemOption: HeldItemOption.NoItem`을 넣는다. 무엇이든 들고 있을 때만 받으려면 `AnyItem`을 쓴다.
+
+<SwingStart />
+
+대상이 필요하면 `entityHitEntity`의 `damagingEntity`와 `hitEntity`를 쓴다. 피해가 실제로 적용된 근접 공격만 세려면 `entityHurt`의 after에서 `damageSource.cause`가 `EntityDamageCause.entityAttack`이고 `damage > 0`인지 검사한다. 한 스킬을 휘두름과 명중 양쪽에서 발동하면 같은 공격을 두 번 처리할 수 있다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능 끔, BP 하나, 안정 `@minecraft/server` 2.12.0. 두 로컬 서바이벌 월드에서 84회 시험했다. 휘두름 315건에서 공격 필터는 283건을 받았다. 빈손 49건과 아이템을 든 234건으로 나뉘었고, 채굴 24건과 설치·레버·눈덩이·버리기 각 2건은 빠졌다. 허공 한 번 공격은 6회 모두 `Attack` 한 건이었다. 좌클릭을 1.51초 유지하면 두 월드 모두 허공과 소는 한 번씩, 돌을 맨손으로 캘 때는 `Mine` 여덟 번씩 나왔다.
+
+| 철검으로 같은 소에 입력 8회 | 시험 횟수 | Attack | 명중 | 양수 피해 |
+| --- | --- | --- | --- | --- |
+| 80ms 간격 | 8 | 2–4 | 0·7·8 | 0·2 |
+| 180ms 간격 | 4 | 7–8 | 8 | 3 |
+| 320ms 간격 | 4 | 8 | 8 | 4 |
+
+`{실측}` 간격은 입력 요청값이다. 80ms에서 두 회차는 명중이 없었고 나머지 여섯 회차는 7–8건씩 명중했다. 한 번씩 눌러 명중한 13건 중 11건은 명중 후 같은 틱에 휘두름이 왔고 두 건은 휘두름 다음 틱에 명중했다. 피해를 before에서 취소한 명중 3건은 피해 after가 없었다. 저항 V에 명중한 4건은 피해 after가 0으로 왔다. 휘두름이 온 틱에 명중 기록이 비어 있다는 이유만으로 빗나갔다고 판정할 수 없다.
+
+`{실측}` **시선 조회로 명중을 대신하면 작은 표적에서 어긋날 수 있다.** 서 있는 플레이어 정면 2.5블록에 소를 고정했다. `getEntitiesFromViewDirection`은 송아지를 아래로 16° 겨눈 5회에도 모두 잡았지만 한 번도 명중하지 않았다. 24°에서 5회, 성체는 두 각도에서 총 10회 모두 명중했다. 발 위치보다 1.62 위에서 시작한 `getEntitiesFromRay`는 20회 모두 명중 유무와 일치했다.
+
+`{코드}` 예제의 타입 검사는 안정판 33개 중 2.5.0–2.12.0에서 통과했다. [두 구독 조건](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingeventoptions?view=minecraft-bedrock-stable)을 함께 지정하면 둘 다 만족해야 한다. [입력 절차·화면·틱별 원자료](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#swing)
+
+다른 자세의 눈높이, 모바일 터치, 원격 서버에서의 이벤트 순서와 초당 입력 상한은 확인하지 않았다.
 
 ## 커뮤니티 노트
 
@@ -131,9 +319,9 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 - **before에서 `cancel` 구조분해 금지**: `({cancel}) => { cancel = true }`는 사본만 바꾼다. 항상 `event.cancel = true`. `cancel`은 동작을 취소하는 속성일 뿐 콜백을 끝내지 않으므로 이후 코드를 건너뛰려면 `return`한다.
 - **unsubscribe**: `subscribe()`는 넘긴 콜백을 반환하며 `unsubscribe(sameReference)`에 같은 참조가 필요. 토글 가능한 모듈, 엔티티 수명 한정 리스너, 일회성 핸들러에 쓴다. 이벤트 콜백 안에서 다른 이벤트를 구독하지 말 것(핸들러 누적·누수).
 - **필터 옵션은 두 번째 인자**: `entityHurt.subscribe(cb, { entityFilter: { type: "minecraft:wolf" } })`, `{ entityFilter: { tags: ["parrying"] } }`, `{ allowedDamageCauses: [...] }`, `entityHealthChanged`의 `{entityTypes:["minecraft:player"]}`, `playerButtonInput`의 `{buttons:[InputButton.Jump], state: ButtonState.Pressed}`. 서버측 필터라 효율적.
-- **같은 이벤트 다중 구독**: 모든 핸들러가 실행된다. 측정 가능한 성능 문제는 없지만 typeId 키 객체 맵으로 디스패치(`handlers[typeId]?.(event)`)하거나 하나로 합치는 것이 정돈된 방법. 한 파일에서 같은 이벤트를 여러 번 구독해 동작이 꼬인 사례도 있음.
+- **같은 이벤트 다중 구독** — 한 팩에서 여러 규칙을 적용할 때는 조건을 한 콜백으로 합치거나 취소할 때만 값을 쓴다. 다른 팩의 실행 여부는 [취소 범위](#cancellation-within-and-across-packs)를 확인한다.
 - **취소는 before만**: after 이벤트는 취소 불가, 모든 after에 before 짝이 있지는 않다. before 이벤트 목록: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldbeforeevents` . 커스텀 before/after 이벤트는 만들 수 없다(C++와 QuickJS 사이 브리지).
-- **여러 팩이 같은 before를 구독**: 한 핸들러가 `cancel`을 true로 두면 그 뒤 순서의 다른 팩 핸들러는 불리지 않는다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-10). `world.beforeEvents.explosion`을 두 팩이 구독하게 하고 팩 순서를 바꿔 두 번 쟀다. 앞 팩이 true를 넣으면 뒤 팩 핸들러는 실행되지 않았고 폭발은 취소됐다. 앞 팩이 false를 넣거나 손대지 않으면 뒤 팩이 불렸고, 뒤 팩이 true를 넣으면 취소됐다. 둘 다 false거나 손대지 않으면 폭발했다. 결과는 OR처럼 보이지만 이유는 "취소되면 나머지 핸들러를 건너뛴다"이고, 한 팩의 true를 다른 팩이 false로 되돌릴 수 없다. 이전 서술("한 팩의 취소가 다른 팩 핸들러 실행을 막지 않는다")과 "마지막 대입이 결정한다"는 보고는 이 결과와 맞지 않는다. 한 팩 안의 여러 핸들러와 다른 before 이벤트는 재지 않았다.
+- **여러 팩이 같은 before를 구독** — Linux BDS 1.26.70.3(2026-12-10)에서 두 팩이 `world.beforeEvents.explosion`을 구독하고 팩 순서를 바꿨다. 앞 팩이 `true`를 남기면 뒤 팩 콜백은 오지 않았고 폭발도 취소됐다. 앞 팩이 `false`를 쓰거나 그대로 두면 뒤 팩도 호출돼 취소할 수 있었다. `{실측}` 이 BDS 시험에서 팩 내부의 여러 구독자는 측정하지 않았다. “취소해도 뒤 팩이 호출된다”는 과거 보고와는 결과가 달랐다.
 - **after 이벤트 순서표**: `https://github.com/Mojang/bedrock-samples/blob/main/metadata/engine_modules/engine-after-events-ordering.json` . 같은 틱 안에서 StartBreak 다음에 Break 또는 Cancel이 오는 순서는 보장. 윈드차지 폭발 vs 화살 명중처럼 순서가 섞일 수 있다.
 
 #### 이름이 바뀌거나 사라진 이벤트 (마이그레이션 표)
@@ -162,8 +350,8 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 
 #### 블록·엔티티 상호작용
 
-- **`playerInteractWithBlock`**: before는 우클릭마다(누르는 동안 반복, 설치 시에도) 발생하므로 `event.isFirstEvent`로 필터(없으면 아이템 이중 소모, 폼 중복). after는 실제 상호작용이 있는 블록에서만. before를 취소하면 블록 설치·수면·캠프파이어 요리 등도 취소되고 `playerPlaceBlock` before/after도 발생하지 않는다(상호작용이 먼저 처리됨; 클라이언트에 잠깐 블록이 보이고 팔은 흔들림). `itemStack`(not `item`)은 이벤트에 있으며 빈손이면 undefined, before에서는 읽기 전용. "aligned/snappable placement"(누른 채 이동)는 air/up 면으로 interact를 발생시킬 수 있다.
-- **상호작용은 막고 설치는 허용**: 깔끔한 방법 없음. 손에 든 것이 블록(`BlockTypes.get(itemStack.typeId)`)이거나 웅크림이면 취소하지 않는 휴리스틱(버튼에 흙 들고 누르면 오판). 블록 컴포넌트 `onPlayerInteract`는 그 블록 위에 웅크림 없이 설치하는 것을 막으므로, 통나무 껍질 벗기기처럼 다른 블록을 붙여야 하는 경우 `world.beforeEvents.playerInteractWithBlock` + `system.run`이 낫다. 커스텀 블록은 상호작용 가능해져 팔을 흔든다.
+- **`playerInteractWithBlock`**: before는 누르는 동안 반복되며 설치할 때도 발생한다. 아이템 소모와 폼은 `event.isFirstEvent`로 한 번만 처리하고 [상호작용 보호](#protecting-interactive-blocks)는 매번 검사한다. after는 실제 상호작용이 있는 블록에서만. before를 취소하면 블록 설치·수면·캠프파이어 요리 등도 취소되고 `playerPlaceBlock` before/after도 발생하지 않는다(상호작용이 먼저 처리됨; 클라이언트에 잠깐 블록이 보이고 팔은 흔들림). `itemStack`(not `item`)은 이벤트에 있으며 빈손이면 undefined, before에서는 읽기 전용. "aligned/snappable placement"(누른 채 이동)는 air/up 면으로 interact를 발생시킬 수 있다.
+- **상호작용은 막고 설치는 허용**: [웅크림과 허용 아이템을 함께 확인하는 예](#protecting-interactive-blocks)를 참고한다. 한 조건만으로는 상자가 열리거나 버튼이 눌릴 수 있다. 블록 컴포넌트 `onPlayerInteract`는 그 블록 위에 웅크림 없이 설치하는 것을 막으므로, 통나무 껍질 벗기기처럼 다른 블록을 붙여야 하는 경우 `world.beforeEvents.playerInteractWithBlock` + `system.run`이 낫다. 커스텀 블록은 상호작용 가능해져 팔을 흔든다.
 - **엔티티 상호작용**: `afterEvents.playerInteractWithEntity`는 상호작용이 실제로 일어날 때만(`minecraft:interact` 보유 또는 테이밍/먹이 성공; 철 골렘·워든 등은 before에서만). 모두 잡으려면 before + `system.run`. Beta APIs 없이 발생하지 않았던 사례도 있다.
 - **방향**: `blockFace` North/South가 `playerInteractWithBlock`에서 뒤바뀌어 보인다는 보고(교환해서 사용). 벨 울림 판정은 after interact + (웅크리지 않음 또는 빈손/도끼/괭이) 조합, `toggle_bit` 비교는 버그.
 - **물·용암 양동이**: `itemUse` 취소로는 막히지 않고 `playerInteractWithBlock` before 취소가 동작(물 담기 가능 블록은 `isWaterlogged` 추가 확인). 액체 설치 취소 후 클라이언트에만 침수가 보이는 desync는 블록 상태를 토글해 갱신. 양동이 설치 위치는 `itemStartUseOn` + `blockFace`로 계산(`playerPlaceBlock`은 양동이 미포함). 커스텀 블록 `onPlayerInteract`는 양동이를 들면 발생하지 않는다.
@@ -195,7 +383,7 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
 - **점프 감지(자동 점프 포함)**: 한 `runInterval`에서 `isJumping`, `!isOnGround && !isInWater && !isClimbing`, 수직 속도 좁은 범위(비계 Y 속도 `0.15000152587890625`; float은 `===` 금지), 지면 복귀 시 캐시 리셋. 넉백(방패, 낚싯대, 급류, 슬라임)은 오탐 가능. 수동 점프만이면 `playerButtonInput`.
-- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/Drop 등, `EntitySwingSource`)로 허공 펀치 감지. stable `@minecraft/server` 2.5.0(1.26.0, 2026-02-10 게시)부터 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 그 전에는 beta 전용이었다(stable 1.9.0에선 undefined). 상호작용 포함 모든 스윙에 발생, 약 6 cps로 제한(CPS 계산엔 `entityHitEntity`가 정확), 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션을 강제로 실행하는 API는 없다. stable 2.11.0과 27.0 프리뷰의 2.14.0-beta 타입 어디에도 `swing()` 메서드가 없다 `{코드}`(출처: npm-minecraft-server 타입 정의). 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
+- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/DropItem 등, `EntitySwingSource`)로 허공 펀치 감지. stable `@minecraft/server` 2.5.0(1.26.0, 2026-02-10 게시)부터 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 그 전에는 beta 전용이었다(stable 1.9.0에선 undefined). 상호작용도 포함한다. 초당 약 6회라는 보고와 명중으로 클릭을 세라는 조언은 [연타 대조](#detecting-attacks-in-the-air-and-against-entities)와 함께 본다. 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션을 강제로 실행하는 API는 없다. stable 2.11.0과 27.0 프리뷰의 2.14.0-beta 타입 어디에도 `swing()` 메서드가 없다 `{코드}`(출처: npm-minecraft-server 타입 정의). 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
   - **Windows 1.26.70.3 실측:** 새 평지 시험 월드에서 Swing BP 1.0.0과 안정 Script API 2.12.0을 사용했다. 일반 팩 경고가 있었으나 `BEGIN`과 실제 이벤트 수신으로 스크립트 실행을 확인했다. 맨손 허공 휘두르기는 `Attack`(1896틱, 순번 9), 실제 흙 설치는 `Build`(2220틱, 순번 13)였고 설치 칸은 2225틱에 공기로 복구됐다. Creative에서 갑옷 거치대를 겨눈 회차는 `Attack`이었지만 거치대가 사라지고 `HIT_TARGET`이 없어 타격 대조에서 제외했다. 별도 Survival 회차에서는 약 2.5블록 거리의 전용 거치대에 대한 `HIT_TARGET`(3356틱, 순번 3)과 같은 틱의 `Attack` 스윙(순번 4, `held: null`)을 관측했다. 이 기록은 해당 입력의 구분까지 뒷받침하며, 일반적인 이벤트 순서나 `None` 의미는 판정하지 않는다. 수치와 별도 바이너리 문자열 기록은 `addons/re12-probes/results/client-player-swing-start-1-26-70-3.json`에 있다. [이벤트 API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingstartafterevent?view=minecraft-bedrock-stable) · [스윙 분류](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityswingsource?view=minecraft-bedrock-stable)
 - **모바일 허공 좌클릭**: 창(spear) 아이템 컴포넌트를 쓴 아이템으로 감지한다. 26.50에서는 동작했고 26.60에서는 버그가 있다는 보고다 `{단일 보고}`.
 - **26.60 이후 허공 좌클릭**: 스크립트 스윙 이벤트로 잘 감지된다는 보고와, 모바일에서는 애니메이션 컨트롤러만 동작하고 PC에서도 클릭이 자주 잡히지 않는다는 보고가 엇갈린다 `{충돌}`.
@@ -229,7 +417,28 @@ Windows 1.26.70.3, server 2.6.0에서 플레이어가 양을 한 번 타격했�
 - **효과**: `effectAdd`(before/after) `{entity, effectType}`: before의 `effectType`은 typeId가 아닌 현지화된 표시 문자열("Mining Fatigue"), 이미 걸린 효과 재추가 시 미발생, `removeEffect` 후 `Effect` 인스턴스 무효, before 안에서 `EffectTypes.get()`은 throw. 마녀 물약 감지에 사용. 독 같은 효과에 맞춰 동작하려면 `world.afterEvents.effectAdd`에서 효과의 피해 주기에 맞춘 `system.runInterval`을 돌리고 효과가 사라지면 해제한다. 바닐라 독을 다른 효과로 바꾸면 그 효과를 확인하는 다른 애드온과 호환이 깨지므로, 대안으로 `magic` 피해를 취소하고 직접 다시 구현한다.
 - **체력/회복**: `world.afterEvents.entityHealthChanged`(oldValue/newValue; 저체력 효과에 인터벌보다 나음), `entityHeal` before/after(2025-12 프리뷰; before 취소는 2.8.0-beta 기준 beta 전용; `EntityHealCause`/`HealReason` `SelfHeal`, `TotemOfUndying`은 26.20.23-24).
 - **차원/날씨/기타**: `playerDimensionChange`(after만, 포털 차단 불가; 되돌릴 땐 `fromLocation`보다 기본 스폰), `weatherChange`(dimension 문자열이 `overworld`/`Overworld`로 대소문자가 불일치하므로 `DimensionTypes.get(id)?.typeId`나 정규화), `pressurePlatePush`(`source`, before 없음, 이미 서 있는 판에 두 번째 플레이어는 미발생), `afterPlayerUseNameTag`(프리뷰 2026-03), `EntityUpgradeAfterEvent`(엔티티 버저닝 `https://learn.microsoft.com/en-us/minecraft/creator/documents/entity-versioning`), `packSettingChange`(커스텀 팩 설정, 실험), `system.beforeEvents.shutdown`.
-- **제작**: `world.afterEvents.playerCraftRecipe`(26.70에서 beta를 벗어나 `@minecraft/server` 2.12.0 stable, 출처: minecraft-changelog-26-70)는 제작대 조합에는 발생하지 않는다(프리뷰에서도 같다는 보고). 석재 절단기에서만 발생한다는 보고와, 26.70 기준 석재 절단기와 제작기(crafter) 등 몇 곳에서 발생한다는 보고가 엇갈린다 `{충돌}`.
+- **제작** `{실측}` Windows 정식판 1.26.71.1 로컬 서바이벌, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0에서 `world.afterEvents.playerCraftRecipe`를 구독했다. 일반 제작대와 전용 태그 제작대에서 [도구와 방어구를 조합](../content/recipes.mdx)해 결과를 꺼냈지만 이벤트 기록은 없었다. 같은 월드에서 석재 절단기로 돌을 조약돌로 바꾸면 `block`은 석재 절단기, `itemStack`은 조약돌이었다. `{충돌}` 제작기(crafter) 지원 여부는 보고가 엇갈리며 이번에는 측정하지 않았다. 26.70 안정화 출처는 minecraft-changelog-26-70이다.
+
+#### 피스톤이 부순 블록 감지하기
+
+**직접 정의한 블록**이라면 커스텀 컴포넌트의 `onBreak`에서 `blockDestructionSource`가 일반 또는 끈끈이 피스톤인지 확인한다. 원인 피스톤의 위치는 `source.location`, 파괴된 칸은 `event.block.location`, 사라진 블록의 종류와 상태는 `brokenBlockPermutation`에서 읽는다.
+
+아래 예제는 블록의 `components`에 `"aw:watch": {}`와 `"minecraft:movable": { "movement_type": "popped" }`를 넣었을 때 쓴다. `popped`는 밀리면 부서지도록 설정한다. 기존 블록의 이동 방식을 유지하려면 감지 컴포넌트만 추가한다.
+
+<PistonBreak />
+
+`{실측}` Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 실험 기능을 끈 로컬 평지 두 곳에서 +X 방향으로 밀었다. 아래 거리는 피스톤 본체에서 센 칸 수다.
+
+| 배치 | 파괴 시점의 기록 | 확장 시 연결 좌표 |
+| --- | --- | --- |
+| 일반 또는 끈끈이 피스톤 바로 앞에 popped | 본체가 원인이고 1칸 앞은 이미 피스톤 팔이었다. | 비어 있음 |
+| 돌 뒤에 popped | 본체가 원인이고 2칸 앞은 이미 `moving_block`이었다. | 돌이 있던 1칸 앞만 |
+| 이동 가능한 커스텀 블록 | 밀거나 끌어도 파괴 콜백이 없었고 이동 후 상태가 유지됐다. | 1칸 앞 |
+| 횃불 하나 또는 빈 공간 | 횃불은 사라졌다. 두 배치의 연결 목록은 같았다. | 비어 있음 |
+
+`doTileDrops`를 꺼도 세 파괴 모두 원인과 이전 상태가 남았다. 같은 틱에 실행한 `/setblock … air destroy`와 `setType`도 콜백을 냈지만 두 경우 모두 원인 블록이 비었다. 원인이 비었다는 사실만으로 파괴 수단을 특정할 수 없다.
+
+**바닐라 블록**은 이 커스텀 컴포넌트의 대상이 아니다. `{코드}` 두 연결 목록 메서드는 같은 좌표 배열을 읽는다. `{실측}` 돌 뒤의 횃불이 사라져도 목록에는 돌의 원래 위치만 있었다. 좁은 장치를 감시한다면 작동 전에 후보 칸의 순열을 저장하고 이동이 끝난 뒤 대조할 수 있다. 동시 변경까지 구분하는 확정 판정은 어렵다. 재현 자료는 `trials/addon-runtime/README.md`의 `pistontrace`에 있다.
 
 #### 존재하지 않는 이벤트 (2026-11 기준 보고)
 

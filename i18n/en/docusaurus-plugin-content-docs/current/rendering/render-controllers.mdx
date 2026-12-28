@@ -68,12 +68,50 @@ The `textures` array overlays from top to bottom. If an upper layer has alpha pi
 ## Texture arrays and variants
 
 - Use `"arrays":{"textures":{"Array.skins":["Texture.default","Texture.blue",...]}}` and `"textures":["Array.skins[query.property('your_skins_property')]"]` (int property, `client_sync: true`). `minecraft:variant` and `q.variant`, and `query.skin_id` also work. Set the value with a component group, and the same approach works for materials and geometry.
-- Different textures per viewing player: Overriding the property with script `setPropertyOverrideForEntity` immediately applies a different texture only to that player (entities only; attachables use a temp variable approach). Example: https://github.com/abrightmoore/calm-add-on/blob/main/source/resource_packs/twf_calm/render_controllers/twf_calm_poster.render_controllers.json
+- Different textures per viewing player: Overriding the property with script `setPropertyOverrideForEntity` immediately applies a different texture only to that player (the [wearable test](#select-a-wearable-texture-by-score) also showed a self-targeted override on worn gear). Example: https://github.com/abrightmoore/calm-add-on/blob/main/source/resource_packs/twf_calm/render_controllers/twf_calm_poster.render_controllers.json
 - Per-variant models are chosen with a geometry array like `array.geos[v.x]`. Molang has no `query.has_tag`, so you cannot choose by entity tag.
 - Events have no "set_variant", so set a property or add a `minecraft:variant` component group.
 - `math.random` and `math.random_integer` in a render controller are rerolled every frame (tick) and flicker. Decide once in `scripts.initialize` or `pre_animation` (for example, wrap `"variable.Xvar = query.anim_time>0 ? variable.Xvar : Math.random(0,999);"` as an index). It resets on client reload, so it changes when you reconnect. For persistent variants, use a BP property (`query.property`).
 - Layer textures (horse style): Use `v.base = q.variant; v.overlay = q.mark_variant` for `Array.base` and `Array.overlay` and put two entries in `textures`. An undefined `v.index` made a pink head float around. Dynamic arrays such as horse armor use `Array.armor[variable.armor_texture_slot]`. There was also a report that only the first texture was read and they did not stack, and the saddle layer `query.is_saddled ? Texture.saddle : Texture.empty` was unresolved in the thread.
 - **Crash with more than 3 texture arrays**: Using more than 3 texture arrays of the form `Array.layerN[query.property(...)]` in one render controller crashed the game. Split them into several render controllers and list them in `render_controllers`. Measured (2026-11-19 Windows 1.26.65.1): four arrays in `arrays.textures` of one render controller, all four used in `textures`, drew without a crash (the first array's value). The indexes there were not `query.property(...)`; property-indexed arrays were not measured ([record](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)). Further measurement the same day showed that the number of `textures` **entries**, not the number of arrays, is the problem. Defining 15 arrays and using one, or using one array of 15 elements, drew, and up to 11 `textures` entries drew. With 12, whether through arrays or a list of `Texture.x`, the client froze right after the summon and again when re-entering a world where that entity was saved. 15 entries using all 15 arrays crashed ([record](../design/content-rendering-claims.mdx#3-render-controllers-and-textures)).
+
+import ScoreDye from '@site/src/examples/ScoreDye.mdx';
+import ScoreTint from '@site/src/examples/ScoreTint.mdx';
+
+### Select a wearable texture by score
+
+**Map the score to 0, 1 or 2 in the BP, write a synced player property and use it to select a texture in the RP.** To follow scoreboard commands, read [`query.scoreboard`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_scoreboard?view=minecraft-bedrock-stable) in BP animation controller transitions. Each state fires an event that writes a constant integer. The example displays red for 0 and below, green for 1 and blue for 2 and above.
+
+1. **Merge the first excerpt** into `minecraft:entity` in the BP definition of `minecraft:player`. Keep existing properties, animations, `animate` entries and events. Other packs replacing `player.json` may conflict.
+2. The next files are the BP animation controller and RP render controller. In the chest item's attachable, register textures named `red`, `green` and `blue`, the default geometry and material, and `controller.render.aw.tint_chest`. [Generate the complete test packs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#tint)
+3. Create the objective with `/scoreboard objectives add aw_dye dummy`. Equip the item and change the score with a command such as `/scoreboard players set @s aw_dye 2`. This changes the texture of the worn model.
+
+<ScoreTint />
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off. In a BP/RP pair without script modules the score condition, player property condition and actual color agreed in all nine checks. Removing the score or the objective restored red. In this setup the RP attachable read the wearer's property directly without `c.owning_entity`.
+
+| Expression location | Observed result |
+| --- | --- |
+| BP controller `transitions` | Followed scoreboard commands |
+| `q.scoreboard` directly in a BP event's `set_property` value | Expression failed to resolve and `triggerEvent` could not find the event |
+| `q.scoreboard` directly in an RP texture array | BP-only error and the first color even at 1 and 2 |
+| RP reading a property with `client_sync: false` | Missing property error and the first color even when the server read 1 and 2 |
+
+`{measured}` **High integer indices wrap when used directly.** Values 3, 4 and 5 gave red, green and blue. Both −1 and −5 gave red. For exact cycling with high scores, compute the integer remainder in script first. BP `math.mod` gave 1 for 16,777,217 modulo 3. The integer read by script gives a remainder of 2.
+
+#### When a script manages the score
+
+Keep the synced BP property and use this function in place of the controller and events. This targets stable `@minecraft/server` 2.12.0. Write the final value once after updating the score. If other packs or commands change it, refresh again or use the BP transitions above.
+
+<ScoreDye />
+
+`{measured}` Just after the last score was removed, `getScore(player)` threw an identity lookup error. When the player still had a score on another objective, it returned `undefined`. Checking the identity and objective first restored the default color in both cases. In 1.x, `isValid()` is a method.
+
+`{measured}` With two updates in one tick, comparing against `getProperty` on each write left the intermediate value in six of 27 combinations. For 0 → 1 → 0 the second comparison still reads 0 and skips the last write. Writing both times and writing just the final value each gave the final result on the next tick in 25 cases and after two ticks in the other two. The BP transition took 1–3 ticks in the 18 cases where the value changed. These timings refer to server properties.
+
+`{measured}` A self-targeted `setPropertyOverrideForEntity` changed the worn item's color too. The underlying property stayed at 0. Removing the override or rejoining the world restored the first color. [33 frames and raw records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#tint)
+
+Other accounts' views, remote display latency, inventory icons and player skin replacement remain untested.
 
 ### Example: choosing a texture with an int property
 

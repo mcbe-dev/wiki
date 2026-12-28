@@ -24,6 +24,34 @@ sources: [private-research, repo-guide]
 2. 3인칭으로 각 카트에 번갈아 탄다. 빨강은 0.8초 주기로 3픽셀, 파랑은 0.5초 주기로 6픽셀 출렁인다. 회전할 때도 몸과 좌석 사이 간격이 유지되는지 본다.
 3. `/scriptevent rlk:hop`으로 오버월드의 카트와 탑승자를 함께 점프시킨다. 시험에서는 양쪽에 값이 같은 틱 또는 한 틱 차이로 도착했다. 1인칭으로 바꾸면 손이 흔들리지 않도록 보정이 꺼진다.
 
+import RiderYaw from '@site/src/examples/RiderYaw.mdx';
+
+## 장식용 승객의 방향 맞추기
+
+탈것 위의 짐이나 포탑을 **별도 엔티티**로 태우고 수평 방향까지 맞추려면 승객의 BP에 [`minecraft:rotation_locked_to_vehicle`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rotation_locked_to_vehicle?view=minecraft-bedrock-stable)를 넣는다. 아래는 시험한 승객 정의다. 탈것의 `minecraft:rideable`에서 `family_types`에 `aw_guest`를 넣고 좌석을 하나 비워 둔다. RP에는 승객의 모델과 텍스처가 따로 필요하다.
+
+<RiderYaw />
+
+[실험 팩 생성과 44장 재판독](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rideyaw)
+
+- **승객이 보는 방향** `{실측}` Windows 정식판 1.26.71.1 로컬과 같은 빌드의 BDS에서 탈것과 승객 정의를 모두 `1.26.70`으로 두었다. 승객에게 다른 방향을 지정해도 15개 좌석 조건 × 6개 자세 전부 탈것과 yaw가 같았다. 일반 승객은 지정한 방향을 유지했다. 매 틱 탈것을 돌려도 두 환경에서 각각 72회 모두 다음 틱에 15마리가 따라왔다. 그때 탈것의 pitch는 25도, 승객은 0도였다.
+- **화면에서 보이는 방향** `{실측}` 위 90쌍의 몸 방향 표식은 최대 0.37도 차이로 맞았다. 정지한 탈것의 `getRotation().y`가 −90도여도 화면의 몸은 약 −14도인 경우가 있었다. `q.ride_body_y_rotation - q.body_y_rotation`만 승객 루트에 넣은 대조군은 최대 59.38도 어긋났다. 모델 축은 실제 화면에서도 확인한다.
+- **이름과 버전** `{실측}` 같은 엔진에서 승객 정의 12종(`1.21.90`~`1.26.70`)을 대조했다. 현재 이름은 모두 동작했고 `minecraft:body_rotation_locked_to_vehicle`는 모두 로드에 실패했다. 새 팩은 위 문서의 버전 조건을 따른다. 정의를 낮춰서 얻은 결과로 예전 실행 파일의 지원 여부를 판단할 수 없다.
+
+### 좌석 설정이 적용되지 않을 때
+
+**탈것 파일의 `format_version`부터 확인한다.** [26.60 변경 기록](https://www.minecraft.net/en-us/article/minecraft--bedrock-edition-26-60-changelog)에 따라 `seats`는 한 자리여도 배열로 쓴다. 아래 결과는 배열 한 자리에 `lock_rider_rotation: 0`, `rotate_rider_by: 45`를 주고 탈것을 0도로 세운 시험이다. 플레이어는 같은 마우스 입력을 양방향으로 주고, 끝에 탈것만 90도로 돌렸다. `{실측}`
+
+| 탈것 정의 | 객체 한 개만 준 대조군 | 일반 승객의 화면 방향 | 로컬 플레이어가 본 방향 |
+| --- | --- | --- | --- |
+| `1.21.90`, `1.26.59` | 로드됨 | 약 45도 | 45도에 고정, 탈것 회전 뒤 135도 |
+| `1.26.60`, `1.26.69`, `1.26.70` | `expected an array`로 로드 실패 | 약 78도 | 약 +83도와 −83도, 탈것 회전 뒤에도 −83도 |
+
+- `{실측}` 배열로 로드한 다섯 정의 모두 [`getSeats()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/Seat?view=minecraft-bedrock-stable)에서 제한 0과 회전 45를 읽었다. 일반 승객의 스크립트 yaw는 모두 처음 설정한 137도였다. **좌석 값이 읽혀도 화면과 입력에 적용됐다고 단정할 수 없다.**
+- `{실측}` `1.26.59`에서 회전 45만 주거나 제한 181도까지 직접 쓰면 제한값은 둘 다 181로 읽혔다. 플레이어 탑승 직후에는 각각 약 0도와 45도였다. 이 형식에서는 승객에 회전 잠금을 붙여도 좌석 오프셋이 화면에 남았다. 기존 카트의 형식을 올릴 때와 장식 승객에 오프셋을 줄 때 별도로 비교한다.
+
+한 자리 시험에서 승객 하나가 자리를 쓴다. 장식 수에 상한이 없는지, 실제 원격 관찰자에게도 회전 중 매 프레임 맞는지는 확인하지 않았다. 플레이어에 위 컴포넌트를 추가하는 시험도 하지 않았다.
+
 ## 내 탈것에 적용하기
 
 1. `addons/rider-link-kit/bp/entities/kart_red.json`을 바탕으로 좌석과 `lock_rider_rotation`을 설정한다. 주기, 진폭, 각도, 위상은 `client_sync` 프로퍼티로 둔다.

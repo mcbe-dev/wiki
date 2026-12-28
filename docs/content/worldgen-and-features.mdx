@@ -32,7 +32,43 @@ import OreFeatureRuleExample from '@site/src/examples/OreFeatureRule.mdx';
 
 <OreFeatureRuleExample />
 
-`iterations`는 청크당 시도 횟수, `scatter_chance`는 청크당 확률이다. 피처 룰 파일명은 식별자의 이름 부분과 같아야 한다(MCPE-242144). 다르면 Content Log에 `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'`가 나오고 "At least one of your resource or behavior packs failed to load."가 뜨지만 `/place featurerule`은 성공했다. 그런 룰이 자연 생성되는지는 재지 않았다 `{실측}`. 피처 파일명은 식별자와 달라도 된다. `features/some_other_name.json`의 `wiki:odd_ore`는 오류 없이 로드되고 `/place feature`로 놓였다 `{실측}`.
+`iterations`는 청크당 시도 횟수, `scatter_chance`는 청크당 확률이다. 피처 룰 파일명은 식별자의 이름 부분과 같아야 한다(MCPE-242144). 다르면 Content Log에 `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'`가 나오고 "At least one of your resource or behavior packs failed to load."가 뜨지만 `/place featurerule`은 성공했다. 당시에는 명령만 확인했다. 아래의 별도 시험에서 자연 생성도 확인했다 `{실측}`. 피처 파일명은 식별자와 달라도 된다. `features/some_other_name.json`의 `wiki:odd_ore`는 오류 없이 로드되고 `/place feature`로 놓였다 `{실측}`.
+
+### 파일명 불일치와 자연 생성
+
+배포할 때는 `aw:marker_rule`을 `feature_rules/marker_rule.json`에 둔다. 파일명 오류가 있어도 이미 지형에 생긴 블록을 놓칠 수 있다. **생성 여부는 명령 실행 전에 미방문 청크에서 확인한다.**
+
+Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 무한 월드 다섯 개를 같은 시드 122871로 새로 만들었다. `surface_pass`에서 지상 차원의 공기를 다이아몬드 블록 한 개로 바꾸는 룰을 썼다. 피처 형식은 1.21.0, 룰 형식은 1.13.0이다. `@minecraft/server`는 2.6.0을 요청했고 실행 버전은 2.12.0이었다.
+
+| 파일명 / 청크당 횟수 | 월드별 자연 생성 | 서쪽 9청크를 비운 뒤 명령으로 다시 놓인 수 |
+| --- | --- | --- |
+| `marker_rule.json` / 1 | 18/18, 18/18 | 각각 1 |
+| `other_name.json` / 1 | 18/18, 18/18 | 각각 1 |
+| `marker_rule.json` / 0 | 0/18 | 0, 명령 오류 |
+
+각 월드에서 양수·음수 좌표의 두 구역을 찾았다. 한 구역은 3×3청크이고 Y=286의 2,304칸을 모두 읽은 두 번의 결과가 같았다. 생성 위치는 각 청크의 최소 X, Z에서 4, 6만큼 떨어진 곳이었다. 같은 시드의 같은 좌표를 반복했으므로 독립적인 확률 표본으로 세지 않았다. `{실측}`
+
+파일명만 바꾼 두 월드에서 `FeatureRegistry`가 이름 불일치를 오류로 기록했다. 비교 코드에서 불일치를 알린 뒤에도 일치했을 때와 같은 등록 경로로 간다. 다른 오류나 버전, 차원에서도 배치된다고 보장할 수 없다. `{코드, 실측}`
+
+재현에 필요한 파일과 기록은 `trials/addon-runtime/`의 `generation.js`, `packs.mjs`, `results/generation.json`에 있다.
+
+### 피처를 바꿔 배포할 때
+
+**저장된 구역의 빈칸까지 새 피처가 채울 것으로 가정하지 않는다.** 기존 월드에서 광석을 반드시 공급해야 한다면 미방문 구역 외에 상점이나 제작법처럼 기존 지형을 그대로 쓸 수 있는 경로도 준비한다.
+
+같은 빌드에서 위 다섯 월드를 닫고 각각의 사본에 에메랄드 블록을 놓는 팩을 적용했다. 원래 룰 이름과 BP 헤더를 유지하고 파일명은 일치, 횟수는 1로 통일했다. 원래 파일명이 일치하고 횟수가 1이던 두 월드에서는 생성 설정 중 놓는 블록만 바뀌었다. 검사 단계에서는 명령으로 표식을 놓거나 지우지 않았다.
+
+| 교체 전 분류 | 위치 수 | 교체 뒤 Y=286의 표식 |
+| --- | --- | --- |
+| 저장 키 있음, 원래 표식 있음 | 33 | 다이아몬드 33 |
+| 저장 키 있음, 원래 표식 없음 | 42 | 두 표식 모두 없음 |
+| 방문했지만 저장 키 없음 | 15 | 에메랄드 15 |
+| 미방문, 저장 키 없음 | 90 | 에메랄드 90 |
+| 같은 시드의 새 대조 월드 | 36 | 에메랄드 36 |
+
+기존 다이아몬드는 공기만 바꾸는 룰의 대상이 아니다. 중요한 대조군은 **저장된 빈 위치 42곳**이다. 서쪽에서 지운 뒤 비워 둔 위치와 처음부터 횟수가 0이었던 위치가 포함된다. 방문한 90곳 중 15곳은 원본 저장 로그에 청크 키가 없었고 새 표식이 생겼다. 방문 이력만으로는 적용 범위를 예측하기 어렵다. 같은 시드와 좌표를 재사용한 횟수이며, 저장 비율이나 광석 분포의 추정치로 쓸 수 없다. `{실측}`
+
+저장소 조회와 장식 단계가 분리된 경로도 확인했다. 특정 청크가 왜 저장되지 않았는지, 개별 청크가 거친 분기, 지그소나 다른 차원의 동작은 미확인이다. `{코드}` 재현 절차는 `trials/addon-runtime/README.md`의 `upgrade`, 좌표별 기록은 `results/chunk-source.json`과 `results/chunk-update.json`에 있다.
 
 ## 2. 피처와 피처 룰 기본
 
@@ -46,7 +82,7 @@ import OreFeatureRuleExample from '@site/src/examples/OreFeatureRule.mdx';
 - 슈퍼플랫에서는 바이옴, 구조물 세트, 피처 룰이 돌지 않는다. `/place featurerule`, `/place feature`, `/place jigsaw`는 평지 월드의 로드된 청크에서 동작한다. `/place`는 명령 블록이나 함수에서 실행할 수 없다. `/place feature`와 자연 배치는 다르게 놓일 수 있다. `ore_feature`는 `/place feature`에서도 x, z가 +8 밀려 놓이고(MCPE-242122), 밀린 자리에 바꿀 블록이 없으면 "Feature could not be placed at this location."이 난다 `{실측}`.
 - 스크립트 배치는 `Dimension.placeFeature` / `placeFeatureRule`이다. 좌표를 무시한다는 보고와 성능 오버헤드 질문이 있다. 복잡한 피처 하나가 메인 스레드를 약 1초 막는다. 16x16x16 큐브로 나누고 `system.runJob`으로 다음 작업을 정하는 방식이 쓰였다.
 - 피처 생성은 코드로 한다. 손으로 중첩하지 말고 TS/Python/JS 스크립트로 피처와 Molang을 생성하라는 권장이 있다. 피처/scatter 배치는 스크립팅보다 빠르다.
-- 디버깅: 비 Molang-debug 빌드에서는 `q.log`가 없어 게임 안 디버깅이 어렵다. scatter가 안 되면 대개 JSON 오류(쉼표 누락)이니 린트하고 콘텐츠 로그를 본다. 바이옴/피처를 바꿀 때마다 월드를 다시 만든다(디스크에 저장된 오래된 청크가 정사각 경계를 만든다). db 파일만 지우고 시드를 유지해도 된다.
+- 디버깅: 비 Molang-debug 빌드에서는 `q.log`가 없어 게임 안 디버깅이 어렵다. scatter가 안 되면 대개 JSON 오류(쉼표 누락)이니 린트하고 콘텐츠 로그를 본다. 바이옴과 피처를 바꾼 뒤에는 같은 시드로 새 시험 월드를 만든다. 기존 저장본도 지원하려면 복사본에서 저장된 구역과 미방문 구역을 비교한다.
 - 바닐라 파일 구하기: 바닐라 피처/피처 룰 식별자는 샘플 팩의 `metadata/command_modules/mojang-commands.json`에 있다. 파일은 BDS zip의 `data/definitions/`, PC 설치 폴더, APK, 옛 features_archive.zip(1.18)에 있다. GitHub의 바닐라 BP 템플릿에는 바이옴 피처나 피처 룰이 없다. 모든 바닐라 피처/룰이 현재 파일에 있는 것은 아니며 많은 기본 바닐라 피처가 데이터 드리븐이 아니다(MCPE-242143). 예를 들어 포플러 나무의 피처 룰은 APK와 BDS 파일에 없다. 포플러 피처 자체는 있고, 무작위 가중치로 잎이 서로 다른 나무 피처 중 하나를 고른다. `{단일 보고}`
 
 ## 3. 월드젠 Molang

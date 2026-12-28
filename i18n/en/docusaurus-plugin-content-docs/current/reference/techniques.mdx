@@ -50,6 +50,24 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Linux BDS · 1.26.70.3** Format 1.26.70 accepted 32 min/max boxes and rejected 33.
 - **Open question** Do extra boxes survive a limit warning in formats 1.26.0 and 1.26.10?
 
+### Distinguish a wall torch input<RuleAnchor id="tech-torch-input" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** A side-mounted torch gave 0 on its supporting lamp and 15 on a custom consumer. The support direction filtered single inputs. A threshold of 0 reported falling edges.
+- **Code review · Windows · 1.26.71.1** Consumer and conductivity settings register separately. The power query returns a per-position value.
+- **Open question** Which internal branch accounts for the attachment difference?
+
+### A 60-way block without entities<RuleAnchor id="tech-sixty-steps" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** One model combined four quarter turns and 15 visual steps into 60 distinct 6° bins across a reload.
+- **Observed · Windows · 1.26.71.1** Placement used the sampled yaw. Downward selection rays hit only four distinct positions.
+- **Observed · Windows · 1.26.71.1** Both blocks stepped every two ticks and returned to their initial states after 60 changes in each direction.
+- **Code review · Windows · 1.26.71.1** Geometry validates the visual rotation state name separately for each axis.
+- **Open question** Do collision boxes and structure rotation behave the same way?
+
 ### Set collision box height<RuleAnchor id="tech-box-size" />
 
 [Read the guide](../content/blocks.mdx)
@@ -69,7 +87,23 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../content/blocks.mdx)
 
 - **Observed · Windows · 1.26.65** Changing state switched textures with the base component in place.
-- **Open question** Does a base handler still run when permutations add another handler?
+- **Observed · Windows · 1.26.71.1** With named V2 components, adding B with an interaction hook kept both A and B active. With only C and no interaction hook in the state, input arrived but neither handler ran.
+- **Observed · Windows · 1.26.71.1** The last matching custom list remained active. A later light-only condition left B in place. A repeated ID ran once with the parameters from the state.
+- **Code review · Windows · 1.26.71.1** The state list gates a hook before queuing. Dispatch combines it with the base list, retaining the state entry for duplicate IDs.
+- **Observed · Windows · 1.26.71.1** The base A received all 32 pre-placement calls. Four on-state placements with none of the hooks in the last list had no place, tick or player-break callbacks. On break the current block was air and brokenBlockPermutation retained the old state.
+- **Code review · Windows · 1.26.71.1** Pre-placement has a separate bit and event. Tick and player-break check their bits in the selected list before combining it with the base.
+- **Observed · Windows · 1.26.71.1** Even with a fixed three-tick period, changing state delayed the next call by three ticks. Toggling every tick or every other tick suppressed all calls for 30 ticks.
+- **Code review · Windows · 1.26.71.1** The scheduling path reads two integers from the tick configuration and passes the lower endpoint directly when both endpoints match.
+- **Observed · Windows · 1.26.71.1** When toggling every three ticks, all 26 callbacks coinciding with transitions read the new state.
+- **Open question** How does the remaining delay before unloading affect the first production tick and output quantity after reloading?
+
+### Machine ticks and missed clicks<RuleAnchor id="tech-tick-interact" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** Flipping a display every two ticks yielded 2 before events for 20 requests, rewriting the same value 20 for 20. Cached permutations reverted all 15 observed switch changes.
+- **Code review · Windows · 1.26.71.1** The block-use path checks two candidates at the position. Tick and interaction have distinct hook bits and event kinds.
+- **Open question** The branch taken by individual missed requests and results on remote servers or touch devices remain unknown.
 
 ### Connect glass of the same color<RuleAnchor id="tech-connected-glass" />
 
@@ -99,12 +133,40 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** In format 1.26.70 attack&#95;miss played on air swings but not on block hits.
 - **Open question** Does it play when invulnerability prevents damage?
 
-### Test fractional loot counts<RuleAnchor id="tech-loot-count" />
+### Loot counts and stack splitting<RuleAnchor id="tech-loot-count" />
 
 [Read the guide](../content/loot-and-trading.mdx)
 
 - **Observed** All 100 runs of set&#95;count with 1.5 returned one item.
-- **Open question** How is each draw from 0.5 to 2.5 converted to an integer?
+- **Observed · Windows · 1.26.71.1** A fixed 0.5 returned 1,024 empty arrays. With 0.5 to 2.5, 342 calls returned nothing, 336 returned one item and 346 returned two.
+- **Code review · Windows · 1.26.71.1** set&#95;count floors both endpoints before drawing from the inclusive integer range.
+- **Observed · Windows · 1.26.71.1** 129 stone returned stacks of 64, 64 and 1. Setting 60 then 10 on one entry yielded ten.
+- **Code review · Windows · 1.26.71.1** set&#95;count assigns a new quantity without adding the previous count.
+- **Open question** How do mob drops handle negative counts or counts beyond the stack limit?
+
+### Remaining durability of loot tools<RuleAnchor id="tech-loot-wear" />
+
+[Read the guide](../content/loot-and-trading.mdx)
+
+- **Observed · Windows · 1.26.71.1** With set&#95;damage 0.25, damage was 187 of 250 on iron pickaxes and 1170 of 1561 on diamond pickaxes.
+- **Code review · Windows · 1.26.71.1** The engine subtracts the selected fraction from one, multiplies by maximum durability and floors the product before writing Damage.
+- **Open question** What happens on the first use of a tool with damage equal to maximum durability?
+
+### Keep loot names and lore<RuleAnchor id="tech-loot-labels" />
+
+[Read the guide](../content/loot-and-trading.mdx)
+
+- **Observed · Windows · 1.26.71.1** Setting one stone to one again removed its earlier name and lore. Setting the count first preserved both fields.
+- **Code review · Windows · 1.26.71.1** A count assignment path replaces the tags with those on a temporary stack.
+- **Open question** Are earlier enchantments also removed?
+
+### Where to apply a loot condition<RuleAnchor id="tech-loot-gates" />
+
+[Read the guide](../content/loot-and-trading.mdx)
+
+- **Observed · Windows · 1.26.71.1** At chance zero the pool and entry returned nothing, a lone count function left one item, and a second count function left the previous three.
+- **Code review · Windows · 1.26.71.1** Pools, entries and functions share the condition parser. random&#95;chance checks whether the draw is less than the configured value.
+- **Open question** How do the odds change when one of several weighted entries fails a condition?
 
 ### Omit a trade price multiplier<RuleAnchor id="tech-price" />
 
@@ -120,6 +182,37 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed** Neither tested material reduction recipe produced a log error.
 - **Open question** Does CraftingData contain the recipe?
 
+### Crafting with two fire resistance potions<RuleAnchor id="tech-potion-pair" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two data 12 ingredients required two three-minute drinkable fire resistance potions. Registering 12+12, 12+13 and 13+13 together accepted mixed durations in either order.
+- **Code review · Windows · 1.26.71.1** Ingredient parsing handles numeric data and potion names. The comparison path includes an exception for 32767.
+- **Open question** Do recipe book autofill, player-brewed potions and remote servers give the same results?
+
+### Accumulating wear on a crafting tool<RuleAnchor id="tech-tool-wear" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** Shapeless recipes consumed the tool on both tables. A shaped second output lost its name and stayed at damage 4 on reuse with data 4. An iron block interaction preserved the name and raised damage from 3 to 4 even with a full inventory.
+- **Code review · Windows · 1.26.71.1** The shapeless parser diagnoses a result list with two or more entries. Craft event registration exposes player, block and itemStack.
+- **Observed · Windows · 1.26.71.1** No playerCraftRecipe was logged for the tool recipes at the regular and custom tables. Cutting cobblestone at the stonecutter was logged.
+- **Open question** How do concurrent multiplayer changes, automatic crafters and bulk crafting behave?
+
+### Four-cell crafting on a block<RuleAnchor id="tech-table-grid" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** Four ingots on the top face persisted as state 15. After rejoining, using the side turned them into one iron trapdoor.
+- **Observed · Windows · 1.26.71.1** A single press gave z = 0.75 in the interaction event and z = 0.448 in the view ray.
+- **Observed · Windows · 1.26.71.1** A failed grant preserved all four cells. Breaking a two-cell setup in Survival dropped two ingots.
+- **Observed · Windows BDS · 1.26.71.1** Exactly one request in each of 48 simulated pairs took effect. Breaking on the craft tick returned only the four ingredients.
+- **Observed · Windows BDS · 1.26.71.1** Changing the target still left a second simulated use rejected at nine ticks and accepted at ten.
+- **Code review · Windows · 1.26.71.1** The block interaction before event reads its coordinates and first-press flag from separate fields.
+- **Code review · Windows BDS · 1.26.71.1** The dedicated server has a simulated-use branch that stops when the difference from the previous value is below ten.
+- **Observed · Windows · 1.26.71.1** Each of three signed positions accepted one ingot per corrected cell. On BDS, eight simulated endpoint inputs kept the ingots and 20 interior inputs spent one each.
+- **Open question** What happens when separate accounts press simultaneously or a replacement block has identical state?
+
 ### Tag a smithing addition<RuleAnchor id="tech-smithing" />
 
 [Read the guide](../content/recipes.mdx)
@@ -133,7 +226,24 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · 1.26.70.3** In this test the shifting range started at 854.
 - **Observed · 1.26.63** Registering custom items shifted vanilla IDs from 853 up.
-- **Open question** Is the boundary the same with the target build and pack order?
+- **Observed · Windows · 1.26.71.1** Adding one or four custom items shifted only the 35 entries at 854–888. Reversing the two packs reordered the custom items at 854–857.
+- **Observed · Windows · 1.26.71.1** A slot bound to 854 changed icons across stacks. The ice ball by name kept its icon across all five worlds.
+- **Observed · Windows · 1.26.71.1** Literal 264 became 306 and 318 became 359. Input 512 stayed at 512 while 513 became 358.
+- **Code review · Windows · 1.26.71.1** New definitions and vanilla registrations share a counter. Unnamed literals trigger a legacy lookup at 257 or above. An empty result skips replacement.
+- **Observed · Windows · 1.26.71.1** Two packs sharing a file path registered both distinct identifiers. A shared identifier registered once and the first active pack supplied even the named icon.
+- **Code review · Windows · 1.26.71.1** The diagnostic path for an item already overridden by a higher pack bypasses the new registration call.
+- **Open question** Do nested paths and case, remote servers or mobile clients change registration order?
+
+### Read damage and remaining durability on equipped armor<RuleAnchor id="tech-armor-meter" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** Damage and remainder displayed with query.armor&#95;damage&#95;slot(0–3) and known maxima agreed with script for all 42 visible slots of custom and iron gear.
+- **Observed · Windows · 1.26.71.1** Equipping edited boots changed damage from 110 to 238. One hit left them equipped at 239, the next removed them. Iron armor damage increased only with unbreakable off.
+- **Observed · Windows · 1.26.71.1** Retaining the getEquipment stack matched 96 reads per property over three conditions. Three temporary-stack access patterns always threw.
+- **Observed · Windows · 1.26.71.1** In attachable part&#95;visibility the maximum and remainder queries reported a missing item. query.item&#95;remaining&#95;durability failed to resolve.
+- **Code review · Windows · 1.26.71.1** The slot query and script read damage through the equipment container. The other two queries test a different context field. The script getters validate their stack reference.
+- **Open question** When do values refresh for slot 4, other mobs, mobile and remote players?
 
 ## Entities
 
@@ -186,14 +296,179 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** The recorded entityRemove occurred at tick 21 with death counted as tick zero.
 - **Open question** Does this sequence hold in multiplayer and on a dedicated server?
 
+### Set fixed projectile damage by file format<RuleAnchor id="tech-projectile-damage" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** We tested 64 combinations each locally and on Windows BDS. A scalar 6 dealt damage in format 1.26.49. In 1.26.50 the scalar failed to load and the min/max object worked.
+- **Observed · Windows · 1.26.71.1** With min/max, all 12 formats tested through 1.26.49 fired entityHurt with zero damage in both environments. Four recorded three contacts for one shot.
+- **Code review · Windows · 1.26.71.1** The earlier reader handles numbers, two-element arrays and range&#95;min/range&#95;max. The other schema registers min/max for FloatRange.
+- **Open question** How does damage vary with unequal endpoints, armor and speed scaling?
+
+### Reflect a projectile off walls and floors<RuleAnchor id="tech-wall-bounce" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** After storing speed and moving 0.16 blocks outward from impact, the same straight shot reversed the normal component on all six faces locally and on Windows BDS.
+- **Observed · Windows · 1.26.71.1** Both bounce settings still gave nine contacts on one face. Velocity at contact, hitVector length and original speed differed, changing the arrival tick.
+- **Observed · Windows · 1.26.71.1** In the eight-shot example seven shots reflected three times with damping and then disappeared. One missed the walls and expired at tick 100.
+- **Observed · Windows · 1.26.71.1** In 21 hits with cow or player shooters, source was the shooter. Only six hits with the arrow runtime ID gave the shooter as damagingEntity.
+- **Code review · Windows · 1.26.71.1** The block contact event stores position and direction separately. The shoot binding passes input magnitude and normalized direction separately.
+- **Open question** How should offsets and speed change for thin blocks, corners, drag, gravity, chunk unloads and remote play?
+
+### Configure block and entity pushes independently<RuleAnchor id="tech-push-limits" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With block pushes off the actor stayed put on moving stone, yet direct piston or stone contact displaced it by 0.8 blocks.
+- **Observed · Windows · 1.26.71.1** On this build the legacy pushable key worked in entity format 1.26.9 and failed to load in 1.26.10.
+- **Observed · Windows · 1.26.71.1** For two 0.6-wide actors, changing target format 1.26.39 to 1.26.40 shifted the default push cutoff from a center distance of 0.800 to 0.600.
+- **Code review · Windows · 1.26.71.1** Pistons look up the block push component. Entity pushes can check strict overlap after the candidate search.
+- **Open question** Retraction, shulker boxes, attacks and remote players remain untested.
+
 ## Script API and commands
 
-### Size dynamic property strings<RuleAnchor id="tech-dp-limit" />
+### Size individual and combined dynamic properties<RuleAnchor id="tech-dp-limit" />
 
 [Read the guide](../scripting/dynamic-properties-and-storage.mdx)
 
 - **Observed** The tested string limit was 10,922 Korean characters.
-- **Open question** Which owner is subject to the 128 KiB aggregate limit in code?
+- **Observed · Windows · 1.26.71.1** The world held 1,056,264 bytes and the player and armor stand each held 160,040 bytes. Every value matched after reopening the world.
+- **Observed · Windows · 1.26.71.1** A detached iron pickaxe accepted a 32,767-byte string and rejected a 32,768-byte replacement. Five keys on another pickaxe totaled 160,040 bytes in memory.
+- **Code review · Windows · 1.26.71.1** Single-key setters reject strings starting at 32,768 bytes. The 1 MiB and 128 KiB constants occur in legacy world and entity-type definition registration.
+- **Observed · Windows · 1.26.71.1** A 32,768-byte string left the original values intact in all 32 failed batches across four targets, including requested deletions.
+- **Code review · Windows · 1.26.71.1** A second loop writes individual keys after the validation pass.
+- **Open question** When do larger batches passing validation cause delays or save failures?
+
+### Recover dynamic properties after a pack update<RuleAnchor id="tech-dp-owner" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** Changing only the header UUID hid world and player values. Changing only the script module UUID hid the pickaxe value. A version or data-module-only change kept all three.
+- **Code review · Windows · 1.26.71.1** World and entity lookups use the pack header string in ContextConfig. ItemStack lookups use the script module string.
+- **Observed · Windows · 1.26.71.1** Restoring the original pack exposed all three values after saving with different UUIDs or saving without the pack.
+- **Observed · Windows · 1.26.71.1** Clearing the world, player and pickaxe in A preserved the same key in B on all three targets after reopening.
+- **Open question** How does this behave on older saves with overlapping module and header keys or after migration to Realms?
+
+### Budget block storage across state changes<RuleAnchor id="tech-dp-block" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two packs each used 1,024 bytes on the same block. One string held 987 UTF-8 bytes and 36 numbers fit.
+- **Code review · Windows · 1.26.71.1** For each header, block storage subtracts the previous cost and adds the replacement. A string costs 37 bytes plus its payload. Other values cost 28 bytes each.
+- **Observed · Windows · 1.26.71.1** Values survived state changes and a reload. Replacing the block with another storage-enabled ID or breaking and placing it again left the store empty.
+- **Observed · Windows · 1.26.71.1** After a script module swap, block values stayed visible. Changing the header hid values only from the affected pack.
+- **Observed · Windows · 1.26.71.1** The (+DATA) label on block.getItemStack(1, true) did not establish either pack’s block keys. Placing the granted item immediately or after a rejoin produced empty storage.
+- **Observed · Windows · 1.26.71.1** With experiments off in Survival, each pack updated minecraft:block&#95;dynamic&#95;properties on the single collected drop and wrote it back. Both values survived a rejoin and placement while the on state reset.
+- **Code review · Windows · 1.26.71.1** The item-side block property setter uses the block budget check and dedicated serialization. The (+DATA) label is produced on a separate path.
+- **Open question** How can concurrent breaks and pickups of identical machines be correlated without duplication?
+
+### Transfer block properties with loot<RuleAnchor id="tech-dp-drop" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** In Survival with Upcoming Creator Features, carry&#95;over&#95;block&#95;entity&#95;data and dynamic&#95;properties set to true preserved both packs’ keys in the drop and placed block. With the experiment off the function was rejected but the item dropped.
+- **Code review · Windows · 1.26.71.1** A separate loot registry checks an experiment flag. The enabled dynamic&#95;properties branch calls the same serialization routine as the item-side block setter.
+- **Open question** Which keys remain readable on the item and placed block across a pack header or script UUID change?
+
+### Diagonal block ray reach<RuleAnchor id="tech-ray-reach" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two equally distant stone targets first registered at 5 on axis and 7 diagonally.
+- **Code review · Windows · 1.26.71.1** The native path normalizes direction for the endpoint and passes a separate integer.
+- **Open question** Do the thresholds hold away from the block center?
+
+### Finding brewed items<RuleAnchor id="tech-brew-find" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Fresh keys missed custom brews with find, findLast and contains even after rejoining. Scanning typeId or using a key read from the slot succeeded.
+- **Code review · Windows · 1.26.71.1** A brewing branch writes wasJustBrewed and the find and findLast bindings pass stack copies.
+- **Open question** The isolated effect of wasJustBrewed, vanilla potions and remote servers remain untested.
+
+### Track mob targets on the stable API<RuleAnchor id="tech-target-events" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** A switch to B produced only acquisition. Killing the target still delivered its escape command, but removing it left only the attacker's command.
+- **Observed · Windows · 1.26.71.1** A shared target lost the first pair number. Copying stable target codes to 32 attackers kept both groups separate in this trial.
+- **Code review · Windows · 1.26.71.1** Acquisition and clearing use distinct ID lookups. A target command needs a resolved target in its context.
+- **Open question** Do links persist with other AI goals or across chunk reloads?
+
+### Comparing script declaration ranges with loaded modules<RuleAnchor id="tech-api-range" />
+
+[Read the guide](../scripting/versions-and-beta.mdx)
+
+- **Observed · Windows · 1.26.71.1** In separate single-pack worlds, requests for 1.0.0 and 2.0.0 were promoted to 1.19.0 and 2.12.0. Each received two clicks.
+- **Observed · Windows · 1.26.71.1** Across both orders of 33 packs, eight clicks produced 264 callbacks. isValid was a function for 1.x requests and a boolean for 2.x.
+- **Observed · Windows · 1.26.71.1** Only the first subscriber ran for each of four clicks when every subscriber was set to cancel.
+- **Code review · Windows · 1.26.71.1** The loader records promotions separately. The block interaction before-event registration referenced 1.15.0.
+- **Open question** Which calls work on older game builds and remote servers?
+
+### Block face interactions and ray hits<RuleAnchor id="tech-face-cell" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** Raw 2.x event coordinates selected another cell at 144 of 192 points. Correcting the axes with negative block positions matched all 192.
+- **Observed · Windows · 1.26.71.1** Rays from 1.62 above the feet matched all 192 points. View queries hit another face at 16 top targets and another top cell at 16.
+- **Observed · Windows · 1.26.71.1** Before and after recorded identical ticks and positions on 14 wool placements. Only before recorded the two pickaxe presses.
+- **Code review · Windows · 1.26.71.1** Shared interaction event code stores the original coordinates and absolute fractional parts in separate fields.
+- **Open question** Can the same cell be selected with touch, sneaking, large coordinates or multiple collision boxes?
+
+### Versioned block state palettes<RuleAnchor id="tech-state-code" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** All 48 combinations of five types round-tripped. Full JSON added 3,772 bytes to the property total, the list of codes 169.
+- **Observed · Windows · 1.26.71.1** Reading with the reordered palette changed 23 entries. Decoding with the old palette before conversion preserved all 48 after reloading.
+- **Observed · Windows · 1.26.71.1** Removing a level changed eight entries to the first value. The migration stopped at the first missing value and preserved the original codes.
+- **Observed · Windows · 1.26.71.1** Seven validValues lists failed on spread but copied with Array.from. Only 183 of 331 candidates across 15 types retained both ID and states.
+- **Observed · Windows · 1.26.71.1** Reversing the two direction keys changed 30 of 40 chest and wooden door results.
+- **Code review · Windows · 1.26.71.1** getAllStates feeds two traversals into a common function. resolve and withState have separate registration tables and failure branches.
+- **Open question** Will all candidates retain their state after placement and neighbor updates?
+
+### Scheduling clicks during builds and cancelling jobs<RuleAnchor id="tech-job-queue" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Across two local worlds FIFO clicks waited 63–168 ticks. Rotating ties and weighted service both gave zero-tick waits here. Weighted service also started the lowest lane in tick one.
+- **Observed · Windows · 1.26.71.1** Four generators yielding per cell wrote 3,072 blocks in two ticks on each of four runs. First-tick counts ranged from 1,490 to 1,952.
+- **Observed · Windows · 1.26.71.1** Local jobs cancelled before their first step or from inside step three showed no finally after 25 ticks. On Windows BDS a pre-start return also skipped cleanup. Explicit releases each ran once.
+- **Code review · Windows · 1.26.71.1** The Windows engine matches a byte and ID to remove a pending record or mark an active record to skip further iterations.
+- **Open question** How long until display with a long queue of peers, a remote connection or a mobile device?
+
+### Offline credits and same-name fake participants<RuleAnchor id="tech-offline-score" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** A valid Player identity on empty Windows BDS saved 20→27 and a gift of 3. On local return the same-name fake separately held 950.
+- **Observed · Windows · 1.26.71.1** Keeping the index while removing the balance yielded undefined and adding 11 gave 11. Removing all entries invalidated the participant.
+- **Observed · Windows · 1.26.71.1** On local return with no player scores, an exact-name fake retained its ID and both balances as a Player. Changed case or an existing player entry kept them separate.
+- **Observed · Windows · 1.26.71.1** Two disconnected simulated players shared one display name but distinct keys received 27 and 29. Spawning the same names again did not reconnect them.
+- **Code review · Windows · 1.26.71.1** Both Windows binaries split three participant lookups and have a branch to convert a fake when a player key is absent.
+- **Open question** Do identifiers persist with multiple real remote BDS accounts, renames and version upgrades?
+
+### Blocking selected interactions on clicks and holds<RuleAnchor id="tech-interaction-guard" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Across 14 targets in two local worlds, cancelling every input yielded 0/28 trials with interaction after events. First-only cancellation let all 28 operate the same target 4–7 ticks later.
+- **Observed · Windows · 1.26.71.1** Sneaking empty-handed or standing with wool could open a chest. Combining sneak and red wool placed one block north of a chest or barrel without opening a window.
+- **Observed · Windows · 1.26.71.1** Across 1,507 vanilla default permutations locally and on BDS, trapdoors matched just 22 trapdoors. Doors, trapdoors and fence gates shared one&#95;way&#95;collidable.
+- **Observed · Windows · 1.26.71.1** With interaction cancellation enabled, left clicks still broke the chest and door and redstone still opened doors and trapdoors.
+- **Code review · Windows · 1.26.71.1** The local Windows engine copies the initial-input byte to +5C, separately initializes the cancel byte at +88 and reads the result.
+- **Open question** Which exceptions are needed for other items and faces, hoppers, touch or remote clients?
+
+### Detect attack swings in air and against entities<RuleAnchor id="tech-attack-swing" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Of 315 swings in two local worlds, 283 were attacks, 49 empty-handed and 234 with an item. Seven filters matched the ticks selected from the full stream.
+- **Observed · Windows · 1.26.71.1** Eight iron sword inputs yielded different swing, contact and damage counts. In two of 13 single-press contacts, the swing preceded contact by a tick.
+- **Observed · Windows · 1.26.71.1** The view query returned the calf in five 16° trials without contact. A ray from 1.62 above the feet agreed with contact presence across all 20 adult and calf trials.
+- **Code review · Windows · 1.26.71.1** Swing dispatch skips entries that fail either the hand or source filter. The hit target, cancellation and damage belong to separate events.
+- **Open question** How do pose, touch input and remote play affect swing and contact timing and repetition?
 
 ### Check non-player pitch persistence<RuleAnchor id="tech-pitch" />
 
@@ -222,7 +497,36 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../scripting/events.mdx)
 
 - **Observed · Linux BDS · 1.26.70.3** In a two-pack beforeEvents.explosion test, cancellation in the first pack skipped the next handler.
-- **Open question** Does this apply to multiple handlers in a single pack?
+- **Observed · Windows · 1.26.71.1** For explosions, breaking and block interaction in one pack, a later subscriber writing false to cancel on the same event allowed the action after an earlier true.
+- **Observed · Windows · 1.26.71.1** With one subscriber per pack for the same three events, cancellation in the first pack skipped the second. Reversing pack order changed which ran first.
+- **Code review · Windows · 1.26.71.1** The inner signal loop does not check cancellation after each subscriber. The outer loop skips later signals when a signal returns canceled.
+- **Observed · Windows · 1.26.71.1** Across 72 trials with either dependency direction or none and both active orders, the first active pack ran first. After A canceled, its glass-only subscriber could clear cancellation for glass while stone stayed protected.
+- **Observed · Windows · 1.26.71.1** Before and after a player break, a match in either blockTypes or permutations passed. Empty arrays alone matched all ten actions.
+- **Code review · Windows · 1.26.71.1** A match in either list or two empty lists reaches the common subscriber check.
+- **Observed · Windows · 1.26.71.1** With one pack, throwing before canceling allowed the break. Throwing after cancellation left the stone in place and both later subscribers read true. Throwing in the first after callback did not stop the next two.
+- **Observed · Windows · 1.26.71.1** Replacing the second listener inside the first after callback left the original listener on that action. The next two actions ran the previous third listener followed by the replacement.
+- **Code review · Windows · 1.26.71.1** The after-break signal defers additions and removals in separate lists until its dispatch depth reaches zero.
+- **Observed · Windows · 1.26.71.1** Over 32 attempts with two packs, an exception after the first pack canceled skipped the second pack. Throwing before cancellation allowed both after callbacks.
+- **Code review · Windows · 1.26.71.1** On return from a before-break signal, the outer loop retains the cancellation byte and uses it to decide whether to advance.
+- **Open question** When protection changes during sustained mining, does each completed break grant only one reward?
+
+### Cooperating packs and missing script events<RuleAnchor id="tech-pack-discovery" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Either pack order delivered the valid feature reply. Both a late provider and an absent provider gave an empty result at the deadline.
+- **Observed · Windows · 1.26.71.1** Use one subscription for multiple namespaces. Registering the same callback twice retained only the first filter.
+- **Observed · Windows · 1.26.71.1** Command payloads reached 2,048 bytes and failed at 2,049 in Korean and ASCII. The API delivered 2,049 bytes.
+- **Code review · Windows · 1.26.71.1** Commands check plain text length separately. Subscriber filters compare the prefix before the last colon.
+- **Open question** What are the maximum API message size and remote reply timing?
+
+### Detect piston destruction<RuleAnchor id="tech-piston-break" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** The onBreak source of a popped custom block was the regular or sticky piston base, even with intervening stone or drops disabled. Attached locations omitted the destroyed cell.
+- **Code review · Windows · 1.26.71.1** The break source and old permutation are separate properties. Both attachment methods iterate the same array of 12-byte coordinates.
+- **Open question** How can concurrent changes to vanilla blocks be distinguished?
 
 ### Detect an open chest<RuleAnchor id="tech-container-filter" />
 
@@ -296,6 +600,23 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Open question** How does gamepad&#95;cursor&#95;deflection&#95;mode affect controller input?
 - **Open question** Does cache&#95;screen reuse the previous screen state?
 - **Open question** Does load&#95;screen&#95;immediately affect the first frame?
+
+### Inventory toggles and saved settings<RuleAnchor id="tech-toggle-retain" />
+
+[Read the guide](../json-ui/input-buttons-toggles.mdx) · [INP-58](../reference/rules/input-buttons-toggles.mdx#inp-58)
+
+- **Observed · Windows · 1.26.71.1** An inventory toggle exposes its current value through &#96;#toggle&#95;state&#96;. Two non-radio toggles sharing a &#96;toggle&#95;name&#96; remained independent. Even with a view binding linking toggles, reopening the inventory restored their respective &#96;toggle&#95;default&#95;state&#96; values.
+- **Code review · Windows · 1.26.71.1** Non-radio initialization copies the default bit into the current bit and writes #toggle&#95;state.
+- **Observed · Windows · 1.26.71.1** A separate server form read the saved player dynamic property as its default after cancellation and a game restart.
+- **Open question** Touch, remote servers and other accounts remain untested.
+
+### Keeping chest labels visible on press<RuleAnchor id="tech-hover-memory" />
+
+[Read the guide](../json-ui/screen-hosts-and-data.mdx) · [HOST-55](../reference/rules/screen-hosts-and-data.mdx#host-55) · [BND-18](../reference/rules/bindings.mdx#bnd-18)
+
+- **Observed · Windows · 1.26.71.1** Pressing a small chest slot also blanked direct &#96;#hover&#95;text&#96; labels for other slots. Keeping the last nonempty value and hiding the label when its slot had &#96;#item&#95;id&#95;aux&#96; of -1 preserved names during presses and hid empty slots.
+- **Code review · Windows · 1.26.71.1** The text callback can return empty before looking up a slot. The numeric callback uses a separate path.
+- **Open question** Mid-press replacements, touch input and remote servers remain untested.
 
 ### Change global formatting colors<RuleAnchor id="tech-global-colors" />
 
@@ -439,6 +760,27 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** After failure at eight slots, restoring 36 slots did not reopen the chest until reconnecting.
 - **Open question** Which code path retains this failure for block screens?
 
+### Double chest controls and capacity<RuleAnchor id="tech-chest-copy" />
+
+[Read the guide](../server-ui/inventory-menus.mdx)
+
+- **Observed · Windows · 1.26.71.1** Mirrors of 52 and 53 changed persistent slots. Indices 54 and 55 did not accept items and size stayed at 54.
+- **Code review · Windows · 1.26.71.1** Screen selection and the 27/54 capacity return are separate paths.
+- **Open question** How does Pocket UI display out-of-range indices?
+
+### Vault deposits and cursor recovery<RuleAnchor id="tech-vault-move" />
+
+[Read the guide](../server-ui/inventory-menus.mdx)
+
+- **Observed · Windows · 1.26.71.1** A targeted move overwrote its destination even with an empty source. Swapping put the other stack at the source.
+- **Observed · Windows · 1.26.71.1** After a partial transfer both the source and return value showed three. An earlier empty slot took precedence over a later merge.
+- **Observed · Windows · 1.26.71.1** The source check rejected a repeated deposit. The name, lore, damage, enchantment and dynamic property survived swapping and reopening the world.
+- **Observed · Windows · 1.26.71.1** Closing with a pickaxe on the cursor returned it to a free hotbar slot. With full inventory it dropped once.
+- **Code review · Windows · 1.26.71.1** Targeted move clears the source. Transfer writes the remainder back. Chest serialization handles stack tags.
+- **Observed · Windows BDS · 1.26.71.1** When two simulated players requested one tool on the same tick only the first got it in 16 pairs. Replacing the source rejected both in 16 pairs.
+- **Code review · Windows BDS · 1.26.71.1** The dedicated server also has a targeted move path that writes the destination then clears the source.
+- **Open question** Does exactly one tool remain under concurrent access by another account or a forced shutdown?
+
 ### Retain the last HUD value<RuleAnchor id="tech-hud-latch" />
 
 [Read the guide](../guides/hud-server-data.mdx) · [BND-18](../reference/rules/bindings.mdx#bnd-18) · [json-ui-claims](https://github.com/mcbe-dev/wiki/tree/main/addons/json-ui-claims)
@@ -467,7 +809,10 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Not reproduced · Windows · 1.26.65.1** After a 30-button form, a four-button form reported 4 for #form&#95;button&#95;length.
 - **Observed · Windows · 1.26.52** A smaller form retained the previous large count.
 - **Code review · Windows · 1.26.70.3** The client reads the length of the current form’s buttons array.
-- **Open question** Which screen reuse or binding conditions leave a stale size?
+- **Observed · Windows · 1.26.71.1** Across 20 opens, always and always&#95;when&#95;visible tracked the current rows, including four after 93. The visible condition left a blank label and no visible cells.
+- **Observed · Windows · 1.26.71.1** In seven rows with four buttons, a header, a label and a divider, clicking the last button returned 3 in the response and selection.
+- **Code review · Windows · 1.26.71.1** The current array counts all rows. Clicks read option&#95;index. Both visible and always&#95;when&#95;visible check visibility.
+- **Open question** When can a retained native screen or a different router miss a refresh?
 
 ### Check slot and overlay input<RuleAnchor id="tech-slot-input" />
 
@@ -679,12 +1024,33 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.65** A file that failed in models/foo rendered in models/entity.
 - **Open question** Are subfolders of models/entity scanned?
 
+### Cull two bones on connected furniture<RuleAnchor id="tech-rail-culling" />
+
+[Read the guide](../rendering/block-rendering.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two east rules hid both bones. The tested direction rotated with the block. Stand height stayed constant on a full collision box.
+- **Code review · Windows · 1.26.71.1** The client culling schema registers direction and geometry&#95;part per rule, with bone inside geometry&#95;part.
+- **Open question** Does this also cull nested children?
+
 ### Detect off-screen entities<RuleAnchor id="tech-on-screen" />
 
 [Read the guide](../rendering/render-controllers.mdx)
 
 - **Observed** q.is&#95;on&#95;screen was false for the entity behind the camera.
 - **Open question** Does the same test apply to distance culling and paper dolls?
+
+### Select a wearable texture by score<RuleAnchor id="tech-score-texture" />
+
+[Read the guide](../rendering/render-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** BP transitions read scores and fired constant integer events without a script module. All nine score and synced property checks agreed with the wearable color.
+- **Observed · Windows · 1.26.71.1** Score queries directly in BP set&#95;property and in an RP array gave different errors. The wearable also failed to read an unsynced property.
+- **Observed · Windows · 1.26.71.1** In a three-texture array indices 3, 4, 5 picked 0, 1, 2. Both −1 and −5 picked 0. BP modulo 3 returned 1 for 16,777,217.
+- **Observed · Windows · 1.26.71.1** After removing the last score, getScore(player) threw. With a score on another objective it returned undefined. Checking the identity and objective first restored the default color.
+- **Observed · Windows · 1.26.71.1** Comparing before each write left intermediate values in six of 27 same-tick pairs. Both unconditional writes, one final write and BP transitions all converged.
+- **Observed · Windows · 1.26.71.1** A self-targeted property override appeared on worn gear. Both removing it and rejoining restored the underlying property color.
+- **Code review · Windows · 1.26.71.1** The RP rejection and expression resolution error use separate paths. The score query converts integers to single precision. getScore handles identity lookup failure separately.
+- **Open question** What happens with remote viewers, other accounts, inventory icons or player skins?
 
 ### Tune atlas mip colors<RuleAnchor id="tech-mip-color" />
 
@@ -724,6 +1090,17 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** Separate q.life&#95;time clocks left rider and kart out of phase.
 - **Open question** Does the motion stay aligned for a remote observer?
 - **Open question** Does the motion also match on Persona skins?
+
+### Align a decorative passenger with vehicle yaw<RuleAnchor id="tech-rider-yaw" />
+
+[Read the guide](../guides/rider-animation.mdx)
+
+- **Observed · Windows · 1.26.71.1** With both definitions at 1.26.70, rotation&#95;locked&#95;to&#95;vehicle on the passenger aligned all 90 yaw pairs per environment on local and BDS. All 15 matched by the next tick on each of 72 turns. The sampled pitches were 25 and 0 degrees.
+- **Observed · Windows · 1.26.71.1** With 1.26.70 definitions the largest difference between 90 marker pairs was 0.37° with the passenger component and 59.38° with the ride minus passenger body yaw expression.
+- **Observed · Windows · 1.26.71.1** With seat limit 0 and rotation 45, the local player stayed at 45° with vehicle format 1.26.59 and turned to about 83° under the same input at 1.26.60. The API reported the same values.
+- **Observed · Windows · 1.26.71.1** On this build all 12 passenger formats worked with rotation&#95;locked&#95;to&#95;vehicle. All 12 rejected body&#95;rotation&#95;locked&#95;to&#95;vehicle.
+- **Code review · Windows · 1.26.71.1** The passenger system gates separate yaw and body copies on actor flag 126. Seat data separates key presence from angle.
+- **Open question** Does every turning frame align for an independent remote observer?
 
 ### Attach a passenger seat directly to a model bone<RuleAnchor id="tech-seat-bone" />
 
@@ -776,6 +1153,39 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** At speed five with downward speed three, a floor threshold of 3.1 produced no splash.
 - **Observed · Windows · 1.26.71.1** A vertical drop at speed five produced a splash even at threshold five.
 - **Open question** Does the same rule hold at slopes and corners?
+
+### Separate spawn offsets from render expressions<RuleAnchor id="tech-edge-spawn" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** An offset counter drew cube edges. The render expression changed size and color without reapplying spawn offsets.
+- **Code review · Windows · 1.26.71.1** The point shape vector and particle render expression have separate evaluation paths.
+- **Open question** Does coordinate evaluation order hold in other rendering environments?
+
+### World time in child particles<RuleAnchor id="tech-child-clock" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Only the emitter&#95;bound child followed the clock of an animation-emitted parent. Command-emitted parents and children did not respond.
+- **Code review · Windows · 1.26.71.1** The clock query checks a context pointer and event parsing distinguishes child types.
+- **Observed · Windows · 1.26.71.1** A child with clock-driven tint and alpha appeared white on both backgrounds at noon and showed the background at midnight.
+- **Open question** Do positions match with locators and repeated emission in motion?
+
+### Pass particle spawn coordinates<RuleAnchor id="tech-particle-position" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Moving the emitting entity changed the query color. A direct command or script spawn reported a missing entity for the query.
+- **Code review · Windows · 1.26.71.1** The position query checks for an entity context and selects an axis.
+- **Open question** Can displacement from velocity also be read?
+
+### Particle markers and opaque walls<RuleAnchor id="tech-particle-wall" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Stone and black concrete hid all three particle materials and their depth variants. All 15 centers remained visible through glass.
+- **Code review · Windows · 1.26.71.1** The client references three base particle materials and handles depth states and depthFunc in general material code.
+- **Open question** Do derived material settings reach particle draw calls?
 
 ## Servers and protocols
 
@@ -830,7 +1240,12 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../content/worldgen-and-features.mdx)
 
 - **Observed** The /place featurerule command succeeded despite a file name mismatch log.
-- **Open question** Does the rule generate features naturally in new chunks?
+- **Observed · Windows · 1.26.71.1** Both renamed worlds logged the error and generated one marker per chunk in all 18 chunks. Matching names did the same. Zero attempts left both areas empty.
+- **Code review · Windows · 1.26.71.1** After reporting a rule file name mismatch, the loader rejoins the matching registration path.
+- **Observed · Windows · 1.26.71.1** After clearing the western markers, the command placed one in each of four one-attempt worlds. The zero-attempt world reported an error and placed none.
+- **Observed · Windows · 1.26.71.1** In five world copies, none of the 75 positions with saved chunk keys received the new marker. All 15 visited positions without keys and all 90 unvisited positions received it.
+- **Code review · Windows · 1.26.71.1** Storage lookup and task selection are separate. One load path attempts a transition from 1 to 6. Decoration is selected by a transition from 4 to 5.
+- **Open question** How do block changes, time spent in the area and nearby structures affect the 15 visited positions with no saved keys?
 
 ### Check runtime biome changes<RuleAnchor id="tech-biome-edit" />
 

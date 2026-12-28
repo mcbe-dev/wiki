@@ -266,6 +266,20 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 
 즉시 방출한 8개가 0.6 간격으로 놓이고 크기가 차례로 커졌으며 2초 뒤에도 크기가 그대로였다. `particle_initialization.per_render_expression`에서 카운터를 올리는 방식은 모든 파티클이 같은 값을 읽어 함께 커졌으므로 번호가 되지 않았다([실측 기록](../design/content-rendering-claims.mdx#4-particles)).
 
+import EdgeSpawn from '@site/src/examples/EdgeSpawn.mdx';
+
+### 정육면체의 모서리에 입자 배치하기
+
+**생성 위치는 `emitter_shape_point.offset`에서 계산한다.** `particle_initialization.per_render_expression`에서 변수를 바꿔도 이미 생성된 입자의 offset은 다시 적용되지 않았다. 렌더 식으로 크기와 색은 바꿀 수 있었다.
+
+다음은 실측한 `aw:spawn`의 `components` 중 방출 부분이다. 한 변의 길이는 1블록이다. 첫 좌표에서 번호를 올리고 나머지 좌표도 그 번호에서 구한 값을 읽는다.
+
+<EdgeSpawn />
+
+64개씩 X, Y, Z축에 평행한 모서리 네 개를 그린다. 모서리마다 양 끝을 포함해 16개씩 요청한다. 꼭짓점에서 세 모서리가 겹치므로 계산상 서로 다른 위치는 176개다. 카메라로 입자 개수를 센 값은 아니다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 입자 형식 1.10.0의 RP에서 세 효과를 동시에 비교했다. 같은 위치 계산을 렌더 식으로 옮기고 offset에 초기값 0인 변수를 넣은 대조는 한 점처럼 보였다. 별도 입자의 렌더 식 `v.late=v.particle_age>3?1:0;`을 크기와 색에 연결하자 빨간색에서 초록색으로 커졌다. 같은 변수를 쓴 X 오프셋 `v.late*2`에도 화면 중심 좌표는 그대로였다. 두 캡처와 재현 명령은 `trials/addon-runtime/README.md`의 `edges`에 있다.
+
 ## 예제: 엔티티 애니메이션이 방출한 파티클에 값 넘기기
 
 BP 엔티티의 property를 파티클이 `q.property`로 읽고, 방출 키프레임의 `pre_effect_script`로 변수 `v.pe`를 넘기는 한 벌이다. 애니메이션이 방출한 파티클 안의 `q.property('...')`는 방출한 엔티티의 값이었고([실측 기록](../design/content-rendering-claims.mdx#4-particles)), `pre_effect_script`로 넣은 `v.pe`는 파티클에 닿았지만 엔티티 `pre_animation`의 `v.ev`는 닿지 않았다([실측 기록](../design/content-rendering-claims.mdx#4-particles)). 아래 파일은 그 측정에 쓴 파일(`juc_emit`, `juc_prop`, `juc_pvars`, `juc_pfx`, `juc.animation.json`)을 한 벌로 합쳐 이름을 바꾼 것이고, 이 조합 그대로도 같은 결과가 났다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65). 파일마다 쓰는 경로는 다음과 같다.
@@ -400,6 +414,45 @@ BP 엔티티의 property를 파티클이 `q.property`로 읽고, 방출 키프�
 ```
 
 `textures/entity/wiki/white.png`는 아무 16x16 흰색 PNG를 쓴다. `/summon wiki:size_emitter ~ ~ ~3`으로 부른다. 측정에서는 property 값이 8인 엔티티가 큰 파티클을, 2인 엔티티가 작은 파티클을 냈다. 색의 빨강 채널은 `v.pe`가 1일 때 1, 아니면 0.15다. 이 예제에는 lang 줄이 없어 엔티티 이름이 `entity.wiki:size_emitter.name` 키 그대로 보이고, 엔티티를 죽인 직후 마지막 방출에서 `query.property does not have an actor` 오류가 한 번 남는다 `{실측}`.
+
+import CloudTime from '@site/src/examples/CloudTime.mdx';
+
+## 자식 파티클의 색과 투명도를 월드 시각에 맞추기
+
+**엔티티 애니메이션에서 부모를 방출하고 자식 이벤트는 `emitter_bound`로 지정한다.** 부모를 `/particle`로 만든 경우에는 이 설정만으로 시각이 반영되지 않았다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 같은 입자를 유지하며 정오 → 일몰 → 자정 → 일출 → 정오 순으로 바꿨다. 선형 커브의 입력과 초록 채널을 모두 `q.time_of_day`로 두고 빨강 채널에는 커브 결과를 넣었다.
+
+| 부모 방출 방식 | 부모 | emitter 자식 | emitter_bound 자식 | particle 자식 |
+| --- | --- | --- | --- | --- |
+| 명령 | 두 채널 0 | 0 | 0 | 0 |
+| 엔티티 애니메이션 | 시각에 따라 변화 | 0 | 부모와 같은 변화 | 0 |
+
+부모의 `events`에 `"begin": {"particle_effect":{"effect":"aw:clock_1_child","type":"emitter_bound"}}`를 넣고 `minecraft:emitter_lifetime_events.creation_event`에 `"begin"`을 지정한다. 아래는 별도 파일로 쓰는 자식 전체다. 테스트 팩의 `textures/clock_white`는 흰색 16×16 텍스처다.
+
+<CloudTime />
+
+`{코드}` 시각 값은 자정 0, 일출 0.25, 정오 0.5, 일몰 0.75다. `{실측}` 위 자식은 정오에 흰색으로 보였고 자정에는 검은 콘크리트와 바다 랜턴 배경의 차이가 비쳤다. 부모와 자식의 위치까지 자동으로 일치하는지는 별개다. 로케이터나 이동 중 반복 방출은 확인하지 않았다. 재현 자료는 `trials/addon-runtime/README.md`의 `daylight`에 있다.
+
+import SpawnCoords from '@site/src/examples/SpawnCoords.mdx';
+
+## 입자의 생성 좌표를 스크립트에서 넘기기
+
+**`q.position(0/1/2)`는 이 실험에서 방출 엔티티의 X·Y·Z를 읽었다.** 오프셋을 적용한 입자 자체의 위치를 알려 주지는 않았다. 생성 시 지정한 좌표를 유지하려면 `MolangVariableMap`에 직접 넣는다.
+
+<SpawnCoords />
+
+이 예제의 `aw:mapped`는 RP에 정의한 효과다. 식에서 `v.wx`, `v.wy`, `v.wz`를 읽는다. 이 값에는 나중에 더한 오프셋이나 속도에 따른 변위가 포함되지 않는다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0에서 좌표를 RGB에 대응시켰다. 엔티티를 옮겨도 기존 입자는 화면의 같은 곳에 남았지만 쿼리로 정한 색은 바뀌었다. 직접 전달한 좌표의 색은 유지됐다. `/particle`과 `Dimension.spawnParticle`로 직접 만든 입자에서 쿼리를 호출하면 원점과 떨어진 곳에서도 0 입력과 같은 색이 나오고 `query.position called without an entity specified.` 오류가 반복됐다. 재현 자료는 `trials/addon-runtime/README.md`의 `positions`에 있다.
+
+## 불투명 벽 뒤의 입자 표식
+
+**벽 너머 목표를 표시할 때 입자 재질의 `DisableDepthTest`에 의존하지 않는다.** 고정 카메라라면 카메라와 목표를 잇는 선 위에서 벽보다 가까운 곳에 표식을 따로 띄울 수 있다. 거리를 절반으로 줄이면 같은 크기의 입자가 더 크게 보이므로 화면 크기도 맞추려면 빌보드 크기를 함께 줄인다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 RP 하나로 비교했다. `particles_alpha`, `particles_blend`, `particles_opaque` 각각에 기본값과 네 가지 변경(`DisableDepthTest`, `depthFunc: Always`, `depthFunc: Greater`, `DisableDepthWrite`)을 따로 적용했다. 돌과 검은색 콘크리트 뒤에서는 0/15개, 벽을 치운 뒤와 유리 뒤에서는 15/15개의 중심이 보였다. 돌 앞에 추가한 기본 입자 하나도 화면의 목표 위치에 보였다. 재현 자료는 `trials/addon-runtime/README.md`의 `walls`에 있다.
+
+파생 재질의 설정이 실제 그리기 단계까지 전달됐는지는 확인하지 못했다. 카메라가 움직이거나 시점이 다른 플레이어가 있으면 같은 월드 좌표에 둔 표식이 목표와 어긋날 수 있다.
 
 ## Particle Jester 저장소 (도구와 검증)
 

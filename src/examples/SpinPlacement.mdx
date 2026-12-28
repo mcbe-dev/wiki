@@ -1,0 +1,20 @@
+```js
+import { BlockPermutation, system } from '@minecraft/server';
+
+const mod = (v, n) => ((v % n) + n) % n;
+
+function steps(yaw) {
+  const k = mod(Math.round(yaw / 6), 60);
+  return { 'aw:q': k % 4, 'aw:f': (4 * k) % 15 };
+}
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent('aw:align', {
+    beforeOnPlayerPlace(e) {
+      if (!e.player) return;
+      const states = steps(e.player.getRotation().y);
+      e.permutationToPlace = BlockPermutation.resolve('aw:spin', states);
+    }
+  });
+});
+```

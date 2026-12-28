@@ -13,6 +13,7 @@ sources:
 ---
 
 import PlayerCounterExample from '@site/src/examples/PlayerCounter.mdx';
+import BlockItemProperties from '@site/src/examples/BlockItemProperties.mdx';
 
 ## Dynamic properties
 
@@ -32,13 +33,128 @@ paint.intensity += 1;
 world.setDynamicProperty("samplelibrary:longerjson", JSON.stringify(paint));
 ```
 
-The key limits are 32,767 bytes per string and a sandbox per pack UUID (if you change the UUID, the previous data is no longer visible). So when updating, keep the pack UUID and raise only `version`.
+Each string can hold up to 32,767 bytes. Keep the [UUIDs used by each owner](#missing-values-after-an-update) to retain access to saved values.
 
 This limit counts UTF-8 bytes rather than JavaScript's `string.length`. On Windows 1.26.70.3, test strings made from ASCII, Korean characters, and emoji all round-tripped at 32,767 bytes and were rejected at 32,768. [Measurements](https://github.com/mcbe-dev/wiki/blob/research/re11-probes/addons/re11-probes/results/windows-1-26-70-3.json)
 
 [`world.clearDynamicProperties()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world#cleardynamicproperties) clears world dynamic properties belonging to the calling behavior pack. To remove just one key, use `setDynamicProperty(id, undefined)`.
 
 On Windows 1.26.70.3 with API 2.6.0, the `minecraft:item` entity returned by `Dimension.spawnItem()` accepted a string dynamic property and returned it immediately. This measures the dropped entity, not whether the `ItemStack` preserves the value through pickup or merging.
+
+### Missing values after an update
+
+Keep **both the behavior pack’s `header.uuid` and the `uuid` of its `type: "script"` module** when updating. If players keep their quest progress but lose tool upgrades, check the script module first.
+
+On Windows release 1.26.71.1, a local flat world with experiments off and `@minecraft/server` (requested 2.6.0, resolved 2.12.0) stored `aw:shared` on the world, the player and an iron pickaxe in slot 0. Each test imported a fresh copy of the same save. We read the value and enumerated the keys. “Absent” means `getDynamicProperty` returned `undefined` and the key was missing from the list. `{measured}`
+
+| Change | World | Player | Pickaxe `ItemStack` |
+|---|---|---|---|
+| Version only, 1.0.0 → 1.0.1 | a1 | a2 | a3 |
+| Data module UUID only | a1 | a2 | a3 |
+| Script module UUID only | a1 | a2 | Absent |
+| Header UUID only | Absent | Absent | a3 |
+| All three UUIDs | Absent | Absent | Absent |
+
+The save log and the release binary put world and player keys under the header UUID and pickaxe keys under the script module UUID. `{code}` We restored the original pack after writing separate values under three new UUIDs. We also restored it after saving once without any pack. Both tests returned `a1`, `a2` and `a3`. `{measured}`
+
+**Try recovery on a copy.** Check which pack and version loaded, then read with the original UUIDs before writing defaults. A preliminary test replaced files in the same world directory with the client running. The active list retained the old header, so we excluded that run. Recovery after explicit deletion, migration of older saves and Realms remain untested.
+
+Two packs used the same key on all three owners. Calling `world.clearDynamicProperties()` in A left A’s player and pickaxe values intact. We then cleared the player and pickaxe in turn and wrote the pickaxe back with `setItem`. On reload all three A values were absent and all three B values remained. `{measured}` [Steps and records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime)
+
+### Property byte count
+
+**Measure the per-string bound separately from the total.** In a local Windows 1.26.71.1 release world with experiments off, we used `setDynamicProperty` in `@minecraft/server` (requested 2.6.0, resolved 2.12.0) to write 32,000 ASCII bytes per key to empty stores. Each key, such as `aw:p00`, occupied six bytes. `getDynamicPropertyTotalByteCount()` counted the key and value lengths plus two bytes per string. We saved, closed and reopened the world and compared every value with the complete original. `{measured}`
+
+| Target | Keys | Bytes reported by the API | Matches after reopening |
+| --- | ---: | ---: | ---: |
+| World | 33 | 1,056,264 | 33/33 |
+| Player | 5 | 160,040 | 5/5 |
+| Armor stand | 5 | 160,040 | 5/5 |
+| Iron pickaxe outside any slot | 5 | 160,040 | 5/5 in memory only |
+
+On a second pickaxe, replacing one 32,767-byte string with 32,768 bytes raised `ArgumentOutOfBoundsError` and preserved the previous length. We did not save or transmit the large stacks.
+
+`{code}` The previously cited 1 MiB and 128 KiB figures come from **definition registration** in the old `registerWorldDynamicProperties` and `registerEntityTypeDynamicProperties` paths respectively. The current single-key writes exceeded both totals. These are successful sizes. The upper bound, performance at larger sizes and remote servers remain open. For chunked data, track the chunk count and version, verify the new values and remove stale tail keys. Blocks have a separate `minecraft:dynamic_properties` component.
+
+### Oversized values in a batch
+
+**Check the UTF-8 length of each string** before combining new chunks and deletion of old keys in `setDynamicProperties`. In local Creative on Windows release 1.26.71.1 with experiments off and `@minecraft/server` 2.12.0, we compared the world, a player, an iron pickaxe `ItemStack` copy and a different pickaxe’s `ContainerSlot`. We initialized three keys to 1 and repeated with reversed input order. `{measured}`
+
+- One 32,768-byte ASCII string caused an error in the first, middle or last position. All three keys remained 1 in all 32 failures, including batches starting with an `undefined` deletion.
+- A single 32,767-byte string succeeded, as did three 12,000-byte strings together. In a valid batch, `undefined` removed only that key. All four targets retained three ones when reopened after the final failure.
+
+`{code}` The length check precedes the per-key writes. This does not establish rollback on every error or simultaneous saving across targets. See `trials/addon-runtime/batch.js` and `results/batch.json`.
+
+### Block property budget
+
+For chest locks or machine settings, enable `dynamic_properties` on `minecraft:block_entity` and use `get`, `set` and `totalByteCount()` on `block.getComponent("minecraft:dynamic_properties")`. We tested in a local Windows 1.26.71.1 release world with block format 1.26.50, `@minecraft/server` 2.12.0 and experiments off.
+
+**Each pack gets 1,024 bytes per block.** A and B each used 1,024 bytes on the same block. Clearing A's key preserved B's value. Saved values followed the behavior pack header UUID. Changing just the script module UUID kept both values visible. Changing only A's header exposed only B's value. `{measured}`
+
+| Value | Accounting and boundary |
+| --- | --- |
+| String | UTF-8 byte length + 37 bytes. An empty string used 37. Both 987 ASCII characters and 329 copies of “가” used 1,024 |
+| Two strings | Two 475-byte strings used 1,024 in total. Adding one byte to either would exceed the limit |
+| Boolean, number or Vector3 | Each used 28 bytes. 36 numbers used 1,008 bytes and the 37th failed |
+
+`{code}` Replacement subtracts the old cost before adding the new one. Keys of one and 96 ASCII characters accepted the same string. Going over the limit raised `World metadata storage limit exceeded.` and left the previous length and total unchanged. A scalar `16777217` survived while the same vector component rounded to `16777216`. `{measured}`
+
+**Changing state under one identifier differs from replacing the block.** Values survived three `setPermutation` transitions and a reload. Switching to another storage-enabled block ID and back left both packs empty. During actual breaking, both packs could read their values in `beforeEvents.playerBreakBlock`. The block was air at the after event. If you save the earlier value, check that the break succeeded before awarding anything. See the [separate drop and placement test](#moving-a-machine-or-chest-as-an-item). [Procedure and records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#locker)
+
+### Moving a machine or chest as an item
+
+**With experiments off, explicitly copy the values you need.** Read `minecraft:dynamic_properties` on the block before the break. Once the break succeeds, identify its drop and write to the item's [`minecraft:block_dynamic_properties`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemblockdynamicpropertiescomponent?view=minecraft-bedrock-stable). Awarding a fresh item could duplicate the original drop. Skip the copy if the break was canceled.
+
+The function takes a slot containing a single `aw:plain` test block and a saved string. It edits the item copy, writes it back and verifies the value. The caller still needs to associate the item with the correct break and recipient. Proximity alone is unreliable when multiple players mine nearby.
+
+<BlockItemProperties />
+
+**For loot-table transfer**, set `"dynamic_properties": true` on [`carry_over_block_entity_data`](https://learn.microsoft.com/en-us/minecraft/creator/documents/blockentity?view=minecraft-bedrock-stable). On this build, the function ran only with **Upcoming Creator Features** enabled. This requirement is separate from enabling storage on the block itself. Drop one matching block and avoid overwriting restored values with defaults on placement.
+
+`{measured}` Windows 1.26.71.1 release, local Survival, block format 1.26.70, `@minecraft/server` 2.12.0. Two packs wrote different values under the same key on one block. We ran six conditions forward and backward in both worlds for 24 trials.
+
+| Loot or handling | Experiments off | Only Upcoming Creator Features on |
+| --- | --- | --- |
+| Function omitted or `dynamic_properties: false` | No values | No values |
+| `true`, short strings | Function rejected, item still dropped | Both values restored |
+| `true`, 987-byte strings per pack | Function rejected, item still dropped | 1,024 bytes per pack, both strings matched |
+| No function, each pack copies after pickup | Both values restored | Both values restored |
+| B cancels the break | Original block only | Original block only |
+
+We read the item on the ground, in the slot after pickup and on the placed block. In two additional tests we saved and rejoined while holding the item. Both manual copying with experiments off and automatic transfer with the experiment on preserved the values through placement. The original `aw:on` state always reset to off on placement. Store it separately if it needs to survive.
+
+`block.getItemStack(1, true)` produced a `(+DATA)` label but no block keys. Placing that item in a Creative control also produced empty storage. Conversely, the Survival drop that restored both values had an empty ordinary `getDynamicPropertyIds()` array. `{code}` The loot function and the block property setter on items use the same block-specific storage format. Checking only a label or ordinary keys can mislead in either direction. [Test packs and original records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#drops)
+
+import StatePalette from '@site/src/examples/StatePalette.mdx';
+
+### Saving block states as numbers
+
+**Use a versioned palette when the set of blocks is known.** Fix the order of state names and values per type, then assign disjoint ranges. Save one version for the whole list. A code is unique only within that version of the palette. Other packs need the same table to interpret it. Command data values use a separate scheme.
+
+The sample gives stone 0, oak logs 1–3, acacia buttons 4–15, yellow candles 16–23 and a custom block 24–47. The custom block has four sides, three levels and two active states. Use the **index of each value** to compute `24 + (side × 3 + level) × 2 + active`. With levels `[0, 4, 7]`, the index of 4 is 1.
+
+Copy `trials/addon-runtime/palette.mjs` from the wiki repository to `scripts/codec.js` in the BP. Use the following functions in the same directory. Save the result of `snapshot` with `JSON.stringify`. The migration writes only after the new palette and the game both accept every decoded entry unchanged. If conversion fails, keep the old data and palette until you decide how to map the missing states.
+
+<StatePalette />
+
+`{measured}` Windows release 1.26.71.1, local flat worlds, experiments off, stable `@minecraft/server` 2.12.0. We compared the block IDs and states of 48 combinations across five types. Writing full JSON and then a list of codes to the same world dynamic property increased total usage by 3,772 bytes and 169 bytes respectively. That excludes the palette in the script. Separate numeric properties retained `2³¹`, `2³²+1` and `2⁵³−1` across a reload. The sample accepts only safe integers.
+
+| Result after updating the BP with the same header UUID | Handling |
+| --- | --- |
+| Reordering keys and values changed 23 entries when old codes were read directly with the new table. | Decoding with the old table first mapped 26 to 35. All 48 matched after saving and reopening. |
+| After removing level 4, both `resolve` and the stored blocks changed eight entries. With `[7, 0]` they gave 7, and with `[0, 7]` they gave 0. | The sample stopped before writing at the first missing entry, 26. The original version and all 48 codes survived a reload. To preserve placed blocks too, record them separately before changing the pack. |
+
+### Filtering candidates for a palette
+
+`{measured}` A local client and Windows BDS on the same build agreed. The products of state value lists for 15 types yielded 331 candidates. Both `resolve` and successive `withState` calls completed without exceptions, but only 183 candidates per method matched the input ID and every state.
+
+- All seven tested `BlockStates.get(name).validValues` lists passed `Array.isArray`, yet `for...of`, `[...values]` and `new Set(values)` threw TypeError. Copying with `Array.from(values)` preserved the values.
+- Only one of seven stone candidates and three of twelve oak log candidates returned the same ID and states. With `stone_type: "granite"`, the block ID became `minecraft:granite`. All twelve acacia button and eight yellow candle entries matched.
+- Chests and wooden doors link the numeric direction to `minecraft:cardinal_direction`. Reversing key order changed the direction for 30 of 40 pairs. When the directions conflicted, the last one supplied took effect. To change just the direction use `permutation.withState("minecraft:cardinal_direction", "east")`.
+
+`{code}` Reading the state list and resolving a candidate use separate paths. Handle exceptions and compare `type.id` and `getAllStates()` after resolution.
+
+These counts describe returned permutations. They do not establish persistence after placement or neighbor updates, waterlogging, container contents or behavior on other game builds.
 
 ## Storage on entities and players
 
@@ -56,13 +172,52 @@ item.setDynamicProperty("my:owner", player.id);
 container.setItem(0, item);
 ```
 
+import ScoreOwner from '@site/src/examples/ScoreOwner.mdx';
+
+## Offline scores
+
+**Credit the existing `ScoreboardIdentity` for offline rewards.** Create `aw_owner` and `aw_coin` once and assign a different integer to each player in the world while online. For example, register with `owner.setScore(player, 7401)` and retain the number with the reward request. Passing a name string can send the credit to a fake participant of the same name.
+
+<ScoreOwner />
+
+`credit(7401, 7)` returns the new balance. Defer payment if the key is ambiguous or the recipient or objective is missing. This lookup visits every row on the index objective. Reuse the results within the same batch for bulk payments. Keep keys unique over time and check amounts and authorization at the call site. The lookup needs no saved player object or display name.
+
+`{measured}` Windows stable 1.26.71.1, stable `@minecraft/server` 2.12.0, experiments off. We gave a local player 20 coins and opened a copy of the saved database on Windows BDS of the same version with no players online. The participant had `isValid` true, `getEntity()` threw and `displayName` was `commands.scoreboard.players.offlinePlayerName`. We added seven coins and wrote a first score of three on a gift objective using the participant. We saved the database and reopened it with the original local settings.
+
+| Control | Player coins / gift | Coins read by name string |
+| --- | --- | --- |
+| Only a real participant | 27 / 3 | Threw |
+| Also added 50 by string to a same-name fake with 900 | 27 / 3 | 950 |
+| Kept the index, removed only the balance, then added 11 | 11 / absent | 900 |
+
+`{measured}` Immediately after removing the balance in the third copy, `hasParticipant(who)` returned false and `getScore(who)` returned `undefined`. Removing every entry including the key in another copy invalidated the old participant. For a local player without any scores, `getScore(player)` threw and `setScore(player, value)` created the first score.
+
+### When a fake participant has the same name
+
+**Prefix shared balances and internal counters so their keys cannot collide with player names.** For example, use `.aw:bank`. Check existing keys before switching schemes. The participant type after joining cannot tell you whether the entry was originally a string.
+
+`{measured}` In the copy where we removed even the player's index, the returning player received the 900 points of the same-name fake. We also compared six fresh local worlds without BDS immediately after setup, at the initial `playerSpawn` on rejoining and after entry.
+
+| Before rejoining | At the initial spawn event |
+| --- | --- |
+| Player had no scores, exact name match | The fake's ID remained, its type became Player and both scores, 900 and 42, went to the player |
+| Removed the player's only score | Same result for an exact match |
+| Changed letter case or appended `_aw` | Both entries stayed FakePlayer |
+| Retained a player score of 13 on another objective | The two entries remained separate in both creation orders |
+
+`{measured}` A separate participant with `.aw:` before the name stayed fake in all six worlds. Only a further Windows BDS control used Beta APIs and two simulated players. Their display names became identical after both disconnected. Distinct keys still credited them separately, from 20 to 27 and from 21 to 29. Spawning new simulated players with those names did not reconnect the original participants.
+
+`{code}` Both Windows client and BDS have a registration path that checks the name when the player key is missing and can change the type of a fake participant. [Trials and records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ledger)
+
+Two independent accounts returning to remote BDS, account renames and ID persistence across versions remain untested.
+
 ## Example: showing a per-player count in a form
 
 Each time a player uses a compass, the example adds 1 to that player's count in a player dynamic property and shows the value in an `ActionFormData` form. The second button of the form clears the count. With the code below as is, using the compass showed 1 and 2, and after clearing with the second button the next use showed 1 `{measured}` ([example measurement record](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
 
 It relies on these facts from this wiki.
 
-- A player is written with `setDynamicProperty(id, value)` without a declaration and read with `getDynamicProperty(id) ?? 0`, and giving the value `undefined` deletes it (the two sections above on this page). Properties live in a sandbox per pack UUID, so keep the UUID when updating.
+- A player is written with `setDynamicProperty(id, value)` without a declaration and read with `getDynamicProperty(id) ?? 0`, and giving the value `undefined` deletes it (the two sections above on this page). Keep the behavior pack’s `header.uuid` when updating to retain this player value.
 - `show` is a world-changing call, so it cannot be called directly from a `before` event (restricted execution), and when forms overlap it can be canceled with `UserBusy` (the form summary in [server-ui, server-net, server-admin, GameTest](./server-net-and-admin.mdx)). So the form is opened from the `after` event `world.afterEvents.itemUse`. Opening a form from `itemUse` is the same as the shortest example in [modal forms](../server-ui/modal-forms.mdx).
 - Check `r.canceled` before using the response, `selection` is the button number counted from 0, and the Promise of `show` can reject, so a `catch` is added (the response section and the `ActionFormData` section of [modal forms](../server-ui/modal-forms.mdx)).
 
@@ -103,12 +258,12 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 #### Dynamic Properties
 
 - **Targets and types**: World, all Entities (including projectiles) and Players, and non-stackable (max stack 1) ItemStacks. Values are only string, number, boolean and Vector3 (ItemStack and component objects are impossible, so use `JSON.stringify`). Write directly with `setDynamicProperty(key, value)` without a declaration, and an unset key is undefined (do not compare with `== false`; check with `typeof`). It cannot be set by commands. Resource packs and JSON UI cannot read DPs (for visuals, mirror it with a `client_sync` entity property or a title). `{community confirmed}`
-- **Size limit**: 32,767 **bytes** per string ("Maximum string size exceeded (x/32767) bytes"; the key too), cannot be raised, and the number of keys is unlimited, so split large data into several keys (`id:i` pieces + delete the leftover tail). Bytes are counted after conversion to UTF-8, so the limit is 10,922 Korean characters (3 bytes) or 8,191 emoji (4 bytes). Packing with 16-bit characters gains nothing, and an ASCII encoding such as base64 is the densest `{code}` (2026-12-07 decompilation). The game matched (10,922 Korean characters, 8,191 emoji), and lone surrogates survived a rejoin, but **a string containing NUL reads back as an empty string**. Numbers are stored losslessly as doubles (`2**53+2`, `5e-324`, `-0`), and `NaN` and `Infinity` throw. Vector3 components are rounded to float32 (`16777217` becomes `16777216`). Keys may also be the empty string and `__proto__` `{measured}` ([record](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). Apart from the string limit, all World DPs together have a 1 MiB (1,048,576 byte) limit; going over gives `Dynamic property size limit exceeded (current/limit) for 'World'`. Another kind has a 128 KiB limit, but which owner is unknown `{code}`. The ~65,535 characters in early reports was wrong. A report that item/block DPs are about 1 KB (this value was not found in the code). Numbers above 9e15 cannot be stored as JSON numbers, so store them as strings.
+- **Size limit**: 32,767 **bytes** per string ("Maximum string size exceeded (x/32767) bytes"; the key too), so split larger data into several keys. Bytes are counted after conversion to UTF-8, so the limit is 10,922 Korean characters (3 bytes) or 8,191 emoji (4 bytes). Packing into 16-bit characters still incurs the UTF-8 length check `{code}` (2026-12-07 decompilation). The game matched (10,922 Korean characters, 8,191 emoji), and lone surrogates survived a rejoin, but **a string containing NUL reads back as an empty string**. Numbers are stored losslessly as doubles (`2**53+2`, `5e-324`, `-0`), and `NaN` and `Infinity` throw. Vector3 components are rounded to float32 (`16777217` becomes `16777216`). Keys may also be the empty string and `__proto__` `{measured}` ([record](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). See [byte counts across keys](#property-byte-count) for aggregate measurements. Keep identifiers outside the JavaScript safe integer range as strings from the start.
 - **Write volume warning**: "X MB of dynamic properties were saved during the last minute, exceeding the 10 MB threshold" (every 30 seconds on BDS) is only a warning but a sign of a leak. Cases: a claim add-on that recorded a DP on every block placement left 434,962 entries (removed by a cleanup script inside the original pack, and the warning persisted after the pack was removed), and a land claim script that cloned instead of overwriting on every save wrote 32 MB per minute. The byte counts (world, console, `getDynamicPropertyTotalByteCount`) differ from one another. The total cap is not documented.
 - **Storage method and performance**: DPs are saved to disk in LevelDB. World DPs are bundled in one NBT tag so writing one re-saves everything, and there is a case where autosaving 33~55 KB every 60 seconds caused multi-second lag. Countermeasures: save only dirty data and less often, cache parse results in memory, one key per record (no single giant array), batch save every 20~30 seconds + save on leave. World DPs of a few hundred are no problem. Calling `getDynamicProperty`/`getScore` every tick is wasteful, so mirror in a Map. (The report that world DPs "do not cause lag by themselves" and the lag case above differ in data volume)
 - **Deletion**: `setDynamicProperty(key)` / `(key, undefined)` (the documentation says null but the type is undefined; a report that both delete). `JSON.parse(undefined)` throws, so check existence before parsing. Batch: `world.setDynamicProperties({k: v})`, iteration: `getDynamicPropertyIds()`.
-- **Pack UUID sandbox**: A DP is bound to the BP (script module UUID) that made it. Other packs do not collide even if they use the same key, and cannot read it either. If you change the UUID, the data is not erased but only becomes invisible (restored if you go back to the original UUID). The same on Realms, and a Realm rollback rolls back DPs too. There is no way to transfer between worlds. Tags and scoreboards, on the other hand, are shared by the world.
-- **Entity DPs vanish with the entity** (despawn and death; can be read last in `entityRemove`). To preserve them, use `world.setDynamicProperty(entity.id, ...)` or save the entity to a structure. The DPs of an offline player cannot be read or cleared, so keep them in world DPs in the form `playerId:key`, clean old entries by last join time, and queue offline score changes and apply them on join. World storage is also better for the uninstall flow.
+- **UUIDs and storage** — Check the pack header for worlds and players and the script module for an `ItemStack`. See the [replacement and restore tests](#missing-values-after-an-update). Tags and scoreboards are shared across the world. The local tests did not cover community reports of dynamic properties rolling back with a Realm.
+- **Entity DPs vanish with the entity** (despawn and death; can be read last in `entityRemove`). To preserve them, use `world.setDynamicProperty(entity.id, ...)` or save the entity to a structure. The DPs of an offline player cannot be read or cleared, so keep them in world DPs in the form `playerId:key`, and clean old entries by last join time. [Offline scores](#offline-scores) can be updated as soon as you identify the existing participant. Otherwise, queue the change for the next join. World storage is also better for the uninstall flow.
 - **ItemStack DP**: Only non-stackable items. An ItemStack taken out of a container is a copy, so after changing it you must write it back with `container.setItem(slot, item)`, and it must be set on the stack that is actually placed/created (after `spawnItem`, on the new stack, not the stack to be replaced). `ItemStack.clone()` keeps DPs. Writing a DP to an item in use can lock the "in use" state. When you write directly to a ContainerSlot `{measured}`(Windows 1.26.70.3, 2026-12-09): a stackable item throws `UnsupportedFunctionalityError: ... Cannot set dynamic properties on stackable items.` regardless of quantity, and an empty slot throws `InvalidContainerSlotError`. A value set on a non-stackable item follows the item when you move the slot with `moveItem`. A value set on a `getItem()` copy takes effect only after you put it back with `setItem`. Other packs cannot see that item's DP even with `getDynamicPropertyIds()` (empty array).
 - **Block DP**: Until 2026-06 blocks had no DP, so data was stored in world DPs with `dimension.id:x:y:z` (including the dimension) keys (cost of handling explosions and pistons; the DP of a block item is lost on placement, and lore can carry data). In 26.40 there is a per-pack ~1 KB block DP limit, and in 1.26.50+ the block JSON needs `"minecraft:block_entity": {"dynamic_properties": true}` and format_version 1.26.50, accessed with `block.getComponent("dynamic_properties")` (`.get`, `.totalByteCount()`) (about 1 KB/block, deleted on block type change or break, so read in before-break or `playerStartBreakingBlock`). To carry it over to a dropped item, use the root function `carry_over_block_entity_data` (`"dynamic_properties": true`, 26.40, Upcoming Creator Features), and on the item side `block_actor_dynamic_properties`/`ItemBlockDynamicPropertiesComponent` (2.10). In 26.70 the item component was renamed to `minecraft:block_dynamic_properties`, and `ItemBlockDynamicPropertiesComponent` and `ItemBlockEntityStorageComponent` can no longer be obtained from vanilla items (Source: minecraft-changelog-26-70). In the 27.0.20 Preview, `BlockEntityStorageComponent`, `BlockEntityStorageInfo` and `ItemBlockEntityStorageComponent` are stable in `@minecraft/server` 2.13.0. Documentation: `https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity?view=minecraft-bedrock-stable` History from the typings: `BlockDynamicPropertiesComponent` (`minecraft:dynamic_properties`) first appears in the 26.30 beta typings (2.9.0-beta.1.26.30-stable) and is in stable 2.10.0, which shipped with 26.50. Its doc comment says storage counts toward "the 1KBytes limit per content pack" `{code}` (npm typings compared, 2026-12-02).
 - **Block entity DP limit details** `{measured}`(Windows 1.26.70.3, 2026-12-09): The limit is 1024 bytes of `totalByteCount()` per pack, per block entity. Other blocks of the same pack do not share the limit. Key name length is not counted, and each value carries a fixed overhead: 28 bytes for a number, boolean or Vector3, and 37 bytes plus the UTF-8 length for a string. So one string can hold 987 bytes of content, and up to 36 numeric keys fit. Going over throws `Error: World metadata storage limit exceeded.` and the earlier values stay as they were. The "about 950 bytes" in the bedrock-core docs looks like an estimate of practical use after subtracting this overhead.
@@ -120,7 +275,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 #### Scoreboards and tags
 
 - **Scoreboard API**: `world.scoreboard.getObjective(id) ?? world.scoreboard.addObjective(id, displayName)` (fails if called too early, so call in `system.run`/after world load; prevent re-adding), `objective.setScore/addScore` (addScore returns the new total), `getScore`, `hasParticipant`, `getParticipants()`, `setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, {objective, sortOrder: ObjectiveSortOrder.Descending})`.
-- **Pitfalls**: If there is no participant, `getScore`/`setScore` throw with "Failed to resolve identity" and the like, so check `hasParticipant` or try/catch. If the entity is invalid (unloaded/removed), `hasParticipant(entity)` is false even if the score entry remains. Comparing `entity.scoreboardIdentity` (readable even when invalid) with `getParticipants()` gives an entity presence tracker that distinguishes "unloaded" from "removed" (the ScoreboardIdentity id persists after reload, and `isValid` is false once removed). Objectives/participants can become invalid at runtime, so check `isValid` on cached objects. Scores are limited around 2^31 (split big numbers across several objectives). Fake players: `getScore` with a string participant constant (`".Fake.Player"`), and define objectives outside the interval.
+- **Pitfalls**: Reading a score before a player has any entries can throw. Use `setScore(player, value)` for the first score of an online player. When the participant exists only on a different objective, `getScore` can return `undefined`. If the entity is invalid (unloaded/removed), `hasParticipant(entity)` is false even if the score entry remains. Comparing `entity.scoreboardIdentity` (readable even when invalid) with `getParticipants()` gives an entity presence tracker that distinguishes "unloaded" from "removed" (the ScoreboardIdentity id persists after reload, and `isValid` is false once removed). Objectives/participants can become invalid at runtime, so check `isValid` on cached objects. Scores are limited around 2^31 (split big numbers across several objectives). Fake players: `getScore` with a string participant constant (`".Fake.Player"`), and define objectives outside the interval.
 - **Selection criteria**: Prefer DPs for script data (scoreboards are easily cleared or edited by commands, big data needs many API calls and has size limits, and JSON-in-scoreboard cannot scale). Scoreboards suit light numbers, command and rawtext integration, and keeping offline identity (wrapper `https://github.com/AutoAsteroid/script-api-database/blob/main/scoreboard.js`). Hiding sidebar numbers: display name `§h§n`. Per-player scoreboard display is impossible (imitate with title/actionbar). A scoreboard stays in the world even if the pack is removed, but holds only integers.
 - **Tags**: 30-character limit per tag, there is a limit on count, and for boolean use. Reads are ~10% faster than DPs and writes ~2x slower (measured). `hasTag` takes exactly one tag (`tags.some(t => e.hasTag(t))`, and for several, call `getTags()` once). The opinion that tags are enough for per-entity booleans. Molang can see tags (`query.all_tags`) but not script DPs.
 

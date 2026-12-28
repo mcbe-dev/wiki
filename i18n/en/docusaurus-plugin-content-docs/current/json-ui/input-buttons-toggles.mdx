@@ -1,6 +1,6 @@
 ---
 title: Input, buttons and toggles
-description: button_mappings, button IDs, the 8 toggle states, radio tabs, focus, chest input, and the hyperlink allow list (INP-01~57).
+description: button_mappings, button IDs, the 8 toggle states, radio tabs, focus, chest input, and the hyperlink allow list (INP-01~58).
 sidebar_position: 7
 sources:
   - repo-guide
@@ -12,6 +12,8 @@ sources:
   - advancementpack
   - starlibv2
 ---
+
+import RetainSetting from '@site/src/examples/RetainSetting.mdx';
 
 Input controls are the parts of a screen that receive the user's actions. This page covers three things.
 
@@ -310,6 +312,27 @@ checked_locked_hover_control  unchecked_locked_hover_control
 - **[INP-35]** A radio group was bound by `toggle_name`, not by parent. The engine's radio update ignores parents and turns off toggles with the same `toggle_name` hash. Even when 48 toggles of the same name were split into 6 horizontal stack rows, only one was selected at a time. With `toggle_group_default_selected: -1`, nothing is selected at first. Windows 1.26.65.1 gave the same result: with toggles of the same `toggle_name` in two different parent `stack_panel`s, clicking one unchecked the toggle in the other parent, and toggles created by a grid were also exclusive ([measurement record](../design/json-ui-claims.mdx)). `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): FFR, NB-814, NB-818 (Windows 1.26.70.3))
 - **[INP-56]** Toggle and slider manager properties read on every control: `toggle_manager_behavior` is one of the strings `default`, `select`, `gather` and `clear`, and a non-string gives the warning `JSON UI parse failure - expected a string.`. `toggle_manage_groups` and `slider_manage_groups` are string arrays, and `slider_manager_behavior` is a string (its accepted values were not found). `use_last_focus` (default false) is read by the same common parser only when `focus_container` is true, so on a control without `focus_container` it is reported as `Unknown property [use_last_focus]`. The effect of each value was not read. `{code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): NB-404, 0x145e57650 (Windows 1.26.70.3), measured: jui70-kb3 kb31-parse-logs, kb31-known-props (Windows 1.26.70.3, 2026-12-12))
 - **[INP-36]** Tabs and list selection inside a server form can be switched with radio toggles without going through the server. If you put that cell's detail panel inside the `checked` state control of a cell toggle, only the detail changes when the cell is pressed and the form does not close. The only handlers of the server form controller that send a response and close the form are `button.form_button_click` and `button.submit_custom_form`. Only the actions that must be told to the server (the proceed button) are form buttons (`button.form_button_click`). `toggle_group_default_selected` is a static value read once at parse time, and only `#toggle_group_forced_index` can change through the property bag, so keep a separate layout per tab to open first and choose by title. `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): FFR, NB-816, NB-818, NB-813, NB-814, NB-843, NB-921 (Windows 1.26.70.3))
+
+### Keeping a setting when the inventory reopens
+
+- **[INP-58]** An inventory toggle exposes its current value through `#toggle_state`. Two non-radio toggles sharing a `toggle_name` remained independent. Even with a view binding linking toggles, reopening the inventory restored their respective `toggle_default_state` values. `{code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): Windows 1.26.71.1 binary 0x145E58940, native-notes/addon-runtime/retain.md, measured: trials/addon-runtime/README.md (retain))
+
+We used a mouse in the Classic inventory on Windows stable 1.26.71.1, in a local world with experiments off. A and B shared a `toggle_name` with radio mode off. C bound A's `#toggle_state` to its own `#toggle_state`. Only D started with `toggle_default_state: true`.
+
+| Action | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| Open | Off | Off | Off | On |
+| Click A | On | Off | On | On |
+| Then click B and D | On | On | On | Off |
+| Close and reopen | Off | Off | Off | On |
+
+Both Creative and Survival returned to the defaults. With B independently enabled, switching A on and off changed C while B stayed on. Use one source for linked displays. Store settings separately if they must survive closing the screen.
+
+**With scripting**, save the value submitted in a separate settings form to a player dynamic property and read it as the next form's `defaultValue`. Call this function with a player. This example neither reads inventory clicks nor injects saved values into inventory controls.
+
+<RetainSetting />
+
+With stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.0.0, we saved On, switched to Off and canceled. The form reopened On, even after restarting the game and rejoining the world. Saving Off made the next form open Off. Other accounts, remote servers and touch input remain untested. See `retain` in `trials/addon-runtime/README.md` for the pack and captures.
 
 ## Slider, tooltip and screen reader properties
 

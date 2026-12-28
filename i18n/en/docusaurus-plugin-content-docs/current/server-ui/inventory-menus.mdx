@@ -95,6 +95,38 @@ Insert the controls into both with `insert_front`. The layers are slot backgroun
 - Provide a setting to turn the pack on and off. It changes the vanilla slot template, so turn it off if the screen looks wrong (the markers remain in the names but are invisible).
 - To add a new badge, extend the number, `front_N.png` and the pack's two expressions together. For the texture, you can keep the 9-slice `.json` and swap the PNG.
 
+## Does drawing extra slots expand a double chest?
+
+**A vanilla double chest has 54 slots.** To mirror the last two slots elsewhere in Classic JSON UI, add `common.container_item` controls using `container_items` to `large_chest_panel` and set their `collection_index` values to 52 and 53. Indices start at zero. Both views manipulate the same items.
+
+`{measured}` On Windows stable 1.26.71.1 in a local Creative flat world with experiments off and stable `@minecraft/server` 2.12.0, we drew separate controls for indices 52–55. Indices 54 and 55 looked like empty slots, but diamonds stayed on the cursor after trying to place them in each. Changes through 52 and 53 appeared in the original grid and survived reopening the world. `Container.size` stayed at 54. Both `getItem(54)` and `getItem(55)` threw exceptions. See `extra` in `trials/addon-runtime/README.md`.
+
+For extra storage, provide a separate backing store and map reads and writes when switching pages. This trial did not cover Pocket UI or custom server containers.
+
+import VaultDeposit from '@site/src/examples/VaultDeposit.mdx';
+
+## Depositing items and closing a personal vault
+
+**Recheck both slots before moving to an empty slot.** After checking ownership separately, pass the unique string previously assigned to an unstackable tool as `expected`. A slot number captured when the menu opened can now point to a different item. This example assumes two valid containers and in-range indices.
+
+<VaultDeposit />
+
+`{measured}` Two Windows release 1.26.71.1 local Creative worlds, Classic UI, experiments off, stable `@minecraft/server` 2.12.0.
+
+| Intent | Call | Observed with single chests |
+| --- | --- | --- |
+| Set a particular slot | `moveItem` | Moving five stone over three dirt or 62 stone left only five stone. **An empty source also cleared the dirt at the destination.** |
+| Exchange both slots | `swapItems` | Five stone and three dirt traded places. With an empty source the dirt moved back to it. |
+| Send as much as fits | `transferItem` | When two of five stone fit, three stayed at the source and the return value also held three. Do not grant that remainder again. An earlier empty slot won over a later stack of 62. |
+
+`{measured}` The example declined a slot containing five emeralds and moved a pickaxe into the next empty slot. A repeat targeting another empty slot returned `stale`. After swapping within the chest and reopening the world, the name, two lore lines, damage 137, Unbreaking II and `aw:serial` dynamic property matched.
+
+`{measured}` **Closing with Esc while carrying the pickaxe on the cursor** returned it to zero-based hotbar slot 1 when space was available. With all 36 slots full, neither the chest nor the inventory held the pickaxe. One appeared on the ground. Freeing a slot and picking it up preserved the same fields. Never issue a replacement based on the empty chest alone.
+
+`{measured}` On Windows BDS 1.26.71.1 we spawned two simulated players in each of two fresh worlds using Beta APIs and `@minecraft/server-gametest` 1.0.0-beta. We scheduled the function twice for the same tick and alternated the order. In 16 withdrawals the first caller alone received the tool. In 16 deposits the second caller kept their tool. Filling the first destination after scheduling let only the second request through in 16 pairs. Replacing the source rejected both in 16 pairs. These checks compare the serial captured when scheduling with the one at execution. Click order across two clients was outside the test.
+
+Recording an owner ID on the world does not prevent someone opening a normal chest directly. Concurrent access by separate accounts, forced shutdowns and other container rules remain open. See `vault` in `trials/addon-runtime/README.md` for the steps and screenshots.
+
 ## Visual slots without extra storage
 
 Use independent toggles for selection and display while preserving real slots and items. [Trial record](../design/invui/slot-dock.mdx#five-checks-to-run-first)

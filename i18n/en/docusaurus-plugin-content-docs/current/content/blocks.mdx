@@ -36,7 +36,7 @@ The full list of MS Learn block components is in the [block component index](./r
 
 1. Block features are decided by the `format_version` of the block file (the manifest `min_engine_version` affects only the Molang/commands of the BP). Custom components v2 need 1.21.90 or higher, `connection_rule` and the new traits need 1.26.0 or higher, and the `minecraft:tags` array needs 1.26.20 or higher.
 2. Register custom components with `blockComponentRegistry.registerCustomComponent("ns:id", {...})` in `system.beforeEvents.startup`, and write `"ns:id": {}` directly in the block `components`. The `minecraft:custom_components` array and `world.beforeEvents.worldInitialize` are dropped. The old trigger components (`minecraft:on_step_on`, `on_step_off`, `on_fall_on`, `on_interact`, `on_player_destroyed`, `on_player_placing`) and block `events` (`set_block`, `spawn_loot`, `swing` and others) are still listed in the 1.26.70.3 in-game docs `{docs}` but cannot be used. Format 1.26.70 rejected the block with `member "minecraft:on_step_on" is deprecated` and `member "events" is deprecated`, and formats 1.21.40, 1.20.80 and 1.20.10 with `child 'minecraft:on_step_on' not valid here.`. Turning on every experiment toggle gave the same result `{measured}`(BDS 1.26.70.3 Linux, 2026-12-09).
-3. Putting a custom component in a permutation makes the custom components in the base `components` disappear (MCPE-234714, unresolved). Define them again in every permutation.
+3. If a click stops working in one state, check the last matching list of custom components in the [permutation measurements](#custom-component-dispatch) (MCPE-234714).
 4. A block model is about 30px per axis (at most 14px outside the block), and only cubes are allowed. Geometry that is too large or invalid makes all custom blocks in that subchunk invisible (confirmed on 1.26.71.1 with a model over the size limit, [measurement record](../design/content-rendering-claims.mdx#18-block-models-culling-and-block-items)) `{measured}`.
 5. `minecraft:collision_box` accepts an array of several boxes (experimental in 1.21.130, stable in 26.0). There is only one selection box. From format 1.26.70, `min`/`max` boxes are the standard without an experiment, `origin`/`size` is deprecated, and there can be at most 32 boxes ([26.70 release changes](../basics/release-26-70.mdx)).
 6. The JSON, loot tables and behavior of vanilla blocks cannot be modified by add-ons. Silk Touch and Fortune are hardcoded, so handle them with scripts.
@@ -143,7 +143,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 - `onBreak` appeared as an experiment in 1.21.130. It gives `brokenBlockPermutation` and `entitySource` and also fires when broken by pistons, explosions and loss of support. It does not fire when broken by a survivability failure (MCPE-240755).
 - `onPlayerInteract` blocks normal use and placement against that block (placing works only while sneaking). Even if it is on only one permutation, every permutation becomes interactable (MCPE-225746). In the 27.0.20 preview, `onPlayerInteract` and `beforeOnPlayerPlace` are called only for permutations defined to use that hook (MCPE-225746 fixed). If any active custom component exists, the block becomes interactable. To avoid blocking, use `world.beforeEvents.playerInteractWithBlock` and handle it inside `system.run`. `onPlayerInteract` does not give the item that was used. An empty `onPlayerInteract` makes the player swing on right click, but it fires every time, removes the block's normal interactions and does not work with the offhand item `{single report}`.
 - `beforeOnPlayerPlace` changes `e.permutationToPlace` or blocks with `e.cancel = true`. Using this hook turns off client prediction, which makes fast bridging hard. On a `replace_block_item` block it runs after the block is placed.
-- `onPlace` fires on every placement. If broken in the same tick, `e.block` can be `minecraft:air`. It can run before neighbors settle, so delay with `system.run`.
+- `onPlace` supports placement by players and commands. [The placed state can suppress the callback](#placing-an-active-machine). If broken in the same tick, `e.block` can be `minecraft:air`. It can run before neighbors settle, so delay with `system.run`.
 - Tick timers: `minecraft:tick` has no count limit and supports delayed queued ticks, but one block cannot have two tick timers. `onRandomTick` is preferred for performance. To turn ticking off, use one state and two permutations (only one containing `minecraft:tick`).
 - Ambient effects of vanilla blocks (particles and so on) run on the client-side animate tick, not on random ticks. One explanation says each pass picks 667 positions within 16 blocks and 667 within 32 blocks (1,334 in total) and calls the block class `animateTick()` on them `{single report}`. Block ambient sounds (leaves, sand, terracotta, bushes and others) are not exposed to add-ons, so the suggested workaround is a random tick custom component that calls `dimension.playSound`.
 - Scheduled tick throughput: for each chunk-dimension pair only 100 blocks per tick run scheduled-tick behavior, and the rest cycle. When about 30 pressure plates used block `onTick`, 10-15ms spikes occurred. Player-side ticks or the projectile hit event are recommended.
@@ -151,7 +151,91 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 
 ### Permutations and the custom component bug (MCPE-234714)
 
-Only the custom components of the last (bottom-most) matching permutation apply, and those defined elsewhere are ignored. If it is in both the root and the default permutation, only the permutation side is read. The workaround is to define every custom component in every permutation. Unresolved as of 2026-10.
+If a chest stops opening in one state, find the **last matching permutation that declares custom components**. When none of those components implements `onPlayerInteract`, even the base handler can go silent. The simplest design keeps common behavior in the base and varies only materials or light. When a state needs extra logic, include the shared ID there too and supply the parameters needed in that state.
+
+#### Custom component dispatch
+
+We tested named V2 components in a local Windows 1.26.71.1 release world with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0. Base A and conditional B and D handle both interaction and state changes. C handles state changes but omits the interaction hook. A′ uses the same ID as A with different parameters. An arrow joins two simultaneously true conditions in file order.
+
+| Matching conditions while on | `onBlockStateChange` when switching on | `onPlayerInteract` on an empty-hand click while on |
+| --- | --- | --- |
+| Light only | A | A |
+| B | A, B | A, B |
+| A′ | A′ | A′ |
+| A′ and B | A′, B | A′, B |
+| C | A, C | No callback |
+| A′ and C | A′, C | A′ |
+| B → D | A, D | A, D |
+| D → B | A, B | A, B |
+| B → light only | A, B | A, B |
+| B → C | A, C | No callback |
+| C → B | A, B | A, B |
+
+`{measured}` We ran each of the 11 layouts twice in one pack. We also ran light only, B, and A′ with B twice each in separate packs. All 28 placements started off and called A once each for `beforeOnPlayerPlace` and `onPlace`. The script switched states with `setPermutation`. Switching off and both clicks while off invoked only A. The first `playerInteractWithBlock` input arrived even for rows marked “No callback”.
+
+`{code}` In this build the engine checks the state-specific list for the hook first when that list exists. Once the event is queued, dispatch combines it with the base list, preferring the state entry for duplicate IDs. This explains why A can appear in the state-change log but disappear on a click with C alone. A later light-only condition left the previous custom list in place.
+
+[Reports through October 2026](./blocks-reports-definition.mdx) describe repeating the entire list in every permutation as a workaround for MCPE-234714. The issue status and legacy `minecraft:custom_components` arrays remain open.
+
+#### Placing an active machine
+
+To place a machine already switched on, change `event.permutationToPlace` in `beforeOnPlayerPlace` and keep the machine's component ID in the active state. For break rewards, read the state from `brokenBlockPermutation` in `onPlayerBreak`. The current `block` at that position was already air in these tests.
+
+`{measured}` In the same environment we placed eight layouts off and then on by changing the pending permutation. We repeated the sequence in reverse. In this test C handles clicks only. The base definition includes a looping `minecraft:tick` at a three-tick interval. In all 32 placements the base A saw the off state before placement and the world placement event reported the requested state.
+
+| Matching conditions after placement | Recipients of each of `onPlace`, `onTick` and `onPlayerBreak` |
+| --- | --- |
+| Off or light only | A |
+| B or C → B | A, B |
+| A′ or A′ with C | A′ |
+| A′ with B | A′, B |
+| C or B → C | All three silent |
+
+Each listed component ran once after placement, eight times over 24 ticks, and once on a direct player break. In all four silent cases an adjacent control still ticked eight times. We also confirmed world placement and break events and air at the end. We did not test random ticks or explosions.
+
+`{code}` The engine selects the pre-placement handler separately. For post-placement, tick and player break it checks the bit for the specific hook before combining the selected and base lists. See `trials/addon-runtime` for packs and per-input logs and `native-notes/addon-runtime/blocks.md` for the native branches.
+
+### When display updates delay machine ticks
+
+If a machine updates its progress display every tick, **avoid counting work time solely through the same block’s periodic callback**. Store the last work time or the deadline separately. Change display states only when needed. To check at a specific time, use a separate timer that does not depend on the changing block state.
+
+We kept the same `onTick` on Windows release 1.26.71.1 in local Creative with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0. The first transition came 10, 11, 13 or 16 ticks after placement. Across eight runs including reverse order, the new period started at the transition. `{measured}`
+
+| Change at tick 10 after placement | Last call before change | Next call |
+| --- | --- | --- |
+| Toggle a state and keep a period of 3 | 9 | 13 |
+| Change from 3 to 9 | 9 | 19 |
+| Change from 9 to 3 | 9 | 13 |
+| Disable a period of 9, then enable it at tick 12 | 9 | 21 |
+
+In eight additional runs, toggling a three-tick block **every tick or every two ticks** produced no calls during ticks 10 through 39. After the last change at tick 39 or 38, calls resumed at 42 or 41 respectively. Toggling every three ticks still yielded calls at 13, 16 and 19. Writing the current state again on a nine-tick block matched the untouched control at 9, 18, 27, 36, 45 and 54.
+
+**A call may still run when a transition coincides with the due tick.** In the two runs that toggled every three ticks, 18 calls on the fixed-period block and eight on the variable-period block coincided with transitions. All 26 read the new state. If production requires a complete period since the transition, check elapsed time in the callback too.
+
+On two rejoins, the first observed call for blocks with a period of nine came six or nine ticks after initial spawn in the same world. Later calls were nine ticks apart. We did not establish whether the remaining delay survived saving.
+
+`{code}` We traced the fixed interval from the block configuration to the scheduling function. The fate of a previous queue entry remains unknown. See `trials/addon-runtime/timer.js`, `results/timer.json` and `results/timer-rapid.json`.
+
+### When a machine ignores a right-click
+
+**Check whether the input event arrived and whether its effect survived.** Read `block.permutation` immediately before writing a display update and use `withState` to change only the display state. Where practical, keep the control separate from a constantly changing display.
+
+On Windows stable 1.26.71.1 in local Creative with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0, we right-clicked the same face empty-handed. Both states kept the same component. `onTick` ran every tick. We varied how it wrote a display bit. Clicks toggled a separate switch bit. `{measured}`
+
+| Display update | Outgoing block-use requests | Count for each of before, component and after | Switch change retained two ticks later |
+| --- | ---: | ---: | ---: |
+| No write | 20 | 20 | 20 |
+| Rewrite the current value every tick | 20 | 20 | 20 |
+| Flip every tick | 19 | 18 | 18 |
+| Flip every two ticks | 20 | 2 | 2 |
+| Flip every four ticks | 19 | 8 | 8 |
+| Flip every tick except ticks with a before event | 19 | 13 | 13 |
+| Flip every tick using the permutation saved at the previous display update | 19 | 15 | 0 |
+
+- **No before event.** The two runs at a two-tick interval produced zero and two events from ten requests each. Increasing the interval alone did not solve the problem. A guard based on `beforeEvents.playerInteractWithBlock` cannot skip a write for an event it never receives.
+- **Overwritten switch.** All 15 callbacks using cached state followed the same order within a tick. The before event ran first, then `onPlayerInteract`, the display write and the after event. By the after event the switch had reverted. All 18 callbacks using the current permutation every tick retained the change in the same order.
+
+Counts use requests sent for the target position, including one repeat. Two runs per condition do not establish general failure rates. Native code compares the request with block candidates at that position. We could not attribute individual misses to that branch. Remote servers and touch input remain untested. `{code}` See `trials/addon-runtime/switchboard.js` and `results/switchboard.json`.
 
 ### Example: a block that swaps its texture with a boolean state
 
@@ -189,7 +273,7 @@ tile.wiki:toggle_block.name=Toggle Block
 
 Things to watch:
 
-- MCPE-234714 (unresolved) applies. This example puts the custom component `wiki:toggle` only in the base `components`, and the permutation holds only `material_instances`. If you add any custom component to a permutation, the custom components of the base disappear, so then define `wiki:toggle` again in every permutation.
+- This example keeps `wiki:toggle` in the base `components` and changes only `material_instances` in the permutation. If you add a custom component without an interaction hook to a permutation, also include `wiki:toggle` in that condition ([MCPE-234714 measurements](#custom-component-dispatch)).
 - With `onPlayerInteract` present, normal use and placement against that block are blocked. To place another block next to it, sneak.
 - Components are registered only in startup, so after editing the script or the block JSON, leave the world and re-enter. `/reload` does not run startup again.
 
@@ -225,10 +309,10 @@ States are defined in `description.states` and read with `q.block_state('ns:name
 - Bitmask: to attach 6 faces like moss/sculk vines, set faces to 1,2,4,8,16,32 and use sums 1-63.
 - A block always creates every permutation of its states. You cannot reuse vanilla states that have fewer values. A changed state in an existing world updates only when it ticks.
 - Block components are not saved. Components are derived from the permutation (identifier + state values), and the only thing saved is the queued tick of `minecraft:tick`. There is no `block.setTexture`. To change geometry with scripts, tie permutations to a state and use `block.setPermutation`.
-- Script API: many state values are strings (`turtle_egg_count: "one_egg"`). `BlockStates.get(name).validValues` gives `[]` for flattened legacy types (`stone_type`, `sand_type` and so on). `BlockPermutation.getAllStates()` gives only current values. Deprecated states (`color`, `old_log_type`) are also exposed for compatibility.
-- States are local to the block type. Generating every combination creates permutations that do not exist, so try `BlockPermutation#withState` and skip failures. Internal blocks that are in the palette but not in the metadata: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
+- Many state values are strings (`turtle_egg_count: "one_egg"`). `BlockPermutation.getAllStates()` returns current values including compatibility states such as `old_log_type`. Earlier reports described empty `validValues` arrays for flattened `stone_type` and `sand_type`. `{measured}` On Windows 1.26.71.1, stable module 2.12.0, `Array.from(BlockStates.get(name).validValues)` returned seven and two values respectively in a local world and BDS. See [filtering palette candidates](../scripting/dynamic-properties-and-storage.mdx#filtering-candidates-for-a-palette).
+- Generating every combination creates permutations that do not exist. Compare the resulting ID and states with the request even if `withState` succeeds. Internal blocks that are in the palette but not in the metadata: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
 - Item data values work in `testfor`/`give` but block data values do not. Block aux IDs are fixed and item numeric IDs are assigned at runtime. Command autocomplete renumbers numeric state values from 0 (MCPE-236301).
-- `{measured}`(Windows 1.26.70.3, 2026-12-09): If an integer state is written as an array, only the count of values, not their size, goes into the state bits, so `[0, 5000]` and `[0, 100000]` also load. A value not in the list given to `withState` becomes the default without an exception. The range form `{"values": {"min": 0, "max": 15}}` works, but `{"min": 0, "max": 5000}` fails to load with `states -> ... values: expected an array` and the block is not registered. A state with a single value (`["a"]`, `[1]`) loads but logs `The bits to store state ... are out of range. This state may not be applied properly.` `BlockStates.get(name).validValues` is grouped by name alone regardless of block and can return another block's value list, so check per-block values with `withState`.
+- `{measured}`(Windows 1.26.70.3, 2026-12-09): If an integer state is written as an array, only the count of values, not their size, goes into the state bits, so `[0, 5000]` and `[0, 100000]` also load. A value not in the list given to `withState` becomes the default without an exception. The range form `{"values": {"min": 0, "max": 15}}` works, but `{"min": 0, "max": 5000}` fails to load with `states -> ... values: expected an array` and the block is not registered. A state with a single value (`["a"]`, `[1]`) loads but logs `The bits to store state ... are out of range. This state may not be applied properly.` `BlockStates.get(name).validValues` is grouped by name alone regardless of block and can return another block's value list, so compare the result of `withState` with the requested values for that block.
 
 ### Permutation rules and limits
 
@@ -253,6 +337,26 @@ Using `q.block_state('minecraft:block_face')` without the trait gives `making us
 - 16-way rotation `minecraft:sixteen_way_rotation` / `n_way_visual_rotation` was confirmed in the 2026-08-04 stable release. It cannot be used inside permutations, and a permutation that overrides geometry removes it. It does not work with hardcoded full-block models. The bug where the rotation was not visible to remote players/BDS/Realms (MCPE-241952) was reportedly fixed in 26.60.28/29, but reports that it does not work on Realms remain. It does not follow structure rotation (MCPE-243539).
 - Random rotation: a lily pad style texture gets position-based random rotation with the material instance `"isotropic": true`. To randomize per placement, use `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])` in `beforeOnPlayerPlace`.
 - Custom directional blocks with state-based rotation rotate wrongly when saved in a structure and rotated. Pipe/connection blocks placed by scripts need their connection state recomputed after loading a structure (unresolved).
+
+import SpinPlacement from '@site/src/examples/SpinPlacement.mdx';
+
+### A 60-way block in 6° steps without entities
+
+**Use one block, one model and two states.** The example marker points north at player yaw 0°. The placement script chooses the direction once.
+
+1. In `description.states` on `aw:spin`, list the integers 0–3 for `aw:q` and 0–14 for `aw:f` in ascending order. Include `"aw:align": {}` in the base components.
+2. Add `"n_way_visual_rotation": { "y": "aw:f" }` beside the model identifier in the base `minecraft:geometry`. An off-center marker makes the angles easy to see.
+3. When `aw:q` is 1, 2 or 3, set Y in `minecraft:transformation.rotation` to 90, 180 or 270 respectively. Zero uses the default. Leave geometry untouched in these three permutations.
+
+<SpinPlacement />
+
+The two rotations have opposite signs when measured in the player's yaw convention from above. The marker turns by `24 × f − 90 × q` modulo one revolution. For example, step one uses `q = 1, f = 4`, giving 96° − 90° = 6°. If the block has other states, apply both changes with `withState` on the original `permutationToPlace` to preserve them.
+
+`{measured}` Windows stable 1.26.71.1, local flat world, experiments off, block format 1.26.70, stable `@minecraft/server` 2.12.0. All 60 markers placed in order fell in distinct 6° bins. Maximum measured image error was 0.89° before and after reopening the world. In 24 right-click placements, a requested 3° read back as about 2.9992° and selected step zero. Use the actual reading near rounding boundaries.
+
+To advance one step, set `d = 1` or `d = -1` and update **both states on every step** with `q = mod(q + d, 4)` and `f = mod(f + 4 * d, 15)`. The `mod` helper above wraps negative remainders. Two blocks turning in opposite directions every two ticks each returned to their initial states after 60 updates. `{measured}`
+
+**The selection box did not follow all 60 steps.** Downward rays at an off-center selection box hit one of four directions according to `aw:q`, independently of `aw:f`. Give furniture a selectable center base instead of relying on a narrow handle. See `spin` in `trials/addon-runtime/README.md`. Collision boxes and structure rotation remain untested.
 
 ### Connection and stair traits
 
@@ -301,7 +405,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. Only `show_ui_on_interaction` still needs Upcoming Creator Features `{docs}` (Source: minecraft-changelog-26-70). The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. The container title is `title` inside container (a localization key or a plain string for testing).
 - What cannot be done: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations. A chest opening animation is imitated by changing geometry in steps with states and permutations. A multi-block sharing one block entity also does not work yet.
 - Bugs: changing container items with scripts after a redstone update closes the open UI (26.50). A snowlogged container block entity drops its items.
-- Giving `dynamic_properties:true` to the loot function `carry_over_block_entity_data` passes block dynamic properties to the item (26.40).
+- `carry_over_block_entity_data` with `dynamic_properties: true` required Upcoming Creator Features in Windows 1.26.71.1. With experiments off, [write values to the actual drop](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
 - Storage methods before block entities: keep per-block data in world or entity dynamic properties. Entity-based storage lags with many blocks and disappears with `/kill @e`.
 
 ### container measurements (Windows 1.26.65)
@@ -542,6 +646,30 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 - `minecraft:redstone_consumer` has `min_power` and `propagates_power`, is used together with format 1.26.0 or higher and the `onRedstoneUpdate` (`e.powerLevel`) custom component, and is cheaper than a per-tick check. Without turning on `propagates_power` it does not conduct even with full geometry. For side dust to connect, `redstone_conductivity.redstone_conductor` is needed. A consumer has no direction so a repeater cannot be made. A block that is also a consumer cannot give comparator output.
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
+
+import TorchInput from '@site/src/examples/TorchInput.mdx';
+
+### Redstone torches attached to a side face
+
+With a torch **attached to the target's own side**, a vanilla lamp read 0 and a custom consumer read 15, even with `propagates_power: false`. Standing the torch on the floor in the same adjacent cell gave 15 for both.
+
+`{measured}` Windows release 1.26.71.1, block format 1.26.70, stable `@minecraft/server` 2.12.0, local flat worlds with experiments off. Values are the target's `getRedstonePower()` readings. A separate lamp sat next to the target, diagonal to the source.
+
+| Source | Vanilla lamp | Six custom consumers | Separate lamp beside consumer |
+| --- | ---: | ---: | --- |
+| Torch attached to any horizontal face | 0 | 15 | Off |
+| Torch standing on adjacent stone | 15 | 15 | Off |
+| Torch standing on the target | 0 | 0 | Off |
+| Torch directly underneath | 15 | 15 | On only with `propagates_power: true` |
+| Adjacent redstone block | 15 | 15 | Off |
+
+For **a single input**, call `singleInputPower(e.block, e.powerLevel)` in `onRedstoneUpdate` to adjust the value used by your device. A torch attached on the east side has `torch_facing_direction` west, toward its support. This helper leaves the circuit unchanged.
+
+<TorchInput />
+
+- Set `min_power: 0` for updates when power turns off. At 1 the reading returned to 0 after removal without a falling event. At 0 we received both the initial 0 and the 15 → 0 transition.
+- With multiple sources this filter masks other inputs. Adding and removing a redstone block opposite a hand-placed torch changed the vanilla lamp from 0 → 15 → 0. The consumer stayed at 15 without another callback. Consider sensing each input separately.
+- `{code}` The power query returns one value per position. The internal branch responsible for the face difference remains unidentified. See `torchpower` in `trials/addon-runtime/README.md` for reproduction.
 
 ## 14. Other components
 

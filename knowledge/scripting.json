@@ -2,8 +2,8 @@
   {
     "id": "dp-limit",
     "title": {
-      "ko": "동적 속성 문자열 길이",
-      "en": "Size dynamic property strings"
+      "ko": "동적 속성 문자열과 총량",
+      "en": "Size individual and combined dynamic properties"
     },
     "page": "scripting/dynamic-properties-and-storage",
     "rules": [],
@@ -31,16 +31,2231 @@
         }
       },
       {
-        "key": "scope",
-        "status": "open",
+        "key": "total",
         "text": {
-          "ko": "코드의 128 KiB 전체 한도는 어떤 소유자에 적용되는가?",
-          "en": "Which owner is subject to the 128 KiB aggregate limit in code?"
+          "ko": "월드 1,056,264바이트, 플레이어와 갑옷 거치대 각각 160,040바이트를 저장한 뒤 월드를 다시 열어 모든 키의 값을 확인했다.",
+          "en": "The world held 1,056,264 bytes and the player and armor stand each held 160,040 bytes. Every value matched after reopening the world."
         },
+        "status": "observed",
         "sources": [
           {
             "file": "docs/scripting/dynamic-properties-and-storage.mdx",
-            "find": "- **크기 제한**: 문자열 하나당 32,767 **바이트**(\"Maximum string size"
+            "find": "키마다 원문 전체와 비교했다."
+          },
+          {
+            "file": "trials/addon-runtime/results/capacity.json",
+            "find": "\"id\":\"cp\",\"op\":\"read\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서버 모듈 2.6.0을 선언하고 2.12.0으로 실행된 월드에서 빈 대상에 키당 32,000바이트를 쓰고 저장 후 재접속한다.",
+            "en": "Request server module 2.6.0 (resolved to 2.12.0) and write 32,000 bytes per key into empty stores. Save, reopen and compare."
+          }
+        }
+      },
+      {
+        "key": "item",
+        "text": {
+          "ko": "슬롯 밖의 철 곡괭이는 32,767바이트 문자열을 받았고 32,768바이트 덮어쓰기를 거부했다. 별도 곡괭이의 다섯 키는 메모리에서 총 160,040바이트였다.",
+          "en": "A detached iron pickaxe accepted a 32,767-byte string and rejected a 32,768-byte replacement. Five keys on another pickaxe totaled 160,040 bytes in memory."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "다른 철 곡괭이의 한 키에"
+          },
+          {
+            "file": "trials/addon-runtime/results/capacity.json",
+            "find": "\"id\":\"cp\",\"op\":\"write\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "현재 단건 설정은 문자열을 32,768바이트부터 거부한다. 1 MiB와 128 KiB 상수는 구형 월드·엔티티 타입 정의 등록에서 확인했다.",
+          "en": "Single-key setters reject strings starting at 32,768 bytes. The 1 MiB and 128 KiB constants occur in legacy world and entity-type definition registration."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/capacity.md",
+            "find": "## 1 MiB와 128 KiB를"
+          },
+          {
+            "file": "native-notes/addon-runtime/capacity.md",
+            "find": "## 현재 단건 쓰기의"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "batch",
+        "text": {
+          "ko": "일괄 쓰기에서 한 문자열이 32,768바이트이면 네 대상에서 32회 모두 기존 값이 남았다. 함께 요청한 삭제도 적용되지 않았다.",
+          "en": "A 32,768-byte string left the original values intact in all 32 failed batches across four targets, including requested deletions."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "32회 모두 세 값이"
+          },
+          {
+            "file": "trials/addon-runtime/results/batch.json",
+            "find": "\"run\":\"2\",\"name\":\"slot\",\"mode\":\"mixed\",\"before\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "세 키의 입력 순서와 긴 문자열 위치를 바꿔 실행하고 마지막 실패 뒤 다시 연다.",
+            "en": "Reverse three keys, move the oversized value and reopen after the last failure."
+          }
+        }
+      },
+      {
+        "key": "batch-code",
+        "text": {
+          "ko": "값 검사 순회가 끝난 뒤 각 키를 쓰는 두 번째 순회를 시작한다.",
+          "en": "A second loop writes individual keys after the validation pass."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/capacity.md",
+            "find": "## 일괄 쓰기의 두 번 순회"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "길이 검사를 통과한 큰 묶음의 저장 지연과 실패 경계는 어디인가?",
+          "en": "When do larger batches passing validation cause delays or save failures?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "저장량이 더 커질 때의 한계와 성능"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dp-owner",
+    "title": {
+      "ko": "업데이트 뒤 동적 속성 복구",
+      "en": "Recover dynamic properties after a pack update"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "uuid",
+        "text": {
+          "ko": "헤더 UUID만 바꾸면 월드와 플레이어의 값이 보이지 않았다. 스크립트 모듈 UUID만 바꾸면 곡괭이 값이 보이지 않았다. 버전 또는 데이터 모듈만 바꾸면 세 값이 유지됐다.",
+          "en": "Changing only the header UUID hid world and player values. Changing only the script module UUID hid the pickaxe value. A version or data-module-only change kept all three."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "슬롯 0의 철 곡괭이에 각각 썼다."
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"h1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"s1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"d1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"v1\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서버 모듈 2.6.0을 요청하고 2.12.0으로 실행된 저장본을 복제한 뒤 manifest 필드를 하나씩 바꿔 새 월드로 가져온다.",
+            "en": "Request server module 2.6.0 (resolved to 2.12.0). Import separate copies of one saved world with one manifest change each."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "월드·엔티티와 ItemStack은 서로 다른 UUID로 키를 찾는다. 전자는 ContextConfig의 팩 헤더 문자열, 후자는 스크립트 모듈 문자열을 쓴다.",
+          "en": "World and entity lookups use the pack header string in ContextConfig. ItemStack lookups use the script module string."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/storage.md",
+            "find": "## 두 UUID가 API 호출에"
+          },
+          {
+            "file": "native-notes/addon-runtime/storage.md",
+            "find": "## API별 대조"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "restore",
+        "text": {
+          "ko": "다른 UUID의 팩으로 쓰거나 팩 없이 저장한 뒤 기존 팩을 복원하자 세 대상의 값이 다시 보였다.",
+          "en": "Restoring the original pack exposed all three values after saving with different UUIDs or saving without the pack."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "새 UUID 세 개로 다른 값을"
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"r1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"r2\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "clear",
+        "text": {
+          "ko": "A의 월드, 플레이어, 곡괭이를 차례로 비운 뒤 다시 열어도 B의 같은 키는 세 대상에서 유지됐다.",
+          "en": "Clearing the world, player and pickaxe in A preserved the same key in B on all three targets after reopening."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "다시 열었을 때 A의 세 값은"
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"b1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/storage.json",
+            "find": "\"id\":\"b2\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "구형 저장본의 모듈 키와 헤더 키가 겹치는 경우와 Realms 이관에서도 같은가?",
+          "en": "How does this behave on older saves with overlapping module and header keys or after migration to Realms?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "오래된 월드의 이관, Realms"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dp-block",
+    "title": {
+      "ko": "블록별 저장 용량과 상태 전환",
+      "en": "Budget block storage across state changes"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "sizes",
+        "text": {
+          "ko": "한 블록에서 두 팩이 각각 1,024바이트를 사용했다. 문자열 한 개는 UTF-8 987바이트까지, 숫자는 36개까지 들어갔다.",
+          "en": "Two packs each used 1,024 bytes on the same block. One string held 987 UTF-8 bytes and 36 numbers fit."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "숫자 36개가 1,008바이트"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l1\",\"sequence\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l1\",\"sequence\":2"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "블록 형식 1.26.50과 서버 모듈 2.12.0에서 값을 바꿀 때마다 totalByteCount와 읽은 값을 기록한다.",
+            "en": "Use block format 1.26.50 and server module 2.12.0. Read the value and totalByteCount after each replacement."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "블록 엔티티는 헤더별로 기존 값 비용을 빼고 새 비용을 더한다. 문자열은 37바이트에 내용 길이를 더하고 나머지는 28바이트씩 계산한다.",
+          "en": "For each header, block storage subtracts the previous cost and adds the replacement. A string costs 37 bytes plus its payload. Other values cost 28 bytes each."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/locker.md",
+            "find": "## 1,024바이트 비교식"
+          },
+          {
+            "file": "native-notes/addon-runtime/locker.md",
+            "find": "## 등록과 팩 키"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "state",
+        "text": {
+          "ko": "상태만 바꾸고 저장하면 값이 남았다. 다른 저장 가능 블록으로 교체하거나 직접 파괴한 뒤 되놓으면 비었다.",
+          "en": "Values survived state changes and a reload. Replacing the block with another storage-enabled ID or breaking and placing it again left the store empty."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "같은 ID로 상태만 바꿀 때"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l1\",\"sequence\":4"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l4\",\"sequence\":3"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "owner",
+        "text": {
+          "ko": "블록 저장은 스크립트 모듈을 바꿔도 보였고 헤더를 바꾼 팩에서만 보이지 않았다.",
+          "en": "After a script module swap, block values stayed visible. Changing the header hid values only from the affected pack."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "A의 헤더만 바꾸면 B의 값만"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l2\",\"sequence\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/locker.json",
+            "find": "\"id\":\"l3\",\"sequence\":1"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "pick",
+        "text": {
+          "ko": "파괴 직전 block.getItemStack(1, true)에서 (+DATA)가 보여도 두 팩의 블록 키는 없었다. 직접 지급해 놓거나 손에 든 채 재접속한 경우에도 재설치하면 비었다.",
+          "en": "The (+DATA) label on block.getItemStack(1, true) did not establish either pack’s block keys. Placing the granted item immediately or after a rejoin produced empty storage."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "(+DATA)`가 보여도"
+          },
+          {
+            "file": "trials/addon-runtime/results/carry.json",
+            "find": "\"mode\":\"data\",\"run\":\"saved\",\"step\":\"resume\""
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-off.json",
+            "find": "\"mode\":\"enabled\",\"run\":\"1\",\"step\":\"all\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "carry에서 파괴 직전 복제한 아이템을 after에서만 지급한다. lore, 설치 상태와 양쪽 값을 확인하고 drops에서 아이템의 블록 전용 키를 읽는다.",
+            "en": "In carry grant a pre-break snapshot only after a confirmed break. Check lore, the placed state and both values. Read the dedicated item component in drops."
+          }
+        }
+      },
+      {
+        "key": "transfer",
+        "text": {
+          "ko": "실험을 끈 서바이벌에서 드롭 한 개를 주운 다음 두 팩이 각자 minecraft:block_dynamic_properties에 값을 쓰고 슬롯에 되넣었다. 재접속 후 다시 놓아도 둘 다 복원됐지만 켜짐 상태는 꺼졌다.",
+          "en": "With experiments off in Survival, each pack updated minecraft:block_dynamic_properties on the single collected drop and wrote it back. Both values survived a rejoin and placement while the on state reset."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "실험을 끈 직접 복사와"
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-off.json",
+            "find": "\"mode\":\"copy\",\"run\":\"1\",\"step\":\"all\""
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-off.json",
+            "find": "\"mode\":\"copy\",\"run\":\"saved\",\"step\":\"resume\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서바이벌에서 성공한 파괴 한 번에 드롭 한 개를 확인한다. 주운 슬롯을 한 팩씩 읽고 쓴 뒤 저장·재접속하여 손과 재설치한 블록을 확인한다.",
+            "en": "Confirm one drop from one successful Survival break. Update the collected slot one pack at a time. Save, rejoin, inspect the slot and place the block."
+          }
+        }
+      },
+      {
+        "key": "transfer-code",
+        "text": {
+          "ko": "아이템의 블록 속성 쓰기는 블록과 같은 크기 검사와 전용 직렬화 경로를 거친다. getItemStack의 (+DATA)는 별도의 표시다.",
+          "en": "The item-side block property setter uses the block budget check and dedicated serialization. The (+DATA) label is produced on a separate path."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/locker.md",
+            "find": "### getItemStack의 withData"
+          },
+          {
+            "file": "native-notes/addon-runtime/locker.md",
+            "find": "아이템의 `set`도"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "여러 명이 같은 기계를 동시에 회수할 때 파괴와 습득을 중복 없이 어떻게 연결할 수 있는가?",
+          "en": "How can concurrent breaks and pickups of identical machines be correlated without duplication?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "여러 플레이어가 캐는 장소"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dp-drop",
+    "title": {
+      "ko": "블록 속성을 전리품으로 옮기기",
+      "en": "Transfer block properties with loot"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "transfer",
+        "text": {
+          "ko": "서바이벌에서 Upcoming Creator Features를 켜고 carry_over_block_entity_data의 dynamic_properties를 true로 설정하면 두 팩의 키가 각각 드롭과 재설치에 남았다. 실험을 끄면 함수가 거부되고 아이템만 떨어졌다.",
+          "en": "In Survival with Upcoming Creator Features, carry_over_block_entity_data and dynamic_properties set to true preserved both packs’ keys in the drop and placed block. With the experiment off the function was rejected but the item dropped."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "팩마다 1,024바이트, 두 원문 일치"
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-on.json",
+            "find": "\"mode\":\"full\",\"run\":\"1\",\"step\":\"all\""
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-off.json",
+            "find": "\"mode\":\"full\",\"run\":\"1\",\"step\":\"all\""
+          },
+          {
+            "file": "trials/addon-runtime/results/drop-on.json",
+            "find": "\"mode\":\"enabled\",\"run\":\"saved\",\"step\":\"resume\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "블록 형식 1.26.70과 서버 모듈 2.12.0으로 두 월드에서 실험 기능 하나만 바꾼다. 함수 생략·false·true를 비교하고 드롭, 슬롯과 설치한 블록을 양쪽 팩에서 읽는다.",
+            "en": "Use block format 1.26.70 and server module 2.12.0. Toggle only Upcoming Creator Features. Compare omitted, false and true, reading the drop, slot and placed block in both packs."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "전용 전리품 함수 테이블에서 실험 플래그를 검사한다. 허용된 경우 dynamic_properties 분기는 아이템의 블록 속성 쓰기와 같은 직렬화 함수를 호출한다.",
+          "en": "A separate loot registry checks an experiment flag. The enabled dynamic_properties branch calls the same serialization routine as the item-side block setter."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/locker.md",
+            "find": "### 전리품 함수와 블록 속성의 직렬화"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "아이템을 든 채 BP 헤더나 스크립트 UUID를 바꾸면 아이템과 재설치한 블록에서 어떤 키가 보이는가?",
+          "en": "Which keys remain readable on the item and placed block across a pack header or script UUID change?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "드롭과 재설치"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ray-reach",
+    "title": {
+      "ko": "대각선 블록 조준 거리",
+      "en": "Diagonal block ray reach"
+    },
+    "page": "scripting/world-and-dimensions",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "hits",
+        "text": {
+          "ko": "원점에서 같은 거리의 두 돌 표적에 대해 최초 적중 입력이 정면은 5, 대각선은 7이었다.",
+          "en": "Two equally distant stone targets first registered at 5 on axis and 7 diagonally."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "표적 중심까지 거리가 5인"
+          },
+          {
+            "file": "trials/addon-runtime/results/reach.json",
+            "find": "\"run\":\"1\",\"delta\":[3,0,4],\"scale\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/reach.json",
+            "find": "\"run\":\"2\",\"delta\":[5,0,0],\"scale\":1"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "reach 팩에서 aw:reach 1과 2를 실행해 hits의 첫 1 위치를 비교한다.",
+            "en": "Run aw:reach 1 and 2 with the reach pack and compare the first hit in each bit string."
+          }
+        }
+      },
+      {
+        "key": "endpoint",
+        "text": {
+          "ko": "방향을 정규화해 광선 끝점을 만들고 별도의 정수도 전달한다.",
+          "en": "The native path normalizes direction for the endpoint and passes a separate integer."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/reach.md",
+            "find": "## 등록에서 광선 계산까지"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "시작점이 블록 중심을 벗어나도 같은 문턱이 적용되는가?",
+          "en": "Do the thresholds hold away from the block center?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "모든 시작 위치·블록 모양"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "brew-find",
+    "title": {
+      "ko": "양조한 아이템 찾기",
+      "en": "Finding brewed items"
+    },
+    "page": "scripting/entities-and-components",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "search",
+        "text": {
+          "ko": "새 ItemStack으로 양조한 커스텀 아이템을 찾으면 find와 findLast가 undefined, contains가 거짓이었다. 재입장 후에도 같았고 typeId 순회와 슬롯에서 읽은 키는 성공했다.",
+          "en": "Fresh keys missed custom brews with find, findLast and contains even after rejoining. Scanning typeId or using a key read from the slot succeeded."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/entities-and-components.mdx",
+            "find": "### 양조한 아이템을 찾을 때"
+          },
+          {
+            "file": "trials/addon-runtime/results/brew.json",
+            "find": "\"tick\":25112,\"op\":\"test\",\"source\":\"brewed\",\"i\":\"0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/brew.json",
+            "find": "\"tick\":26518,\"op\":\"test\",\"source\":\"creative\",\"i\":\"0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/brew.json",
+            "find": "\"tick\":27989,\"op\":\"test\",\"source\":\"reload\",\"i\":\"0\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "brew 전용 월드에서 mix와 container 결과를 복사하거나 직접 꺼낸 뒤 재입장하고 슬롯 5에서 새 키와 읽은 키를 비교한다.",
+            "en": "In a disposable brew world, copy or collect mix and container outputs, rejoin and compare fresh and read-back keys in slot 5."
+          }
+        }
+      },
+      {
+        "key": "flag",
+        "text": {
+          "ko": "양조 결과에 wasJustBrewed를 기록하는 분기와 find 및 findLast에서 스택을 복사해 전달하는 경로를 확인했다.",
+          "en": "A brewing branch writes wasJustBrewed and the find and findLast bindings pass stack copies."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/brew.md",
+            "find": "## 양조 결과에 쓰는 플래그"
+          },
+          {
+            "file": "native-notes/addon-runtime/brew.md",
+            "find": "## 검색 인수와 해석 한계"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "wasJustBrewed만 바꾸면 검색 결과가 달라지는지, 바닐라 물약과 원격 서버에서도 같은지는 미확인이다.",
+          "en": "The isolated effect of wasJustBrewed, vanilla potions and remote servers remain untested."
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/entities-and-components.mdx",
+            "find": "바닐라 물약과 원격 서버는 미측정이다."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "target-events",
+    "title": {
+      "ko": "안정 API에서 몹의 공격 목표 추적",
+      "en": "Track mob targets on the stable API"
+    },
+    "page": "scripting/entities-and-components",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "switch",
+        "text": {
+          "ko": "대상을 B로 바꿀 때 B의 획득만 관찰됐다. kill 뒤에는 이전 대상의 이탈 명령도 왔지만 remove 뒤에는 공격자 명령만 왔다.",
+          "en": "A switch to B produced only acquisition. Killing the target still delivered its escape command, but removing it left only the attacker's command."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/entities-and-components.mdx",
+            "find": "목표를 바꿀 때"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":1,\"t\":236,\"signal\":\"hunter.acquired.target\""
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":1,\"t\":316,\"signal\":\"hunter.escape.self\""
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":1,\"t\":396,\"signal\":\"hunter.escape.target\""
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":2,\"t\":236,\"signal\":\"hunter.acquired.target\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "두 월드에서 가림, 거리 이탈, 가까운 목표 추가, kill과 remove의 신호를 비교했다.",
+            "en": "Compare signals for sight loss, distance, a closer target, kill and remove in two worlds."
+          }
+        }
+      },
+      {
+        "key": "shared",
+        "text": {
+          "ko": "공유 목표에 마지막 공격 순번을 쓰면 첫 번째 관계가 깨졌다. 고정된 목표 번호를 공격자에게 복사한 32마리 실험에서는 무리 사이에 섞이지 않았다.",
+          "en": "A shared target lost the first pair number. Copying stable target codes to 32 attackers kept both groups separate in this trial."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/entities-and-components.mdx",
+            "find": "같은 순번을 공격자와 목표 양쪽에 쓰면"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":1,\"t\":486,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":2,\"t\":483,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":\"copy\",\"t\":180,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":\"crowd\",\"t\":40,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":\"crowd\",\"t\":110,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":\"crowd\",\"t\":180,"
+          },
+          {
+            "file": "trials/addon-runtime/results/aim.json",
+            "find": "\"run\":\"crowd\",\"t\":205,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "목표마다 번호를 매기고 공격자 4마리와 32마리의 상태 변화를 기록했다.",
+            "en": "Assign stable target codes and record changes with four and 32 attackers."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "획득·해제 분기의 이전 ID 조회와 queue_command의 대상 문맥을 구분했다.",
+          "en": "Acquisition and clearing use distinct ID lookups. A target command needs a resolved target in its context."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/aim.md",
+            "find": "## 획득과 해제 시점"
+          },
+          {
+            "file": "native-notes/addon-runtime/aim.md",
+            "find": "## 명령 실행자"
+          },
+          {
+            "file": "native-notes/addon-runtime/aim.md",
+            "find": "## 안정 모듈 노출과 구현 구분"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "다른 AI 또는 청크를 다시 연 뒤에도 관계가 유지되는가?",
+          "en": "Do links persist with other AI goals or across chunk reloads?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/entities-and-components.mdx",
+            "find": "청크를 다시 열었을 때의 복원"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "api-range",
+    "title": {
+      "ko": "스크립트 타입 검사와 실제 로드 버전 비교",
+      "en": "Comparing script declaration ranges with loaded modules"
+    },
+    "page": "scripting/versions-and-beta",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "solo",
+        "text": {
+          "ko": "한 팩만 넣어도 1.0.0 요청은 1.19.0으로, 2.0.0 요청은 2.12.0으로 승격됐고 각각 두 번씩 클릭을 받았다.",
+          "en": "In separate single-pack worlds, requests for 1.0.0 and 2.0.0 were promoted to 1.19.0 and 2.12.0. Each received two clicks."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/versions-and-beta.mdx",
+            "find": "BP 한 개로 각각 열어도 콘텐츠 로그에"
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"solo1\",\"api\":\"1.0.0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"solo2\",\"api\":\"2.0.0\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "solo1과 solo2에 각각 한 BP만 넣고 같은 블록을 두 번 눌러 승격 로그와 콜백을 맞춘다.",
+            "en": "Load one BP in each of solo1 and solo2. Match the promotion log to two presses on the same block."
+          }
+        }
+      },
+      {
+        "key": "stack",
+        "text": {
+          "ko": "각각 다른 안정판을 요청한 33개 팩의 두 순서에서 총 8회 입력에 264개 콜백이 왔다. isValid는 1.x에서 함수, 2.x에서 불리언이었다.",
+          "en": "Across both orders of 33 packs, eight clicks produced 264 callbacks. isValid was a function for 1.x requests and a boolean for 2.x."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/versions-and-beta.mdx",
+            "find": "취소하지 않은 입력 8회에 264개 콜백이 왔다."
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"asc\",\"api\":\"1.0.0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"desc\",\"api\":\"2.0.0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"asc\",\"aim\":\"00u\""
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"desc\",\"aim\":\"73s\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "levels와 levelsback에서 start 후 네 곳을 한 번씩 누르고 같은 틱의 요청 버전별 typeof를 대조한다.",
+            "en": "Run start in levels and levelsback. Click each of four targets and compare typeof by requested version within each tick."
+          }
+        }
+      },
+      {
+        "key": "cancel",
+        "text": {
+          "ko": "모든 구독자가 취소하도록 설정한 월드에서는 네 번 모두 첫 팩만 호출됐다.",
+          "en": "Only the first subscriber ran for each of four clicks when every subscriber was set to cancel."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/versions-and-beta.mdx",
+            "find": "별도 월드에서 첫 콜백이 취소하자"
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"cancel\",\"aim\":\"00u\""
+          },
+          {
+            "file": "trials/addon-runtime/results/levels.json",
+            "find": "\"run\":\"cancel\",\"aim\":\"73s\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "levelscancel에서 BP 33개의 구독 성공 기록과 네 번의 입력을 비교한다.",
+            "en": "Compare the 33 successful subscriptions with the four clicks in levelscancel."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "로더는 승격을 따로 기록한다. 블록 상호작용 before 이벤트의 등록부가 참조한 버전은 1.15.0이었다.",
+          "en": "The loader records promotions separately. The block interaction before-event registration referenced 1.15.0."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/levels.md",
+            "find": "## 로더가 기록하는 승격"
+          },
+          {
+            "file": "native-notes/addon-runtime/levels.md",
+            "find": "## 이벤트 등록과 반환형"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "구버전 게임과 원격 서버에서도 같은 API를 실제로 호출할 수 있을까?",
+          "en": "Which calls work on older game builds and remote servers?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/versions-and-beta.mdx",
+            "find": "이 시험으로 이전 게임 빌드와 프리뷰"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "face-cell",
+    "title": {
+      "ko": "블록 면의 클릭 좌표와 레이 적중점",
+      "en": "Block face interactions and ray hits"
+    },
+    "page": "scripting/world-and-dimensions",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "axis",
+        "text": {
+          "ko": "2.x 이벤트의 원래 좌표로는 192곳 중 144곳에서 다른 칸이 골라졌다. 블록 위치가 음수인 축을 보정하면 192곳 모두 맞았다.",
+          "en": "Raw 2.x event coordinates selected another cell at 144 of 192 points. Correcting the axes with negative block positions matched all 192."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "192곳 중 144곳에서 칸이 바뀌었다."
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"faceall\",\"aim\":\"30u\""
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"faceall\",\"aim\":\"73s\""
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"faceunder\",\"aim\":\"70d\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "faces에서 각 부호 조합의 여섯 면을 4등분해 누르고 1.x의 위치에서 블록 위치를 뺀 값, 2.x의 보정값과 대조한다.",
+            "en": "In faces press four cells per face for all coordinate signs. Compare the target with the 1.x point minus block position and with the corrected 2.x point."
+          }
+        }
+      },
+      {
+        "key": "ray",
+        "text": {
+          "ko": "발 위 1.62에서 쏜 레이는 192곳 모두 맞았다. 시선 조회는 윗면 표본 16곳에서 다른 면을, 16곳에서 다른 칸을 가리켰다.",
+          "en": "Rays from 1.62 above the feet matched all 192 points. View queries hit another face at 16 top targets and another top cell at 16."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "윗면 32곳 중 16곳에서 북쪽 면을"
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"faceall\",\"aim\":\"00u\""
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"faceall\",\"aim\":\"03u\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서 있는 1인칭 플레이어의 같은 콜백에서 머리 위치와 시선 조회, 발 위 1.62에서 쏜 레이의 면과 칸을 대조한다.",
+            "en": "Compare head position, the view query and a ray from 1.62 above the feet in the same callback for a standing first-person player."
+          }
+        }
+      },
+      {
+        "key": "placement",
+        "text": {
+          "ko": "양털을 놓은 14회는 before와 after가 같은 틱과 좌표를 기록했다. 곡괭이 우클릭 두 번은 before에만 남았다.",
+          "en": "Before and after recorded identical ticks and positions on 14 wool placements. Only before recorded the two pickaxe presses."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "양털을 놓은 14회는"
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"dual\",\"aim\":\"30u\",\"held\":\"pickaxe\""
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"dual\",\"aim\":\"30u\",\"held\":\"wool\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "facesdual에서 곡괭이와 연두색 양털로 같은 곳을 우클릭하고 이벤트별 수신 여부와 입력 좌표를 대조한다.",
+            "en": "In facesdual right-click the same spot with a pickaxe and lime wool. Compare which events arrive and their coordinates."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "상호작용 이벤트의 공통 생성 함수는 원 좌표와 소수부 절댓값을 서로 다른 필드에 쓴다.",
+          "en": "Shared interaction event code stores the original coordinates and absolute fractional parts in separate fields."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/faces.md",
+            "find": "## 두 이벤트가 함께 쓰는 변환"
+          },
+          {
+            "file": "native-notes/addon-runtime/faces.md",
+            "find": "## 부호가 없어지는 위치"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "터치, 웅크리기, 먼 좌표나 여러 충돌 상자에서도 같은 칸을 고를 수 있을까?",
+          "en": "Can the same cell be selected with touch, sneaking, large coordinates or multiple collision boxes?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/world-and-dimensions.mdx",
+            "find": "다른 카메라 높이, 먼 좌표의 정밀도"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "state-code",
+    "title": {
+      "ko": "버전을 붙인 블록 상태 번호표",
+      "en": "Versioned block state palettes"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "codes",
+        "text": {
+          "ko": "5종 48개 조합이 모두 왕복했다. 월드 속성 사용량은 전체 JSON에서 3,772바이트, 번호 목록에서 169바이트 늘었다.",
+          "en": "All 48 combinations of five types round-tripped. Full JSON added 3,772 bytes to the property total, the list of codes 169."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "5종 48개 조합을 블록 ID와 상태까지"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"save\",\"revision\":1,\"checked\":48"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"save\",\"revision\":1,\"stored\":28"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"check1\",\"revision\":1,\"version\":1"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "palette1에서 save 후 저장·종료하고 같은 구성으로 복사한 월드에서 check를 실행한다.",
+            "en": "Run save in palette1. Save and close, then run check in a copy with the same pack."
+          }
+        }
+      },
+      {
+        "key": "version",
+        "text": {
+          "ko": "번호표를 바꿔 바로 읽으면 23개가 달라졌다. 이전 표로 푼 뒤 새 표로 변환한 월드는 다시 열어 48개가 모두 맞았다.",
+          "en": "Reading with the reordered palette changed 23 entries. Decoding with the old palette before conversion preserved all 48 after reloading."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "옛 번호를 직접 읽자 23개가 달라졌다."
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"check2\",\"revision\":2,\"code\":26"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"move2\",\"revision\":2,\"migrated\":2"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"verify2\",\"revision\":2,\"storedVersion\":2"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "저장 사본에 palette2를 적용해 check와 migrate를 별도로 실행하고 변환한 월드에 다시 들어가 verify로 대조한다.",
+            "en": "Use copies of the save for check and migrate under palette2. Reopen the migrated world and run verify."
+          }
+        }
+      },
+      {
+        "key": "missing",
+        "text": {
+          "ko": "단계를 삭제하자 8개가 첫 값으로 바뀌었다. 변환기는 첫 누락에서 중단해 원본 번호를 보존했다.",
+          "en": "Removing a level changed eight entries to the first value. The migration stopped at the first missing value and preserved the original codes."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "단계 4를 없애자 8개에서"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"check3\",\"revision\":3,\"code\":26"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"check4\",\"revision\":4,\"code\":26"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"move3\",\"revision\":3,\"blocked\""
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"verify3\",\"revision\":3,\"storedVersion\":1"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "palette3과 palette4에서 값 순서를 바꿔 check한다. 별도 palette3 사본에서 migrate를 시도한 뒤 다시 열어 verify한다.",
+            "en": "Reverse the remaining values between palette3 and palette4 and run check. Try migrate in a separate palette3 copy and verify after reloading."
+          }
+        }
+      },
+      {
+        "key": "lists",
+        "text": {
+          "ko": "validValues 목록 7개는 펼치면 오류가 났고 Array.from으로 복사할 수 있었다. 15종 331개 후보 중 183개만 ID와 상태가 일치했다.",
+          "en": "Seven validValues lists failed on spread but copied with Array.from. Only 183 of 331 candidates across 15 types retained both ID and states."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "331개를 넣었다."
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"local\",\"revision\":1,\"list\":\"stone_type\""
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"bds\",\"revision\":1,\"list\":\"sand_type\""
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"local\",\"revision\":1,\"scan\":\"minecraft:chest\""
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"bds\",\"revision\":1,\"scan\":\"minecraft:wooden_door\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "로컬과 Windows BDS에서 palette1의 variants를 실행한다. 각 값 목록의 곱을 resolve와 연속 withState에 넣고 원래 ID 및 상태와 대조한다.",
+            "en": "Run variants in palette1 locally and on Windows BDS. Compare the resolved and chained withState candidates with their input ID and states."
+          }
+        }
+      },
+      {
+        "key": "order",
+        "text": {
+          "ko": "상자와 나무 문의 방향 키 40쌍 중 30쌍은 입력 순서를 뒤집자 결과도 달라졌다.",
+          "en": "Reversing the two direction keys changed 30 of 40 chest and wooden door results."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "40쌍 중 30쌍은 키를 넣는 순서만"
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"linklocal\",\"revision\":1,\"direction\":\"minecraft:chest\",\"n\":2,\"facing\":\"south\""
+          },
+          {
+            "file": "trials/addon-runtime/results/palette.json",
+            "find": "\"run\":\"linkbds\",\"revision\":1,\"direction\":\"minecraft:wooden_door\",\"n\":0,\"facing\":\"east\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "로컬과 Windows BDS에서 directions를 실행해 숫자와 문자열 방향이 충돌하는 두 순서를 대조한다.",
+            "en": "Run directions locally and on Windows BDS and compare both orders of conflicting numeric and string directions."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "getAllStates는 두 순회를 공통 함수에 전달한다. resolve와 withState는 서로 다른 등록 표와 오류 분기를 사용한다.",
+          "en": "getAllStates feeds two traversals into a common function. resolve and withState have separate registration tables and failure branches."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/palette.md",
+            "find": "## getAllStates와 validValues의 출발점"
+          },
+          {
+            "file": "native-notes/addon-runtime/palette.md",
+            "find": "## resolve와 withState의 경로"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "모든 후보를 설치하고 이웃 블록을 바꾼 뒤에도 같은 상태가 유지될까?",
+          "en": "Will all candidates retain their state after placement and neighbor updates?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "실제 설치·이웃 갱신 후의 유지 여부"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "job-queue",
+    "title": {
+      "ko": "건축 중 클릭 처리와 작업 취소",
+      "en": "Scheduling clicks during builds and cancelling jobs"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "latency",
+        "text": {
+          "ko": "두 로컬 월드에서 FIFO의 실제 클릭 대기는 63–168틱이었다. 동급 교대와 8·4·3·1 배분은 대기 0틱이었고 후자는 최하위 작업도 첫 틱에 시작했다.",
+          "en": "Across two local worlds FIFO clicks waited 63–168 ticks. Rotating ties and weighted service both gave zero-tick waits here. Weighted service also started the lowest lane in tick one."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "실제 클릭 8건의 대기"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"fifo\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"priority\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"fair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"fifo\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"priority\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"fair\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "jobs의 start 후 세 정책마다 금 블록을 네 번 우클릭한다. 다른 월드에서 정책 순서를 뒤집어 표시·설치 시각과 재검사 결과를 비교한다.",
+            "en": "Run start in jobs, right-click the gold block four times per policy and reverse the order in a fresh world. Compare marker ticks, bulk writes and block readback."
+          }
+        }
+      },
+      {
+        "key": "throughput",
+        "text": {
+          "ko": "표시 없이 한 칸마다 yield한 생성기 네 개가 3,072칸을 네 번 모두 2틱에 썼다. 첫 틱 처리량은 1,490–1,952칸이었다.",
+          "en": "Four generators yielding per cell wrote 3,072 blocks in two ticks on each of four runs. First-tick counts ranged from 1,490 to 1,952."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "첫 틱 처리량은 1,490–1,952칸"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"native\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"up\",\"policy\":\"nativeback\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"native\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"world\":\"down\",\"policy\":\"nativeback\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "각 로컬 월드에서 native와 nativeback을 실행해 runs의 첫 틱과 마지막 틱을 확인한다.",
+            "en": "In each local world use native and nativeback and compare the first and final ticks in runs."
+          }
+        }
+      },
+      {
+        "key": "cleanup",
+        "text": {
+          "ko": "두 로컬 시험에서 시작 전과 자기 취소 모두 25틱 뒤 finally 기록이 없었다. 같은 버전 Windows BDS에서 시작 전 return도 정리를 건너뛰었고 직접 반납은 한 번씩 성공했다.",
+          "en": "Local jobs cancelled before their first step or from inside step three showed no finally after 25 ticks. On Windows BDS a pre-start return also skipped cleanup. Explicit releases each ran once."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "시작 전에는 생성기"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"t\":28320,\"done\":\"cancel\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"t\":28011,\"done\":\"cancel\""
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"bds\":1,\"t\":26961"
+          },
+          {
+            "file": "trials/addon-runtime/results/jobs.json",
+            "find": "\"bds\":2,\"t\":26962"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "jobs에서 cancel을 실행하고 별도 BDS 두 곳에서 clean으로 단계 수, finally, held와 반납 횟수를 비교한다.",
+            "en": "Run cancel in jobs and clean in two isolated BDS worlds. Compare steps, finally, held and release counts."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "Windows 엔진에서 취소 대상의 바이트와 번호를 대조해 연속 범위에서 제거하거나 실행 중 레코드에 다음 반복을 건너뛸 표시를 한다.",
+          "en": "The Windows engine matches a byte and ID to remove a pending record or mark an active record to skip further iterations."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/jobs.md",
+            "find": "## 등록과 취소 대상"
+          },
+          {
+            "file": "native-notes/addon-runtime/jobs.md",
+            "find": "## 대기열 제거와 실행 중 표시"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "동급 대기열이 길거나 원격·모바일에서 실행하면 실제 표시까지 얼마나 걸리는가?",
+          "en": "How long until display with a long queue of peers, a remote connection or a mobile device?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "같은 단계에 작업이 많이 쌓인 경우"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "offline-score",
+    "title": {
+      "ko": "오프라인 점수 지급과 동명 가상 참가자",
+      "en": "Offline credits and same-name fake participants"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "credit",
+        "text": {
+          "ko": "접속자가 없는 Windows BDS에서 유효한 Player 참가자로 20→27과 보상 3을 저장했다. 로컬 복귀 시 같은 이름의 가상 참가자는 별도로 950이었다.",
+          "en": "A valid Player identity on empty Windows BDS saved 20→27 and a gift of 3. On local return the same-name fake separately held 950."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "동명 가상 참가자 900점에도 문자열로"
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"twin\",\"phase\":\"offline\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"twin\",\"phase\":\"award\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"twin\",\"phase\":\"rejoin\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"solo\",\"phase\":\"rejoin\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "ledger에서 solo와 twin을 만들고 닫은 사본의 빈 BDS에서 award를 보낸다. 종료 후 DB를 원래 로컬 설정으로 열고 check를 실행한다.",
+            "en": "Create solo and twin in ledger, run award on copies in empty BDS, shut down and use check after reopening the databases with the original local settings."
+          }
+        }
+      },
+      {
+        "key": "removed",
+        "text": {
+          "ko": "다른 목표에 번호를 남기고 잔액만 지우면 점수는 undefined이고 11을 더하면 11이 됐다. 모든 목표에서 지운 참가자는 무효가 됐다.",
+          "en": "Keeping the index while removing the balance yielded undefined and adding 11 gave 11. Removing all entries invalidated the participant."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "번호를 남기고 잔액만 삭제한 뒤"
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"drop\",\"phase\":\"drop\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"drop\",\"phase\":\"rejoin\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"gone\",\"phase\":\"unpin\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"case\":\"gone\",\"phase\":\"empty\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "twin의 별도 BDS 사본에 drop과 unpin을 적용해 점수와 기존 참가자 유효성을 비교한다.",
+            "en": "Compare the score and cached identity after drop and unpin on separate BDS copies of twin."
+          }
+        }
+      },
+      {
+        "key": "convert",
+        "text": {
+          "ko": "등록된 플레이어 점수가 없으면 재입장 때 동명 가상 참가자의 번호와 두 점수가 Player로 이어졌다. 대소문자가 다르거나 다른 목표에 실제 점수를 남기면 분리됐다.",
+          "en": "On local return with no player scores, an exact-name fake retained its ID and both balances as a Player. Changed case or an existing player entry kept them separate."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "가상 참가자의 번호를 유지한 채 종류가 Player로"
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"exact\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"case\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"different\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"pin\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"gone\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"spawn\",\"mode\":\"first\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"made\",\"mode\":\"exact\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"phase\":\"made\",\"mode\":\"gone\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "aliases의 여섯 모드를 독립된 로컬 월드에서 실행하고 made와 재입장 spawn의 참가자 번호, 종류와 세 점수를 비교한다.",
+            "en": "Run the six aliases modes in separate local worlds and compare the labels for IDs, types and three scores at made and the next spawn."
+          }
+        }
+      },
+      {
+        "key": "pair",
+        "text": {
+          "ko": "두 모의 플레이어가 퇴장하면 표시 이름이 같았지만 다른 번호로 각각 27과 29를 저장했다. 같은 이름으로 다시 생성한 모의 플레이어는 연결되지 않았다.",
+          "en": "Two disconnected simulated players shared one display name but distinct keys received 27 and 29. Spawning the same names again did not reconnect them."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "두 명이 나가자 표시 이름이 같아졌다"
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"pair\":1,\"phase\":\"none\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"pair\":1,\"phase\":\"credited\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"pair\":2,\"phase\":\"credited\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ledger.json",
+            "find": "\"pair\":2,\"newPlayers\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "Beta APIs를 켠 격리 BDS 두 곳에서 ledgerpair start로 모의 플레이어를 한 명씩 끊고 지급 뒤 역순으로 다시 생성한다.",
+            "en": "In two isolated BDS worlds with Beta APIs run ledgerpair start, disconnect simulated players one at a time, credit them and respawn in reverse order."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "두 Windows 빌드에서 점수 API의 세 참가자 조회 경로와 플레이어 번호가 없을 때 가상 참가자 종류를 바꾸는 분기를 추적했다.",
+          "en": "Both Windows binaries split three participant lookups and have a branch to convert a fake when a player key is absent."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/ledger.md",
+            "find": "## 참가자 인수의 세 경로"
+          },
+          {
+            "file": "native-notes/addon-runtime/ledger.md",
+            "find": "## 표시 이름과 번호"
+          },
+          {
+            "file": "native-notes/addon-runtime/ledger.md",
+            "find": "## BDS의 이름 대체와 getEntity 실패"
+          },
+          {
+            "file": "native-notes/addon-runtime/ledger.md",
+            "find": "## 같은 이름의 가상 참가자가 바뀌는 조건"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "원격 BDS의 실제 복수 계정 재접속, 이름 변경과 버전 전환 시 번호는 어떻게 이어지는가?",
+          "en": "Do identifiers persist with multiple real remote BDS accounts, renames and version upgrades?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "실계정 두 명이 원격 BDS에"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "interaction-guard",
+    "title": {
+      "ko": "블록 종류와 길게 누른 입력에 따른 상호작용 보호",
+      "en": "Blocking selected interactions on clicks and holds"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "hold",
+        "text": {
+          "ko": "로컬 두 월드의 14개 지점에서 매번 취소하면 상호작용 after가 0/28건이었다. 첫 이벤트만 막으면 28건 모두 4–7틱 뒤 같은 대상이 동작했다.",
+          "en": "Across 14 targets in two local worlds, cancelling every input yielded 0/28 trials with interaction after events. First-only cancellation let all 28 operate the same target 4–7 ticks later."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "첫 이벤트만 막으면 4–7틱"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"matrix\",\"n\":3,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"matrix\",\"n\":4,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":2,\"part\":\"matrix\",\"n\":25,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":2,\"part\":\"matrix\",\"n\":26,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"replaces\":19"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"replaces\":23"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "blockguard에서 각 지점의 한 번 입력과 두 가지 길게 누른 입력을 대조하고 새 월드에서 정책 순서를 뒤집는다.",
+            "en": "Compare a tap and two held inputs for each blockguard target, reversing policy order in another world."
+          }
+        }
+      },
+      {
+        "key": "place",
+        "text": {
+          "ko": "빈손 웅크림 또는 서서 양털을 든 채로 상자를 열 수 있었다. 두 조건을 함께 확인하면 일반 상자·배럴 북쪽에 빨간 양털을 하나씩 놓고 창은 열리지 않았다.",
+          "en": "Sneaking empty-handed or standing with wool could open a chest. Combining sneak and red wool placed one block north of a chest or barrel without opening a window."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "서서 빨간 양털을 든 채"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":45,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":46,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":51,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":52,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":54,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":55,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":2,\"part\":\"control\",\"n\":61,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "control에서 손과 자세를 바꿔 북쪽 면을 누른 뒤 place, open과 실제 설치 칸을 읽는다.",
+            "en": "Vary posture and hand on the north face in control. Read place and open events and the adjacent block."
+          }
+        }
+      },
+      {
+        "key": "tag",
+        "text": {
+          "ko": "로컬·BDS 바닐라 기본 상태 1,507개에서 trapdoors는 다락문 22종에만 붙었다. one_way_collidable은 문, 다락문, 울타리 문에서 함께 나왔다.",
+          "en": "Across 1,507 vanilla default permutations locally and on BDS, trapdoors matched just 22 trapdoors. Doors, trapdoors and fence gates shared one_way_collidable."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "바닐라 기본 상태 1,507개"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"checked\":1507"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"extra\":\"oneWay\""
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"id\":\"minecraft:trapdoor\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "로컬과 BDS에서 catalog와 survey로 전체 기본 상태의 태그와 ID 접미사를 비교한다.",
+            "en": "Use catalog and survey to compare IDs and tags over default permutations on local worlds and BDS."
+          }
+        }
+      },
+      {
+        "key": "other",
+        "text": {
+          "ko": "상호작용을 취소해도 좌클릭으로 상자와 문이 파괴됐고 레드스톤으로 문과 다락문이 열렸다.",
+          "en": "With interaction cancellation enabled, left clicks still broke the chest and door and redstone still opened doors and trapdoors."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "상자와 문은 좌클릭으로"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"part\":\"left\",\"n\":71,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"part\":\"left\",\"n\":72,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":1,\"part\":\"control\",\"n\":66,"
+          },
+          {
+            "file": "trials/addon-runtime/results/blockguard.json",
+            "find": "\"world\":2,\"part\":\"control\",\"n\":43,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "left로 빈손 파괴를, power로 레드스톤 블록을 시험해 대상과 before 횟수를 확인한다.",
+            "en": "Try empty-hand breaks in left and adjacent redstone blocks in power. Check targets and before counts."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "Windows 로컬 엔진이 첫 입력 바이트를 +5C에 복사하고 취소 바이트 +88을 따로 초기화한 뒤 결과를 확인한다.",
+          "en": "The local Windows engine copies the initial-input byte to +5C, separately initializes the cancel byte at +88 and reads the result."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/blockguard.md",
+            "find": "## 첫 입력 표시와 취소는 별도 필드"
+          },
+          {
+            "file": "native-notes/addon-runtime/blockguard.md",
+            "find": "## 열림 신호와 판정 범위"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "다른 아이템과 면, 호퍼, 터치와 원격 클라이언트에서 어떤 예외가 필요한가?",
+          "en": "Which exceptions are needed for other items and faces, hoppers, touch or remote clients?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "다른 아이템과 면의 설치 예외"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "attack-swing",
+    "title": {
+      "ko": "허공과 엔티티에 대한 공격 휘두름 감지",
+      "en": "Detect attack swings in air and against entities"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "filter",
+        "text": {
+          "ko": "로컬 두 월드 315건에서 Attack은 283건이었고 빈손 49건·아이템 234건으로 나뉘었다. 구독 필터 일곱 개의 모든 틱이 전체 기록에서 고른 결과와 같았다.",
+          "en": "Of 315 swings in two local worlds, 283 were attacks, 49 empty-handed and 234 with an item. Seven filters matched the ticks selected from the full stream."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "휘두름 315건에서"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":1,\"n\":2,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":1,\"n\":3,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":1,\"n\":9,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":2,\"n\":29,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "swing에서 허공, 소, 채굴, 설치, 레버, 투척, 버리기를 입력하고 전체 콜백과 조건별 틱 목록을 비교한다.",
+            "en": "In swing, try air, cow, mining, placement, lever, throw and drop inputs. Compare every filter tick list with the unfiltered stream."
+          }
+        }
+      },
+      {
+        "key": "rapid",
+        "text": {
+          "ko": "철검 여덟 번 입력에서 휘두름과 명중, 피해 횟수가 달랐다. 한 번 눌러 명중한 13건 중 2건은 명중 한 틱 전에 휘두름이 왔다.",
+          "en": "Eight iron sword inputs yielded different swing, contact and damage counts. In two of 13 single-press contacts, the swing preceded contact by a tick."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "명중한 13건 중"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":1,\"n\":5,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":2,\"n\":35,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":2,\"n\":5,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":1,\"n\":27,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":2,\"n\":1,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "소를 겨누고 한 번 또는 세 간격으로 여덟 번 입력한다. 피해 취소·저항 V와 일반 조건을 비교한다.",
+            "en": "Aim at a cow and press once or eight times at three intervals. Compare cancellation, Resistance V and normal hits."
+          }
+        }
+      },
+      {
+        "key": "aim",
+        "text": {
+          "ko": "송아지를 16° 아래로 겨눈 5회에서 시선 조회가 대상을 반환했으나 명중하지 않았다. 발 위치 +1.62에서 시작한 광선은 성체·송아지 20회 모두 명중 유무와 일치했다.",
+          "en": "The view query returned the calf in five 16° trials without contact. A ray from 1.62 above the feet agreed with contact presence across all 20 adult and calf trials."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "송아지를 아래로 16°"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":3,\"n\":1,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":3,\"n\":2,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":3,\"n\":3,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":3,\"n\":5,"
+          },
+          {
+            "file": "trials/addon-runtime/results/swing.json",
+            "find": "\"world\":3,\"n\":7,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "성체와 송아지를 정면 2.5블록에 두고 16°와 24°에서 단발 및 연타를 비교한다.",
+            "en": "Fix an adult and a calf 2.5 blocks ahead. Compare single and repeated inputs looking down 16° and 24°."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "휘두름 구독은 손과 출처를 각각 비교해 불일치하는 항목을 건너뛴다. 타격 대상과 취소·피해량은 별도 이벤트에 있다.",
+          "en": "Swing dispatch skips entries that fail either the hand or source filter. The hit target, cancellation and damage belong to separate events."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/swing.md",
+            "find": "## 휘두름과 손 아이템"
+          },
+          {
+            "file": "native-notes/addon-runtime/swing.md",
+            "find": "## 두 구독 조건"
+          },
+          {
+            "file": "native-notes/addon-runtime/swing.md",
+            "find": "## 접촉과 피해는 따로 등록된다"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "자세, 모바일 조작과 원격 연결에 따라 휘두름과 명중 시점 및 반복 간격은 어떻게 변하는가?",
+          "en": "How do pose, touch input and remote play affect swing and contact timing and repetition?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "다른 자세의 눈높이"
           }
         ]
       }
@@ -242,7 +2457,7 @@
         "sources": [
           {
             "file": "docs/scripting/events.mdx",
-            "find": "- **여러 팩이 같은 before를 구독**: 한 핸들러가 `cancel`을 true로 두면 그 뒤"
+            "find": "여러 팩이 같은 before를 구독** — Linux BDS"
           }
         ],
         "experiment": {
@@ -252,16 +2467,623 @@
         }
       },
       {
-        "key": "scope",
-        "status": "open",
+        "key": "same",
         "text": {
-          "ko": "한 팩 내 여러 핸들러에도 같은 규칙이 적용되는가?",
-          "en": "Does this apply to multiple handlers in a single pack?"
+          "ko": "한 팩의 폭발·블록 파괴·블록 상호작용에서 먼저 true를 쓴 뒤 다음 구독자가 같은 이벤트의 cancel에 false를 쓰면 행동이 진행됐다.",
+          "en": "For explosions, breaking and block interaction in one pack, a later subscriber writing false to cancel on the same event allowed the action after an earlier true."
         },
+        "status": "observed",
         "sources": [
           {
             "file": "docs/scripting/events.mdx",
-            "find": "- **여러 팩이 같은 before를 구독**: 한 핸들러가 `cancel`을 true로 두면 그 뒤"
+            "find": "첫 콜백이 취소해도 다음 콜백은"
+          },
+          {
+            "file": "trials/addon-runtime/results/events.json",
+            "find": "\"id\":\"e1\",\"kind\":\"break\",\"series\":1,\"mask\":\"10\""
+          },
+          {
+            "file": "trials/addon-runtime/results/events.json",
+            "find": "\"id\":\"e2\",\"kind\":\"break\",\"series\":1,\"mask\":\"01\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서버 모듈 2.6.0을 선언하고 실행 버전 2.12.0에서 같은 이벤트에 두 콜백을 등록하고 등록 순서를 뒤집어 각 대입 뒤의 값과 최종 블록 상태를 기록한다.",
+            "en": "Subscribe twice with server module 2.6.0 requested and 2.12.0 loaded, reverse subscription order and compare the values after each write with the final world state."
+          }
+        }
+      },
+      {
+        "key": "cross",
+        "text": {
+          "ko": "두 팩에 하나씩 등록한 세 이벤트에서는 첫 팩이 취소하면 뒤 팩 콜백이 오지 않았다. 팩을 바꾸자 먼저 실행되는 쪽도 바뀌었다.",
+          "en": "With one subscriber per pack for the same three events, cancellation in the first pack skipped the second. Reversing pack order changed which ran first."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "두 팩에 하나씩 등록했을 때는"
+          },
+          {
+            "file": "trials/addon-runtime/results/events.json",
+            "find": "\"id\":\"e3\",\"kind\":\"use\",\"series\":1,\"mask\":\"10\""
+          },
+          {
+            "file": "trials/addon-runtime/results/events.json",
+            "find": "\"id\":\"e4\",\"kind\":\"use\",\"series\":1,\"mask\":\"01\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "world_behavior_packs.json의 두 독립 팩 순서를 바꾸고 전후 이벤트와 대상 블록을 확인한다.",
+            "en": "Reverse two independent packs in world_behavior_packs.json. Check before and after callbacks and the affected block."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "신호 안쪽 반복문은 각 구독자 뒤에 취소 여부를 검사하지 않는다. 바깥쪽은 한 신호가 돌아온 뒤 취소 상태이면 다음 신호를 건너뛴다.",
+          "en": "The inner signal loop does not check cancellation after each subscriber. The outer loop skips later signals when a signal returns canceled."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/events.md",
+            "find": "## 순회 대응"
+          },
+          {
+            "file": "native-notes/addon-runtime/events.md",
+            "find": "이전 값과 OR하지 않는다."
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "guard",
+        "text": {
+          "ko": "팩 의존성 두 방향과 없음, 활성 순서 두 방향을 대조한 72회에서 활성 목록의 앞 팩부터 호출됐다. A가 먼저 취소해도 A의 유리 전용 구독자가 false를 쓰면 유리는 깨지고 돌은 남았다.",
+          "en": "Across 72 trials with either dependency direction or none and both active orders, the first active pack ran first. After A canceled, its glass-only subscriber could clear cancellation for glass while stone stayed protected."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "유리 전용 구독자가"
+          },
+          {
+            "file": "trials/addon-runtime/results/guard-packs.json",
+            "find": "\"id\":\"q4\""
+          },
+          {
+            "file": "trials/addon-runtime/results/guard-packs.json",
+            "find": "\"id\":\"q5\""
+          },
+          {
+            "file": "trials/addon-runtime/results/guard.json",
+            "find": "\"id\":\"q5\",\"pack\":\"guard-B-AB\",\"kind\":\"glass\",\"mask\":\"10\",\"run\":\"1\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "두 팩의 순서와 의존 방향을 바꿔 돌과 유리를 직접 부순다. 같은 팩의 유리 전용 콜백, 취소 상태, after 여부와 최종 블록을 비교한다.",
+            "en": "Reverse the two packs and vary their dependency. Break stone and glass by hand, then compare the glass-only callback, cancellation state, after event and final block."
+          }
+        }
+      },
+      {
+        "key": "filters",
+        "text": {
+          "ko": "파괴 전후의 blockTypes와 permutations는 한쪽에만 맞아도 실행됐다. 비어 있는 배열만 지정한 경우에는 열 번 모두 실행됐다.",
+          "en": "Before and after a player break, a match in either blockTypes or permutations passed. Empty arrays alone matched all ten actions."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "네 조합 모두 전체"
+          },
+          {
+            "file": "trials/addon-runtime/results/filters.json",
+            "find": "\"kind\":\"x\",\"run\":\"1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/filters.json",
+            "find": "\"kind\":\"z\",\"run\":\"2\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "파괴 전후에 종류, 축, 혼합, 빈 배열을 각각 등록한다. 돌, 유리와 세 축의 원목을 순방향과 역방향으로 직접 부수고 호출된 목록을 대조한다.",
+            "en": "Register type, axis, combined and empty filters before and after a break. Break stone, glass and all three log axes in both orders and compare callbacks."
+          }
+        }
+      },
+      {
+        "key": "filter-code",
+        "text": {
+          "ko": "두 목록 중 하나가 일치하거나 두 목록이 모두 비면 그 구독자의 공통 유효성 검사로 진행한다.",
+          "en": "A match in either list or two empty lists reaches the common subscriber check."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/events.md",
+            "find": "## 구독자별 블록 필터"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "exception",
+        "text": {
+          "ko": "한 팩의 파괴 전 첫 콜백이 취소를 쓰기 전에 예외를 던지면 돌이 깨졌다. 취소한 뒤 던지면 뒤의 두 구독자가 true를 읽고 돌이 남았다. 파괴 후 첫 콜백의 예외도 다음 두 콜백을 막지 않았다.",
+          "en": "With one pack, throwing before canceling allowed the break. Throwing after cancellation left the stone in place and both later subscribers read true. Throwing in the first after callback did not stop the next two."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "예외만으로 블록 파괴가 취소되지는 않았다"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"early\",\"run\":\"1\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"late\",\"run\":\"2\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"reward\",\"run\":\"1\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch-log.json",
+            "find": "\"active\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "동기 예외를 첫 before의 취소 전과 후, 첫 after에서 각각 발생시킨다. 두 후속 입력을 포함해 콜백, 실제 블록과 콘텐츠 로그를 비교한다.",
+            "en": "Throw synchronously before or after canceling in the first before callback, or in the first after callback. Compare callbacks, the block and the content log through two later inputs."
+          }
+        }
+      },
+      {
+        "key": "replace",
+        "text": {
+          "ko": "첫 after에서 두 번째 구독자를 교체해도 그 입력에는 원래 구독자가 왔다. 다음 두 입력에는 기존 세 번째와 새 구독자 순으로 호출됐다.",
+          "en": "Replacing the second listener inside the first after callback left the original listener on that action. The next two actions ran the previous third listener followed by the replacement."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "교체한 경우와 `system.run`으로"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"swap\",\"run\":\"1\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"swap\",\"run\":\"2\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"defer\",\"run\":\"1\",\"step\":1"
+          },
+          {
+            "file": "trials/addon-runtime/results/dispatch.json",
+            "find": "\"mode\":\"reload\",\"run\":\"2\",\"step\":1"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "세 구독자 중 첫 번째에서 두 번째를 교체한다. 직접 교체와 예약한 교체를 비교하고 다음 두 입력에도 호출 순서를 기록한다.",
+            "en": "Have the first of three listeners replace the second. Compare immediate and deferred changes and record order on the next two inputs."
+          }
+        }
+      },
+      {
+        "key": "replace-code",
+        "text": {
+          "ko": "파괴 후 신호는 순회 깊이가 0이 될 때까지 추가·해제 요청을 각각 보류한 뒤 적용한다.",
+          "en": "The after-break signal defers additions and removals in separate lists until its dispatch depth reaches zero."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/events.md",
+            "find": "## 파괴 콜백 도중의 구독 변경"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "fault",
+        "text": {
+          "ko": "두 팩의 파괴 시도 32건에서 앞 팩이 취소한 뒤 예외를 던지면 뒷 팩은 호출되지 않았다. 취소 전 예외는 두 팩의 after까지 허용했다.",
+          "en": "Over 32 attempts with two packs, an exception after the first pack canceled skipped the second pack. Throwing before cancellation allowed both after callbacks."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "직접 파괴 32건을 비교했다"
+          },
+          {
+            "file": "trials/addon-runtime/results/fault-log.json",
+            "find": "\"rows\":140"
+          },
+          {
+            "file": "trials/addon-runtime/results/fault.json",
+            "find": "\"tick\":24608,\"actor\":\"A\",\"mode\":\"early\""
+          },
+          {
+            "file": "trials/addon-runtime/results/fault.json",
+            "find": "\"tick\":24657,\"actor\":\"B\",\"mode\":\"late\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "활성 순서와 예외를 내는 팩을 각각 바꿔 돌을 부순다. 취소 전후 예외와 정상 반환에서 양쪽 before와 after 및 블록을 대조한다.",
+            "en": "Reverse the pack order and vary which pack throws. Compare both signals and the final block for normal returns and throws before or after cancellation."
+          }
+        }
+      },
+      {
+        "key": "fault-code",
+        "text": {
+          "ko": "파괴 전 신호에서 돌아오면 이벤트의 취소 바이트를 보관하고 그 값에 따라 다음 핸들로 진행한다.",
+          "en": "On return from a before-break signal, the outer loop retains the cancellation byte and uses it to decide whether to advance."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/events.md",
+            "find": "## 독립된 팩에서 파괴 전 신호가 끝나는 위치"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "채굴 입력을 길게 누른 채 보호 상태가 바뀌면 파괴당 보상이 한 번만 지급되는가?",
+          "en": "When protection changes during sustained mining, does each completed break grant only one reward?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "제외한 중복 입력"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pack-discovery",
+    "title": {
+      "ko": "협력 팩의 기능 확인과 이벤트 누락",
+      "en": "Cooperating packs and missing script events"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "reply",
+        "text": {
+          "ko": "두 팩 순서에서 유효한 기능 응답을 받았다. 늦은 응답과 팩 미설치 모두 마감 시점의 결과가 비었다.",
+          "en": "Either pack order delivered the valid feature reply. Both a late provider and an absent provider gave an empty result at the deadline."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "### 다른 팩에서 제공하는 기능 확인하기"
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":26985,\"closed\":\"now\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":26943,\"closed\":\"now\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":26944,\"closed\":\"now\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":26989,\"reply\":\"late\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":26977,\"reply\":\"now\",\"result\":\"accepted\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "두 BP의 순서를 바꾸고 한쪽을 뺐다. 8틱 후 응답과 12틱 후 늦은 메시지를 비교했다.",
+            "en": "Reverse the BP order and omit the provider. Compare results at eight ticks with the late reply at tick 12."
+          }
+        }
+      },
+      {
+        "key": "filter",
+        "text": {
+          "ko": "여러 이름공간은 구독 한 번에 지정한다. 같은 함수를 두 번 등록하면 첫 필터만 작동했다.",
+          "en": "Use one subscription for multiple namespaces. Registering the same callback twice retained only the first filter."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "### 스크립트 이벤트가 누락될 때"
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":27013,\"key\":\"api/coop:sub:test\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":27013,\"key\":\"api/coop:sub.test\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":27013,\"key\":\"api/bee:test\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"hit\":[\"after\",\"combined\",\"bee:test\"]"
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"hit\":[\"after\",\"outside\",\"bee:test\"]"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "이름공간 대소문자와 콜론 수, 같은 함수의 중복 구독과 교체 시점을 바꿨다.",
+            "en": "Vary namespace case, colon count and callback registration and replacement timing."
+          }
+        }
+      },
+      {
+        "key": "bytes",
+        "text": {
+          "ko": "한글과 ASCII 모두 명령으로 2048바이트는 전달되고 2049바이트는 실패했다. 직접 API는 2049바이트도 도착했다.",
+          "en": "Command payloads reached 2,048 bytes and failed at 2,049 in Korean and ASCII. The API delivered 2,049 bytes."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "긴 JSON이 도착하지 않음"
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"command\":\"awlength:k2048\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"command\":\"awlength:k2049\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"command\":\"awlength:a2049\""
+          },
+          {
+            "file": "trials/addon-runtime/results/registry.json",
+            "find": "\"tick\":27019,\"received\":\"awsize:apik2049\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "명령 성공 횟수와 문자열 수신을 비교했다.",
+            "en": "Compare command success counts with received messages."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "명령에는 별도 평문 길이 검사가 있으며 구독자 필터는 마지막 콜론 앞을 비교한다.",
+          "en": "Commands check plain text length separately. Subscriber filters compare the prefix before the last colon."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/registry.md",
+            "find": "## 송신자와 출처"
+          },
+          {
+            "file": "native-notes/addon-runtime/registry.md",
+            "find": "## ID 검사와 구독 필터"
+          },
+          {
+            "file": "native-notes/addon-runtime/registry.md",
+            "find": "## 중복 콜백과 구독 변경"
+          },
+          {
+            "file": "native-notes/addon-runtime/registry.md",
+            "find": "## 명령 평문의 바이트 수"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "직접 API의 최대 크기와 원격 서버 응답 시간은?",
+          "en": "What are the maximum API message size and remote reply timing?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "직접 전송의 최대 길이와 원격 서버의 응답 시간"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "piston-break",
+    "title": {
+      "ko": "피스톤이 부순 블록 감지",
+      "en": "Detect piston destruction"
+    },
+    "page": "scripting/events",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "source",
+        "text": {
+          "ko": "커스텀 popped 블록의 onBreak에서 일반·끈끈이 피스톤 본체를 원인으로 읽었다. 돌을 사이에 두거나 드롭을 꺼도 원인은 남았고 연결 목록에서 파괴된 칸은 빠졌다.",
+          "en": "The onBreak source of a popped custom block was the regular or sticky piston base, even with intervening stone or drops disabled. Attached locations omitted the destroyed cell."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "#### 피스톤이 부순 블록 감지하기"
+          },
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "두 연결 목록 메서드는 같은 좌표 배열을 읽는다."
+          },
+          {
+            "file": "trials/addon-runtime/results/pistontrace.json",
+            "find": "\"lane\":\"direct\",\"t\":4,\"op\":\"break\""
+          },
+          {
+            "file": "trials/addon-runtime/results/pistontrace.json",
+            "find": "\"lane\":\"chain\",\"t\":4,\"op\":\"piston\""
+          },
+          {
+            "file": "trials/addon-runtime/results/pistonsync.json",
+            "find": "\"lane\":\"chain\",\"t\":4,\"op\":\"break\""
+          },
+          {
+            "file": "trials/addon-runtime/results/pistonsync.json",
+            "find": "\"lane\":\"sticky\",\"t\":4,\"op\":\"break\""
+          },
+          {
+            "file": "trials/addon-runtime/results/pistonsync.json",
+            "find": "\"lane\":\"command\",\"t\":4,\"op\":\"break\""
+          },
+          {
+            "file": "trials/addon-runtime/results/pistonsync.json",
+            "find": "\"lane\":\"torchChain\",\"t\":4,\"op\":\"piston\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "평지 두 곳에 pistontrace를 적용하고 드롭을 켠 run과 끈 sync에서 onBreak 원인과 pistonActivate 좌표, 이동 전후 상태를 대조했다.",
+            "en": "Run pistontrace in two flat worlds. Compare onBreak sources, pistonActivate locations and states before and after motion with drops on (run) and off (sync)."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "파괴 원인과 이전 순열은 별도 속성이고 두 연결 메서드는 같은 12바이트 간격의 좌표 배열을 읽는다.",
+          "en": "The break source and old permutation are separate properties. Both attachment methods iterate the same array of 12-byte coordinates."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/pistontrace.md",
+            "find": "## 파괴 이벤트의 별도 속성"
+          },
+          {
+            "file": "native-notes/addon-runtime/pistontrace.md",
+            "find": "## 연결 좌표의 공통 배열"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "바닐라 블록의 동시 변경을 어떻게 구분할 수 있는가?",
+          "en": "How can concurrent changes to vanilla blocks be distinguished?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "동시 변경까지 구분하는 확정 판정"
           }
         ]
       }

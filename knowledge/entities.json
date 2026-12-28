@@ -331,5 +331,505 @@
         ]
       }
     ]
+  },
+  {
+    "id": "projectile-damage",
+    "title": {
+      "ko": "투사체 정의 형식에 맞춰 고정 피해 주기",
+      "en": "Set fixed projectile damage by file format"
+    },
+    "page": "content/entities",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "formats",
+        "text": {
+          "ko": "로컬과 Windows BDS에서 64개 조합씩 시험했다. 1.26.49에서는 숫자 6으로 피해를 줬고 1.26.50에서는 숫자 정의가 로드되지 않아 min·max가 필요했다.",
+          "en": "We tested 64 combinations each locally and on Windows BDS. A scalar 6 dealt damage in format 1.26.49. In 1.26.50 the scalar failed to load and the min/max object worked."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "각각 64개 조합"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"local\",\"fmt\":\"1.26.49\",\"type\":\"scalar\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"local\",\"fmt\":\"1.26.50\",\"type\":\"scalar\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"bds\",\"fmt\":\"1.26.49\",\"type\":\"pair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"bds\",\"fmt\":\"1.26.50\",\"type\":\"pair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"bds\",\"fmt\":\"1.26.70\",\"type\":\"range\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "ricofmt에서 엔티티 형식 16종과 피해 표기 4종을 교차한다. 정의 진단·생성 오류와 새 표적의 7틱 뒤 체력을 기록한다.",
+            "en": "Cross 16 entity formats with four damage representations in ricofmt. Record load and spawn errors and each fresh target’s health after seven ticks."
+          }
+        }
+      },
+      {
+        "key": "zero",
+        "text": {
+          "ko": "양쪽 모두 1.26.49까지 시험한 12개 형식의 min·max 정의에서 entityHurt가 0으로 왔다. 그중 4개는 한 발에 접촉 세 번을 기록했다.",
+          "en": "With min/max, all 12 formats tested through 1.26.49 fired entityHurt with zero damage in both environments. Four recorded three contacts for one shot."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "체력이 그대로인 12개도"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"local\",\"fmt\":\"1.20.0\",\"type\":\"pair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"local\",\"fmt\":\"1.26.30\",\"type\":\"pair\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricofmt.json",
+            "find": "\"bds\",\"fmt\":\"1.26.41\",\"type\":\"pair\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "각 표적 ID의 projectileHitEntity 횟수와 entityHurt.damage 목록을 대조하고 체력 감소를 확인한다.",
+            "en": "Compare projectileHitEntity counts and entityHurt.damage records for each target ID against health loss."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "기존 판독기는 숫자와 두 칸 배열 및 range_min·range_max를 읽고 새 스키마는 FloatRange의 min·max를 등록한다.",
+          "en": "The earlier reader handles numbers, two-element arrays and range_min/range_max. The other schema registers min/max for FloatRange."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/ricofmt.md",
+            "find": "## 기존 범위 판독"
+          },
+          {
+            "file": "native-notes/addon-runtime/ricofmt.md",
+            "find": "## FloatRange 스키마"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "범위의 두 값이 다르거나 방어구와 속도 배율을 함께 쓸 때 실피해는 어떻게 분포하는가?",
+          "en": "How does damage vary with unequal endpoints, armor and speed scaling?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "서로 다른 상·하한의 분포"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "wall-bounce",
+    "title": {
+      "ko": "벽과 바닥에서 튕기는 투사체",
+      "en": "Reflect a projectile off walls and floors"
+    },
+    "page": "content/entities",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "reflect",
+        "text": {
+          "ko": "직선 투사체의 속력을 저장하고 충돌점에서 면 바깥으로 0.16블록 옮겨 재발사했다. 로컬과 Windows BDS의 여섯 면에서 해당 축이 뒤집혔다.",
+          "en": "After storing speed and moving 0.16 blocks outward from impact, the same straight shot reversed the normal component on all six faces locally and on Windows BDS."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "0.16블록 바깥에 놓으면"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"speed1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"speed4\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"speed7\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"speed11\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "ricochet의 speed로 여섯 면을 쏘고 매번 다음 틱 속도를 측정한다. 같은 자리에 둔 경우와 바깥으로 옮긴 경우의 표적 체력을 비교한다.",
+            "en": "Fire the speed plan at six faces and sample velocity next tick. Compare target health with zero offset and with outward displacement."
+          }
+        }
+      },
+      {
+        "key": "input",
+        "text": {
+          "ko": "벽 반사 옵션 두 가지도 같은 면에 9번 닿았다. 접촉 시점의 속력, hitVector 길이와 발사 속력이 달라 재발사한 표적 도착 틱이 달랐다.",
+          "en": "Both bounce settings still gave nine contacts on one face. Velocity at contact, hitVector length and original speed differed, changing the arrival tick."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "충돌 때 읽은 속도를"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"probe2\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"probe3\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"probe8\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"probe9\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"speed9\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "probe와 speed에서 반사 옵션만 켠 대조군과 새 투사체에 세 종류의 속력을 넣은 시험을 기록한다.",
+            "en": "Run probe and speed. Compare the flag-only controls with three speed inputs for a replacement."
+          }
+        }
+      },
+      {
+        "key": "volley",
+        "text": {
+          "ko": "여덟 발을 동시에 쏜 예제에서 일곱 발은 세 번씩 감속 반사한 뒤 사라지고 벽에 닿지 않은 한 발은 100틱에 사라졌다.",
+          "en": "In the eight-shot example seven shots reflected three times with damping and then disappeared. One missed the walls and expired at tick 100."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "총 21회 반사됐다"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"salvo1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"salvo8\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"salvo4\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"salvoTarget\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "salvo에서 여덟 발을 한 틱에 쏜다. 투사체별로 면, 다음 틱 속도와 제거 시각을 비교한다.",
+            "en": "Use salvo to launch eight darts on one tick. Check each face, next-tick velocity and removal time per ID."
+          }
+        }
+      },
+      {
+        "key": "credit",
+        "text": {
+          "ko": "소와 플레이어 명중 21건에서 source는 사수였지만 damagingEntity는 화살 런타임 ID를 준 여섯 건에서만 사수였다.",
+          "en": "In 21 hits with cow or player shooters, source was the shooter. Only six hits with the arrow runtime ID gave the shooter as damagingEntity."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "명중한 21건에서"
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"owner1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"player2\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"local\",\"id\":\"player3\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"owner6\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ricochet.json",
+            "find": "\"bds\",\"id\":\"owner8\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "owner와 player에서 직접 사격과 반사 사격의 소유자, 명중 출처, 피해원과 투사체를 대조한다.",
+            "en": "Use owner and player to compare ownership, hit source and damage attribution on direct and reflected shots."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "블록 접촉 이벤트는 위치와 방향을 별도로 보관한다. shoot은 인수의 길이와 정규화한 방향을 나눠 보낸다.",
+          "en": "The block contact event stores position and direction separately. The shoot binding passes input magnitude and normalized direction separately."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/ricochet.md",
+            "find": "## 블록 접촉 이벤트의 복사본"
+          },
+          {
+            "file": "native-notes/addon-runtime/ricochet.md",
+            "find": "## 반사 옵션"
+          },
+          {
+            "file": "native-notes/addon-runtime/ricochet.md",
+            "find": "## shoot의 방향과 크기"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "얇은 블록과 모서리, 물과 중력, 청크 이탈과 원격 접속에서는 반사 거리와 속력을 어떻게 잡는가?",
+          "en": "How should offsets and speed change for thin blocks, corners, drag, gravity, chunk unloads and remote play?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "얇은 블록, 모서리의 동시 충돌"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "push-limits",
+    "title": {
+      "ko": "블록 밀림과 엔티티 밀림을 따로 설정하기",
+      "en": "Configure block and entity pushes independently"
+    },
+    "page": "content/entities",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "platform",
+        "text": {
+          "ko": "블록 밀림을 끄면 발밑 돌은 따라가지 않았지만 피스톤 머리와 돌이 몸에 직접 닿으면 0.8블록 밀렸다.",
+          "en": "With block pushes off the actor stayed put on moving stone, yet direct piston or stone contact displaced it by 0.8 blocks."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "피스톤을 +X로 한 칸 펴고"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"local\",\"test\":\"stand\",\"reverse\":false,\"i\":6,"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"BDS\",\"test\":\"head\",\"reverse\":false,\"i\":6,"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"local\",\"test\":\"water\",\"reverse\":false,\"i\":6,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "pushlab의 17종을 머리와 돌 앞, 발밑 블록 위, 수로에 두고 12틱 뒤 좌표를 비교한다.",
+            "en": "Compare positions after 12 ticks in pushlab for 17 actors in front of the head or stone, on moving blocks and in a water channel."
+          }
+        }
+      },
+      {
+        "key": "schema",
+        "text": {
+          "ko": "같은 빌드에서 예전 pushable 키는 엔티티 형식 1.26.9에서 작동하고 1.26.10에서 정의가 거부됐다.",
+          "en": "On this build the legacy pushable key worked in entity format 1.26.9 and failed to load in 1.26.10."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "예전 키의 빈 객체"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"schema\",\"i\":19,"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"schema\",\"i\":28,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "pushschema의 정의 99개를 소환하고 실패한 40개의 스키마 오류를 대조한다.",
+            "en": "Spawn the 99 pushschema definitions and check the schema errors for the 40 failures."
+          }
+        }
+      },
+      {
+        "key": "overlap",
+        "text": {
+          "ko": "폭 0.6인 두 대상 사이의 기본 밀림 경계가 정의 형식 1.26.39에서 1.26.40으로 바꾸면 중심 간격 0.800에서 0.600으로 바뀌었다.",
+          "en": "For two 0.6-wide actors, changing target format 1.26.39 to 1.26.40 shifted the default push cutoff from a center distance of 0.800 to 0.600."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "같은 폭 0.6인 두 엔티티"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"range\",\"test\":0.6,\"reverse\":false,\"i\":0,"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"range\",\"test\":0.6,\"reverse\":false,\"i\":1,"
+          },
+          {
+            "file": "trials/addon-runtime/results/pushlab.json",
+            "find": "\"run\":\"range\",\"test\":0.799,\"reverse\":true,\"i\":7,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "pushforce에서 형식을 바꾼 뒤 pushrange에서 9개 간격으로 기본값과 겹침 조건의 참·거짓을 비교한다.",
+            "en": "Vary formats in pushforce, then compare default and explicit overlap values at nine spacings in pushrange."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "피스톤이 블록 밀림 키를 조회하고 엔티티 밀림은 후보 탐색 뒤 프리셋에 따라 상자 겹침을 검사한다.",
+          "en": "Pistons look up the block push component. Entity pushes can check strict overlap after the candidate search."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/pushlab.md",
+            "find": "## 피스톤의 블록 밀림 검사"
+          },
+          {
+            "file": "native-notes/addon-runtime/pushlab.md",
+            "find": "## 엔티티 후보와 실제 겹침"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "수축, 셜커 상자, 공격과 원격 플레이어는 미확인이다.",
+          "en": "Retraction, shulker boxes, attacks and remote players remain untested."
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/entities.mdx",
+            "find": "셜커 상자, 피스톤 수축"
+          }
+        ]
+      }
+    ]
   }
 ]

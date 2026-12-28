@@ -32,7 +32,43 @@ A feature decides "what is placed and how", and a feature rule decides "where an
 
 <OreFeatureRuleExample />
 
-`iterations` is the number of attempts per chunk, and `scatter_chance` is the probability per chunk. The feature rule file name must equal the name part of the identifier (MCPE-242144). When they differ, the Content Log shows `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'` and "At least one of your resource or behavior packs failed to load." appears, but `/place featurerule` still succeeded. Whether such a rule generates naturally was not measured `{measured}`. A feature file name may differ from the identifier. `wiki:odd_ore` in `features/some_other_name.json` loaded with no error and was placed with `/place feature` `{measured}`.
+`iterations` is the number of attempts per chunk, and `scatter_chance` is the probability per chunk. The feature rule file name must equal the name part of the identifier (MCPE-242144). When they differ, the Content Log shows `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'` and "At least one of your resource or behavior packs failed to load." appears, but `/place featurerule` still succeeded. That run covered only the command. We tested natural generation separately below `{measured}`. A feature file name may differ from the identifier. `wiki:odd_ore` in `features/some_other_name.json` loaded with no error and was placed with `/place feature` `{measured}`.
+
+### Rule filename
+
+Ship `aw:marker_rule` in `feature_rules/marker_rule.json`. A file name error can coexist with blocks already generated in the terrain. **Check unvisited chunks before running any placement command.**
+
+We created five fresh local infinite worlds with seed 122871 on Windows release 1.26.71.1 with experiments off. A rule in `surface_pass` replaced air in the Overworld with a single diamond block. The feature format was 1.21.0 and the rule format was 1.13.0. The pack requested `@minecraft/server` 2.6.0 and ran with 2.12.0.
+
+| File / attempts per chunk | Natural placements by world | Command placements after clearing the western nine chunks |
+| --- | --- | --- |
+| `marker_rule.json` / 1 | 18/18, 18/18 | 1 each |
+| `other_name.json` / 1 | 18/18, 18/18 | 1 each |
+| `marker_rule.json` / 0 | 0/18 | 0, command error |
+
+Each world had one survey at positive coordinates and one at negative coordinates. For each 3×3 chunk area we read all 2,304 positions at Y=286 twice with identical results. Each marker was four blocks along X and six along Z from the minimum corner of its chunk. Repeats at the same seed and coordinates do not provide independent samples of probability. `{measured}`
+
+Both renamed worlds produced a `FeatureRegistry` mismatch error. After reporting the error, the comparison code rejoins the registration path used for matching names. These results cover this error, build and dimension. `{code, measured}`
+
+See `generation.js`, `packs.mjs` and `results/generation.json` under `trials/addon-runtime/` for the procedure and records.
+
+### Updating a feature
+
+**Do not assume an updated feature will fill empty positions in saved chunks.** If existing worlds need access to a new ore, consider adding a trade or recipe alongside distribution in unexplored areas.
+
+On the same build, we closed the five worlds above and installed an updated pack in a copy of each. We kept the rule identifier and BP header, used the matching file name, set the attempt count to one and placed emerald blocks. In the two original matching one-attempt worlds, the block type was the only change to the generation settings. The survey did not place or remove markers by command.
+
+| Before the update | Positions | Markers at Y=286 after the update |
+| --- | --- | --- |
+| Saved keys, previous marker | 33 | 33 diamond |
+| Saved keys, no previous marker | 42 | Neither marker |
+| Visited, no saved keys | 15 | 15 emerald |
+| Unvisited, no saved keys | 90 | 90 emerald |
+| Fresh control with the same seed | 36 | 36 emerald |
+
+The rule only replaces air, so the old diamond blocks were ineligible. The key control was the **42 saved positions without markers**. They included cleared positions in the west and positions from the zero-attempt world. Of the 90 previously visited positions, 15 had no chunk keys in the source log and received the new marker. Visit history alone was a poor predictor. These counts reuse the same seed and coordinates. They cannot estimate save rates or ore distribution. `{measured}`
+
+Storage lookup and the decoration stage have separate paths. We did not trace which branch each chunk took, establish why some chunks were absent, or test jigsaws or other dimensions. `{code}` See `upgrade` in `trials/addon-runtime/README.md`, with positions in `results/chunk-source.json` and `results/chunk-update.json`.
 
 ## 2. Feature and feature rule basics
 
@@ -46,7 +82,7 @@ A feature decides "what is placed and how", and a feature rule decides "where an
 - On superflat, biomes, structure sets and feature rules do not run. `/place featurerule`, `/place feature` and `/place jigsaw` work in loaded chunks of a flat world. `/place` cannot be run from command blocks or functions. `/place feature` and natural placement can place things differently. `ore_feature` is shifted by +8 on x and z with `/place feature` too (MCPE-242122), and when the shifted spot has no block to replace the command says "Feature could not be placed at this location." `{measured}`.
 - Script placement is `Dimension.placeFeature` / `placeFeatureRule`. There are reports that coordinates are ignored and questions about performance overhead. One complex feature blocks the main thread for about 1 second. A method that splits into 16x16x16 cubes and decides the next job with `system.runJob` has been used.
 - Generate features with code. There is a recommendation to generate features and Molang with TS/Python/JS scripts instead of nesting by hand. Feature/scatter placement is faster than scripting.
-- Debugging: in non-Molang-debug builds `q.log` does not exist, so in-game debugging is hard. If scatter does not work it is usually a JSON error (a missing comma), so lint and check the Content Log. Recreate the world every time you change biomes/features (old chunks stored on disk create square borders). You can also delete only the db files and keep the seed.
+- Debugging: in non-Molang-debug builds `q.log` does not exist, so in-game debugging is hard. If scatter does not work it is usually a JSON error (a missing comma), so lint and check the Content Log. After changing biomes or features, create a fresh test world with the same seed. To support existing saves, use a copy to compare saved and unvisited areas.
 - Getting vanilla files: vanilla feature/feature rule identifiers are in `metadata/command_modules/mojang-commands.json` of the sample pack. The files are in `data/definitions/` of the BDS zip, the PC install folder, the APK and the old features_archive.zip (1.18). The vanilla BP template on GitHub has no biome features or feature rules. Not every vanilla feature/rule is in the current files, and many basic vanilla features are not data-driven (MCPE-242143). For example, the poplar tree feature rule is not in the APK or BDS files. The poplar features themselves exist and use random weights to pick one of several tree features with different leaves. `{single report}`
 
 ## 3. Worldgen Molang

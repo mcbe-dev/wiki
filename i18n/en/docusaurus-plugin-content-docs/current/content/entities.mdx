@@ -97,7 +97,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 
 ### format_version and schema errors
 
-- `found in the input, but is not present in the Schema` mostly means the entity `format_version` is low compared to the component. It was reported for `minecraft:is_sheared`, `rotation_locked_to_vehicle`, `remove_in_peaceful`, `swing` in interact and `deals_damage` of `damage_sensor`. Raise to 1.21.100 or higher. `remove_in_peaceful` is the exception: raising the format does not fix it (below). Putting an event or a listener such as `minecraft:on_death` in the wrong place gives the same warning. Events must be inside `"events"`.
+- `found in the input, but is not present in the Schema` mostly means the entity `format_version` is low compared to the component. It was reported for `minecraft:is_sheared`, `remove_in_peaceful`, `swing` in interact and `deals_damage` of `damage_sensor`. Check the minimum format per component. For `minecraft:rotation_locked_to_vehicle` see the [measurements by vehicle format](../guides/rider-animation.mdx#when-seat-settings-have-no-effect). `remove_in_peaceful` is the exception: raising the format does not fix it (below). Putting an event or a listener such as `minecraft:on_death` in the wrong place gives the same warning. Events must be inside `"events"`.
 - The latest format is roughly the same as the latest game version (entity 1.26.40, game 26.44 as of 2026-08-20). bridge. does not support format 1.26.20 or higher, so VS Code is recommended.
 - If an entity disappears after raising the format, the cause is an old form such as `"minecraft:fire_immune": true` (content log: `expected an object`). The Blockception VSCode plugin flags old components.
 - As a counter case, there is a report that a mob that did not chase was fixed by adding the `attack` component and changing the format from 1.26 to 1.16. `{single report}`
@@ -368,12 +368,41 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - There is a bug report that `query.is_on_ground` comes out true on mobs with no gravity. `{single report}`
 - After the Happy Ghast update, if a floating mob does not look in its direction of travel, try `minecraft:body_rotation_always_follows_head`. There is no component equivalent to the dolphin's grace.
 
+import PushLimits from '@site/src/examples/PushLimits.mdx';
+
+### Separate piston and entity pushes
+
+**To carry a decoration on a moving platform**, add [`"minecraft:pushable_by_block": {}`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_block?view=minecraft-bedrock-stable) to the BP entity's `components`. To leave it in place, omit the key and keep the piston head and moving blocks clear of the decoration's body.
+
+`{measured}` We tested Windows release 1.26.71.1 locally and on Windows BDS of the same build with experiments off and stable `@minecraft/server` 2.12.0. The [legacy `minecraft:pushable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable?view=minecraft-bedrock-stable) worked in the three entity formats tested through 1.26.9. All eight tested from 1.26.10 rejected the definition even with both flags false. An empty object on the old key enables both pushes. When migrating, add the block key for `is_pushable_by_piston` and the entity key for `is_pushable`. Omit each key whose flag was false.
+
+`{measured}` We extended a piston one block along +X and measured displacement after 12 ticks. These actors were 0.6 wide and 0.9 high with gravity and collision enabled.
+
+| Contact | Block push off | Block push on |
+| --- | --- | --- |
+| Stone underfoot | Stationary | 1.8 horizontally, 1 down |
+| Slime underfoot | Stationary | 7.48–7.65 horizontally, 1 down |
+| Honey underfoot | Stationary | 0.5 horizontally |
+| Head or stone directly against body | 0.8 horizontally | 0.8 horizontally |
+
+Direct stone contact displaced the actor to the side (+Z) in 4 of 34 runs per environment. The two configurations without gravity had block push enabled and traveled 1 horizontally on stone and slime. Every configuration drifted 0.5792 in flowing water and moved 0.5503 in a separate test with `applyImpulse({x: 0.25, y: 0, z: 0})`. Omitting both keys still allows movement.
+
+**To keep the earlier behavior of pushing before contact**, set a [`minecraft:pushable_by_entity`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_entity?view=minecraft-bedrock-stable) preset. This is part of `components` in entity format 1.26.70.
+
+<PushLimits />
+
+`{measured}` We lined up two actors of width 0.6 along X. With an empty object in target format 1.26.39 or with the example above, the target moved at a center distance of 0.799 and stayed put at 0.800. For 1.26.40 and 1.26.70, an empty object or explicit true allowed a push at 0.599 and stopped it at 0.600 and beyond. Omitting the key or setting `push_mode` to `"none"` kept the target still even at 0.36.
+
+`{code}` Candidate search expands the box by 0.2 on both sides of X and Z. With the overlap check on, touching faces alone do not qualify. [Pack generation and positions by tick](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pushlab)
+
+Shulker boxes, piston retraction, attack knockback, diagonal placement and real remote players remain untested.
+
 ### Pushing, physics
 
-- An entity standing on a block pushed by a piston moves even without a pushable component. `minecraft:pushable` has not been parsed since 1.26.10. Workaround: `world.afterEvents.pistonActivate`, `piston.getAttachedBlocksLocations()`, and a teleport back to a position stored in dynamic properties.
-- Water flow is not blocked by pushable false, and with `has_gravity false` it drifts away. Teleporting every tick is the only fix. For projectiles pushed by flowing water, one report says only removing `minecraft:projectile` stopped the push. That breaks entity collision and the animation. The same reporter calls `stick_in_ground` somewhat of a solution but did not give the settings. `{single report}`
+- One report says a passenger on top of a moving block followed it without a push component. In the test above only direct contact with the head or stone moved an unconfigured actor. A proposed recovery is to check `world.afterEvents.pistonActivate` and `piston.getAttachedBlocksLocations()` and teleport back to a saved position. We did not test that recovery. `{single report}`
+- One report says removing `minecraft:projectile` stopped water from moving a projectile but broke entity collision and animation. The same reporter had partial success with `stick_in_ground` and did not give the settings. `{single report}`
 - Drift is due to vertical inertia. There are `minecraft:friction_modifier` and `uses_uniform_air_drag` but no liquid drag component and no XZ deceleration component.
-- Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field). The docs are late.
+- Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
 - Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
 - `rail_movement` entities are lifted above rails, so fit them with `tryTeleport` with the keep-velocity option. `minecraft:dimension_bound` for portal blocking affects both dimensions.
@@ -425,8 +454,9 @@ Conclusion: a seat is not linked to any bone. To make a rider follow a kart anim
 **Seat keys** `{code, measured}`
 
 - `seats[].position` accepts only three numbers. A Molang string fails the entity load with `seats[0] -> position: Expected [x, y, z].`
+- The seat rotation observations below cover the **earlier kart format**. Use an array for `seats` from vehicle format `1.26.60`. On this build we could read seat numbers in cases where the limit had no effect. See the [measurements by vehicle format](../guides/rider-animation.mdx#when-seat-settings-have-no-effect).
 - `rotate_rider_by` is Molang and is evaluated every server tick. The value the client uses for the rider's body yaw is the one evaluated in the **rider's context** (on a kart with `q.has_rider ? 90 : 0` the rider's body was at 0 degrees; a constant 90 gave 90). This is why the vanilla boat checks the rider's kind with `q.has_any_family(...)`. It changes only the body yaw, not the position, pitch or roll. With `q.life_time * 90` the rider's body keeps spinning.
-- The `lock_rider_rotation` default of 181 means "no limit". These two keys only affect the rendered body rotation and did not change `getRotation()` in BDS scripts.
+- An omitted `lock_rider_rotation` reads as 181. Entering 181 explicitly can change the initial view on mounting. In the earlier BDS test the non-player passenger kept its `getRotation()` value. To align the passenger's yaw as well, see [`minecraft:rotation_locked_to_vehicle` on the passenger](../guides/rider-animation.mdx#align-a-decorative-passenger).
 - Swapping the seat list with a component group moves the rider to the new seat within 3 ticks, but as a jump with no interpolation. It does not suit continuous animation.
 
 **Can the rider read vehicle values?** `{code}`
@@ -450,21 +480,38 @@ Conclusion: a seat is not linked to any bone. To make a rider follow a kart anim
 1. Write the kart animation using only `q.time_stamp` and kart properties (`client_sync: true`). Example bob: `math.sin(((q.time_stamp / 20) / q.property('ns:per') + q.property('ns:off')) * 360) * q.property('ns:amp')`. If it uses `v.` variables or controller state time that only the kart knows, move those values to properties too.
 2. Give the player (`player.json`) properties with the same names plus seat position properties, and have a script copy the kart properties and `getComponent('rideable').getSeats()[i].position` to each riding player every tick (calling `setProperty` only when a value changes).
 3. The rider's `pre_animation` computes the kart root rotation `[pitch, 0, roll]` with the same expression, and the root bone gets the same rotation plus a seat pivot correction position. If d is the difference after rotating the seat vector s by pitch (X) and then roll (Z), the position is `[d.x, d.y, -d.z] × 16 / 0.9375` (correcting the player render scale), with roll rotated in the opposite sign. The bob height is added as is.
-4. Give the seat a `lock_rider_rotation` so the rider's body yaw is tied to the kart yaw. If the body faces another way than the kart, the correction axes are off.
+4. On the kit's `1.21.90` kart, give the seat a `lock_rider_rotation` so the rider's body yaw is tied to the kart yaw. If the body faces another way than the kart, the correction axes are off.
 5. With this, adding a kart needs no change on the rider side. Only the property defaults and the seat position in the kart JSON.
 
 Limits: the first-person camera does not follow root bone animation and only the hands shake, so enable it only when `!variable.is_first_person`. Overriding `player.json`/`player.entity.json` conflicts with other add-ons that override the same files. Checked with classic skins; persona skins and other players' views were not tested. Float property `default` and `range` must be written with a decimal point such as `0.0` (with `0` the whole property is dropped for a type mismatch). If only looping animation is needed, a scriptless alternative is for the rider animation to pick the kart kind with `q.is_riding_any_entity_of_type` and use the same constants with `q.time_stamp`, but the player animation must be edited for every kart and events cannot be passed.
 
 ## 8. Projectiles
 
+### Projectile damage by file format
+
+Check the **projectile entity's `format_version`** when a hit deals no damage. To deal a fixed 6, set `minecraft:projectile.on_hit.impact_damage.damage` as follows.
+
+| File formats tested | Values that dealt 6 | Other inputs |
+| --- | --- | --- |
+| 12 formats from `1.20.0` through `1.26.49` | `6`, `[6,6]`, `{"range_min":6,"range_max":6}` | `{"min":6,"max":6}` spawned and hit but left health at 100 |
+| `1.26.50`, `1.26.51`, `1.26.60`, `1.26.70` | `{"min":6,"max":6}` | The other three failed to load and could not spawn |
+
+`{measured}` We tested 64 combinations each in a local world and on Windows BDS, both on release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0. In each environment 40 reduced health from 100 to 94, 12 left it at 100 and the remaining 12 threw `InvalidArgumentError` at `spawnEntity`. The pack minimum stayed at 1.26.70 throughout.
+
+`{measured}` All 12 cases with unchanged health still fired `entityHurt` once with `damage` equal to 0. Four of them (`1.26.30`, `1.26.40`, `1.26.41`, `1.26.49`) fired `projectileHitEntity` three times per shot. Deduplicate contact effects. For life steal proportional to damage, require `damage > 0` in `entityHurt`.
+
+`{code}` The older reader looks up `range_min` and `range_max` in objects and defaults missing values to zero. A separate schema registers `min` and `max` for `FloatRange`. The file format boundary comes from the experiment above. [Procedure and all 128 results](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricofmt)
+
+The distribution for unequal endpoints, interactions with armor and `power_multiplier`, and earlier game builds remain untested.
+
 ### Components and runtime_identifier
 
-- Basic damage:
+- This component deals a fixed 6 in entity format `1.26.70`.
 
 ```json
 "minecraft:projectile": {
-  "on_hit": { "impact_damage": { "damage": 6, "knockback": true, "destroy_on_hit": true }, "stick_in_ground": {} },
-  "power": 6.7
+  "on_hit": { "impact_damage": { "damage": { "min": 6, "max": 6 }, "knockback": true, "destroy_on_hit": true }, "stick_in_ground": {} },
+  "power": 1, "gravity": 0, "inertia": 1
 }
 ```
 
@@ -473,10 +520,10 @@ Limits: the first-person camera does not follow root bone animation and only the
 - The vanilla fireball has `is_summonable` false so it cannot be `/summon`ed. The projectile `shoot_sound` seems not to work and `hit_sound`/`hit_ground_sound` work. For a projectile fired by an item, create it in only one of the item definition and the script (creating it in both spawns two).
 - A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
 - Effect of runtime_identifier:
-  - `minecraft:arrow` is the only case where gravity 0 works properly. The owner is respected and the direction is right.
-  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. It ignores the owner in scripts (damagingEntity becomes the projectile). There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
+  - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
+  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. Even when `damagingEntity` was the projectile, `projectileHitEntity.source` returned the shooter. There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
   - Copying a vanilla fireball copies fireball.json including `"runtime_identifier":"arrow"` and the client entity. A custom dragon fireball that exploded the moment it spawned was fixed with `"runtime_identifier": "minecraft:dragon_fireball"`.
-  - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview content error).
+  - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
 - Straight flight is gravity 0 + `inertia`, and slowdown in water is `liquid_inertia`. The homing flag did not work.
 - `ignored_entities` `{conflict}`: it works for vanilla IDs but was unstable for custom IDs (experimental). The reliable workaround is to give the shield entity a vanilla `runtime_identifier` and put that vanilla ID in. Another user said custom IDs also worked in format 1.21.40/1.26.0.
@@ -484,7 +531,7 @@ Limits: the first-person camera does not follow root bone animation and only the
 - Explosion on hit is done with `minecraft:explode` inside a group, but breaking obsidian and bedrock could not be blocked. `minecraft:shooter` `power` 0.2 gave an "instantly removed" bug. `impact_damage.catch_fire` makes fire-immune mobs take no damage.
 - Reflection: `minecraft:reflect_projectiles` (`azimuth_angle`, `reflection_scale`) did not reflect custom projectiles. There is also the projectile `reflect_on_hurt`.
 - The `definition_event` on_hit may not fire on an entity hit, so use the script projectile hit event. Projectile collision cannot be detected in the RP, so set a property from scripts.
-- Since the stable patch around 2026-08 projectile damage is proportional to speed (projectiles with power above 50 jumped from about 6 to 100 or more). Give fixed damage with scripts. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
+- A report around August 2026 saw damage jump from about 6 to 100 or more with power above 50. The `power: 1` trials below dealt 3 at two different speeds. High power was not tested. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
 - Arrow knockback is given by a custom projectile or by scripts on hit. To let a tagged player pass through, use a `has_tag` filter in the `player.json` damage_sensor. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
 - There is a report that the behavior of `offset`/`anchor` of `minecraft:projectile` changed after an update. An `offset` inside a group was the cause of ranged mobs dropping out of the air and losing collision. Custom sounds of `minecraft:shooter` are buggy.
 
@@ -505,6 +552,30 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - A custom projectile created with `dimension.spawnEntity` and fired with `shoot(vector)` flew upward or dropped even with `gravity: 0.0` and `has_gravity: false`, and setting the entity's `runtime_identifier` to snowball made it fly straight. Spawning it at `getHeadLocation()` without a view-direction offset was enough `{single report}`.
 - The `iconcrack` hit particle of a custom projectile shows the wrong atlas texture (not resolved).
 - For spear-like projectiles (javelins), the snowball runtime ID does not persist like a trident and the trident runtime ID breaks other behavior. Work around it with a timer that kills and respawns it about every 30 seconds while it is stuck in the ground.
+
+import Ricochet from '@site/src/examples/Ricochet.mdx';
+
+### Ricochet off walls and floors
+
+**Use the face from `projectileHitBlock` to reverse the direction along one axis.** For example, flip x on the west face or y on the top of a floor. Take direction from `hitVector` and store speed by projectile ID at launch. Move the projectile a short distance outside the face from `e.location`, then fire it again.
+
+Save the BP entity as `entities/dart.json` and the script as `scripts/rebound.js`. Import `fireDart` in `main.js` and pass the shooter, a world position and a velocity vector. For example, call `fireDart(mob, origin, { x: 0.8, y: 0, z: 0.3 })` for a mob. The dart bounces up to three times, retaining 80% of its speed each time. It continues through entity hits. The fourth block contact or a 100-tick timeout removes it. The trial kit includes a sample RP and target.
+
+<Ricochet />
+
+`{measured}` We ran a local world and Windows BDS on release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0. In a stone room, `should_bounce: "no"`, `should_bounce: "if_no_damage_dealt"` and a script setting `shouldBounceOnHit = true` each gave nine contacts on the same west face over ticks 5–13. The latter two read back as true but the shot did not bounce off the wall.
+
+`{measured}` **Reusing velocity at impact can slow a shot down.** With a launch vector of `(0.8, 0, 0.3)`, velocity still matched at tick 4 but read `(0.3, 0, 0.1125)` at contact on tick 5. At the same instant `hitVector` was `(0.93633, 0, 0.35112)`. With no damping, replacement shots reflected using the unit vector, the contact velocity and the original speed reached the target on ticks 8, 13 and 9 respectively.
+
+`{measured}` Leaving the dart (width and height 0.125) at the contact point caused another hit on the same wall one tick later and missed the target. Moving it out by 0.16 blocks reduced target health from 100 to 97. Even the top face of the floor gave `faceLocation.y` of 0. Adding that value to the block origin places the shot one block too low. A dart with `remove_on_hit` was already invalid in the callback. Use the event position and source to launch a replacement in that case.
+
+`{measured}` With the code above, seven simultaneous shots covering all six faces each bounced three times, giving 21 reflections per environment. Each fourth contact removed only that dart. An eighth shot that never reached a wall expired at tick 100.
+
+`{measured}` **Check attribution before awarding points.** We compared direct and reflected shots with a cow and a player as shooters. In 21 hits, `projectileHitEntity.source` was the shooter and `damageSource.damagingProjectile` was the shot. Only the six hits with the `minecraft:arrow` runtime ID also had the shooter as `damagingEntity`. The rest had the projectile. Deduplicate by shot ID for a single reward since a shot can hit multiple targets.
+
+`{code}` The event stores position and direction separately. `shoot` passes direction and length separately. The example passed the stable 2.0.0–2.12.0 type declarations. [Pack generator, five frames and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricochet)
+
+The example assumes straight flight at constant speed between hits, with zero gravity and air inertia 1. Gravity or water drag may change the incoming speed. Thin blocks, simultaneous corner contacts, recovery across chunk unloads or reconnects, and real remote players remain untested.
 
 ## 9. Breeding, taming, age
 

@@ -366,7 +366,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 - 칸마다 아이콘 문자열 앞 8바이트가 `textures`면 이미지, 아니면 `inventory_item_renderer`를 만든다 (PAT-11, PAT-14).
 - 화면 크기는 제목 맨 앞의 글자마다 `§`를 붙인 표식(`§c§h§e§s§t§2§7§r` 등)으로 고르고, 쓰지 않는 크기 템플릿은 `ignored`로 만들지 않는다. 칸은 `grid` + `collection_name: form_buttons`다 (PAT-14).
-- 리소스 팩에 고정된 아이콘은 `property_bag`에 `#item_name`(글자 그대로 쓴 식별자)과 `#item_id_aux`를 함께 둔다. 숫자 상수만 쓰면 257 이상은 옛 숫자 ID로 읽혀 다른 아이템이 그려진다 (ANI-51).
+- 리소스 팩에 고정된 아이콘은 `property_bag`에 `#item_name`(글자 그대로 쓴 식별자)과 `#item_id_aux`를 함께 둔다. 숫자 상수만 쓰면 257부터 옛 ID 표를 조회해 일치하는 항목의 아이콘이 바뀔 수 있다 (ANI-51).
 
 ### 칸 장식(바닐라 칸 위 배지)
 
@@ -380,7 +380,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 | 폼 칸 아이콘이 비었다 | 아이콘 문자열에 `* 1`을 썼다. 문자열 `*` 숫자는 빈 문자열이다 | `(#form_button_texture - 0)` (EXP-16, EXP-31) |
 | 화면을 열 때 `Invalid expression` assert, 또는 조건이 무시된다 | `%`를 썼다 | 나머지는 `(a - ((a / b) * b))` (EXP-02, EXP-38) |
 | 다른 아이템이 그려진다 | 다른 버전의 숫자 ID 표, 또는 커스텀 아이템 수만큼 밀린 번호 | 대상 버전 표를 다시 만들고 C를 더한다. 커스텀과 다른 팩 아이템은 텍스처 경로나 엔티티 칸으로 그린다 (HOST-17, C-33) |
-| `property_bag`에 쓴 숫자 아이콘이 엉뚱하다 | 257 이상 숫자 상수는 옛 숫자 ID로 읽힌다 | `#item_name`에 식별자를 글자 그대로 쓴다 (ANI-51) |
+| `property_bag`에 쓴 숫자 아이콘이 엉뚱하다 | 257 이상 숫자 상수가 옛 ID와 겹친다 | `#item_name`에 식별자를 글자 그대로 쓴다 (ANI-51) |
 | 다른 서버 폼 팩과 함께 켜면 한쪽만 나온다 | 둘 다 `long_form`을 같은 경로에서 재선언했다 | 감싸기나 `modifications`만 쓰기로 바꾼다 (MOD-21) |
 | 상자 화면이 열리지 않는다 | `container_type`이 `container`가 아니거나 `private: true` | HOST-16의 값 |
 | 내 창 대신 바닐라 상자 화면이 열린다 | 다른 팩이 `small_chest_screen`을 재선언했거나, 이름 비교를 바인딩 식에서 했다 | `modifications`로 넣고 복사 변수와 `ignored`로 고른다 (HOST-49, HOST-48) |
@@ -400,7 +400,8 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 ## 버전 조건
 
 - 숫자 아이템 ID(1.26.63 실측): 커스텀 아이템이 끼어드는 자리는 853이다. 853 이상인 바닐라 아이템은 모든 팩의 커스텀 아이템 수 C만큼 밀리고, 커스텀 아이템은 853부터, 커스텀 블록은 -9745부터 아래로 놓인다. 1.26.6x의 바닐라 번호는 gophertunnel 1.63.0의 `vanilla_items.nbt`와 맞는다. 다른 버전의 경계는 출처마다 다르고(C-33 미해결) 번호 자체도 바뀐다(사과는 1.26.65.1에서 883, Preview 26.70.26에서 887). 스크립트는 게임 버전을 읽을 수 없으므로 숫자 표는 대상 버전 하나에 맞춘다.
-- 바닐라 `beacon_screen.json`의 숫자 상수(다이아몬드 264 등)는 옛 숫자 ID다. `property_bag`에 쓴 257 이상 숫자는 월드에 들어갈 때 옛 ID로 읽혀 지금 번호로 바뀌므로 바닐라에서는 맞게 그려진다(ANI-51). 바인딩으로 넣는 값은 지금 번호다. 그래서 이 상수를 바인딩 값으로 옮겨 쓰지 않는다.
+- [Windows 1.26.71.1에서 비교한 월드](../design/item-aux-id.mdx#windows-item-registry)에서는 아이템을 1개 또는 4개 추가할 때 기존 854~888만 밀렸다. 사과를 887로 고정하면 4개를 추가한 월드에서는 브리즈 막대기가 보였다.
+- 바닐라 `beacon_screen.json`의 숫자 상수(다이아몬드 264 등)는 옛 숫자 ID다. `property_bag`에 쓴 257 이상 숫자 중 옛 표에 있는 것은 월드에 들어갈 때 지금 번호로 바뀌므로 바닐라에서는 맞게 그려진다(ANI-51). 바인딩으로 넣는 값은 지금 번호다. 그래서 이 상수를 바인딩 값으로 옮겨 쓰지 않는다.
 - 스크립트로 컨테이너 화면 열기: 1.26.63까지의 정식판에는 방법이 없다 `{코드}`. 26.70 프리뷰의 `@minecraft/server` `2.13.0-beta.1.26.70-preview.24` 이후 베타에 `world.virtualContainerManager`(1~54칸, "Beta APIs" 실험 필요)가 있고 화면 파일은 `ui/virtual_container_screen.json`이다. changelog는 이 파일이 바뀔 것이니 고치지 말라고 적는다. `size`는 9의 배수가 아니어도 되고(1~54), 리소스팩으로 제목 등을 바꿀 수 있었다 `{실측}`(2026-12-07, 26.70 빌드가 남아 있지 않아 Windows 프리뷰 27.0.20에서 측정).
 - 커스텀 블록 컨테이너: Windows 1.26.65에서 실험 기능 "Upcoming Creator Features"를 켜고 `minecraft:block_entity`에 `container: { "slot_count": 3 }`을 준 블록은 쓰면 칸 3개 상자 UI가 열렸다 `{실측}`. 블록 메뉴로는 시험하지 않았다.
 

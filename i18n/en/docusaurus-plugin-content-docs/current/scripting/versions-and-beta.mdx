@@ -108,6 +108,32 @@ npm i @minecraft/server@beta @minecraft/server-ui@beta   # beta types
 
 The npm `beta` tag points to the stable game's beta (`2.12.0-beta.1.26.66-stable` as of 2026-11-21, and `2.13.0-beta.1.26.70-stable` from 2026-12-08), not to the Preview beta. Install Preview beta types with the full version string after `@`, as in `npm i @minecraft/server@2.13.0-beta.1.26.70-preview.26` (Source: private research).
 
+import ApiCheck from '@site/src/examples/ApiCheck.mdx';
+
+### Finding the module versions your code needs
+
+**Use the declarations to narrow the candidates, then open the pack and exercise the feature on the oldest game build you intend to support.** A block handler that calls `player.isValid()` can pass only on 1.x. Reading it as a boolean can pass only on 2.x. A single minimum cannot describe both ranges.
+
+Install the wiki's development dependencies and run the commands from the repository root. Replace the last argument with a JS or TS file or a source directory. The tool checks 33 stable `@minecraft/server` declarations separately. Reuse the installed declarations for other projects. Append `--json` to see every diagnostic by version.
+
+<ApiCheck />
+
+| Source under test | Declarations that passed TypeScript 5.6.3 `{code}` |
+| --- | --- |
+| Read `isFirstEvent` and `faceLocation.x` in `beforeEvents.playerInteractWithBlock` | 1.15.0–1.19.0, 2.0.0–2.12.0 |
+| Add a call to `e.player.isValid()` | 1.15.0–1.19.0 |
+| Use `const valid: boolean = e.player.isValid` in that event | 2.0.0–2.12.0 |
+| Call `get` on the block's `minecraft:dynamic_properties` in that event | 2.10.0–2.12.0 |
+| Read `faceLocation.x` in the older `beforeEvents.itemUseOn` | 1.4.0–1.19.0 |
+
+The five files together have no common range. The tool reads source with fixed compiler options. Check your project's `tsconfig.json`, build steps and combinations with other modules separately. An unrelated type error can block every candidate. An `any` can hide a required API.
+
+**Lowering the dependency in a manifest does not reproduce an older game.** `{measured}` Windows release 1.26.71.1, local flat worlds, experiments off, minimum engine 1.26.70. Even with one BP per world, the content log showed promotions from `1.0.0 → 1.19.0` and `2.0.0 → 2.12.0`. Both packs received two actual clicks each.
+
+With 33 BPs requesting different stable releases, both pack orders produced 31 promotions each. Eight uncancelled clicks produced 264 callbacks. The type of `isValid` was function in 1.x and boolean in 2.x. When the first subscriber cancelled in a separate world, only one pack received each of four clicks. Check for [cancellation by other packs](./events.mdx) when diagnosing a missing callback.
+
+Compatibility with earlier builds, previews and remote servers remains untested.
+
 ## APIs changed in v2
 
 If you open your code with the 2.0.0-beta types (`npm i @minecraft/server@2.0.0-beta`), you can see right away what changed. The changes in the official overview are as follows (Source: ms-learn, `v2-overview.md`).

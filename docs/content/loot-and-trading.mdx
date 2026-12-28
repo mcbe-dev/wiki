@@ -9,6 +9,9 @@ sources:
   - bedrock-samples
 ---
 
+import LootLabels from '@site/src/examples/LootLabels.mdx';
+import LootConditions from '@site/src/examples/LootConditions.mdx';
+
 # 루트 테이블과 거래 테이블
 
 루트 테이블은 선언된 아이템 모음에서 일부를 고르는 JSON이고, 거래 테이블은 엔티티의 거래 내용을 담은 JSON이다. 둘 다 독립 등록 대상이 아니라 다른 곳(엔티티, 블록, `/loot`, 구조물 상자)에서 경로로 참조된다. 근거는 Bedrock Wiki(0930b39)의 loot 문서, MS Learn(a9fd1c0), bedrock-samples(15701fa9)의 `loot_tables/`·`trading/`, 커뮤니티 조사다.
@@ -68,7 +71,7 @@ sources:
 ```
 
   자주 쓰이는 함수는 `set_count`, `set_name`, `set_lore`, `set_data`, `enchant_with_levels`, `enchant_randomly`, `looting_enchant`, `furnace_smelt`, `exploration_map`(지도 거래의 `destination`, 예 `village_taiga`)이다.
-- 조건은 풀이나 엔트리에 붙는다.
+- 조건은 풀, 엔트리, 개별 함수에 붙일 수 있다. [조건 위치에 따른 지급 차이](#where-to-put-loot-conditions)를 참고한다.
 
 ```json
 {
@@ -201,14 +204,97 @@ sources:
 - 모든 조건이 `operator`를 받는다. `"=="`와 `"equals"`(기본)는 그대로, `"!="`와 `"not"`은 조건을 뒤집는다. `random_chance` 0.0에 `"!="`를 주면 20번 모두 드롭됐고 1.0에 `"!="`면 0개였다. `"=="`, `"equals"`는 0개였고 `"not"`은 20개였다. 그 밖의 값(`"xx"`)은 `Invalid loot condition operator "xx". Expected "==", "equals", "!=", or "not".`을 로그에 남기고 조건이 버려져 항상 드롭됐다 `{실측}`. 바닐라 `abandoned_camp_common_chest.json`이 `biome_has_tag`에 `"operator": "!="`를 쓴다 `{코드}`.
 - 알 수 없는 조건 이름(`minecraft:random_chance`, `re8_nonexistent`)은 로그 없이 조건이 없는 것처럼 항상 드롭됐다. 오타를 알려 주지 않으므로 조건 이름은 접두 없이 목록에서 복사한다 `{실측}`.
 - 알 수 없는 함수 이름은 `Unsupported looting function: set_countx`를 로그에 남기고 그 함수만 버려진다(개수 1). 함수 이름은 `:` 앞을 잘라내서 `foo:set_count`도 `set_count`로 동작했다(count 5로 10번 50개) `{실측}`.
-- `set_count`의 소수 `count`는 1.5가 100번 모두 1이었고 `{min: 0.5, max: 2.5}`는 100번 합이 101이었다. 버림으로 보이나 분포만 봤고 개별 값은 확인하지 않았다 `{실측}`.
+- `set_count`의 소수 `count`는 1.5가 100번 모두 1이었고 `{min: 0.5, max: 2.5}`는 100번 합이 101이었다. 이전 실험에서는 범위의 합계만 기록했다 `{실측}`.
+
+### 소수 수량의 추첨 순서
+
+**절반 확률로 1개를 주려면** 수량을 1로 두고 `random_chance` 조건으로 확률을 정한다. 고정 수량 `0.5`는 1,024회 모두 빈 배열이었다. 1개를 보장하고 최대 2개까지 주려면 정수 범위 `{min: 1, max: 2}`를 쓴다.
+
+`set_count`는 양 끝값을 먼저 내림한 뒤 두 끝을 포함한 정수 범위에서 뽑는다. 그래서 1.9~2.1에서는 1개와 2개가 나오고 1.1~1.9에서는 항상 1개다 `{코드}`.
+
+Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 돌 한 종류를 `generateLootFromTable`로 뽑았다. 쉼표로 묶은 고정값도 각각 1,024회씩 시험했다. 화살표는 min과 max를 잇는다 `{실측}`.
+
+| count | 빈 배열 | 1개 | 2개 |
+|---|---:|---:|---:|
+| 0, 0.5 | 1,024 | 0 | 0 |
+| 1, 1.5, 1.99 | 0 | 1,024 | 0 |
+| 2 | 0 | 0 | 1,024 |
+| 0.9 → 1.1 | 513 | 511 | 0 |
+| 0.5 → 2.5 | 342 | 336 | 346 |
+| 0 → 2 | 315 | 351 | 358 |
+| 1.9 → 2.1 | 0 | 497 | 527 |
+| 1.1 → 1.9 | 0 | 1,024 | 0 |
+| 0.1 → 2.9 | 358 | 338 | 328 |
+
+이 횟수로 정확한 확률을 추정하지 않는다. 음수와 실제 몹 처치 시 드롭은 시험하지 않았다.
+
+### 한 번에 여러 스택을 지급할 때
+
+보상 스크립트에서는 `generateLootFromTable`이 반환한 **배열 전체를 순회한다**. 첫 원소만 지급하면 돌 129개 중 65개를 잃는다. 인벤토리에 넣을 때도 각 `addItem` 호출의 잔여물을 처리한다.
+
+Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 서버 모듈 2.12.0으로 16개 테이블을 각 8회 호출했다. 한 풀에서 한 항목을 한 번 추첨한 결과다. 대괄호 안은 반환 순서대로 각 스택의 수량이다 `{실측}`.
+
+| 아이템 | 상한 | 상한+1 | 상한×2+1 |
+|---|---:|---|---|
+| 돌 | 64 | [64, 1] | [64, 64, 1] |
+| 엔더 진주 | 16 | [16, 1] | [16, 16, 1] |
+| 철 곡괭이 | 1 | [1, 1] | [1, 1, 1] |
+
+같은 항목에 `set_count`를 60, 10 순으로 쓰면 돌 10개, 역순이면 60개였다. 마지막 수량으로 덮어쓴다. 상한만큼 두 번 받으려면 한 항목만 있는 풀에 `rolls: 2`를 쓴다. 세 종류 모두 상한을 채운 스택 두 개가 반환됐다 `{실측}`. 네이티브에서 확인한 부분은 새 수량을 대입하는 경로다 `{코드}`. 임의로 큰 수량, 상자 슬롯이 부족한 경우와 몹 처치 드롭은 검증하지 않았다.
+
+### 전리품 도구의 내구도 맞추기
+
+철 곡괭이의 내구도를 약 25% 남기려면 `{"function":"set_damage","damage":0.25}`를 쓴다. **입력은 남길 비율**이다. Script API의 `ItemDurabilityComponent.damage`는 이미 소모한 양이므로 187이 읽히고 63이 남는다.
+
+기본 도구에서 소모량은 `floor((1 - 비율) × 최대 내구도)`다. 엔진은 단정도 실수로 계산한 뒤 소모량을 내림한다 `{코드}`. 아래는 Windows 정식판 1.26.71.1 로컬 월드, 실험 기능 끔, 서버 모듈 2.12.0에서 `generateLootFromTable`로 읽은 값이다. 조건당 8회가 모두 같았다 `{실측}`.
+
+| damage 입력 | 철 소모량 / 250 | 다이아몬드 소모량 / 1,561 |
+|---|---:|---:|
+| 0 | 250 | 1,561 |
+| 0.25 | 187 | 1,170 |
+| 0.5 | 125 | 780 |
+| 0.75 | 62 | 390 |
+| 1 또는 함수 생략 | 0 | 0 |
+
+양 끝이 0.25인 범위도 고정값과 같았다. 0.25 다음 0.75를 연달아 적용하면 0.75만 쓴 결과와 같았다. 입력이 0이어도 소모량이 최대치인 곡괭이가 반환됐다. 이 도구를 처음 사용할 때의 동작, 커스텀 도구와 0~1 밖의 입력은 확인하지 않았다.
+
+### 전리품 이름과 설명을 유지하는 순서
+
+**마지막 `set_count` 뒤에 `set_name`과 `set_lore`를 둔다.** 돌 한 개를 다시 한 개로 지정해도 먼저 붙인 이름과 설명이 사라졌다. 수량을 정할 때 새 스택의 태그로 교체하는 코드 경로가 있다 `{코드}`.
+
+예를 들어 단일 항목의 `functions`를 다음 순서로 쓰면 돌 65개가 64개와 1개로 나뉘고 둘 다 Token이라는 이름과 두 줄 설명을 갖는다.
+
+<LootLabels />
+
+Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 서버 모듈 2.12.0의 `generateLootFromTable`로 16조건을 각 8회 확인했다 `{실측}`.
+
+- 돌 65개에서 수량을 마지막에 쓰면 두 스택 모두 이름과 설명이 사라졌다. 이름 → 수량 → 설명 순이면 설명만 남았다. 철 곡괭이 2개도 수량을 먼저 쓰면 둘 다 표시가 남고 마지막에 쓰면 둘 다 사라졌다.
+- 두 줄 설명 뒤에 `["Third"]`를 쓰면 Third 한 줄만 남았다. `[]`를 쓰면 기존 두 줄이 유지됐다. 빈 목록이면 쓰기 전에 반환하는 경로가 있다 `{코드}`.
+- 판정 기준은 반환된 스택의 `nameTag`와 `getLore()`다. 인챈트나 다른 커스텀 데이터 보존은 확인하지 않았다.
+
+### 전리품 조건을 붙일 위치
+
+**지급 자체를 막으려면** 풀이나 항목에 `conditions`를 붙인다. **기본 보상은 주고 당첨 시 수량만 바꾸려면** `set_count` 함수 안에 붙인다. 함수의 조건이 실패해도 기본 수량 1개가 남을 수 있다. 예를 들어 3개를 보장하고 당첨되면 총 7개를 주려면 첫 함수에서 3개를 지정하고 두 번째 함수에서만 조건을 검사한다.
+
+<LootConditions />
+
+돌 항목 하나, 풀 하나, 한 번 추첨으로 제한했다. 아래 표에서 3 → 7은 수량 함수 두 개를 순서대로 적용했다는 뜻이다. Windows 정식판 1.26.71.1 로컬 월드, 실험 기능 끔, 서버 모듈 2.12.0에서 `generateLootFromTable`로 16조건을 각 8회 확인했다 `{실측}`.
+
+| 조건 위치 | 수량 설정 | chance 0 | chance 1 | 1과 0을 함께 지정한 두 순서 |
+|---|---|---|---|---|
+| 풀 | 3 → 7 | 빈 배열 | 7개 | 빈 배열 |
+| 항목 | 3 → 7 | 빈 배열 | 7개 | 빈 배열 |
+| 유일한 함수 | 3 | 1개 | 3개 | 1개 |
+| 두 번째 함수 | 3 → 7 | 3개 | 7개 | 3개 |
+
+세 위치의 조건 목록은 같은 판독기를 거친다. `random_chance`는 난수가 설정값보다 작을 때 통과한다 `{코드}`. 예시의 0.25는 설계값이다. 실측은 0과 1로 분기만 확인했다. 여러 항목의 가중치나 실제 몹 처치 드롭은 시험하지 않았다.
 
 ### 개별 함수
 
 - `random_aux_value`는 `set_data`와 같은 구현이다. 멤버는 `data`(고정) 또는 `values`(`{min, max}` 범위에서 임의)이고 둘 다 없으면 `Invalid json keyname for specifying the data range for set_data function. Only 'data' and 'values' are supported.`가 로그에 남는다. 포션에 `data: 5`는 5개 모두 같은 포션이었고 `values: {min: 1, max: 20}`은 8종이 섞였다. `set_data` `data: 5`도 같았다 `{실측, 코드}`. 레퍼런스의 "random_block_state와 비슷하다"는 설명과 다르다.
 - `set_stew_effect`는 `effects`를 객체 하나로도 배열로도 받는다(로그 없음). 항목은 `id`(정수)만 읽고 `duration`은 읽지 않는다 `{코드}`. 효과 내용은 확인하지 못했다.
 - `set_ominous_bottle_amplifier`의 `amplifier`는 숫자와 `{min, max}` 모두 로그 없이 받아졌다. 진폭 값은 읽지 못했다 `{실측}`.
-- `carry_over_block_entity_data`만 실험 게이트에 걸린다. `upcoming_creator_features`가 꺼진 월드에서 `Unsupported looting function outside of Upcoming Creator Features Experiment: carry_over_block_entity_data`가 로그에 남고 함수만 버려지며 아이템은 정상으로 떨어졌다 `{실측}`. 나머지 26개는 실험과 무관하다 `{코드}`.
+- `carry_over_block_entity_data`만 실험 게이트에 걸린다. `upcoming_creator_features`가 꺼진 월드에서 `Unsupported looting function outside of Upcoming Creator Features Experiment: carry_over_block_entity_data`가 로그에 남고 함수만 버려지며 아이템은 정상으로 떨어졌다 `{실측}`. 나머지 26개는 실험과 무관하다 `{코드}`. [Windows 1.26.71.1 서바이벌](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item)에서도 실험을 끄면 아이템만 떨어졌고 켜면 두 팩의 블록 속성이 재설치 후에도 남았다.
 - `enchant_book_for_trading`은 `base_cost`(기본 2), `per_level_cost`(3), `base_random_cost`(5), `per_level_random_cost`(10) 외에 `enchantments: [{name, min, max}]` 배열을 읽는다. 레퍼런스에 없는 멤버이고 게임에서 재지 않았다 `{코드}`.
 - `exploration_map`은 코드에서 `destination` 문자열 하나만 읽는다. 위의 `decoration`, `search_radius` 지원 보고는 코드에서 찾지 못했다. 다른 곳에서 읽는지는 모른다 `{코드}`.
 

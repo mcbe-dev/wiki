@@ -1,0 +1,876 @@
+# 애드온 동작을 다시 재는 키트
+
+2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
+
+## 준비
+
+- Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
+- **폐기 가능한 시험 월드 전용**이다. 월드와 플레이어, 아이템의 속성을 지우고 선택 슬롯, 위치, 블록, 엔티티를 바꾸며 폭발도 일으킨다. 원래 월드를 직접 바꾸거나 실제 플레이 중인 월드에 시험 팩을 끼우지 않는다.
+- 평지 크리에이티브, 명령 허용, 실험 기능·멀티플레이·LAN 끔, 다른 월드 팩 없음. [드롭 시험](#drops)에서는 새 월드 한 개에만 Upcoming Creator Features를 켜며 스크립트가 두 월드의 플레이어를 서바이벌로 바꾼다. 첫 슬롯을 비운다. 플레이어는 한 명이다. manifest 형식은 2다. `min_engine_version`은 로더의 하한이다. 아래 빌드에서의 성공을 더 오래된 빌드로 확대하지 않는다.
+- Windows Bedrock MCP의 입력 전달로 실제 설치·클릭·파괴를 수행했다. 스크립트 명령은 준비와 판독에 사용했다. 중복·누락을 구별하려고 응답 행의 틱과 입력 이벤트를 같이 기록했다. MCP 없이도 채팅에 명령을 넣고 마우스로 재현할 수 있다.
+
+저장소 루트의 PowerShell 예시다. `$lab`은 게임을 저장하고 나간 뒤의 전용 시험 월드 폴더로 지정한다. `$out`은 새 폴더로 잡는다.
+
+```powershell
+$out = Join-Path $env:TEMP ("addon-runtime-" + [guid]::NewGuid())
+$lab = 'D:\Lab\closed-creative-world'
+node trials/addon-runtime/packs.mjs $out
+node trials/addon-runtime/world.mjs "$out\block-matrix" $lab "$out\matrix.mcworld"
+Invoke-Item -LiteralPath "$out\matrix.mcworld"
+node --test scripts/addon-runtime.test.mjs
+```
+
+`packs.mjs`는 각 조건의 팩, 활성화 순서 JSON을 만든다. 기존 조건 폴더가 있으면 중단한다. `world.mjs`는 지정된 조건과 닫힌 시험 월드의 설정을 새 이름으로 묶는다. 지원하는 little-endian `level.dat`의 이름, 마지막 플레이 시각과 길이를 바꾼다. 기본은 새 DB다. 자연 생성 시험에서만 `--terrain`으로 무한 월드와 고정 시드 122871을 지정한다. `--upcoming`은 실험 기록이 비어 있는 시험용 설정 사본에 Upcoming Creator Features만 켠다. 두 옵션 모두 DB 복사와 함께 쓸 수 없다. 저장값과 기존 청크 교체 시험에는 **기준 데이터를 기록하고 저장한 월드**를 원본으로 `--copy-db`를 붙인다. 기존 파일을 덮어쓰지 않는다. DB 복사본에는 월드 및 플레이어 정보가 들어갈 수 있으므로 공유하지 않는다.
+
+```powershell
+node trials/addon-runtime/world.mjs "$out\seed" $lab "$out\seed.mcworld"
+# seed.mcworld를 가져와 아래 명령을 실행하고 저장한 뒤 해당 월드 폴더를 지정한다.
+$saved = 'D:\Lab\closed-seed-world'
+node trials/addon-runtime/world.mjs "$out\script" $saved "$out\new-script.mcworld" --copy-db
+```
+
+초기 시험에서도 같은 설정과 팩 구성을 별도 압축 스크립트로 가져왔다. 조건이 바뀔 때마다 구별되는 월드 이름과 새 경로를 쓴다. 같은 조건의 재접속은 저장하고 나갔다가 같은 월드를 다시 연다. 실행 중인 클라이언트에서 같은 월드 폴더의 팩을 덮어쓴 예비 시험은 제외했다.
+
+## 기록과 판정
+
+각 절 첫 줄은 **manifest가 요청한 모듈 버전**이다. [콘텐츠 로그 발췌](results/modules.json)에서 `@minecraft/server` 2.6.0은 2.12.0으로, 폼의 `@minecraft/server-ui` 2.0.0은 2.4.0으로 올라갔다. 블록과 저장 장치, 드롭, 의존성·필터·구독 교체 시험에서는 서버 모듈 2.12.0을 직접 요청했다. 이 결과를 2.6.0이나 2.0.0만 제공하는 옛 클라이언트에 적용하지 않는다.
+
+스크립트는 `AW ` 뒤에 JSON을 붙여 채팅과 콘텐츠 로그에 쓴다. 초기 참가 직후의 `ready`에서 팩과 역할을 확인한다. 게임 내 메시지 수신분을 한 번만 세고, 종료 후 `world_behavior_packs.json`과 팩 manifest를 대조한다. `tick`은 각 월드의 게임 틱이다. 다른 월드와의 시간 차로 사용하지 않는다. [검사 코드](../../scripts/addon-runtime.test.mjs)는 기존 기록의 산술, 표의 조합과 입력 누락을 검사한다. 게임을 다시 실행하는 테스트는 아니다.
+
+입장할 때 `%multiplayer.packErrors` 번역 메시지를 관찰했다. 활성 팩이 없는 `z1`에서도 같았다. 단일 블록 팩에서는 등록했지만 쓰지 않은 훅의 경고도 있었다. 두 메시지의 인과 관계와 공통 경고의 발신 팩은 특정하지 못했다. 준비 응답, 적용된 구성과 실제 콜백이 있는 경우에 한해 표에 넣었다. [경고 경로](../../native-notes/addon-runtime/README.md#join-warning).
+
+## storage
+
+`@minecraft/server` 2.6.0, 엔진 하한 1.26.30. [팩 코드](storage.js) · [원본 행과 저장 로그 발췌](results/storage.json) · [제외한 두 예비 시험](results/storage-held.json) · [UUID 판독](../../native-notes/addon-runtime/storage.md)
+
+1. `seed`에서 `/scriptevent aw:store seed seed` 후 `/scriptevent aw:store seed read`. 월드·플레이어·슬롯 0의 이름 붙인 철 곡괭이 순서로 `aw:shared`에 a1·a2·a3, `aw:a`에 1·2·3을 쓴다. 곡괭이는 슬롯에 다시 넣어 확인한다. 저장하고 나간다.
+2. 별도 복제본마다 `/scriptevent aw:store all read`를 먼저 실행한다. `version`, `data`, `script`, `header`, `other`는 판독 후 `/scriptevent aw:store <조건명> stamp`로 별도 키를 쓴다. `null`은 이 키 조회의 `undefined`를 기록한 값이다. 응답 자체가 없는 경우와 구분한다.
+
+| 기록 | 조건 | 원본 | 월드 · 플레이어 · 곡괭이에서 처음 읽은 값 |
+| --- | --- | --- | --- |
+| v1 | version, 1.0.0 → 1.0.1 | seed | a1 · a2 · a3 |
+| d1 | data 모듈 UUID만 교체 | seed | a1 · a2 · a3 |
+| s1 | script 모듈 UUID만 교체 | seed | a1 · a2 · 없음 |
+| h1 | header UUID만 교체 | seed | 없음 · 없음 · a3 |
+| o1 | other, UUID 세 개 교체 | seed | 없음 · 없음 · 없음 |
+| r1 | restore, 기존 UUID로 복원 | o1 | a1 · a2 · a3 |
+| z1 | removed, 팩 없이 저장 | seed | 스크립트 응답 없음 |
+| r2 | restore | z1 | a1 · a2 · a3 |
+
+3. `both`는 기준 저장본의 사본이다. 활성화 순서는 store(A) → second(B)다. `/scriptevent aw:store b write`로 B의 같은 키에 b1·b2·b3을 쓴다. A에서 `/scriptevent aw:store a clearWorld`, `clearPlayer`, `clearItem` 순으로 실행하고 매번 두 팩을 모두 읽는다. `b1`은 그 실행, `b2`는 저장 후 재확인이다. A가 지운 대상만 한 단계씩 비었고 B는 다시 연 뒤에도 세 값이 남았다.
+4. `save.seen`은 닫힌 시험 월드의 `db/*.log`에서 little-endian compound 시작 바이트 `0a 24 00`과 ASCII UUID 36바이트를 찾은 뒤 이어지는 문자열·double 타입의 `aw:` 키만 추린 중복 없는 발췌다. 전체 DB를 재생하거나 최신 상태를 결정한 자료로 쓰지 않는다. 최신값은 재접속 후 API가 반환한 값으로 판정했다. 같은 경로를 덮어쓴 두 예비 시험에서는 실행 코드가 바뀌었어도 세 값이 모두 보였고 헤더 교체 시 활성 목록에 이전 UUID가 남았다.
+
+## capacity
+
+`@minecraft/server` 2.6.0, 엔진 하한 1.26.30. [팩 코드](capacity.js) · [기록](results/capacity.json) · [등록과 쓰기의 차이](../../native-notes/addon-runtime/capacity.md)
+
+새 `capacity` 월드에서 `/scriptevent aw:capacity write`를 한 번 실행한다. 저장하고 나갔다가 같은 월드를 열고 `/scriptevent aw:capacity read`를 실행한다. `good`은 원문 32,000바이트 전체가 일치한 키 수다. 키 6바이트와 문자열당 2바이트를 더해 월드 33개는 1,056,264, 플레이어와 갑옷 거치대 5개씩은 각각 160,040바이트였다. 다시 연 뒤에도 총 43개가 일치했다.
+
+서로 다른 두 철 곡괭이로 다섯 키와 단일 문자열 교체를 분리했다. 32,767바이트에서 32,768바이트로 교체하면 예외가 발생했고 길이는 32,767이었다. 둘 다 인벤토리·드롭·네트워크를 거치지 않았다.
+
+## blocks
+
+`@minecraft/server` 2.12.0, 블록 형식과 엔진 하한 1.26.30. [조건 생성](packs.mjs) · [콜백](blocks.js) · [기록](results/blocks.json) · [선택과 병합](../../native-notes/addon-runtime/blocks.md)
+
+1. `block-matrix`의 `/scriptevent aw:block add`로 시험 블록을 받고 같은 방향을 보면서 우클릭으로 놓는다. `/scriptevent aw:block empty`로 선택 슬롯을 비우고 실제 배치, `beforeOnPlayerPlace`, `onPlace`를 기록한다.
+2. 빈손으로 한 번 우클릭하고 `/scriptevent aw:block read`를 실행한다. `/scriptevent aw:block toggle`로 `setPermutation`을 실행해 켠 뒤 다시 한 번 빈손 클릭과 read를 반복한다. 한 번 더 toggle하고 클릭과 read를 반복한다. `change`의 첫 상태는 `previousPermutation`, 다음은 콜백에서 읽은 현재 상태다.
+3. `add` 자리에 `layouts`의 각 ID를 넣어 두 번씩 확인한다. 별도 `block-base`, `block-add`, `block-repeat`에서도 두 번씩 확인한다. 첫 입력 한 번과 빈손을 확인한 28회(설치 28, 상태 변경 56, 클릭 84)를 사용했다. 독립 팩은 나머지 블록 정의만 빼고 동일한 등록 코드를 실행했다. 예비 1회, 입력 중복 2회, 클릭 누락 1회와 설치 누락 1회는 `excluded`에 이유를 남겼다.
+
+A는 기본, 조건 A는 같은 ID에 다른 `params.label`을 준다. B와 D는 다른 ID, C는 `onPlayerInteract`가 없고 v는 밝기만 바꾼다. 동시에 일치할 때는 마지막 커스텀 목록을 찾는다. `missing`(C)과 `gate`(B → C)는 켤 때 A와 C의 변경 훅이 실행됐지만 켜진 상태에서 클릭 훅은 하나도 실행되지 않았다. `restore`(A와 C)는 상태 A의 클릭 훅을 한 번 받았다. [전체 표](../../docs/content/blocks.mdx#custom-component-dispatch).
+
+## events
+
+`@minecraft/server` 2.6.0, 엔진 하한 1.26.30. [스크립트](events.js) · [활성 목록](results/event-packs.json) · [168회 결과](results/events.json) · [예비·제외 기록](results/events-held.json) · [취소 분기](../../native-notes/addon-runtime/events.md)
+
+- e1·e2는 `one-AB`와 `one-BA`다. 한 스크립트 모듈에서 두 콜백의 구독 순서만 뒤집는다. e3·e4는 `two-AB`와 `two-BA`다. 두 팩의 UUID는 그대로 두고 `world_behavior_packs.json`의 순서를 뒤집는다. A가 준비·판독·after 구독을 맡아 B가 먼저 호출되는 경우에도 같은 위치에서 결과를 읽는다.
+- `/scriptevent aw:cancel blast 10 1`을 실행한다. `blast`는 4틱 뒤 유리 한 칸을 중심으로 `createExplosion`을 호출한다. `break`로 바꾸면 정면의 돌을 한 번 직접 부순다. `use`는 꺼진 레버를 한 번 사용한다. 각 경우 `/scriptevent aw:cancel read`로 최종 블록과 after 횟수를 읽은 뒤 다음 시험으로 간다.
+- 두 글자는 **항상 A, B 순**이다. `1`은 true 대입, `0`은 false 대입, `-`는 미변경이다. 1회차는 `--`, `1-`, `-1`, `10`, `01`, `00`, `11` 순이며 2회차는 역순이다. 4구성 × 3이벤트 × 7조합 × 2회다. 예비 3회, 입력 누락 1회, 반복 23회, 길게 누른 상호작용 2회는 별도 파일에 남겼다. 반복·누락은 콜백 중복과 입력 플래그로 검출했고 정상 단일 입력이 들어올 때 다시 측정했다.
+- 한 팩에서 앞 구독자가 true를 쓴 경우에도 다음 구독자가 같은 객체를 받았다. 실행 순서로 true → false인 12회는 모두 허용됐다. 두 팩에서 앞 팩이 true를 남긴 36회는 첫 팩만 호출됐다. 전체 60회 허용, 108회 취소다. 허용 시 대상은 공기 또는 켜진 레버였고 after가 한 번 왔다. 취소 시 원래 블록이 유지되고 after는 0회였다. 마지막 e4의 최종 행을 수집한 뒤 월드 종료 중 클라이언트가 응답하지 않았다. 이 시험은 종료 전의 판독까지가 근거다. 재접속 지속성을 판정하지 않았다.
+
+## locker
+
+`@minecraft/server` 2.12.0, 블록 형식과 엔진 하한 1.26.50. [스크립트](locker.js) · [아홉 묶음](results/locker.json) · [비용 계산식](../../native-notes/addon-runtime/locker.md)
+
+각 명령 앞에 `/scriptevent aw:locker `를 붙인다. 예를 들어 `reset A 1`로 A가 두 팩이 읽을 블록을 설치한다. 두 블록 모두 `minecraft:block_entity.dynamic_properties`를 켰다. 모든 조건은 활성 순서 A → B다.
+
+1. `locker-seed`의 l1에서 `reset A 1`, `read both 1`, `bounds A 1`, `bounds B 2` 순서로 실행한다. 쓰기마다 요청과 판독, 교체 전후 비용, 예외를 기록한다. 문자열의 `requested`와 `read`는 JS 길이이고 `bytes`는 컴포넌트의 합계다. 987자 ASCII와 한글 '가' 329자가 같은 비용이다. `match`는 실제 값을 비교한다.
+2. `fill both 2` 후 `drop A 2`, `drop B 2`를 진행하며 각 단계마다 `read both 2`로 확인한다. 두 팩이 동시에 1,024바이트를 채웠고 A의 키를 지워도 B의 987자가 남았다.
+3. `store both 3` 후 `switch A 3`과 `read both 3`을 세 번 반복한다. 저장하고 다시 들어가 `read both 4`를 실행한다. 이 저장본을 `--copy-db`로 세 번 독립 복사한다. l2는 `locker-script`, l3는 `locker-header`, l4는 원래 `locker-seed`다. 각 사본에서 `read both 1`을 실행한다. l3의 A에서만 값을 읽을 수 없었다.
+4. l4에서 회차 번호를 2와 3으로 바꿔 두 번 실행한다. `reset A 2`, `store both 2`, `switch A 2`, `replace A 2`, `restore A 2`, `store both 2`, 직접 좌클릭으로 파괴, `restore A 2` 순이다. 전환과 파괴 직후마다 `read both 2`를 실행한다. 파괴 전 두 팩 모두 당시 값을 읽었고 파괴 후 위치에는 공기가 있었다. 블록을 되놓으면 두 팩 모두 비었다. 아이템 드롭에 값을 옮기지는 않았다.
+
+## forms
+
+`@minecraft/server` 2.6.0, `@minecraft/server-ui` 2.0.0, 엔진 하한 1.26.30. [폼 만들기](forms.js) · [세 격자](form-ui.mjs) · [요청, 화면, 응답 20건](results/forms.json) · [판독](../../native-notes/addon-runtime/forms.md)
+
+1. `forms`에서 `/scriptevent aw:form new 30 1`을 실행한다. 같은 팩토리 창에 가로 격자를 세 개 놓았다. A는 `always`, V는 `visible`, W는 `always_when_visible`이다. 같은 전역 길이 값을 각 조건으로 라벨과 `#maximum_grid_items`에 준다. 각 칸 안의 글자 바인딩은 모두 `always`다.
+2. `30 → 4 → 30 → 4 → 30 → 93 → 4 → mixed → mixed → 4` 순서대로 1~10회차는 `new`, 11~20회차는 `reuse`로 연다. `reuse`는 크기별 폼 객체를 처음 만든 뒤에만 재사용한다. `cached`가 참인 행은 6건이다. 화면 객체를 재사용했는지는 미확인이다.
+3. 전송된 `ModalFormRequest`의 `elements`에서 길이와 버튼 수를 세고, 각 회차의 화면에서 숫자 라벨을 읽는다. 빈 라벨은 `null`이다. UI 트리의 보이는 `aw_cell_A/V/W` 수를 따로 센다. 홀수 회차는 A, 짝수는 W의 마지막 칸을 직접 클릭한다. 첫 회차에는 클릭이 전달되지 않아 같은 폼에서 한 번 더 눌렀다. 준비용 30행 폼 하나는 20건에서 제외했다.
+4. 응답의 `hex`는 해당 `ModalFormResponse`의 본문이다. 여기서는 폼 ID, 값 유무, 문자열 길이가 각 1바이트이며 이어지는 JSON 정수를 `selection`과 비교했다. 다른 크기의 패킷에 고정 위치를 가정하지 않는다. 혼합 폼은 헤더·버튼·라벨·버튼·구분선·버튼·버튼 순서다. 마지막 칸의 행 인덱스는 6이고 버튼 인덱스는 3이다.
+
+[30행](results/screens/form-new-1.jpg) · [93행](results/screens/form-new-6.jpg) · [바로 다음 4행](results/screens/form-new-7.jpg) · [혼합 폼 재사용](../../static/img/design/addon-runtime/form-reuse-19.jpg). 가운데 V는 모든 화면에서 라벨과 칸이 비었다.
+
+## items
+
+아이템 형식·엔진 하한 1.26.30, `@minecraft/server` 2.6.0. [아이콘과 배치](item-ui.mjs) · [등록표 비교](results/items.json) · [숫자 상수 비교](results/item-constants.json) · [등록과 옛 번호 조회](../../native-notes/addon-runtime/items.md)
+
+1. 각각 새 월드로 `items-none`, `items-A`, `items-AB`, `items-BA`, `items-none`을 연다. 순서대로 i0~i4다. `none`은 준비 확인 스크립트만 있다. A는 amber 하나, B는 zinc, jade, blue다. B의 파일 이름 순서는 식별자 알파벳 순서와 반대다. `active`는 저장한 월드의 활성 목록에서 헤더를 팩 이름으로 치환한 값이고 `ready`는 각 팩의 준비 신호다.
+2. 각 월드 입장 시 받은 `ItemRegistry`에서 `Items`의 `Name`을 키로 `RuntimeID`를 기록했다. `seq`는 이 세션의 패킷 번호다. i0의 모든 이름에 대해 새 값에서 원래 값을 뺀 빈도표가 `delta`다. `added`는 새 번호 순서, `missing`은 없어진 이름, `outside`는 기준 850~888 밖에서 번호가 바뀐 이름이다. `positions`에는 실제로 비교한 표 중 850 이상과 시험 아이템만 남겼다. 일반 스크립트로 이 패킷을 읽는 기능을 제안하지 않는다.
+3. HUD의 Bound는 `(#runtime * 65536)`을 바인딩하고 Literal은 계산된 숫자 상수를 정의에 썼다. Name 행은 기준표의 이름을 `#item_name`에 직접 쓰고 `#item_id_aux`에 0을 뒀다. 889 이후 Name 행은 A, B 순으로 고정한 커스텀 이름 대조군이다. `check`의 열 순서대로 읽은 아이콘을 `bound`, `literal`, `names`에 적었다. 여기서 `diamond` 등은 보이는 **텍스처**다. 예를 들어 숫자 854의 아이콘이 다이아몬드여도 실제 등록된 이름은 A가 먼저면 `aw:amber`다.
+4. 커스텀 아이템이 없는 `items-legacy`와 `items-readback`을 차례대로 연다. i5는 옆 컨트롤의 상수를 표시할 라벨이 비었다. i6는 라벨 자체에도 같은 상수를 놓고 `('n' + (#item_id_aux / 65536))`으로 출력했다. 바인딩 대상과 접두 글자를 함께 바꿨으므로 첫 라벨이 빈 원인은 분리하지 못했다. `fields[].label`은 화면에서 읽은 값, `bound`와 `literal`은 등록표와 아이콘으로 대조한 이름이다. 256과 257에는 현재 등록 항목이 없고 257을 상수로 넣으면 299인 철 곡괭이가 보였다. 512는 그대로였고 513은 방패(358)로 바뀌었다.
+
+[기준](results/screens/items-i0.jpg) · [A](results/screens/items-i1.jpg) · [A → B](../../static/img/design/addon-runtime/items-i2.jpg) · [B → A](results/screens/items-i3.jpg) · [다시 기준](results/screens/items-i4.jpg) · [첫 라벨 공란](results/screens/items-i5.jpg) · [변환된 상수 읽기](../../static/img/design/addon-runtime/items-i6.jpg)
+
+## generation
+
+룰 1.13.0, 피처 1.21.0, 엔진 하한 1.26.30, `@minecraft/server` 요청 2.6.0. [생성기](packs.mjs) · [판독 스크립트](generation.js) · [수집 결과](results/generation.json) · [파일명 비교 코드](../../native-notes/addon-runtime/generation.md)
+
+새 월드를 만들 때 반드시 `--terrain`으로 무한 월드와 시드 122871을 사용한다. `gen-matched`(g1), `gen-mismatch`(g2), `gen-control`(g3), `gen-mismatch`(g4), `gen-matched`(g5) 순이다. 월드를 닫은 뒤 생성기와 시드, 활성 목록, 설치된 파일 이름과 내용을 대조했다. 일치·불일치 팩의 룰 내용은 바이트까지 같다. 대조군은 일치 팩의 `iterations`만 0이다. 매번 같은 위치를 재사용하므로 서로 독립적인 90개 지형으로 해석할 수 없다.
+
+1. `/scriptevent aw:gen move east 1`로 원점 (16384, 8192)인 청크로 이동한다. `/scriptevent aw:gen scan east 1`과 `/scriptevent aw:gen scan east 2`로 Y=286의 48×48칸을 두 번 모두 읽는다. `read`가 2,304 미만이면 기다렸다가 같은 명령을 반복한다. g1 서쪽 첫 판독은 1,024칸이어서 `held`에 남겼다.
+2. east를 west로 바꿔 (-16384, -8192)에서도 같은 순서로 확인한다. `found`의 값은 원점 기준 [X, Z]다. 청크마다 한 개라면 X가 -12, 4, 20이고 Z가 -10, 6, 22인 아홉 조합이 나온다. 이 단계까지 표식을 지우거나 명령으로 놓지 않는다.
+3. `/scriptevent aw:gen clear west 3`으로 서쪽 표식을 지운 뒤 `/scriptevent aw:gen scan west 4`로 0개인지 확인한다. 이후에만 `/place featurerule aw:marker_rule -16384 0 -8192`를 실행하고 `/scriptevent aw:gen scan west 5`로 확인한다. 횟수 1에서는 [4, 6] 한 칸만 다시 채워졌고, 횟수 0에서는 `commands.place.invalidposition.error`와 0개였다.
+4. 콘텐츠 로그를 쓸 때까지 기다려 각 `AW` 응답의 틱과 본문을 대조했다. `logRows`는 준비 응답을 제외하고 일치한 행 수다. `diagnostics`에는 해당 월드 이름과 `marker_rule`이 들어 있는 FeatureRegistry 진단만 넣었다. g2, g4에서 파일명 오류가 각 한 번이었다. 공통 입장 경고는 이 판정에 사용하지 않았다.
+
+## overlap
+
+아이템 형식·엔진 하한 1.26.30, `@minecraft/server` 요청 2.6.0. [파일명과 식별자](item-ui.mjs) · [8개 월드 기록](results/item-overlap.json) · [이미 등록된 이름 처리](../../native-notes/addon-runtime/items.md)
+
+`items-AC`부터 아래 두 순서를 각각 별도 월드로 연다. A는 `items/probe.json`에 `aw:amber`를 정의하고 다이아몬드 아이콘을 쓴다. 비교 팩은 에메랄드 아이콘을 쓴다. 테스트 전용으로 같은 이름 공간을 사용했다. `numeric`은 HUD의 854, 855 열에서 Bound와 Literal이 일치한 아이콘이고, `named`는 Name 행의 `aw:amber`, `aw:mint`다. 두 번째 이름을 아예 배치하지 않은 칸은 `null`로 뒀다. `warnings`는 두 팩을 발견한 시점부터 준비 신호 직전까지 콘텐츠 로그에 실제로 나온 `aw:amber` 아이템 경고다.
+
+| 비교 팩 | 경로 | 식별자 | 화면 | 추가 등록 | 사과 |
+| --- | --- | --- | --- | ---: | ---: |
+| C | different.json | aw:mint | [AC](results/screens/items-jac.jpg) · [CA](results/screens/items-jca.jpg) | 2 | 889 |
+| D | different.json | aw:amber | [AD](results/screens/items-jad.jpg) · [DA](results/screens/items-jda.jpg) | 1 | 888 |
+| E | probe.json | aw:mint | [AE](results/screens/items-jae.jpg) · [EA](results/screens/items-jea.jpg) | 2 | 889 |
+| F | probe.json | aw:amber | [AF](results/screens/items-jaf.jpg) · [FA](results/screens/items-jfa.jpg) | 1 | 888 |
+
+같은 식별자에서만 경고가 한 번씩 나왔다. 두 팩의 순서에 따라 854의 그림이 바뀌었다. 이름이 겹칠 때에는 이름으로 요청한 칸에서도 우선 팩의 아이콘이 보였다. 아이템의 다른 컴포넌트가 어느 팩을 따르는지는 이 아이콘으로 판정하지 않는다.
+
+## life
+
+`@minecraft/server` 2.12.0, 엔진 하한과 블록 형식 1.26.30. [코드](life.js) · [배치](packs.mjs) · [입력과 틱별 기록](results/life.json) · [훅별 분기 B4](../../native-notes/addon-runtime/blocks.md)
+
+1. 새 `block-life` 월드에서 `/scriptevent aw:life add 1 1`을 보낸다. 인수는 구성, 요청 상태(0/1), 회차다. 정면의 돌에 우클릭해 한 번 놓는다. 꺼진 기본 상태에서 시작하며 1일 때만 `beforeOnPlayerPlace`에서 `permutationToPlace`를 바꾼다.
+2. `/scriptevent aw:life sample`로 손을 비우고 24틱 뒤까지 기다린다. 대상과 바로 옆의 대조 블록에 같은 `minecraft:tick`(3틱마다 반복)을 붙였다. `control`은 대조 블록의 틱 번호, `pulses`는 대상의 틱 번호, 매개변수 라벨, 상태를 순서대로 담는다. 두 블록의 시작 틱은 다를 수 있다.
+3. 왼쪽 클릭으로 대상만 부수고 `/scriptevent aw:life read`를 보낸다. `placing`은 변경 전후의 설치 예정 상태, `place`와 `break`는 블록 훅이다. `placed`, `before`, `after`는 월드 이벤트다. 파괴 후 원본 퍼뮤테이션과 그 위치의 현재 블록을 따로 기록한다.
+4. `base add same repeat missing restore gate front` 각각에 대해 0, 1 순서로 실행하고 두 번째는 전체 역순으로 반복했다. `missing`과 `add` 예비 시험은 `excluded`에 남겼다. [클릭 시험](#blocks)과 달리 이 팩의 C는 `onPlayerInteract`만 구현한다.
+
+32개 입력 모두 월드의 설치와 파괴가 한 번씩 확인됐다. 켜진 `missing`과 `gate` 4회는 세 훅 모두 없었다. 나머지는 호출된 ID마다 설치 후와 직접 파괴 각각 한 번, 3틱 간격으로 8번의 틱을 기록했다. 따라서 `onPlace`와 `onPlayerBreak`는 각각 34회, `onTick`은 272회, 옆 대조 블록은 256회다. 꺼진 상태의 설치 전 훅은 32회 모두 기본 A였다. [구성별 결과](../../docs/content/blocks.mdx#placing-an-active-machine).
+
+## guard
+
+`@minecraft/server` 2.12.0, 엔진 하한 1.26.30. [구독부](guard.js) · [팩과 활성 순서](results/guard-packs.json) · [원본](results/guard.json) · [구독자별 필터](../../native-notes/addon-runtime/events.md)
+
+- 두 팩에 각각 파괴 전 구독자 하나를 두고 A에 유리 전용 구독자를 두 번째로 등록한다. 이 구독자는 앞의 보호를 해제하는 실수를 재현하기 위해 무조건 `cancel = false`를 쓴다. 실제 보호 코드에 적용하지 않는다.
+- q1–q6은 `guard-none-AB`, `guard-none-BA`, `guard-A-AB`, `guard-A-BA`, `guard-B-AB`, `guard-B-BA`다. 가운데 글자는 상대를 dependencies에 명시한 팩이다. 마지막 두 글자는 `world_behavior_packs.json`에 넣은 순서다. 각 월드를 저장한 뒤 활성 목록을 다시 읽고, 입장 시 두 구독자의 `ready`와 실제 파괴 전 호출 순서를 별도로 비교한다.
+- `/scriptevent aw:guard stone 10 1`을 실행하고 한 번 부순 뒤 `/scriptevent aw:guard read`를 보낸다. 돌과 유리(`glass`)에 `--`, `10`, `01` 순으로 실행하고 두 번째는 전체 역순으로 반복한다. 두 문자는 [앞 시험](#events)과 같은 A·B 고정 순서다. 입력당 일반 콜백과 필터 콜백은 각각 한 번까지만 허용한다.
+- 예비 1회, 반복 5회와 누락 1회를 `excluded`로 구분했다. 나머지 72회 중 36회는 허용(공기, after 한 번), 36회는 취소(그대로, after 없음)였다. A가 true, B가 false인 조건에서 돌 12회는 취소됐고, 유리 12회는 A의 필터 구독자가 같은 객체의 true를 읽고 취소를 풀었다. B가 먼저 true를 남긴 12회에는 A 전체가 실행되지 않았다. 양쪽 의존 방향에서도 활성 목록의 첫 팩부터 호출됐다.
+
+## filters
+
+`@minecraft/server` 2.12.0, 엔진 하한 1.26.30. [코드](filters.js) · [구독과 입력별 원본](results/filters.json) · [구독자별 필터](../../native-notes/addon-runtime/events.md)
+
+1. 새 `filters` 월드에서 `ready`의 구독 성공 18개와 오류 배열을 확인한다. 각 필터를 파괴 전후에 하나씩 등록한다. 모든 콜백은 읽기만 한다.
+2. `/scriptevent aw:filters stone 1`로 정면 블록을 지정한다. 왼쪽 클릭으로 직접 부순 뒤 `/scriptevent aw:filters read`를 실행한다. `stone glass x y z` 순서와 역순으로 반복한다. `x y z`는 참나무 원목의 `pillar_axis`다.
+3. `events`는 틱, 전후, 필터명, 파괴 직전 ID, 축, 현재 위치의 ID 순서다. 무필터인 `all`이 앞뒤로 한 번씩 실행되고 공기가 됐을 때만 단일 입력으로 인정한다. 예비 1회는 제외했다. `glass`와 `x`를 함께 묶은 `different`는 둘 중 하나에 맞으면, X축 원목과 원목 전체를 묶은 `same`은 모든 원목에 실행됐다. 빈 배열 세 조합은 각각 10회 전부 통과했고 공기 전용 구독은 파괴 후에도 실행되지 않았다. [필터별 표](../../docs/scripting/events.mdx#combining-block-types-and-permutations).
+
+## carry
+
+크리에이티브, 실험 기능 끔, 엔진 하한과 블록 형식 1.26.50, `@minecraft/server` 2.12.0. [코드](carry.js) · [기록](results/carry.json) · [실행 파일의 withData 분기](../../native-notes/addon-runtime/locker.md)
+
+1. 새 `carry` 월드에서 `/scriptevent aw:carry setup data 1`을 보낸 뒤 `/scriptevent aw:carry write`를 보낸다. A가 켜진 블록 하나를 놓고 두 팩이 자기 저장 영역의 같은 키에 다른 값을 쓴다. 직접 한 번 부순 뒤 `/scriptevent aw:carry read`로 최종 블록과 손에 든 아이템을 확인한다.
+2. A가 before에서 후보 아이템을 만들고 after에서만 빈손에 한 번 지급한다. `plain`은 `block.getItemStack(1, false)`, `permutation`은 `block.permutation.getItemStack(1)`, `data`는 `block.getItemStack(1, true)`다. `clone`은 data의 복사본, `full`은 두 팩에서 각각 문자열 987바이트를 채운 data, `deny`는 B가 파괴를 취소한 data다.
+3. 지급됐다면 정면에 한 번 놓는다. `/scriptevent aw:carry finish`로 다시 읽는다. 여섯 조건을 양쪽 순서로 반복했다. 별도 `data saved`는 아이템을 든 채 월드를 닫고 다시 열었다. `/scriptevent aw:carry resume data saved` 후 놓고 finish했다. 예비 1회는 제외했다.
+
+취소한 2회는 원본이 남고 지급은 없었다. 재설치 10회와 재접속 후 1회에서 켜짐은 꺼짐이 됐고 두 팩 모두 값이 비었다. `(+DATA)`는 withData를 켰을 때만 붙고 일반 아이템 속성 키는 비었다. 이 단계의 키 목록은 `ItemStack.getDynamicPropertyIds()`다. 아이템 전용 블록 컴포넌트를 직접 읽은 기록은 [서바이벌 대조](#drops)를 본다.
+
+## drops
+
+로컬 서바이벌, 블록 형식과 엔진 하한 1.26.70, 서버 모듈 2.12.0. [스크립트](drops.js) · [전리품 테이블 생성](packs.mjs) · [실험 끔](results/drop-off.json) · [Upcoming Creator Features만 켬](results/drop-on.json) · [제외 기록](results/drop-pilots.json) · [전리품 함수와 아이템 쓰기](../../native-notes/addon-runtime/locker.md)
+
+같은 `drops` 팩을 새 월드 둘에 적용한다. 기본 옵션은 실험 끔(drop1), `--upcoming`은 실험 하나만 켠 신규 월드(drop2)다. 저장 후 두 월드의 실험 플래그와 활성 순서를 확인했다. 예비 시험에서 블록 형식 1.26.70에 이전 필드 `seconds_to_destroy`를 쓴 정의가 거부됐다. 이 월드는 결과에서 제외하고 `base_time_to_destroy`로 고친 새 월드에서 재측정했다. 입장 시점에 스크립트 실행 시간 경고가 있었으므로 성능이나 틱 지연을 추정하지 않는다.
+
+1. 처음에는 전용 크리에이티브 평지에서 시작한다. `/scriptevent aw:drops setup enabled 1`로 생존 모드, 평화로움, 블록 드롭 켬으로 설정한다. A가 켜진 시험 블록을 놓는다. `/scriptevent aw:drops write`로 A와 B가 같은 키에 서로 다른 값을 쓴다. 두 `write`의 게임 모드와 원본 일치를 확인한다.
+2. 맨손으로 한 번 직접 부순 뒤 `/scriptevent aw:drops ground`로 바닥에 떨어진 아이템을 읽는다. 파괴가 취소된 경우에는 바로 finish로 간다. 그 외에는 대상이 공기이고 양쪽에서 같은 종류와 수량 1개를 읽었을 때만 수집한다.
+3. `/scriptevent aw:drops collect`로 떨어진 위치에 이동해 줍고 `/scriptevent aw:drops return`으로 돌아온다. 슬롯에 없으면 같은 한 개가 바닥에 남았는지 확인한다. 첫 회수에 실패한 한 입력은 `excluded: pickup`에 남겼다. 혼자 있는 시험 구역에서 아이템이 하나뿐임을 재확인한 뒤 그 위치로 직접 이동해 마쳤고 전체 입력을 다시 측정했다.
+4. `copy`에서만 `/scriptevent aw:drops edit A`, `/scriptevent aw:drops edit B`를 차례로 실행한다. before에서 보관한 값을 after가 한 번 들어온 경우에만 각 팩의 아이템 컴포넌트에 쓴다. 두 팩은 각각 슬롯을 새로 읽고 사본을 변경한 뒤 되쓴다. `/scriptevent aw:drops held`로 확인하고 한 번 직접 놓은 뒤 `/scriptevent aw:drops finish`로 손·블록·주변 드롭을 확인한다.
+5. `plain`은 전리품 함수가 없다. `disabled`와 `enabled`는 함수의 `dynamic_properties`가 각각 false와 true다. `full`은 enabled에 팩당 987바이트, `copy`는 plain을 주운 뒤 명시적으로 복사, `deny`는 enabled를 B가 취소한다. 이 순서와 역순으로 두 번씩 실행한다. 각각의 월드에서 추가로 실험 끔은 `copy saved`, 켬은 `enabled saved`로 손에 든 상태까지 진행한다. 저장 후 같은 월드에 재접속해 `/scriptevent aw:drops resume copy saved` 또는 `/scriptevent aw:drops resume enabled saved`를 보내고 held, 설치, finish를 반복한다.
+
+24회 중 취소한 4회는 두 팩의 원래 값이 남고 after와 드롭은 없었다. 나머지 20회는 드롭 한 개를 주워 사용했고 설치 뒤 손과 바닥이 비었다. 실험 끔에서 `carry_over_block_entity_data` 거부 진단이 두 번 기록됐으며 별도 플래그로 켠 경우에는 없었다. 팩마다 서로 다른 문자열을 원문과 비교했다. 20자보다 긴 경우 원본 대신 길이와 일치 여부를 기록했다. 값이 복원된 경우에도 `aw:on`은 꺼졌다. 추가 재접속 2회는 두 경로에서 각각 두 값 모두 복원됐다. [결과 표와 슬롯에 쓰는 예](../../docs/scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
+
+이 시험의 수집 방법은 비어 있는 전용 공간과 한 명의 플레이어를 전제로 한다. 멀티플레이에서 가장 가까운 드롭을 특정 사람의 것으로 간주하거나 아이템을 추가 발급하는 예제로 쓰지 않는다.
+
+## upgrade
+
+[변경 전 청크 키](results/chunk-source.json) · [교체 후 게임 행](results/chunk-update.json) · [판독기](chunk-log.mjs) · [실행 파일에서 저장소와 장식 작업을 구분한 근거](../../native-notes/addon-runtime/generation.md#저장된-청크와-새-배치)
+
+1. [generation](#generation)의 명령 대조까지 끝낸 다섯 월드를 저장하고 나간다. 각 월드에 `node trials/addon-runtime/chunk-log.mjs "<닫힌 시험 월드>"`를 실행한다. 이 판독기는 압축 테이블 없이 숫자 이름의 로그 파일 하나뿐인 이번 시험용 DB에만 쓴다. 다른 구성에서는 중단한다. 32 KiB 조각 경계와 체크섬을 검사하고 기록된 순서대로 쓰기와 삭제를 반영한다. 월드를 바꾸거나 저장 DB에 접속하지 않는다.
+2. 지상 차원에서 정한 네 구역의 청크 좌표를 리틀엔디언 32비트 두 개로 읽고 9·10바이트 키 중 남은 수를 센다. `tag2c`와 `tag36`은 접미사별 값이며 이 시험에서 각각 42와 2였다. `diamond`는 Y=286을 포함한 구역 키 `2f11`의 값에 `minecraft:diamond_block` 바이트가 있는지 기록한 것이다. 그 문자열만으로 정확한 위치를 단정할 수 없어 이전·이후 인게임 좌표도 대조했다.
+3. 각 원본을 `--copy-db`로 복사한다. 예를 들어 `node trials/addon-runtime/world.mjs "$out/gen-upgrade" "$g2" "$out/u2.mcworld" --copy-db`로 만든다. 원래 저장 자료와 아카이브의 DB 파일 세 개가 바이트 단위로 일치하는지 확인했다. `u0`은 기본 시험 월드에서 `--terrain`으로 만들고 DB를 넣지 않는다. 모두 같은 시드와 활성 팩을 사용한다. 각 아카이브를 가져와 새 사본을 연다.
+4. `u2, u3, u1, u0, u4, u5` 순서다. `u2, u1, u4`는 east, west, north (8192, -16384), south (-8192, 16384) 순서, 나머지는 역순으로 읽는다. `/scriptevent aw:gen move east 1` 뒤 `/scriptevent aw:gen survey east 1`과 `/scriptevent aw:gen survey east 2`를 실행한다. 구역 이름만 바꿔 반복한다. `read`가 2,304가 될 때까지 같은 번호로 다시 실행한다. `excluded`가 있는 행은 집계에서 제외한다. `found`는 다이아몬드, `emerald`는 에메랄드 위치다. 이 단계에는 `clear`나 `/place`가 없다.
+5. `u5`를 닫고 다시 열어 순서를 뒤집고 같은 네 구역을 읽는다. `reentry`는 이때의 기록이다. 각 사본에서 준비 행을 제외한 응답을 콘텐츠 로그와 비교한다. `logRows`에는 부분 판독과 재입장 기록도 포함한다. 총 122행 중 이동 28행, 완전한 판독 56행, 부분 판독 38행이었다. u5를 다시 열어도 네 구역의 위치가 같았다.
+
+| 사본 | 이전 구성 | 동쪽 다이아몬드 / 에메랄드 | 서쪽 다이아몬드 / 에메랄드 | 북쪽과 남쪽 에메랄드 합계 |
+| --- | --- | --- | --- | --- |
+| u1, u5 각각 | 파일명 일치, 횟수 1 | 9 / 0 | 1 / 0 | 18 |
+| u2 | 파일명 불일치, 횟수 1 | 2 / 7 | 1 / 0 | 18 |
+| u3 | 파일명 일치, 횟수 0 | 0 / 0 | 0 / 8 | 18 |
+| u4 | 파일명 불일치, 횟수 1 | 9 / 0 | 1 / 0 | 18 |
+| u0 | 새 대조 월드 | 0 / 9 | 0 / 9 | 18 |
+
+u1·u5는 배치 설정에서 놓는 블록만 바뀌었다. u2·u4는 파일명을 일치시켰고 u3은 횟수도 1로 바꿨다. 이 구분은 파일명 변경이나 횟수 변경 자체가 이전 청크를 초기화했다는 해석을 피하기 위해 필요하다. 동서 90곳 중 원본에 키가 있는 75곳은 이전 표식 33곳과 빈 위치 42곳이 유지됐다. 키가 없던 15곳은 u2 동쪽 7곳과 u3 서쪽 8곳이었다. 북쪽과 남쪽은 원본에서 방문하지 않았다. 월드와 좌표를 재사용했으므로 합계를 독립적인 청크 수나 저장 확률로 해석할 수 없다.
+
+## dispatch
+
+실험 기능을 끈 로컬 크리에이티브, 팩 하나, `@minecraft/server` 2.12.0. [동기 예외와 구독 교체](dispatch.js) · [실측](results/dispatch.json) · [제외한 묶음](results/dispatch-held.json) · [로그 대조](results/dispatch-log.json) · [순회와 대기 목록](../../native-notes/addon-runtime/events.md#파괴-콜백-도중의-구독-변경)
+
+1. 새 평지 월드에 `dispatch`를 활성화한다. `/scriptevent aw:dispatch pass 1 1`을 보낸 뒤 `armed`의 돌을 한 번 직접 부수려고 시도한다. 입력을 놓고 잠시 기다렸다가 `/scriptevent aw:dispatch read`를 보낸다. `result`의 마지막 블록과 `trace`를 확인한다. 각 행의 `arm`과 `start`는 준비 응답의 틱과 초기 종류이며 `trace` 원소는 순서대로 틱, 콜백 이름 또는 교체 기록, 취소값이다. 취소 필드가 없는 경우 마지막 값은 null이다.
+2. 마지막 숫자를 2, 3으로 바꿔 매번 준비와 직접 입력, 판독을 반복한다. 1에서만 구독자를 초기화하고 조건별 동작을 수행한다. 2와 3에서 같은 구독 목록을 이어 쓴다. `guard`와 `reward`가 각 신호의 첫 구독자다. `old`, `tail`은 각각 두 번째와 세 번째다. `cancel`은 guard 내부의 대입 직후, `replaced`는 구독 교체가 끝난 때를 기록한다. 보상을 실제로 지급하지 않는다.
+3. `pass`, `deny`, `early`, `late`, `reward`, `swap`, `defer`, `reload` 순서로 진행한 뒤 가운데 숫자를 2로 하고 역순으로 진행한다. pass는 기록만 하고 deny는 첫 시도를 취소한다. early는 쓰기 전 예외, late는 취소 후 예외, reward는 after 첫 콜백 예외다. 콘텐츠 로그의 `AW dispatch` 오류는 이 조건에서 의도한 것이다.
+4. swap은 after 도중 old를 해제하고 새 함수를 구독한다. defer는 같은 동작을 `system.run`으로 미룬다. reload는 before에서 예약해 before 구독자를 바꾼다. 팩이나 월드 전체를 다시 읽는 명령은 실행하지 않았다. 예약한 콜백이 다음 게임 틱으로 넘어간다고 전제하지 않는다.
+5. `guard`가 입력당 한 번인 묶음만 채택한다. early의 세 번째 입력에 콜백이 없던 묶음과 late의 첫 입력에서 세 번 들어온 묶음을 제외하고 각각 1부터 다시 실행했다. 준비·판독 104행과 의도한 예외 10건을 콘텐츠 로그에서 대조했다. 제외한 묶음과 중복 호출도 여기에 포함한다.
+
+48건 중 취소한 4건은 돌이 남고 after가 없었다. early는 돌이 깨졌고 late는 남았다. 두 조건 모두 뒤의 before가 실행됐다. reward의 뒤에 등록한 두 after도 실행됐다. swap의 첫 입력에서는 교체를 기록하고도 기존 old와 tail이 왔다. 다음 두 입력부터 tail, new 순으로 실행됐다. defer와 reload도 대상 신호의 다음 입력부터 순서가 바뀌었다. [실제 팩에서 적용할 때](../../docs/scripting/events.mdx#callback-failures-and-subscription-changes).
+
+## fault
+
+[팩 코드](fault.js) · [입력별 두 팩의 기록](results/fault.json) · [오류 대조](results/fault-log.json) · [신호 복귀 분기](../../native-notes/addon-runtime/events.md#독립된-팩에서-파괴-전-신호가-끝나는-위치)
+
+Windows 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 서버 모듈 2.12.0. 별도 인스턴스에 `fault-AB`와 `fault-BA`를 각각 새 평지 월드로 가져온다. 같은 두 헤더와 모듈을 쓰고 활성 목록만 뒤집었다. 저장된 활성 순서를 manifest와 대조했다.
+
+1. `/scriptevent aw:fault A allow 1`로 돌을 준비한다. 두 팩의 armed를 본 뒤 맨손으로 한 번 직접 부수려고 시도하고 `/scriptevent aw:fault read`로 두 result를 받는다. A는 준비를 맡고 지정한 역할만 취소하거나 예외를 낸다. before에는 진입과 반환 또는 예외 직전의 취소값을 기록한다. after는 원래 블록 종류를 기록한다.
+2. 활성 순서대로 역할을 하나씩 지정하고 각 역할에서 allow, early, deny, late를 시험한다. early는 쓰기 전 예외, deny는 취소, late는 취소 후 예외다. 회차를 2로 바꾸고 각 역할의 조건 순서를 뒤집는다.
+3. 35회 중 중복 입력 3건은 `excluded`에 남기고 같은 조건을 다시 실행했다. 두 팩의 준비·결과 140행과 의도한 예외 22건은 중복분을 포함한 콘텐츠 로그 대조 수다. 중복을 제외한 32건은 허용 16, 취소 16이었다. 앞 팩이 취소한 8건만 뒷 팩의 before가 비었다. 허용하면 두 팩 모두 after를 한 번씩 받았고 취소하면 모두 받지 못했다.
+
+## timer
+
+[팩 코드](timer.js) · [배치 및 재입장 기록](results/timer.json) · [연속 전환 기록](results/timer-rapid.json) · [주기 선택 경로](../../native-notes/addon-runtime/blocks.md#b5-주기-선택과-다음-틱)
+
+같은 빌드와 환경에서 `timer`를 사용한다. 블록 형식과 엔진 하한은 1.26.30이다. 여덟 블록의 공통 컴포넌트에 같은 onTick을 두고 주기를 고정했다. fast와 slow는 각각 3틱과 9틱이다. steady는 두 상태 모두 3틱, switch와 reverse는 꺼졌을 때 3틱, 켰을 때 9틱이다. sleep, wake, pulse는 켰을 때만 9틱이다. reverse, sleep, pulse만 켜진 채 시작한다.
+
+1. `/scriptevent aw:timer 1 10`을 보낸다. 기존 블록을 지우고 15틱 뒤 동시에 배치한다. 다음 명령은 sample 8개가 모두 온 뒤에만 보낸다. 첫 숫자는 1부터 8까지 회차이고 두 번째는 순서대로 10, 11, 13, 16, 16, 13, 11, 10이다. 배치 기준 해당 틱과 17틱 뒤에 상태를 뒤집는다. pulse만 2틱 뒤에 다시 켠다. calls와 changes는 각각 호출과 변경 시점의 상대 틱 및 상태다.
+2. 8회가 끝난 뒤 저장하고 같은 월드에 두 번 재접속한다. 각 입장 후 56틱 이상 기다린다. 재입장 때에는 다시 배치하지 않고 initialSpawn을 기준으로 기록한다. 로그 대조 수에는 재입장의 ready도 포함한다. 첫 회차는 새 월드에서 시작한다.
+3. 별도 새 월드에서 마지막 숫자만 1, 2, 3, 4, 4, 3, 2, 1로 바꾼다. 10틱부터 40틱 미만까지 이 간격으로 steady와 switch를 뒤집고 reverse에는 현재 값을 다시 쓴다. fast와 slow는 건드리지 않는다. 틱 번호는 system.currentTick 기준이며 실제 경과 시간과 다르다.
+
+## batch
+
+[시험 코드](batch.js) · [응답 68행](results/batch.json) · [검사와 쓰기](../../native-notes/addon-runtime/capacity.md#일괄-쓰기의-두-번-순회)
+
+새 평지에서 `batch`만 활성화한다. 서버 모듈 2.12.0. 첫 두 슬롯을 덮어쓰므로 시험 월드에서만 실행한다. `/scriptevent aw:batch 1`로 left, mid, right 순서로 쓰고 `/scriptevent aw:batch 2`로 역순을 시험한다. 매 조건마다 단건 쓰기로 세 키를 모두 1로 되돌린다. 결과 배열은 항상 원래 키 순서다. 오류는 종류를 남겼고 문자열은 길이와 x 반복 원문 일치 여부로 나타냈다.
+
+ok는 숫자, first·middle·last는 해당 위치만 32,768바이트, split은 각 12,000바이트, limit은 가운데만 32,767바이트다. delete는 첫 키 삭제, mixed는 첫 키 삭제와 가운데 32,768바이트를 결합한다. 월드·플레이어·슬롯 0의 사본·슬롯 1에 각 여덟 조건을 적용한다. 사본은 마지막에만 슬롯에 되쓴다. 두 번째 회차 후 저장하고 나갔다가 다시 열어 `/scriptevent aw:batch read`로 마지막 mixed의 결과를 읽는다. 재입장으로 큰 문자열의 저장이나 자동 복구를 시험한 것은 아니다.
+
+## counts
+
+[테이블 생성](packs.mjs) · [호출 코드](counts.js) · [개별 추첨](results/counts.json) · [정수 변환 순서](../../native-notes/addon-runtime/counts.md)
+
+Windows 정식판 1.26.71.1에서 위 준비 조건대로 새 로컬 평지에 `counts`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:counts 1`의 done을 기다리고 `/scriptevent aw:counts 2`로 테이블 순서를 뒤집는다.
+
+각 테이블은 풀 하나에 한 번만 뽑는 돌 한 종류를 넣고 `set_count`만 바꾼다. `world.getLootTableManager()`에서 `getLootTable('aw/' + name)`으로 찾아 도구 없이 `generateLootFromTable(table)`을 테이블당 512번 호출한다. `system.runJob`에서 32회마다 양보한다. 두 회차 합계는 12종 × 512회 × 2 = 12,288회다. draws 24행의 문자열은 호출 순서대로 빈 배열을 `-`, 한 스택의 수량을 `1` 또는 `2`로 기록한다. done 두 행은 집계에서 뺀다. 다시 실행하면 횟수 분포는 달라질 수 있다.
+
+## stacks
+
+[테이블 생성](packs.mjs) · [측정 코드](rewards.js) · [결과](results/stacks.json) · [수량 대입 경로](../../native-notes/addon-runtime/counts.md#한-항목에서-수량을-두-번-설정할-때)
+
+위 준비 조건의 Windows 로컬 평지에서 `stacks`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:stacks 1`의 done을 기다린 뒤 `/scriptevent aw:stacks 2`로 순서를 뒤집는다. 콘텐츠 로그에서 AW로 시작하는 JSON을 읽는다. 두 회차에 테이블 16종을 각 4번씩 도구 없이 `generateLootFromTable`에 전달했다. draws의 각 호출은 반환 순서대로 [종류, 수량, 스택 상한, 소모량, 최대 내구도]의 배열이다. 내구도가 없으면 뒤 두 필드는 null이다.
+
+돌·엔더 진주·철 곡괭이 한 종류만 든 풀에서 1개, 상한, 상한+1, 상한×2+1을 비교한다. 곡괭이의 1개와 상한은 같은 조건이다. twice는 상한을 두 번 추첨하고 replace와 reverse는 한 번의 추첨에서 두 set_count를 순서만 바꿔 적용한다. 실제 컨테이너나 인벤토리로 옮기지 않았다.
+
+## wear
+
+[테이블 생성](packs.mjs) · [호출 코드](rewards.js) · [결과](results/wear.json) · [소모량 계산](../../native-notes/addon-runtime/wear.md)
+
+기본 준비 조건으로 새 평지에 `wear`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:wear 1`이 끝나면 `/scriptevent aw:wear 2`로 역순 실행한다. [스택 실험](#stacks)과 같은 필드로 기록한다. 조건 20개 × 4회 × 두 순서로 총 160회 호출했다.
+
+풀 하나에서 곡괭이 하나를 뽑는다. 철과 다이아몬드 각각 이름 끝의 백분율을 100으로 나눠 damage로 넣었다. base는 함수 생략, fixed는 양 끝값 0.25, twice는 0.25 다음 0.75를 적용한다. 생성 직후의 내구도 컴포넌트를 읽고 사용하거나 인벤토리에 넣지 않는다.
+
+## labels
+
+[테이블 생성](packs.mjs) · [호출 코드](rewards.js) · [결과](results/labels.json) · [태그 교체](../../native-notes/addon-runtime/labels.md)
+
+기본 준비 조건에서 `labels`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:labels 1`의 done 뒤에 `/scriptevent aw:labels 2`를 실행한다. 단일 풀, 한 항목, 한 번 추첨이다. 테이블 16종을 순방향과 역방향으로 각각 4번씩 호출한다. 콘텐츠 로그 AW 행의 draws는 호출별 반환 배열이다. 각 스택은 [종류, 수량, nameTag, getLore()]로 읽고 이름이 없으면 JSON 배열에 null로 남는다.
+
+base는 함수 생략, both는 이름과 두 줄 설명, rename·rewrite·empty는 그 뒤 이름이나 설명을 다시 지정한다. same·small·full은 표시 설정 뒤 1·2·64개로 바꾼다. single은 1개 설정 후 표시하고 repeated는 2개로 두 번 지정하는 사이에 표시한다. before·after·middle은 65개 설정과 두 표시 함수의 순서를 바꾼다. pearls와 tools는 수량을 먼저, tools_before는 나중에 쓴다. HUD나 번역 결과를 판독하지 않는다.
+
+## gates
+
+[테이블 생성](packs.mjs) · [호출 코드](rewards.js) · [결과](results/gates.json) · [조건 판독과 확률 비교](../../native-notes/addon-runtime/gates.md)
+
+위 준비 조건에서 `gates`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:gates 1`을 실행하고 done 뒤에 `/scriptevent aw:gates 2`로 역순 실행한다. 단일 풀에서 돌 한 항목을 한 번 추첨한다. [스택 시험](#stacks)과 같은 필드로 기록한다. 조건 16개 × 회차당 4회 × 두 순서로 128회다.
+
+pool과 entry는 수량을 3 다음 7로 설정하고 풀이나 항목에 조건을 둔다. function은 수량을 3으로 정하는 유일한 함수에 조건을 둔다. last는 무조건 3을 정하고 7을 설정하는 두 번째 함수에만 조건을 둔다. 각 위치에서 random_chance 값은 off가 [0], on이 [1], mixed가 [1, 0], reversed가 [0, 1]이다. 빈 배열과 기본 수량 1을 구분한다.
+
+## reach
+
+[시험 코드](reach.js) · [결과](results/reach.json) · [네이티브 판독](../../native-notes/addon-runtime/reach.md)
+
+위 준비 조건의 새 평지에서 `reach`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:reach 1`의 done 뒤에 `/scriptevent aw:reach 2`로 순서를 뒤집는다. (0.5, 70.5, 0.5)에서 한 번에 돌 하나의 중심을 조준한다. delta는 원점 블록에서 표적까지의 정수 차이다. 공기인 위치만 쓰고 매번 원래 퍼뮤테이션을 복원한다.
+
+방향 길이 1과 2 각각에 대해 maxDistance만 0.25부터 16까지 0.25씩 늘린다. hits의 첫 글자가 0.25이고 1은 표적 적중, 0은 미검출이다. first는 최초 적중 입력, 면, 블록 내 좌표다. 다른 장애물은 오류로 중단한다. 9방향 × 2길이 × 64입력 × 2순서의 총 2,304회다.
+
+## brew
+
+**소모용 월드 전용.** 시작과 검사 과정에서 플레이어 인벤토리를 반복해서 비운다. Windows 정식판 1.26.71.1, 위 공통 설정에서 `brew` BP만 사용한다. 안정 서버 모듈 2.12.0, 아이템 형식 1.21.90, 레시피 형식 1.20.10이다.
+
+1. 오버월드 (0, 65, 4)부터 (3, 65, 4)까지 공기이고 아래에 받침이 있는 상태에서 근처에 선다. `/scriptevent aw:brew start`로 양조대 네 개에 설탕·베이스·연료를 넣는다. 0·2는 mix, 1·3은 container, 앞 두 개는 최대 1, 뒤는 64다.
+2. `/scriptevent aw:brew report`로 1번 칸 네 곳이 모두 결과물로 바뀐 것을 확인하고 `/scriptevent aw:brew test`를 실행한다. 실제 기록에서 24971틱은 완료 전 대조군뿐이고 25096틱에 네 결과를 확인했다. 25112틱에 각 결과를 복사해 비교한 뒤 단축바에 남겼다.
+3. 저장 후 재입장해 `/scriptevent aw:brew reload`를 실행한다. 크리에이티브에서 `AWBrewresult`로 검색해 네 종류를 각각 한 개씩 첫 네 칸에 두고 `/scriptevent aw:brew creative`로 대조한다. 마지막으로 test를 반복했다.
+4. 게임을 다시 열고 이 시험 월드에서 `/clear @s` 후 각 양조대 화면에서 결과를 마우스로 단축바 0~3번에 직접 옮긴다. 저장 후 재입장해 reload를 실행한다. 이 두 번째 세션만 `session=ui`로 표시했다.
+
+[기록](results/brew.json)의 fresh와 self는 각각 새 키와 슬롯에서 다시 읽은 키의 [find, findLast, contains]다. 배열의 undefined는 JSON에서 null로 기록된다. byType은 종류만 대조한 위치, stack은 두 방향의 isStackableWith다. [스크립트](brew.js) · [네이티브 판독과 저장 기록](../../native-notes/addon-runtime/brew.md)
+
+## switchboard
+
+전용 평지 두 곳에서 예비와 본 실험을 분리했다. Windows 정식판 1.26.71.1, 크리에이티브, 실험·LAN·멀티플레이 끔, `switchboard` BP 하나, 블록 형식과 최소 엔진 1.26.30, 안정 서버 모듈 2.12.0. **선택 슬롯을 비우고 발판과 조준 블록을 교체하므로 소모용 월드에서만 사용한다.**
+
+1. 플레이어가 오버월드에서 `/scriptevent aw:switch 0`을 실행한다. (0.5, 64, 0.5)에서 (0, 65, 3)의 고정된 면을 본다. [스크립트](switchboard.js)는 명령마다 공기로 교체한 뒤 같은 블록을 배치한다. 모든 상태에서 같은 컴포넌트와 1틱 루프를 유지한다.
+2. 명령의 마지막 인자를 `0 2 1 4 same stale guard` 순서로 하나씩 바꾸고 역순으로 반복한다. 각 명령 직후 약 800ms 기다려 오른쪽 버튼을 10회 누른다. MCP feed로 i=0~9에 대해 105ms 누르고 `340 + (79*i % 239)`ms 뗐다. 마지막은 `/scriptevent aw:switch stop`이다. 실제 틱 간격은 다를 수 있다.
+3. 0은 쓰기 중지, 숫자 n은 시작 틱과의 차가 n의 배수인 때 현재 표시 상태를 반전한다. same은 같은 값을 쓰고 stale은 직전 표시 쓰기 때 보관한 전체 상태에서 반전한다. guard는 before가 관측된 틱에만 반전을 건너뛴다. 클릭은 현재 상태에서 스위치만 반전한다.
+4. [본 기록](results/switchboard.json)의 from과 to는 인접한 CommandRequest 번호다. 이 구간의 송신 InventoryTransaction 중 ActionType 0, 목표 좌표를 확인했다. hits는 [패킷 번호, 시작 명령 후 ms, 요청 BlockRuntimeID, TriggerType, 같은 구간의 직전·직후 대상 좌표 Layer 0 수신 UpdateBlock ID 각 하나]다. 없는 값은 null이다. 전체 패킷이나 사용자 식별 정보는 포함하지 않는다.
+5. events는 [서버 스크립트 틱, 단계, 상태, 부가값]이다. 상태 하위 비트는 스위치, 다음 비트는 표시다. before와 after의 부가값은 isFirstEvent, use와 write는 쓰기 전 상태다. later는 2틱 후 판독이다. gaps는 연속 onTick 사이 1틱이 아닌 횟수, errors는 표시 쓰기 직후 불일치 횟수다. 각 구간에서 요청과 이벤트를 따로 세었다. 두 시계를 맞춰 개별 요청을 특정하지 않았다.
+
+예비 월드의 75ms 입력에서는 2틱 조건 두 구간에 before가 없었다. 송신 요청 수를 확인한 본 실험에서는 0/10과 2/10이었다. 예비 기록은 집계에서 제외했다. 본 실험도 140회 입력 시도, 136건의 송신 요청(TriggerType 1이 135건, 2가 1건), 96건의 before(최초 95건)를 구분한다. [네이티브 판독](../../native-notes/addon-runtime/switchboard.md)
+
+## retain
+
+Windows 1.26.71.1, 클래식 UI, 1920×1061 클라이언트, GUI 480×266, 마우스·키보드. 위 공통 설정으로 `retain` BP와 RP만 넣는다. 안정 서버 2.12.0, 서버 UI 2.0.0. 인벤토리에는 RP가 `crafting.recipe_inventory_screen_content`에 패널을 추가한다. [BP](retain.js)는 별도 모달 폼만 처리한다. [네이티브 판독](../../native-notes/addon-runtime/retain.md) · [스크립트 기록](results/retain.json)
+
+아래 그림은 게임 화면에서 MCP로 해당 영역만 캡처했다. 인벤토리는 위에서부터 A·B·C·D다. A·B는 같은 이름, C는 A의 상태를 읽는 뷰 바인딩, D는 기본값 true다.
+
+| 순서 | 조작과 실제 화면 |
+| --- | --- |
+| 크리에이티브 | [처음](results/retain/start.png) → [A](results/retain/a.png) → [B와 D도 클릭](results/retain/abd.png) → [인벤토리 키로 닫고 다시 열기](results/retain/reopen.png) |
+| 같은 월드 | [A와 D를 바꾼 뒤](results/retain/tab.png) → [Esc로 닫고 다시 열기](results/retain/esc.png) |
+| `/gamemode survival @s` | [처음](results/retain/survival.png) → [A·B·D 클릭](results/retain/sset.png) → [인벤토리 키로 닫고 다시 열기](results/retain/sreopen.png) |
+| 설정 폼 | 인벤토리를 닫고 `/scriptevent aw:retain show`로 매번 연다. [처음](results/retain/initial.png) → [켜고 Save](results/retain/enabled.png) → [다시 열기](results/retain/saved.png) → [끄고 Esc](results/retain/changed.png) → [다시 열기](results/retain/canceled.png) |
+| 화면 분리 | 폼을 Esc로 닫고 [인벤토리 열기](results/retain/postform.png) → [A 클릭](results/retain/prequit.png) → Esc, 저장 후 나가기, 게임 프로세스 종료 |
+| 같은 계정·월드 재시작 | [인벤토리](results/retain/restart.png) → 닫고 [폼 열기](results/retain/restored.png) → 끄고 Save → [다시 열기](results/retain/cleared.png) → Esc |
+| 역순 대조 | 인벤토리에서 [B](results/retain/b.png) → [A](results/retain/ba.png) → [A 재클릭](results/retain/back.png) → [Esc 후 다시 열기](results/retain/final.png) |
+
+매번 인벤토리를 닫은 다음 HUD로 돌아온 뒤 다시 열었다. 폼의 미설정 값은 null로 기록하고 기본값 false를 전달했다. session 1과 2는 서로 다른 프로세스다. 다른 계정, 포켓 UI 및 원격 서버는 측정하지 않았다.
+
+## hover
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플레이·LAN 끔, 클래식 UI, 1920×1061, GUI 480×266. `hover` BP와 RP만 활성화했다. 서버 모듈 2.12.0. 새 월드에서만 실행한다. [준비 코드](hover.js)는 발판과 작은 상자를 만들고 다섯 칸을 바꾼다. [화면 정의](hover-ui.mjs) · [네이티브 판독](../../native-notes/addon-runtime/hover.md)
+
+1. 오버월드에서 `/scriptevent aw:hover start` 후 정면의 상자를 연다. 0·1·3·8칸에 각각 TRUE, NEXT, EIGHT, FIXED라는 종이가 있고 2칸은 비었다. 3칸만 8장이다. 재배치가 필요하면 닫고 `/scriptevent aw:hover reset`을 실행한다. 본 측정은 예비 화면에서 reset 후 최종 RP를 다시 불러오고 상자를 열어 시작했다.
+2. [처음](results/hover/start.png) → 빈 2칸 [왼쪽 누름](results/hover/emptyLDown.png)·[놓음](results/hover/emptyLUp.png) → [오른쪽 누름](results/hover/emptyRDown.png)·[놓음](results/hover/emptyRUp.png).
+3. 3칸 [오른쪽 누름](results/hover/fullRDown.png)·[놓음](results/hover/fullRUp.png) → [왼쪽으로 합침](results/hover/merge.png) → 0칸 [왼쪽 누름](results/hover/fullLDown.png)·[놓음](results/hover/fullLUp.png) → [2칸에 놓기](results/hover/move.png).
+4. Esc로 HUD 복귀 후 [같은 상자 열기](results/hover/reopen.png) → [1칸 집기](results/hover/nextPick.png) → [0칸에 놓기](results/hover/new.png). 빈 0칸에서 노란 줄의 이전 값이 다시 관측됐다. 영구 저장을 증명하지 않는다.
+5. 게임패드 방향키로 빈 1칸에 맞춰 A [누름](results/hover/padEmptyDown.png)·[놓음](results/hover/padEmptyUp.png) → 오른쪽 2칸에서 A [누름](results/hover/padFullDown.png)·[놓음](results/hover/padFullUp.png) → [A로 돌려놓기](results/hover/padBack.png). Bedrock MCP 입력으로 마우스는 누름·놓음 뒤 각각 350ms, 패드는 각각 약 630ms 이상 기다려 촬영했다. 모든 프레임을 검사하지 않았다.
+
+[판독표](results/hover/observations.json)는 캡처에서 읽은 0·1·2·3·8칸 순서다. raw는 서식을 제거한 흰 글자, old는 마지막 비어 있지 않은 노란 글자, aux는 숫자, show는 빈 칸을 숨긴 녹색 글자다. null은 값이 보이지 않았다는 표시다. 원본 문자열 바이트 덤프가 아니다. 아이템 이름 TRUE가 식에서 true로 표시된 것도 구분했다. 화면별 텍스트 유무는 세 글자색으로 재검사했다.
+
+## potion
+
+Windows 정식판 1.26.71.1, 클래식 UI와 마우스, 실험 기능·멀티플레이·LAN을 끈 새 평지 월드 두 개에서 각각 `potion`, `firepair` BP 하나만 활성화했다. 두 팩은 [기록 스크립트](potion.js)(안정 `@minecraft/server` 2.12.0)를 공유한다. 레시피 형식은 1.20.10이다.
+
+1. **빈 실험 월드 전용**이다. 지급할 때 인벤토리를 비운다. `/gamemode survival @s` 후 `/scriptevent aw:potion pair 12 12`를 실행한다. 각 행의 `test`가 이벤트 인자다. 0은 물병, 12와 13은 마시는 화염 저항(3600, 9600틱), 21은 회복, s12와 l12는 투척·잔류 화염 저항이다.
+2. 인벤토리 2×2 윗줄에 순서대로 한 병씩 놓고 추가 재료가 있으면 왼쪽 아래에 놓는다. 출력 칸을 클릭하고 단축바 다섯째 칸에 놓는다. Esc로 닫고 `/scriptevent aw:potion read`로 확인한다. 다음 입력 전에 기록을 저장한다.
+3. [potion](results/potion.json)과 [firepair](results/firepair.json)의 첫 행은 각 월드의 CraftingData에서 식별자로 찾은 재료 이름·데이터와 레시피 네트워크 ID다. 재료 수는 각각 1이다. 데이터는 ZigZag VarInt(18, 1A, FE FF 03을 각각 12, 13, 32767로 해석), ID는 crafting_table과 플래그 뒤의 VarUInt로 읽었다. ID는 월드 간에 재사용된다.
+4. `start`와 `stop` 사이 ItemStackRequest의 제작 칸(컨테이너 13) 위치를 `slots`, 제작 요청 ID를 `craft`에 적었다. `before`와 `after`의 각 스택은 0부터 센 칸, 아이템, 개수, 효과 ID, 틱, 전달 방식 순이다. 유효한 제작 12회 모두 결과 하나만 남고 빈 병도 남지 않았다. 결과 위치는 첫 월드 15번(0번 칸)을 제외하면 4번 칸이었다. 거부된 경우에는 닫은 뒤 지급 직후와 같았다.
+
+| 팩과 입력 | 성공한 배치 | 거부한 배치 |
+| --- | --- | --- |
+| potion pair, 12 두 개 | [12 12](results/potion/single-pair-12-12.png) 두 번 | [12 13](results/potion/single-pair-12-13.png), 13 12, [13 13](results/potion/single-pair-13-13.png), 21 21, 0 0, s12 s12, l12 l12, 12 s12 |
+| potion stick, 모양 있는 12 두 개와 막대 | [12 12](results/potion/single-stick-12-12.png) | 12 13, 13 13, 21 21 |
+| potion sugar, 13 두 개와 설탕 | [13 13](results/potion/single-sugar-13-13.png) | 12 12, 12 13 |
+| potion coal, data 생략과 석탄 | [12 13](results/potion/single-coal-12-13.png), 21 21, [0 0](results/potion/single-coal-0-0.png) | s12 s12 |
+| potion feather, 문자열 `minecraft:potion_type:fire_resistance` 두 개와 깃털 | [12 12](results/potion/single-feather-12-12.png) | 13 13, 12 13, 21 21 |
+| firepair pair, 12+12, 12+13, 13+13 동시 등록 | 12 12, [12 13](results/potion/mixed-pair-12-13.png), [13 12](results/potion/mixed-pair-13-12.png), 13 13 | [12 21](results/potion/mixed-pair-12-21.png), [13 s12](results/potion/mixed-pair-13-s12.png), 21 21 |
+
+첫 월드 31회 중 6회, 둘째 9회 중 2회는 배치 누락으로 제외하고 같은 조건을 다시 시도했다. 특히 첫 월드 22번은 깃털이 빠져 pair가 제작됐다. 유효 32회 중 성공 12회, 거부 20회다. [네이티브 비교 경로](../../native-notes/addon-runtime/potion.md)는 정적 분석이다. 레시피 책, 직접 양조한 물약, 원격 서버는 확인하지 않았다.
+
+## filetool
+
+Windows 정식판 1.26.71.1, 클래식 UI, 마우스, 안정 `@minecraft/server` 2.12.0. 별도 평지 월드 두 개에서 실험 기능·멀티플레이·LAN 끔, 각 월드 BP 하나, RP 없음과 저장된 월드 플래그를 확인했다. [생성기](packs.mjs)의 filetool과 filereturn은 같은 [지급·기록 코드](wear.js)를 쓴다. 두 로그의 pack 값은 공통으로 filetool이며 **파일명**이 월드 구분이다. 아이템과 블록 형식은 1.26.70, 조합식은 1.20.10이다.
+
+### 재현 순서
+
+1. **폐기할 월드 전용**이다. read를 제외한 준비 명령은 인벤토리를 비우고 앞쪽 블록을 교체한다. 평지에서 `/gamemode survival @s`를 실행한다. `/scriptevent aw:wear table`로 시작하고 마지막 인자를 아래 표에 맞춰 바꾼다. 최대 중첩 1, 내구도 10인 aw:file의 이름은 Rust File, 손상값은 기본 3이다.
+2. 앞의 블록을 우클릭한다. 제작대에서는 단축바 첫 두 스택을 조합창 맨 윗줄 왼쪽부터 놓고 결과를 꺼낸다. 화면을 닫은 뒤 `/scriptevent aw:wear read`로 다시 읽는다. stone은 돌을 넣고 첫 결과를 꺼낸다. 철 블록에서는 도구를 든 채 한 번 우클릭하고 read로 확인한다.
+3. 각 JSON 첫 행은 Recipes 오류이고 이후는 시간순 스크립트 로그다. items는 0부터 센 칸, 종류, 수량, 이름, 손상값이다. filler는 흙 64개가 든 칸 수, empty는 빈칸 수다. craft는 구독 이벤트이며 interact는 예약한 처리 직후의 기록이다. before와 after의 틱 사이에서 이벤트를 대조했다.
+
+### 모양 없는 조합과 별도 블록
+
+[filetool 기록](results/filetool.json)의 첫 bench 시도(25241–25449)는 도구를 올리지 못해 판정에서 제외했다. 아래 bench는 재시도다.
+
+| 입력 | 결과 |
+| --- | --- |
+| table, bench | 일반 제작대와 [전용 태그 제작대](results/filetool/bench2-grid.png)에서 이름 붙은 도구와 가죽 투구를 소비하고 [철 투구 하나](results/filetool/bench2.png)를 받았다. |
+| extra | 두 결과에 대한 진단이 남았고 [철 부츠만](results/filetool/extra.png) 받았다. 이 오류는 대조 목적으로 넣었다. |
+| batch | 석탄 4개와 도구 하나로 직접 배치와 책 자동 채우기를 각각 시도했다. 두 경우 다이아몬드 하나와 석탄 3개가 남았다. |
+| stone | [조약돌](results/filetool/stone.png)을 받았고 26469틱에 craft 한 건이 찍혔다. 위 제작대 결과에 대응하는 craft 기록은 없었다. |
+| use, full | 도구는 이름을 유지하고 손상값 3 → 4, 바로 오른쪽 투구는 철 투구로 교체됐다. [나머지 34칸을 채운 경우](results/filetool/full.png)도 같았다. |
+| last, wrong | 손상값 9에서는 도구가 사라졌고 철 투구만 남았다. 가죽 투구 대신 석탄을 둔 대조에서는 아무것도 바뀌지 않았다. |
+
+### 모양 있는 조합의 두 번째 결과
+
+[filereturn 기록](results/filereturn.json)에서 table은 [기본값 반환](results/filetool/shaped.png), extra는 [data 4 반환](results/filetool/fixed.png)이다. 양쪽 모두 이름이 사라졌다. batch에서 [첫 제작](results/filetool/repeat1.png) 후 다시 지급하지 않고 같은 제작대를 열어 [두 번째 제작](results/filetool/repeat2.png)을 했다. 25169틱과 25368틱의 손상값은 모두 4이고 다이아몬드는 1 → 2였다.
+
+별도 batch에서 책을 사용했고, 마지막에는 `/give @s aw:file 3`으로 도구를 추가한 뒤 read로 네 개를 확인했다. [책에서 선택한 직후](results/filetool/four.png) 한 세트만 채워졌고 결과를 꺼낸 뒤 26172틱에 다이아몬드는 하나였다. Shift 입력을 보냈지만 일괄 제작 요청이 실제로 처리됐다는 근거는 없다. 자동 제작기, 원격 서버, 동시 조작은 미측정이다. [결과 목록과 이벤트 등록 판독](../../native-notes/addon-runtime/filetool.md)을 함께 본다.
+
+## pistontrace
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.26.70. 두 개의 새 평지 크리에이티브 월드에서 각각 pistontrace BP 하나, RP 없음, 실험 기능·LAN·멀티플레이 끔을 저장 파일로 확인했다. [스크립트](pistontrace.js)와 [네이티브 판독](../../native-notes/addon-runtime/pistontrace.md)을 함께 본다.
+
+### 재현
+
+1. **폐기할 평지 전용**이다. 명령은 발밑과 같은 높이에서 플레이어 기준 X +3~+7, Z −15~+15 범위에 장치를 설치하고 바닥을 교체한다. 다른 블록과 아이템이 없는 곳에 선다. 첫 월드에서 `/scriptevent aw:piston run`을 한 번 보낸다. [기본 드롭 로그](results/pistontrace.json)와 [수축 후 배치](results/pistontrace.png)에서 오른쪽 끝이 direct다. 사진은 측정 종료 후 관전 모드로 바꿔 촬영했다.
+2. 두 번째 월드에서 `/gamerule doTileDrops false` 다음 `/scriptevent aw:piston sync`를 보낸다. [드롭 차단 로그](results/pistonsync.json)를 확인한다. 첫 실측 이후 대조군을 4틱 늦추는 sync 분기를 추가했다. run은 원래처럼 전원 공급 직후 대조군을 처리한다.
+3. 각 줄은 +X를 향하며 Z 간격은 3이다. direct 본체를 원점으로 좌표를 기록한다. 시작 10틱 뒤 전원 공급을 t=0으로 두고 t=1, 2, 5, 10, 20에 다시 읽는다. t=10 판독 직후 전원을 끈다. line은 각 줄의 X 0~3에 있는 종류와 aw:mark 값이다. break의 current는 콜백이 읽은 현재 블록이고 old와 mark는 파괴 전 순열이다. source와 actor의 null은 값이 없었다는 뜻이다. drop은 생성 시점의 아이템과 내림한 상대 좌표다.
+
+### 두 실행의 대조
+
+| 줄 | 관찰 |
+| --- | --- |
+| direct, sticky | popped 블록의 onBreak에서 일반·끈끈이 피스톤 본체를 읽었다. X=1은 이미 팔이고 확장 시 연결 목록은 비었다. |
+| chain | X=1 돌 뒤 X=2의 popped 블록도 원인은 X=0 본체다. X=2는 콜백에서 moving_block, t=10에 돌이다. 연결 좌표는 X=1만 반환했다. |
+| move, pull | push_pull 블록은 두 줄 모두 X=2로 갔다. 수축 후 일반은 X=2, 끈끈이는 X=1에서 mark가 true였다. 파괴 기록은 없다. |
+| stop | immovable은 제자리에 남았고 pistonActivate도 없었다. |
+| torch, torchChain, air | 횃불은 직접 밀거나 돌을 통해 밀면 사라졌다. 직접 민 경우는 빈 줄처럼 연결 좌표가 없었고 돌 뒤의 횃불은 돌 위치만 나왔다. |
+| command, silent | 각각 setblock air destroy와 setType으로 popped 블록을 제거했다. 두 줄 모두 onBreak가 왔고 원인 블록은 없었다. 첫 월드 t=0, 둘째 t=4다. |
+
+각 월드에서 확장 8건(t=4), 수축 8건(t=14), onBreak 5건(피스톤 3, 대조 2), playerBreakBlock 0건이었다. 첫 월드는 에메랄드 4개(피스톤 3, command 1)와 횃불 2개가 각각 한 번 생성됐고 둘째는 아이템 생성 0건이었다. 4틱은 이 장치에서 관찰한 지연이다. sync는 같은 틱의 독립적인 파괴를 구별하는 대조이며 같은 좌표에서 충돌하는 쓰기는 시험하지 않았다. 다른 방향, 슬라임 부착, 원격 서버는 미측정이다.
+
+## torchpower
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.26.70. [전력 기록 코드](torchpower.js) · [네이티브 판독](../../native-notes/addon-runtime/torchpower.md). 실험 기능·LAN·멀티플레이를 끈 새 평지 크리에이티브 월드 두 곳에서 각각 torchpower BP 하나와 월드 RP 없음을 확인했다.
+
+### 재현과 기록
+
+1. **빈 실험 월드 전용**이다. 플레이어를 평지의 (0.5, −60, 0.5)에 두고 `/scriptevent aw:torches run`을 한 번 실행한다. X −15부터 5칸씩 7열, Z −17부터 5칸씩 8행에 Y −57 높이로 대상을 설치한다. 옆 램프는 +Z, 남북 입력에서는 +X에 있다. 전원 설치는 상대 12틱, 제거는 36틱이다.
+2. [원본 대조](results/torches.json)와 [필터 추가 후 반복](results/torchfilter.json)의 read는 8·13·16·24·37·44·56틱에 대상, 옆 램프, 전원의 종류와 getRedstonePower()를 기록했다. null은 조회값 없음이다. face는 전원의 torch_facing_direction이다. event에는 이전·현재 입력과 대상 조회값이 있고 반복에서만 filtered를 추가했다. 장치를 직접 바꾸지 않고 보정값만 기록했다.
+3. 첫 월드에서는 회로가 꺼진 후 [바닐라 램프](results/torch-handlamp.png)와 [base](results/torch-handbase.png)의 동쪽 면에 횃불을 각각 마우스로 붙였다. `/scriptevent aw:torches check`로 east 전체를 읽었다. 두 대상의 서쪽에 레드스톤 블록을 추가하고 제거한 뒤 마지막으로 횃불을 제거했다. 각 단계에서 같은 명령을 보냈다. hand 385·538·589·730틱 순으로 대상 램프는 0·15·0·0, base는 15·15·15·0이었다. base의 수동 입력 이벤트는 355틱 한 번이다.
+4. 예비 배치에서 횃불 위치 방향을 그대로 상태로 쓰니 지지 블록이 없어 24틱에 공기가 됐다. 이 실행은 비교에서 제외했다. 본 실험은 횃불에서 지지 블록을 보는 방향을 지정했고 손 배치도 동쪽에서 west를 확인했다.
+
+### 판독
+
+- lamp는 바닐라 램프다. base는 min_power 1, propagates_power false, 전도 설정 생략이다. pass는 전파만 true, solid는 redstone_conductor만 true, both는 둘 다 true다. zero는 최소 입력을 0으로, off는 전도 설정을 명시적으로 false로 바꿨다.
+- east, west, south, north는 대상 벽에 붙인 횃불이다. side는 동쪽 돌 위에 세운 횃불, above와 below는 대상 바로 위와 아래에 세운 횃불, block은 동쪽 레드스톤 블록이다.
+- 두 월드에서 56개 배치의 24틱 판독이 일치했다. 벽 부착 4방향에서 대상 램프 0, 커스텀 6종 전부 15였다. side, below, block은 모두 15, above는 모두 0이었다. 별도 램프는 below의 lamp, pass, both에서만 켜졌다.
+- 필터 실행에서 커스텀 24개 벽 입력이 15에서 0으로 보정됐고 side, below, block의 18개는 15를 유지했다. zero는 초기 0과 전원이 들어온 7행의 하강 이벤트를 받았다. 나머지 열에는 하강 이벤트가 없었다. 필터는 단일 전원과 로드된 이웃을 가정한다. 중첩된 신호 분리, 청크 재로드, 원격 서버는 미검증이다.
+
+## edges
+
+Windows 정식판 1.26.71.1, 새 평지 크리에이티브, 실험 기능·LAN·멀티플레이 끔, edges RP만 적용. 입자 형식 1.10.0, particles_alpha, 저장소 json-ui-claims의 흰색 16×16 텍스처다. [생성기](packs.mjs) · [네이티브 판독](../../native-notes/addon-runtime/edges.md)
+
+폐기할 월드에서 아래 순서로 배경과 카메라를 준비한다. 넓은 범위의 블록이 교체된다. 마지막 세 명령은 약 0.42초 간격으로 실행했다. 첫 카메라는 (-3, -49, -5)에서 (0, -52, 1)을 향했다. 입자가 사라진 뒤 아래 근접 카메라로 반복해 HUD 없는 960×531 프레임을 저장했다.
+
+```text
+/time set noon
+/fill -12 -60 8 15 -37 8 black_concrete
+/fill 9 -60 -6 9 -37 7 black_concrete
+/fill -12 -55 -5 8 -55 7 black_concrete
+/camera @s set minecraft:free pos -1 -50 -2 facing 0 -51.65 1
+/particle aw:late -2 -52 0
+/particle aw:spawn 1 -52 1.5
+/particle aw:pulse 0 -52 1
+```
+
+[초기](results/edgeEarly.png)와 [후기](results/edgeLate.png)는 마지막 명령 후 약 0.4초와 4초에 촬영했다. 시각은 입력 간격 기준이다. [색별 경계](results/edges.json)는 왼쪽 위부터 센 최소 X, 최소 Y, 최대 X, 최대 Y, 픽셀 수다. RGB 8비트에서 높음은 200 초과, 낮음은 50 미만이다.
+
+- spawn(낮음, 높음, 높음)은 192개 요청으로 모서리를 그렸다. 두 프레임 모두 2,278픽셀이다. late(R>200, 55<G<180, B<60)는 같은 수를 요청했지만 한 점 크기인 60픽셀로 유지됐다. 겹친 입자의 수는 판독하지 않았다.
+- pulse는 렌더 식이 바꾼 변수를 X 오프셋, 크기와 색에서 읽었다. 빨강(높음, 낮음, 낮음) 90픽셀에서 초록(낮음, 높음, 낮음) 1,722픽셀로 바뀌었다. 두 경계의 중심은 (480, 302.5)였다. 이동 모션이나 매 프레임 호출 횟수는 측정하지 않았다.
+
+## daylight
+
+Windows 정식판 1.26.71.1, 실험 기능·LAN·멀티플레이 끔. 별도 평지 월드의 월드 팩 목록과 플래그를 확인했다. daylight는 RP만, clockactors와 cloudfade는 각각 해당 시나리오의 BP와 RP를 함께 사용했다. 같은 RP UUID를 쓰므로 섞지 않는다. [파일 생성기](packs.mjs) · [네이티브 판독](../../native-notes/addon-runtime/daylight.md) · [RGB 중앙값](results/daylight.json)
+
+1. 빈 월드에서 `/gamerule dodaylightcycle false`, `/time set noon`, `/fill -10 -60 5 10 -40 5 black_concrete`, `/camera @s set minecraft:free pos 0 -51.5 -5 rot 0 0`을 실행한다. HUD를 숨긴다.
+2. daylight에서 `/particle aw:clock_0 2 -52 0`, `/particle aw:clock_1 0 -52 0`, `/particle aw:clock_2 -2 -52 0`을 차례로 실행한다. 나머지 두 월드는 같은 좌표로 각각 `/summon aw:source_0`, `aw:source_1`, `aw:source_2`를 실행한다. 애니메이션 0.1초에서 한 번 방출한다. 입자 수명은 90초다.
+3. 위쪽은 부모, 아래쪽은 왼쪽부터 emitter, emitter_bound, particle 자식이다. 마지막 열의 자식은 manual이다. 부모 생성 이벤트에 연결했다. 처음 정오와 `/time set`에 12000, 18000, 0, 6000을 순서대로 넣은 뒤 약 1.5초 후마다 화면을 저장했다. 새로 방출하지 않았다.
+
+| 배치 | 정오 | 일몰 | 자정 | 일출 | 다시 정오 |
+| --- | --- | --- | --- | --- | --- |
+| 명령 | [화면](results/dayNoon.png) | [화면](results/daySunset.png) | [화면](results/dayNight.png) | [화면](results/dayRise.png) | [화면](results/dayReturn.png) |
+| 엔티티 | [화면](results/actorNoon.png) | [화면](results/actorSunset.png) | [화면](results/actorNight.png) | [화면](results/actorRise.png) | [화면](results/actorReturn.png) |
+| 구름 색과 알파 | [화면](results/cloudNoon.png) | [화면](results/cloudSunset.png) | [화면](results/cloudNight.png) | [화면](results/cloudRise.png) | [화면](results/cloudReturn.png) |
+
+640×354 PNG에서 X 197, 320, 443과 Y 144, 201을 중심으로 7×7 픽셀의 채널별 중앙값을 읽었다. 첫 두 배치는 R에 선형 커브, G에 직접 쿼리, B에 부모 0.3과 자식 1을 넣었다. 명령 배치의 R과 G는 전부 0이다. 엔티티 배치의 부모 세 개와 가운데 자식은 R과 G가 각각 119 → 180 → 0 → 59 → 119로 변했다. [가운데 엔티티를 2블록 올린 뒤](results/actorMove.png)에도 이미 방출한 두 사각형은 원래 위치에서 일몰 색을 보였다. 흰 작은 표식이 엔티티다.
+
+cloudfade에서는 자식만 particles_blend와 시각별 색·알파 식으로 바꿨다. 뒤 벽을 sea_lantern으로 교체했다. 가운데 자식은 [정오](results/lightNoon.png)에 두 배경 모두 (240,240,240), [자정](results/lightNight.png)에 검은 벽 (7,7,29), 밝은 벽 (194,202,215)였다. 이는 합성 후 RGB이며 알파 자체를 역산하지 않았다.
+
+## positions
+
+Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, LAN·멀티플레이·실험 기능 끔. clocks BP, positions BP(안정 `@minecraft/server` 2.12.0), positions RP를 확인했다. [스크립트](positions.js) · [네이티브 판독](../../native-notes/addon-runtime/positions.md) · [색 판독](results/positions.json)
+
+**빈 월드 전용**이다. 배경을 교체하며 fixed와 script 대조에서 의도적으로 몰랑 오류가 반복된다. 이 두 효과는 배포용으로 쓰지 않는다. 정오에 HUD를 숨기고 각 행에서 카메라와 배경을 고정한다.
+
+| 장면 | 검은 콘크리트 fill 범위 | free 카메라 pos, rot 0 0 | 입력 좌표 | 이벤트 인자 |
+| --- | --- | --- | --- | --- |
+| [원점](results/posZero.png) | −8 −8 4 ~ 8 8 4 | 1 1 −6 | 0 0 0 | zero |
+| [원점 밖](results/posFar.png) | 1 −54 12 ~ 17 −39 12 | 9 −47 2 | 8 −48 8 | far |
+
+각 좌표로 `/particle aw:fixed`, `/summon aw:source_0`을 실행하고 `/scriptevent aw:position zero` 또는 `/scriptevent aw:position far`를 실행했다. 두 번째 장면에서 `/tp @e[type=aw:source_0] -8 -32 -8` 후 [다시 촬영](results/posMove.png)했다. 정수 명령 인자와 스크립트의 실수 좌표가 동일한 지점을 가리킨다고 가정하지 않았다.
+
+위에서부터 명령, 엔티티 애니메이션, 스크립트 직접 방출, 스크립트 좌표 전달 순이다. X 오프셋은 1, Y는 2.5부터 한 칸씩 줄어든다. RGB 입력은 (0.5+X/32, 0.5+Y/128, 0.5+Z/32)다. 640×354 PNG에서 (320,100), (422,151), (348,205), (348,260)을 중심으로 7×7 중앙값을 읽었다. 엔티티는 (183,29,183)에서 (63,59,63)으로 바뀌었고 명시적 전달은 (180,29,180)으로 유지됐다. 픽셀에서 정확한 실수 좌표를 역산하지 않았다.
+
+콘텐츠 로그에서 `query.position called without an entity specified.`가 fixed.particle.json의 축마다 1,098회, script.particle.json의 축마다 942회 기록됐다. 횟수는 실행 시간에 따라 달라질 수 있다. 두 대조는 세 화면 모두 (119,119,119)였다.
+
+## walls
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 walls RP만 활성화. [정적 분석](../../native-notes/addon-runtime/walls.md) · [판독값](results/walls.json)
+
+1. 정오에 `/fill -9 -60 5 9 -39 5 black_concrete`로 배경을 세운다. `/camera @s set minecraft:free pos 0 -50 -6 rot 0 0`으로 고정하고 HUD를 숨긴다.
+2. 위에서 아래로 alpha, blend, opaque, 왼쪽부터 plain, disable, always, greater, write 순이다. 0부터 센 행 i와 열 j에 대해 `/particle aw:행_열 X Y 0`을 한 번씩 실행한다. X는 2 − 1.25j, Y는 −49 − 1.25i다. 정수는 소수점 없이 입력한다. 수명 90초 안에 다음 장면을 비교한다.
+3. `/fill -4 -54 -2 4 -46 -2 stone`의 재료를 바꾼다. [시작](results/wallOpen.png) → [돌](results/wallStone.png) → [검은색 콘크리트](results/wallDark.png) → [공기](results/wallClear.png)에서 청록색 픽셀은 15622 → 0 → 0 → 15622였다.
+4. [절반만 돌](results/wallHalf.png)은 끝 X를 −1로 바꿨다. 앞 두 열의 중심 6곳이 보였다. [유리](results/wallGlass.png)는 전체 폭으로 채웠다. 중심 15곳이 보였지만 청록색 면적은 13014픽셀이었다.
+5. 전체를 다시 돌로 채우고 `/particle aw:alpha_plain 0.125 -50.125 -3.0`으로 [벽 앞](results/wallFront.png)에 하나를 더 놓았다. 가운데 표식 위치에 더 큰 사각형이 보였다. 원래 입자가 벽을 통과했다는 증거로 세지 않았다.
+
+800px 너비 원본에서 R ＜ 50, G와 B 각각 ＞ 180인 픽셀을 셌다. grid는 x = 272, 384, 464, 544, 592와 y = 156, 236, 316의 교점이다. 이 실험의 새 콘텐츠 로그는 확인되지 않았다.
+
+## rails
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 rails BP·RP 한 쌍, 안정 `@minecraft/server` 2.12.0. [정적 분석](../../native-notes/addon-runtime/rails.md) · [배치 코드](rails.js) · [판독값과 좌표](results/rails.json)
+
+1. 정오에 `/fill -10 -53 -6 10 -53 6 black_concrete`, `/camera @s set minecraft:free pos 0.5 -44.0 0.5 rot 90 0`을 실행하고 HUD를 숨긴다.
+2. `/scriptevent aw:rails open`으로 시작한다. 화면 왼쪽부터 Y 회전 270°, 180°, 90°, 0°인 두 규칙 블록, 마지막은 0°인 한 규칙 블록이다. 모두 가로대 세 개를 쓴다. 가운데 본에는 규칙이 없다.
+3. 이벤트 인자를 [open](results/railOpen.png), [other](results/railOther.png), [east](results/railEast.png), [north](results/railNorth.png), [west](results/railWest.png), [south](results/railSouth.png), [open 재실행](results/railClear.png) 순으로 바꾼다. other는 동쪽에 다른 ID를 놓는다. 네 방향은 해당 방향에 같은 ID의 회전 0° 블록을 놓는다.
+4. 1000px 너비 화면에서 중심 X는 90, 295, 500, 705, 910이고 Y는 276이다. 첫째·셋째는 X, 나머지는 Y에 −21, 0, 21을 더한 곳마다 7×7 영역에서 R ＞ 180, G ＞ 120인 픽셀을 셌다. 각 영역에서 49 또는 0을 얻었다. 이웃 블록은 세지 않았다.
+5. open에서 `/summon armor_stand -2.5 -49 0.18`로 바깥 본 위에 거치대 하나를 떨어뜨린다. open, east, off를 각각 실행하고 1초 이상 뒤에 `/scriptevent aw:rails height`로 발 위치를 기록한다. 전체 충돌 상자에서 Y = −51, −51, 블록 제거 뒤 −52였다.
+
+## extra
+
+Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능 끔, 클래식 UI, extra BP와 RP만 적용. [준비·판독](extra.js) · [화면 정의 생성](packs.mjs) · [기록](results/extra.json) · [네이티브](../../native-notes/addon-runtime/extra.md)
+
+1. 새 월드에서 `/scriptevent aw:extra start` 후 정면의 큰 상자를 연다. 안정 `@minecraft/server` 2.12.0으로 52번에 에메랄드 4개, 53번에 다이아몬드 7개를 넣었다. [시작](results/extraStart.png) 화면 왼쪽 네 칸은 각각 52~55번이다.
+2. 53번에서 [다이아몬드 3개를 커서에 든 상태](results/extraPick.png)로 [54](results/extraNext.png), [55](results/extraLast.png)를 차례로 왼쪽 클릭한다. 두 번 모두 커서에 그대로 남았다. 실험은 커서에 나눠 든 시점부터 비교한다.
+3. 같은 방식으로 [52](results/extraSwap.png), [53](results/extraPlace.png), [52](results/extraMerge.png)를 누른다. 본래 격자 마지막 두 칸에서도 교환되고 합쳐졌다. 닫은 뒤 `/scriptevent aw:extra saved`를 실행하고 1초 이상 기다려 저장 종료한다.
+4. 같은 월드에 다시 들어와 start 없이 `/scriptevent aw:extra reload`를 실행하고 [다시 연다](results/extraReload.png). 52번 다이아몬드 7개, 53번 에메랄드 4개였다. [52에서 일부 집기](results/extraHold.png) → [54](results/extraAgain.png) → [55](results/extraAgainLast.png) → [52로 복귀](results/extraReturn.png) 후 닫고 `/scriptevent aw:extra final`로 기록한다.
+5. JSON 앞 네 줄은 콘텐츠 로그의 상태별 size와 getItem(52~55) 결과다. Error는 예외의 name이다. cyan은 480px 너비 화면의 추가 네 칸, 본래 두 칸, 커서 순으로 R ＜ 160, G ＞ 190, B ＞ 170인 픽셀 수다. 중심은 (126, 96/120/144/168), (295/313, 143), (135, 191)이며 각 축 −7부터 +6까지 센다. 수량은 로그에서 확인한다.
+
+## spin
+
+Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능·LAN·멀티플레이 끔. spin BP와 RP만 활성화했다. 블록 1.26.70, 안정 `@minecraft/server` 2.12.0. [배치와 상태 판독](spin.js) · [화면 판독](spin-read.py) · [기록](results/spin.json) · [정적 분석](../../native-notes/addon-runtime/spin.md)
+
+1. 빈 실험 월드에서 정오에 `/tp @s 9 -58 1`, `/fill -10 -53 -6 10 -53 6 black_concrete`, `/camera @s set minecraft:free pos 0.0 -44.0 0.0 rot 90 0` 순으로 준비한다. HUD를 숨긴다. 이벤트 명령은 `/scriptevent aw:spin center`의 마지막 인자만 바꾼다.
+2. [center](results/spinCenter.png)로 표식의 기준점을 잡고 [corners](results/spinCorners.png)로 축을 읽는다. 왼쪽 위 빨강은 (4, −52, 2), 오른쪽 위 파랑은 (−5, −52, 2), 왼쪽 아래 초록은 (4, −52, −3)이다. 화면 아래는 북쪽이고 왼쪽은 동쪽이다.
+3. [grid](results/spinGrid.png)는 왼쪽 위부터 행 우선으로 q 하나에 f를 0~14까지 넣는다. [order](results/spinOrder.png)는 같은 순서로 시선 각도를 0°부터 6°씩 올린다. 각 셀의 위에서 +Z, +X, −Z, −X 방향으로 5/16칸 떨어진 곳과 중앙에 수직 광선을 쏜다. cells의 세 번째 값이 이 순서대로 맞음(1)과 빗나감(0)을 기록한다. 선택 상자만 있고 충돌은 껐다.
+4. 저장 종료 후 같은 월드에서 카메라를 다시 고정하고 [read](results/spinRead.png)를 실행한다. 블록을 다시 놓지 않는다. 60개 상태·광선과 화면이 order와 일치했다. Python 3.10 이상에 Pillow, NumPy를 설치하고 저장소 루트에서 `python trials/addon-runtime/spin-read.py`를 실행하면 표식의 픽셀 중심에서 각도를 다시 구한다. 1800px 폭에서 grid의 최대 오차는 1.13°, order와 read는 0.89°였다. 이는 화면 판독 오차를 포함한다.
+5. `/camera @s clear` 후 `/scriptevent aw:spin yaw -3`처럼 request 값을 순서대로 넣는다. 이 명령은 발판을 만들고 직전 블록을 치우며 플레이어의 위치·시선과 손의 아이템을 바꾼다. 매번 발판을 한 번 우클릭한다. yaw는 beforeOnPlayerPlace가 실제로 읽은 값이다. q·f는 onPlace에서 다시 읽은 상태다. 총 24쌍이 일치했다.
+
+예비 시험에서 두 회전이 같은 부호라고 가정해 q를 −k mod 4, f를 (k − 15q)/4 mod 15로 놓자 첫 세 방향이 약 0°, −175°, 12°로 튀었다. 이 식은 폐기했다. 최종 식은 24f − 90q가 6k와 한 바퀴 단위로 같도록 한다. 0°일 때 표식은 모델 원점에서 +Z 쪽에 두었고 광선을 위한 선택 상자는 블록 기준 −Z에 놓았다.
+
+### 역회전 대조
+
+같은 팩 구성으로 별도 평지에서 `/fill -4 -53 -3 5 -53 3 black_concrete`와 `/camera @s set minecraft:free pos 1.0 -49.0 0.5 rot 90 0`을 실행한다. `/scriptevent aw:spin cycle`로 두 표식을 서로 반대 방향으로 2틱마다 한 단계씩 돌린다. 종료 후 같은 명령으로 한 번 더 반복했다. [두 번째 시작 전](results/spinZero.png) · [진행 중](results/spinTurn.png) · [반 바퀴 이후](results/spinBack.png) · [한 바퀴 후](results/spinEnd.png). 중간 캡처 시점은 틱과 동기화하지 않았다. 마지막 두 cycle 행의 states는 매번 쓰기 전에 읽은 정방향과 역방향의 [q, f] 쌍이다. 두 실행 모두 120틱 뒤 두 블록이 [0, 0]으로 돌아왔다. 대량 설치 성능은 측정하지 않았다.
+
+## registry
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 새 로컬 평지 4개. 실험 기능·멀티플레이·LAN 끔, 월드 RP 없음. [두 팩의 송수신](registry.js) · [필터 교체와 명령 결과](routes.js) · [실측](results/registry.json) · [정적 분석](../../native-notes/addon-runtime/registry.md)
+
+1. registry(ask, offer), registryrev(offer, ask), registryone(ask만)을 각각 연다. 저장 종료 후 각 월드 팩 목록의 UUID와 순서를 대조했다. 처음 세 월드에서 각각 `/scriptevent aw:registry start`를 한 번 실행하고 done까지 60틱을 기다린다. 요청 두 개는 같은 틱에 보냈다. now와 late는 한 번만 실행하는 실험의 고정 요청 번호다.
+2. offer는 now에 다른 버전, 다른 번호, 정상 두 건을 순서대로 보낸다. ask는 요청별로 첫 정상 답만 채택한다. 대기 목록은 8틱에 닫고 late의 답은 12틱 후 전송한다. ask만 있는 경우와 구분하려면 마감 기록과 별도로 수신 이력을 본다. 로그 tick은 월드마다 초기 기준이 다르다.
+3. 20틱 후 ID와 필터를 대조한다. api는 system.sendScriptEvent, cmd는 Dimension.runCommand다. all은 필터 생략, empty는 빈 배열, first-coop은 같은 함수를 coop, bee 순서로 두 번 구독한 경우다. first-bee는 역순이다. labels는 실제로 호출된 콜백 목록이다. sent는 호출이 예외 없이 끝났다는 뜻으로만 쓴다.
+4. 42틱 후 a는 ASCII, k는 한글에 필요하면 ASCII를 더한 평문을 보낸다. 숫자는 UTF-8 바이트 수다. received와 chars는 실제 수신과 JS 문자열 길이다. 한글 683자(2049바이트)는 API로만 전달됐다.
+5. routes BP만 있는 네 번째 월드에서 `/scriptevent aw:routes go`를 한 번 실행한다. inside는 같은 신호의 콜백 안에서, outside는 별도 타이머에서 구독 해제 후 같은 함수를 새 필터로 등록한다. combined는 두 이름공간을 한 번에 구독한다. hit의 tick은 모아 둔 결과를 출력한 시각이다. success는 명령의 successCount다. 2047·2048·2049바이트와 구분자 세 조건을 재확인했다. 26틱 후 done이 기록된다.
+
+협력 팩의 응답을 모으는 실험이다. 모든 설치 팩 열거, 발신자 인증, 외부 라이브러리 호환성은 검사하지 않았다.
+
+## aim
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능·LAN·멀티플레이 끔. 월드마다 BP 한 개, 월드 RP 없음. 엔티티 형식 1.26.0, 안정 `@minecraft/server` 2.12.0. [조작 순서](aim.js) · [번호 복사](aimcopy.js) · [틱별 기록](results/aim.json) · [네이티브](../../native-notes/addon-runtime/aim.md)
+
+1. aim을 넣은 새 월드 두 곳에서 각각 `/scriptevent aw:aim start`를 한 번 실행하고 560틱 기다렸다. run 1·2의 t는 시작 후 틱이다. H와 R은 정지한 공격자, A·B·C는 대상이다. 탐색 거리 8, scan_interval 10, must_see true, must_see_forget_duration 1초, reselect_targets true로 두었다. 커스텀 엔티티의 시각 표현은 사용하지 않았다.
+2. 한 대상의 번호를 두 액터에 같은 값으로 썼다. `scriptevent`의 sourceEntity, 점수, 환경 센서의 has_target을 옮긴 aw:lock, 안정 스크립트의 target 속성 유무를 기록했다. 센서와 명령이 같은 틱에 바뀌지 않는 예도 유지했다. step 행에서 조작하고 상태가 달라질 때 추가로 기록했다.
+3. 55틱 벽 → 76틱 이탈, 155틱 거리 이동 → 156틱 이탈, 235틱 B 추가 → 236틱 획득, 315틱 remove → 316틱 self만, 395틱 kill → 396틱 target과 self가 두 월드에서 같았다. 공유한 C의 점수는 둘 다 7이었지만 H와 R에 기록된 순서는 서로 바뀌었다. other를 실행자로 한 신호는 없었다.
+4. 새 월드에 aimcopy만 넣고 `/scriptevent aw:aimcopy start`를 한 번 실행한다. 420틱 동안 70틱마다 서로 다른 목표, 공유 목표, 한쪽만 번호가 있는 공유 목표를 반복한다. row는 [센서 값, 복사된 점수] 네 쌍이다. 각 구간의 10틱에 대상을 만들고 40틱에 판독한 뒤 45틱에 제거하고 65틱에 확인한다. 복사할 양수 번호가 없으면 0이므로 0만으로 목표 부재를 판정할 수 없다.
+5. 별도 새 월드의 aimcopy에서 `/scriptevent aw:aimcopy crowd`로 210틱 동안 같은 시간표를 세 번 돌린다. 좌우 16마리씩 총 32마리다. 목표를 만들고 11과 22를 배정한다. 점수 변화를 매 틱 확인하고 바뀔 때와 고정 판독 시점에 기록한다. 이전 틱과 비교해 양쪽에 모두 신규 양수 점수가 있는 틱을 셌다. 중간 한 틱 안에서의 명령 간 순서는 판독하지 않았다.
+
+예비 실행은 scan_interval 1에 성능 관련 콘텐츠 오류가 났고, 첫 점수를 받기 전 엔티티의 getScore가 Failed to resolve identity를 던졌다. 간격을 10으로 바꾸고 scoreboardIdentity가 있을 때만 읽었다. 예비 실행은 집계에서 제외했다.
+
+## vault
+
+2026-12-29 Windows 정식판 1.26.71.1, 클래식 UI, 새 로컬 크리에이티브 평지 두 곳, 멀티플레이·LAN·실험 끔, vault BP 하나, 안정 `@minecraft/server` 2.12.0. [스크립트](vault.js) · [두 실행의 로그](results/vault.json) · [네이티브](../../native-notes/addon-runtime/vault.md)
+
+**폐기할 월드 전용.** 돌 곡괭이 한 개가 0번에 있고 나머지가 빈 상태에서 시작한다. 0·3·6,65,3의 빈 좌표 세 곳에 보관함을 만들고 내부를 여러 번 비운다. full은 바닥과 인벤토리도 채운다. 아래 메시지는 `/scriptevent aw:vault start`처럼 보낸다.
+
+1. 두 월드에서 각각 start 후 5틱 이상 기다린다. test 행의 before·after는 [원본 5번, 대상 0번, 대상 1번]이며 각 칸은 [typeId, 수량] 또는 null이다. rest는 반환 스택, error는 예외 이름이다. 16가지 대조를 두 번 진행했다. 동일 슬롯 이동은 변화가 없고 범위 밖 이동은 Error였다. 같은 상자에 transferItem을 쓰면 재배치됐다. 셜커 대조 3건은 호출 직후에만 읽고 비웠다. 그때 예외가 없었으며 중첩 보존 여부를 시험하지 않았다.
+2. [room 입고](results/vaultDeposit.png)에서 상자를 연 뒤 아무것도 집지 않고 Esc로 닫고 closed를 보냈다. swap으로 에메랄드와 자리를 바꿔 [확인](results/vaultSwap.png)하고 저장 후 월드를 나갔다. 같은 월드에서 reload를 보내고 [다시 열어](results/vaultReopen.png) 0번을 좌클릭해 [커서에 든 채](results/vaultCarry.png) Esc로 닫았다. escape, 1초 이상 뒤 settled를 보냈다. [단축바에 돌아온 상태](results/vaultAfter.png)를 확인하고 다시 저장·재진입해 last를 보냈다. [두 번째 재진입](results/vaultLast.png)
+3. full 월드에서는 start 뒤 swap, full을 순서대로 보내고 빈칸 0개를 확인했다. [가득 찬 인벤토리](results/vaultFull.png)에서 [같은 동작](results/vaultFullCarry.png)으로 닫고 escape, settled를 보냈다. [상자](results/vaultFullAfter.png)와 [바닥](results/vaultFloor.png)을 대조했다. `/replaceitem entity @s slot.hotbar 8 air`로 돌 한 묶음을 비우고 `/tp @s 0.5 64 2.3`으로 다가간 뒤 recovered를 보냈다. [회수 후](results/vaultRecovered.png)
+4. stage 행은 명령 처리 시점의 관측이다. found는 플레이어와 두 일반 상자에서 찾은 다이아몬드 곡괭이, drops는 첫 상자 반경 8의 해당 아이템 엔티티 수다. 첫 실행 후 두 번째 실행에 full 준비와 바닥 스택의 상세 기록을 더했다. 두 월드 모두 원본 장비 1개에 대해서만 비교했다. 이름이나 일련번호를 다시 만드는 방식은 사용하지 않았다. owner는 월드 속성과 명령 실행자 ID의 일치 여부에 한정된다. 별도 계정의 접근 권한과 동시성은 검증하지 않았다.
+
+### vaultpair
+
+2026-12-29 Windows BDS 1.26.71.1, 새 평지 월드 두 곳, 크리에이티브 모의 플레이어 둘, 치트와 Beta APIs 켬. 각 월드에 vaultpair BP 하나만 사용했다. 안정 `@minecraft/server` 2.12.0, `@minecraft/server-gametest` 1.0.0-beta다. [시나리오](vaultpair.js) · [기록](results/vaultpair.json) · [BDS 네이티브](../../native-notes/addon-runtime/vault.md#bds)
+
+폐기용 월드의 명령 콘솔에서 `scriptevent aw:vaultpair start`를 한 번 보낸다. (2,201,2)가 공기인 곳에 단일 상자를 만들고 27·36·36칸을 읽는다. 두 플레이어의 ID가 다르고 0번 칸이 비었는지 먼저 확인한다. 상자와 바닥이 남으므로 매번 새 월드를 쓴다.
+
+- 네 조건을 8회씩 반복하고 두 요청의 예약 순서를 매회 바꿨다. take는 한 장비의 회수, put은 한 칸으로 입고, filled는 예약 직후 첫 요청자의 목적지 채우기, replaced는 예약 직후 원본을 다른 장비로 교체하기다.
+- before와 atDispatch, after는 상자·플레이어 0·플레이어 1의 0번 칸에 있는 일련번호다. before는 예약 전, atDispatch는 의도한 교체 직후, after는 예약 3틱 뒤다. calls는 실행 순서로 [플레이어 번호, 예약 이후 틱, 함수 반환값]이다. all은 세 컨테이너 전체에서 찾은 일련번호, drops는 반경 5 안의 아이템 엔티티 수다.
+- 두 월드 64쌍 모두 두 콜백이 예약 1틱 뒤에 실행됐다. atDispatch와 all의 일련번호별 개수는 같고 drops는 0이었다. 한 콜백 안에 대기 구간을 두지 않았다. 물리적인 상자 화면을 열지 않았으며, 서로 다른 계정의 네트워크 입력, 접근권, 원자성이나 장애 복구를 입증하지 않는다.
+
+## bench
+
+2026-12-29 Windows 정식판 1.26.71.1 로컬 평지 두 곳, 멀티플레이·LAN·실험 끔, bench BP와 RP 각 하나, 안정 `@minecraft/server` 2.12.0. [입력 및 처리](bench.js) · [모의 플레이어](benchpair.js) · [상태와 모델 생성](packs.mjs) · [입력별 기록](results/bench.json) · [네이티브](../../native-notes/addon-runtime/bench.md)
+
+**빈 시험 월드에서만 실행한다.** 마우스 조작이며 0번에 곡괭이 한 개만 둔다. `/scriptevent aw:bench start`로 높이 63에 발판과 (0,64,2)에 제작대를 만들고 1번에 철괴 12개, 3번에 이름을 붙인 철괴 1개를 넣는다. 메시지 피드백을 끈다. 아래 단어들은 같은 명령의 start 자리에 넣는다. 선택과 각도만 맞춘 다음 실제 우클릭으로 상호작용한다. view0은 가운데를 본다. 0~3은 북서·북동·남서·남동 순이다. put은 1번, take는 2번, name은 3번, side와 break는 0번 슬롯을 고른다. take가 빈손인지 확인한다. 이름이 붙은 철괴도 bag의 총수에 포함된다.
+
+1. creative에서 [빈 탁자](results/benchEmpty.png)에 put0으로 길게 한 번 눌러 [한 칸](results/benchOne.png)을 채운다. put0을 다시 누르고 name1, side0, take0을 이어서 시험한다. put0~put3으로 [네 칸](results/benchFour.png)을 채우고 나갔다가 [다시 들어와](results/benchReload.png) rejoin으로 상태와 변경 번호를 읽는다. side0으로 [철 다락문 한 개](results/benchOutput.png)를 만들고 한 번 더 누른다.
+2. head0은 조준 높이를 발 +1.62에서 getHeadLocation으로 바꾼다. 이 월드의 머리 높이는 발 +1.52였다. [실제 다른 칸에 놓인 결과](results/benchHead.png)의 z는 0.5214였다. 이때 take2는 이미 다락문이 있는 슬롯이어서 회수가 되지 않았다. checkClear라는 관측 이름에 관계없이 상태 4가 남았다. put0~put3을 누르고 break1을 조준해 좌클릭했다. [철괴 4개](results/benchBreak.png)가 나온 뒤 (0.5,64,2.5)로 이동해 주웠다.
+3. survival은 start 후 `/gamemode survival @s`로 전환했다. put3을 길게 누르고 take3으로 회수했다. put0~put3으로 [네 칸](results/benchSurvival.png)을 채웠다. full로 남은 칸을 모두 돌로 채우고 side0으로 [지급 거절](results/benchFull.png)을 대조했다. `/replaceitem entity @s slot.hotbar 8 air`로 한 칸을 비우고 side0으로 [재시도](results/benchRetry.png)했다. put1과 put2로 [두 칸](results/benchTwo.png)을 채우고 break3에서 좌클릭을 유지했다. [철괴 두 개와 조약돌](results/benchMined.png)이 나왔다. 채굴 입력이 뒤쪽 발판까지 이어졌다. 철괴를 [회수한 뒤](results/benchPicked.png) 조약돌은 남았다.
+4. t는 각 월드의 틱이고 req는 스크립트 재시작 때 1로 돌아간다. aim은 조준 명령, point는 이벤트의 실제 x·y·z, ray는 같은 콜백에서 읽은 시선 레이의 면과 x·y·z다. held는 isFirstEvent가 거짓인 행이다. 연속으로 동일한 로그만 count로 묶었고 생략 시 1이다. 입력 유지 시간과 이벤트 수는 부하에 따라 달라져 빈도 추정에는 쓰지 않는다. stage는 해당 메시지로 읽은 스냅샷, bag은 플레이어별 [철괴, 철 다락문], drops는 주변 아이템이다. 코드가 한 칸에 평범한 철괴 한 개만 받으므로 블록 상태에서 수량을 복원할 수 있다.
+
+### benchpair
+
+Windows BDS 1.26.71.1, 매번 새 평지에 benchpair BP와 bench RP 한 쌍, Beta APIs와 치트 켬. 안정 서버 모듈 2.12.0, `@minecraft/server-gametest` 1.0.0-beta. 콘솔에서 `scriptevent aw:benchpair start`를 보낸다. 시나리오마다 상자 대신 시험용 제작대를 쓰고 두 모의 플레이어의 가방과 제작대를 초기화한다.
+
+- pair1·pair2는 start를 서로 다른 월드에서 측정했다. 빈손의 interactWithBlock과 빈 슬롯의 useItemInSlotOnBlock은 모두 false였고 before도 오지 않았다. 올리기는 철괴, 회수와 제작은 막대기로 useItemInSlotOnBlock을 썼다. 순서를 바꿔 14틱마다 한 쌍을 보냈다. 각 쌍의 ack는 모의 호출 반환값, result는 스크립트 판정이다. 두 true가 두 번의 지급을 뜻하지 않는다.
+- full·retry·remove는 클릭 없이 같은 처리 함수를 호출한 대조다. 첫 수신자가 가득 차면 네 칸을 복원하고 번호는 전진한다. 뒤의 요청은 changed이며 새 요청으로 재시도했다. setType으로 제거하면 출력을 주지 않지만 플레이어 파괴가 아니므로 재료도 돌려주지 않는다. 마지막은 실제 모의 플레이어 A의 제작 호출과 B의 breakBlock을 같은 틱에 실행했다.
+- fast에서는 7틱 간격으로 24쌍 중 12쌍만 이벤트가 왔다. pace에서는 14틱 이상 띄워 새 묶음을 시작하고 1·2·4·6·7·8·9·10·11·12·14틱을 대조했다. split은 A가 두 번째 제작대(2,64,2)와 다른 슬롯으로 바꾸고 B가 그곳에 같은 틱에 처음 사용한다. A의 9틱 요청은 false, B는 true였다. 10틱에는 둘 다 true였다. stopUsingItem과 stopInteracting을 호출했다. 이 간격은 실제 마우스의 재입력 제한이 아니다.
+- 예비 실행은 format 1.26.70의 충돌 박스에서 origin·size, 음수 min, 채굴 시간의 seconds_to_destroy 때문에 등록되지 않았다. min [0,0,0]·max [16,14,16]과 base_time_to_destroy로 바꿨다. 초기 setRotation만으로는 입력 좌표가 그대로였고 머리 높이로 조준하면 경계를 넘었다. 별도 월드에서 이동과 함께 회전을 정하고 이벤트의 실제 면과 좌표를 다시 읽었다. 이 예비 실행들은 집계에서 뺐다.
+
+## levels
+
+[타입 대조 도구](api-check.mjs) · [다섯 표본](api-cases/) · [인게임 스크립트](levels.js) · [결과](results/levels.json) · [등록과 승격](../../native-notes/addon-runtime/levels.md)
+
+**선언 검사**. 저장소 루트에 `npm ci --include=dev`로 TypeScript까지 설치한다. Node.js 24.22.0, TypeScript 5.6.3에서 다음과 같이 실행했다. 스캔할 프로젝트에서 npm을 실행할 필요는 없다.
+
+```powershell
+$dir = Join-Path $env:TEMP ("mcbe-types-" + [guid]::NewGuid())
+$cli = 'trials/addon-runtime/api-check.mjs'
+node $cli --init $dir
+npm install --prefix $dir --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+Get-ChildItem trials/addon-runtime/api-cases -Filter *.ts | ForEach-Object {
+  node $cli $dir $_.FullName --json
+}
+node $cli $dir trials/addon-runtime/api-cases --json
+```
+
+- `--init`은 새 디렉터리에만 쓴다. `@minecraft/server` 1.0.0–1.19.0과 2.0.0–2.12.0을 마이너마다 별칭으로 고정한다. 공통 선언은 `@minecraft/common` 1.3.0과 `@minecraft/vanilla-data` 1.26.70이다. JSON의 `errorsByVersion`은 위 순서대로 중복을 뺀 진단 번호다. 빈 배열이 통과다. 다른 디렉터리에 새로 설치한 뒤 각 파일 33개 결과와 합본의 JSON을 다시 비교해 모두 일치했다.
+- 입력은 JS, MJS, TS, MTS 파일이나 디렉터리다. 하위 심볼릭 링크, .git, node_modules는 건너뛴다. ES2022, ESNext, Bundler, strict, checkJs, noEmit, skipLibCheck를 쓴다. 대상 코드나 설정 파일을 실행하지 않는다. PASS는 이 설정에서 프로젝트 소스에 오류가 없다는 뜻이다. 무시 주석, any, 외부 의존성, 경로 별칭, 런타임 권한이나 매니페스트 유효성까지 보장하지 않는다.
+- 통과 구간이 있으면 종료 코드 0, 공통 구간이 없으면 1, 입력·설치 오류면 2다. 합본은 1이다. @minecraft/server를 전혀 가져오지 않는 파일, 이미 존재하는 초기화 경로는 각각 2였다. 일반 타입 오류도 구간을 끊으므로 `--json`의 진단을 확인한다.
+
+**월드 대조**. 같은 게임의 로더와 선언을 분리했다. 위 다섯 파일을 과거 게임에서 하나씩 실행한 시험이 아니다. 공통 JS에서 이벤트 구독, `typeof`, 블록 속성 읽기를 측정했다. 각 BP의 `min_engine_version`은 [1,26,70], 블록 형식은 1.26.70이다. 콘텐츠 로그의 Scripting verbose와 warning을 켠다. 크리에이티브, 1인칭, 서서 첫 칸에 철 곡괭이를 든다.
+
+1. `solo1`, `solo2`는 각각 BP 하나만 쓴다. `/fill -2 63 -2 6 63 6 stone`, `/setblock 3 64 3 aw:tile`을 실행한다. `/tp @s 3.5 64 1.5 8.1301 19.326` 후 한 번, `/tp @s 3.5 64 1.5 -6.3402 15.316` 후 한 번 우클릭한다. [1.x 조준](results/solo1.png), [2.x 조준](results/solo2.png). 로그에서 `promoted [@minecraft/server]`와 최초 클릭을 맞춘다.
+2. `levels`(asc), `levelsback`(desc), `levelscancel`(cancel)을 각각 새 월드로 연다. 앞의 두 월드는 같은 33개 BP의 순서만 뒤집었다. 세 번째는 정순이며 각 콜백이 즉시 취소한다. 첫 시험의 무조건 취소를 키트에서는 설정으로 분리했다. `/scriptevent aw:levels start`의 ready 8을 기다리고 `/scriptevent aw:levels 00u`, `33u`, `70u`, `73s` 순서로 같은 명령의 마지막 인수를 바꾼다. 이동마다 화면이 안정되면 우클릭 한 번 후 버튼을 뗀다.
+3. `api`는 요청 버전, `promotedTo`는 서버 모듈의 승격 행에 적힌 도착 버전(행이 없으면 null)이다. loadOrder와 called는 각각 초기화 순서와 같은 틱의 수신 순서다. 팩당 첫 입력을 틱별로 한 번만 기록한다. 취소 월드의 33개 구독은 성공했지만 2.0.0 요청 팩만 네 번 받았다. 이 순서를 팩 우선순위 규칙으로 쓰지 않는다.
+4. `old`는 itemUseOn 구독 함수의 존재만 조사했다. `props`는 모듈 export, `component`는 해당 블록에서 얻은 get 함수의 타입이다. 2.x 중 자신의 헤더 UUID로 값을 쓴 2.12.0 요청 팩에서만 `own`이 42였다. 다른 2.x 팩의 null은 함수 부재와 다르다.
+
+## faces
+
+[블록과 조준 설정](levels.js) · [좌표, 별도 설치 대조와 제작대 기록](results/faces.json) · [이벤트 생성 함수](../../native-notes/addon-runtime/faces.md)
+
+2026-12-29 Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·LAN·멀티플레이 끔. `faces`와 `facesdual`은 각기 BP 4개를 1.15.0, 1.19.0, 2.0.0, 2.12.0 요청 순으로 넣었다. [모듈 승격](#levels)으로 실제 비교는 1.19.0과 2.12.0이다. 원본 로그는 소수 다섯 자리까지 기록한다. `t`와 `pos`는 틱과 블록 정수 좌표다.
+
+1. 철 곡괭이를 든 채 서서 1인칭을 쓴다. `/scriptevent aw:levels start` 후 ready 8을 확인한다. `/scriptevent aw:levels 00u`처럼 세 글자 인수를 바꾸며 이동마다 화면이 안정된 뒤 우클릭하고 뗀다. 첫 자리의 비트 1은 Z=−4, 2는 X=−4, 4는 Y=−40을 고른다. 나머지 축의 기본값은 (3,64,3)이다. 두 번째 숫자의 비트 1·2가 면 안 첫째·둘째 축의 목표값을 각각 0.25에서 0.75로 바꾼다. 축은 위아래 XZ, 동서 ZY, 남북 XY다. 마지막 문자는 u, d, n, s, e, w다.
+2. 첫 월드(faceall)는 위치 0,3,7,4,1,2,5,6 순으로 u,n,s,e,w 각각 네 칸을 측정했다. 10u 한 곳에 콜백이 없어 첫 행에 남겼다. 같은 구성의 새 월드(faceunder)에서 10u를 다시 누르고 `/scriptevent aw:levels under`로 바닥을 내려 0부터 7까지 아랫면 d 네 칸씩을 측정했다. [00u](results/face00u.png) · [33u](results/face33u.png) · [00d](results/face00d.png)
+3. 192곳에서 같은 틱의 네 콜백이 모두 첫 입력이었다. 계열 안에서 같은 수치만 묶었다. `v1`과 `v2`는 이벤트 좌표, `view1/2`는 시선 조회, `ray1/2`는 발 위 1.62에서 같은 방향으로 쏜 레이다. 두 레이의 `maxDistance`는 6이다. `v1 - pos`와 목표의 축별 차이는 최대 0.00041, 명시한 원점의 레이와 이벤트 차이는 면 안의 축에서 최대 0.00004였다. 윗면 32곳의 시선 조회는 16곳에서 북쪽 면, 16곳에서 윗면의 다른 칸을 돌려줬다. 표본 분포를 일반적인 실패율로 쓰지 않는다.
+4. facesdual의 새 월드에서 30u, 72s를 곡괭이로 먼저 누른다. `/replaceitem entity @s slot.hotbar 0 minecraft:lime_wool 64`로 양털을 들고 dual의 wool 행 순서대로 누른다. 한 번마다 방금 놓은 양털을 지우고 00d 직전에 under를 실행한다. [30u 설치](results/wool30u.png). 네 팩별로 같은 틱에 한 번씩 온 before와 after를 묶었다. 첫 두 번은 after가 없었다.
+
+### 제작대에 적용
+
+- [bench](#bench) 로컬 월드에서 start 후 (2,64,−2), (−2,64,2), (−2,64,−2)에 제작대를 하나씩 추가했다. `/scriptevent aw:bench put0` 등으로 철괴를 선택한 뒤 각 제작대 (x,y,z)에 대해 (x+0.5,y,z−1.5)에서 높이 y+0.875의 네 점을 향하도록 텔레포트한다. 좌표는 위의 XZ 기준이고 시점은 발 위 1.62다. 12회 모두 원하는 칸만 채워졌다. [음수 위치 첫 칸](results/benchNW0.png) · [네 칸](results/benchNW3.png). benchneg는 첫 입력과 결과만 남기고 누르고 있는 동안 무시한 행은 생략했다.
+- [benchpair](#benchpair)와 같은 구성의 새 Windows BDS 두 곳에서 `scriptevent aw:benchpair edges`를 실행했다. 모의 플레이어 A가 높이 0.875, 다른 축 0.25를 고정한 채 X 또는 Z를 0, 1/64, 0.499, 0.5, 0.501, 63/64, 1로 바꾼다. 기준 블록은 (0,64,2)와 (−2,64,−2)다. `edgesraw`는 부호 보정만 적용한 중간 버전이다. 재현하려면 시험 사본의 [cell](bench.js)에서 0을 거르는 첫 줄만 뺀다. `edgesfixed`는 현행 키트다.
+- BDS는 양 끝에서 모두 0을 줬다. 중간 버전은 끝점 8회에도 철괴를 소비했다. 수정 뒤 끝점에서는 5개와 상태 0이 유지되고, 내부 20회에서만 4개가 남았다. 각 축의 0.5는 큰 값 쪽 칸이었다. 세 번째 BDS의 start(pairguard)에서 바뀐 예제도 두 모의 플레이어의 24쌍마다 먼저 온 요청만 반영했고, 제작 틱 파괴 후 철괴 네 개만 떨어졌다. 모의 입력은 마우스가 정확한 끝점에 도달할 수 있는지 판정하지 않는다.
+
+## palette
+
+[번호표와 변환기](palette.mjs) · [실측 스크립트](palette.js) · [기록](results/palette.json) · [28개 배치 확인용 화면](results/paletteWorld.png) · [네이티브 대조](../../native-notes/addon-runtime/palette.md)
+
+2026-12-29 Windows 정식판 1.26.71.1. 로컬 크리에이티브 평지, 멀티플레이·LAN·실험 기능 끔. 모든 월드에서 BP 하나와 안정 `@minecraft/server` 2.12.0, 최소 엔진과 블록 형식 1.26.70을 썼다. 자체 번호표이며 외부 애드온 파일은 사용하지 않았다.
+
+1. 새 palette1 월드에서 `/scriptevent aw:palette save`를 실행한다. 5종 48개를 번호 순으로 해석한 뒤 키 순서를 뒤집어도 ID, 전체 상태와 재인코딩한 번호가 모두 맞는지 본다. `xyz`가 고른 위치에 돌 1, 원목 3, aw:dial 24개만 실제로 놓는다. 버튼과 초는 스크립트 해석까지만 대조한다. 스크린샷의 색은 방향만 표시하며 단계와 활성 상태는 로그로 확인한다.
+2. 같은 `aw:palette` 키에 `{version, rows}`와 `{version, codes}` 문자열을 차례로 써서 키를 만들기 전 대비 `getDynamicPropertyTotalByteCount()` 증가량을 잰다. 48개짜리 이 예제는 각각 문자 수 3760과 157, 증가량 3772와 169다. 숫자 세 개는 이후 별도 키에 쓴다. 딕셔너리는 BP에 있으며 이 비용에 포함하지 않았다.
+3. save 완료 후 월드에서 나가 클라이언트를 닫는다. `world.mjs`의 `--copy-db`로 저장된 월드를 각각 복사해 palette1, palette2, palette3, palette4를 적용한다. 한 사본에는 한 버전만 둔다. 같은 헤더 UUID와 다른 BP 버전(1.0.0–1.0.3)이다. 각 사본에서 `/scriptevent aw:palette check`를 한 번 실행한다.
+4. 버전 2의 사용자 정의 상태는 키 순서와 값 배열을 바꿨다. 버전 3과 4는 단계 4를 뺐고 남은 값은 각각 [7,0]과 [0,7]이다. `direct`는 과거 번호를 현재 표에 그대로 넣었을 때의 일치 여부이며 null은 범위 밖이다. `translated`는 옛 표로 푼 뒤 재인코딩한 값이며 null은 누락이다. `resolved`는 옛 상태를 현재 엔진에서 해석한 결과, `live`는 실제 배치된 블록이다. 일치 시 exact, 다르면 반환값을 기록했다. 단계가 사라진 8개는 두 결과가 모두 바뀌었다.
+5. 원본을 **다시** 두 개 복사해 palette2와 palette3을 따로 적용한다. `/scriptevent aw:palette migrate` 후 저장·종료하고 같은 월드에서 `/scriptevent aw:palette verify`를 실행한다. move2는 버전 2로 저장했고 move3은 26번에서 쓰기 전에 멈췄다. verify2와 verify3의 번호를 각자 저장된 버전으로 풀면 둘 다 원본 48개가 된다. 단일 JS 콜백에서 완성한 뒤 한 번 쓰는 예제이며 중간 강제 종료 내구성은 측정하지 않았다.
+6. 별도 palette1 로컬 월드와 Windows BDS 1.26.71.1(외부 접속 없음, Beta APIs 끔)의 콘솔에서 `scriptevent aw:palette variants`, `scriptevent aw:palette directions`를 각각 실행한다. 로컬 명령은 앞에 /를 붙인다. variants는 7개 값 목록의 순회와 복사를 비교한 뒤 15개 블록의 각 상태 값 곱을 생성한다. 입력 상태의 키 순서에 따라 resolve에는 객체 한 개를, withState에는 연속 변경을 적용한다. 반환 ID와 전체 상태가 맞은 수가 exact와 chained다. 331개 중 각각 183개다. 테스트한 15개에 한해 값 곱이 4096개를 넘으면 건너뛰는 자체 상한을 넣었다.
+7. directions에서 상자와 문의 숫자 방향·문자열 방향을 한쪽만 지정하거나 순서를 바꾼다. oldFirst는 숫자 키를 먼저 넣은 객체, newFirst는 그 역순이다. endNew와 endOld는 withState에서 각각 문자열과 숫자로 끝낸다. 둘 다 마지막 값이 단독으로 들어갔을 때와 같았다. 상자 18쌍, 문 12쌍의 결과가 순서에 따라 달랐다. 문의 경첩·열림·상단 비트는 false로 고정했다.
+
+초기 표에서 호환 키 stone_type과 old_log_type을 생략해 0번에서 실패한 기록을 draft에 남겼다. 초기 후보 검사도 validValues를 Set에 직접 넘겨 실패했다. 현재 variants는 그 실패를 copy, distinct, forOf로 따로 재현하고 Array.from으로 복사해 진행한다. 로컬과 BDS에서 두 시험의 정리 전 JSON 행이 일치했다. BDS에 사용한 실행 파일은 [이전 대조와 같은 정식판](../../native-notes/addon-runtime/vault.md#bds)이다.
+
+## jobs
+
+[큐 모듈](queue.mjs) · [설치와 취소 시험](jobs.js) · [기록](results/jobs.json) · [첫 월드 fair 종료 화면](results/jobfair.png) · [네이티브 대조](../../native-notes/addon-runtime/jobs.md)
+
+2026-12-29 Windows 정식판 1.26.71.1, 크리에이티브 평지 두 곳, 멀티플레이·LAN·실험 기능 끔. jobs BP 하나, 최소 엔진 1.26.70과 안정 `@minecraft/server` 2.12.0. 우선순위 네 단계를 직접 구현했다. **빈 시험 월드 전용이다.** 바닥과 표시 영역을 채우고 x=-8…7, y=64…75, z=6…21 전체를 덮어쓴다. 시작할 때 두 모서리를 확인하는 것만으로는 내부를 보호하지 못한다.
+
+1. `/scriptevent aw:jobs start`로 발판과 금 블록을 만든다. 첫 월드(up)는 같은 접두사에 fifo, priority, fair, native, nativeback, cancel을 차례로 보낸다. 둘째(down)는 fair, priority, fifo, nativeback, native, cancel 순이다. 매번 done을 확인하고 다음 명령을 보낸다.
+2. 앞 세 시험에서는 명령을 보낸 뒤 금 블록을 향해 곡괭이를 든 채 약 1.3초마다 우클릭을 네 번 한다. 버튼을 놓고 다시 누른다. before에서 취소하고 첫 입력만 큐에 넣는다. 1틱부터 12틱 간격으로 자동 표시도 12개 넣는다. 우클릭은 에메랄드 블록, 자동 표시는 철 블록이다. 둘 다 최상위 단계에서 한 칸만 쓴다. 193틱에 끝나는 것은 표시를 총 16개 넣은 이 조건이다.
+3. 매 틱 16회 호출하며 배경 작업은 한 번에 한 칸씩 쓴다. fifo는 앞 작업을 끝내고 다음으로 넘어간다. priority와 fair는 같은 단계에서 한 칸마다 맨 뒤로 보낸다. priority는 대기 중인 가장 높은 단계만 고른다. fair는 네 단계가 모두 바쁘면 8·4·3·1회를 배분한다. 단계 0의 일을 꼭 8회씩 끝내는 규칙은 아니다. 표시도 0의 차례를 쓴다. 취소된 작업 역시 꺼낼 때 한 차례를 쓴다. 한 콜백에서 큐를 다시 비울 수 없다.
+4. native와 nativeback은 0→3과 3→0 순서로 생성기 네 개를 등록한다. 표시를 추가하지 않는다. 한 칸마다 yield하며 각 시험마다 자재를 바꾼다. 마지막 쓰기가 끝나고 별도 생성기가 모든 칸을 다시 읽어 errors와 실제 입력 시각을 기록한다. 시간은 system.currentTick 기준이고 화면에 표시될 때까지 걸리는 시간은 재지 않았다.
+5. cancel은 12번 반복할 세 생성기 중 하나는 등록 직후, 하나는 자기 3번째 단계에서 clearJob으로 취소한다. 나머지는 끝까지 둔다. 25틱 뒤 finally를 기록한 것은 두 월드 모두 마지막 하나뿐이다.
+6. 별도 Windows BDS 1.26.71.1 시험 월드 두 곳에서 같은 BP와 실험 기능 끔, 외부 접속 없이 콘솔로 `scriptevent aw:jobs clean`을 각각 실행했다. JS에서 선점한 자리 하나를 held로 표시하고 반납 횟수를 센다. earlyReturn과 selfReturn은 clearJob 뒤 각각 즉시, system.run에서 생성기의 return을 호출한다. earlyRelease와 selfRelease는 취소한 쪽에서 직접 반납한다. cooperate는 3번째 단계에서 생성기 안의 return으로 끝낸다. 이 예제의 finally에는 yield가 없다.
+
+runs 각 행은 [첫 틱, 끝 틱(포함), 단계 0, 1, 2, 3, 자동, 클릭]이다. 같은 수가 이어진 틱을 합쳤으며 뒤 여섯 값은 **틱당** 쓴 수다. start는 명령을 받은 틱, end와 runs와 inputs는 시작과의 차이, t는 결과를 출력한 원래 틱이다. 정적인 재생 검사는 기록의 입력 순서와 시간으로 각 큐를 재실행한다. 기본 생성기의 처리량은 측정값만 대조한다.
+
+## ledger
+
+[등록·정산](ledger.js) · [동명 재입장](aliases.js) · [BDS 모의 플레이어](ledgerpair.js) · [기록](results/ledger.json) · [재입장 직후 실제 점수 표시](results/ledgerpaid.png) · [네이티브 대조](../../native-notes/addon-runtime/ledger.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 빈 시험 월드 사본만 사용한다. 로컬은 크리에이티브 평지와 멀티플레이·LAN 끔, BDS는 외부 접속 없음. 모의 플레이어 대조에만 Beta APIs를 켰다. 각 월드에는 표시된 BP 하나만 적용했다.
+
+### 준비와 재입장
+
+1. ledger BP를 붙인 깨끗한 두 월드에서 호스트에게 처음 점수를 주기 전에 `/scriptevent aw:ledger solo` 또는 `/scriptevent aw:ledger twin`을 한 번 보낸다. aw_owner, aw_coin, aw_gift를 새로 만든다. 플레이어 객체로 번호 7401과 잔액 20을 등록한 뒤 twin에서만 문자열로 같은 이름에 번호 7401, 잔액 900을 쓴다. 월드 DP에는 원래 참가자 번호 하나를 대조용으로 저장하며 지급 대상을 찾을 때는 aw_owner의 Player 행과 점수만 쓴다.
+2. 월드를 나가 클라이언트를 닫고 저장한 원본을 보존한다. `world.mjs`와 `--copy-db`로 solo 한 개와 twin 세 개를 각각 복사한다. 독립적인 BDS에서 사본을 하나씩 열고 접속자 0명일 때 콘솔에 `scriptevent aw:ledger award`를 solo와 첫 twin에 보낸다. 새 목표에 3을 주고 기존 잔액에 7을 더한다. 동명 문자열이 있으면 그쪽에도 50을 더한다.
+3. 둘째 twin에서는 award 대신 drop으로 실제 플레이어 잔액을 지운 직후 참가 여부와 점수를 읽고 11을 더한다. 셋째에서는 unpin으로 플레이어의 세 목표를 모두 지운다. 미등록인 aw_gift의 removeParticipant는 false다. finished를 확인하고 서버를 정상 종료한다.
+4. BDS가 바꾼 멀티플레이 설정을 가져오지 않도록 각 사본의 닫힌 db와 원래 로컬 시험 월드의 level.dat를 새 디렉터리에 놓는다. 같은 ledger BP와 `--copy-db`로 새 월드를 만들어 호스트가 들어가 `/scriptevent aw:ledger check`를 보낸다. twin, solo, drop, gone 순으로 확인했다. 스크린샷의 세 숫자는 titleraw actionbar에서 @s의 세 목표를 직접 읽었다. 로그인한 외부 계정의 BDS 재접속을 시험하는 절차는 아니다.
+
+결과에서 scores, direct, text는 [번호, 잔액, 보상]이다. direct는 플레이어 객체, text는 호스트 이름과 같은 문자열, before는 앞에서 얻어 둔 참가자를 다시 읽은 값이다. null은 undefined를 포함한다. throws:Error는 예외다. savedId는 최초 플레이어 번호와의 일치, bound는 현재 색인과의 일치다. alias는 표시 이름이 `%commands.scoreboard.players.offlinePlayerName`, `commands.scoreboard.players.offlinePlayerName`, 빈 문자열이면 차례로 0, 1, 2이고 나머지는 -1이다. 계정 이름과 실제 식별자 값은 기록하지 않는다.
+
+### 동명 대조와 모의 플레이어
+
+- aliases BP만 넣은 새 로컬 월드 여섯 곳에서 `/scriptevent aw:aliases 모드`를 한 번씩 실행하고 메뉴로 나갔다가 같은 월드에 들어간다. 첫 playerSpawn의 spawn과 `/scriptevent aw:aliases check`의 check를 최초 made와 비교한다. 운영 월드에서 실행하지 않는다. 호스트의 점수판 참가자가 이미 있으면 실행하지 않으며 case에는 대소문자를 바꿀 수 있는 이름이 필요하다.
+- exact와 gone은 호스트 이름 그대로, case는 대소문자 변경, different는 뒤에 _aw를 붙인 이름으로 잔액 900과 보너스 42를 쓴다. gone만 처음에 별도 aw_anchor에 플레이어 점수 13을 줬다가 저장 전에 지운다. pin과 first는 같은 점수를 유지하되 각각 가상 참가자를 만들기 전과 후에 준다. 전부 `.aw:`를 앞에 붙인 문자열에도 잔액 755를 쓴다. 결과의 순서는 [anchor, balance, bonus]다.
+- from과 player는 최초 참가자 번호와 대조했다. named는 900에 쓰인 번호, prefixed는 755에 쓰인 번호, old는 최초 플레이어 번호다. exact와 fold는 현재 표시 이름과 호스트 이름이 각각 원문, 소문자 변환 후에 일치하는지다. unchanged는 조회 전후 참가자 스냅샷 비교다. exact와 gone에서 최초 named 번호가 첫 spawn부터 Player로 이어졌다.
+- 별도 BDS 두 곳에 ledgerpair BP와 Beta APIs를 적용하고 `scriptevent aw:ledgerpair start`를 보냈다. @minecraft/server-gametest 1.0.0-beta로 두 명을 만들고 같은 번호를 넣어 중복·누락 모두 보류되는지 확인한 뒤 다른 번호로 돌려놓는다. 한 명씩 끊고 15틱 뒤마다 기존 객체, 처음 얻은 참가자, 번호로 다시 찾은 참가자를 비교한다. 둘 다 나간 뒤 7과 8을 더하고 같은 이름으로 역순 생성한다. pair 1과 2는 같은 결과다. 모의 플레이어의 재생성은 실제 계정 재접속을 대신하지 못한다.
+
+## blockguard
+
+[시험 스크립트](blockguard.js) · [기록](results/blockguard.json) · [네이티브 대조](../../native-notes/addon-runtime/blockguard.md) · [매번 취소](results/guarddeny.png) · [첫 입력만 취소](results/guardrepeat.png) · [웅크리고 설치](results/guardplace.png) · [전원 열림](results/guardpower.png) · [좌클릭](results/guardbreak.png)
+
+2026-12-29 Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, 멀티플레이·LAN·실험 기능 끔. blockguard 시나리오의 guard BP만 적용한다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. **빈 월드 전용이다.** 좌표 원점 주위의 지면과 블록을 덮어쓰며 단축바 1번을 교체한다. 동명의 명령을 쓰는 guard-A/B 다중 팩 시험과 별도다.
+
+1. `/scriptevent aw:guard start`를 한 번 실행한다. 이어서 같은 접두사로 catalog와 survey를 보낸다. catalog는 바닐라 기본 상태 전체에서 태그가 붙은 다른 종류와 저장 블록 후보를 찾는다. survey는 문·다락문·버튼의 각 ID와 대조군 7종을 출력한다. 두 로컬 월드와 별도 Windows BDS 두 사본(각 명령 하나, 실험 기능 끔, 외부 접속 없음)에서 결과가 같아 한 벌씩만 보관했다. 기본 상태 목록과 직접 클릭한 대상 수는 다르다.
+2. `/scriptevent aw:guard upper doors`처럼 대상과 정책, 필요하면 손 아이템을 지정한다. 각 명령은 직전 시험을 기록하고 다음을 준비한다. 85틱 경과 또는 stop도 기록을 마친다. upper·lower는 일반 문 위·아래, copper는 구리 문, oak·hatch는 나무·구리 다락문, button·wood는 돌·나무 버튼이다. lever, chest, barrel, trapped, metal, ender, craft는 레버·일반 상자·배럴·함정 상자·구리 상자·엔더 상자·제작대다. 방향은 스크립트가 맞춘다.
+3. matrix에서 각 지점에 pass(한 번 우클릭), 종류별 취소(약 0.92초 누름), first(첫 이벤트만 취소, 같은 길이로 누름)를 적용한다. 종류별 취소는 doors, hatches, buttons, storage와 레버·제작대의 deny다. 입장 2에서는 정책 순서를 반대로 한다. 열린 창은 Esc로 닫는다. world 1의 n=1은 조준 대조다. world 2의 n=19는 나무 버튼에 첫 이벤트 없이 반복 입력만 왔고 n=23은 레버 입력 기록이 없었다. 둘은 held로 남기고, 각 시험 사이 약 1초를 더 두고 1.04초 누른 n=69·70으로 대체했다. 유효 84건은 첫 이벤트를 확인하고 길게 누른 시험은 반복 입력까지 확인했다. 열림은 실제 컨테이너 화면과 open 기록으로 대조했다. first에서 같은 블록의 첫 after까지 4틱 2건, 5틱 1건, 6틱 16건, 7틱 9건이다. world 1의 n=15에서 구리 다락문이 21틱에 exposed로 바뀌었지만 open_bit는 false로 남았다.
+4. control에서 block은 손 아이템의 ID가 BlockTypes에 있으면 허용한다. sneak은 웅크리면 허용하고 wool은 웅크리고 빨간 양털을 들었을 때만 허용한다. 해당 시험은 보통 상자와 배럴의 북쪽 면에서 수행했다. empty·pick·wool은 빈손·철 곡괭이·빨간 양털이다. 상자에서 first와 웅크림·양털을 조합한 경우만 길게 누르고, 나머지는 한 번 누른다. 두 번째 월드에서 26건을 역순으로 반복했다. power는 우클릭하지 않고 대상 옆에 레드스톤 블록을 놓는다. left는 빈손 좌클릭이며 상자와 일반 문이 사라졌다. tap 두 건은 상자 한 번 취소와 길게 눌러 첫 입력만 취소한 화면 대조다.
+5. 처음 조준을 맞춘 world 0은 calibration으로만 보관했다. 이때 문은 north로 놓여 측면을 보았고 전원은 y=64에 놓여 다락문이 열리지 않았다. 본 실험은 문을 east로 돌리고 전원은 y=65에 놓았다. 초기 시험과 누락을 본 집계에 포함하지 않았다.
+
+before 행은 [명령 이후 틱, x, y, z, 종류, open 또는 pressed, 문 위쪽 여부, 첫 입력, 웅크림, 손 아이템, 면, 취소값]이다. after는 첫 입력까지만, place와 open은 문 위쪽 여부까지만 쓴다. changes는 [틱, 관찰한 네 칸]이고 final도 같은 칸들이다. 순서는 문 아래 또는 받침, 대상, 앞, 위다. 누른 동안 문이 열리고 나서 바닥을 겨누는 등 후속 before가 다른 블록을 가리킬 수 있어 첫 after의 종류와 시각을 따로 대조했다.
+
+## armorgauge
+
+[생성기](packs.mjs) · [Script API 측정](armorgauge.js) · [원자료](results/armorgauge.json) · [화면 판독](armor-read.py) · [네이티브 대조](../../native-notes/addon-runtime/armorgauge.md)
+
+Windows 정식판 1.26.71.1, 실험·멀티플레이·LAN 끔. 각기 새 로컬 평지에 BP와 RP 한 쌍만 적용했다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0, 아이템 1.21.60, 어태처블 1.10.0, 렌더 컨트롤러 1.8.0. **일회용 월드에서만 실행한다.** 원점 주변 바닥과 벽, 플레이어 위치, 장비와 첫 슬롯을 교체하고 HUD를 숨긴다. 철 장비 표시도 대체한다.
+
+1. `armorslots`에서 크리에이티브로 `/scriptevent aw:armor start`를 실행한다. 이후에는 마지막 단어만 바꿔 1초 이상 간격으로 실행한다. [시작](results/armorStart.png), [tools](results/armorTools.png), life, copy, [write](results/armorWrite.png), [swap](results/armorSwap.png), [fresh](results/armorFresh.png), [limit](results/armorLimit.png), iron, lock 순이다. life는 네 칸의 속성을 한 틱에 각 8번 읽는다. 복사본의 손상량만 바꾸는 copy와 다시 장착하는 write를 구분한다. limit는 손상량을 최댓값으로 직접 설정한다.
+2. `/gamemode survival @s` 후 `/damage @s 4 entity_attack`을 주고 [check](results/armorLocked.png), unlock 순으로 실행한다. 같은 피해를 주고 [check](results/armorWear.png), life, reset, write를 실행한다. 피해 한 번마다 [첫 check](results/armorZero.png)와 [다음 check](results/armorGone.png)를 기록한다. 크리에이티브로 돌아와 empty, iron을 실행한다. empty는 조각한 호박과 빈 칸을 비교한다. run 1의 20개 행이 여기까지다.
+3. 게임을 종료하고 같은 월드에 다시 들어가 [check](results/armorReload.png), life, reset, tools, write, fresh, limit, iron을 실행한다(run 2). rows는 머리·가슴·다리·발·주 손·보조 손 순이다. 원소는 [ID, 최대, 손상, 잔량], [ID] 또는 null이다. locked는 네 부위의 unbreakable 값이다. unchanged는 명령 직후와 8틱 뒤의 rows 비교다.
+4. [armorgauge](results/armorContext.png)(run 3)에서는 같은 start로 위·아래에 max_durability와 remaining_durability를 각각 대입한다. [armorname](results/armorName.png)(run 4)은 정상 팩의 투구 아래 줄에만 item_remaining_durability를 대입한다. 철 장비 대체는 두 대조 팩 모두 생략했다. 각자 다른 월드에서 시작한 뒤 1초 안팎에 촬영했다. 오류가 반복될 수 있어 50틱 후 네 부위를 자동으로 비운다. diagnostics는 해당 오류를 중복 제거한 것이다. 오류가 난 식에서 꺼진 점은 수치 0의 증거로 쓰지 않는다.
+
+빨강·노랑·초록·청록이 각각 한 부위다. 양끝은 고정 표식이고 긴 막대 옆부터 1, 2, 4, …, 256을 더한다. 정상 팩에서 윗줄은 `query.armor_damage_slot`의 손상량이고 아랫줄은 아이템별 고정 최댓값에서 뺀 값이다. display는 두 줄을 판독한 수치, 표식까지 없으면 null이다. 저장소 루트에서 Pillow로 `python trials/addon-runtime/armor-read.py`를 실행해 원본 750×404 화면 13장을 확인할 수 있다. 카메라와 자세가 달라지면 픽셀 좌표를 다시 맞춘다.
+
+초기 진단에서는 락을 읽는 코드가 임시 스택에서 바로 unbreakable을 읽어 InvalidItemStackError로 중단됐다. 해당 실행은 수치 집계에서 제외하고 참조를 보관한 새 월드에서 life로 실패 형태를 재현했다. 오류가 계속 쌓였던 최초의 아이템 문맥 대조도 자동 해제 조건을 넣어 다시 실행했다.
+
+## swing
+
+[스크립트](swing.js) · [126회 입력 기록](results/swing.json) · [예제의 선언별 검사](results/swing-types.json) · [네이티브](../../native-notes/addon-runtime/swing.md)
+
+Windows 정식판 1.26.71.1 로컬 평지 네 곳. 실험·멀티플레이·LAN 끔. swing BP 하나, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 별도 RP 없음. 원점의 바닥과 장비를 바꾸고 실험대 근처의 드롭을 정리하므로 빈 일회용 월드에서만 시험한다.
+
+1. `/scriptevent aw:swing start`로 서바이벌로 바꾼다. 예를 들어 `/scriptevent aw:swing cow blade p80`을 보낸 뒤 0.65초 이상 기다리고 아래 입력을 한 세트 보낸다. 손을 놓고 0.55초 이상 지나 `/scriptevent aw:swing stop`으로 한 행을 남긴다. 300틱을 넘기면 자동 종료한다. 각 행의 target, hand, pattern을 이 순서로 명령에 쓴다. 각도는 마지막 인수이며 생략하면 소를 볼 때 아래 16°, 그 외에는 수평이다.
+2. air는 허공, cow는 정면 2.5블록에 매 틱 위치를 고정한 소다. 체력 증가와 감속을 걸었다. cancel은 같은 대상의 피해 before만 취소하고, resist는 저항 V를 건다. mine은 돌, place는 돌에 양털 놓기, lever는 레버다. empty는 빈손, blade·stick·pick은 철검·막대기·철 곡괭이, ball·wool은 눈덩이·빨간 양털 12개다. [명중](results/swingHit.png) · [피해 취소](results/swingCancel.png) · [돌](results/swingMine.png) · [양털](results/swingPlace.png)
+3. Bedrock MCP의 feed로 down과 up을 보냈다. tap은 85ms, hold는 1,510ms 유지한다. place·lever·ball은 우클릭, 나머지는 좌클릭이다. drop은 Q를 100ms 누른다. p80·p180·p320은 여덟 번 누른다. 누름과 다음 누름 전 대기 요청은 각각 40/40, 55/125, 55/265ms다. 한 세트는 한 batch로 보냈다. 이 숫자는 입력 요청이며 각 프레임이 받은 시각은 측정하지 않았다.
+4. world 1의 38개 조건을 world 2에서 역순으로 반복하고 p80을 8회 추가했다. 두 월드 84회가 본시험이다. 7개 필터의 틱 목록 907건은 전체 스윙 315건에서 조건을 적용해 얻은 목록과 일치했다. world 1의 13·23·24번은 소가 시선 조회에 있었지만 명중하지 않았다. 이때 크기를 기록하지 않아 원인을 확정할 수 없다. world 2의 43번은 높이 0.65인 송아지였다.
+5. world 3의 20회는 [바닐라 소 이벤트](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/cow.json)로 [성체](results/swingAdult.png)(adult)와 송아지(calf)를 지정했다. 송아지 [16°](results/swingHigh.png)와 [24°](results/swingLow.png)를 비교한다. 조건마다 한 번씩 누른 4회와 여덟 번 누른 1회를 합쳐 다섯 번이다. height는 충돌 상자 세로 전체 길이, aim은 [경과 틱, 시선 조회의 첫 엔티티가 표적인지, 발 위치 +1.62에서 같은 방향으로 조회한 목록에 있는지]다. 두 조회 모두 5블록까지 검사했다.
+
+events는 [경과 틱, 종류, 부가값…]이다. swing은 출처·아이템·수량, hit는 종류·해당 표적 여부, beforeHurt는 피해량·취소 여부·원인, hurt는 피해량·원인이다. filters의 빈 배열은 생략한다. initial과 final은 대상의 체력이다. 5틱에 차단물을 확인한 ray와 스윙 중 aim은 구분한다. world 0은 조정용 22회다. 9번에서 양털 두 개가 놓여 10~12번 시야에 남았다. 13번 전에 치우고 세 조건을 다시 시험했다. 본시험부터는 매번 앞 세 칸을 비웠다. aim과 높이는 world 2부터 기록했다. 모든 월드에 대한 코드 검사는 같은 필드가 있는 행끼리만 비교한다.
+
+[예제](../../src/examples/SwingStart.mdx)의 JS 코드만 별도 파일로 저장하고 [버전 대조](#levels)의 캐시를 사용해 `node trials/addon-runtime/api-check.mjs CACHE swing-example.js --json`으로 검사했다. 이 선언 검사에는 전체 실측 스크립트가 포함되지 않는다. 게임의 이전 빌드를 실행한 결과로 해석하지 않는다.
+
+## ricofmt
+
+[결과 128행](results/ricofmt.json) · [실측 스크립트](ricofmt.js) · [판독기와 스키마](../../native-notes/addon-runtime/ricofmt.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1. 같은 일회용 평지의 별도 사본에 ricofmt BP 하나만 적용했다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0, 실험 기능 끔. 로컬은 멀티플레이·LAN 끔, BDS는 외부 접속 없이 실행했다. 원점 주변의 바닥과 플레이어 위치를 바꾼다.
+
+1. `packs.mjs`의 ricofmt는 16개 엔티티 `format_version`에 숫자(scalar), min/max(pair), range_min/range_max(range), 배열(array)을 각각 쓴다. 모든 끝값은 6이다. 형식을 가르는 인접 값도 넣었다. 이 문자열들은 16개의 출시 빌드를 뜻하지 않는다.
+2. **의도한 오류가 있는 팩이다.** 로드 시 `impact_damage.damage`의 형식 오류가 있는 정의 12개를 확인한다. 나머지 정의로 실험을 계속한다. 이 오류 사례들을 실제 배포 팩에 포함하지 않는다. 로컬은 채팅에 `/scriptevent aw:ricofmt start`, BDS는 콘솔에 맨 앞 슬래시를 빼고 한 번 보낸다.
+3. 각 조합에서 방어구 거치대를 소유자로 지정하고, 정지한 체력 100짜리 새 표적을 3블록 앞에 생성한다. 중력 0, 관성 1, z축 속도 1로 쏜다. 7틱 동안 그 표적에 대한 `projectileHitEntity` 횟수(contacts)와 `entityHurt.damage` 배열(hurt), 마지막 체력(health)을 기록한다. 다음 조합 전에 남은 두 엔티티를 치운다. spawn은 컴포넌트가 있으면 true, 생성 실패 시 예외 이름이다. 이때 health를 생략한다.
+4. `[ricofmt]`의 64행과 fmtDone을 확인한다. 월드별로 env를 붙이고 로드 오류는 엔티티별로 경로와 중복을 뺀 문구를 errors에 합쳤다. 1.26.50·51·60·70에서 scalar와 array는 객체 요구, range는 두 키가 스키마에 없다는 진단이 나왔다. 나머지 52개는 각 환경에서 생성됐다. 12개는 피해 0, 나머지 40개는 6이었다. 첫 예비 시험은 로드 오류에서 실행 도구가 중단돼 집계에서 제외했다.
+
+## ricochet
+
+[95행](results/ricochet.json) · [실행](ricochet.js) · [반사 함수](rebound.js) · [위키 예제](../../src/examples/Ricochet.mdx) · [네이티브](../../native-notes/addon-runtime/ricochet.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1. ricochet BP와 RP 한 쌍, 최소 엔진과 BP 엔티티 1.26.70, 안정 `@minecraft/server` 2.12.0. 실험 기능 끔. 로컬 크리에이티브 평지는 멀티플레이·LAN 끔, BDS는 외부 접속 없음. `rebound.js`는 [타입 검사](#levels)에서 33개 중 2.0.0~2.12.0을 통과했다. 원점에 밀폐된 방을 만들고 시각과 카메라, HUD 및 플레이어 위치를 바꾸므로 일회용 월드에서만 쓴다.
+
+1. `/scriptevent aw:ric probe`처럼 한 번에 한 명령을 보내고 `[ricochet]`의 ricDone을 기다린다. 로컬은 salvo, owner, player, speed, probe, demo 순서로 실행했다. BDS 콘솔에서는 슬래시 없이 각기 새 사본에서 owner, probe, speed, salvo를 실행했다. 두 환경의 공통 43개 행은 env를 제외하고 일치했다. 로컬 전용 9행과 함께 보관한다.
+2. probe 첫 세 발은 기본, 정의에 if_no_damage_dealt, 스크립트로 true다. stick은 stick_in_ground, vanish는 remove_on_hit이다. 6·7은 마지막 표본으로 재발사, 8은 이벤트 방향, 9·10은 마지막 속도로 새 투사체를 쏜다. 11은 바닥, 12는 중력 0.05와 공기 관성 0.96이다. await 직후의 마지막 속도도 충돌 틱에 이미 줄어든 경우가 있다. vanish는 무효화 전 마지막 표본만 남았다.
+3. speed 1~6은 여섯 면, 7·8은 같은 개체, 9·10은 교체, 11은 바깥으로 옮기지 않은 대조군, 12는 85% 감쇠 3회, 13·14는 속력 0.33·4.8이다. 최초 위치는 (0.5,69.5,0.5), 표적은 (1,68.8,3), 방 내부는 축마다 7칸이다. 표적은 monster 계열 고정 엔티티다. 발사는 스크립트가 담당한다. 몹 AI의 자동 조준은 시험하지 않았다.
+4. owner(소)와 player(로컬 플레이어)는 1~4번을 반사 경로, 5~8번을 직선 경로로 쏜다. 각 네 발은 dart, arrow, snow, legacy 순이다. dart는 런타임 ID가 없고 기본 물리 설정이다. 나머지는 isolated_physics를 false로 지정했다. 런타임 ID는 순서대로 minecraft:arrow, minecraft:snowball, 생략이다. legacy 반사 경로는 첫 틱 x 이동이 1.528이고 벽 접촉 이벤트와 표적 피해가 없었다. 직선은 맞았다. 이 세 묶음의 24발 중 명중한 21발에서만 사수 귀속을 비교했다.
+5. salvo는 위키 예제와 같은 JS로 소가 한 틱에 여덟 발을 쏜다. hits는 [경과 틱, 면, 출처 일치], after는 [다음 틱, vx, vy, vz], end는 무효를 처음 관찰한 틱이다. salvoTarget은 표적의 최종 체력이다. 엄격한 타입 검사에 맞춰 컴포넌트 누락을 처리한 최종본으로 두 환경에서 이 명령을 각각 다시 실행했다. 9개 행이 전부 같아 한 벌씩만 담았다.
+6. demo는 소가 느리게 한 발 쏜다. [접근](results/ricBefore.png) · [벽 근처](results/ricWall.png) · [반사 후](results/ricAfter.png) · [표적 근처](results/ricNear.png) · [통과 뒤](results/ricPast.png). 청록색은 투사체, 빨간색은 표적이다. 화면은 같은 결과를 낸 첫 로컬 실행에서 찍었고 틱과 동기화하지 않았다. 서쪽 면 접촉 27틱과 피해 44틱은 로그로 판정한다.
+
+salvo 외의 path는 [경과 틱, 투사체 순번, x, y, z, vx, vy, vz], launched는 [틱, 위치, 요청 벡터, 직후 속도, 반사 플래그, 소유자 일치]다. hits의 at과 vector는 이벤트, position과 velocity는 투사체에서 읽었다. reuse는 [재발사 벡터, 직후 속도]다. entity는 [틱, 엔티티 종류, 표적 일치, 출처 일치, 위치, 방향], damage는 [틱, 양, 원인, 사수 일치, 투사체 일치, damagingEntity 종류]다. 좌표와 속도는 소수 다섯 자리까지 기록했다.
+
+예비 시험에서 바닐라 투사체 런타임 ID와 함께 isolated_physics를 기본값으로 두면 효과가 없다는 진단을 확인했다. 처음에는 투사체가 사라지는 즉시 관측을 끝내 remove_on_hit의 후속 콜백을 놓쳤다. 한 틱 더 기다리고 유효성을 다시 확인하는 본시험만 집계했다.
+
+## tint
+
+[결과](results/tint.json) · [스크립트](tint.js) · [화면 판독](tint-read.py) · [BP·RP 예제](../../src/examples/ScoreTint.mdx) · [네이티브](../../native-notes/addon-runtime/tint.md)
+
+2026-12-29 Windows 정식판 1.26.71.1. 실험 기능·멀티플레이·LAN 끔. 로컬 크리에이티브 평지 사본마다 아래 BP와 RP 한 쌍만 적용했다. 최소 엔진과 플레이어 엔티티 1.26.70, BP 컨트롤러 1.20.70, 아이템 1.21.60, 어태처블 1.10.0, RP 컨트롤러 1.8.0. 기존 [플레이어 정의](../../addons/rider-link-kit/bp/entities/player.json)의 속성을 교체하고 [착용 대조군](../../addons/re12-probes/fixtures/worn-attachable-controls)의 단색 PNG를 썼다. 플레이어 정의, 장비, 카메라와 원점 부근 블록 등을 바꾸므로 일회용 월드에만 적용한다.
+
+### 스크립트 없는 tintplain
+
+스크립트 모듈과 API 의존성이 없다. 아래 명령을 차례로 채팅에 보낸다.
+
+```mcfunction
+/gamerule sendcommandfeedback false
+/time set noon
+/gamerule dodaylightcycle false
+/fill -3 63 -3 3 63 3 black_concrete
+/fill -4 64 -4 4 72 -4 black_concrete
+/tp @s 0.5 64 0.5 0 0
+/camera @s set minecraft:free pos 0.5 66.95 3.5 rot 0 180
+/hud @s hide all
+/scoreboard objectives add aw_dye dummy
+/replaceitem entity @s slot.armor.chest 0 aw:tint_chest
+```
+
+1. `/scoreboard players set @s aw_dye 0`에서 점수를 0, 1, 2, 3, −5, 2 순으로 바꾼다. `/scoreboard players reset @s aw_dye`, 1 설정, `/scoreboard objectives remove aw_dye`도 비교한다. 각 입력 후 2초 안팎에 촬영했다. 실험 중 0·1·2를 먼저 예행했고 삭제 장면은 명령 피드백이 사라진 뒤 찍었다. 목표를 다시 만들어 2 → 삭제 → 1도 반복했다.
+2. 위쪽 흰 블록 둘은 독립적인 명령 조건이다. 매번 `/fill -1 68 -4 1 68 -4 black_concrete`로 지운다. 점수 3이면 `/execute if score @s aw_dye matches 3 run setblock -1 68 -4 white_concrete`와 `/execute if entity @s[has_property={aw:event=2}] run setblock 1 68 -4 white_concrete`로 확인한다. 삭제 후에는 첫 조건을 `unless score @s aw_dye matches -99..99`로 썼다. 이는 시험한 점수 범위에 해당하는 값이 남지 않았는지만 가린다.
+3. [0](results/tintPlainZero.png) · [1](results/tintPlainOne.png) · [2](results/tintPlainTwo.png) · [3](results/tintPlainHigh.png) · [−5](results/tintPlainLow.png) · [점수 삭제](results/tintPlainUnset.png) · [목표 삭제](results/tintPlainDrop.png). plain 행은 명령 입력과 두 조건, 실제 화면을 기록했다. 새 콘텐츠 로그가 없어 스크립트로 읽은 값은 없다.
+
+### 안정 API 대조
+
+tint와 tintbad는 안정 `@minecraft/server` 2.12.0이다. `/scriptevent aw:tint start`로 시작해 같은 명령의 마지막 단어만 바꾼다. 각 단계는 최소 8틱 기다린다. 시험 스크립트의 paint는 같은 틱 중복 비교 문제를 재현한다. [위키의 갱신 예제](../../src/examples/ScoreDye.mdx)는 비교를 빼고 마지막 점수를 한 번 쓴다. 1.x에서는 isValid가 메서드이므로 타입 검사 통과만으로 같은 처리를 보장하지 않는다.
+
+- score 1~14는 start, 0, 2, -1, 3, 4, 5, -5, 1, clear, unset, 2, drop, 2다. clear는 덮어쓰기만 해제하고 unset은 참가자를 지우며 drop은 목표를 지운다. 이후 `/scoreboard players set @s aw_dye 1`을 보내고 check, sync 순으로 기록한다. `/scoreboard objectives add aw_keep dummy`, `/scoreboard players set @s aw_keep 9` 뒤 unset, 1을 보낸다. 19~26은 16777215부터 16777221까지와 2147483647이다. 1을 설정하고 저장 후 재입장해 check, 2로 마친다.
+- before, immediate, next, end는 각각 변경 전, 같은 콜백, 1틱과 8틱 뒤의 [스크립트 제한값, BP 제한값, 원점수(±100 제한), 개인 표시의 기본값, 비동기화 값, BP 나머지]다. direct는 참가자 객체 대신 플레이어로 직접 조회한 결과다. undefined는 null, 예외는 이름만 남겼다. 예비 시험에서는 마지막 점수 삭제 후 직접 조회부터 실패해 뒤 15번도 중단됐다. 재설정 뒤 복구했다. 본시험은 유효한 참가자를 먼저 확인하고 직접 조회는 별도로 감쌌다.
+- 화면 왼쪽부터 머리·가슴·다리·발이다. 앞 네 속성에 대응하며 마지막은 본인 화면에만 다른 인덱스를 지정했다. colors는 빨강 0, 초록 1, 파랑 2다. [점수 4](results/tintFour.png) · [외부 변경](results/tintExternal.png) · [갱신](results/tintSync.png) · [저장 전](results/tintSaved.png) · [재입장](results/tintReload.png). 실제 타 계정 관찰은 없었다.
+- tintbad는 오류 대조군이다. start, 2, 0 사이에 43틱 이상 기다린다. [점수 2](results/tintBadTwo.png)에서 세 번째는 RP 점수 쿼리, 네 번째는 비동기화 속성이다. BP의 잘못된 이벤트도 따로 호출한다. errors의 수는 로그 줄 수이며 렌더링 중 반복된다. 처음 두 표시와 서버 기록은 대조군에서도 정상이다.
+- 새 tint 월드에서 start 다음 burst를 한 번 보낸다. base로 5틱 기다린 다음 같은 틱에 a와 b를 각각 쓴다. path는 [시작, 두 번 쓴 직후, 이후 1~5틱]이고 각 표본은 [기존 속성과 매번 비교, BP 전환, 두 번 모두 쓰기, 마지막만 쓰기]다. 이때 개인 덮어쓰기를 해제한다. 5틱 안에 최종값을 읽었는지와 처음 읽은 틱을 구분한다.
+
+Pillow가 설치된 환경에서 `python trials/addon-runtime/tint-read.py`로 33장 105개 표식을 다시 읽는다. 같은 자유 카메라의 480×259 PNG에서 표식 내부 각 9×11픽셀의 색을 확인한다. 이 방법으로 첫 렌더 프레임의 시각을 판단하지 않는다.
+
+## rideyaw
+
+[측정 행과 화면 각도](results/rideyaw.json) · [키와 플래그 판독](../../native-notes/addon-runtime/rideyaw.md) · [스크립트](rideyaw.js)
+
+Windows 정식판 1.26.71.1 로컬과 Windows BDS 1.26.71.1. 실험 기능을 모두 끈 별도 평지 월드마다 생성한 BP와 RP 한 쌍만 썼다. 팩 최저 엔진은 1.26.70, `@minecraft/server` 의존성은 안정판 2.12.0이다. BDS는 플레이어 없이 진행했다. 로컬 명령은 플레이어 본인, BDS는 콘솔에서 `/scriptevent aw:rideyaw 단계`를 보낸다. `yawDone`을 기다린다. 0,64,0 근처 바닥을 교체하고 카메라·HUD·게임 규칙을 바꾸며 주변의 시험용 패밀리를 지운다. 실제 플레이 월드에 넣지 않는다.
+
+### 회전과 화면
+
+1. `rideyaw` 월드. BDS는 all, 로컬은 guest, locked, visual, head, match 중 하나로 각 판을 시작한다. 각 시작은 base 자세를 포함한다. 이후 east, west, wrap, tilt, zero를 차례로 보낸다. 각 판은 원래 승객, 승객의 `rotation_locked_to_vehicle`, 루트 Y에 `q.ride_body_y_rotation - q.body_y_rotation`, 승객의 `body_rotation_always_follows_head`, 두 쿼리의 차를 반대로 쓴 경우다. 생성물에서 `visual`과 `match`는 식을 구별하는 이름이다.
+2. 탈것과 승객에 따로 `setRotation`을 호출하고 26틱 뒤 읽었다. 자세는 스크립트의 views에 있는 [탈것 yaw, 승객 yaw, 탈것 pitch]다. 로그의 cart와 rider는 [pitch, yaw], aim은 시선 벡터에서 환산한 yaw, delta는 승객 위치에서 탈것 위치를 뺀 값이다. i는 생성 순서다. 15개의 한 자리 탈것을 각각 시험한다. 모든 좌석이 한 탈것에 붙은 실험은 아니다.
+3. sweep은 15개 탈것을 매 틱 35도씩 72회 회전시킨다. before는 쓰자마자 읽은 탈것, prev는 같은 시점에 순번을 바꿔 가며 읽은 승객이다. 한 틱 뒤 같은 쌍의 자세를 표본으로 남기고 전체 15마리에서 요청한 yaw와 일치한 수를 same에 적었다. 로컬과 BDS의 72행이 같았다.
+4. 다른 로컬 판에서 pass 또는 ride로 시작해 같은 자세 순서를 쓴다. 두 경우 모두 처음 137도로 설정한 후 승객에 다시 쓰지 않는다. pass는 `addRider`, ride는 `/ride`다. players는 로컬 플레이어에게 두 차례 방향을 쓰고 각각 직후와 10틱 뒤를 기록한다. 양쪽 모두 10틱 후 방향은 탑승 직후로 돌아왔다.
+
+### 형식과 입력
+
+- `ridefmt` 월드. BDS의 bounds는 pass, ride, fmt, edge, old, edgefix, oldfix의 base와 east를 기록한다. 로컬은 각 이름으로 판을 시작한 뒤 east를 보낸다. edge는 인덱스 i를 5로 나눈 나머지 순서대로 탈것 형식 1.21.90, 1.26.59, 1.26.60, 1.26.69, 1.26.70이다. 세 줄의 [제한, 회전]은 [0, 45], [120, 45], [90, `q.has_rider ? -90 : 90`]이다. old는 원래 15종을 1.26.59로 바꾼다. fix를 붙인 판은 승객에 회전 잠금을 추가한다. 승객 정의는 1.26.70이다.
+- fmt는 같은 5종에 [0, 45]를 준다. 차례로 배열, 객체 하나, 배열에 탈것의 지상 입력과 이동 컴포넌트를 추가한 판이다. **7·8·9의 객체형 실패는 의도한 대조군**이다. `ridenames`는 별도 월드에서 names를 보낸다. 탈것 형식을 1.26.70으로 고정하고 승객 정의 12종에서 새 이름, 옛 이름, 생략을 시험한다. 옛 이름 12개가 스키마에서 거부된다. 두 월드의 실패 행은 생성 예외와 해당 유형의 콘텐츠 로그를 대조했다.
+- 실제 로컬 플레이어는 자유 카메라를 해제하고 p 또는 r 뒤에 번호를 붙여 각각 `addRider` 또는 `/ride`로 태운다. `ridefmt`에서는 e, o, f가 edge, old, fmt다. 예를 들어 e1과 e2를 비교한다. 탑승을 확인하고 수평 마우스 +480카운트 뒤 plus, −960 뒤 minus, 이후 spin을 보낸다. 각 입력 뒤 약 0.47초 기다리고 spin은 탈것만 90도로 돌려 10틱을 기다린다. 다음 번호 전에 완료를 확인하고 마지막에 off를 보낸다. 감도에 따라 입력 결과는 달라진다. o1은 두 번째 입력 뒤에도 첫 각도가 그대로여서 반대편 한계를 추정하지 않았다. f11·f12는 탈것 자체가 조종 입력에 반응할 수 있는 조건이다.
+- both는 로컬과 BDS에서 일치한 행을 한 번만 담았다. pose 450개, sweep 72개, seat 성공 204개와 실패 3개, name 36개다. local은 로컬 전용 입력 34판 × 4개, 쓰기 15판 × 4개, pass·ride의 나머지 네 자세 120개다. 중복된 자세와 같은 설정의 사전 시험은 횟수에 더하지 않았다.
+
+### 화면 재판독
+
+OpenCV와 NumPy가 있는 환경에서 `python trials/addon-runtime/yaw-read.py`를 실행한다. 로컬에서 1220×657로 캡처한 PNG 44장의 654쌍을 읽는다. 카메라 (0.5, 79, 0.5), pitch 90, yaw 0이다. 오른쪽 아래 i=0에서 왼쪽으로 5칸씩 올라간다. 같은 높이에 놓은 중심과 앞쪽의 두 빨간 표식은 탈것, 초록 표식은 승객이다. 중심에서 각 표식의 픽셀 무게중심을 향하는 각도를 소수 둘째 자리까지 적었다. bearings는 i 순서의 [탈것, 승객]이며 fmt의 세 누락 칸은 제외했다. 위 판독은 화면상의 근사치이며 틱마다 캡처하거나 모든 프레임을 비교하지 않았다.
+
+## pushlab
+
+[틱별 기록 977행](results/pushlab.json) · [시험 스크립트](pushlab.js) · [블록 밀림과 충돌 검사](../../native-notes/addon-runtime/pushlab.md)
+
+Windows 정식판 1.26.71.1 로컬과 같은 빌드 Windows BDS에서 각각 네 월드를 썼다. 월드마다 동명의 BP 하나, RP 없음, 실험 기능 끔, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0이다. 위 준비 절차로 생성한다. 로컬에서는 플레이어가, BDS에서는 접속자 없이 콘솔에서 아래 명령을 실행한다. 콘솔에서는 첫 슬래시를 뺀다. BDS는 코드가 시험용 ticking area를 열고 닫는다. 로그에서 `[pushlab]`과 마지막 `pushDone`을 확인한다.
+
+| 월드 | 명령 | 대조 |
+| --- | --- | --- |
+| pushschema | `/scriptevent aw:push schema` | 11개 엔티티 형식에 밀림 설정 9개씩 |
+| pushlab | `/scriptevent aw:push all` | 17개 대상, 8가지 자극, 2가지 위치 순서 |
+| pushforce | `/scriptevent aw:push all` | 15개 형식과 1.26.70 반복 2개, 중심 간격 4종, 2순서 |
+| pushrange | `/scriptevent aw:push all` | 형식과 설정 11조합, 중심 간격 9종, 2순서 |
+
+- 각 BP의 [생성 코드](packs.mjs)에서 matrix의 순번이 i, 엔티티 형식이 v다. none은 생략이다. 예전 키에서 empty는 빈 객체, yes와 doNot은 두 항목이 각각 모두 참과 모두 거짓, entityOld와 blockOld는 한쪽만 참이다. 새 키에서 entity·block·both는 각 키 또는 둘 다에 빈 객체를 준다. ignore는 엔티티 프리셋의 push_mode를 none으로 둔다. noclip과 float는 두 키를 두고 각각 중력과 충돌을 모두 끄거나 중력만 끈다. loose와 touch는 require_collision_overlap을 각각 거짓과 참으로 지정한다.
+- schema는 99회 중 실패 40회가 의도한 대조군이다. 생성 예외와 콘텐츠 로그의 해당 엔티티 스키마 오류를 대조한다. 오류 줄 수는 실패한 정의 수와 다르다. 새 키는 같은 실행 파일에서 형식 1.21.90, 1.26.0, 1.26.9에도 소환에 성공했다.
+- 나머지는 가로 0.6, 세로 0.9인 대상의 위치 변화 delta와 속도 speed를 0·1·2·3·4·6·12틱에 [X, Y, Z] 순서로 소수 넷째 자리까지 기록한다. sender는 밀어내는 쪽의 절대 위치다. reverse는 Z축의 시험 레인 순서를 뒤집는다. X축은 그대로다. line은 마지막에 읽은 X=0, 1, 2의 블록이다.
+- head는 피스톤 바로 앞, stone은 피스톤이 미는 돌 앞, stand·slime·honey는 이동할 블록 위에 대상을 둔다. 전원 연결 뒤 다섯 판 × 34개에서 머리가 전개되고 바닥이 남았는지 확인한다. impulse는 X에 0.25를 한 번 더한다. water는 벽이 있는 수로에 flowing_water를 두고 65틱 기다려 물이 닿은 X=2에 대상을 놓는다. 물이 도달하지 않은 예비 시험과 돌 바닥 때문에 슬라임·꿀 피스톤이 전개되지 않은 예비 시험은 제외했다. 유광 테라코타 바닥으로 다시 쟀다.
+- overlap·close·edge·apart는 대상 왼쪽에 1.26.70의 both를 각각 0.36·0.18·0.59·0.66블록 중심 간격으로 소환한다. 숫자 test는 그 간격을 그대로 사용한다. 위치를 강제로 고정하지 않는다.
+- 로컬과 BDS의 로그가 일치한 schema 99행, force 136행, range 198행은 한 번씩만 담았다. 나머지 272행씩은 local과 BDS를 모두 보존했다. 피스톤 전개 시점과 중간 경로에 차이가 있어 시간에 따른 위치가 같다고 해석할 수 없다.

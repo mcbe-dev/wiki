@@ -24,6 +24,34 @@ The kit replaces both BP `entities/player.json` and RP `entity/player.entity.jso
 2. Ride each kart in third person. Red bobs 3 pixels every 0.8 seconds and blue 6 pixels every 0.5 seconds. Watch the gap between the seat and the rider as you turn.
 3. Run `/scriptevent rlk:hop` to make all Overworld karts and riders jump. In the test, the updates arrived on the same tick or one tick apart. Switch to first person and check that the correction stops to keep the hands still.
 
+import RiderYaw from '@site/src/examples/RiderYaw.mdx';
+
+## Align a decorative passenger
+
+For a crate or turret riding as a **separate entity**, put [`minecraft:rotation_locked_to_vehicle`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rotation_locked_to_vehicle?view=minecraft-bedrock-stable) on the passenger in the BP. This is the tested passenger definition. Include `aw_guest` in the vehicle's `minecraft:rideable` family list (`family_types`) and leave a seat free. Supply the passenger model and texture in the RP.
+
+<RiderYaw />
+
+[Build the trial packs and check all 44 captures](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rideyaw)
+
+- **Facing direction** `{measured}` On Windows release 1.26.71.1 locally and on BDS of the same build, both entity definitions used `1.26.70`. The passenger matched the vehicle's yaw for all 15 seat settings × 6 poses even after an explicit turn away. Plain passengers kept the requested yaw. When the vehicle turned every tick, all 15 followed by the next tick in all 72 samples per environment. Vehicle pitch was 25 degrees at sampling time and passenger pitch was zero.
+- **Visible direction** `{measured}` The body markers in those 90 pairs aligned within 0.37 degrees. A stationary vehicle could have `getRotation().y` of −90 degrees while its body appeared at about −14. A control using only `q.ride_body_y_rotation - q.body_y_rotation` on the passenger root missed by up to 59.38 degrees. Check the model axes on screen as well.
+- **Name and version** `{measured}` We varied the passenger definition over 12 formats from `1.21.90` to `1.26.70` on the same engine. The current name worked for all 12. All definitions with `minecraft:body_rotation_locked_to_vehicle` failed to load. Follow the linked version requirements for new packs. Loading an earlier definition on this build does not establish support on an older executable.
+
+### When seat settings have no effect
+
+**Check the vehicle file's `format_version` first.** Use an array for `seats` even for a single seat, as specified in the [26.60 changelog](https://www.minecraft.net/en-us/article/minecraft--bedrock-edition-26-60-changelog). We set one array entry to `lock_rider_rotation: 0` and `rotate_rider_by: 45`, facing the vehicle at zero. The player received identical mouse inputs in both directions across runs. Finally we turned the vehicle to 90 degrees. `{measured}`
+
+| Vehicle definition | Separate single-object control | Visible plain passenger | Local player's view |
+| --- | --- | --- | --- |
+| `1.21.90`, `1.26.59` | Loaded | About 45° | Locked to 45°, then 135° after the turn |
+| `1.26.60`, `1.26.69`, `1.26.70` | Load failed with `expected an array` | About 78° | About +83° and −83°, still −83° after the turn |
+
+- `{measured}` [`getSeats()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/Seat?view=minecraft-bedrock-stable) returned a limit of 0 and rotation of 45 for all five arrays. Plain passengers retained a script yaw of 137 degrees throughout. **Verify rendering and input separately from the seat values.**
+- `{measured}` In `1.26.59`, setting rotation to 45 gave a reported limit of 181 both with the limit omitted and with an explicit 181. The player faced about 0 and 45 degrees respectively on mounting. In this format the seat offset remained visible even with the passenger component. Check this when updating a kart definition or adding an offset to a decoration.
+
+One passenger occupied the seat in the single-seat tests. Unlimited accessories and frame-by-frame alignment for an independent remote observer remain untested. We did not add the passenger component to the player definition.
+
 ## Adapt the kit
 
 1. Start from `addons/rider-link-kit/bp/entities/kart_red.json`. Set the seat and `lock_rider_rotation`. Put the period, amplitude, angles and phase in `client_sync` properties.

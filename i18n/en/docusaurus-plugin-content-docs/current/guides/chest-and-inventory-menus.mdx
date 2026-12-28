@@ -366,7 +366,7 @@ If just one icon goes missing, check how the RP was assembled. The example dedup
 
 - Per slot, build an image when the first 8 bytes of the icon string are `textures`, and an `inventory_item_renderer` otherwise (PAT-11, PAT-14).
 - Pick the screen size with a marker at the very start of the title that puts `§` before every character (`§c§h§e§s§t§2§7§r` and so on), and do not build unused size templates, using `ignored`. The cells are `grid` + `collection_name: form_buttons` (PAT-14).
-- For an icon fixed in the resource pack, put `#item_name` (the identifier written literally) together with `#item_id_aux` in the `property_bag`. A numeric constant alone of 257 or more is read as an old numeric ID and draws a different item (ANI-51).
+- For an icon fixed in the resource pack, put `#item_name` (the identifier written literally) together with `#item_id_aux` in the `property_bag`. An unnamed numeric literal of 257 or more can draw a different icon if it matches the legacy table (ANI-51).
 
 ### Slot decoration (badges over vanilla slots)
 
@@ -380,7 +380,7 @@ If just one icon goes missing, check how the RP was assembled. The example dedup
 | Form slot icons are empty | `* 1` on the icon string. String `*` number is an empty string | `(#form_button_texture - 0)` (EXP-16, EXP-31) |
 | An `Invalid expression` assert when the screen opens, or a condition is ignored | `%` was used | Make remainders with `(a - ((a / b) * b))` (EXP-02, EXP-38) |
 | A different item is drawn | A numeric ID table from another version, or a number shifted by the custom item count | Rebuild the table for the target version and add C. Draw custom and other-pack items with texture paths or entity slots (HOST-17, C-33) |
-| A numeric icon written in `property_bag` is wrong | A numeric constant of 257 or more is read as an old numeric ID | Write the identifier literally in `#item_name` (ANI-51) |
+| A numeric icon written in `property_bag` is wrong | A literal of 257 or more matches a legacy ID | Write the identifier literally in `#item_name` (ANI-51) |
 | With another server form pack on, only one shows | Both redeclare `long_form` at the same path | Switch to wrapping or `modifications` only (MOD-21) |
 | The chest screen does not open | `container_type` is not `container`, or `private: true` | The values of HOST-16 |
 | The vanilla chest screen opens instead of my window | Another pack redeclared `small_chest_screen`, or the name was compared in a binding expression | Insert with `modifications` and pick with a copy variable and `ignored` (HOST-49, HOST-48) |
@@ -400,7 +400,8 @@ If just one icon goes missing, check how the RP was assembled. The example dedup
 ## Version conditions
 
 - Numeric item IDs (measured on 1.26.63): custom items are inserted at 853. Vanilla items at 853 and above shift by C, the custom item count of all packs; custom items start at 853, and custom blocks go down from -9745. The vanilla numbers of 1.26.6x match `vanilla_items.nbt` of gophertunnel 1.63.0. The boundary on other versions differs by source (C-33 is open), and the numbers themselves change (apple is 883 on 1.26.65.1 and 887 on Preview 26.70.26). A script cannot read the game version, so fit a numeric table to one target version.
-- The numeric constants in vanilla `beacon_screen.json` (diamond 264 and so on) are old numeric IDs. A number of 257 or more written in a `property_bag` is read as an old ID on world entry and rewritten to the current number, so vanilla draws them right (ANI-51). Values put in through bindings are current numbers. So do not copy these constants into bound values.
+- In the [Windows 1.26.71.1 comparison](../design/item-aux-id.mdx#windows-item-registry) only the original entries at 854–888 shifted with one or four items added. A slot fixed at 887 for apple showed a breeze rod with four additions.
+- The numeric constants in vanilla `beacon_screen.json` (diamond 264 and so on) are old numeric IDs. Numbers starting at 257 written in a `property_bag` are checked against the legacy table on world entry. Matching entries get their current numbers (ANI-51). Values put in through bindings are current numbers. So do not copy these constants into bound values.
 - Opening a container screen from a script: there is no way on the release up to 1.26.63 `{code}`. Betas from `@minecraft/server` `2.13.0-beta.1.26.70-preview.24` in the 26.70 preview have `world.virtualContainerManager` (1 to 54 slots, needs the "Beta APIs" experiment), and its screen file is `ui/virtual_container_screen.json`. The changelog says this file will change and should not be edited. `size` need not be a multiple of 9 (1 to 54), and a resource pack could change the title and more `{measured}` (2026-12-07, measured on Windows Preview 27.0.20 because no 26.70 build was left).
 - Custom block containers: on Windows 1.26.65 with the experiment "Upcoming Creator Features" on, a block with `container: { "slot_count": 3 }` in `minecraft:block_entity` opened a three-slot chest UI when used `{measured}`. It was not tested as a block menu.
 

@@ -266,6 +266,20 @@ Keep one emitter variable as a counter, store its value as the index in an expre
 
 The 8 instantly emitted particles were placed 0.6 apart and their sizes grew one by one, and the sizes stayed the same 2 seconds later. Raising the counter in `particle_initialization.per_render_expression` did not give an index, because every particle read the same value and they grew together ([measurement record](../design/content-rendering-claims.mdx#4-particles)).
 
+import EdgeSpawn from '@site/src/examples/EdgeSpawn.mdx';
+
+### Placing particles on cube edges
+
+**Calculate spawn positions in `emitter_shape_point.offset`.** Changing variables in `particle_initialization.per_render_expression` did not reapply the offset to existing particles. The render expression could change size and color.
+
+This excerpt contains the emission components from the measured `aw:spawn` effect. Each edge is one block long. Increment the index in the first coordinate and reuse its derived values in the other two.
+
+<EdgeSpawn />
+
+Each group of 64 covers four edges parallel to X, Y or Z. Each edge requests 16 particles including both endpoints. Three edges meet at each corner, giving 176 distinct positions by calculation. This is not a particle count from the image.
+
+`{measured}` On Windows release 1.26.71.1 in a local flat world, three RP effects in particle format 1.10.0 were compared on screen. Moving the position math into the render expression and feeding offset variables initialized to zero produced a single visible spot. For another particle, the render expression `v.late=v.particle_age>3?1:0;` changed a small red square to a larger green square. Its center stayed fixed despite using the same variable in the X offset `v.late*2`. See `edges` in `trials/addon-runtime/README.md` for both captures and commands.
+
 ## Example: passing a value to a particle emitted by an entity animation
 
 This set has the particle read a BP entity property with `q.property` and pass the variable `v.pe` through `pre_effect_script` on the emit keyframe. Inside a particle emitted by an animation, `q.property('...')` was the emitting entity's value ([measurement record](../design/content-rendering-claims.mdx#4-particles)), and `v.pe` put in with `pre_effect_script` reached the particle while `v.ev` from the entity `pre_animation` did not ([measurement record](../design/content-rendering-claims.mdx#4-particles)). The files below merge the files used in those measurements (`juc_emit`, `juc_prop`, `juc_pvars`, `juc_pfx`, `juc.animation.json`) into one set and rename them, and this exact combination gave the same result `{measured}` ([example measurement record](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65). The path of each file is as follows.
@@ -400,6 +414,45 @@ Drawing the entity needs a geometry and a render controller as well. `resource_p
 ```
 
 For `textures/entity/wiki/white.png`, use any 16x16 white PNG. Spawn it with `/summon wiki:size_emitter ~ ~ ~3`. In the measurement, an entity with property value 8 gave a large particle and one with 2 gave a small particle. The red channel of the color is 1 when `v.pe` is 1, and 0.15 otherwise. The example has no lang line, so the entity name shows as the key `entity.wiki:size_emitter.name`, and right after the entity is killed the last emission logs `query.property does not have an actor` once `{measured}`.
+
+import CloudTime from '@site/src/examples/CloudTime.mdx';
+
+## Matching child particle color and opacity to world time
+
+**Emit the parent from an entity animation and use `emitter_bound` for the child event.** With a parent started by `/particle`, the same setting alone did not respond to time.
+
+`{measured}` On Windows release 1.26.71.1 in local flat worlds with experiments off, the same particles stayed alive through noon → sunset → midnight → sunrise → noon. Both the linear curve input and green channel used `q.time_of_day`. Red used the curve result.
+
+| Parent source | Parent | emitter child | emitter_bound child | particle child |
+| --- | --- | --- | --- | --- |
+| Command | Both channels 0 | 0 | 0 | 0 |
+| Entity animation | Changed with time | 0 | Matched parent | 0 |
+
+In the parent's `events`, add `"begin": {"particle_effect":{"effect":"aw:clock_1_child","type":"emitter_bound"}}` and set `minecraft:emitter_lifetime_events.creation_event` to `"begin"`. Save the complete child below in its own file. The trial uses a white 16×16 texture at `textures/clock_white`.
+
+<CloudTime />
+
+`{code}` The clock reads 0 at midnight, 0.25 at sunrise, 0.5 at noon and 0.75 at sunset. `{measured}` The child appeared white at noon. At midnight the difference between black concrete and a sea lantern showed through. Matching positions is a separate issue. Locators and repeated emission in motion remain untested. See `daylight` in `trials/addon-runtime/README.md` for reproduction.
+
+import SpawnCoords from '@site/src/examples/SpawnCoords.mdx';
+
+## Passing particle spawn coordinates from script
+
+**In this test `q.position(0/1/2)` read the emitting entity's X, Y and Z.** It did not report the particle's position after applying the offset. To retain the coordinates requested at spawn, pass them in a `MolangVariableMap`.
+
+<SpawnCoords />
+
+Define the `aw:mapped` effect in the RP and read `v.wx`, `v.wy` and `v.wz` in its expressions. These values exclude later offsets and displacement from velocity.
+
+`{measured}` In a local flat world on Windows release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0, we encoded coordinates as RGB. Moving the entity changed the query-driven color even though the existing particle stayed in the same place on screen. The color driven by explicit coordinates stayed fixed. Direct emission via `/particle` or `Dimension.spawnParticle` produced the zero-input color even away from the origin and repeated the diagnostic `query.position called without an entity specified.` See `positions` in `trials/addon-runtime/README.md` for reproduction.
+
+## Particle markers behind opaque walls
+
+**Avoid relying on `DisableDepthTest` for a particle waypoint behind a wall.** With a fixed camera, place a separate marker along the line to the target, on the camera side of the wall. Halving the distance makes an unchanged marker look larger. Reduce the billboard dimensions proportionally to match its apparent size.
+
+`{measured}` On Windows stable 1.26.71.1 in a local flat world with experiments off and one RP, we tested `particles_alpha`, `particles_blend` and `particles_opaque` with defaults and four separate changes (`DisableDepthTest`, `depthFunc: Always`, `depthFunc: Greater`, `DisableDepthWrite`). We saw 0/15 marker centers behind stone or black concrete and 15/15 after removing the wall or using glass. One additional default particle in front of the stone appeared over the target. See `walls` in `trials/addon-runtime/README.md`.
+
+Whether the derived material settings reached the draw call remains unverified. A world-space marker can drift off target when the camera moves or another player views it from a different angle.
 
 ## The Particle Jester repository (tools and validation)
 

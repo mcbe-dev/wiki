@@ -104,8 +104,8 @@
   {
     "id": "loot-count",
     "title": {
-      "ko": "소수 전리품 개수",
-      "en": "Test fractional loot counts"
+      "ko": "전리품 수량과 스택 분할",
+      "en": "Loot counts and stack splitting"
     },
     "page": "content/loot-and-trading",
     "rules": [],
@@ -133,16 +133,354 @@
         }
       },
       {
-        "key": "scope",
-        "status": "open",
+        "key": "draws",
         "text": {
-          "ko": "구간 0.5~2.5에서 각 추출값을 어떻게 정수로 바꾸는가?",
-          "en": "How is each draw from 0.5 to 2.5 converted to an integer?"
+          "ko": "고정 0.5는 1,024회 모두 빈 배열이었다. 0.5~2.5는 빈 배열 342회, 1개 336회, 2개 346회였다.",
+          "en": "A fixed 0.5 returned 1,024 empty arrays. With 0.5 to 2.5, 342 calls returned nothing, 336 returned one item and 346 returned two."
         },
+        "status": "observed",
         "sources": [
           {
             "file": "docs/content/loot-and-trading.mdx",
-            "find": "- `set_count`의 소수 `count`는 1.5가 100번 모두 1이었고 `{min: 0.5,"
+            "find": "| 0.5 → 2.5 | 342 | 336 | 346 |"
+          },
+          {
+            "file": "trials/addon-runtime/results/counts.json",
+            "find": "\"run\":\"1\",\"name\":\"wide\""
+          },
+          {
+            "file": "trials/addon-runtime/results/counts.json",
+            "find": "\"run\":\"2\",\"name\":\"narrow\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "counts 팩에서 /scriptevent aw:counts 1 실행 후 done을 기다리고 /scriptevent aw:counts 2로 역순 실행한다.",
+            "en": "Run /scriptevent aw:counts 1 in the counts pack, wait for done, then use /scriptevent aw:counts 2 to reverse table order."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "set_count는 두 끝값을 내림한 뒤 양 끝을 포함하는 정수 구간에서 추첨한다.",
+          "en": "set_count floors both endpoints before drawing from the inclusive integer range."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/counts.md",
+            "find": "## 정수 변환은 추첨보다 앞선다"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "stacks",
+        "text": {
+          "ko": "돌 129개는 64, 64, 1로 나뉘었다. 한 항목에 60 다음 10을 설정하면 10개였다.",
+          "en": "129 stone returned stacks of 64, 64 and 1. Setting 60 then 10 on one entry yielded ten."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "같은 항목에 `set_count`를 60, 10"
+          },
+          {
+            "file": "trials/addon-runtime/results/stacks.json",
+            "find": "\"run\":\"1\",\"name\":\"stone_129\""
+          },
+          {
+            "file": "trials/addon-runtime/results/stacks.json",
+            "find": "\"run\":\"2\",\"name\":\"replace\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "stacks 팩의 aw:stacks 1과 2를 차례로 실행해 각 반환 스택을 비교한다.",
+            "en": "Run aw:stacks 1 then 2 with the stacks pack and compare every returned stack."
+          }
+        }
+      },
+      {
+        "key": "assignment",
+        "text": {
+          "ko": "set_count는 새 수량에 이전 수량을 더하지 않는다.",
+          "en": "set_count assigns a new quantity without adding the previous count."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/counts.md",
+            "find": "## 한 항목에서 수량을 두 번 설정할 때"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "음수나 스택 상한을 넘는 수량은 몹 처치 시 어떻게 처리되는가?",
+          "en": "How do mob drops handle negative counts or counts beyond the stack limit?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "음수와 실제 몹 처치 시 드롭은 시험하지 않았다"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "loot-wear",
+    "title": {
+      "ko": "전리품 도구의 남은 내구도",
+      "en": "Remaining durability of loot tools"
+    },
+    "page": "content/loot-and-trading",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "tools",
+        "text": {
+          "ko": "set_damage 0.25는 철 곡괭이에 187/250, 다이아몬드 곡괭이에 1170/1561의 소모량을 기록했다.",
+          "en": "With set_damage 0.25, damage was 187 of 250 on iron pickaxes and 1170 of 1561 on diamond pickaxes."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "철 곡괭이의 내구도를 약 25% 남기려면"
+          },
+          {
+            "file": "trials/addon-runtime/results/wear.json",
+            "find": "\"run\":\"1\",\"name\":\"iron_pickaxe_25\""
+          },
+          {
+            "file": "trials/addon-runtime/results/wear.json",
+            "find": "\"run\":\"2\",\"name\":\"diamond_pickaxe_25\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "wear 팩에서 /scriptevent aw:wear 1과 /scriptevent aw:wear 2로 순서를 바꿔 소모량을 읽는다.",
+            "en": "Use /scriptevent aw:wear 1 then /scriptevent aw:wear 2 in the wear pack and read damage in both orders."
+          }
+        }
+      },
+      {
+        "key": "formula",
+        "text": {
+          "ko": "1에서 선택한 비율을 뺀 뒤 최대 내구도를 곱하고 소수점을 내림해 Damage를 쓴다.",
+          "en": "The engine subtracts the selected fraction from one, multiplies by maximum durability and floors the product before writing Damage."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/wear.md",
+            "find": "## 비율에서 Damage로"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "소모량이 최대치인 도구를 실제로 처음 사용하면 어떻게 되는가?",
+          "en": "What happens on the first use of a tool with damage equal to maximum durability?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "이 도구를 처음 사용할 때의 동작"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "loot-labels",
+    "title": {
+      "ko": "전리품 이름과 설명 유지",
+      "en": "Keep loot names and lore"
+    },
+    "page": "content/loot-and-trading",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "order",
+        "text": {
+          "ko": "돌 한 개에 이름과 설명을 붙인 후 수량을 다시 1로 설정하면 두 필드가 사라졌다. 수량을 먼저 정하면 두 필드가 남았다.",
+          "en": "Setting one stone to one again removed its earlier name and lore. Setting the count first preserved both fields."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "돌 한 개를 다시 한 개로 지정해도"
+          },
+          {
+            "file": "trials/addon-runtime/results/labels.json",
+            "find": "\"run\":\"1\",\"name\":\"same\""
+          },
+          {
+            "file": "trials/addon-runtime/results/labels.json",
+            "find": "\"run\":\"2\",\"name\":\"single\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "labels 팩의 aw:labels 1과 2에서 same과 single의 각 스택을 대조한다.",
+            "en": "Run aw:labels 1 then 2 in the labels pack and compare same against single."
+          }
+        }
+      },
+      {
+        "key": "tags",
+        "text": {
+          "ko": "수량을 새로 설정할 때 임시 스택의 태그로 교체하는 경로가 있다.",
+          "en": "A count assignment path replaces the tags with those on a temporary stack."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/labels.md",
+            "find": "## 수량 변경과 태그 교체"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "앞서 적용한 인챈트도 사라지는가?",
+          "en": "Are earlier enchantments also removed?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "인챈트나 다른 커스텀 데이터 보존은 확인하지 않았다"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "loot-gates",
+    "title": {
+      "ko": "확률 조건의 적용 위치",
+      "en": "Where to apply a loot condition"
+    },
+    "page": "content/loot-and-trading",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "placement",
+        "text": {
+          "ko": "chance 0에서 풀과 항목은 빈 배열, 단독 수량 함수는 1개, 3개 다음의 수량 함수는 3개를 남겼다.",
+          "en": "At chance zero the pool and entry returned nothing, a lone count function left one item, and a second count function left the previous three."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "함수의 조건이 실패해도 기본 수량 1개"
+          },
+          {
+            "file": "trials/addon-runtime/results/gates.json",
+            "find": "\"run\":\"1\",\"name\":\"entry_off\""
+          },
+          {
+            "file": "trials/addon-runtime/results/gates.json",
+            "find": "\"run\":\"2\",\"name\":\"last_off\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "gates 팩에서 aw:gates 1과 2를 실행하고 네 위치의 off와 on을 비교한다.",
+            "en": "Run aw:gates 1 and 2 in the gates pack and compare off and on at all four positions."
+          }
+        }
+      },
+      {
+        "key": "parser",
+        "text": {
+          "ko": "풀·항목·함수는 같은 조건 판독기를 쓴다. random_chance는 난수가 설정값보다 작은지 검사한다.",
+          "en": "Pools, entries and functions share the condition parser. random_chance checks whether the draw is less than the configured value."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/gates.md",
+            "find": "## 세 위치의 조건 목록"
+          },
+          {
+            "file": "native-notes/addon-runtime/gates.md",
+            "find": "## 확률 비교"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "여러 가중 항목 중 하나가 조건에 실패하면 나머지의 추첨 확률은 어떻게 되는가?",
+          "en": "How do the odds change when one of several weighted entries fails a condition?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/loot-and-trading.mdx",
+            "find": "여러 항목의 가중치나 실제 몹 처치 드롭은 시험하지 않았다"
           }
         ]
       }
@@ -237,6 +575,513 @@
           {
             "file": "docs/content/recipes.mdx",
             "find": "- 클라이언트 코드의 레시피 종류는 8개이고, 그중에"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "potion-pair",
+    "title": {
+      "ko": "화염 저항 물약 두 병 조합",
+      "en": "Crafting with two fire resistance potions"
+    },
+    "page": "content/recipes",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "pair",
+        "text": {
+          "ko": "마시는 화염 저항 3분 두 병은 data 12 두 개로 제한됐다. 12+12, 12+13, 13+13을 함께 등록하면 연장형과 섞어도 양쪽 순서로 제작됐다.",
+          "en": "Two data 12 ingredients required two three-minute drinkable fire resistance potions. Registering 12+12, 12+13 and 13+13 together accepted mixed durations in either order."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "### 화염 저항 물약 두 병만 재료로 쓰기"
+          },
+          {
+            "file": "trials/addon-runtime/results/potion.json",
+            "find": "\"n\":1,\"test\":\"pair 12 12\""
+          },
+          {
+            "file": "trials/addon-runtime/results/potion.json",
+            "find": "\"n\":2,\"test\":\"pair 12 13\""
+          },
+          {
+            "file": "trials/addon-runtime/results/potion.json",
+            "find": "\"n\":30,\"test\":\"feather 12 12\""
+          },
+          {
+            "file": "trials/addon-runtime/results/firepair.json",
+            "find": "\"n\":1,\"test\":\"pair 12 13\""
+          },
+          {
+            "file": "trials/addon-runtime/results/firepair.json",
+            "find": "\"n\":3,\"test\":\"pair 13 12\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "실험 기능을 끈 로컬 서바이벌에서 potion과 firepair를 별도 월드에 적용하고 2×2 칸에 직접 넣은 뒤 제작 요청과 소비 전후를 대조했다.",
+            "en": "In separate local survival worlds with experiments off, manually fill the 2×2 grid with the potion and firepair packs respectively. Compare crafting requests with inventory changes."
+          }
+        }
+      },
+      {
+        "key": "compare",
+        "text": {
+          "ko": "재료 서술자는 숫자 데이터와 물약 이름을 처리하며 비교 경로에는 32767 예외가 있다.",
+          "en": "Ingredient parsing handles numeric data and potion names. The comparison path includes an exception for 32767."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/potion.md",
+            "find": "## 재료 서술자가 받는 숫자"
+          },
+          {
+            "file": "native-notes/addon-runtime/potion.md",
+            "find": "## 데이터 비교와 예외"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "레시피 책 자동 채우기, 직접 양조한 물약과 원격 서버에서도 같은가?",
+          "en": "Do recipe book autofill, player-brewed potions and remote servers give the same results?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "레시피 책 자동 채우기, 직접 양조한 물약"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tool-wear",
+    "title": {
+      "ko": "조합 도구의 내구도 누적",
+      "en": "Accumulating wear on a crafting tool"
+    },
+    "page": "content/recipes",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "return",
+        "text": {
+          "ko": "일반·전용 제작대의 모양 없는 조합은 도구를 소비했다. 모양 있는 조합의 두 번째 결과는 이름을 잃었고 고정 data 4는 반복해도 4였다. 철 블록 상호작용은 빈칸 없이도 이름을 유지하고 손상값을 3에서 4로 올렸다.",
+          "en": "Shapeless recipes consumed the tool on both tables. A shaped second output lost its name and stayed at damage 4 on reuse with data 4. An iron block interaction preserved the name and raised damage from 3 to 4 even with a full inventory."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "### 조합할 때 도구의 내구도만 깎기"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":25231,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":25967,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":26656,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":26681,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filereturn.json",
+            "find": "\"tick\":25169,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filereturn.json",
+            "find": "\"tick\":25368,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "별도 로컬 서바이벌 월드에서 filetool과 filereturn을 실행하고 제작 전후와 철 블록 사용 후 인벤토리를 비교했다.",
+            "en": "Compare inventories before and after crafting and interacting with iron in separate filetool and filereturn local survival worlds."
+          }
+        }
+      },
+      {
+        "key": "outputs",
+        "text": {
+          "ko": "모양 없는 조합 판독에서 결과 목록이 두 항목 이상이면 진단을 남긴다. 제작 후 이벤트에는 player, block, itemStack이 등록된다.",
+          "en": "The shapeless parser diagnoses a result list with two or more entries. Craft event registration exposes player, block and itemStack."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/filetool.md",
+            "find": "## 결과 목록의 폭과 진단"
+          },
+          {
+            "file": "native-notes/addon-runtime/filetool.md",
+            "find": "## 제작 이벤트 등록"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "event",
+        "text": {
+          "ko": "일반·전용 제작대의 도구 조합에서는 playerCraftRecipe가 기록되지 않았고 석재 절단기의 조약돌 제작은 기록됐다.",
+          "en": "No playerCraftRecipe was logged for the tool recipes at the regular and custom tables. Cutting cobblestone at the stonecutter was logged."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/events.mdx",
+            "find": "- **제작** `{실측}` Windows 정식판 1.26.71.1"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":26469,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":25231,"
+          },
+          {
+            "file": "trials/addon-runtime/results/filetool.json",
+            "find": "\"tick\":25967,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "filetool에서 table, bench, stone의 제작 결과를 꺼내고 before와 after 사이의 craft 기록을 비교했다.",
+            "en": "Take the results for table, bench and stone in filetool and compare craft records between before and after."
+          }
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "멀티플레이 동시 변경, 자동 제작기와 일괄 제작은 어떻게 동작하는가?",
+          "en": "How do concurrent multiplayer changes, automatic crafters and bulk crafting behave?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "두 칸 쓰기는 원자적이지 않으며"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table-grid",
+    "title": {
+      "ko": "윗면 네 칸을 쓰는 월드 제작대",
+      "en": "Four-cell crafting on a block"
+    },
+    "page": "content/recipes",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "grid",
+        "text": {
+          "ko": "윗면 네 칸의 철괴가 상태 15로 저장됐다. 재진입 후 옆면을 누르자 철 다락문 한 개로 바뀌었다.",
+          "en": "Four ingots on the top face persisted as state 15. After rejoining, using the side turned them into one iron trapdoor."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "재접속 뒤에도 상태 15와 변경 번호 6이 유지됐다."
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"creative\",\"t\":28924,\"stage\":\"four\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"creative\",\"t\":29295,\"stage\":\"rejoin\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"creative\",\"t\":29367,\"stage\":\"crafted\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "bench 팩에서 철괴를 윗면에 하나씩 올리고 월드를 다시 연 뒤 옆면을 누른다.",
+            "en": "In bench, deposit one ingot per top cell, reopen the world and press a side."
+          }
+        }
+      },
+      {
+        "key": "ray",
+        "text": {
+          "ko": "같은 윗면 클릭의 z가 상호작용 이벤트에서는 0.75, 시선 레이에서는 0.448로 갈렸다.",
+          "en": "A single press gave z = 0.75 in the interaction event and z = 0.448 in the view ray."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "같은 윗면을 누른 순간 이벤트의 z는"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"survival\",\"t\":27396,\"head\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"survival\",\"t\":27396,\"req\":5,\"who\":\"local\",\"origin\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "서바이벌에서 윗면 남서쪽을 누르면서 before 콜백에서 시선 레이와 이벤트를 함께 읽는다.",
+            "en": "Press the southwest cell in Survival and read the event and view ray in the same before callback."
+          }
+        }
+      },
+      {
+        "key": "restore",
+        "text": {
+          "ko": "지급 공간이 없으면 네 칸이 유지됐다. 서바이벌에서 두 칸을 채워 부수면 철괴 두 개가 떨어졌다.",
+          "en": "A failed grant preserved all four cells. Breaking a two-cell setup in Survival dropped two ingots."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "서바이벌 36칸이 가득 참"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"stage\":\"denied\",\"mask\":15"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"stage\":\"retry\",\"mask\":0"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"stage\":\"mined\",\"mask\":null"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "인벤토리를 채우고 제작한 뒤 빈칸 하나를 만들어 재시도한다. 철괴 두 개를 놓고 파괴한다.",
+            "en": "Craft with a full bag, free one slot and retry. Deposit two ingots and mine the table."
+          }
+        }
+      },
+      {
+        "key": "pairs",
+        "text": {
+          "ko": "같은 틱의 모의 요청 48쌍에서 한 요청씩 반영됐다. 다른 플레이어가 제작 틱에 부수면 네 개의 재료만 반환됐다.",
+          "en": "Exactly one request in each of 48 simulated pairs took effect. Breaking on the craft tick returned only the four ingredients."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "48쌍 모두 한 요청만 반영됐다."
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"pair1\",\"t\":27352,\"requestedCraft\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"pair1\",\"t\":27352,\"requestedBreak\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"pair1\",\"t\":27357,\"stage\":\"broken\""
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"pair2\",\"t\":27355,\"requestedBreak\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "Beta APIs를 켠 두 BDS 월드의 benchpair에서 두 플레이어의 순서를 바꾸며 14틱 간격으로 8회씩 대조하고 제작·파괴를 겹친다.",
+            "en": "With Beta APIs on, alternate the order of two simulated players every 14 ticks in eight rounds per BDS world and overlap crafting and breaking."
+          }
+        }
+      },
+      {
+        "key": "pace",
+        "text": {
+          "ko": "모의 플레이어의 두 번째 사용은 대상을 바꿔도 9틱에서 실패했고 10틱에서는 성공했다.",
+          "en": "Changing the target still left a second simulated use rejected at nine ticks and accepted at ten."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "직전 성공에서 9틱 뒤에는 실패했고"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"split\",\"t\":27062,\"split\":9"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"split\",\"t\":27092,\"split\":10"
+          },
+          {
+            "file": "trials/addon-runtime/results/bench.json",
+            "find": "\"run\":\"pace\",\"t\":27347,\"delay\":9"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "benchpair의 pace와 split으로 재사용 시간, 블록, 슬롯과 모의 플레이어를 바꾼다.",
+            "en": "Use pace and split in benchpair to vary elapsed ticks, block, slot and simulated player."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "블록 상호작용 before 이벤트는 좌표와 첫 입력 여부를 다른 필드에서 꺼낸다.",
+          "en": "The block interaction before event reads its coordinates and first-press flag from separate fields."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/bench.md",
+            "find": "## 같은 이름으로 등록된 두 좌표"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "sim",
+        "text": {
+          "ko": "전용 서버의 모의 사용 경로는 이전 시점과 차이가 10 미만이면 중단하는 분기를 포함한다.",
+          "en": "The dedicated server has a simulated-use branch that stops when the difference from the previous value is below ten."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/bench.md",
+            "find": "## 전용 서버의 모의 입력"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "axes",
+        "text": {
+          "ko": "세 부호 조합에서 보정한 제작대 네 칸에 각각 한 개씩 들어갔다. BDS 모의 입력의 양 끝점 8회는 재료를 쓰지 않았고 안쪽 20회는 한 개씩 썼다.",
+          "en": "Each of three signed positions accepted one ingot per corrected cell. On BDS, eight simulated endpoint inputs kept the ingots and 20 interior inputs spent one each."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "세 제작대에서도 안쪽 네 칸에 철괴가"
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"benchneg\",\"t\":27570,\"req\":12,\"who\":\"local\",\"result\""
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"edgesraw\",\"t\":27101"
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"edgesfixed\",\"t\":27003"
+          },
+          {
+            "file": "trials/addon-runtime/results/faces.json",
+            "find": "\"run\":\"edgesfixed\",\"t\":27411"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "로컬 bench에서 세 위치에 철괴를 놓는다. 별도 BDS에서 Beta APIs를 켜고 benchpair의 edges로 두 축의 양 끝과 중앙선을 검사한다.",
+            "en": "Deposit iron at three signed positions in local bench. Separately enable Beta APIs on BDS and run edges in benchpair to check endpoints and the midpoint on both axes."
+          }
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "두 계정에서 동시에 누르거나 블록을 같은 상태로 재생성하면 어떻게 될까?",
+          "en": "What happens when separate accounts press simultaneously or a replacement block has identical state?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/recipes.mdx",
+            "find": "블록을 똑같이 재생성하는 외부 명령"
           }
         ]
       }
@@ -349,16 +1194,389 @@
         }
       },
       {
-        "key": "scope",
-        "status": "open",
+        "key": "registry",
         "text": {
-          "ko": "대상 월드의 버전과 팩 순서에서도 경계가 유지되는가?",
-          "en": "Is the boundary the same with the target build and pack order?"
+          "ko": "Windows에서 커스텀 아이템을 1개 또는 4개 추가하면 기존 854~888의 35개만 밀렸다. 팩 순서를 바꾸면 854~857의 커스텀 아이템 순서가 바뀌었다.",
+          "en": "Adding one or four custom items shifted only the 35 entries at 854–888. Reversing the two packs reordered the custom items at 854–857."
         },
+        "status": "observed",
         "sources": [
           {
-            "file": "docs/json-ui/conflicts.mdx",
-            "find": "1.26.70.3 854(실측)"
+            "file": "docs/design/item-aux-id.mdx",
+            "find": "기준 등록표의 2,109개 이름"
+          },
+          {
+            "file": "trials/addon-runtime/results/items.json",
+            "find": "\"id\":\"i1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/items.json",
+            "find": "\"id\":\"i2\""
+          },
+          {
+            "file": "trials/addon-runtime/results/items.json",
+            "find": "\"id\":\"i3\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "같은 빌드의 다섯 새 월드에서 아이템 0·1·4·4·0개로 등록표와 HUD를 비교한다. 가운데 두 팩의 순서를 바꾼다.",
+            "en": "Compare the incoming registry and HUD with 0, 1, 4, 4 and 0 added items in five fresh worlds. Reverse the two packs for the second four-item run."
+          }
+        }
+      },
+      {
+        "key": "icon",
+        "text": {
+          "ko": "숫자 854를 바인딩한 칸은 팩 구성에 따라 그림이 바뀌었다. 이름으로 지정한 얼음 공은 다섯 월드에서 그대로였다.",
+          "en": "A slot bound to 854 changed icons across stacks. The ice ball by name kept its icon across all five worlds."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/design/item-aux-id.mdx",
+            "find": "숫자 854를 바인딩한 칸"
+          },
+          {
+            "file": "trials/addon-runtime/results/items.json",
+            "find": "\"id\":\"i0\""
+          },
+          {
+            "file": "trials/addon-runtime/results/items.json",
+            "find": "\"id\":\"i4\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "literal",
+        "text": {
+          "ko": "정의에 쓴 상수 264는 306, 318은 359가 됐다. 512는 512로 남고 513은 358이 됐다.",
+          "en": "Literal 264 became 306 and 318 became 359. Input 512 stayed at 512 while 513 became 358."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/design/item-aux-id.mdx",
+            "find": "두 번째 월드에서 같은 숫자 상수를"
+          },
+          {
+            "file": "trials/addon-runtime/results/item-constants.json",
+            "find": "\"id\":\"i6\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "registry-code",
+        "text": {
+          "ko": "새 정의와 바닐라 등록은 카운터를 공유한다. 이름 없는 숫자 상수는 257부터 옛 표를 조회하고, 빈 결과면 교체를 건너뛴다.",
+          "en": "New definitions and vanilla registrations share a counter. Unnamed literals trigger a legacy lookup at 257 or above. An empty result skips replacement."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/items.md",
+            "find": "## 새로 등록하는"
+          },
+          {
+            "file": "native-notes/addon-runtime/items.md",
+            "find": "## 257은 조회"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "overlap",
+        "text": {
+          "ko": "두 팩에서 아이템 파일 경로가 같아도 이름이 다르면 두 개가 등록됐다. 같은 식별자면 한 개만 등록되고 이름으로 그린 칸도 활성 목록 앞 팩의 그림을 썼다.",
+          "en": "Two packs sharing a file path registered both distinct identifiers. A shared identifier registered once and the first active pack supplied even the named icon."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/design/item-aux-id.mdx",
+            "find": "같은 상대 경로인 A와 E에서도"
+          },
+          {
+            "file": "trials/addon-runtime/results/item-overlap.json",
+            "find": "\"id\":\"jad\""
+          },
+          {
+            "file": "trials/addon-runtime/results/item-overlap.json",
+            "find": "\"id\":\"jda\""
+          },
+          {
+            "file": "trials/addon-runtime/results/item-overlap.json",
+            "find": "\"id\":\"jae\""
+          },
+          {
+            "file": "trials/addon-runtime/results/item-overlap.json",
+            "find": "\"id\":\"jfa\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "두 팩의 아이템 정의 파일 경로와 식별자 일치 여부를 교차해 네 조합을 양쪽 순서로 연다. 경고, 등록표와 HUD를 대조한다.",
+            "en": "Vary file path and identifier equality independently. Open all four pairs in both orders and compare warnings, the registry and the HUD."
+          }
+        }
+      },
+      {
+        "key": "duplicate-code",
+        "text": {
+          "ko": "상위 팩에서 이미 대체한 아이템은 진단 후 새 항목 등록 호출을 건너뛴다.",
+          "en": "The diagnostic path for an item already overridden by a higher pack bypasses the new registration call."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/items.md",
+            "find": "## 이미 등록한 이름"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "하위 폴더와 대소문자가 섞인 파일 순서, 원격 서버와 모바일의 등록 순서는 같은가?",
+          "en": "Do nested paths and case, remote servers or mobile clients change registration order?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/design/item-aux-id.mdx",
+            "find": "경로 깊이, 대소문자"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "armor-meter",
+    "title": {
+      "ko": "착용한 방어구의 손상량과 잔량 읽기",
+      "en": "Read damage and remaining durability on equipped armor"
+    },
+    "page": "content/items",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "slots",
+        "text": {
+          "ko": "플레이어 어태처블의 query.armor_damage_slot(0~3)과 종류별 최대값으로 표시한 손상량과 잔량은 커스텀·철 장비가 보인 42칸에서 스크립트와 일치했다.",
+          "en": "Damage and remainder displayed with query.armor_damage_slot(0–3) and known maxima agreed with script for all 42 visible slots of custom and iron gear."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "정상 화면 11장 중"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorStart\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorTools\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorSwap\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorReload\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "armorslots에서 손에 도구를 들고 장비를 옮긴 뒤 철 방어구를 장착하고 게임을 다시 연다. 색 점과 슬롯별 스크립트 기록을 비교한다.",
+            "en": "In armorslots, hold tools, move equipment, equip iron armor and restart the game. Compare the dots and per-slot readings."
+          }
+        }
+      },
+      {
+        "key": "limit",
+        "text": {
+          "ko": "부츠 복사본 편집 후 다시 장착하면 손상량이 110에서 238이 됐다. 피해 한 번에 239로 남았고 다음에 사라졌다. 철 장비는 unbreakable을 끄고 피해를 줄 때만 손상이 늘었다.",
+          "en": "Equipping edited boots changed damage from 110 to 238. One hit left them equipped at 239, the next removed them. Iron armor damage increased only with unbreakable off."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "다음 피해에 빈 칸"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"run\":1,\"n\":4,"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorWrite\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorLocked\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorWear\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorZero\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorGone\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "copy와 write를 비교하고 서바이벌에서 철 장비 잠금 전후와 커스텀 부츠에 같은 피해를 준다.",
+            "en": "Compare copy and write. In Survival apply the same damage to locked and unlocked iron, then to the custom boots."
+          }
+        }
+      },
+      {
+        "key": "stack",
+        "text": {
+          "ko": "세 조건에서 getEquipment로 받은 스택을 보관하면 세 속성이 각 96회 일치했다. 임시 스택의 컴포넌트를 읽은 세 방식은 각각 전부 예외가 났다.",
+          "en": "Retaining the getEquipment stack matched 96 reads per property over three conditions. Three temporary-stack access patterns always threw."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "스택 보관 시 속성마다 96회"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"run\":1,\"n\":3,"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"run\":1,\"n\":14,"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"run\":2,\"n\":2,"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "각 부위의 damage, maxDurability, unbreakable을 life에서 네 방식으로 8회씩 읽는다.",
+            "en": "Use life to read damage, maxDurability and unbreakable in four ways eight times per slot."
+          }
+        }
+      },
+      {
+        "key": "context",
+        "text": {
+          "ko": "어태처블 part_visibility에서 최대·잔량 쿼리는 아이템이 없다고 기록했다. query.item_remaining_durability는 해석에 실패했다.",
+          "en": "In attachable part_visibility the maximum and remainder queries reported a missing item. query.item_remaining_durability failed to resolve."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "이 식이 들어간 투구 표시 전체가"
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorContext\""
+          },
+          {
+            "file": "trials/addon-runtime/results/armorgauge.json",
+            "find": "\"frame\":\"armorName\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "armorgauge와 armorname을 별도 월드에서 열고 양끝 표식과 오류를 비교한다.",
+            "en": "Open armorgauge and armorname separately and compare the end markers and errors."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "슬롯 쿼리와 스크립트는 장비 컨테이너를 거쳐 손상을 읽는다. 최대·잔량 쿼리는 다른 문맥 필드를 확인한다. 세 스크립트 속성은 스택 참조를 검사한다.",
+          "en": "The slot query and script read damage through the equipment container. The other two queries test a different context field. The script getters validate their stack reference."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/armorgauge.md",
+            "find": "## 장비 칸에서 손상을 읽는 쿼리"
+          },
+          {
+            "file": "native-notes/addon-runtime/armorgauge.md",
+            "find": "## 개별 아이템이 필요한 두 쿼리"
+          },
+          {
+            "file": "native-notes/addon-runtime/armorgauge.md",
+            "find": "## 장비 스택과 컴포넌트의 수명"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "슬롯 4와 다른 몹, 모바일 및 원격 플레이어에서 어느 시점에 값이 갱신되는가?",
+          "en": "When do values refresh for slot 4, other mobs, mobile and remote players?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "슬롯 4, 다른 몹"
           }
         ]
       }

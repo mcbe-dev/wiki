@@ -73,7 +73,7 @@ tile.wiki:toggle_block.name=Toggle Block
 <ToggleScriptExample />
 
 - No `blocks.json`. For a block with geometry, only `sound` is valid in `blocks.json`; a `textures` entry gives the error `trying to override the Geometry component with blocks.json settings`.
-- `wiki:toggle` stays only in the base `components`, and the permutation holds only `material_instances` (MCPE-234714, table below).
+- `wiki:toggle` stays only in the base `components`, and the permutation holds only `material_instances` (see the [permutation measurements](../content/blocks.mdx#custom-component-dispatch)).
 - With `onPlayerInteract`, ordinary use and placement against the block are blocked; you must sneak to place a block next to it.
 
 ### Switching to a custom geometry
@@ -147,7 +147,9 @@ In the BP block `components`, change the geometry and match the boxes to the sha
 - Put `bone_visibility` inside the `minecraft:geometry` object; from 1.26.20 write the values as `"true"`/`"false"` strings or Molang (MCPE-238524).
 - From 1.26.20 `ambient_occlusion` is a number (0 to 10). A boolean gives a misleading `invalid string` error.
 - Write a custom component directly in `components` as `"ns:id": {}` and register it with `blockComponentRegistry.registerCustomComponent` in `system.beforeEvents.startup`. The BP manifest needs a `script` module and `@minecraft/server` 2.0.0 or later, and the entry file imports the component file.
-- If a permutation holds even one custom component, the base custom components are ignored (MCPE-234714). Then write every custom component again in every permutation.
+- The base click can go silent if the last matching custom list lacks `onPlayerInteract` (MCPE-234714). Compare repeating an ID and adding another ID in the [permutation measurements](../content/blocks.mdx#custom-component-dispatch).
+- For a [machine placed already on](../content/blocks.mdx#placing-an-active-machine), include the IDs for placement, tick and break in the on condition. Read the previous state from `brokenBlockPermutation` on break.
+- For a [chest placed again after pickup](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item), check the item’s `minecraft:block_dynamic_properties`. The `(+DATA)` label alone cannot confirm transfer.
 - Custom component parameters nest at most 2 deep.
 - The block name lang key is `tile.<ns>:<id>.name`, in RP `texts/en_US.lang`.
 
@@ -169,7 +171,7 @@ In the BP block `components`, change the geometry and match the boxes to the sha
 | `Block type ... not found` after changing box values | A box is outside the allowed area, or `selection_box` is an array | Keep collision within height 24 and selection within height 16, and write the selection box as one object `{measured}` |
 | `child 'x:y' not valid here` or `component found in input but not present in Schema` | The custom component is not registered (script error, registered on `itemComponentRegistry`, old `format_version`, no script module in the manifest) | Meet the registration conditions. The error goes away only when the script loads |
 | `Block custom component 'x' is not being used by a block` | `format_version` too low or the component in the wrong place | Block format 1.21.90 or later, inside `components` |
-| A custom component is not called in some states | Another custom component in a permutation made the base one ignored (MCPE-234714) | Write every custom component in every permutation |
+| A custom component is not called in some states | Check whether the last matching custom list implements the hook | Keep behavior in the base and vary materials only, or include the shared ID in that condition too |
 | `Identifier must have a namespace / Failed to create Block State Description` | The state name has no namespace | Write it as `ns:name` |
 | `making use of non-registered block state` | A trait state was read without turning the trait on | Add it to `enabled_states` in `traits` |
 | The block stops registering after adding tags | The tag form does not match the block `format_version` | `minecraft:tags` array for 1.26.20 or later, `tag:` components below that `{measured}` |

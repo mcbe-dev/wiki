@@ -279,7 +279,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 ### 버튼 데이터와 칸
 
-- 액션 폼 컬렉션 이름은 `form_buttons`, 값은 `#form_button_text`(글), `#form_button_texture`(아이콘 경로)다. 버튼 수는 `#form_button_length`, 바닐라 팩토리 길이는 `#form_button_contents`다.
+- 액션 폼 컬렉션 이름은 `form_buttons`, 값은 `#form_button_text`(글), `#form_button_texture`(아이콘 경로)다. 전체 행 수는 `#form_button_length`, 바닐라 팩토리 길이는 `#form_button_contents`다.
 - 누르는 칸은 칸 자신에 `collection_details` 바인딩과 `$pressed_button_name: "button.form_button_click"`이 있어야 한다. 빠지면 스크립트에 `canceled`가 온다(COL-04).
 - 라우터가 만든 창 안에서 grid 길이와 칸의 `collection_details`는 `binding_condition: "always"`로 둔다(COL-47). 라벨은 컬렉션 바인딩을 먼저, 그 값을 자르는 view 바인딩을 뒤에 두면 `always` 없이 채워졌다(BND-37).
 - 고정 `collection_index` 칸은 `collection_name`을 가진 `stack_panel`의 바로 아래 자식이어야 한다. 2차원 배치는 세로 스택 안에 `collection_name`을 가진 가로 스택 줄을 둔다(COL-38, COL-50).
@@ -333,10 +333,28 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 | 같은 폼이 여러 장 쌓인다 | 아이템 사용 이벤트마다 폼을 보냄 | 쿨다운이나 열린 폼 검사를 둔다 |
 | 폼이 뜨지 않고 바로 취소된다 | 채팅 등 다른 UI가 열려 있다(`UserBusy`) | 몇 틱 간격으로 다시 연다 |
 
+## 행 수와 클릭 번호 구분
+
+가변 격자의 길이는 `#form_button_length`에 `always`를 주고, 스크립트는 **버튼을 추가한 순서**로 선택을 해석한다. 헤더나 설명문을 넣은 칸도 한 행을 차지한다. 그림만 들어간 빈칸까지 번호를 유지하려면 그 자리에도 `button()`을 보내고 스크립트에서 해당 번호를 무시한다.
+
+Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 같은 라우터 안의 세 격자를 비교했다. 팩은 `@minecraft/server` 2.6.0과 `@minecraft/server-ui` 2.0.0을 요청했고 게임은 각각 2.12.0과 2.4.0을 불러왔다. 버튼만 있는 30행과 4행을 번갈아 열고 93행 뒤에도 4행을 열었다. 조건별 라벨과 보이는 칸 수를 20회 대조했다. `{실측}`
+
+| 길이 바인딩 조건 | 93행 다음 4행의 라벨 / 칸 수 | 헤더·라벨·구분선과 버튼 4개를 섞은 폼 |
+| --- | --- | --- |
+| `always` | 4 / 4 | 7 / 7 |
+| `visible` | 빈 라벨 / 0 | 빈 라벨 / 0 |
+| `always_when_visible` | 4 / 4 | 7 / 7 |
+
+혼합 폼의 일곱 번째 행을 누르면 패킷 응답과 `selection`은 모두 `3`이었다. 클라이언트가 전체 행을 배열에 넣고 버튼에만 `option_index`를 매겼다. 길이를 읽는 코드에는 이전 최댓값과 비교하는 단계가 없다. `{코드}`
+
+![같은 혼합 폼의 A와 W는 7행을 표시하고 가운데 V에는 라벨과 칸이 없다](/img/design/addon-runtime/form-reuse-19.jpg)
+
+빈 라벨은 숫자 0을 관찰한 것으로 세지 않았다. 크기별 `ActionFormData`를 캐시해 다시 열어도 결과가 같았다. 네이티브 화면 객체가 재사용됐는지와 다른 팩토리 구조의 갱신 시점은 확인하지 못했다. 기록은 `trials/addon-runtime/results/forms.json`에 있다.
+
 ## 버전 조건
 
 - Windows 1.26.65에서 문자열을 숫자로 나누는 식은 클라이언트를 멈췄다. 모바일 1.26.63에서는 멈추지 않았다. 모든 판에서 `(#v - 0)`으로 바꾼 뒤 나눈다(EXP-49).
-- `#form_button_length`가 지금까지 본 가장 큰 폼의 버튼 수로 남는 현상은 Windows 1.26.52에서 재었고 Windows 1.26.65.1에서는 재현되지 않았다 `{충돌}`(COL-34). 격자 칸 수를 정확히 맞춰야 하면 칸 수를 따로 보낸다.
+- `#form_button_length`가 지금까지 본 가장 큰 폼의 버튼 수로 남는 현상은 Windows 1.26.52에 기록됐다. 1.26.65.1과 1.26.71.1의 위 조건에서는 재현되지 않았다 `{충돌}`(COL-34). 대상 화면에서 직접 크기를 줄여 확인하고, 잔상이 생기면 별도 개수 값을 보낸다.
 - 모달 폼 `multiselect` 행은 바닐라 1.26.50부터 있다. 1.26.60 프리뷰 바닐라는 이 행에 위쪽 라벨과 툴팁을 두고 머리 버튼 글을 `#multiselect_option_text`로 바꾼다. 이 행을 다시 그리는 팩은 판마다 바닐라 파일을 다시 본다(HOST-47).
 - `@minecraft/server-ui`는 26.70 프리뷰 판(2.4.0-rc, 2.5.0-beta)까지 `ModalFormData`에 `multiselect`가 없다(COL-21).
 

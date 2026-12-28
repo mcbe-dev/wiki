@@ -14,6 +14,10 @@ sources:
   - better-pm-ac
 ---
 
+import CancelGuards from '@site/src/examples/CancelGuards.mdx';
+import BreakFilter from '@site/src/examples/BreakFilter.mdx';
+import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+
 ## Four branches of events
 
 Events are used in the way that "a subscribed callback receives an event object". The official documentation divides events into four groups (Source: ms-learn, `creator/Documents/scripting/events.md`).
@@ -69,9 +73,54 @@ const handler = world.afterEvents.playerSpawn.subscribe((e) => { /* ... */ });
 world.afterEvents.playerSpawn.unsubscribe(handler);  // the same reference is needed
 ```
 
+### Combining block types and permutations
+
+**To protect a specific state, supply only `permutations`.** Including all oak logs in `blockTypes` would also block the other axes. Skip registration when there are no targets. For an existing subscription, pass the returned callback to `unsubscribe`.
+
+<BreakFilter />
+
+`{measured}` In a local Windows 1.26.71.1 release world with experiments off and `@minecraft/server` 2.12.0, we registered the same [BlockEventOptions](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockeventoptions?view=minecraft-bedrock-stable) before and after a player break. With cancellation disabled, we broke stone, glass and oak logs on three axes, then repeated in reverse. Counts are out of ten per phase.
+
+| `blockTypes` | `permutations` | Matches | Before / after |
+| --- | --- | --- | --- |
+| Omitted or empty | Omitted or empty | All blocks for each of the four combinations | 10 / 10 each |
+| Glass | Omitted | Glass | 2 / 2 |
+| Omitted | X-axis log | X-axis log | 2 / 2 |
+| Glass | X-axis log | Glass and X-axis logs | 4 / 4 |
+| Oak log | X-axis log | Logs on all three axes | 6 / 6 |
+| Air | Omitted | None | 0 / 0 |
+
+After each break `event.block` was air, yet the filters matched the broken block. Read the original state from `brokenBlockPermutation`. `{code}` Both phases have a path that accepts a match in either list and a path that accepts two empty lists. Other signals and namespace filters need separate tests.
+
 ### Long jobs and tick time
 
 Count completed units of work when reporting progress for `system.runJob`. On Windows 1.26.65 an idle tick allowed roughly 18 ms, but a tick interval above 50 ms left only one step per tick. A fixed estimate of iterations per tick would drift under load. `{measured}` [Trial conditions](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering)
+
+import JobQueue from '@site/src/examples/JobQueue.mdx';
+
+### Keeping controls responsive during bulk placement
+
+**Give clicks short jobs and reserve a turn for background work each tick.** A building tool can queue a one-block indicator when the player presses a button while a wall is going up. Copy the [queue module](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/queue.mjs) into the BP as `scripts/queue.js`.
+
+<JobQueue />
+
+Use `submit(0, 1, showMarker)` for the indicator and `const cancel = submit(3, cells.length, placeOne)` for background work. Have `placeOne(i)` write one cell. Jobs of equal priority take turns after each cell. Copy the coordinates on submission and recheck chunk availability and block state at execution. Calling `cancel()` skips future steps. Blocks already placed remain in the world.
+
+`{measured}` Windows stable 1.26.71.1, two local flat worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. The four lanes started with 2,048, 512, 384 and 128 cells. Each run added 12 automatic markers and four actual right-clicks. The queue processed 16 cells per tick. We reversed the policy order in the second world. Wait is the difference between the before-event tick and the tick when the server wrote the marker.
+
+| Policy | Wait for eight clicks | Top 2,048 finished | Bottom 128 started → finished |
+| --- | --- | --- | --- |
+| FIFO, finish one job before the next | 63–168 ticks | Tick 128 | Ticks 185 → 192 |
+| Highest priority first, rotate ties | All 0 ticks | Tick 129 | Ticks 186 → 193 |
+| 8, 4, 3 and 1 turns, skip empty lanes | All 0 ticks | Tick 193 | Ticks 1 → 128 |
+
+`{measured}` All policies finished 3,088 cells in 193 ticks with every block verified. In a separate control, four `system.runJob` generators wrote the same 3,072 cells without markers, yielding after each cell. All four runs took two ticks. The first tick accounted for 1,490–1,952 cells. The example chooses a limit of 16 calls. The time each step takes depends on the work it does.
+
+**Release resources explicitly on cancellation.** `{measured}` In both worlds, calling `system.clearJob` before the first step prevented the job from starting. A job that cleared itself on step three ran three times. Neither had entered `finally` after 25 ticks. The normal job entered it once after 12 steps. In two further runs on Windows BDS of the same version, calling `.return()` on an unstarted generator reported `done` but skipped cleanup. Returning from inside the running generator on a stop request or calling an idempotent release function on cancellation freed the reservation once.
+
+`{code}` The local Windows engine can remove a pending record by ID or flag it to skip further iterations. [Procedure and data](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jobs)
+
+Click latency with many jobs at the same priority, network round trips, display latency and mobile throughput remain untested.
 
 ## Handling player join
 
@@ -102,6 +151,119 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 // /scriptevent my:ping hello
 ```
 
+import PackSignals from '@site/src/examples/PackSignals.mdx';
+
+### Discovering features offered by another pack
+
+**Agree on request and reply IDs with the packs you support.** For example, a workbench can look for a grinding feature before displaying its menu. This is the response handler in the provider pack. Only participating packs can be discovered this way.
+
+<PackSignals />
+
+Subscribe to `awbus:reply` first. Record a fresh `nonce` for each request, then send `v` and `nonce` to `awbus:query`. Validate the reply format, protocol version and pending request ID. Count each pack once per request. At the deadline, remove the pending ID and hide features with no reply.
+
+`{measured}` Windows stable 1.26.71.1, local flat world, experiments off, stable `@minecraft/server` 2.12.0. With either BP order, the normal response arrived in the request tick. The example rejected an incompatible version, a stale ID and a duplicate. Closing the window at eight ticks left an empty list both when the provider replied after 12 ticks and when it was absent. **Silence alone cannot establish that a pack is missing.** The trial chose these timings.
+
+For `system.sendScriptEvent`, the receiver saw `sourceType` of `Server` without a source entity, block or dialogue initiator. A pack name in the message does not authenticate the sender. Do not grant items or permissions based on it.
+
+### Troubleshooting missing script events
+
+| Symptom | Observations and action `{measured}` |
+| --- | --- |
+| Only the unfiltered subscriber receives it | Neither `coop` nor `coop:sub` matched `coop:sub:test` from the API. The `coop` filter received `coop:sub.test`. Use one colon and match case. |
+| Second filter has no effect | Registering the same callback twice with different filters kept only the first. One subscription with `{ namespaces: ['coop', 'bee'] }` received both. An empty array received neither. |
+| Changing the filter stops delivery | Unsubscribing and resubscribing the same callback during dispatch of that signal removed it from both. Replacing it on a later tick outside dispatch enabled the new filter alone. |
+| Long JSON is missing | Plain `scriptevent` messages via `Dimension.runCommand` arrived through 2,048 UTF-8 bytes for ASCII and Korean tests. At 2,049 bytes, `successCount` was zero without an exception. The direct API delivered 2,049 bytes. |
+
+See `registry` in `trials/addon-runtime/README.md` for the same setup. The maximum direct API payload and remote server timing remain untested.
+
+## Cancellation within and across packs
+
+When region protection and tool restrictions subscribe separately, **write `event.cancel = true` only when blocking the action**. A second subscriber that always assigns `event.cancel = isBlocked` can undo an earlier decision whenever its own condition is false. The example protects diamond blocks and separately checks for a player whose mining is locked.
+
+<CancelGuards />
+
+We compared `explosion`, `playerBreakBlock` and `playerInteractWithBlock` in a local Windows 1.26.71.1 release world with experiments off and `@minecraft/server` (requested 2.6.0, resolved 2.12.0). Within one pack, both callbacks received **the same event object**. After a cancellation, the next callback still ran, read `true` and could change it to `false`. With one callback in each of two packs, cancellation in the first pack skipped the second pack. `{measured}`
+
+| First action → second action in execution order | Two subscribers in one pack | One subscriber in each of two packs |
+| --- | --- | --- |
+| Leave → leave, or false → false | Both ran, allowed | Both ran, allowed |
+| Leave → true, or false → true | Both ran, canceled | Both ran, canceled |
+| true → leave, or true → true | Both ran, canceled | Only the first ran, canceled |
+| true → false | Both ran, **allowed** | Only the first ran, **canceled** |
+
+“Leave” means no assignment to `cancel`. Order matched subscription order within one pack and the `world_behavior_packs.json` array across the two packs we tested. Reversing A and B produced the same table relative to whichever ran first. This table covers two independent packs.
+
+When allowed, the explosion replaced the glass with air, breaking replaced stone with air, and interaction moved the lever from off to on. Each corresponding after event fired once. Canceled actions left the target intact and produced no after event. These results cover 168 trials with confirmed input. Missing and repeated inputs are separate in `trials/addon-runtime/results/events-held.json`.
+
+`{code}` In this build the inner signal loop does not inspect cancellation after each subscriber. The outer loop reads the final value when a signal returns and decides whether to proceed. Avoid relying on a later pack’s before callback for logging or rewards.
+
+import InteractionGuard from '@site/src/examples/InteractionGuard.mdx';
+
+### Protecting interactive blocks
+
+**Cancel each before event for a protected block.** Use `isFirstEvent` for a notice or form that should appear once. This example blocks vanilla doors, trapdoors, buttons, chests and barrels. Remove a category from `blocked` to allow it. Add explicit IDs for separate controls such as levers and crafting tables.
+
+<InteractionGuard />
+
+`{measured}` Windows stable 1.26.71.1, experiments off, stable `@minecraft/server` 2.12.0, one BP. Two local flat Creative worlds covered 14 targets. We tried both halves of an oak door, a copper door, oak and copper trapdoors, stone and wooden buttons, a lever, normal, trapped, copper and ender chests, a barrel and a crafting table. We used unconditional cancellation for the lever and crafting table control. The second world reversed the policy order.
+
+| Input and handling | Trials with an interaction after event | Trials opening a screen |
+| --- | --- | --- |
+| Allow one click | 28 / 28 | 12 |
+| Hold for about one second, cancel every event | 0 / 28 | 0 |
+| Hold for about one second, cancel only the first event | 28 / 28 | 12 |
+
+`{measured}` Cancelling only the first event let an input with `isFirstEvent === false` operate the same block 4–7 ticks later. A lever even toggled twice back to its starting state. Crafting tables also fired `blockContainerOpened`. We retained two incomplete records and repeated them after missing an initial press on a wooden button and an input on a lever.
+
+**Limit placement exceptions by block, face, posture and item.** `{measured}` Allowing any held block let a standing player open a chest and press a button with red wool. Checking only for sneaking let an empty-handed player open the chest. Under the conditions shown by enabling `allowWool`, sneaking with red wool against the north face of a normal chest or barrel placed one adjacent block without opening a screen in both worlds. Cancelling every event also prevented placement.
+
+`{measured}` We inspected 1,507 default vanilla permutations locally and on Windows BDS of the same build. The `one_way_collidable` tag included 22 doors, 22 trapdoors and 13 fence gates. Only the 22 trapdoors had `trapdoors`. The 15 buttons shared no tag. Matching only IDs ending in `_trapdoor` misses the oak variant, `minecraft:trapdoor`.
+
+`{measured}` Left-clicking still broke the chest and door. Placing redstone blocks beside the oak and copper doors and trapdoors opened all four without a click event. Handle breaking and power changes separately.
+
+`{code}` The event object copies the initial-input flag and initializes its cancellation flag separately. [Procedure, screens and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#blockguard)
+
+Other placement items and faces, hopper extraction, touch input and remote display timing remain untested.
+
+### When protection fails only on glass
+
+`{measured}` Two packs subscribed to `playerBreakBlock` with server module 2.12.0 on the same build. A canceled every break. A second subscriber **in A** wrote `cancel = false` for glass only. B wrote only `false` in this condition. All 12 stone breaks were canceled. For all 12 glass breaks, the second subscriber cleared cancellation on the same object and the glass broke. In the 12 trials where B canceled first, neither A subscriber ran, even for glass.
+
+Across six worlds we reversed the active pack order and varied the dependency (none, A depends on B, B depends on A). The first active pack ran first in each case. Including unchanged controls, 36 of 72 actions succeeded and 36 were canceled. Avoid relying on `dependencies` for protection priority.
+
+### Callback failures and subscription changes
+
+**An exception alone did not cancel the break.** Decide whether to block the action first. When denying it, set `event.cancel = true` before optional work that might fail. When turning rewards off, check the enabled flag inside the handler too. Another callback can unsubscribe it while it is still due to run for the current action.
+
+In the same local Windows environment, one pack registered three callbacks each for the before and after signals of `playerBreakBlock`. Each of eight conditions changed only the first break attempt. We reset the stone and tried twice more, then repeated all conditions in reverse order for 48 actions. `{measured}`
+
+| First action | Outcome of that action | Next two actions |
+| --- | --- | --- |
+| Allow or cancel without an exception | Air when allowed, stone when canceled | Both allowed |
+| Throw in the first before callback before writing cancel | The next two read false and the stone broke | Both allowed |
+| Throw after setting cancel to true | The next two read true, the stone remained and no after callback ran | Both allowed |
+| Throw in the first after callback | The stone had broken and both remaining after callbacks ran | All three after callbacks ran |
+| Replace the second listener from the first after callback | Original second, then third | Third, then replacement |
+
+Replacing the after listener immediately or via `system.run` produced the same listener order. The before callback cannot change subscriptions directly, so we deferred that replacement via `system.run`. The new before listener ran last starting with the next break. [Before signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeeventsignal?view=minecraft-bedrock-stable) · [After signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockaftereventsignal?view=minecraft-bedrock-stable)
+
+`{code}` The after signal queues additions and removals separately while iterating and applies them when the outermost loop finishes. The exception results cover synchronous callbacks in a single pack. See `trials/addon-runtime/dispatch.js` and `results/dispatch*.json`.
+
+### When one of two packs throws
+
+Award rewards after a confirmed break. If a protection callback fails, both the before and after callbacks of another pack may still run.
+
+On Windows release 1.26.71.1 in local Creative with experiments off, two independent packs subscribed to player breaks before and after the action using `@minecraft/server` 2.12.0. We reversed the active order and varied which pack threw across 32 attempts to break stone by hand. The observer only read the event. `{measured}`
+
+| Condition | Attempts | Before callbacks | Outcome |
+| --- | --- | --- | --- |
+| Return normally without canceling | 8 | Both | Air, both after callbacks ran |
+| Throw synchronously before canceling | 8 | Both | Air, both after callbacks ran |
+| First pack cancels, then returns or throws | 4 each | First only | Stone remained, no after callbacks |
+| Second pack cancels, then returns or throws | 4 each | Both | Stone remained, no after callbacks |
+
+`{code}` When the signal returns, the outer loop checks the cancellation flag to decide whether to continue to the next signal. The exception results cover the tested cases only. Asynchronous failures and remote servers remain untested. See `trials/addon-runtime/fault.js` and `results/fault.json` for the code and excluded repeated inputs.
+
 ## Order of after-event handling
 
 After events that occur in the same tick are delivered in a fixed order decided by the engine. Mojang's order table (`engine-after-events-ordering.json` in bedrock-samples) is a list per module version. For example, in 1.3.0 the order is `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave`, and in 1.4.0 `ScriptEventCommandMessage` comes first, followed by `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, the item use family, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit` and `TripWireTrip` (Source: bedrock-samples).
@@ -115,6 +277,32 @@ In a separate control, `world.getLootTableManager().generateLootFromBlock(block,
 ### Type filter control for `entityHitEntity`
 
 On Windows 1.26.70.3 with server 2.6.0, when a player struck a sheep once, an unfiltered `world.afterEvents.entityHitEntity` subscription and one with `entityTypes: ["minecraft:player"]` each fired once. The sheep-only filter did not fire for the same hit. Do not assume this filter refers to the target; check `hitEntity.typeId` in the callback when that is what you need. Verify the filter separately for other event signals.
+
+import SwingStart from '@site/src/examples/SwingStart.mdx';
+
+### Detecting attacks in the air and against entities
+
+**To trigger a skill on the attack motion, subscribe to `playerSwingStart` with the `Attack` filter.** An empty hand has no `heldItemStack`. To require an empty hand, import `HeldItemOption` and add `heldItemOption: HeldItemOption.NoItem` to the options. Use `AnyItem` to require a held item.
+
+<SwingStart />
+
+For contact, read `damagingEntity` and `hitEntity` from `entityHitEntity`. To count positive melee damage, check for `EntityDamageCause.entityAttack` in `damageSource.cause` and `damage > 0` in the after event of `entityHurt`. Triggering the same skill on both swing and contact can process a single attack twice.
+
+`{measured}` Windows release 1.26.71.1, experiments off, one BP, stable `@minecraft/server` 2.12.0. Across 84 trials in two local Survival worlds, the attack filter received 283 of 315 swings. These split into 49 empty-hand and 234 held-item swings. It excluded 24 mining swings and two each for placement, lever use, throwing snowballs and dropping items. All six single air attacks gave one `Attack` each. Holding left for 1.51 seconds gave one swing in air, one against a cow and eight `Mine` swings on stone with an empty hand in each world.
+
+| Eight iron sword presses at the same cow | Trials | Attack | Contacts | Positive damage events |
+| --- | --- | --- | --- | --- |
+| 80 ms apart | 8 | 2–4 | 0, 7 or 8 | 0 or 2 |
+| 180 ms apart | 4 | 7–8 | 8 | 3 |
+| 320 ms apart | 4 | 8 | 8 | 4 |
+
+`{measured}` The intervals are requested input timings. Two 80 ms trials had no hits. The other six had 7–8 hits each. Of 13 single presses that made contact, 11 produced contact then swing in the same tick. In two, the swing preceded contact by a tick. Cancelling damage in the before event left three contacts without a hurt after event. Four hits against Resistance V produced hurt events with zero damage. An empty contact list on the swing tick cannot establish a miss.
+
+`{measured}` **A view query can disagree with a hit on a small target.** We kept a cow 2.5 blocks ahead of a standing player. `getEntitiesFromViewDirection` returned the calf in all five trials looking down 16°, yet none made contact. All five calf trials at 24° and all ten adult trials across both angles made contact. A `getEntitiesFromRay` ray starting 1.62 above the player's feet agreed with the presence of contact in all 20 trials.
+
+`{code}` The example type-checked against versions 2.5.0–2.12.0 among 33 stable declarations. When using both [subscription filters](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingeventoptions?view=minecraft-bedrock-stable), both must match. [Input procedure, screens and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#swing)
+
+Eye height in other poses, mobile touch controls, remote server ordering and a maximum input rate remain untested.
 
 ## Community notes
 
@@ -131,9 +319,9 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Do not destructure `cancel` in before**: `({cancel}) => { cancel = true }` changes only a copy. Always `event.cancel = true`. `cancel` is only a property that cancels the action and does not end the callback, so `return` to skip the code after it.
 - **unsubscribe**: `subscribe()` returns the callback you passed, and `unsubscribe(sameReference)` needs the same reference. It is used for toggleable modules, listeners limited to an entity's lifetime, and one-shot handlers. Do not subscribe to other events inside an event callback (handlers accumulate and leak).
 - **Filter options are the second argument**: `entityHurt.subscribe(cb, { entityFilter: { type: "minecraft:wolf" } })`, `{ entityFilter: { tags: ["parrying"] } }`, `{ allowedDamageCauses: [...] }`, `{entityTypes:["minecraft:player"]}` for `entityHealthChanged`, `{buttons:[InputButton.Jump], state: ButtonState.Pressed}` for `playerButtonInput`. They are server-side filters so efficient.
-- **Multiple subscriptions to the same event**: All handlers run. There is no measurable performance problem, but dispatching with an object map keyed by typeId (`handlers[typeId]?.(event)`) or merging into one is the tidy way. There is also a case where subscribing to the same event several times in one file tangled the behavior.
+- **Multiple subscriptions to the same event** — Combine checks or write only when canceling. See [cancellation within and across packs](#cancellation-within-and-across-packs) before relying on another pack to run.
 - **Only before can cancel**: After events cannot be canceled, and not every after has a before counterpart. List of before events: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldbeforeevents` . You cannot make custom before/after events (the bridge between C++ and QuickJS).
-- **Several packs subscribing to the same before**: once a handler sets `cancel` to true, the other packs' handlers later in the order are not called `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Two packs subscribed to `world.beforeEvents.explosion`, and it was measured twice with the pack order swapped. When the first pack set true, the second pack's handler did not run and the explosion was cancelled. When the first pack set false or left it alone, the second pack was called, and setting true there cancelled it. When both set false or left it alone, it exploded. The result looks like OR, but the reason is "once cancelled, the remaining handlers are skipped", and one pack cannot turn another pack's true back to false. The earlier statement ("one pack's cancel does not stop other packs' handlers") and the report that "the last assignment decides" both disagree with this. Several handlers within one pack and other before events were not measured.
+- **Several packs subscribing to the same before** — Two packs subscribed to `world.beforeEvents.explosion` on Linux BDS 1.26.70.3 (2026-12-10), with pack order reversed for a second run. When the first pack left `true`, the second callback was skipped and the explosion was canceled. When the first wrote `false` or left the value alone, the second pack could still cancel. `{measured}` This BDS test did not cover multiple subscribers in a single pack. Earlier reports that later packs would still run conflict with this observation.
 - **After-event order table**: `https://github.com/Mojang/bedrock-samples/blob/main/metadata/engine_modules/engine-after-events-ordering.json` . Within the same tick the order StartBreak, then Break or Cancel, is guaranteed. The order can get mixed such as a wind charge explosion vs an arrow hit.
 
 #### Renamed or removed events (migration table)
@@ -162,8 +350,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### Block and entity interaction
 
-- **`playerInteractWithBlock`**: before fires on every right click (repeats while held, also when placing), so filter with `event.isFirstEvent` (otherwise double item consumption and duplicate forms). after fires only on blocks with a real interaction. Canceling before also cancels block placement, sleeping, campfire cooking and so on, and `playerPlaceBlock` before/after do not fire either (the interaction is handled first; the client briefly shows the block and the arm swings). `itemStack` (not `item`) is on the event and is undefined for an empty hand, and read-only in before. "aligned/snappable placement" (moving while holding) can fire interact with the air/up face.
-- **Blocking interaction but allowing placement**: No clean way. A heuristic of not canceling if the held item is a block (`BlockTypes.get(itemStack.typeId)`) or when sneaking (it misjudges when pressing a button holding dirt). The block component `onPlayerInteract` prevents placing on that block without sneaking, so for cases where another block must be attached, such as stripping a log, `world.beforeEvents.playerInteractWithBlock` + `system.run` is better. A custom block becomes interactable and swings the arm.
+- **`playerInteractWithBlock`**: Before events repeat while held and also fire during placement. Use `event.isFirstEvent` to avoid duplicate consumption and forms. Apply [interaction guards](#protecting-interactive-blocks) on every event. after fires only on blocks with a real interaction. Canceling before also cancels block placement, sleeping, campfire cooking and so on, and `playerPlaceBlock` before/after do not fire either (the interaction is handled first; the client briefly shows the block and the arm swings). `itemStack` (not `item`) is on the event and is undefined for an empty hand, and read-only in before. "aligned/snappable placement" (moving while holding) can fire interact with the air/up face.
+- **Blocking interaction but allowing placement**: See the [sneak and specific item example](#protecting-interactive-blocks). Checking just one condition can still open a chest or press a button. The block component `onPlayerInteract` prevents placing on that block without sneaking, so for cases where another block must be attached, such as stripping a log, `world.beforeEvents.playerInteractWithBlock` + `system.run` is better. A custom block becomes interactable and swings the arm.
 - **Entity interaction**: `afterEvents.playerInteractWithEntity` fires only when an interaction really happens (it has `minecraft:interact` or taming/feeding succeeded; iron golem, warden and so on only in before). To catch all, before + `system.run`. There is also a case where it did not fire without Beta APIs.
 - **Direction**: A report that `blockFace` North/South look swapped in `playerInteractWithBlock` (use them swapped). Bell ringing detection is a combination of after interact + (not sneaking or empty hand/axe/hoe), and comparing `toggle_bit` is a bug.
 - **Water/lava buckets**: Canceling `itemUse` does not stop them, while canceling `playerInteractWithBlock` before works (for blocks that can hold water, also check `isWaterlogged`). For a desync where flooding shows only on the client after canceling a liquid placement, toggle the block state to refresh. Compute the bucket placement position with `itemStartUseOn` + `blockFace` (`playerPlaceBlock` does not include buckets). A custom block `onPlayerInteract` does not fire when holding a bucket.
@@ -195,7 +383,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **The Identify Block (pick block) key** cannot be read as an input from scripts.
 - **State properties**: `isSneaking`, `isSprinting` (read-only, useless when movement is disabled), `isJumping` (true while climbing scaffolding), `isOnGround`, `isFalling`, `isClimbing` (ladders only), `isInWater`, `isGliding` (read-only), `isSleeping`. The only sneak event is `entityStartSneaking` (added ~2026-05, no stop), so polling every tick is also cheap enough. There is no sleep start event (poll `isSleeping`).
 - **Jump detection (including auto jump)**: In one `runInterval`, `isJumping`, `!isOnGround && !isInWater && !isClimbing`, a narrow range of vertical speed (scaffolding Y speed `0.15000152587890625`; no `===` on floats), and reset the cache when returning to the ground. Knockback (shield, fishing rod, rapids, slime) can cause false positives. For manual jumps only, `playerButtonInput`.
-- **Swing/left click**: `world.afterEvents.playerSwingStart` (`player`, `heldItemStack`, `swingSource`: Attack/Build/Drop and so on, `EntitySwingSource`) detects air punches. It is in stable `@minecraft/server` since 2.5.0 (1.26.0, published 2026-02-10) `{code}` (Source: npm-minecraft-server type definitions). Before that it was beta only (undefined in stable 1.9.0). It fires for every swing including interactions, is limited to about 6 cps (`entityHitEntity` is accurate for CPS counting), and on mobile there is no swing unless you hit a block/entity (the attack button of the new touch scheme works). It fires in step with the actual arm swing, so clicks during the swing interval are missed, and it can come 1 tick early. The enum value is `EntitySwingSource.Attack` (capitalized). A `minecraft:piercing_weapon` item also fires this event. There is no before event to cancel. There is no API to force a swing animation. Neither the stable 2.11.0 types nor the 2.14.0-beta types of the 27.0 Preview have any `swing()` method `{code}` (Source: npm-minecraft-server type definitions). It has no block information, so if a raycast misses on mobile, use `playerStartBreakingBlock`. The name `playerSwing` (2025-12) was also mentioned early on.
+- **Swing/left click**: `world.afterEvents.playerSwingStart` (`player`, `heldItemStack`, `swingSource`: Attack/Build/DropItem and so on, `EntitySwingSource`) detects air punches. It is in stable `@minecraft/server` since 2.5.0 (1.26.0, published 2026-02-10) `{code}` (Source: npm-minecraft-server type definitions). Before that it was beta only (undefined in stable 1.9.0). It includes interactions. Compare the reported limit of about six swings per second and the suggestion to count hits with the [repeated input tests](#detecting-attacks-in-the-air-and-against-entities). On mobile there is no swing unless you hit a block/entity (the attack button of the new touch scheme works). It fires in step with the actual arm swing, so clicks during the swing interval are missed, and it can come 1 tick early. The enum value is `EntitySwingSource.Attack` (capitalized). A `minecraft:piercing_weapon` item also fires this event. There is no before event to cancel. There is no API to force a swing animation. Neither the stable 2.11.0 types nor the 2.14.0-beta types of the 27.0 Preview have any `swing()` method `{code}` (Source: npm-minecraft-server type definitions). It has no block information, so if a raycast misses on mobile, use `playerStartBreakingBlock`. The name `playerSwing` (2025-12) was also mentioned early on.
   - **Windows 1.26.70.3 measurement:** A fresh flat test world ran Swing BP 1.0.0 with stable Script API 2.12.0. A general pack warning appeared, and the `BEGIN` marker and received events confirmed execution. An empty-hand air swing gave `Attack` (tick 1896, sequence 9). A confirmed dirt placement gave `Build` (tick 2220, sequence 13), and the cell was restored to air at tick 2225. A Creative swing aimed at an armor stand gave `Attack`, but the stand disappeared and no `HIT_TARGET` was captured, so it was excluded as a confirmed hit. In a separate Survival trial at about 2.5 blocks, a hit on the dedicated armor stand gave `HIT_TARGET` (tick 3356, sequence 3) and an `Attack` swing in the same tick (sequence 4, `held: null`). This establishes the distinction for the tested inputs. General event ordering and `None` semantics remain unmeasured. See `addons/re12-probes/results/client-player-swing-start-1-26-70-3.json` for timings and the separate binary string receipt. [Event API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingstartafterevent?view=minecraft-bedrock-stable) · [Swing sources](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityswingsource?view=minecraft-bedrock-stable)
 - **Mobile left click on air**: detected with an item that uses the spear item component. It reportedly worked in 26.50 and is buggy in 26.60 `{single report}`.
 - **Left click on air after 26.60**: one report says the script swing event detects it fine; another says only an animation controller works on mobile and clicks are often missed even on PC `{conflict}`.
@@ -229,7 +417,28 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Effects**: `effectAdd` (before/after) `{entity, effectType}` - the `effectType` in before is a localized display string ("Mining Fatigue") and not a typeId, it does not fire when re-adding an already applied effect, an `Effect` instance becomes invalid after `removeEffect`, and `EffectTypes.get()` inside before throws. Used for witch potion detection. To act on an effect such as poison, run a `system.runInterval` at the effect's damage rate from `world.afterEvents.effectAdd` and clear it when the effect is gone. Replacing vanilla poison with another effect breaks compatibility with other add-ons that check for that effect; the alternative is to cancel the `magic` damage and reimplement it.
 - **Health/healing**: `world.afterEvents.entityHealthChanged` (oldValue/newValue; better than intervals for a low-health effect), `entityHeal` before/after (2025-12 Preview; canceling in before is beta only as of 2.8.0-beta; `EntityHealCause`/`HealReason` `SelfHeal`, `TotemOfUndying` in 26.20.23-24).
 - **Dimension/weather/others**: `playerDimensionChange` (after only, cannot block portals; to send back, the default spawn is better than `fromLocation`), `weatherChange` (the dimension string is inconsistent in case as `overworld`/`Overworld`, so use `DimensionTypes.get(id)?.typeId` or normalize), `pressurePlatePush` (`source`, no before, does not fire for a second player on an already pressed plate), `afterPlayerUseNameTag` (Preview 2026-03), `EntityUpgradeAfterEvent` (entity versioning `https://learn.microsoft.com/en-us/minecraft/creator/documents/entity-versioning`), `packSettingChange` (custom pack settings, experimental), `system.beforeEvents.shutdown`.
-- **Crafting**: `world.afterEvents.playerCraftRecipe` (out of beta in 26.70 and stable in `@minecraft/server` 2.12.0, Source: minecraft-changelog-26-70) does not fire for crafting table recipes (a report says this is still the case in Preview). Reports disagree on where it does fire: one says only the stonecutter, another says the stonecutter, the crafter and a few others as of 26.70 `{conflict}`.
+- **Crafting** `{measured}` On Windows release 1.26.71.1 in local survival with experiments off and stable `@minecraft/server` 2.12.0, a `world.afterEvents.playerCraftRecipe` subscription logged no event when taking the output of [tool and armor recipes](../content/recipes.mdx) at a regular or custom-tagged table. Cutting stone into cobblestone in the same world reported the stonecutter as `block` and cobblestone as `itemStack`. `{conflict}` Reports disagree on the crafter, which was not tested here. Source for stabilization in 26.70 is minecraft-changelog-26-70.
+
+#### Detecting a block destroyed by a piston
+
+For **a block you define**, check whether `blockDestructionSource` in the custom component's `onBreak` is a piston or sticky piston. Read the base position from `source.location`, the destroyed cell from `event.block.location`, and the original type and states from `brokenBlockPermutation`.
+
+For this example add `"aw:watch": {}` and `"minecraft:movable": { "movement_type": "popped" }` to the block's `components`. The latter makes the block break when pushed. Add only the watcher to preserve an existing movement behavior.
+
+<PistonBreak />
+
+`{measured}` Two local flat worlds on Windows release 1.26.71.1 with stable `@minecraft/server` 2.12.0 and experiments off. Pistons faced +X. Distances below are in blocks from the base.
+
+| Layout | Break observation | Attached locations on extension |
+| --- | --- | --- |
+| Popped block touching a regular or sticky piston | The base was the source. The first cell already contained the arm. | Empty |
+| Popped block behind stone | The base was the source. The second cell was already a `moving_block`. | Only the first cell where stone started |
+| Movable custom block | No break callback on push or pull. The state survived movement. | First cell |
+| Torch alone or empty space | The torch disappeared. Both layouts gave the same list. | Empty |
+
+With `doTileDrops` off, all three piston breaks still reported the source and original state. Both `/setblock … air destroy` and `setType` on the same tick triggered callbacks with no source block. A missing source alone cannot identify a cause.
+
+**Vanilla blocks** do not have this custom component. `{code}` Both attachment methods read the same coordinate array. `{measured}` When a torch behind stone disappeared, only the stone's starting position was listed. For a small machine, consider caching candidate permutations before activation and comparing after motion ends. Concurrent changes make attribution uncertain. See `pistontrace` in `trials/addon-runtime/README.md` for reproduction.
 
 #### Events that do not exist (reports as of 2026-11)
 

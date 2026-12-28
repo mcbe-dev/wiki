@@ -9,6 +9,9 @@ sources:
   - bedrock-samples
 ---
 
+import LootLabels from '@site/src/examples/LootLabels.mdx';
+import LootConditions from '@site/src/examples/LootConditions.mdx';
+
 # Loot tables and trade tables
 
 A loot table is JSON that picks some items from a declared collection of items, and a trade table is JSON that holds the trades of an entity. Neither is registered on its own. They are referenced by path from elsewhere (entities, blocks, `/loot`, structure chests). The evidence is the loot docs of the Bedrock Wiki (0930b39), MS Learn (a9fd1c0), `loot_tables/` and `trading/` of bedrock-samples (15701fa9), and community research.
@@ -68,7 +71,7 @@ A pool with a `tiers` object picks exactly one entry (mostly for mob equipment).
 ```
 
   Commonly used functions are `set_count`, `set_name`, `set_lore`, `set_data`, `enchant_with_levels`, `enchant_randomly`, `looting_enchant`, `furnace_smelt` and `exploration_map` (the `destination` of a map trade, for example `village_taiga`).
-- Conditions attach to pools or entries.
+- Conditions can attach to pools, entries or individual functions. See [where to put loot conditions](#where-to-put-loot-conditions).
 
 ```json
 {
@@ -201,14 +204,97 @@ This is the result of reading the client code (the loot function registry, the c
 - Every condition takes an `operator`. `"=="` and `"equals"` (default) leave it as is, and `"!="` and `"not"` invert the condition. `"!="` on `random_chance` 0.0 dropped in all 20 runs and `"!="` on 1.0 gave 0 items. `"=="` and `"equals"` gave 0 items and `"not"` gave 20. Any other value (`"xx"`) logs `Invalid loot condition operator "xx". Expected "==", "equals", "!=", or "not".` and the condition is dropped, so it always dropped `{measured}`. The vanilla `abandoned_camp_common_chest.json` uses `"operator": "!="` on `biome_has_tag` `{code}`.
 - An unknown condition name (`minecraft:random_chance`, `re8_nonexistent`) always dropped without a log line, as if the condition were absent. Since a typo is not reported, copy condition names from the list without a prefix `{measured}`.
 - An unknown function name logs `Unsupported looting function: set_countx` and only that function is dropped (count 1). A function name is cut at the `:`, so `foo:set_count` worked as `set_count` (count 5 over 10 runs gave 50) `{measured}`.
-- A decimal `count` in `set_count` gave 1 in all 100 runs for 1.5, and `{min: 0.5, max: 2.5}` summed to 101 over 100 runs. It looks like truncation, but only the distribution was seen and individual values were not checked `{measured}`.
+- A decimal `count` in `set_count` gave 1 in all 100 runs for 1.5, and `{min: 0.5, max: 2.5}` summed to 101 over 100 runs. The earlier trial recorded only the sum for the range `{measured}`.
+
+### Fractional loot counts
+
+**For a 50% chance of one item**, set the count to 1 and use a `random_chance` condition. A fixed count of `0.5` returned an empty array in all 1,024 calls. To guarantee one item with a chance of a second, use the integer range `{min: 1, max: 2}`.
+
+`set_count` floors both endpoints before drawing an integer from the inclusive range. This explains why 1.9 to 2.1 yields one or two items while 1.1 to 1.9 always yields one `{code}`.
+
+We called `generateLootFromTable` with a single stone entry in a local world on Windows stable 1.26.71.1 with experiments off. Each fixed count listed together was tested separately for 1,024 calls. Arrows connect min to max `{measured}`.
+
+| count | Empty array | One item | Two items |
+|---|---:|---:|---:|
+| 0, 0.5 | 1,024 | 0 | 0 |
+| 1, 1.5, 1.99 | 0 | 1,024 | 0 |
+| 2 | 0 | 0 | 1,024 |
+| 0.9 → 1.1 | 513 | 511 | 0 |
+| 0.5 → 2.5 | 342 | 336 | 346 |
+| 0 → 2 | 315 | 351 | 358 |
+| 1.9 → 2.1 | 0 | 497 | 527 |
+| 1.1 → 1.9 | 0 | 1,024 | 0 |
+| 0.1 → 2.9 | 358 | 338 | 328 |
+
+The frequencies do not establish exact probabilities. Negative counts and drops from actual mob kills remain untested.
+
+### Giving more than one stack
+
+Reward scripts should **iterate over the entire array** from `generateLootFromTable`. Giving only the first element loses 65 of 129 stone. When filling an inventory, handle the remainder from each `addItem` call as well.
+
+We called 16 tables eight times each on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0. Each example below uses one pool, one entry and one roll. Brackets show stack sizes in return order `{measured}`.
+
+| Item | Limit | Limit + 1 | Twice the limit + 1 |
+|---|---:|---|---|
+| Stone | 64 | [64, 1] | [64, 64, 1] |
+| Ender pearl | 16 | [16, 1] | [16, 16, 1] |
+| Iron pickaxe | 1 | [1, 1] | [1, 1, 1] |
+
+Two `set_count` functions on one entry with 60 followed by 10 yielded ten stone. Reversing them yielded 60. The last count wins. For two full stacks, set one entry to the stack limit and use `rolls: 2` on its single-entry pool. All three items returned two full stacks `{measured}`. The native trace confirms assignment of the new count `{code}`. Arbitrarily large counts, insufficient chest space and actual mob drops remain untested.
+
+### Setting remaining tool durability
+
+To leave about 25% durability on an iron pickaxe, use `{"function":"set_damage","damage":0.25}`. **The input is the fraction to keep.** The Script API property `ItemDurabilityComponent.damage` reports durability already spent, so it reads 187 with 63 remaining.
+
+For the tested vanilla tools, damage is `floor((1 - fraction) × maximum durability)`. The engine uses single precision and floors the spent amount `{code}`. We read the following values with `generateLootFromTable` on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0. All eight calls per condition agreed `{measured}`.
+
+| Input damage | Iron damage / 250 | Diamond damage / 1,561 |
+|---|---:|---:|
+| 0 | 250 | 1,561 |
+| 0.25 | 187 | 1,170 |
+| 0.5 | 125 | 780 |
+| 0.75 | 62 | 390 |
+| 1 or function omitted | 0 | 0 |
+
+Setting both endpoints to 0.25 matched the fixed value. Applying 0.25 followed by 0.75 matched 0.75 alone. An input of zero still returned a pickaxe with damage equal to its maximum durability. First use of that tool, custom tools and inputs outside 0 to 1 remain untested.
+
+### Keeping loot names and lore
+
+**Put `set_name` and `set_lore` after the final `set_count`.** Even setting one stone back to one removed the earlier name and lore. One native count assignment path replaces the tags with those of a fresh stack `{code}`.
+
+For example, use this `functions` array on one entry to get 65 stone in two stacks of 64 and one, both named Token with two lines of lore.
+
+<LootLabels />
+
+We tested 16 cases eight times each with `generateLootFromTable` on Windows stable 1.26.71.1, local world, experiments off, server module 2.12.0 `{measured}`.
+
+- With 65 stone, setting the count last removed both fields from both stacks. Name → count → lore kept only the lore. Both iron pickaxes kept their labels with count first and lost them with count last.
+- Following two lines with `["Third"]` left only Third. An empty array `[]` kept both original lines. The writer returns early for an empty list `{code}`.
+- We inspected `nameTag` and `getLore()` on the returned stacks. Enchantments and other custom data remain untested.
+
+### Where to put loot conditions
+
+**To withhold the reward**, put `conditions` on the pool or entry. **For a guaranteed reward with a chance to change its size**, put them on the `set_count` function. A failed function condition can leave the default count of one. To guarantee three items with a chance of seven total, set three first and put the condition only on the second function.
+
+<LootConditions />
+
+Each table had one pool, one stone entry and one roll. Here 3 → 7 means two consecutive count functions. We called `generateLootFromTable` eight times for each of 16 cases on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0 `{measured}`.
+
+| Condition on | Counts | Chance 0 | Chance 1 | Both orders of 1 and 0 together |
+|---|---|---|---|---|
+| Pool | 3 → 7 | Empty array | 7 | Empty array |
+| Entry | 3 → 7 | Empty array | 7 | Empty array |
+| Only function | 3 | 1 | 3 | 1 |
+| Second function | 3 → 7 | 3 | 7 | 3 |
+
+All three locations use the same condition parser. `random_chance` passes when the random value is below the configured chance `{code}`. The example uses 0.25 for illustration. The trials used 0 and 1 to isolate each branch. Multiple weighted entries and actual mob kills remain untested.
 
 ### Individual functions
 
 - `random_aux_value` has the same implementation as `set_data`. Its members are `data` (fixed) or `values` (random from a `{min, max}` range), and with neither the log gets `Invalid json keyname for specifying the data range for set_data function. Only 'data' and 'values' are supported.`. `data: 5` on a potion gave the same potion in all 5 items and `values: {min: 1, max: 20}` mixed 8 kinds. `set_data` with `data: 5` was the same `{measured, code}`. This differs from the reference's explanation that it is similar to `random_block_state`.
 - `set_stew_effect` accepts `effects` as a single object or an array (no log line). It reads only `id` (integer) of an entry and does not read `duration` `{code}`. The effect content was not checked.
 - `amplifier` of `set_ominous_bottle_amplifier` was accepted without a log line both as a number and as `{min, max}`. The amplifier value was not read `{measured}`.
-- Only `carry_over_block_entity_data` is behind the experiment gate. In a world with `upcoming_creator_features` off, `Unsupported looting function outside of Upcoming Creator Features Experiment: carry_over_block_entity_data` was logged, only the function was dropped, and the item dropped normally `{measured}`. The other 26 are independent of the experiment `{code}`.
+- Only `carry_over_block_entity_data` is behind the experiment gate. In a world with `upcoming_creator_features` off, `Unsupported looting function outside of Upcoming Creator Features Experiment: carry_over_block_entity_data` was logged, only the function was dropped, and the item dropped normally `{measured}`. The other 26 are independent of the experiment `{code}`. In [Windows 1.26.71.1 Survival](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item), the item dropped without the values with experiments off. Enabling the experiment restored both packs’ properties on placement.
 - `enchant_book_for_trading` reads, besides `base_cost` (default 2), `per_level_cost` (3), `base_random_cost` (5) and `per_level_random_cost` (10), an array `enchantments: [{name, min, max}]`. It is a member the reference lacks and it was not measured in the game `{code}`.
 - `exploration_map` reads only the `destination` string in the code. The report above that `decoration` and `search_radius` are supported was not found in the code. Whether they are read elsewhere is unknown `{code}`.
 

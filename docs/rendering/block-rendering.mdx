@@ -29,6 +29,24 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-notebook, mcbe-web-t
 
 **RenderPair 1.0.0 클라이언트 실측.** 새 평지 Windows Bedrock 1.26.70.3 월드에서 같은 칸을 같은 북동쪽 시점으로 보았다. `uv_keys`는 북쪽 면이 빨강, 동쪽 면이 파랑, 윗면이 회색이었고 `uv_base` 대조는 세 면 모두 회색이었다. `cull_a`의 동쪽 면은 공기나 다른 ID인 `cull_b`가 이웃이면 보였다. 같은 `cull_a`가 이웃이면 가까운 칸 경계의 면이 사라졌고 먼 쪽 바깥 면은 그대로 보였다. 지오메트리에서 컬링 규칙을 뺀 `cull_off` 쌍은 두 면 모두 보였다. 화면에서 분리해 판독할 수 있는 면만 비교했다. 하단은 화면 밖이었다. 픽스처와 화면 관측 기록 `client-renderpair-1-26-70-3.json`은 `addons/re12-probes`에 있다.
 
+import RailCulling from '@site/src/examples/RailCulling.mdx';
+
+## 연결 가구의 본 두 개를 함께 숨기기
+
+**같은 방향과 조건으로 규칙을 두 번 쓰고 `geometry_part.bone`만 바꾼다.** 예를 들어 벤치를 이어 붙일 때 팔걸이와 다리를 함께 숨길 수 있다. 아래 파일을 RP의 `block_culling/pair.json`에 넣고 BP 블록의 `minecraft:geometry.culling`에 `aw:pair`를 지정한다. 모델의 본 이름과 규칙의 이름을 맞춘다.
+
+<RailCulling />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔. 동쪽에 같은 블록을 놓자 위 두 본은 사라지고 규칙이 없는 가운데 본은 남았다. 규칙을 하나만 둔 대조군에서는 한 본만 사라졌다. 다른 ID를 붙이거나 이웃을 치우면 세 본이 보였다. 배치와 측정에만 스크립트를 사용했다.
+
+| `minecraft:transformation` Y 회전 | 0° | 90° | 180° | 270° |
+| --- | --- | --- | --- | --- |
+| `east` 규칙이 반응한 이웃 | 동 | 북 | 서 | 남 |
+
+이웃의 회전은 0°로 고정했다. `same_block`은 두 블록의 방향이 달라도 작동하므로 같은 방향의 벤치만 연결하려면 이 조건만으로는 부족하다.
+
+**충돌은 따로 설계한다.** `minecraft:collision_box`가 `true`인 블록에서 바깥 본 위 갑옷 거치대의 발은 컬링 전후 모두 Y = −51에 머물렀다. 블록을 없애자 −52로 내려갔다. 재현 자료는 `trials/addon-runtime/README.md`의 `rails`에 있다. 중첩된 자식 본까지 함께 가려지는지는 확인하지 않았다.
+
 ## render method 선택
 
 - `opaque`: 불투명. 투명 픽셀이 필요하면 투명 픽셀을 불투명 색으로 바꾼다.

@@ -13,6 +13,7 @@ sources:
 ---
 
 import PlayerCounterExample from '@site/src/examples/PlayerCounter.mdx';
+import BlockItemProperties from '@site/src/examples/BlockItemProperties.mdx';
 
 ## 동적 속성(dynamic property)
 
@@ -32,13 +33,128 @@ paint.intensity += 1;
 world.setDynamicProperty("samplelibrary:longerjson", JSON.stringify(paint));
 ```
 
-핵심 한계는 문자열 하나당 32,767 바이트, 팩 UUID별 샌드박스(UUID를 바꾸면 이전 데이터가 안 보임)다. 그래서 업데이트할 때는 팩 UUID를 유지하고 `version`만 올린다.
+문자열 하나의 한도는 32,767바이트다. 저장한 값에 다시 접근하려면 [대상별 UUID](#missing-values-after-an-update)를 유지한다.
 
 이 한도는 JavaScript의 `string.length`가 아니라 UTF-8 바이트로 잰다. Windows 1.26.70.3에서 ASCII·한글·이모지로 만든 32,767바이트 값은 그대로 저장해 읽었고, 32,768바이트 값은 모두 거부됐다. [실측값](https://github.com/mcbe-dev/wiki/blob/research/re11-probes/addons/re11-probes/results/windows-1-26-70-3.json)
 
 [`world.clearDynamicProperties()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world#cleardynamicproperties)는 호출한 행동 팩의 월드 동적 속성을 한꺼번에 지운다. 한 키만 지우려면 `setDynamicProperty(id, undefined)`를 사용한다.
 
 `Dimension.spawnItem()`이 반환한 `minecraft:item` 엔티티에서는 `setDynamicProperty`로 문자열을 쓰고 같은 엔티티에서 바로 읽을 수 있었다(Windows 1.26.70.3, API 2.6.0). 아이템 엔티티 자체의 값이다. 줍거나 합쳐진 뒤에도 `ItemStack`이 값을 유지한다는 뜻은 아니다.
+
+### 업데이트 뒤 값이 보이지 않을 때
+
+업데이트 전 manifest와 새 manifest에서 **행동 팩의 `header.uuid`와 `type: "script"`인 모듈의 `uuid`를 둘 다 유지**한다. 퀘스트 진행도는 남고 도구의 강화 수치만 사라졌다면 스크립트 모듈부터 대조한다.
+
+Windows 정식판 1.26.71.1의 로컬 평지 월드에서 실험 기능을 끄고 같은 키 `aw:shared`를 월드, 플레이어, 슬롯 0의 철 곡괭이에 각각 썼다. 팩이 요청한 `@minecraft/server` 2.6.0은 콘텐츠 로그에서 2.12.0으로 올라갔다. 같은 저장본을 조건별로 복제해 새 월드로 가져온 뒤 `getDynamicProperty`와 키 목록을 읽었다. ‘없음’은 조회 결과가 `undefined`이고 키 목록에도 없었다는 뜻이다. `{실측}`
+
+| 바꾼 항목 | 월드 | 플레이어 | 곡괭이 `ItemStack` |
+|---|---|---|---|
+| 버전만 1.0.0 → 1.0.1 | a1 | a2 | a3 |
+| 데이터 모듈 UUID만 | a1 | a2 | a3 |
+| 스크립트 모듈 UUID만 | a1 | a2 | 없음 |
+| 헤더 UUID만 | 없음 | 없음 | a3 |
+| 세 UUID 모두 | 없음 | 없음 | 없음 |
+
+저장 로그와 정식판 코드에서도 월드·플레이어는 헤더 UUID 아래에서, 곡괭이는 스크립트 모듈 UUID 아래에서 키를 찾았다. `{코드}` 새 UUID 세 개로 다른 값을 기록한 뒤 원래 팩을 넣었을 때와, 팩 없이 한 번 저장한 뒤 원래 팩을 넣었을 때 모두 `a1`, `a2`, `a3`이 돌아왔다. `{실측}`
+
+**복구 확인은 복제본에서 먼저 한다.** 초기값을 쓰기 전에 기존 UUID로 읽고, 적용된 팩과 버전을 확인한다. 게임을 켠 채 같은 월드 폴더의 파일만 바꾼 예비 시험에서는 활성 목록에 이전 헤더가 남았다. 이 회차는 표에서 제외했다. 명시적으로 지운 키의 복구, 오래된 월드의 이관, Realms는 확인하지 않았다.
+
+서로 다른 두 팩이 같은 세 대상에 같은 키를 써도 값은 분리됐다. A에서 `world.clearDynamicProperties()`를 호출하자 A의 플레이어와 곡괭이 값이 남았다. 이어서 플레이어와 곡괭이에도 차례로 호출하고 곡괭이를 `setItem`으로 돌려놓았다. 다시 열었을 때 A의 세 값은 없고 B의 세 값은 남았다. `{실측}` [실험 절차와 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime)
+
+### 여러 키를 쓸 때의 총량
+
+**문자열 하나의 한도와 여러 키의 합계를 따로 잰다.** Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 `@minecraft/server`(요청 2.6.0, 실행 2.12.0)의 `setDynamicProperty`로 빈 저장소에 키마다 ASCII 32,000바이트를 썼다. 키는 `aw:p00`처럼 6바이트다. `getDynamicPropertyTotalByteCount()`는 문자열 하나마다 키와 값 길이에 2바이트를 더한 수를 반환했다. 저장 후 월드를 닫고 다시 열어 키마다 원문 전체와 비교했다. `{실측}`
+
+| 대상 | 키 수 | API가 반환한 합계 | 다시 연 뒤 원문 일치 |
+| --- | ---: | ---: | ---: |
+| 월드 | 33 | 1,056,264 | 33/33 |
+| 플레이어 | 5 | 160,040 | 5/5 |
+| 갑옷 거치대 | 5 | 160,040 | 5/5 |
+| 슬롯에 넣지 않은 철 곡괭이 | 5 | 160,040 | 같은 실행에서만 5/5 |
+
+다른 철 곡괭이의 한 키에 32,767바이트를 쓰고 32,768바이트로 교체하려 하자 `ArgumentOutOfBoundsError`가 발생하고 기존 길이가 유지됐다. 큰 아이템의 저장·전송은 시험하지 않았다.
+
+`{코드}` 이전에 총량 제한으로 인용했던 1 MiB와 128 KiB는 각각 구형 `registerWorldDynamicProperties`와 `registerEntityTypeDynamicProperties`가 **정의를 등록**할 때 넘기는 값이었다. 현재 단건 쓰기 시험은 두 숫자를 넘겼다. 위 표는 성공한 크기까지만 보인다. 저장량이 더 커질 때의 한계와 성능, 원격 서버는 미확인이다. 큰 데이터는 조각 수와 버전을 따로 기록하고, 새 조각을 읽어 검증한 뒤 남은 꼬리 키를 정리한다. 블록의 `minecraft:dynamic_properties`는 별도 컴포넌트다.
+
+### 여러 키를 쓸 때 한 값이 너무 긴 경우
+
+`setDynamicProperties`로 저장 조각과 이전 키 삭제를 묶을 때는 **각 문자열의 UTF-8 바이트 수를 먼저 확인한다.** Windows 정식판 1.26.71.1 로컬 크리에이티브에서 실험 기능을 끄고 `@minecraft/server` 2.12.0으로 월드, 플레이어, 철 곡괭이의 `ItemStack` 사본과 다른 곡괭이의 `ContainerSlot`을 비교했다. 키 세 개를 모두 1로 초기화한 뒤 입력 순서를 뒤집어 반복했다. `{실측}`
+
+- 한 값만 ASCII 32,768바이트면 처음·가운데·끝 어디에 두어도 오류가 났다. 앞에 `undefined`로 삭제하는 키를 넣은 경우까지 32회 모두 세 값이 1로 남았다.
+- 32,767바이트 한 개와 12,000바이트 세 개는 각각 성공했다. 유효한 묶음에 넣은 `undefined`는 해당 키만 지웠다. 마지막 실패 후 월드를 다시 열었을 때도 네 대상 모두 세 값이 1이었다.
+
+`{코드}` 값 길이를 먼저 검사한 뒤 키별 쓰기를 시작하는 경로가 있다. 이 결과로 모든 오류가 되돌려진다거나 여러 대상이 동시에 저장된다고 보장할 수 없다. 재현 자료는 `trials/addon-runtime/batch.js`와 `results/batch.json`에 있다.
+
+### 블록 하나에 저장할 수 있는 양
+
+상자 잠금이나 기계 설정을 저장할 때는 `minecraft:block_entity`의 `dynamic_properties`를 켜고 `block.getComponent("minecraft:dynamic_properties")`에서 `get`, `set`, `totalByteCount()`를 쓴다. Windows 정식판 1.26.71.1 로컬에서 블록 형식 1.26.50, `@minecraft/server` 2.12.0, 실험 기능 끔으로 확인했다.
+
+**팩마다 블록 한 개에 1,024바이트**다. 한 블록에서 A와 B가 각각 1,024바이트를 채웠고 A의 키를 지워도 B의 값이 남았다. 저장 후 다시 읽을 때는 행동 팩 헤더 UUID를 사용했다. 스크립트 모듈 UUID만 바꿔도 두 값이 보였다. A의 헤더만 바꾸면 B의 값만 보였다. `{실측}`
+
+| 넣은 값 | 사용량과 경계 |
+| --- | --- |
+| 문자열 | UTF-8 길이 + 37바이트. 빈 문자열은 37, ASCII 987자 또는 한글 ‘가’ 329자는 1,024 |
+| 문자열 두 개 | 각각 475바이트면 합계 1,024. 한쪽에 한 바이트를 더 쓰면 거부 |
+| 불리언·숫자·Vector3 | 각 28바이트. 숫자 36개가 1,008바이트, 37번째는 거부 |
+
+`{코드}` 덮어쓸 때는 기존 값의 비용을 뺀 뒤 새 비용을 더한다. 키가 1자와 96자인 경우에 같은 문자열이 들어갔다. 한도를 넘기면 `World metadata storage limit exceeded.`가 발생했으며 이전 길이와 사용량은 그대로였다. 숫자 `16777217`은 그대로 읽혔고 벡터의 같은 성분은 `16777216`으로 반올림됐다. `{실측}`
+
+**같은 ID로 상태만 바꿀 때와 블록을 교체할 때를 구분한다.** `setPermutation`으로 세 번 전환하고 재접속해도 값이 남았다. 똑같이 저장 기능을 켠 다른 ID로 바꾸고 원래 블록으로 되돌리면 두 팩 모두 비어 있었다. 직접 부술 때는 `beforeEvents.playerBreakBlock`에서 읽을 수 있었고 after 시점에는 공기였다. 파괴 전 값을 보관했다면 실제 파괴가 성립했는지 확인한 뒤 보상이나 아이템에 반영한다. 드롭과 재설치는 [별도 시험](#moving-a-machine-or-chest-as-an-item)에서 확인했다. [시험 절차와 원본 행](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#locker)
+
+### 상자나 기계를 아이템으로 옮길 때
+
+**실험 기능을 끈 월드에서는 옮길 값을 직접 복사한다.** 파괴 전에는 블록의 `minecraft:dynamic_properties`에서 읽고, 파괴가 확정된 뒤 해당 드롭을 확인한 다음 아이템의 [`minecraft:block_dynamic_properties`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemblockdynamicpropertiescomponent?view=minecraft-bedrock-stable)에 쓴다. 같은 ID의 새 블록 아이템을 만들어 지급하면 원래 드롭과 중복될 수 있다. 파괴를 취소했을 때는 복사하지 않는다.
+
+아래 함수는 시험 블록 `aw:plain` 한 개가 들어 있는 슬롯과 저장한 문자열을 받는다. 슬롯에서 꺼낸 사본에 쓴 뒤 다시 넣고 읽어 검증한다. 게임에서 보상 대상과 아이템을 연결하는 처리는 별도로 필요하다. 여러 플레이어가 캐는 장소에서 가장 가까운 아이템만으로 주인을 판단하지 않는다.
+
+<BlockItemProperties />
+
+**전리품 테이블만으로 옮기려면** [`carry_over_block_entity_data`](https://learn.microsoft.com/en-us/minecraft/creator/documents/blockentity?view=minecraft-bedrock-stable)에 `"dynamic_properties": true`를 지정한다. 아래 표의 빌드에서는 **Upcoming Creator Features**를 켰을 때만 이 함수가 동작했다. 블록 정의에 저장 기능을 켜는 조건과 구분한다. 같은 블록을 한 개만 드롭하고, 설치할 때 이미 복원된 값을 초기값으로 덮어쓰지 않는다.
+
+`{실측}` Windows 1.26.71.1 정식판, 로컬 서바이벌, 블록 형식 1.26.70, `@minecraft/server` 2.12.0. 두 팩이 한 블록의 같은 키에 서로 다른 값을 썼다. 6개 조건을 양쪽 월드에서 정순·역순으로 반복한 24회다.
+
+| 전리품이나 처리 조건 | 실험 끔 | Upcoming Creator Features만 켬 |
+| --- | --- | --- |
+| 함수 생략 또는 `dynamic_properties: false` | 값 없음 | 값 없음 |
+| `true`와 짧은 문자열 | 함수 거부, 아이템만 드롭 | 두 값 모두 복원 |
+| `true`와 팩당 987바이트 문자열 | 함수 거부, 아이템만 드롭 | 팩마다 1,024바이트, 두 원문 일치 |
+| 함수 생략, 주운 뒤 각 팩이 직접 복사 | 두 값 모두 복원 | 두 값 모두 복원 |
+| B에서 파괴 취소 | 원본만 남음 | 원본만 남음 |
+
+바닥에 떨어진 아이템, 주운 뒤 슬롯, 다시 놓은 블록을 각각 읽었다. 실험을 끈 직접 복사와 실험을 켠 자동 드롭은 추가로 아이템을 든 채 월드를 닫고 다시 열어 설치해도 값이 남았다. 원래 켜져 있던 `aw:on`은 재설치하면 항상 꺼졌다. 작동 상태까지 복원하려면 그 값도 별도로 저장한다.
+
+`block.getItemStack(1, true)`에서 `(+DATA)`가 보여도 블록 키는 비어 있었다. 이 아이템을 직접 놓은 크리에이티브 대조에서도 동일했다. 반대로 두 값이 정상 복원된 서바이벌 드롭의 일반 `getDynamicPropertyIds()`는 빈 배열이었다. `{코드}` 전리품 함수와 아이템의 블록 속성 쓰기는 같은 블록 전용 저장 형식을 사용한다. 표시나 일반 속성 키로 판정하면 두 경우 모두 놓칠 수 있다. [시험 팩과 원본 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#drops)
+
+import StatePalette from '@site/src/examples/StatePalette.mdx';
+
+### 블록 상태를 짧은 숫자로 저장하기
+
+**저장할 블록이 정해져 있으면 팩이 관리하는 번호표를 만든다.** 블록마다 상태 이름과 값의 순서를 고정하고 서로 겹치지 않는 번호 범위를 배정한다. 저장할 때는 목록 전체에 버전 하나를 붙인다. 이 번호는 해당 버전의 표 안에서만 유일하다. 다른 팩이나 명령의 데이터 값과 교환하려면 같은 표를 써야 한다.
+
+예제에서 돌은 0, 참나무 원목은 1–3, 아카시아나무 버튼은 4–15, 노란 초는 16–23, 사용자 정의 블록은 24–47이다. 마지막 블록은 방향 4개, 단계 3개, 활성 여부 2개다. 각 값의 **표 안 순번**으로 `24 + (방향 × 3 + 단계) × 2 + 활성`을 계산한다. 단계 표가 `[0, 4, 7]`이면 4의 순번은 1이다.
+
+위키 저장소의 `trials/addon-runtime/palette.mjs`를 BP의 `scripts/codec.js`로 복사한다. 아래 코드는 같은 디렉터리에서 사용한다. `snapshot`의 결과는 `JSON.stringify`로 저장한다. `migrate`는 이전 표로 푼 상태가 새 표와 게임에서 모두 일치할 때만 저장한다. 변환 오류가 나면 기존 값과 이전 번호표를 남기고, 빠진 상태를 무엇으로 바꿀지 먼저 정한다.
+
+<StatePalette />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 5종 48개 조합을 블록 ID와 상태까지 대조했다. 같은 월드 동적 속성에 전체 JSON과 번호 목록을 번갈아 저장하자 총 사용량 증가는 각각 3,772바이트와 169바이트였다. 코드에 넣은 번호표의 크기는 제외했다. 별도 숫자 키의 `2³¹`, `2³²+1`, `2⁵³−1`도 다시 열어 같은 값으로 읽었다. 예제는 안전한 정수만 허용한다.
+
+| 같은 BP 헤더 UUID로 새 버전을 불러온 결과 | 대처 |
+| --- | --- |
+| 상태 키와 값의 순서만 바꾼 표로 옛 번호를 직접 읽자 23개가 달라졌다. | 이전 표로 풀어 다시 저장하면 26은 35가 되고, 재접속 뒤 48개 모두 맞았다. |
+| 단계 4를 없애자 8개에서 `resolve`와 월드에 있던 블록이 모두 다른 값으로 바뀌었다. `[7, 0]`에서는 7, `[0, 7]`에서는 0이었다. | 예제는 첫 누락인 26번에서 쓰기를 중단했다. 재접속 뒤 이전 표와 번호 48개는 남아 있었다. 배치된 블록의 원래 상태까지 보호하려면 팩을 교체하기 전에 따로 저장한다. |
+
+### 번호표에 들어갈 조합 거르기
+
+`{실측}` 같은 빌드의 로컬 클라이언트와 Windows BDS에서 결과가 일치했다. 15종에 대해 각 상태의 값 목록을 곱해 만든 331개를 넣었다. `resolve`와 순차적인 `withState` 모두 예외는 없었지만 입력한 ID와 모든 값이 일치한 경우는 각각 183개뿐이었다.
+
+- `BlockStates.get(name).validValues`는 검사한 7개 목록에서 `Array.isArray`가 참인데도 `for...of`, `[...values]`, `new Set(values)`가 TypeError였다. `Array.from(values)`로 복사하면 원래 값을 읽었다.
+- 돌은 7개 중 1개, 참나무 원목은 12개 중 3개만 같은 ID와 상태로 돌아왔다. `stone_type: "granite"`를 넣자 블록 ID가 `minecraft:granite`로 바뀌었다. 버튼은 12개, 노란 초는 8개 모두 맞았다.
+- 상자와 나무 문에서는 숫자 방향과 `minecraft:cardinal_direction`이 연결된다. 40쌍 중 30쌍은 키를 넣는 순서만 뒤집어도 방향이 바뀌었다. 두 값이 충돌하면 마지막에 넣은 방향이 남았다. 한 방향만 바꿀 때는 `permutation.withState("minecraft:cardinal_direction", "east")`를 쓴다.
+
+`{코드}` 상태 조회와 후보를 블록으로 해석하는 과정은 별도 경로다. 예외 처리와 함께 `type.id`와 `getAllStates()`를 다시 비교한다.
+
+조합 수는 스크립트가 반환한 값을 기준으로 셌다. 실제 설치·이웃 갱신 후의 유지 여부, 물에 잠긴 상태, 컨테이너 내용, 다른 게임 빌드는 이 표로 판정할 수 없다.
 
 ## 엔티티와 플레이어의 저장
 
@@ -56,13 +172,52 @@ item.setDynamicProperty("my:owner", player.id);
 container.setItem(0, item);
 ```
 
+import ScoreOwner from '@site/src/examples/ScoreOwner.mdx';
+
+## 오프라인 점수
+
+**오프라인 보상은 기존 `ScoreboardIdentity`에 더한다.** 접속 중에 `aw_owner`와 `aw_coin` 목표를 한 번 만들고, 각 플레이어에게 월드 안에서 중복되지 않는 정수 번호를 배정한다. 예를 들어 `owner.setScore(player, 7401)`로 등록하고 이 번호를 보상 요청에 보관한다. 이름 문자열을 점수 API에 넘기면 같은 이름의 가상 참가자에게 지급될 수 있다.
+
+<ScoreOwner />
+
+`credit(7401, 7)`은 새 잔액을 돌려준다. 번호가 중복되거나 대상·목표가 없으면 지급을 보류한다. 목표에 등록된 참가자를 한 번씩 훑으므로 대량 지급 시 한 번 읽은 결과를 같은 처리 안에서 재사용한다. 등록 번호는 재사용하지 않고, 금액과 지급 권한은 호출자가 확인한다. 플레이어 객체나 표시 이름을 저장할 필요는 없다.
+
+`{실측}` Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 실험 기능 끔. 로컬 플레이어의 잔액을 20으로 두고, 저장한 DB 사본을 접속자 없는 같은 버전의 Windows BDS에서 열었다. 참가자의 `isValid`는 참이었고 `getEntity()`는 예외를 던졌다. `displayName`은 `commands.scoreboard.players.offlinePlayerName`이었다. 참가자 객체로 7을 더하고 다른 목표에 처음으로 3을 쓴 뒤 저장했다. 이 DB를 원래 로컬 설정으로 열어 아래 값을 다시 읽었다.
+
+| 대조 | 플레이어의 잔액 / 보상 | 같은 이름의 문자열로 읽은 잔액 |
+| --- | --- | --- |
+| 실제 참가자만 등록 | 27 / 3 | 예외 |
+| 동명 가상 참가자 900점에도 문자열로 50 추가 | 27 / 3 | 950 |
+| 번호를 남기고 잔액만 삭제한 뒤 11 추가 | 11 / 미등록 | 900 |
+
+`{실측}` 세 번째 사본에서 잔액을 지운 직후 `hasParticipant(who)`는 거짓, `getScore(who)`는 `undefined`였다. 별도 사본에서 번호까지 모두 지우자 기존 참가자는 무효가 됐다. 처음부터 어떤 목표에도 없던 로컬 플레이어의 `getScore(player)`는 예외가 났고 `setScore(player, 값)`으로 첫 점수를 만들 수 있었다.
+
+### 같은 이름의 가상 참가자가 남아 있을 때
+
+**공용 잔액이나 내부 카운터의 키에는 플레이어 이름과 겹치지 않는 접두사를 쓴다.** 예를 들어 `.aw:bank`처럼 만든다. 입장 후에는 `type`만 봐도 처음부터 플레이어였는지 알 수 없으므로, 전환 전에 기존 키를 점검한다.
+
+`{실측}` 위의 번호까지 지운 사본에서 재입장한 플레이어는 동명 가상 참가자의 900점을 가져왔다. BDS를 거치지 않은 새 로컬 월드 여섯 곳에서도 등록 직후와 재입장 첫 `playerSpawn`, 입장 후를 비교했다.
+
+| 재입장 전 | 첫 입장 이벤트에서 확인한 결과 |
+| --- | --- |
+| 실제 플레이어 점수 없음, 이름 정확히 일치 | 가상 참가자의 번호를 유지한 채 종류가 Player로 바뀌고 두 점수 900·42를 받음 |
+| 등록했던 실제 점수 하나를 지워 마지막 점수가 사라짐 | 이름이 같으면 위와 동일 |
+| 대소문자만 다름 또는 뒤에 `_aw` 추가 | 두 경우 모두 FakePlayer로 남음 |
+| 다른 목표에 플레이어 점수 13을 유지 | 가상 참가자를 먼저 만들거나 나중에 만들어도 두 참가자가 분리됨 |
+
+`{실측}` 여섯 월드에서 이름 앞에 `.aw:`를 붙인 별도 참가자는 모두 가상으로 남았다. Windows BDS에서만 Beta APIs와 모의 플레이어 두 명을 쓴 추가 대조에서는 두 명이 나가자 표시 이름이 같아졌다. 서로 다른 번호를 통해 각각 20→27과 21→29를 기록했다. 같은 이름의 모의 플레이어를 다시 생성해도 이전 참가자와 연결되지 않았다.
+
+`{코드}` Windows 클라이언트와 BDS의 등록 경로는 기존 플레이어 키가 없을 때 이름을 확인하고 가상 참가자의 종류를 바꾸는 분기를 둔다. [실험별 재현 절차와 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ledger)
+
+실계정 두 명이 원격 BDS에 재접속한 경우, 계정명 변경과 다른 버전에서의 번호 유지 여부는 확인하지 않았다.
+
 ## 예제: 플레이어별 횟수를 폼에 보이기
 
 나침반을 쓸 때마다 그 플레이어의 횟수를 플레이어 동적 속성에 1 올리고, 값을 `ActionFormData` 폼으로 보여 준다. 폼의 두 번째 버튼은 횟수를 지운다. 아래 코드 그대로 나침반을 쓰자 1, 2가 보였고, 두 번째 버튼으로 지운 뒤 다시 쓰자 1이 보였다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
 
 이 위키의 다음 사실에 기대었다.
 
-- 플레이어는 선언 없이 `setDynamicProperty(id, value)`로 쓰고 `getDynamicProperty(id) ?? 0`으로 읽으며, 값을 `undefined`로 주면 삭제된다(이 페이지의 위 두 절). 속성은 팩 UUID별 샌드박스에 있어 업데이트할 때 UUID를 유지한다.
+- 플레이어는 선언 없이 `setDynamicProperty(id, value)`로 쓰고 `getDynamicProperty(id) ?? 0`으로 읽으며, 값을 `undefined`로 주면 삭제된다(이 페이지의 위 두 절). 이 플레이어 값은 업데이트할 때 행동 팩의 `header.uuid`를 유지한다.
 - `show`는 월드 변경 호출이라 `before` 이벤트(제한 실행)에서 직접 부를 수 없고, 폼이 겹치면 `UserBusy`로 취소될 수 있다([server-ui, server-net, server-admin, GameTest](./server-net-and-admin.mdx)의 폼 요약). 그래서 `after` 이벤트인 `world.afterEvents.itemUse`에서 연다. 폼을 `itemUse`로 여는 방식은 [모달 폼](../server-ui/modal-forms.mdx)의 가장 짧은 예와 같다.
 - 응답을 쓰기 전에 `r.canceled`부터 검사하고, `selection`은 0부터 센 버튼 번호이며, `show`의 Promise가 거부될 수 있어 `catch`를 둔다([모달 폼](../server-ui/modal-forms.mdx)의 응답 절과 `ActionFormData` 절).
 
@@ -103,12 +258,12 @@ manifest의 `dependencies`에는 두 모듈이 필요하다. 나머지 항목은
 #### 동적 속성 (Dynamic Properties)
 
 - **대상과 타입**: World, 모든 Entity(투사체 포함)·Player, 스택 불가(max stack 1) ItemStack. 값은 string, number, boolean, Vector3만(ItemStack·컴포넌트 객체는 불가하므로 `JSON.stringify`로 바꾼다). 선언 없이 바로 `setDynamicProperty(key, value)`, 미설정 키는 undefined(`== false`로 비교하지 말고 `typeof` 확인). 커맨드로 설정 불가. 리소스 팩·JSON UI는 DP를 읽지 못함(시각용은 `client_sync` 엔티티 속성이나 title로 미러링). `{커뮤니티 확인}`
-- **크기 제한**: 문자열 하나당 32,767 **바이트**("Maximum string size exceeded (x/32767) bytes"; 키도 같음), 상향 불가, 키 개수 무제한이므로 큰 데이터는 여러 키로 나눈다(`id:i` 조각 + 남는 꼬리 삭제). 초기 보고의 ~65,535자는 틀림. 바이트는 UTF-8로 바꾼 뒤 세므로 한글(3바이트)은 10,922자, 이모지(4바이트)는 8,191자가 한도다. 16비트 문자로 채워 넣는 패킹은 이득이 없고 base64 같은 ASCII 인코딩이 가장 촘촘하다 `{코드}`(2026-12-07 역컴파일). 게임에서도 같았고(한글 10,922자, 이모지 8,191자), 고립 서로게이트는 재접속 뒤에도 보존됐지만 **NUL이 든 문자열은 되읽으면 빈 문자열**이었다. 숫자는 double로 무손실 저장되고(`2**53+2`, `5e-324`, `-0`) `NaN`과 `Infinity`는 throw한다. Vector3 성분은 float32로 반올림된다(`16777217`이 `16777216`). 키는 빈 문자열과 `__proto__`도 된다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). 문자열 한도와 별개로 World DP 전체에 1 MiB(1,048,576 바이트) 한도가 있고, 넘으면 `Dynamic property size limit exceeded (현재/한도) for 'World'` 오류다. 128 KiB 한도를 받는 다른 종류도 있으나 어느 소유자인지는 미확인 `{코드}`. 아이템/블록 DP는 약 1 KB라는 보고(코드에서 이 값은 찾지 못함). 9e15 초과 수는 JSON 숫자로 저장할 수 없으니 문자열로 저장한다.
+- **크기 제한**: 문자열 하나당 32,767 **바이트**("Maximum string size exceeded (x/32767) bytes"; 키도 같음), 큰 데이터는 여러 키로 나눈다. 초기 보고의 ~65,535자는 틀림. 바이트는 UTF-8로 바꾼 뒤 세므로 한글(3바이트)은 10,922자, 이모지(4바이트)는 8,191자가 한도다. 16비트 문자로 채워 넣어도 UTF-8 길이 검사를 거친다 `{코드}`(2026-12-07 역컴파일). 게임에서도 같았고(한글 10,922자, 이모지 8,191자), 고립 서로게이트는 재접속 뒤에도 보존됐지만 **NUL이 든 문자열은 되읽으면 빈 문자열**이었다. 숫자는 double로 무손실 저장되고(`2**53+2`, `5e-324`, `-0`) `NaN`과 `Infinity`는 throw한다. Vector3 성분은 float32로 반올림된다(`16777217`이 `16777216`). 키는 빈 문자열과 `__proto__`도 된다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). 여러 키에 걸친 크기는 [총량 실측](#property-byte-count)을 참고한다. JavaScript의 안전한 정수 범위를 넘는 ID는 처음부터 문자열로 다룬다.
 - **쓰기량 경고**: "X MB of dynamic properties were saved during the last minute, exceeding the 10 MB threshold"(BDS에서 30초마다)는 경고일 뿐이지만 누수 신호. 사례: 블록 설치마다 DP를 기록한 클레임 애드온이 434,962개 항목을 남김(원 팩 안의 정리 스크립트로 제거, 팩 제거 후에도 경고 지속), 저장마다 덮어쓰지 않고 복제한 땅 클레임 스크립트가 1분에 32 MB. 바이트 카운트(월드, 콘솔, `getDynamicPropertyTotalByteCount`)는 서로 다르다. 총량 상한은 문서화돼 있지 않다.
 - **저장 방식과 성능**: DP는 LevelDB에 디스크 저장된다. 월드 DP는 한 NBT 태그에 묶여 있어 하나를 써도 전체를 다시 저장하며, 60초마다 33~55 KB를 자동 저장하자 수 초 렉이 생긴 사례. 대책: 더티 데이터만/덜 자주 저장, 파싱 결과를 메모리 캐시, 레코드당 키 하나(거대 배열 하나 금지), 20~30초마다 일괄 저장 + 퇴장 시 저장. 수백 개 정도의 월드 DP는 문제 없음. 매 틱 `getDynamicProperty`/`getScore`는 낭비이니 Map에 미러링한다. (월드 DP가 "그 자체로는 렉을 안 만든다"는 보고와 위 렉 사례는 데이터량 차이)
 - **삭제**: `setDynamicProperty(key)` / `(key, undefined)`(문서엔 null이라 되어 있으나 타입상 undefined; 둘 다 삭제된다는 보고). `JSON.parse(undefined)`는 throw하므로 존재 확인 후 파싱. 일괄: `world.setDynamicProperties({k: v})`, 순회: `getDynamicPropertyIds()`.
-- **팩 UUID 샌드박스**: DP는 그 DP를 만든 BP(스크립트 모듈 UUID)에 묶인다. 다른 팩은 같은 키를 써도 충돌하지 않고 읽지도 못한다. UUID를 바꾸면 데이터가 지워지지 않고 보이지 않게 될 뿐(원래 UUID로 되돌리면 복구). Realms에서도 마찬가지이며, Realm 롤백은 DP까지 되돌린다. 월드 간 전송 방법 없음. 반면 태그와 스코어보드는 월드 공유.
-- **엔티티 DP는 엔티티와 함께 사라진다**(디스폰·사망; `entityRemove`에서 마지막으로 읽을 수 있음). 보존하려면 `world.setDynamicProperty(entity.id, ...)`나 엔티티를 구조물에 저장. 오프라인 플레이어의 DP는 읽거나 지울 수 없으므로 `playerId:key` 형태로 월드 DP에 두고 마지막 접속 시각으로 오래된 항목 정리, 오프라인 점수 변경은 대기열에 두었다가 입장 시 적용. 언인스톨 흐름에도 월드 저장이 낫다.
+- **UUID와 저장 대상** — 월드와 플레이어는 팩 헤더, `ItemStack`은 스크립트 모듈을 먼저 확인한다. [교체와 복구 실측](#missing-values-after-an-update)에서 두 조건을 나눴다. 태그와 스코어보드는 월드에서 공유된다. Realms 롤백 때 동적 속성도 돌아간다는 커뮤니티 보고는 이 로컬 시험의 범위 밖이다.
+- **엔티티 DP는 엔티티와 함께 사라진다**(디스폰·사망; `entityRemove`에서 마지막으로 읽을 수 있음). 보존하려면 `world.setDynamicProperty(entity.id, ...)`나 엔티티를 구조물에 저장. 오프라인 플레이어의 DP는 읽거나 지울 수 없으므로 `playerId:key` 형태로 월드 DP에 두고 마지막 접속 시각으로 오래된 항목 정리, 기존 점수판 참가자를 확인할 수 있으면 [오프라인 점수](#offline-scores)를 바로 바꿀 수 있다. 확인할 수 없으면 대기열에 두고 입장 시 적용한다. 언인스톨 흐름에도 월드 저장이 낫다.
 - **ItemStack DP**: 스택 불가 아이템만. 컨테이너에서 꺼낸 ItemStack은 사본이므로 변경 후 `container.setItem(slot, item)`으로 되돌려 써야 하고, 실제로 배치/생성되는 스택에 설정해야 한다(`spawnItem` 후, 교체될 스택이 아닌 새 스택). `ItemStack.clone()`은 DP를 유지. 사용 중인 아이템에 DP를 쓰면 "사용 중" 상태가 잠길 수 있다. ContainerSlot에 직접 쓰면 `{실측}`(Windows 1.26.70.3, 2026-12-09): 쌓이는 아이템은 수량과 상관없이 `UnsupportedFunctionalityError: ... Cannot set dynamic properties on stackable items.`, 빈 칸은 `InvalidContainerSlotError`를 던진다. 쌓이지 않는 아이템에 넣은 값은 `moveItem`으로 칸을 옮겨도 아이템을 따라간다. `getItem()` 복사본에 넣은 값은 `setItem`으로 다시 넣어야 반영된다. 다른 팩은 그 아이템의 DP를 `getDynamicPropertyIds()`로도 보지 못한다(빈 배열).
 - **블록 DP**: 2026-06까지 블록에는 DP가 없어 `dimension.id:x:y:z`(차원 포함) 키로 월드 DP에 저장했다(폭발·피스톤 처리 비용; 블록 아이템의 DP는 설치 시 소실, lore로 데이터 운반 가능). 26.40에서 팩별 ~1 KB 블록 DP 한도, 1.26.50+에서 블록 JSON에 `"minecraft:block_entity": {"dynamic_properties": true}`와 format_version 1.26.50이 필요하며 `block.getComponent("dynamic_properties")`(`.get`, `.totalByteCount()`)로 접근(약 1 KB/블록, 블록 타입 변경·파괴 시 삭제되므로 before-break나 `playerStartBreakingBlock`에서 읽는다). 드롭 아이템으로 옮기려면 루트 함수 `carry_over_block_entity_data`(`"dynamic_properties": true`, 26.40, Upcoming Creator Features), 아이템 측은 `block_actor_dynamic_properties`/`ItemBlockDynamicPropertiesComponent`(2.10). 26.70에서 아이템 컴포넌트 이름이 `minecraft:block_dynamic_properties`로 바뀌었고, `ItemBlockDynamicPropertiesComponent`와 `ItemBlockEntityStorageComponent`는 바닐라 아이템에서 더는 얻을 수 없다(출처: minecraft-changelog-26-70). 27.0.20 프리뷰에서 `BlockEntityStorageComponent`, `BlockEntityStorageInfo`, `ItemBlockEntityStorageComponent`가 `@minecraft/server` 2.13.0 stable에 들어간다. 문서: `https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity?view=minecraft-bedrock-stable` 타입 정의로 본 연혁: `BlockDynamicPropertiesComponent`(`minecraft:dynamic_properties`)는 26.30의 beta 타입(2.9.0-beta.1.26.30-stable)에 처음 나오고, 26.50과 함께 나온 안정판 2.10.0에 들어갔다. 타입 설명은 저장 용량이 "콘텐츠 팩마다 1KB 한도"에 들어간다고 적는다 `{코드}`(npm 타입 대조, 2026-12-02).
 - **블록 엔티티 DP 한도 세부** `{실측}`(Windows 1.26.70.3, 2026-12-09): 한도는 팩마다, 블록 엔티티마다 `totalByteCount()` 1024바이트다. 같은 팩의 다른 블록은 한도를 나누지 않는다. 키 이름 길이는 계산에 들어가지 않고 값마다 고정 오버헤드가 붙는다: 숫자·불리언·Vector3는 28바이트, 문자열은 37바이트 + UTF-8 길이. 그래서 문자열 하나에 담을 수 있는 내용은 987바이트이고, 숫자 키는 36개까지 들어간다. 넘으면 `Error: World metadata storage limit exceeded.`를 던지고 앞의 값은 그대로 남는다. bedrock-core 문서의 "약 950바이트"는 이 오버헤드를 뺀 실사용량을 어림한 값으로 보인다.
@@ -120,7 +275,7 @@ manifest의 `dependencies`에는 두 모듈이 필요하다. 나머지 항목은
 #### 스코어보드와 태그
 
 - **스코어보드 API**: `world.scoreboard.getObjective(id) ?? world.scoreboard.addObjective(id, displayName)`(너무 이르게 호출하면 실패하므로 `system.run`/월드 로드 후에 호출; 재추가 방지), `objective.setScore/addScore`(addScore는 새 합계 반환), `getScore`, `hasParticipant`, `getParticipants()`, `setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, {objective, sortOrder: ObjectiveSortOrder.Descending})`.
-- **함정**: 참가자가 없으면 `getScore`/`setScore`가 "Failed to resolve identity" 등으로 throw하므로 `hasParticipant` 확인 또는 try/catch. 엔티티가 무효(언로드/제거)면 점수 항목이 남아 있어도 `hasParticipant(entity)`는 false다. `entity.scoreboardIdentity`(무효일 때도 읽힘)를 `getParticipants()`와 비교하면 "언로드"와 "제거"를 구분하는 엔티티 존재 추적기가 된다(ScoreboardIdentity id는 재로드 후에도 유지, 제거되면 `isValid` false). 런타임에 목표/참가자가 무효가 될 수 있으니 캐시한 객체의 `isValid` 확인. 스코어는 2^31 근처가 한계(큰 수는 여러 목표로 분할). 가짜 플레이어: 문자열 참가자 상수(`".Fake.Player"`)로 `getScore`, 목표는 인터벌 밖에서 정의.
+- **함정**: 처음 점수를 주기 전에는 `getScore`에서 예외가 날 수 있다. 접속 중인 플레이어의 첫 점수는 `setScore(player, 값)`으로 만들 수 있다. 참가자가 다른 목표에만 있는 경우 `getScore`는 `undefined`를 돌려주기도 한다. 엔티티가 무효(언로드/제거)면 점수 항목이 남아 있어도 `hasParticipant(entity)`는 false다. `entity.scoreboardIdentity`(무효일 때도 읽힘)를 `getParticipants()`와 비교하면 "언로드"와 "제거"를 구분하는 엔티티 존재 추적기가 된다(ScoreboardIdentity id는 재로드 후에도 유지, 제거되면 `isValid` false). 런타임에 목표/참가자가 무효가 될 수 있으니 캐시한 객체의 `isValid` 확인. 스코어는 2^31 근처가 한계(큰 수는 여러 목표로 분할). 가짜 플레이어: 문자열 참가자 상수(`".Fake.Player"`)로 `getScore`, 목표는 인터벌 밖에서 정의.
 - **선택 기준**: 스크립트 데이터는 DP 선호(스코어보드는 커맨드로 쉽게 지워지거나 편집되고, 큰 데이터에는 많은 API 호출과 크기 제한, JSON-in-scoreboard는 확장 불가). 스코어보드는 가벼운 숫자, 커맨드·rawtext 연동, 오프라인 신원 유지(래퍼 `https://github.com/AutoAsteroid/script-api-database/blob/main/scoreboard.js`)에 적합. 사이드바 숫자 숨기기: 표시명 `§h§n`. 플레이어별 스코어보드 표시 불가(title/actionbar로 흉내). 스코어보드는 팩을 제거해도 월드에 남지만 정수만 담는다.
 - **태그**: 태그당 30자 제한, 개수 제한 있음, 불리언 용도. 읽기는 DP보다 ~10% 빠르고 쓰기는 ~2배 느리다(측정). `hasTag`는 정확한 태그 하나(`tags.some(t => e.hasTag(t))`, 여러 번이면 `getTags()` 한 번). 엔티티별 불리언에는 태그면 충분하다는 의견. Molang으로 태그를 볼 수 있지만(`query.all_tags`) 스크립트 DP는 못 본다.
 
