@@ -176,6 +176,61 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  function fileKit(root, name) {
+    const def = pack(root, name, 'wear', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs', name);
+    for (const sub of ['items', 'blocks', 'recipes']) mkdirSync(join(dir, sub));
+    json(join(dir, 'items/file.json'), {
+      format_version: '1.26.70',
+      'minecraft:item': { description: { identifier: 'aw:file' }, components: {
+        'minecraft:icon': 'stick', 'minecraft:max_stack_size': 1,
+        'minecraft:durability': { max_durability: 10 }
+      } }
+    });
+    json(join(dir, 'blocks/bench.json'), {
+      format_version: '1.26.70',
+      'minecraft:block': { description: { identifier: 'aw:bench' }, components: {
+        'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+        'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+        'minecraft:crafting_table': { crafting_tags: ['aw:clean'], table_name: 'AW Bench' }
+      } }
+    });
+    return { def, dir };
+  }
+  scenario('filereturn', root => {
+    const { def, dir } = fileKit(root, 'filereturn');
+    for (const [key, material, output] of [['table', 'leather_helmet', 'iron_helmet'],
+      ['extra', 'leather_boots', 'iron_boots'], ['batch', 'coal', 'diamond']]) {
+      const returned = key === 'table' ? { item: 'aw:file' } : { item: 'aw:file', data: 4 };
+      json(join(dir, 'recipes', key + '.json'), {
+        format_version: '1.20.10',
+        'minecraft:recipe_shaped': {
+          description: { identifier: 'aw:return_' + key }, tags: ['crafting_table'],
+          unlock: { context: 'AlwaysUnlocked' }, pattern: ['FM'],
+          key: { F: { item: 'aw:file' }, M: { item: 'minecraft:' + material } },
+          result: [{ item: 'minecraft:' + output }, returned]
+        }
+      });
+    }
+    return [def];
+  });
+  scenario('filetool', root => {
+    const { def, dir } = fileKit(root, 'filetool');
+    for (const [key, material] of [['table', 'leather_helmet'], ['bench', 'leather_helmet'],
+      ['extra', 'leather_boots'], ['batch', 'coal']]) {
+      const output = { item: 'minecraft:' + (key === 'extra' ? 'iron_boots' : key === 'batch' ? 'diamond' : 'iron_helmet') };
+      json(join(dir, 'recipes', key + '.json'), {
+        format_version: '1.20.10',
+        'minecraft:recipe_shapeless': {
+          description: { identifier: 'aw:wear_' + key }, tags: [key === 'bench' ? 'aw:clean' : 'crafting_table'],
+          unlock: { context: 'AlwaysUnlocked' },
+          ingredients: [{ item: 'aw:file' }, { item: 'minecraft:' + material }],
+          result: key === 'extra' ? [output, { item: 'aw:file' }] : output
+        }
+      });
+    }
+    return [def];
+  });
   scenario('potion', root => {
     const def = pack(root, 'potion', 'potion', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/potion/recipes');

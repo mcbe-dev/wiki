@@ -22,7 +22,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 65 |
+| 실측 표기 | 66 |
 | 네이티브 참조 | 3 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 87 |
@@ -31,10 +31,10 @@
 | 문서 표기 | 2 |
 | 커뮤니티 언급 | 102 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 46 |
-| 실측과 환경 언급 | 42 |
+| 실측과 버전 언급 | 47 |
+| 실측과 환경 언급 | 43 |
 | 재현 자료 경로 | 48 |
-| 추가 확인 후보 | 103 |
+| 추가 확인 후보 | 104 |
 | 충돌 표시 후보 | 7 |
 
 ## 본문별 대조
@@ -48,7 +48,7 @@
 | [scripting/debugging-and-tooling](../../docs/scripting/debugging-and-tooling.mdx) | 1 | 3 | 0 | 1 | 0 | 0 |
 | [scripting/dynamic-properties-and-storage](../../docs/scripting/dynamic-properties-and-storage.mdx) | 2 | 13 | 0 | 8 | 0 | 0 |
 | [scripting/entities-and-components](../../docs/scripting/entities-and-components.mdx) | 1 | 7 | 0 | 10 | 0 | 0 |
-| [scripting/events](../../docs/scripting/events.mdx) | 3 | 12 | 0 | 7 | 0 | 0 |
+| [scripting/events](../../docs/scripting/events.mdx) | 3 | 13 | 0 | 8 | 0 | 0 |
 | [scripting/overview-and-modules](../../docs/scripting/overview-and-modules.mdx) | 2 | 3 | 0 | 3 | 0 | 0 |
 | [scripting/pitfalls](../../docs/scripting/pitfalls.mdx) | 0 | 1 | 1 | 3 | 0 | 0 |
 | [scripting/server-net-and-admin](../../docs/scripting/server-net-and-admin.mdx) | 3 | 5 | 0 | 4 | 0 | 0 |

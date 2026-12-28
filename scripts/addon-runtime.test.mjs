@@ -1326,3 +1326,37 @@ test('potion pairs match the published recipe, world-specific descriptors and in
     assert.deepEqual([valid, crafted, rows.length - valid], [count, wins, skipped]);
   }
 });
+
+test('crafting returns fixed tool data while block interaction increments the named tool', t => {
+  const root = scratch(t);
+  generate(root);
+  const [first, ...a] = result('filetool');
+  const [second, ...b] = result('filereturn');
+  assert.match(first.diagnostic[0], /aw:wear_extra .*unsupported multiple output types/);
+  assert.deepEqual(second.diagnostic, []);
+  const dir = pack => join(root, pack, 'behavior_packs', pack);
+  const shaped = read(dir('filereturn'), 'recipes', 'batch.json')['minecraft:recipe_shaped'];
+  assert.deepEqual(shaped.result[1], { item: 'aw:file', data: 4 });
+  const code = readFileSync(join(dir('filetool'), 'scripts/main.js'), 'utf8');
+  const sample = readFileSync('src/examples/ToolWear.mdx', 'utf8');
+  assert.ok(sample.includes(code.slice(code.indexOf('function clean'), code.indexOf('world.beforeEvents')).trim()));
+  assert.deepEqual([...a, ...b].filter(r => r.op === 'craft').map(r => [r.block, r.output]),
+    [['minecraft:stonecutter_block', 'minecraft:cobblestone']]);
+  for (const i of [1, 5, 7]) {
+    assert.equal(a[i].items.length, 1);
+    assert.equal(a[i].items[0][1], i === 5 ? 'minecraft:iron_boots' : 'minecraft:iron_helmet');
+  }
+  assert.deepEqual(a[3].items.map(x => x[1]), ['minecraft:leather_helmet', 'aw:file']);
+  for (const i of [13, 16]) {
+    assert.deepEqual(a[i].items[0], [0, 'aw:file', 1, 'Rust File', 3]);
+    assert.deepEqual(a[i + 2].items, [[0, 'aw:file', 1, 'Rust File', 4], [1, 'minecraft:iron_helmet', 1, null, 0]]);
+    assert.equal(a[i].empty, a[i + 2].empty);
+  }
+  assert.equal(a[18].empty, 0);
+  assert.equal(a[19].items[0][4], 9);
+  assert.deepEqual(a[21].items, [[1, 'minecraft:iron_helmet', 1, null, 0]]);
+  assert.deepEqual(a[22].items, a[24].items);
+  assert.deepEqual(b[1].items[0], [0, 'aw:file', 1, null, 0]);
+  for (const i of [3, 5, 6]) assert.deepEqual(b[i].items[0], [0, 'aw:file', 1, null, 4]);
+  assert.deepEqual(b.slice(4, 7).map(r => r.items.map(x => x[2])), [[1, 4], [1, 3, 1], [1, 2, 2]]);
+});

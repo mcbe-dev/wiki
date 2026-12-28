@@ -15,6 +15,7 @@ sources:
 A recipe defines an item conversion that happens at a crafting table, furnace types, a brewing stand and so on. Using recipes needs no experimental feature toggle. Anvil interactions are handled by the [item definition](./items.mdx), not by recipe files, and loom conversion is not supported at present. The evidence is the MS Learn recipe docs (a9fd1c0), loot/recipes of the Bedrock Wiki (0930b39), the vanilla recipes of bedrock-samples (15701fa9), community research (2025-10~2026-11) and a technical document of a Dragonfly-based server.
 
 import FirePotionPair from '@site/src/examples/FirePotionPair.mdx';
+import ToolWear from '@site/src/examples/ToolWear.mdx';
 
 ## 1. Structure and minimal example
 
@@ -114,6 +115,27 @@ To **also accept eight-minute potions**, register three shapeless recipes with d
 - A shaped recipe with two data 12 ingredients on top and a stick at bottom left accepted only the regular pair among the tested inputs. Brewing stand recipes such as `recipe_brewing_mix` are separate.
 
 The recipe runs without scripts. The trial used stable `@minecraft/server` 2.12.0 to check effects on command-issued potions and compare inventories before and after crafting. Recipe book autofill, potions made in a brewing stand and remote servers remain untested. See `potion` in `trials/addon-runtime/README.md`.
+
+### Spending tool durability during crafting
+
+To **keep a tool's name and accumulate wear** while removing rust from armor, use a separate block interaction on this build. Listing the tool as a second crafting result returned it in a fixed state.
+
+`{measured}` In local survival on Windows release 1.26.71.1 with experiments off, the input was an `aw:file` named Rust File with damage 3 and maximum durability 10. Recipes used format 1.20.10.
+
+| Method | Observed result |
+| --- | --- |
+| Shapeless, regular table and custom table with its own tag | A leather helmet became an iron helmet and the tool was consumed. |
+| Shapeless, iron boots and tool in the result array | The log reported unsupported multiple outputs. Only the iron boots were received. |
+| Shaped, second result `{"item":"aw:file"}` | The iron helmet came with an unnamed tool at damage 0. |
+| Shaped, second result with `"data": 4` | The name was lost. Repeating the same coal recipe increased the diamond count from one to two while tool damage went 3 → 4 → 4. |
+
+`{code}` The shapeless loader reports a diagnostic for two or more results. `{measured}` Neither table produced a [craft event](../scripting/events.mdx) in the log. The same subscription recorded cobblestone from the stonecutter. Relying on this event to recover the consumed tool is risky.
+
+**Interaction example** using stable `@minecraft/server` 2.12.0. Define `aw:file` with a stack limit of one and `minecraft:durability`. Hold it in hotbar position 1–8 with a leather helmet immediately to its right. Using an iron block schedules a fresh read of both slots. Even with a full inventory, damage rose from 3 to 4 and the name survived. A final use at 9 removed the tool. Coal in place of the helmet left both stacks unchanged.
+
+<ToolWear />
+
+This bypasses the crafting screen. The new iron helmet does not inherit the armor's name or enchantments. The two writes are not atomic. Concurrent multiplayer changes, automatic crafters and bulk crafting remain unverified. See `filetool` in `trials/addon-runtime/README.md` for reproduction.
 
 ## 4. Smithing
 

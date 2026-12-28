@@ -380,3 +380,32 @@ Windows 정식판 1.26.71.1, 클래식 UI와 마우스, 실험 기능·멀티플
 | firepair pair, 12+12, 12+13, 13+13 동시 등록 | 12 12, [12 13](results/potion/mixed-pair-12-13.png), [13 12](results/potion/mixed-pair-13-12.png), 13 13 | [12 21](results/potion/mixed-pair-12-21.png), [13 s12](results/potion/mixed-pair-13-s12.png), 21 21 |
 
 첫 월드 31회 중 6회, 둘째 9회 중 2회는 배치 누락으로 제외하고 같은 조건을 다시 시도했다. 특히 첫 월드 22번은 깃털이 빠져 pair가 제작됐다. 유효 32회 중 성공 12회, 거부 20회다. [네이티브 비교 경로](../../native-notes/addon-runtime/potion.md)는 정적 분석이다. 레시피 책, 직접 양조한 물약, 원격 서버는 확인하지 않았다.
+
+## filetool
+
+Windows 정식판 1.26.71.1, 클래식 UI, 마우스, 안정 `@minecraft/server` 2.12.0. 별도 평지 월드 두 개에서 실험 기능·멀티플레이·LAN 끔, 각 월드 BP 하나, RP 없음과 저장된 월드 플래그를 확인했다. [생성기](packs.mjs)의 filetool과 filereturn은 같은 [지급·기록 코드](wear.js)를 쓴다. 두 로그의 pack 값은 공통으로 filetool이며 **파일명**이 월드 구분이다. 아이템과 블록 형식은 1.26.70, 조합식은 1.20.10이다.
+
+### 재현 순서
+
+1. **폐기할 월드 전용**이다. read를 제외한 준비 명령은 인벤토리를 비우고 앞쪽 블록을 교체한다. 평지에서 `/gamemode survival @s`를 실행한다. `/scriptevent aw:wear table`로 시작하고 마지막 인자를 아래 표에 맞춰 바꾼다. 최대 중첩 1, 내구도 10인 aw:file의 이름은 Rust File, 손상값은 기본 3이다.
+2. 앞의 블록을 우클릭한다. 제작대에서는 단축바 첫 두 스택을 조합창 맨 윗줄 왼쪽부터 놓고 결과를 꺼낸다. 화면을 닫은 뒤 `/scriptevent aw:wear read`로 다시 읽는다. stone은 돌을 넣고 첫 결과를 꺼낸다. 철 블록에서는 도구를 든 채 한 번 우클릭하고 read로 확인한다.
+3. 각 JSON 첫 행은 Recipes 오류이고 이후는 시간순 스크립트 로그다. items는 0부터 센 칸, 종류, 수량, 이름, 손상값이다. filler는 흙 64개가 든 칸 수, empty는 빈칸 수다. craft는 구독 이벤트이며 interact는 예약한 처리 직후의 기록이다. before와 after의 틱 사이에서 이벤트를 대조했다.
+
+### 모양 없는 조합과 별도 블록
+
+[filetool 기록](results/filetool.json)의 첫 bench 시도(25241–25449)는 도구를 올리지 못해 판정에서 제외했다. 아래 bench는 재시도다.
+
+| 입력 | 결과 |
+| --- | --- |
+| table, bench | 일반 제작대와 [전용 태그 제작대](results/filetool/bench2-grid.png)에서 이름 붙은 도구와 가죽 투구를 소비하고 [철 투구 하나](results/filetool/bench2.png)를 받았다. |
+| extra | 두 결과에 대한 진단이 남았고 [철 부츠만](results/filetool/extra.png) 받았다. 이 오류는 대조 목적으로 넣었다. |
+| batch | 석탄 4개와 도구 하나로 직접 배치와 책 자동 채우기를 각각 시도했다. 두 경우 다이아몬드 하나와 석탄 3개가 남았다. |
+| stone | [조약돌](results/filetool/stone.png)을 받았고 26469틱에 craft 한 건이 찍혔다. 위 제작대 결과에 대응하는 craft 기록은 없었다. |
+| use, full | 도구는 이름을 유지하고 손상값 3 → 4, 바로 오른쪽 투구는 철 투구로 교체됐다. [나머지 34칸을 채운 경우](results/filetool/full.png)도 같았다. |
+| last, wrong | 손상값 9에서는 도구가 사라졌고 철 투구만 남았다. 가죽 투구 대신 석탄을 둔 대조에서는 아무것도 바뀌지 않았다. |
+
+### 모양 있는 조합의 두 번째 결과
+
+[filereturn 기록](results/filereturn.json)에서 table은 [기본값 반환](results/filetool/shaped.png), extra는 [data 4 반환](results/filetool/fixed.png)이다. 양쪽 모두 이름이 사라졌다. batch에서 [첫 제작](results/filetool/repeat1.png) 후 다시 지급하지 않고 같은 제작대를 열어 [두 번째 제작](results/filetool/repeat2.png)을 했다. 25169틱과 25368틱의 손상값은 모두 4이고 다이아몬드는 1 → 2였다.
+
+별도 batch에서 책을 사용했고, 마지막에는 `/give @s aw:file 3`으로 도구를 추가한 뒤 read로 네 개를 확인했다. [책에서 선택한 직후](results/filetool/four.png) 한 세트만 채워졌고 결과를 꺼낸 뒤 26172틱에 다이아몬드는 하나였다. Shift 입력을 보냈지만 일괄 제작 요청이 실제로 처리됐다는 근거는 없다. 자동 제작기, 원격 서버, 동시 조작은 미측정이다. [결과 목록과 이벤트 등록 판독](../../native-notes/addon-runtime/filetool.md)을 함께 본다.

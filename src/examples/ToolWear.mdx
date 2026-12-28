@@ -1,0 +1,28 @@
+```js
+import { ItemStack, system, world } from "@minecraft/server";
+
+function clean(player) {
+  const bag = player.getComponent('minecraft:inventory').container;
+  const i = player.selectedSlotIndex;
+  if (i >= 8) return;
+  const tool = bag.getItem(i);
+  const armor = bag.getItem(i + 1);
+  if (tool?.typeId !== 'aw:file' || armor?.typeId !== 'minecraft:leather_helmet') return;
+  const wear = tool.getComponent('minecraft:durability');
+  if (!wear) return;
+  const broken = wear.damage + 1 >= wear.maxDurability;
+  if (!broken) wear.damage++;
+  bag.setItem(i + 1, new ItemStack('minecraft:iron_helmet'));
+  bag.setItem(i, broken ? undefined : tool);
+}
+
+world.beforeEvents.playerInteractWithBlock.subscribe(e => {
+  if (e.block.typeId !== 'minecraft:iron_block' || e.itemStack?.typeId !== 'aw:file') return;
+  e.cancel = true;
+  if (!e.isFirstEvent) return;
+  const player = e.player;
+  system.run(() => {
+    clean(player);
+  });
+});
+```
