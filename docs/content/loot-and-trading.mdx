@@ -10,6 +10,7 @@ sources:
 ---
 
 import LootLabels from '@site/src/examples/LootLabels.mdx';
+import LootConditions from '@site/src/examples/LootConditions.mdx';
 
 # 루트 테이블과 거래 테이블
 
@@ -70,7 +71,7 @@ import LootLabels from '@site/src/examples/LootLabels.mdx';
 ```
 
   자주 쓰이는 함수는 `set_count`, `set_name`, `set_lore`, `set_data`, `enchant_with_levels`, `enchant_randomly`, `looting_enchant`, `furnace_smelt`, `exploration_map`(지도 거래의 `destination`, 예 `village_taiga`)이다.
-- 조건은 풀이나 엔트리에 붙는다.
+- 조건은 풀, 엔트리, 개별 함수에 붙일 수 있다. [조건 위치에 따른 지급 차이](#where-to-put-loot-conditions)를 참고한다.
 
 ```json
 {
@@ -270,6 +271,23 @@ Windows 정식판 1.26.71.1 로컬 월드에서 실험 기능을 끄고 서버 �
 - 돌 65개에서 수량을 마지막에 쓰면 두 스택 모두 이름과 설명이 사라졌다. 이름 → 수량 → 설명 순이면 설명만 남았다. 철 곡괭이 2개도 수량을 먼저 쓰면 둘 다 표시가 남고 마지막에 쓰면 둘 다 사라졌다.
 - 두 줄 설명 뒤에 `["Third"]`를 쓰면 Third 한 줄만 남았다. `[]`를 쓰면 기존 두 줄이 유지됐다. 빈 목록이면 쓰기 전에 반환하는 경로가 있다 `{코드}`.
 - 판정 기준은 반환된 스택의 `nameTag`와 `getLore()`다. 인챈트나 다른 커스텀 데이터 보존은 확인하지 않았다.
+
+### 전리품 조건을 붙일 위치
+
+**지급 자체를 막으려면** 풀이나 항목에 `conditions`를 붙인다. **기본 보상은 주고 당첨 시 수량만 바꾸려면** `set_count` 함수 안에 붙인다. 함수의 조건이 실패해도 기본 수량 1개가 남을 수 있다. 예를 들어 3개를 보장하고 당첨되면 총 7개를 주려면 첫 함수에서 3개를 지정하고 두 번째 함수에서만 조건을 검사한다.
+
+<LootConditions />
+
+돌 항목 하나, 풀 하나, 한 번 추첨으로 제한했다. 아래 표에서 3 → 7은 수량 함수 두 개를 순서대로 적용했다는 뜻이다. Windows 정식판 1.26.71.1 로컬 월드, 실험 기능 끔, 서버 모듈 2.12.0에서 `generateLootFromTable`로 16조건을 각 8회 확인했다 `{실측}`.
+
+| 조건 위치 | 수량 설정 | chance 0 | chance 1 | 1과 0을 함께 지정한 두 순서 |
+|---|---|---|---|---|
+| 풀 | 3 → 7 | 빈 배열 | 7개 | 빈 배열 |
+| 항목 | 3 → 7 | 빈 배열 | 7개 | 빈 배열 |
+| 유일한 함수 | 3 | 1개 | 3개 | 1개 |
+| 두 번째 함수 | 3 → 7 | 3개 | 7개 | 3개 |
+
+세 위치의 조건 목록은 같은 판독기를 거친다. `random_chance`는 난수가 설정값보다 작을 때 통과한다 `{코드}`. 예시의 0.25는 설계값이다. 실측은 0과 1로 분기만 확인했다. 여러 항목의 가중치나 실제 몹 처치 드롭은 시험하지 않았다.
 
 ### 개별 함수
 

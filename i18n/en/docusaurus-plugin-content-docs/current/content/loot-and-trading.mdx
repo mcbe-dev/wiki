@@ -10,6 +10,7 @@ sources:
 ---
 
 import LootLabels from '@site/src/examples/LootLabels.mdx';
+import LootConditions from '@site/src/examples/LootConditions.mdx';
 
 # Loot tables and trade tables
 
@@ -70,7 +71,7 @@ A pool with a `tiers` object picks exactly one entry (mostly for mob equipment).
 ```
 
   Commonly used functions are `set_count`, `set_name`, `set_lore`, `set_data`, `enchant_with_levels`, `enchant_randomly`, `looting_enchant`, `furnace_smelt` and `exploration_map` (the `destination` of a map trade, for example `village_taiga`).
-- Conditions attach to pools or entries.
+- Conditions can attach to pools, entries or individual functions. See [where to put loot conditions](#where-to-put-loot-conditions).
 
 ```json
 {
@@ -270,6 +271,23 @@ We tested 16 cases eight times each with `generateLootFromTable` on Windows stab
 - With 65 stone, setting the count last removed both fields from both stacks. Name → count → lore kept only the lore. Both iron pickaxes kept their labels with count first and lost them with count last.
 - Following two lines with `["Third"]` left only Third. An empty array `[]` kept both original lines. The writer returns early for an empty list `{code}`.
 - We inspected `nameTag` and `getLore()` on the returned stacks. Enchantments and other custom data remain untested.
+
+### Where to put loot conditions
+
+**To withhold the reward**, put `conditions` on the pool or entry. **For a guaranteed reward with a chance to change its size**, put them on the `set_count` function. A failed function condition can leave the default count of one. To guarantee three items with a chance of seven total, set three first and put the condition only on the second function.
+
+<LootConditions />
+
+Each table had one pool, one stone entry and one roll. Here 3 → 7 means two consecutive count functions. We called `generateLootFromTable` eight times for each of 16 cases on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0 `{measured}`.
+
+| Condition on | Counts | Chance 0 | Chance 1 | Both orders of 1 and 0 together |
+|---|---|---|---|---|
+| Pool | 3 → 7 | Empty array | 7 | Empty array |
+| Entry | 3 → 7 | Empty array | 7 | Empty array |
+| Only function | 3 | 1 | 3 | 1 |
+| Second function | 3 → 7 | 3 | 7 | 3 |
+
+All three locations use the same condition parser. `random_chance` passes when the random value is below the configured chance `{code}`. The example uses 0.25 for illustration. The trials used 0 and 1 to isolate each branch. Multiple weighted entries and actual mob kills remain untested.
 
 ### Individual functions
 

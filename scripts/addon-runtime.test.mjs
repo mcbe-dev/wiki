@@ -1110,3 +1110,28 @@ test('loot labels survive splitting when applied after the last count', t => {
     return stacks;
   });
 });
+
+test('failed loot conditions suppress their pool, entry or individual set_count', t => {
+  const root = scratch(t);
+  generate(root);
+  const rows = result('gates');
+  const names = [];
+  for (const [suffix, chances] of Object.entries({ off: [0], on: [1], mixed: [1, 0], reversed: [0, 1] })) {
+    for (const level of ['pool', 'entry', 'function', 'last']) {
+      const name = level + '_' + suffix;
+      names.push(name);
+      const { pools: [pool] } = read(root, 'gates', 'behavior_packs/gates/loot_tables/aw', name + '.json');
+      const [entry] = pool.entries;
+      const [first, last] = entry.functions;
+      assert.deepEqual(entry.functions.map(f => f.count), level === 'function' ? [3] : [3, 7]);
+      const target = { pool, entry, function: first, last }[level];
+      assert.deepEqual(target.conditions, chances.map(chance => ({ condition: 'random_chance', chance })));
+      const count = suffix === 'on' ? (last ? 7 : 3) : ({ function: 1, last: 3 }[level] ?? 0);
+      const expected = count ? [['minecraft:stone', count, 64, null, null]] : [];
+      for (const run of ['1', '2']) {
+        assert.deepEqual(rows.find(r => r.name === name && r.run === run)?.draws, Array(4).fill(expected), name);
+      }
+    }
+  }
+  assert.deepEqual(rows.map(r => r.done ? 'done' : r.name), [...names, 'done', ...names.reverse(), 'done']);
+});

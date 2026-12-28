@@ -334,6 +334,27 @@ export function generate(out) {
     tools: ['iron_pickaxe', [amount(2), ...label]],
     tools_before: ['iron_pickaxe', [...label, amount(2)]]
   });
+  scenario('gates', root => {
+    const cases = {};
+    const chance = n => ({ condition: 'random_chance', chance: n });
+    for (const [key, conditions] of Object.entries({
+      off: [chance(0)], on: [chance(1)], mixed: [chance(1), chance(0)], reversed: [chance(0), chance(1)]
+    })) {
+      for (const level of ['pool', 'entry', 'function', 'last']) {
+        const first = amount(3), last = amount(7);
+        const entry = { type: 'item', name: 'minecraft:stone', weight: 1, functions: level === 'function' ? [first] : [first, last] };
+        const pool = { rolls: 1, entries: [entry] };
+        const target = { pool, entry, function: first, last }[level];
+        target.conditions = conditions;
+        cases[level + '_' + key] = { pools: [pool] };
+      }
+    }
+    const def = pack(root, 'gates', 'rewards', { pack: 'gates', names: Object.keys(cases) }, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/gates/loot_tables/aw');
+    mkdirSync(dir, { recursive: true });
+    for (const [key, table] of Object.entries(cases)) json(join(dir, key + '.json'), table);
+    return [def];
+  });
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');
