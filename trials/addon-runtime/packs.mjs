@@ -322,6 +322,56 @@ export function generate(out) {
     }
     return [def];
   });
+  const edges = uuid('edges/rp');
+  scenario('edges', root => {
+    const dir = join(root, 'resource_packs/edges');
+    mkdirSync(join(dir, 'particles'), { recursive: true });
+    mkdirSync(join(dir, 'textures'));
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial edges', description: 'Spawn and render expressions', uuid: edges, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('edges/resources'), version }]
+    });
+    writeFileSync(join(dir, 'textures/edge_white.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const index = 'v.n=v.n+1;v.axis=math.floor(v.n/64);v.a=math.mod(math.floor(v.n/16),2);v.b=math.mod(math.floor(v.n/32),2);v.u=math.mod(v.n,16)/15;';
+    const x = '(v.axis==0?v.u:v.a)';
+    const y = '(v.axis==1?v.u:(v.axis==0?v.a:v.b))';
+    const z = '(v.axis==2?v.u:v.b)';
+    for (const key of ['late', 'spawn', 'pulse']) {
+      const late = key === 'late';
+      const pulse = key === 'pulse';
+      const size = pulse ? '0.04+v.late*0.13' : 0.019;
+      json(join(dir, 'particles', key + '.particle.json'), {
+        format_version: '1.10.0',
+        particle_effect: {
+          description: { identifier: 'aw:' + key, basic_render_parameters: {
+            material: 'particles_alpha', texture: 'textures/edge_white'
+          } },
+          components: {
+            'minecraft:emitter_initialization': { creation_expression: 'v.n=-1;v.late=0;v.x=0;v.y=0;v.z=0;' },
+            'minecraft:emitter_rate_instant': { num_particles: pulse ? 1 : 192 },
+            'minecraft:emitter_lifetime_once': { active_time: 1 },
+            ...((pulse || late) ? { 'minecraft:particle_initialization': {
+              per_render_expression: pulse ? 'v.late=v.particle_age>3?1:0;' : index + 'v.x=' + x + ';v.y=' + y + ';v.z=' + z + ';'
+            } } : {}),
+            'minecraft:emitter_shape_point': {
+              offset: pulse ? ['v.late*2', 0, 0] : late ? ['v.x', 'v.y', 'v.z'] : [index + 'return ' + x + ';', y, z]
+            },
+            'minecraft:particle_lifetime_expression': { max_lifetime: 10 },
+            'minecraft:particle_appearance_billboard': {
+              size: [size, size], facing_camera_mode: 'lookat_xyz',
+              uv: { texture_width: 16, texture_height: 16, uv: [0, 0], uv_size: [16, 16] }
+            },
+            'minecraft:particle_appearance_tinting': {
+              color: pulse ? ['1-v.late', 'v.late', 0, 1] : late ? [1, 0.4, 0, 1] : [0, 1, 1, 1]
+            }
+          }
+        }
+      });
+    }
+    return [];
+  }, [{ pack_id: edges, version }]);
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');

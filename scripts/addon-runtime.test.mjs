@@ -1421,3 +1421,21 @@ test('wall torch input, falling events and outgoing lamp power are distinct', ()
   assert.deepEqual(hand('lamp'), [0, 15, 0, 0]);
   assert.deepEqual(hand('base'), [15, 15, 15, 0]);
 });
+
+test('edge offsets are evaluated at spawn and the render probe changes in place', t => {
+  const root = scratch(t);
+  generate(root);
+  const effect = key => read(root, 'edges', 'resource_packs', 'edges', 'particles', key + '.particle.json').particle_effect.components;
+  const example = JSON.parse(readFileSync('src/examples/EdgeSpawn.mdx', 'utf8').split('```json')[1].split('```')[0]);
+  assert.deepEqual(example, Object.fromEntries(Object.entries(effect('spawn')).slice(0, 4)));
+  assert.equal(example['minecraft:emitter_rate_instant'].num_particles, 192);
+  assert.deepEqual(effect('late')['minecraft:emitter_shape_point'].offset, ['v.x', 'v.y', 'v.z']);
+  assert.equal(effect('pulse')['minecraft:emitter_shape_point'].offset[0], 'v.late*2');
+  const [a, b] = result('edges');
+  assert.deepEqual(a.spawn, b.spawn);
+  assert.deepEqual(a.late, b.late);
+  assert.ok(a.spawn[4] > a.late[4] * 10);
+  const center = ([x, y, u, v]) => [(x + u) / 2, (y + v) / 2];
+  assert.deepEqual(center(a.pulseRed), center(b.pulseGreen));
+  assert.ok(b.pulseGreen[4] > a.pulseRed[4]);
+});

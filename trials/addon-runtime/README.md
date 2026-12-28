@@ -450,3 +450,25 @@ Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.
 - east, west, south, north는 대상 벽에 붙인 횃불이다. side는 동쪽 돌 위에 세운 횃불, above와 below는 대상 바로 위와 아래에 세운 횃불, block은 동쪽 레드스톤 블록이다.
 - 두 월드에서 56개 배치의 24틱 판독이 일치했다. 벽 부착 4방향에서 대상 램프 0, 커스텀 6종 전부 15였다. side, below, block은 모두 15, above는 모두 0이었다. 별도 램프는 below의 lamp, pass, both에서만 켜졌다.
 - 필터 실행에서 커스텀 24개 벽 입력이 15에서 0으로 보정됐고 side, below, block의 18개는 15를 유지했다. zero는 초기 0과 전원이 들어온 7행의 하강 이벤트를 받았다. 나머지 열에는 하강 이벤트가 없었다. 필터는 단일 전원과 로드된 이웃을 가정한다. 중첩된 신호 분리, 청크 재로드, 원격 서버는 미검증이다.
+
+## edges
+
+Windows 정식판 1.26.71.1, 새 평지 크리에이티브, 실험 기능·LAN·멀티플레이 끔, edges RP만 적용. 입자 형식 1.10.0, particles_alpha, 저장소 json-ui-claims의 흰색 16×16 텍스처다. [생성기](packs.mjs) · [네이티브 판독](../../native-notes/addon-runtime/edges.md)
+
+폐기할 월드에서 아래 순서로 배경과 카메라를 준비한다. 넓은 범위의 블록이 교체된다. 마지막 세 명령은 약 0.42초 간격으로 실행했다. 첫 카메라는 (-3, -49, -5)에서 (0, -52, 1)을 향했다. 입자가 사라진 뒤 아래 근접 카메라로 반복해 HUD 없는 960×531 프레임을 저장했다.
+
+```text
+/time set noon
+/fill -12 -60 8 15 -37 8 black_concrete
+/fill 9 -60 -6 9 -37 7 black_concrete
+/fill -12 -55 -5 8 -55 7 black_concrete
+/camera @s set minecraft:free pos -1 -50 -2 facing 0 -51.65 1
+/particle aw:late -2 -52 0
+/particle aw:spawn 1 -52 1.5
+/particle aw:pulse 0 -52 1
+```
+
+[초기](results/edgeEarly.png)와 [후기](results/edgeLate.png)는 마지막 명령 후 약 0.4초와 4초에 촬영했다. 시각은 입력 간격 기준이다. [색별 경계](results/edges.json)는 왼쪽 위부터 센 최소 X, 최소 Y, 최대 X, 최대 Y, 픽셀 수다. RGB 8비트에서 높음은 200 초과, 낮음은 50 미만이다.
+
+- spawn(낮음, 높음, 높음)은 192개 요청으로 모서리를 그렸다. 두 프레임 모두 2,278픽셀이다. late(R>200, 55<G<180, B<60)는 같은 수를 요청했지만 한 점 크기인 60픽셀로 유지됐다. 겹친 입자의 수는 판독하지 않았다.
+- pulse는 렌더 식이 바꾼 변수를 X 오프셋, 크기와 색에서 읽었다. 빨강(높음, 낮음, 낮음) 90픽셀에서 초록(낮음, 높음, 낮음) 1,722픽셀로 바뀌었다. 두 경계의 중심은 (480, 302.5)였다. 이동 모션이나 매 프레임 호출 횟수는 측정하지 않았다.
