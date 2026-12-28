@@ -1615,3 +1615,47 @@ test('cooperating packs accept one reply and distinguish filtered dispatch from 
   const after = rows.filter(r => r.hit?.[0] === 'after').map(r => r.hit.slice(1));
   assert.deepEqual(after, [['combined', 'coop:test'], ['combined', 'bee:test'], ['outside', 'bee:test']]);
 });
+
+test('target changes, death and removal differ and stable target codes survive sharing', t => {
+  const root = scratch(t);
+  generate(root);
+  const def = read(root, 'aimcopy', 'behavior_packs', 'aimcopy', 'entities', 'hunter.json')['minecraft:entity'];
+  const example = readFileSync(new URL('../src/examples/TargetLink.mdx', import.meta.url), 'utf8');
+  const fragment = JSON.parse(example.split('```')[1].slice(4));
+  for (const [k, fields] of Object.entries(fragment)) {
+    for (const [id, value] of Object.entries(fields)) assert.deepEqual(def[k][id], value);
+  }
+  const all = result('aim');
+  for (const run of [1, 2]) {
+    const events = all.filter(r => r.run === run);
+    const at = t => events.filter(e => e.t === t && e.signal).map(e => e.actor);
+    assert.deepEqual(at(76), ['A', 'H']);
+    assert.deepEqual(at(236), ['B', 'H']);
+    assert.deepEqual(at(316), ['H']);
+    assert.deepEqual(at(396), ['A', 'H']);
+    assert.ok(events.every(e => !e.signal?.endsWith('.other')));
+    assert.ok(events.filter(e => e.getters).every(e => e.getters.H === 'absent'));
+    const shared = events.find(e => e.locks?.H && e.locks.R);
+    assert.notEqual(shared.scores.H, shared.scores.R);
+    assert.equal(shared.scores.C, 7);
+    assert.equal(events.at(-1).done, true);
+  }
+  const samples = all.filter(r => r.run === 'copy' && r.t % 70 === 40);
+  assert.deepEqual(samples.map(s => s.row.map(p => p[1])), [
+    [1, 2, 3, 4], [15, 15, 16, 16], [0, 0, 27, 27],
+    [31, 32, 33, 34], [45, 45, 46, 46], [0, 0, 57, 57]
+  ]);
+  let previous = Array(32).fill(0), simultaneous = 0;
+  const crowd = all.filter(r => r.run === 'crowd' && r.scores);
+  for (const { t, scores } of crowd) {
+    assert.equal(scores.length, 32);
+    const changed = scores.map((x, i) => x && x !== previous[i]);
+    if (changed.slice(0, 16).some(Boolean) && changed.slice(16).some(Boolean)) simultaneous++;
+    scores.forEach((x, i) => {
+      if (x || t % 70 === 40) assert.equal(x, i < 16 ? 11 : 22);
+      if (t % 70 === 65) assert.equal(x, 0);
+    });
+    previous = scores;
+  }
+  assert.equal(simultaneous, 30);
+});

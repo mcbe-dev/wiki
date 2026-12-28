@@ -204,7 +204,30 @@ JSON이나 등록을 바꾸면 월드를 나갔다 다시 들어와야 반영되
 - **길들이기**: 바닐라 길들인 몹은 `tameable`/`tame_mount` 컴포넌트가 길들여지면서 제거돼(늑대는 `wolf_wild` 그룹) `tamedToPlayer`가 undefined(WAI). 우회: 길들일 때 주인 id를 엔티티 DP에 저장, `playerInteractWithEntity` before에서 직접 `tame(player)`. 즉시 길들이기: `spawnEntity` 후 `getComponent(EntityComponentTypes.Tameable)?.tame(player)`, 이어서 `triggerEvent("minecraft:on_tame")`(엔티티에 `minecraft:tameable`, `behavior.follow_owner`, `owner_hurt_by_target`, `owner_hurt_target`, `minecraft:on_tame` 필요; JSON에 컴포넌트가 정의된 엔티티만). `EntityTameMountComponent.tamedToPlayer`는 탈것용(동작 안 한다는 보고도). `minecraft:trusting`은 플레이어 한 명(`TrustedPlayer0`)만 저장하며 스크립트로 설정 불가.
 - **탑승과 끈**: `addRider`에는 좌석 인자가 없고 한 명이 내리면 나머지 좌석이 밀린다. 좌석 위치는 서버측 정보(`Seat` 클래스)이고, 셀렉터를 쓰는 `/ride` 반복은 렉을 만든다. 끈은 `getComponent("leashable").leashTo(player)`. `/dialogue open`은 NPC가 대상 플레이어의 틱 범위 안에 있어야 동작한다.
 - **기타 컴포넌트**: `rideable`(`addRider(self)`로 강제 탑승, `ejectRiders()`는 반드시 괄호, `getRiders()`), `riding`(`entityRidingOn`), `type_family`(`EntityTypeFamilyComponent`), `EntityVariantComponent`, `EntityNpcComponent`(장면 생성 불가, `/dialogue`로 원격 열기), `minecraft:attack`/공격력·브리딩·`charged_item`·대부분 속성 컴포넌트는 비공개(몹 공격력은 조회 테이블이나 hurt 이벤트로 측정). 새끼 몹(양 색, 말 variant/mark_variant, 고양이, 늑대, 여우, 라마)은 색/변종 컴포넌트가 없다(버그 의심). 보트 variant 비공개. `minecraft:vibration_damper`는 1.26.60.28에서 `hasComponent`로 읽힘.
-- **타깃**: `Entity.target`(현재 공격 대상, 읽기 전용 `readonly target?: Entity`)은 beta 전용이다. stable `@minecraft/server` 2.11.0(26.60~26.66)에도, 27.0 프리뷰의 2.13.0-rc에도 없고 2.14.0-beta에만 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). beta 없이 타깃을 알아내는 방법: 엔티티 JSON `minecraft:on_target_acquired`/`on_target_escape`가 부른 커스텀 이벤트에서 `queue_command`를 `"target": "target"`으로 실행하면 `scriptevent`의 `sourceEntity`가 타깃이 된다. 같은 방식으로 엔티티마다 스코어보드 숫자 ID를 매겨 스크립트가 스코어보드로 타깃을 찾는 `entityTarget.js`도 공유됐다(다른 사람의 검증 없음). 설정은 불가하고, 우회는 엔티티 JSON(`minecraft:on_target_acquired`에서 `queue_command` scriptevent로 알리기), `teleport`의 facing 엔티티 인자로 타깃 설정, 목적지에 투명 "blank" 엔티티를 스폰해 JSON이 그것을 타깃하게 하는 이동 트릭. 경로탐색 API(`pathTo`) 없음. 스크립트 A*는 100블록 이상에서 느리므로 HPA*/청크 웨이포인트, 더미 엔티티 경로 + 실제 엔티티 텔레포트, 가능하면 네이티브 AI.
+- **타깃**: `Entity.target`(현재 공격 대상, 읽기 전용 `readonly target?: Entity`)은 beta 전용이다. stable `@minecraft/server` 2.11.0(26.60~26.66)에도, 27.0 프리뷰의 2.13.0-rc에도 없고 2.14.0-beta에만 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). beta 없이 타깃을 알아내는 방법: 엔티티 JSON `minecraft:on_target_acquired`/`on_target_escape`가 부른 커스텀 이벤트에서 `queue_command`를 `"target": "target"`으로 실행하면 대상이 아직 유효할 때 `scriptevent`의 `sourceEntity`로 읽을 수 있다. 아래의 이탈·즉시 제거 대조를 참고한다. 같은 방식으로 엔티티마다 스코어보드 숫자 ID를 매겨 스크립트가 스코어보드로 타깃을 찾는 `entityTarget.js`도 공유됐다(다른 사람의 검증 없음). 설정은 불가하고, 우회는 엔티티 JSON(`minecraft:on_target_acquired`에서 `queue_command` scriptevent로 알리기), `teleport`의 facing 엔티티 인자로 타깃 설정, 목적지에 투명 "blank" 엔티티를 스폰해 JSON이 그것을 타깃하게 하는 이동 트릭. 경로탐색 API(`pathTo`) 없음. 스크립트 A*는 100블록 이상에서 느리므로 HPA*/청크 웨이포인트, 더미 엔티티 경로 + 실제 엔티티 텔레포트, 가능하면 네이티브 AI.
+
+import TargetLink from '@site/src/examples/TargetLink.mdx';
+
+#### 안정 API에서 몹의 공격 목표 추적하기
+
+**목표를 바꿀 때 새 획득 신호로 이전 값을 덮어쓰고, 이탈 때는 공격자 자신이 기록을 지운다.** 목표가 이미 사라졌다면 목표 쪽 명령을 기다려도 오지 않을 수 있다. 공격자의 엔티티 JSON을 수정할 수 있어야 한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔. 안정 `@minecraft/server` 2.12.0의 `Entity` 타입과 실험 몹에 `target` 속성이 없었다. `minecraft:on_target_acquired`와 `minecraft:on_target_escape`는 `self`에서 처리하고, 그 안에서 `queue_command`의 실행자를 바꿔 `scriptevent`의 `sourceEntity`를 비교했다.
+
+| 조작 | 두 월드에서 관찰한 결과 |
+| --- | --- |
+| 벽으로 1초 이상 가림 | 가린 뒤 21틱에 공격자와 이전 대상에서 이탈 신호가 왔다. 시야 상실 유예는 1초로 설정했다. |
+| 8칸 탐색 범위 안에서 14칸 거리로 이동 | 다음 틱에 양쪽 이탈 신호가 왔다. |
+| A보다 가까운 B를 추가 | 다음 틱에 B 획득이 왔다. A 이탈 신호는 없었다. |
+| `kill()`과 `remove()` 비교 | 사망 시 공격자와 대상 양쪽에서, 즉시 제거 시 공격자에서만 이탈 신호가 왔다. |
+
+같은 순번을 공격자와 목표 양쪽에 쓰면 **두 마리가 한 목표를 공유할 때 먼저 생긴 관계가 깨졌다.** 대신 목표마다 고유한 양수 `awcode`를 미리 부여한다. 공격자마다 `awlink`에 목표 번호를 복사하고 0은 번호를 모르는 경우와 이탈에 쓴다. 아래는 두 점수판 목표를 만든 뒤 공격자의 `minecraft:entity`에 병합할 부분이다. `picked`는 이 팩이 임시로 쓰는 점수 참가자다.
+
+<TargetLink />
+
+`{실측}` 네 마리로 개별·공유·번호 없는 목표를 구분했다. 이어서 공격자 32마리를 16마리씩 나누고 목표 번호 11과 22를 지정했다. 세 번 반복한 동안 두 무리의 번호가 동시에 바뀐 틱은 30번이었다. 다른 무리의 번호가 섞인 기록은 없었다. 목표를 제거하면 모두 0으로 돌아왔다. 재현 자료는 `trials/addon-runtime/README.md`의 `aim`에 있다.
+
+`picked`를 다른 명령에서 함께 쓰지 않는다. 임시 점수를 거치는 여러 명령의 원자성은 보장되지 않는다. 청크를 다시 열었을 때의 복원과 다른 AI의 갱신 시점은 확인하지 않았다.
 
 #### 이동, 회전, 텔레포트
 

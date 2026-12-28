@@ -60,3 +60,7 @@
 ## registry
 
 [팩 사이의 ScriptEvent 전달과 구독 필터](registry.md)
+
+## aim
+
+[공격 목표 교체와 queue_command의 실행자](aim.md)

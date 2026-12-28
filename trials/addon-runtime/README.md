@@ -567,3 +567,15 @@ Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 새 로컬 평�
 5. routes BP만 있는 네 번째 월드에서 `/scriptevent aw:routes go`를 한 번 실행한다. inside는 같은 신호의 콜백 안에서, outside는 별도 타이머에서 구독 해제 후 같은 함수를 새 필터로 등록한다. combined는 두 이름공간을 한 번에 구독한다. hit의 tick은 모아 둔 결과를 출력한 시각이다. success는 명령의 successCount다. 2047·2048·2049바이트와 구분자 세 조건을 재확인했다. 26틱 후 done이 기록된다.
 
 협력 팩의 응답을 모으는 실험이다. 모든 설치 팩 열거, 발신자 인증, 외부 라이브러리 호환성은 검사하지 않았다.
+
+## aim
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능·LAN·멀티플레이 끔. 월드마다 BP 한 개, 월드 RP 없음. 엔티티 형식 1.26.0, 안정 `@minecraft/server` 2.12.0. [조작 순서](aim.js) · [번호 복사](aimcopy.js) · [틱별 기록](results/aim.json) · [네이티브](../../native-notes/addon-runtime/aim.md)
+
+1. aim을 넣은 새 월드 두 곳에서 각각 `/scriptevent aw:aim start`를 한 번 실행하고 560틱 기다렸다. run 1·2의 t는 시작 후 틱이다. H와 R은 정지한 공격자, A·B·C는 대상이다. 탐색 거리 8, scan_interval 10, must_see true, must_see_forget_duration 1초, reselect_targets true로 두었다. 커스텀 엔티티의 시각 표현은 사용하지 않았다.
+2. 한 대상의 번호를 두 액터에 같은 값으로 썼다. `scriptevent`의 sourceEntity, 점수, 환경 센서의 has_target을 옮긴 aw:lock, 안정 스크립트의 target 속성 유무를 기록했다. 센서와 명령이 같은 틱에 바뀌지 않는 예도 유지했다. step 행에서 조작하고 상태가 달라질 때 추가로 기록했다.
+3. 55틱 벽 → 76틱 이탈, 155틱 거리 이동 → 156틱 이탈, 235틱 B 추가 → 236틱 획득, 315틱 remove → 316틱 self만, 395틱 kill → 396틱 target과 self가 두 월드에서 같았다. 공유한 C의 점수는 둘 다 7이었지만 H와 R에 기록된 순서는 서로 바뀌었다. other를 실행자로 한 신호는 없었다.
+4. 새 월드에 aimcopy만 넣고 `/scriptevent aw:aimcopy start`를 한 번 실행한다. 420틱 동안 70틱마다 서로 다른 목표, 공유 목표, 한쪽만 번호가 있는 공유 목표를 반복한다. row는 [센서 값, 복사된 점수] 네 쌍이다. 각 구간의 10틱에 대상을 만들고 40틱에 판독한 뒤 45틱에 제거하고 65틱에 확인한다. 복사할 양수 번호가 없으면 0이므로 0만으로 목표 부재를 판정할 수 없다.
+5. 별도 새 월드의 aimcopy에서 `/scriptevent aw:aimcopy crowd`로 210틱 동안 같은 시간표를 세 번 돌린다. 좌우 16마리씩 총 32마리다. 목표를 만들고 11과 22를 배정한다. 점수 변화를 매 틱 확인하고 바뀔 때와 고정 판독 시점에 기록한다. 이전 틱과 비교해 양쪽에 모두 신규 양수 점수가 있는 틱을 셌다. 중간 한 틱 안에서의 명령 간 순서는 판독하지 않았다.
+
+예비 실행은 scan_interval 1에 성능 관련 콘텐츠 오류가 났고, 첫 점수를 받기 전 엔티티의 getScore가 Failed to resolve identity를 던졌다. 간격을 10으로 바꾸고 scoreboardIdentity가 있을 때만 읽었다. 예비 실행은 집계에서 제외했다.

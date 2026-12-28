@@ -184,6 +184,78 @@ export function generate(out) {
 
   scenario('routes', root => [pack(root, 'routes', 'routes', {}, undefined, version, '2.12.0')]);
 
+  for (const kit of ['aim', 'aimcopy']) scenario(kit, root => {
+    const def = pack(root, kit, kit, {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs', kit, 'entities');
+    mkdirSync(dir);
+    const queued = (target, command) => ({ queue_command: { target, command } });
+    for (const name of ['hunter', 'rival', 'prey']) {
+      if (name === 'rival' && kit === 'aimcopy') continue;
+      const watcher = name !== 'prey';
+      const events = {};
+      const components = {
+        'minecraft:type_family': { family: [watcher ? 'aw_watcher' : 'aw_prey'] },
+        'minecraft:health': { value: 20, max: 20 },
+        'minecraft:collision_box': { width: 0.6, height: 1.5 },
+        'minecraft:physics': { has_gravity: false },
+        'minecraft:persistent': {}
+      };
+      if (watcher) {
+        components['minecraft:follow_range'] = { value: 8 };
+        components['minecraft:behavior.nearest_attackable_target'] = {
+          priority: 1, must_see: true, must_see_forget_duration: 1, reselect_targets: true, scan_interval: 10,
+          entity_types: [{ filters: { test: 'is_family', subject: 'other', value: 'aw_prey' }, max_dist: 8 }]
+        };
+        components['minecraft:environment_sensor'] = {
+          triggers: [true, false].map(value => ({
+            filters: { all_of: [
+              { test: 'has_target', subject: 'self', operator: value ? '==' : '!=' },
+              { test: 'bool_property', domain: 'aw:lock', value: !value }
+            ] },
+            event: value ? 'aw:on' : 'aw:off'
+          }))
+        };
+        events['aw:on'] = { set_property: { 'aw:lock': true } };
+        events['aw:off'] = { set_property: { 'aw:lock': false } };
+        for (const action of ['acquired', 'escape']) {
+          components['minecraft:on_target_' + action] = { event: 'aw:' + action, target: 'self' };
+          if (kit === 'aimcopy') {
+            events['aw:' + action] = action === 'escape'
+              ? queued('self', ['scoreboard players set @s awlink 0'])
+              : { sequence: [
+                queued('self', ['scoreboard players set picked awlink 0']),
+                queued('target', ['execute if score @s awcode matches 1.. run scoreboard players operation picked awlink = @s awcode']),
+                queued('self', ['scoreboard players operation @s awlink = picked awlink'])
+              ] };
+            continue;
+          }
+          events['aw:' + action] = {
+            sequence: ['target', 'self', 'other'].map(target => {
+              const command = [];
+              if (action === 'acquired' && target !== 'other') {
+                command.push('scoreboard players operation @s awlink = aseq awlink');
+                if (target === 'self') command.push('scoreboard players add aseq awlink 1');
+              }
+              command.push('scriptevent aw:trace ' + name + '.' + action + '.' + target);
+              return { queue_command: { target, command } };
+            })
+          };
+        }
+      }
+      json(join(dir, name + '.json'), {
+        format_version: '1.26.0',
+        'minecraft:entity': {
+          description: {
+            identifier: 'aw:' + name, is_summonable: true, is_spawnable: false,
+            ...(watcher ? { properties: { 'aw:lock': { type: 'bool', default: false } } } : {})
+          },
+          components, events
+        }
+      });
+    }
+    return [def];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
