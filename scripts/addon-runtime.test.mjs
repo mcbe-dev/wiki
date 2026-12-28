@@ -2536,3 +2536,68 @@ test('placement exceptions are narrow and interaction cancellation leaves other 
   assert.equal(left.length, 2);
   assert.ok(left.every(r => !r.before.length && r.final[1][0] === 'air'));
 });
+
+test('armor meter separates slot damage, item-context errors and an unresolved query', t => {
+  const root = scratch(t);
+  generate(root);
+  const piece = (mode, ...path) => read(root, mode, 'resource_packs/armorgauge', ...path);
+  for (const [i, slot] of ['head', 'chest', 'legs', 'feet'].entries()) {
+    const item = read(root, 'armorslots/behavior_packs/armorgauge/items', slot + '.json')['minecraft:item'];
+    const max = item.components['minecraft:durability'].max_durability;
+    assert.equal(item.components['minecraft:wearable'].slot, 'slot.armor.' + slot);
+    const bits = (mode, file = slot) => Object.values(piece(mode, 'render_controllers', file + '.json').render_controllers)[0].part_visibility;
+    for (const [file, top] of [[slot, max], ['iron_' + slot, [165, 240, 225, 195][i]]]) {
+      const v = bits('armorslots', file);
+      assert.equal(v.length, 18);
+      assert.ok(v.every(x => Object.values(x)[0].includes('query.armor_damage_slot(' + i + ')')));
+      assert.ok(v.slice(0, 9).every(x => Object.values(x)[0].includes('(' + top + ' - ')));
+    }
+    assert.equal(JSON.stringify(bits('armorname')).includes('item_remaining_durability'), i === 0);
+    assert.match(bits('armorgauge')[0].bit_0_0, /query\.remaining_durability/);
+    assert.match(bits('armorgauge')[9].bit_1_0, /query\.max_durability/);
+  }
+  const rows = result('armorgauge');
+  const frames = rows.filter(r => r.frame && r.mode === 'armorslots');
+  assert.equal(frames.length, 11);
+  assert.equal(frames.flatMap(r => r.display).filter(Boolean).length, 42);
+  for (const r of frames) {
+    assert.deepEqual(r.display, r.rows.slice(0, 4).map(x => x && x.slice(2)));
+  }
+  const [missing, unresolved] = rows.slice(-2);
+  assert.deepEqual(missing.display, Array(4).fill([0, 0]));
+  assert.ok(missing.diagnostics.every(x => x.includes('does not have an item')));
+  assert.deepEqual(unresolved.display, [null, ...frames[0].display.slice(1)]);
+  assert.match(unresolved.diagnostics[0], /Failed to resolve query query\.item_remaining_durability/);
+});
+
+test('armor meter keeps zero distinct from a broken piece and observes writeback and locks', () => {
+  const rows = result('armorgauge');
+  const first = rows.filter(r => r.run === 1);
+  assert.equal(first.length, 20);
+  assert.ok(rows.every(r => r.unchanged));
+  const gear = i => first[i - 1].rows.slice(0, 4);
+  assert.deepEqual(gear(1), gear(2));
+  assert.deepEqual(gear(2), gear(4));
+  assert.deepEqual(gear(5).map(x => x[2]), first[3].copies);
+  assert.deepEqual(first[5].rows[4], gear(5)[0]);
+  assert.equal(gear(6)[0], null);
+  assert.deepEqual(gear(9), gear(11));
+  assert.ok(first[10].locked.every(Boolean));
+  assert.ok(first[12].locked.every(x => !x));
+  assert.deepEqual(gear(13).map(x => x[2]), gear(11).map(x => x[2] + 1));
+  assert.deepEqual([16, 17, 18].map(i => gear(i)[3]?.[3] ?? null), [1, 0, null]);
+  assert.deepEqual(gear(19), [['minecraft:carved_pumpkin'], null, null, null]);
+  assert.deepEqual(first.at(-1).rows, rows.find(r => r.run === 2).rows);
+});
+
+test('armor meter checks three property lifetimes on both custom and iron armor', () => {
+  const probes = result('armorgauge').filter(r => r.step === 'life');
+  assert.deepEqual(probes.map(r => r.rows[0][0]), ['aw:gauge_head', 'minecraft:iron_helmet', 'minecraft:iron_helmet']);
+  for (const row of probes) for (const key of ['damage', 'maxDurability', 'unbreakable']) {
+    assert.deepEqual(row.lifetime[key + '.saved'], { same: 32 });
+    const failure = key === 'unbreakable' ? 'InvalidItemStackError' : 'Error';
+    for (const mode of ['chain', 'helper', 'detached']) {
+      assert.deepEqual(row.lifetime[key + '.' + mode], { [failure]: 32 });
+    }
+  }
+});

@@ -732,3 +732,18 @@ runs 각 행은 [첫 틱, 끝 틱(포함), 단계 0, 1, 2, 3, 자동, 클릭]이
 5. 처음 조준을 맞춘 world 0은 calibration으로만 보관했다. 이때 문은 north로 놓여 측면을 보았고 전원은 y=64에 놓여 다락문이 열리지 않았다. 본 실험은 문을 east로 돌리고 전원은 y=65에 놓았다. 초기 시험과 누락을 본 집계에 포함하지 않았다.
 
 before 행은 [명령 이후 틱, x, y, z, 종류, open 또는 pressed, 문 위쪽 여부, 첫 입력, 웅크림, 손 아이템, 면, 취소값]이다. after는 첫 입력까지만, place와 open은 문 위쪽 여부까지만 쓴다. changes는 [틱, 관찰한 네 칸]이고 final도 같은 칸들이다. 순서는 문 아래 또는 받침, 대상, 앞, 위다. 누른 동안 문이 열리고 나서 바닥을 겨누는 등 후속 before가 다른 블록을 가리킬 수 있어 첫 after의 종류와 시각을 따로 대조했다.
+
+## armorgauge
+
+[생성기](packs.mjs) · [Script API 측정](armorgauge.js) · [원자료](results/armorgauge.json) · [화면 판독](armor-read.py) · [네이티브 대조](../../native-notes/addon-runtime/armorgauge.md)
+
+Windows 정식판 1.26.71.1, 실험·멀티플레이·LAN 끔. 각기 새 로컬 평지에 BP와 RP 한 쌍만 적용했다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0, 아이템 1.21.60, 어태처블 1.10.0, 렌더 컨트롤러 1.8.0. **일회용 월드에서만 실행한다.** 원점 주변 바닥과 벽, 플레이어 위치, 장비와 첫 슬롯을 교체하고 HUD를 숨긴다. 철 장비 표시도 대체한다.
+
+1. `armorslots`에서 크리에이티브로 `/scriptevent aw:armor start`를 실행한다. 이후에는 마지막 단어만 바꿔 1초 이상 간격으로 실행한다. [시작](results/armorStart.png), [tools](results/armorTools.png), life, copy, [write](results/armorWrite.png), [swap](results/armorSwap.png), [fresh](results/armorFresh.png), [limit](results/armorLimit.png), iron, lock 순이다. life는 네 칸의 속성을 한 틱에 각 8번 읽는다. 복사본의 손상량만 바꾸는 copy와 다시 장착하는 write를 구분한다. limit는 손상량을 최댓값으로 직접 설정한다.
+2. `/gamemode survival @s` 후 `/damage @s 4 entity_attack`을 주고 [check](results/armorLocked.png), unlock 순으로 실행한다. 같은 피해를 주고 [check](results/armorWear.png), life, reset, write를 실행한다. 피해 한 번마다 [첫 check](results/armorZero.png)와 [다음 check](results/armorGone.png)를 기록한다. 크리에이티브로 돌아와 empty, iron을 실행한다. empty는 조각한 호박과 빈 칸을 비교한다. run 1의 20개 행이 여기까지다.
+3. 게임을 종료하고 같은 월드에 다시 들어가 [check](results/armorReload.png), life, reset, tools, write, fresh, limit, iron을 실행한다(run 2). rows는 머리·가슴·다리·발·주 손·보조 손 순이다. 원소는 [ID, 최대, 손상, 잔량], [ID] 또는 null이다. locked는 네 부위의 unbreakable 값이다. unchanged는 명령 직후와 8틱 뒤의 rows 비교다.
+4. [armorgauge](results/armorContext.png)(run 3)에서는 같은 start로 위·아래에 max_durability와 remaining_durability를 각각 대입한다. [armorname](results/armorName.png)(run 4)은 정상 팩의 투구 아래 줄에만 item_remaining_durability를 대입한다. 철 장비 대체는 두 대조 팩 모두 생략했다. 각자 다른 월드에서 시작한 뒤 1초 안팎에 촬영했다. 오류가 반복될 수 있어 50틱 후 네 부위를 자동으로 비운다. diagnostics는 해당 오류를 중복 제거한 것이다. 오류가 난 식에서 꺼진 점은 수치 0의 증거로 쓰지 않는다.
+
+빨강·노랑·초록·청록이 각각 한 부위다. 양끝은 고정 표식이고 긴 막대 옆부터 1, 2, 4, …, 256을 더한다. 정상 팩에서 윗줄은 `query.armor_damage_slot`의 손상량이고 아랫줄은 아이템별 고정 최댓값에서 뺀 값이다. display는 두 줄을 판독한 수치, 표식까지 없으면 null이다. 저장소 루트에서 Pillow로 `python trials/addon-runtime/armor-read.py`를 실행해 원본 750×404 화면 13장을 확인할 수 있다. 카메라와 자세가 달라지면 픽셀 좌표를 다시 맞춘다.
+
+초기 진단에서는 락을 읽는 코드가 임시 스택에서 바로 unbreakable을 읽어 InvalidItemStackError로 중단됐다. 해당 실행은 수치 집계에서 제외하고 참조를 보관한 새 월드에서 life로 실패 형태를 재현했다. 오류가 계속 쌓였던 최초의 아이템 문맥 대조도 자동 해제 조건을 넣어 다시 실행했다.

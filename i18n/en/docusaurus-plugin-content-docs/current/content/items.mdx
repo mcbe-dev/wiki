@@ -240,9 +240,35 @@ Basic form:
 ### Durability
 
 - Mining with digger does not reduce durability (observed 2025-11-05, the sword decreases normally). On BDS 1.26.70.3 a custom pickaxe with `max_durability` 3 kept `damage` at 0 after mining stone five times, while a vanilla wooden pickaxe lost 1 per block `{measured}`(simulated player, 2026-12-10). Handle it with scripts, but block hardness cannot be read, so exact reproduction is impossible. Hitting an entity reduces it by default (2 per hit). `shooter` reduces durability when firing. It can be controlled with the custom component durability hook. The community library "Equipments Durability" (CurseForge, `DurabilityManager.js`) uses the official API and needs item format 1.21.110 or higher. To reduce on use, set a custom `onUse` + durability component and revert. `{community confirmed}`
-- For a broken-item mechanic like the Elytra, a script swaps the tool before it breaks. There is a case using `query.item_remaining_durability` in an attachable, but there is also a report that the attachable durability query is broken.
+- For a broken-item mechanic like the Elytra, a script swaps the tool before it breaks. See [armor measurements](#reading-equipped-armor-durability) for conflicting reports on durability queries in attachables.
 - Making it unbreakable: a digger tool without `minecraft:durability` stayed in hand after mining stone four times `{measured}`(BDS 1.26.70.3 Linux, simulated player, 2026-12-10). The report that "removing durability from a tool made the tool disappear from the game" did not reproduce under this condition. There is also a report that armor does not break without `minecraft:durability`. `unbreakable` is not a JSON option but the script property `ItemDurabilityComponent.unbreakable`; on the stable API a pickaxe with it set to `true` kept `damage` at 0 while mining stone `{measured}` ([record](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). `damage_chance` is a percentage, and the vanilla-style value that follows the unbreaking enchantment is `{"min":0,"max":100}`. An infinite durability pickaxe needed scripts, and the Equipment Durability add-on still works in 2026-11. To avoid reducing durability in creative, check `player.getGameMode()`.
 - Unbreakable custom armor removes the durability component. To keep durability when crafting turns A into B, the only way is one recipe per durability value.
+
+import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
+
+### Reading equipped armor durability
+
+**In a resource pack, use `query.armor_damage_slot(i)` to read accumulated damage.** The [slot numbers](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_armor_damage_slot?view=minecraft-bedrock-stable) for player armor are 0 for the helmet, 1 for the chestplate, 2 for leggings and 3 for boots. For this pack's boots with a maximum of 239, the remainder is `239 - query.armor_damage_slot(3)`. In their attachable, `query.armor_damage_slot(3) >= 216` can show cracks at 10% or less remaining. Supply a maximum for each item type if the same display covers several types.
+
+**For arbitrary equipment, read the stack in script.** Keep the result of `getEquipment` in a local variable while reading its component. Distinguish an empty slot, an item without durability and a remainder of zero.
+
+<ArmorMeter />
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off, one BP and one RP, stable `@minecraft/server` 2.12.0. Colored dots displayed damage and remaining durability for four custom pieces and four pieces of iron armor. Both numbers matched the script in all 42 visible slots across 11 positive captures. Holding a tool and shield left all four readings unchanged. Moving the helmet to the main hand removed only its row. Iron armor readings survived a game restart.
+
+| Test | Observation |
+| --- | --- |
+| Edit damage on the copy | The equipped boots stayed at 110 damage. Writing back with `setEquipment` changed it to 238 |
+| Apply damage twice in Survival | At 238 → 239 damage the boots stayed equipped with zero remaining. The next hit emptied the slot |
+| Damage iron armor with `unbreakable` enabled | Existing damage stayed at 9, 47, 68 and 81. Disabling it and repeating added one to each |
+
+`{measured}` Even within a tick, chaining `eq.getEquipment(slot)?.getComponent("minecraft:durability")?.damage` failed. Each property had 96 reads across custom gear, iron and iron after rejoining. Keeping the stack produced 96 matches per property. Chaining, passing a temporary stack to a helper and keeping only the component each failed all 96 reads per property. The error name was `Error` for `damage` and `maxDurability`, and `InvalidItemStackError` for `unbreakable`.
+
+`{measured}` In the attachable's `part_visibility`, `query.max_durability` and `query.remaining_durability` logged `does not have an item`. The community spelling `query.item_remaining_durability` failed to resolve and the entire helmet display containing it disappeared.
+
+`{code}` The slot query reads `Damage` from the entity's equipment slot. The maximum and remainder queries require an item in the evaluation context. [Procedure, screens and data](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#armorgauge)
+
+This experiment did not cover slot 4, other mobs, update timing on mobile or remote players, or queries in repair expressions.
 
 ### Repair and anvil
 

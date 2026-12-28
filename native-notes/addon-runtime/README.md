@@ -96,3 +96,7 @@
 ## blockguard
 
 [상호작용의 첫 입력 표시, 취소값과 열림 신호](blockguard.md)
+
+## armorgauge
+
+[장비 손상량과 어태처블의 내구도 쿼리](armorgauge.md)

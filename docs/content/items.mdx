@@ -240,9 +240,35 @@ system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
 ### 내구도
 
 - digger로 채굴해도 내구도가 줄지 않는다(2025-11-05 관찰, 검은 정상적으로 줄어듦). BDS 1.26.70.3에서 `max_durability` 3인 커스텀 곡괭이로 돌을 5번 캐도 `damage`가 0으로 남았고, 바닐라 나무 곡괭이는 한 번에 1씩 줄었다 `{실측}`(시뮬레이션 플레이어, 2026-12-10). 스크립트로 처리하되 블록 경도를 읽을 수 없어 정확한 재현은 불가능하다. 엔티티를 때리면 기본으로 줄어든다(타격당 2). `shooter`는 발사 때 내구도를 줄인다. 커스텀 컴포넌트 내구도 훅으로 제어할 수 있다. 커뮤니티 라이브러리 "Equipments Durability"(CurseForge, `DurabilityManager.js`)는 정식 API로 아이템 format 1.21.110 이상이 필요하다. 사용할 때 줄이기는 커스텀 `onUse` + durability 컴포넌트를 설정해 되돌린다. `{커뮤니티 확인}`
-- 엘리트라처럼 부서진 아이템 메커니즘은 부서지기 전에 스크립트가 도구를 교체한다. 어태처블에서 `query.item_remaining_durability`를 쓴 사례가 있지만 어태처블 내구도 쿼리가 고장 났다는 보고도 있다.
+- 엘리트라처럼 부서진 아이템 메커니즘은 부서지기 전에 스크립트가 도구를 교체한다. 어태처블 내구도 쿼리에 관한 상반된 보고는 [방어구 실측](#reading-equipped-armor-durability)에서 구분한다.
 - 파괴되지 않게 하기: `minecraft:durability`가 없는 digger 도구로 돌을 4번 캐도 도구는 손에 그대로 남았다 `{실측}`(BDS 1.26.70.3 Linux, 시뮬레이션 플레이어, 2026-12-10). "도구에서 durability를 빼니 도구가 게임에서 사라졌다"는 보고는 이 조건에서 재현되지 않았다. 방어구도 `minecraft:durability`가 없으면 부서지지 않는다는 보고가 있다. `unbreakable`은 JSON 옵션이 아니라 스크립트 `ItemDurabilityComponent.unbreakable`이고, 안정 API에서 `true`로 둔 곡괭이는 돌을 캐도 `damage`가 0으로 남았다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). `damage_chance`는 백분율이며 내구 인챈트를 따르는 바닐라식 값은 `{"min":0,"max":100}`이다. 무한 내구도 곡괭이는 스크립트가 필요했고 2026-11에도 Equipment Durability 애드온이 동작한다. 크리에이티브에서 내구도를 깎지 않으려면 `player.getGameMode()`를 확인한다.
 - 파괴되지 않는 커스텀 방어구는 durability 컴포넌트를 제거한다. 제작으로 A를 B로 바꿀 때 내구도를 유지하려면 내구도 값마다 레시피를 하나씩 두는 방법뿐이다.
+
+import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
+
+### 착용한 방어구의 내구도 읽기
+
+**RP에서 장비가 닳은 정도를 그릴 때는 `query.armor_damage_slot(i)`로 손상량을 읽는다.** [슬롯 번호](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_armor_damage_slot?view=minecraft-bedrock-stable)는 플레이어 기준으로 0 투구, 1 흉갑, 2 각반, 3 부츠다. 최대 내구도가 239인 이 팩의 부츠라면 잔량은 `239 - query.armor_damage_slot(3)`이다. 해당 부츠의 어태처블에서 `query.armor_damage_slot(3) >= 216`으로 잔량이 10% 이하일 때만 균열을 보여 줄 수 있다. 장비 여러 종류에 같은 식을 쓸 때는 종류별 최댓값을 준비한다.
+
+**종류를 모르는 장비는 스크립트로 읽는다.** `getEquipment`의 반환값을 지역 변수에 보관하고 그 스택에서 내구도를 읽는다. 빈 칸, 내구도가 없는 아이템, 잔량 0을 구분한다.
+
+<ArmorMeter />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP와 RP 각 하나, 안정 `@minecraft/server` 2.12.0. 커스텀 네 부위와 철 방어구 네 부위에서 손상량과 잔량을 색 점으로 표시했다. 정상 화면 11장 중 장비가 보이는 42칸에서 두 값 모두 스크립트와 일치했다. 양손에 도구와 방패를 들어도 네 값은 그대로였고, 투구를 손으로 옮기면 투구 표시만 사라졌다. 철 방어구 값은 게임을 다시 실행해도 유지됐다.
+
+| 조건 | 관찰 |
+| --- | --- |
+| 복사본의 손상량만 변경 | 착용한 부츠의 손상량은 110 유지. `setEquipment`로 다시 장착하면 238 |
+| 서바이벌에서 같은 부츠에 피해 두 번 | 손상량 238 → 239에서 잔량 0으로 착용 유지. 다음 피해에 빈 칸 |
+| 철 장비에 `unbreakable`을 켜고 피해 적용 | 기존 손상량 9·47·68·81 유지. 끄고 다시 피해를 주면 모두 1 증가 |
+
+`{실측}` `eq.getEquipment(slot)?.getComponent("minecraft:durability")?.damage`처럼 한 줄로 연결하면 같은 틱에도 실패했다. 커스텀, 철, 재접속 후 철 세 조건에서 각 속성을 96회씩 읽었다. 스택 보관 시 속성마다 96회 일치했다. 연쇄 호출, 임시 스택을 함수에 넘긴 경우, 컴포넌트만 보관한 경우에는 각각 96회 모두 `damage`·`maxDurability`에서 `Error`, `unbreakable`에서 `InvalidItemStackError`가 났다.
+
+`{실측}` 어태처블의 `part_visibility`에서 `query.max_durability`와 `query.remaining_durability`는 `does not have an item`을 기록했다. 커뮤니티에 언급된 `query.item_remaining_durability`는 식을 해석하지 못해 이 식이 들어간 투구 표시 전체가 사라졌다.
+
+`{코드}` 슬롯 쿼리는 엔티티의 장비 칸에서 `Damage`를 읽는다. 최댓값과 잔량 쿼리는 평가 문맥의 아이템을 요구한다. [실험 절차·화면·기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#armorgauge)
+
+슬롯 4, 다른 몹, 모바일 및 원격 플레이어의 갱신 시점, 수리식 안의 쿼리는 이 실험에서 확인하지 않았다.
 
 ### 수리와 모루
 

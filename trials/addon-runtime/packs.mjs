@@ -400,6 +400,110 @@ export function generate(out) {
   // Keep the measured pack IDs while using a separate file from the guard-A/B trials.
   scenario('blockguard', root => [pack(root, 'guard', 'blockguard', {}, undefined, version, '2.12.0', [], [1, 26, 70], 'guard')]);
 
+  for (const mode of ['armorslots', 'armorgauge', 'armorname']) {
+    const rp = uuid(mode + '/rp');
+    scenario(mode, root => {
+      const def = pack(root, 'armorgauge', 'armorgauge', { mode }, undefined, version, '2.12.0',
+        [{ uuid: rp, version }], [1, 26, 70], mode);
+      const items = join(root, 'behavior_packs/armorgauge/items');
+      const dir = join(root, 'resource_packs/armorgauge');
+      mkdirSync(items);
+      for (const part of ['attachables', 'models/entity', 'render_controllers', 'textures/aw']) {
+        mkdirSync(join(dir, part), { recursive: true });
+      }
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki trial ' + mode, description: 'Armor durability meter', uuid: rp, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(mode + '/resources'), version }]
+      });
+      for (const [row, slot] of ['head', 'chest', 'legs', 'feet'].entries()) {
+        const id = 'aw:gauge_' + slot, name = 'geometry.aw.gauge_' + slot;
+        const controller = 'controller.render.aw.gauge_' + slot;
+        const color = ['red', 'yellow', 'green', 'cyan'][row];
+        const source = '../../addons/re12-probes/fixtures/worn-attachable-controls/rp/textures/wa/' + color + '.png';
+        writeFileSync(join(dir, 'textures/aw/' + color + '.png'), readFileSync(new URL(source, import.meta.url)), { flag: 'wx' });
+        json(join(items, slot + '.json'), {
+          format_version: '1.21.60',
+          'minecraft:item': {
+            description: { identifier: id, menu_category: { category: 'items' } },
+            components: {
+              'minecraft:icon': 'stick', 'minecraft:max_stack_size': 1,
+              'minecraft:wearable': { slot: 'slot.armor.' + slot },
+              'minecraft:durability': { max_durability: [101, 127, 173, 239][row] }
+            }
+          }
+        });
+        const bones = [], visibility = [];
+        function dot(key, x, y, height = 1.6) {
+          const face = { uv: [0, 0], uv_size: [16, 16] };
+          const uv = Object.fromEntries(['north', 'south', 'east', 'west', 'up', 'down'].map(side => [side, face]));
+          bones.push({ name: key, binding: "'body'", pivot: [0, 0, 0],
+            cubes: [{ origin: [x - 0.8, y - 0.8, 0], size: [1.6, height, 0.5], uv }] });
+        }
+        const bottom = 56 - 7 * row;
+        dot('start', -12.5, bottom, 4.1);
+        dot('end', 12.5, bottom);
+        dot('end_top', 12.5, bottom + 2.5);
+        const damage = 'query.armor_damage_slot(' + row + ')';
+        const max = [101, 127, 173, 239][row];
+        const expressions = mode === 'armorgauge' ? ['query.remaining_durability', 'query.max_durability']
+          : [mode === 'armorname' && !row ? 'query.item_remaining_durability' : '(' + max + ' - ' + damage + ')', damage];
+        for (const [r, query] of expressions.entries()) {
+          for (let bit = 0; bit < 9; bit++) {
+            const key = 'bit_' + r + '_' + bit;
+            dot(key, -10 + 2.5 * bit, bottom + 2.5 * r);
+            visibility.push({ [key]: 'math.mod(math.floor(' + query + ' / ' + (2 ** bit) + '), 2) == 1' });
+          }
+        }
+        json(join(dir, 'models/entity/' + slot + '.geo.json'), {
+          format_version: '1.16.0',
+          'minecraft:geometry': [{ description: {
+            identifier: name, texture_width: 16, texture_height: 16,
+            visible_bounds_width: 8, visible_bounds_height: 8, visible_bounds_offset: [0, 2, 0]
+          }, bones }]
+        });
+        json(join(dir, 'attachables/' + slot + '.json'), {
+          format_version: '1.10.0',
+          'minecraft:attachable': { description: {
+            identifier: id, materials: { default: 'entity_alphatest' }, textures: { default: 'textures/aw/' + color },
+            geometry: { default: name }, render_controllers: [controller]
+          } }
+        });
+        if (mode === 'armorslots') {
+          const piece = ['helmet', 'chestplate', 'leggings', 'boots'][row];
+          const item = 'minecraft:iron_' + piece, iron = controller + '_iron';
+          json(join(dir, 'attachables/iron_' + piece + '.player.json'), {
+            format_version: '1.10.0',
+            'minecraft:attachable': { description: {
+              identifier: item + '.player', item: { [item]: "query.owner_identifier == 'minecraft:player'" },
+              materials: { default: 'entity_alphatest' }, textures: { default: 'textures/aw/' + color },
+              geometry: { default: name }, render_controllers: [iron]
+            } }
+          });
+          const upper = [165, 240, 225, 195][row];
+          const ironBits = visibility.map(entry => {
+            const [key, expression] = Object.entries(entry)[0];
+            return { [key]: expression.replace('(' + max + ' - ', '(' + upper + ' - ') };
+          });
+          json(join(dir, 'render_controllers/iron_' + slot + '.json'), {
+            format_version: '1.8.0', render_controllers: { [iron]: {
+              geometry: 'Geometry.default', materials: [{ '*': 'Material.default' }],
+              textures: ['Texture.default'], part_visibility: ironBits
+            } }
+          });
+        }
+        json(join(dir, 'render_controllers/' + slot + '.json'), {
+          format_version: '1.8.0',
+          render_controllers: { [controller]: {
+            geometry: 'Geometry.default', materials: [{ '*': 'Material.default' }],
+            textures: ['Texture.default'], part_visibility: visibility
+          } }
+        });
+      }
+      return [def];
+    }, [{ pack_id: rp, version }]);
+  }
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
