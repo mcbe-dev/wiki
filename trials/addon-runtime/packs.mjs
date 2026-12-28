@@ -263,6 +263,22 @@ export function generate(out) {
     ));
   }
   scenario('batch', root => [pack(root, 'batch', 'batch', {}, undefined, version, '2.12.0')]);
+  scenario('counts', root => {
+    const cases = {
+      zero: 0, half: 0.5, one: 1, fixed: 1.5, high: 1.99, two: 2,
+      narrow: { min: 0.9, max: 1.1 }, wide: { min: 0.5, max: 2.5 },
+      integers: { min: 0, max: 2 }, shifted: { min: 1.9, max: 2.1 },
+      same: { min: 1.1, max: 1.9 }, upper: { min: 0.1, max: 2.9 }
+    };
+    const def = pack(root, 'counts', 'counts', { cases }, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/counts/loot_tables/aw');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, count] of Object.entries(cases)) {
+      const entry = { type: 'item', name: 'minecraft:stone', weight: 1, functions: [{ function: 'set_count', count }] };
+      json(join(dir, name + '.json'), { pools: [{ rolls: 1, entries: [entry] }] });
+    }
+    return [def];
+  });
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

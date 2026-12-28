@@ -14,6 +14,7 @@
 | [액션 폼](forms.md) | 행 수, 선택 인덱스, 보이기 조건 |
 | [아이템 아이콘](items.md) | 등록 순서와 숫자 상수 변환 |
 | [피처 룰](generation.md) | 이름 진단 후 합류, 청크 조회와 장식 작업 선택 |
+| [전리품 수량](counts.md) | set_count의 범위 내림과 추첨 순서 |
 
 ## join-warning
 

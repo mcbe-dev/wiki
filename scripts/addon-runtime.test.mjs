@@ -1010,3 +1010,29 @@ test('a length failure leaves all three keys intact including an earlier deletio
     }
   }
 });
+
+test('fractional loot counts match floored endpoints across both table orders', t => {
+  const root = scratch(t);
+  generate(root);
+  const data = result('counts');
+  const names = ['zero', 'half', 'one', 'fixed', 'high', 'two', 'narrow', 'wide', 'integers', 'shifted', 'same', 'upper'];
+  assert.deepEqual(data.map(r => [r.run, r.name]), [
+    ...names.map(n => ['1', n]), ...[...names].reverse().map(n => ['2', n])
+  ]);
+  for (const row of data) {
+    const table = read(root, 'counts', 'behavior_packs/counts/loot_tables/aw', row.name + '.json');
+    const { count } = table.pools[0].entries[0].functions[0];
+    const lo = Math.floor(count.min ?? count);
+    const hi = Math.floor(count.max ?? count);
+    assert.match(row.draws, /^[-12]{512}$/);
+    assert.deepEqual([...new Set(row.draws)].map(v => v === '-' ? 0 : Number(v)).sort(),
+      Array.from({ length: hi - lo + 1 }, (_, i) => lo + i));
+  }
+  for (const [name, totals] of Object.entries({
+    narrow: [513, 511, 0], wide: [342, 336, 346], integers: [315, 351, 358],
+    shifted: [0, 497, 527], same: [0, 1024, 0], upper: [358, 338, 328]
+  })) {
+    const draws = data.filter(r => r.name === name).map(r => r.draws).join('');
+    assert.deepEqual(['-', '1', '2'].map(v => draws.split(v).length - 1), totals);
+  }
+});

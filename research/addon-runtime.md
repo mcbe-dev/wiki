@@ -24,6 +24,7 @@
 
 - [작동 표시와 주기 변경](../trials/addon-runtime/README.md#timer)에서 주기를 3틱으로 유지해도 매 틱 또는 2틱마다 상태를 뒤집으면 표시를 바꾸는 동안 콜백이 끊겼다. 변경을 멈추면 마지막 변경 3틱 뒤 다시 왔다. [예약 경로](../native-notes/addon-runtime/blocks.md#b5-주기-선택과-다음-틱)
 - [두 팩의 동기 예외](../trials/addon-runtime/README.md#fault)에서 앞 팩이 취소 전에 예외를 던지면 뒤 팩도 실행됐고 돌이 깨졌다. 취소 후에 던지면 뒤 팩은 호출되지 않았고 돌은 남았다. [다음 팩 진행 조건](../native-notes/addon-runtime/events.md#독립된-팩에서-파괴-전-신호가-끝나는-위치)
+- [전리품 수량](../trials/addon-runtime/README.md#counts)에서 고정 0.5는 1,024회 모두 빈 배열이었고, 0.5~2.5는 빈 배열 342회, 1개 336회, 2개 346회였다. [두 끝값을 내림한 뒤 추첨하는 경로](../native-notes/addon-runtime/counts.md#정수-변환은-추첨보다-앞선다)
 
 ## 다음 회차를 여는 방법
 

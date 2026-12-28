@@ -259,3 +259,11 @@ Windows 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 서버 모듈 2.
 새 평지에서 `batch`만 활성화한다. 서버 모듈 2.12.0. 첫 두 슬롯을 덮어쓰므로 시험 월드에서만 실행한다. `/scriptevent aw:batch 1`로 left, mid, right 순서로 쓰고 `/scriptevent aw:batch 2`로 역순을 시험한다. 매 조건마다 단건 쓰기로 세 키를 모두 1로 되돌린다. 결과 배열은 항상 원래 키 순서다. 오류는 종류를 남겼고 문자열은 길이와 x 반복 원문 일치 여부로 나타냈다.
 
 ok는 숫자, first·middle·last는 해당 위치만 32,768바이트, split은 각 12,000바이트, limit은 가운데만 32,767바이트다. delete는 첫 키 삭제, mixed는 첫 키 삭제와 가운데 32,768바이트를 결합한다. 월드·플레이어·슬롯 0의 사본·슬롯 1에 각 여덟 조건을 적용한다. 사본은 마지막에만 슬롯에 되쓴다. 두 번째 회차 후 저장하고 나갔다가 다시 열어 `/scriptevent aw:batch read`로 마지막 mixed의 결과를 읽는다. 재입장으로 큰 문자열의 저장이나 자동 복구를 시험한 것은 아니다.
+
+## counts
+
+[테이블 생성](packs.mjs) · [호출 코드](counts.js) · [개별 추첨](results/counts.json) · [정수 변환 순서](../../native-notes/addon-runtime/counts.md)
+
+Windows 정식판 1.26.71.1에서 위 준비 조건대로 새 로컬 평지에 `counts`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:counts 1`의 done을 기다리고 `/scriptevent aw:counts 2`로 테이블 순서를 뒤집는다.
+
+각 테이블은 풀 하나에 한 번만 뽑는 돌 한 종류를 넣고 `set_count`만 바꾼다. `world.getLootTableManager()`에서 `getLootTable('aw/' + name)`으로 찾아 도구 없이 `generateLootFromTable(table)`을 테이블당 512번 호출한다. `system.runJob`에서 32회마다 양보한다. 두 회차 합계는 12종 × 512회 × 2 = 12,288회다. draws 24행의 문자열은 호출 순서대로 빈 배열을 `-`, 한 스택의 수량을 `1` 또는 `2`로 기록한다. done 두 행은 집계에서 뺀다. 다시 실행하면 횟수 분포는 달라질 수 있다.

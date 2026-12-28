@@ -201,7 +201,29 @@ This is the result of reading the client code (the loot function registry, the c
 - Every condition takes an `operator`. `"=="` and `"equals"` (default) leave it as is, and `"!="` and `"not"` invert the condition. `"!="` on `random_chance` 0.0 dropped in all 20 runs and `"!="` on 1.0 gave 0 items. `"=="` and `"equals"` gave 0 items and `"not"` gave 20. Any other value (`"xx"`) logs `Invalid loot condition operator "xx". Expected "==", "equals", "!=", or "not".` and the condition is dropped, so it always dropped `{measured}`. The vanilla `abandoned_camp_common_chest.json` uses `"operator": "!="` on `biome_has_tag` `{code}`.
 - An unknown condition name (`minecraft:random_chance`, `re8_nonexistent`) always dropped without a log line, as if the condition were absent. Since a typo is not reported, copy condition names from the list without a prefix `{measured}`.
 - An unknown function name logs `Unsupported looting function: set_countx` and only that function is dropped (count 1). A function name is cut at the `:`, so `foo:set_count` worked as `set_count` (count 5 over 10 runs gave 50) `{measured}`.
-- A decimal `count` in `set_count` gave 1 in all 100 runs for 1.5, and `{min: 0.5, max: 2.5}` summed to 101 over 100 runs. It looks like truncation, but only the distribution was seen and individual values were not checked `{measured}`.
+- A decimal `count` in `set_count` gave 1 in all 100 runs for 1.5, and `{min: 0.5, max: 2.5}` summed to 101 over 100 runs. The earlier trial recorded only the sum for the range `{measured}`.
+
+### Fractional loot counts
+
+**For a 50% chance of one item**, set the count to 1 and use a `random_chance` condition. A fixed count of `0.5` returned an empty array in all 1,024 calls. To guarantee one item with a chance of a second, use the integer range `{min: 1, max: 2}`.
+
+`set_count` floors both endpoints before drawing an integer from the inclusive range. This explains why 1.9 to 2.1 yields one or two items while 1.1 to 1.9 always yields one `{code}`.
+
+We called `generateLootFromTable` with a single stone entry in a local world on Windows stable 1.26.71.1 with experiments off. Each fixed count listed together was tested separately for 1,024 calls. Arrows connect min to max `{measured}`.
+
+| count | Empty array | One item | Two items |
+|---|---:|---:|---:|
+| 0, 0.5 | 1,024 | 0 | 0 |
+| 1, 1.5, 1.99 | 0 | 1,024 | 0 |
+| 2 | 0 | 0 | 1,024 |
+| 0.9 → 1.1 | 513 | 511 | 0 |
+| 0.5 → 2.5 | 342 | 336 | 346 |
+| 0 → 2 | 315 | 351 | 358 |
+| 1.9 → 2.1 | 0 | 497 | 527 |
+| 1.1 → 1.9 | 0 | 1,024 | 0 |
+| 0.1 → 2.9 | 358 | 338 | 328 |
+
+The frequencies do not establish exact probabilities. Negative counts, stack overflow and drops from actual mob kills remain untested.
 
 ### Individual functions
 
