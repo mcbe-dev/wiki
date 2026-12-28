@@ -696,3 +696,25 @@ node $cli $dir trials/addon-runtime/api-cases --json
 6. 별도 Windows BDS 1.26.71.1 시험 월드 두 곳에서 같은 BP와 실험 기능 끔, 외부 접속 없이 콘솔로 `scriptevent aw:jobs clean`을 각각 실행했다. JS에서 선점한 자리 하나를 held로 표시하고 반납 횟수를 센다. earlyReturn과 selfReturn은 clearJob 뒤 각각 즉시, system.run에서 생성기의 return을 호출한다. earlyRelease와 selfRelease는 취소한 쪽에서 직접 반납한다. cooperate는 3번째 단계에서 생성기 안의 return으로 끝낸다. 이 예제의 finally에는 yield가 없다.
 
 runs 각 행은 [첫 틱, 끝 틱(포함), 단계 0, 1, 2, 3, 자동, 클릭]이다. 같은 수가 이어진 틱을 합쳤으며 뒤 여섯 값은 **틱당** 쓴 수다. start는 명령을 받은 틱, end와 runs와 inputs는 시작과의 차이, t는 결과를 출력한 원래 틱이다. 정적인 재생 검사는 기록의 입력 순서와 시간으로 각 큐를 재실행한다. 기본 생성기의 처리량은 측정값만 대조한다.
+
+## ledger
+
+[등록·정산](ledger.js) · [동명 재입장](aliases.js) · [BDS 모의 플레이어](ledgerpair.js) · [기록](results/ledger.json) · [재입장 직후 실제 점수 표시](results/ledgerpaid.png) · [네이티브 대조](../../native-notes/addon-runtime/ledger.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 빈 시험 월드 사본만 사용한다. 로컬은 크리에이티브 평지와 멀티플레이·LAN 끔, BDS는 외부 접속 없음. 모의 플레이어 대조에만 Beta APIs를 켰다. 각 월드에는 표시된 BP 하나만 적용했다.
+
+### 준비와 재입장
+
+1. ledger BP를 붙인 깨끗한 두 월드에서 호스트에게 처음 점수를 주기 전에 `/scriptevent aw:ledger solo` 또는 `/scriptevent aw:ledger twin`을 한 번 보낸다. aw_owner, aw_coin, aw_gift를 새로 만든다. 플레이어 객체로 번호 7401과 잔액 20을 등록한 뒤 twin에서만 문자열로 같은 이름에 번호 7401, 잔액 900을 쓴다. 월드 DP에는 원래 참가자 번호 하나를 대조용으로 저장하며 지급 대상을 찾을 때는 aw_owner의 Player 행과 점수만 쓴다.
+2. 월드를 나가 클라이언트를 닫고 저장한 원본을 보존한다. `world.mjs`와 `--copy-db`로 solo 한 개와 twin 세 개를 각각 복사한다. 독립적인 BDS에서 사본을 하나씩 열고 접속자 0명일 때 콘솔에 `scriptevent aw:ledger award`를 solo와 첫 twin에 보낸다. 새 목표에 3을 주고 기존 잔액에 7을 더한다. 동명 문자열이 있으면 그쪽에도 50을 더한다.
+3. 둘째 twin에서는 award 대신 drop으로 실제 플레이어 잔액을 지운 직후 참가 여부와 점수를 읽고 11을 더한다. 셋째에서는 unpin으로 플레이어의 세 목표를 모두 지운다. 미등록인 aw_gift의 removeParticipant는 false다. finished를 확인하고 서버를 정상 종료한다.
+4. BDS가 바꾼 멀티플레이 설정을 가져오지 않도록 각 사본의 닫힌 db와 원래 로컬 시험 월드의 level.dat를 새 디렉터리에 놓는다. 같은 ledger BP와 `--copy-db`로 새 월드를 만들어 호스트가 들어가 `/scriptevent aw:ledger check`를 보낸다. twin, solo, drop, gone 순으로 확인했다. 스크린샷의 세 숫자는 titleraw actionbar에서 @s의 세 목표를 직접 읽었다. 로그인한 외부 계정의 BDS 재접속을 시험하는 절차는 아니다.
+
+결과에서 scores, direct, text는 [번호, 잔액, 보상]이다. direct는 플레이어 객체, text는 호스트 이름과 같은 문자열, before는 앞에서 얻어 둔 참가자를 다시 읽은 값이다. null은 undefined를 포함한다. throws:Error는 예외다. savedId는 최초 플레이어 번호와의 일치, bound는 현재 색인과의 일치다. alias는 표시 이름이 `%commands.scoreboard.players.offlinePlayerName`, `commands.scoreboard.players.offlinePlayerName`, 빈 문자열이면 차례로 0, 1, 2이고 나머지는 -1이다. 계정 이름과 실제 식별자 값은 기록하지 않는다.
+
+### 동명 대조와 모의 플레이어
+
+- aliases BP만 넣은 새 로컬 월드 여섯 곳에서 `/scriptevent aw:aliases 모드`를 한 번씩 실행하고 메뉴로 나갔다가 같은 월드에 들어간다. 첫 playerSpawn의 spawn과 `/scriptevent aw:aliases check`의 check를 최초 made와 비교한다. 운영 월드에서 실행하지 않는다. 호스트의 점수판 참가자가 이미 있으면 실행하지 않으며 case에는 대소문자를 바꿀 수 있는 이름이 필요하다.
+- exact와 gone은 호스트 이름 그대로, case는 대소문자 변경, different는 뒤에 _aw를 붙인 이름으로 잔액 900과 보너스 42를 쓴다. gone만 처음에 별도 aw_anchor에 플레이어 점수 13을 줬다가 저장 전에 지운다. pin과 first는 같은 점수를 유지하되 각각 가상 참가자를 만들기 전과 후에 준다. 전부 `.aw:`를 앞에 붙인 문자열에도 잔액 755를 쓴다. 결과의 순서는 [anchor, balance, bonus]다.
+- from과 player는 최초 참가자 번호와 대조했다. named는 900에 쓰인 번호, prefixed는 755에 쓰인 번호, old는 최초 플레이어 번호다. exact와 fold는 현재 표시 이름과 호스트 이름이 각각 원문, 소문자 변환 후에 일치하는지다. unchanged는 조회 전후 참가자 스냅샷 비교다. exact와 gone에서 최초 named 번호가 첫 spawn부터 Player로 이어졌다.
+- 별도 BDS 두 곳에 ledgerpair BP와 Beta APIs를 적용하고 `scriptevent aw:ledgerpair start`를 보냈다. @minecraft/server-gametest 1.0.0-beta로 두 명을 만들고 같은 번호를 넣어 중복·누락 모두 보류되는지 확인한 뒤 다른 번호로 돌려놓는다. 한 명씩 끊고 15틱 뒤마다 기존 객체, 처음 얻은 참가자, 번호로 다시 찾은 참가자를 비교한다. 둘 다 나간 뒤 7과 8을 더하고 같은 이름으로 역순 생성한다. pair 1과 2는 같은 결과다. 모의 플레이어의 재생성은 실제 계정 재접속을 대신하지 못한다.

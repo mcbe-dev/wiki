@@ -2335,3 +2335,102 @@ test('clearJob, generator return and explicit release have distinct cleanup resu
     ['cooperate', 3, 1, 1, false, null]
   ]);
 });
+
+test('offline awards survive the BDS save and local return with and without a matching fake', t => {
+  const dir = scratch(t);
+  generate(dir);
+  for (const name of ['ledger', 'aliases', 'ledgerpair']) {
+    const manifest = read(dir, name, 'behavior_packs', name, 'manifest.json');
+    assert.deepEqual(manifest.header.min_engine_version, [1, 26, 70]);
+    const versions = manifest.dependencies.map(d => d.version);
+    assert.deepEqual(versions, name === 'ledgerpair' ? ['2.12.0', '1.0.0-beta'] : ['2.12.0']);
+  }
+  const rows = result('ledger');
+  const at = (name, phase) => rows.find(r => r.case === name && r.phase === phase);
+  const errors = Array(3).fill('throws:Error');
+  for (const name of ['solo', 'twin']) {
+    assert.equal(at(name, 'new').hasIdentity, false);
+    assert.equal(at(name, 'new').missing, 'throws:Error');
+    assert.deepEqual(at(name, 'player').direct, [7401, 20, null]);
+    assert.deepEqual(at(name, 'player').text, errors);
+    const control = name === 'twin';
+    const award = at(name, 'award');
+    assert.deepEqual([award.sum, award.created, award.textSum], [27, true, control ? 950 : null]);
+    for (const phase of ['offline', 'written', 'rejoin']) {
+      const r = at(name, phase);
+      const live = phase === 'rejoin', after = phase !== 'offline';
+      assert.equal(r.online, live ? 1 : 0);
+      assert.equal(r.match, true);
+      const player = r.rows.find(i => i.type === 'Player');
+      assert.ok(player.bound && player.valid && player.savedId);
+      assert.equal(player.live, live ? 'minecraft:player' : 'throws:Error');
+      assert.equal(player.alias, live ? -1 : 1);
+      assert.deepEqual(player.scores, after ? [7401, 27, 3] : [7401, 20, null]);
+      if (live) assert.deepEqual(r.direct, player.scores);
+      if (control) {
+        const fake = r.rows.find(i => i.type === 'FakePlayer');
+        assert.equal(fake.bound, false);
+        assert.deepEqual(fake.scores, [7401, after ? 950 : 900, null]);
+        assert.deepEqual(r.text, fake.scores);
+      } else assert.equal(r.rows.length, 1);
+    }
+  }
+  assert.deepEqual(at('solo', 'rejoin').text, errors);
+  assert.deepEqual(at('drop', 'drop').absent, [false, null]);
+  assert.equal(at('drop', 'drop').sum, 11);
+  assert.deepEqual(at('drop', 'rejoin').direct, [7401, 11, null]);
+  const reset = at('gone', 'unpin');
+  assert.deepEqual([reset.removed, reset.valid, reset.listed], [[true, false, true], false, false]);
+  assert.equal(at('gone', 'empty').before.valid, false);
+  assert.deepEqual(at('gone', 'empty').before.scores, errors);
+  const again = at('gone', 'rejoin');
+  assert.equal(again.rows.length, 1);
+  assert.equal(again.before.savedId, false);
+  assert.deepEqual(again.direct, [7401, 900, null]);
+  assert.deepEqual(again.text, errors);
+});
+
+test('an exact name can convert a fake participant unless a player identity is retained', () => {
+  const rows = result('ledger').filter(r => r.mode);
+  assert.equal(rows.length, 18);
+  for (const mode of ['exact', 'case', 'different', 'pin', 'gone', 'first']) {
+    const all = rows.filter(r => r.mode === mode);
+    assert.deepEqual(all.map(r => r.phase), ['made', 'spawn', 'check']);
+    const anchored = ['pin', 'first'].includes(mode);
+    for (const r of all) {
+      const changed = ['exact', 'gone'].includes(mode) && r.phase !== 'made';
+      const named = r.rows.find(x => x.from === 'named');
+      const extra = r.rows.find(x => x.from === 'prefixed');
+      assert.equal(named.exact, !['case', 'different'].includes(mode));
+      assert.equal(named.fold, mode !== 'different');
+      assert.equal(named.type, changed ? 'Player' : 'FakePlayer');
+      assert.deepEqual(named.scores, [null, 900, 42]);
+      assert.equal(extra.type, 'FakePlayer');
+      assert.deepEqual(extra.scores, [null, 755, null]);
+      assert.equal(r.player, changed ? 'named' : anchored ? 'old' : null);
+      assert.equal(r.unchanged, true);
+      assert.deepEqual(r.direct, changed ? named.scores : anchored ? [13, null, null] : Array(3).fill('throws:Error'));
+      assert.deepEqual(r.text, !changed && named.exact ? named.scores : Array(3).fill('throws:Error'));
+    }
+  }
+});
+
+test('two disconnected simulated players share a display name but retain distinct score rows', () => {
+  const data = result('ledger');
+  for (const pair of [1, 2]) {
+    const rows = data.filter(r => r.pair === pair);
+    const [live, collision, one, none, award, paid, back, created] = rows;
+    assert.deepEqual([live, one, none, paid, back].map(r => [r.online, r.equalName]),
+      [[2, false], [1, false], [0, true], [0, true], [2, true]]);
+    assert.deepEqual([collision.ambiguous, collision.missing], [false, false]);
+    assert.deepEqual(one.list.map(x => x.current), ['throws:Error', 21]);
+    assert.deepEqual(none.list.map(x => x.entity), ['throws:Error', 'throws:Error']);
+    assert.deepEqual(award.sums, [27, 29]);
+    for (const row of [paid, back]) {
+      assert.deepEqual(row.list.map(x => x.fresh), award.sums);
+      assert.deepEqual(row.list.map(x => x.old), award.sums);
+      assert.ok(row.list.every(x => x.linked && !x.player && x.current === 'throws:Error'));
+    }
+    assert.ok(created.newPlayers.every(x => !x.equal && x.coin === 'throws:Error' && x.owner === 'throws:Error'));
+  }
+});

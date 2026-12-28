@@ -172,6 +172,45 @@ item.setDynamicProperty("my:owner", player.id);
 container.setItem(0, item);
 ```
 
+import ScoreOwner from '@site/src/examples/ScoreOwner.mdx';
+
+## 오프라인 점수
+
+**오프라인 보상은 기존 `ScoreboardIdentity`에 더한다.** 접속 중에 `aw_owner`와 `aw_coin` 목표를 한 번 만들고, 각 플레이어에게 월드 안에서 중복되지 않는 정수 번호를 배정한다. 예를 들어 `owner.setScore(player, 7401)`로 등록하고 이 번호를 보상 요청에 보관한다. 이름 문자열을 점수 API에 넘기면 같은 이름의 가상 참가자에게 지급될 수 있다.
+
+<ScoreOwner />
+
+`credit(7401, 7)`은 새 잔액을 돌려준다. 번호가 중복되거나 대상·목표가 없으면 지급을 보류한다. 목표에 등록된 참가자를 한 번씩 훑으므로 대량 지급 시 한 번 읽은 결과를 같은 처리 안에서 재사용한다. 등록 번호는 재사용하지 않고, 금액과 지급 권한은 호출자가 확인한다. 플레이어 객체나 표시 이름을 저장할 필요는 없다.
+
+`{실측}` Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 실험 기능 끔. 로컬 플레이어의 잔액을 20으로 두고, 저장한 DB 사본을 접속자 없는 같은 버전의 Windows BDS에서 열었다. 참가자의 `isValid`는 참이었고 `getEntity()`는 예외를 던졌다. `displayName`은 `commands.scoreboard.players.offlinePlayerName`이었다. 참가자 객체로 7을 더하고 다른 목표에 처음으로 3을 쓴 뒤 저장했다. 이 DB를 원래 로컬 설정으로 열어 아래 값을 다시 읽었다.
+
+| 대조 | 플레이어의 잔액 / 보상 | 같은 이름의 문자열로 읽은 잔액 |
+| --- | --- | --- |
+| 실제 참가자만 등록 | 27 / 3 | 예외 |
+| 동명 가상 참가자 900점에도 문자열로 50 추가 | 27 / 3 | 950 |
+| 번호를 남기고 잔액만 삭제한 뒤 11 추가 | 11 / 미등록 | 900 |
+
+`{실측}` 세 번째 사본에서 잔액을 지운 직후 `hasParticipant(who)`는 거짓, `getScore(who)`는 `undefined`였다. 별도 사본에서 번호까지 모두 지우자 기존 참가자는 무효가 됐다. 처음부터 어떤 목표에도 없던 로컬 플레이어의 `getScore(player)`는 예외가 났고 `setScore(player, 값)`으로 첫 점수를 만들 수 있었다.
+
+### 같은 이름의 가상 참가자가 남아 있을 때
+
+**공용 잔액이나 내부 카운터의 키에는 플레이어 이름과 겹치지 않는 접두사를 쓴다.** 예를 들어 `.aw:bank`처럼 만든다. 입장 후에는 `type`만 봐도 처음부터 플레이어였는지 알 수 없으므로, 전환 전에 기존 키를 점검한다.
+
+`{실측}` 위의 번호까지 지운 사본에서 재입장한 플레이어는 동명 가상 참가자의 900점을 가져왔다. BDS를 거치지 않은 새 로컬 월드 여섯 곳에서도 등록 직후와 재입장 첫 `playerSpawn`, 입장 후를 비교했다.
+
+| 재입장 전 | 첫 입장 이벤트에서 확인한 결과 |
+| --- | --- |
+| 실제 플레이어 점수 없음, 이름 정확히 일치 | 가상 참가자의 번호를 유지한 채 종류가 Player로 바뀌고 두 점수 900·42를 받음 |
+| 등록했던 실제 점수 하나를 지워 마지막 점수가 사라짐 | 이름이 같으면 위와 동일 |
+| 대소문자만 다름 또는 뒤에 `_aw` 추가 | 두 경우 모두 FakePlayer로 남음 |
+| 다른 목표에 플레이어 점수 13을 유지 | 가상 참가자를 먼저 만들거나 나중에 만들어도 두 참가자가 분리됨 |
+
+`{실측}` 여섯 월드에서 이름 앞에 `.aw:`를 붙인 별도 참가자는 모두 가상으로 남았다. Windows BDS에서만 Beta APIs와 모의 플레이어 두 명을 쓴 추가 대조에서는 두 명이 나가자 표시 이름이 같아졌다. 서로 다른 번호를 통해 각각 20→27과 21→29를 기록했다. 같은 이름의 모의 플레이어를 다시 생성해도 이전 참가자와 연결되지 않았다.
+
+`{코드}` Windows 클라이언트와 BDS의 등록 경로는 기존 플레이어 키가 없을 때 이름을 확인하고 가상 참가자의 종류를 바꾸는 분기를 둔다. [실험별 재현 절차와 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ledger)
+
+실계정 두 명이 원격 BDS에 재접속한 경우, 계정명 변경과 다른 버전에서의 번호 유지 여부는 확인하지 않았다.
+
 ## 예제: 플레이어별 횟수를 폼에 보이기
 
 나침반을 쓸 때마다 그 플레이어의 횟수를 플레이어 동적 속성에 1 올리고, 값을 `ActionFormData` 폼으로 보여 준다. 폼의 두 번째 버튼은 횟수를 지운다. 아래 코드 그대로 나침반을 쓰자 1, 2가 보였고, 두 번째 버튼으로 지운 뒤 다시 쓰자 1이 보였다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
@@ -224,7 +263,7 @@ manifest의 `dependencies`에는 두 모듈이 필요하다. 나머지 항목은
 - **저장 방식과 성능**: DP는 LevelDB에 디스크 저장된다. 월드 DP는 한 NBT 태그에 묶여 있어 하나를 써도 전체를 다시 저장하며, 60초마다 33~55 KB를 자동 저장하자 수 초 렉이 생긴 사례. 대책: 더티 데이터만/덜 자주 저장, 파싱 결과를 메모리 캐시, 레코드당 키 하나(거대 배열 하나 금지), 20~30초마다 일괄 저장 + 퇴장 시 저장. 수백 개 정도의 월드 DP는 문제 없음. 매 틱 `getDynamicProperty`/`getScore`는 낭비이니 Map에 미러링한다. (월드 DP가 "그 자체로는 렉을 안 만든다"는 보고와 위 렉 사례는 데이터량 차이)
 - **삭제**: `setDynamicProperty(key)` / `(key, undefined)`(문서엔 null이라 되어 있으나 타입상 undefined; 둘 다 삭제된다는 보고). `JSON.parse(undefined)`는 throw하므로 존재 확인 후 파싱. 일괄: `world.setDynamicProperties({k: v})`, 순회: `getDynamicPropertyIds()`.
 - **UUID와 저장 대상** — 월드와 플레이어는 팩 헤더, `ItemStack`은 스크립트 모듈을 먼저 확인한다. [교체와 복구 실측](#missing-values-after-an-update)에서 두 조건을 나눴다. 태그와 스코어보드는 월드에서 공유된다. Realms 롤백 때 동적 속성도 돌아간다는 커뮤니티 보고는 이 로컬 시험의 범위 밖이다.
-- **엔티티 DP는 엔티티와 함께 사라진다**(디스폰·사망; `entityRemove`에서 마지막으로 읽을 수 있음). 보존하려면 `world.setDynamicProperty(entity.id, ...)`나 엔티티를 구조물에 저장. 오프라인 플레이어의 DP는 읽거나 지울 수 없으므로 `playerId:key` 형태로 월드 DP에 두고 마지막 접속 시각으로 오래된 항목 정리, 오프라인 점수 변경은 대기열에 두었다가 입장 시 적용. 언인스톨 흐름에도 월드 저장이 낫다.
+- **엔티티 DP는 엔티티와 함께 사라진다**(디스폰·사망; `entityRemove`에서 마지막으로 읽을 수 있음). 보존하려면 `world.setDynamicProperty(entity.id, ...)`나 엔티티를 구조물에 저장. 오프라인 플레이어의 DP는 읽거나 지울 수 없으므로 `playerId:key` 형태로 월드 DP에 두고 마지막 접속 시각으로 오래된 항목 정리, 기존 점수판 참가자를 확인할 수 있으면 [오프라인 점수](#offline-scores)를 바로 바꿀 수 있다. 확인할 수 없으면 대기열에 두고 입장 시 적용한다. 언인스톨 흐름에도 월드 저장이 낫다.
 - **ItemStack DP**: 스택 불가 아이템만. 컨테이너에서 꺼낸 ItemStack은 사본이므로 변경 후 `container.setItem(slot, item)`으로 되돌려 써야 하고, 실제로 배치/생성되는 스택에 설정해야 한다(`spawnItem` 후, 교체될 스택이 아닌 새 스택). `ItemStack.clone()`은 DP를 유지. 사용 중인 아이템에 DP를 쓰면 "사용 중" 상태가 잠길 수 있다. ContainerSlot에 직접 쓰면 `{실측}`(Windows 1.26.70.3, 2026-12-09): 쌓이는 아이템은 수량과 상관없이 `UnsupportedFunctionalityError: ... Cannot set dynamic properties on stackable items.`, 빈 칸은 `InvalidContainerSlotError`를 던진다. 쌓이지 않는 아이템에 넣은 값은 `moveItem`으로 칸을 옮겨도 아이템을 따라간다. `getItem()` 복사본에 넣은 값은 `setItem`으로 다시 넣어야 반영된다. 다른 팩은 그 아이템의 DP를 `getDynamicPropertyIds()`로도 보지 못한다(빈 배열).
 - **블록 DP**: 2026-06까지 블록에는 DP가 없어 `dimension.id:x:y:z`(차원 포함) 키로 월드 DP에 저장했다(폭발·피스톤 처리 비용; 블록 아이템의 DP는 설치 시 소실, lore로 데이터 운반 가능). 26.40에서 팩별 ~1 KB 블록 DP 한도, 1.26.50+에서 블록 JSON에 `"minecraft:block_entity": {"dynamic_properties": true}`와 format_version 1.26.50이 필요하며 `block.getComponent("dynamic_properties")`(`.get`, `.totalByteCount()`)로 접근(약 1 KB/블록, 블록 타입 변경·파괴 시 삭제되므로 before-break나 `playerStartBreakingBlock`에서 읽는다). 드롭 아이템으로 옮기려면 루트 함수 `carry_over_block_entity_data`(`"dynamic_properties": true`, 26.40, Upcoming Creator Features), 아이템 측은 `block_actor_dynamic_properties`/`ItemBlockDynamicPropertiesComponent`(2.10). 26.70에서 아이템 컴포넌트 이름이 `minecraft:block_dynamic_properties`로 바뀌었고, `ItemBlockDynamicPropertiesComponent`와 `ItemBlockEntityStorageComponent`는 바닐라 아이템에서 더는 얻을 수 없다(출처: minecraft-changelog-26-70). 27.0.20 프리뷰에서 `BlockEntityStorageComponent`, `BlockEntityStorageInfo`, `ItemBlockEntityStorageComponent`가 `@minecraft/server` 2.13.0 stable에 들어간다. 문서: `https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity?view=minecraft-bedrock-stable` 타입 정의로 본 연혁: `BlockDynamicPropertiesComponent`(`minecraft:dynamic_properties`)는 26.30의 beta 타입(2.9.0-beta.1.26.30-stable)에 처음 나오고, 26.50과 함께 나온 안정판 2.10.0에 들어갔다. 타입 설명은 저장 용량이 "콘텐츠 팩마다 1KB 한도"에 들어간다고 적는다 `{코드}`(npm 타입 대조, 2026-12-02).
 - **블록 엔티티 DP 한도 세부** `{실측}`(Windows 1.26.70.3, 2026-12-09): 한도는 팩마다, 블록 엔티티마다 `totalByteCount()` 1024바이트다. 같은 팩의 다른 블록은 한도를 나누지 않는다. 키 이름 길이는 계산에 들어가지 않고 값마다 고정 오버헤드가 붙는다: 숫자·불리언·Vector3는 28바이트, 문자열은 37바이트 + UTF-8 길이. 그래서 문자열 하나에 담을 수 있는 내용은 987바이트이고, 숫자 키는 36개까지 들어간다. 넘으면 `Error: World metadata storage limit exceeded.`를 던지고 앞의 값은 그대로 남는다. bedrock-core 문서의 "약 950바이트"는 이 오버헤드를 뺀 실사용량을 어림한 값으로 보인다.
@@ -236,7 +275,7 @@ manifest의 `dependencies`에는 두 모듈이 필요하다. 나머지 항목은
 #### 스코어보드와 태그
 
 - **스코어보드 API**: `world.scoreboard.getObjective(id) ?? world.scoreboard.addObjective(id, displayName)`(너무 이르게 호출하면 실패하므로 `system.run`/월드 로드 후에 호출; 재추가 방지), `objective.setScore/addScore`(addScore는 새 합계 반환), `getScore`, `hasParticipant`, `getParticipants()`, `setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, {objective, sortOrder: ObjectiveSortOrder.Descending})`.
-- **함정**: 참가자가 없으면 `getScore`/`setScore`가 "Failed to resolve identity" 등으로 throw하므로 `hasParticipant` 확인 또는 try/catch. 엔티티가 무효(언로드/제거)면 점수 항목이 남아 있어도 `hasParticipant(entity)`는 false다. `entity.scoreboardIdentity`(무효일 때도 읽힘)를 `getParticipants()`와 비교하면 "언로드"와 "제거"를 구분하는 엔티티 존재 추적기가 된다(ScoreboardIdentity id는 재로드 후에도 유지, 제거되면 `isValid` false). 런타임에 목표/참가자가 무효가 될 수 있으니 캐시한 객체의 `isValid` 확인. 스코어는 2^31 근처가 한계(큰 수는 여러 목표로 분할). 가짜 플레이어: 문자열 참가자 상수(`".Fake.Player"`)로 `getScore`, 목표는 인터벌 밖에서 정의.
+- **함정**: 처음 점수를 주기 전에는 `getScore`에서 예외가 날 수 있다. 접속 중인 플레이어의 첫 점수는 `setScore(player, 값)`으로 만들 수 있다. 참가자가 다른 목표에만 있는 경우 `getScore`는 `undefined`를 돌려주기도 한다. 엔티티가 무효(언로드/제거)면 점수 항목이 남아 있어도 `hasParticipant(entity)`는 false다. `entity.scoreboardIdentity`(무효일 때도 읽힘)를 `getParticipants()`와 비교하면 "언로드"와 "제거"를 구분하는 엔티티 존재 추적기가 된다(ScoreboardIdentity id는 재로드 후에도 유지, 제거되면 `isValid` false). 런타임에 목표/참가자가 무효가 될 수 있으니 캐시한 객체의 `isValid` 확인. 스코어는 2^31 근처가 한계(큰 수는 여러 목표로 분할). 가짜 플레이어: 문자열 참가자 상수(`".Fake.Player"`)로 `getScore`, 목표는 인터벌 밖에서 정의.
 - **선택 기준**: 스크립트 데이터는 DP 선호(스코어보드는 커맨드로 쉽게 지워지거나 편집되고, 큰 데이터에는 많은 API 호출과 크기 제한, JSON-in-scoreboard는 확장 불가). 스코어보드는 가벼운 숫자, 커맨드·rawtext 연동, 오프라인 신원 유지(래퍼 `https://github.com/AutoAsteroid/script-api-database/blob/main/scoreboard.js`)에 적합. 사이드바 숫자 숨기기: 표시명 `§h§n`. 플레이어별 스코어보드 표시 불가(title/actionbar로 흉내). 스코어보드는 팩을 제거해도 월드에 남지만 정수만 담는다.
 - **태그**: 태그당 30자 제한, 개수 제한 있음, 불리언 용도. 읽기는 DP보다 ~10% 빠르고 쓰기는 ~2배 느리다(측정). `hasTag`는 정확한 태그 하나(`tags.some(t => e.hasTag(t))`, 여러 번이면 `getTags()` 한 번). 엔티티별 불리언에는 태그면 충분하다는 의견. Molang으로 태그를 볼 수 있지만(`query.all_tags`) 스크립트 DP는 못 본다.
 

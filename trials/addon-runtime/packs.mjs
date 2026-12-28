@@ -390,6 +390,13 @@ export function generate(out) {
     return [bp];
   });
 
+  scenario('ledger', root => [pack(root, 'ledger', 'ledger', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+
+  scenario('ledgerpair', root => [pack(root, 'ledgerpair', 'ledgerpair', {}, undefined, version, '2.12.0',
+    [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }], [1, 26, 70])]);
+
+  scenario('aliases', root => [pack(root, 'aliases', 'aliases', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

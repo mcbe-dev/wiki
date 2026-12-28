@@ -88,3 +88,7 @@
 ## jobs
 
 [runJob 등록과 clearJob의 두 취소 경로](jobs.md)
+
+## ledger
+
+[오프라인 점수와 동명 가상 참가자 전환](ledger.md)
