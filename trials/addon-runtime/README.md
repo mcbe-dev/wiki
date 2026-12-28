@@ -529,3 +529,13 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 rails BP
 3. 이벤트 인자를 [open](results/railOpen.png), [other](results/railOther.png), [east](results/railEast.png), [north](results/railNorth.png), [west](results/railWest.png), [south](results/railSouth.png), [open 재실행](results/railClear.png) 순으로 바꾼다. other는 동쪽에 다른 ID를 놓는다. 네 방향은 해당 방향에 같은 ID의 회전 0° 블록을 놓는다.
 4. 1000px 너비 화면에서 중심 X는 90, 295, 500, 705, 910이고 Y는 276이다. 첫째·셋째는 X, 나머지는 Y에 −21, 0, 21을 더한 곳마다 7×7 영역에서 R ＞ 180, G ＞ 120인 픽셀을 셌다. 각 영역에서 49 또는 0을 얻었다. 이웃 블록은 세지 않았다.
 5. open에서 `/summon armor_stand -2.5 -49 0.18`로 바깥 본 위에 거치대 하나를 떨어뜨린다. open, east, off를 각각 실행하고 1초 이상 뒤에 `/scriptevent aw:rails height`로 발 위치를 기록한다. 전체 충돌 상자에서 Y = −51, −51, 블록 제거 뒤 −52였다.
+
+## extra
+
+Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능 끔, 클래식 UI, extra BP와 RP만 적용. [준비·판독](extra.js) · [화면 정의 생성](packs.mjs) · [기록](results/extra.json) · [네이티브](../../native-notes/addon-runtime/extra.md)
+
+1. 새 월드에서 `/scriptevent aw:extra start` 후 정면의 큰 상자를 연다. 안정 `@minecraft/server` 2.12.0으로 52번에 에메랄드 4개, 53번에 다이아몬드 7개를 넣었다. [시작](results/extraStart.png) 화면 왼쪽 네 칸은 각각 52~55번이다.
+2. 53번에서 [다이아몬드 3개를 커서에 든 상태](results/extraPick.png)로 [54](results/extraNext.png), [55](results/extraLast.png)를 차례로 왼쪽 클릭한다. 두 번 모두 커서에 그대로 남았다. 실험은 커서에 나눠 든 시점부터 비교한다.
+3. 같은 방식으로 [52](results/extraSwap.png), [53](results/extraPlace.png), [52](results/extraMerge.png)를 누른다. 본래 격자 마지막 두 칸에서도 교환되고 합쳐졌다. 닫은 뒤 `/scriptevent aw:extra saved`를 실행하고 1초 이상 기다려 저장 종료한다.
+4. 같은 월드에 다시 들어와 start 없이 `/scriptevent aw:extra reload`를 실행하고 [다시 연다](results/extraReload.png). 52번 다이아몬드 7개, 53번 에메랄드 4개였다. [52에서 일부 집기](results/extraHold.png) → [54](results/extraAgain.png) → [55](results/extraAgainLast.png) → [52로 복귀](results/extraReturn.png) 후 닫고 `/scriptevent aw:extra final`로 기록한다.
+5. JSON 앞 네 줄은 콘텐츠 로그의 상태별 size와 getItem(52~55) 결과다. Error는 예외의 name이다. cyan은 480px 너비 화면의 추가 네 칸, 본래 두 칸, 커서 순으로 R ＜ 160, G ＞ 190, B ＞ 170인 픽셀 수다. 중심은 (126, 96/120/144/168), (295/313, 143), (135, 191)이며 각 축 −7부터 +6까지 센다. 수량은 로그에서 확인한다.

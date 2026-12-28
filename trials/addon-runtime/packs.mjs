@@ -584,6 +584,29 @@ export function generate(out) {
     json(join(dir, 'materials/particles.material'), { materials });
     return [];
   }, [{ pack_id: walls, version }]);
+  const extra = uuid('extra/rp');
+  scenario('extra', root => {
+    const dir = join(root, 'resource_packs/extra');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial extra', description: 'Double chest controls', uuid: extra, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('extra/resources'), version }]
+    });
+    const controls = [52, 53, 54, 55].map((i, j) => ({
+      ['aw_row_' + i]: { type: 'panel', size: [50, 18], offset: [-120, j * 24 - 36], layer: 30, controls: [
+        { number: { type: 'label', text: String(i), offset: [-16, 0], localize: false } },
+        { item: { type: 'stack_panel', size: [18, 18], offset: [6, 0], collection_name: 'container_items', controls: [
+          { ['aw_copy_' + i + '@common.container_item']: { collection_index: i, '$item_collection_name': 'container_items' } }
+        ] } }
+      ] }
+    }));
+    json(join(dir, 'ui/chest_screen.json'), {
+      namespace: 'chest',
+      large_chest_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: controls }] }
+    });
+    return [pack(root, 'extra', 'extra', {}, undefined, version, '2.12.0', [{ uuid: extra, version }])];
+  }, [{ pack_id: extra, version }]);
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');

@@ -48,3 +48,7 @@
 ## rails
 
 [같은 방향에 본 두 개 지정](rails.md)
+
+## extra
+
+[큰 상자 화면과 실제 크기](extra.md)

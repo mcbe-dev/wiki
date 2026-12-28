@@ -1517,3 +1517,28 @@ test('two east culling rules rotate together and preserve full collision', t => 
   }
   assert.deepEqual(rows.slice(7).map(r => [r.stand, r.y]), [['open', -51], ['east', -51], ['off', -52]]);
 });
+
+test('double chest mirrors persist while two extra controls leave diamonds on the cursor', t => {
+  const root = scratch(t);
+  generate(root);
+  const panel = read(root, 'extra', 'resource_packs', 'extra', 'ui', 'chest_screen.json').large_chest_panel;
+  const cells = panel.modifications[0].value.map(r => Object.values(r)[0].controls[1].item);
+  assert.deepEqual(cells.map(c => Object.values(c.controls[0])[0].collection_index), [52, 53, 54, 55]);
+  const rows = result('extra');
+  const [start, saved, reload, final] = rows;
+  for (const r of [start, saved, reload, final]) {
+    assert.equal(r.size, 54);
+    assert.deepEqual(r.slots.slice(2), ['Error', 'Error']);
+  }
+  assert.deepEqual(saved.slots.slice(0, 2), start.slots.slice(0, 2).reverse());
+  assert.deepEqual(reload.slots, saved.slots);
+  assert.deepEqual(final.slots, saved.slots);
+  const pixels = k => rows.find(r => r.frame === 'extra' + k).cyan;
+  for (const [a, b, c] of [['Pick', 'Next', 'Last'], ['Hold', 'Again', 'AgainLast']]) {
+    assert.ok(pixels(a)[6] > 50);
+    assert.deepEqual(pixels(a).slice(2, 4), [0, 0]);
+    assert.deepEqual(pixels(a), pixels(b));
+    assert.deepEqual(pixels(b), pixels(c));
+  }
+  assert.deepEqual(pixels('Merge'), pixels('Reload'));
+});
