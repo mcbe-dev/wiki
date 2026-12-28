@@ -854,3 +854,23 @@ Windows 정식판 1.26.71.1 로컬과 Windows BDS 1.26.71.1. 실험 기능을 �
 ### 화면 재판독
 
 OpenCV와 NumPy가 있는 환경에서 `python trials/addon-runtime/yaw-read.py`를 실행한다. 로컬에서 1220×657로 캡처한 PNG 44장의 654쌍을 읽는다. 카메라 (0.5, 79, 0.5), pitch 90, yaw 0이다. 오른쪽 아래 i=0에서 왼쪽으로 5칸씩 올라간다. 같은 높이에 놓은 중심과 앞쪽의 두 빨간 표식은 탈것, 초록 표식은 승객이다. 중심에서 각 표식의 픽셀 무게중심을 향하는 각도를 소수 둘째 자리까지 적었다. bearings는 i 순서의 [탈것, 승객]이며 fmt의 세 누락 칸은 제외했다. 위 판독은 화면상의 근사치이며 틱마다 캡처하거나 모든 프레임을 비교하지 않았다.
+
+## pushlab
+
+[틱별 기록 977행](results/pushlab.json) · [시험 스크립트](pushlab.js) · [블록 밀림과 충돌 검사](../../native-notes/addon-runtime/pushlab.md)
+
+Windows 정식판 1.26.71.1 로컬과 같은 빌드 Windows BDS에서 각각 네 월드를 썼다. 월드마다 동명의 BP 하나, RP 없음, 실험 기능 끔, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0이다. 위 준비 절차로 생성한다. 로컬에서는 플레이어가, BDS에서는 접속자 없이 콘솔에서 아래 명령을 실행한다. 콘솔에서는 첫 슬래시를 뺀다. BDS는 코드가 시험용 ticking area를 열고 닫는다. 로그에서 `[pushlab]`과 마지막 `pushDone`을 확인한다.
+
+| 월드 | 명령 | 대조 |
+| --- | --- | --- |
+| pushschema | `/scriptevent aw:push schema` | 11개 엔티티 형식에 밀림 설정 9개씩 |
+| pushlab | `/scriptevent aw:push all` | 17개 대상, 8가지 자극, 2가지 위치 순서 |
+| pushforce | `/scriptevent aw:push all` | 15개 형식과 1.26.70 반복 2개, 중심 간격 4종, 2순서 |
+| pushrange | `/scriptevent aw:push all` | 형식과 설정 11조합, 중심 간격 9종, 2순서 |
+
+- 각 BP의 [생성 코드](packs.mjs)에서 matrix의 순번이 i, 엔티티 형식이 v다. none은 생략이다. 예전 키에서 empty는 빈 객체, yes와 doNot은 두 항목이 각각 모두 참과 모두 거짓, entityOld와 blockOld는 한쪽만 참이다. 새 키에서 entity·block·both는 각 키 또는 둘 다에 빈 객체를 준다. ignore는 엔티티 프리셋의 push_mode를 none으로 둔다. noclip과 float는 두 키를 두고 각각 중력과 충돌을 모두 끄거나 중력만 끈다. loose와 touch는 require_collision_overlap을 각각 거짓과 참으로 지정한다.
+- schema는 99회 중 실패 40회가 의도한 대조군이다. 생성 예외와 콘텐츠 로그의 해당 엔티티 스키마 오류를 대조한다. 오류 줄 수는 실패한 정의 수와 다르다. 새 키는 같은 실행 파일에서 형식 1.21.90, 1.26.0, 1.26.9에도 소환에 성공했다.
+- 나머지는 가로 0.6, 세로 0.9인 대상의 위치 변화 delta와 속도 speed를 0·1·2·3·4·6·12틱에 [X, Y, Z] 순서로 소수 넷째 자리까지 기록한다. sender는 밀어내는 쪽의 절대 위치다. reverse는 Z축의 시험 레인 순서를 뒤집는다. X축은 그대로다. line은 마지막에 읽은 X=0, 1, 2의 블록이다.
+- head는 피스톤 바로 앞, stone은 피스톤이 미는 돌 앞, stand·slime·honey는 이동할 블록 위에 대상을 둔다. 전원 연결 뒤 다섯 판 × 34개에서 머리가 전개되고 바닥이 남았는지 확인한다. impulse는 X에 0.25를 한 번 더한다. water는 벽이 있는 수로에 flowing_water를 두고 65틱 기다려 물이 닿은 X=2에 대상을 놓는다. 물이 도달하지 않은 예비 시험과 돌 바닥 때문에 슬라임·꿀 피스톤이 전개되지 않은 예비 시험은 제외했다. 유광 테라코타 바닥으로 다시 쟀다.
+- overlap·close·edge·apart는 대상 왼쪽에 1.26.70의 both를 각각 0.36·0.18·0.59·0.66블록 중심 간격으로 소환한다. 숫자 test는 그 간격을 그대로 사용한다. 위치를 강제로 고정하지 않는다.
+- 로컬과 BDS의 로그가 일치한 schema 99행, force 136행, range 198행은 한 번씩만 담았다. 나머지 272행씩은 local과 BDS를 모두 보존했다. 피스톤 전개 시점과 중간 경로에 차이가 있어 시간에 따른 위치가 같다고 해석할 수 없다.

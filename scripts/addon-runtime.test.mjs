@@ -2982,3 +2982,86 @@ test('seat settings, format boundary and the actual player input have distinct e
     else assert.equal(r.rider[1], r.group === 'baseline' ? 137 : -90);
   }
 });
+
+test('legacy push booleans, direct contact and moving platforms are independent controls', t => {
+  const root = scratch(t);
+  generate(root);
+  const rows = result('pushlab');
+  const schema = rows.filter(r => r.run === 'schema');
+  assert.equal(rows.length, 977);
+  assert.equal(schema.length, 99);
+  assert.equal(schema.filter(r => !r.spawned).length, 40);
+  for (const r of rows) {
+    const kit = ['force', 'range', 'schema'].includes(r.run) ? 'push' + r.run : 'pushlab';
+    const file = read(root, kit, 'behavior_packs', kit, 'entities', 'case_' + r.i + '.json');
+    assert.equal(file.format_version, r.v);
+    const c = file['minecraft:entity'].components;
+    const old = c['minecraft:pushable'];
+    if (r.run === 'schema') {
+      const fail = old !== undefined && r.v.startsWith('1.26.') && +r.v.split('.')[2] >= 10;
+      assert.equal(r.spawned, !fail);
+      if (fail) assert.equal(r.error, 'InvalidArgumentError');
+      continue;
+    }
+    assert.deepEqual(r.ticks, [0, 1, 2, 3, 4, 6, 12]);
+    assert.equal(r.path.length, r.ticks.length);
+    assert.deepEqual(r.path[0].delta, [0, 0, 0]);
+    const [x, y, z] = r.path.at(-1).delta;
+    if (kit !== 'pushlab') continue;
+    const block = old ? old.is_pushable_by_piston !== false : !!c['minecraft:pushable_by_block'];
+    const entity = old ? old.is_pushable !== false : !!c['minecraft:pushable_by_entity'] && r.key !== 'ignore';
+    const fall = c['minecraft:physics'].has_gravity;
+    if (['head', 'stone', 'stand', 'slime', 'honey'].includes(r.test)) {
+      assert.equal(r.line[1], 'piston_arm_collision');
+    }
+    if (r.test === 'water') assert.equal(r.line[2], 'water');
+    if (r.test === 'stone') {
+      assert.ok(x === 0.8 && z === 0 || z === 0.8 && x === 0);
+      assert.equal(y, 0);
+    } else if (r.test === 'slime' && block && fall) {
+      assert.ok([7.4794, 7.6487].includes(x));
+      assert.deepEqual([y, z], [-1, 0]);
+    } else {
+      const distance = {
+        head: 0.8, impulse: 0.5503, water: 0.5792,
+        stand: block ? (fall ? 1.8 : 1) : 0,
+        slime: block ? 1 : 0, honey: block ? 0.5 : 0,
+        overlap: entity ? (r.v === '1.26.70' ? 0.2842 : 0.3749) : 0
+      };
+      assert.deepEqual([x, y, z], [distance[r.test], r.test === 'stand' && block && fall ? -1 : 0, 0]);
+    }
+  }
+  for (const run of ['local', 'BDS']) {
+    const a = rows.filter(r => r.run === run);
+    assert.equal(new Set(a.map(r => [r.test, r.reverse, r.i].join())).size, 272);
+    assert.equal(a.filter(r => r.test === 'stone' && r.path.at(-1).delta[2] === 0.8).length, 4);
+  }
+});
+
+test('the default push changes at format 1.26.40 and matches the strict overlap preset', t => {
+  const root = scratch(t);
+  generate(root);
+  const example = readFileSync(new URL('../src/examples/PushLimits.mdx', import.meta.url), 'utf8');
+  const key = 'minecraft:pushable_by_entity';
+  const file = i => read(root, 'pushrange/behavior_packs/pushrange/entities', 'case_' + i + '.json');
+  assert.deepEqual(JSON.parse(example.split('```json')[1].split('```')[0]), {
+    [key]: file(7)['minecraft:entity'].components[key]
+  });
+  const rows = result('pushlab');
+  const force = rows.filter(r => r.run === 'force');
+  assert.equal(force.length, 136);
+  assert.equal(new Set(force.map(r => r.v)).size, 15);
+  for (const r of force) {
+    const strict = r.v.startsWith('1.26.') && +r.v.split('.')[2] >= 40;
+    if (r.test === 'overlap') assert.equal(r.path.at(-1).delta[0], strict ? 0.2842 : 0.3749);
+    if (r.test === 'apart') assert.equal(r.path.at(-1).delta[0], strict ? 0 : 0.184);
+  }
+  const loose = [0.3749, 0.2656, 0.1756, 0.1758, 0.184, 0.0983, 0, 0, 0];
+  const strict = [0.2842, 0.1703, 0, 0, 0, 0, 0, 0, 0];
+  for (const reverse of [false, true]) for (let i = 0; i < 11; i++) {
+    const a = rows.filter(r => r.run === 'range' && r.reverse === reverse && r.i === i);
+    assert.deepEqual(a.map(r => r.test), [0.36, 0.599, 0.6, 0.601, 0.66, 0.799, 0.8, 0.801, 0.9]);
+    const expected = [0, 2, 7].includes(i) ? loose : [1, 3, 6, 8].includes(i) ? strict : Array(9).fill(0);
+    assert.deepEqual(a.map(r => r.path.at(-1).delta[0]), expected);
+  }
+});

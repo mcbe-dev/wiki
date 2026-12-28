@@ -866,6 +866,57 @@ export function generate(out) {
     }, [{ pack_id: rideRp, version }]);
   }
 
+  for (const name of ['pushschema', 'pushlab', 'pushforce', 'pushrange']) scenario(name, root => {
+    const split = ['none', 'entity', 'block', 'both'];
+    const legacy = ['none', 'empty', 'yes', 'doNot', 'entityOld', 'blockOld'];
+    const versions = ['1.21.90', '1.26.0', '1.26.9', '1.26.10', '1.26.11', '1.26.20',
+      '1.26.30', '1.26.40', '1.26.59', '1.26.60', '1.26.70'];
+    const force = ['1.21.90', '1.26.9', '1.26.10', '1.26.19', '1.26.20', '1.26.29', '1.26.30',
+      '1.26.39', '1.26.40', '1.26.49', '1.26.50', '1.26.59', '1.26.60', '1.26.69', '1.26.70'];
+    const cases = ['entity', 'loose', 'touch', 'ignore', 'none'];
+    const range = ['1.26.39', '1.26.40', '1.26.70'].flatMap(v =>
+      (v === '1.26.39' ? ['entity'] : cases).map(key => [v, key]));
+    // Keep two additional 1.26.70 controls in the last two lanes for pushforce.
+    const matrix = name === 'pushschema' ? versions.flatMap(v => [...legacy, ...split.slice(1)].map(k => [v, k]))
+      : name === 'pushrange' ? range
+      : name === 'pushforce' ? [...force, '1.26.70', '1.26.70'].map(v => [v, 'entity'])
+        : [
+          ...legacy.map(k => ['1.26.9', k]),
+          ...split.map(k => ['1.26.70', k]),
+          ['1.26.70', 'ignore'], ['1.26.70', 'noclip'], ['1.26.70', 'float'],
+          ['1.26.9', 'both'], ['1.26.10', 'entity'], ['1.26.10', 'block'], ['1.26.10', 'both']
+        ];
+    const def = pack(root, name, 'pushlab', { name, matrix }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const bp = join(root, 'behavior_packs', name, 'entities');
+    mkdirSync(bp);
+    for (const [i, [fmt, key]] of [...matrix, ['1.26.70', 'both']].entries()) {
+      const id = i === matrix.length ? 'pusher' : 'case_' + i;
+      const c = {
+        'minecraft:type_family': { family: ['aw_push_test'] },
+        'minecraft:collision_box': { width: 0.6, height: 0.9 },
+        'minecraft:health': { value: 80, max: 80 },
+        'minecraft:physics': { has_gravity: !['float', 'noclip'].includes(key), has_collision: key !== 'noclip' },
+        'minecraft:persistent': {}
+      };
+      if (key === 'empty') c['minecraft:pushable'] = {};
+      if (['yes', 'doNot', 'entityOld', 'blockOld'].includes(key)) c['minecraft:pushable'] = {
+        is_pushable: ['yes', 'entityOld'].includes(key), is_pushable_by_piston: ['yes', 'blockOld'].includes(key)
+      };
+      if (['both', 'entity', 'noclip', 'float'].includes(key)) c['minecraft:pushable_by_entity'] = {};
+      if (['both', 'block', 'noclip', 'float'].includes(key)) c['minecraft:pushable_by_block'] = {};
+      if (key === 'loose' || key === 'touch') c['minecraft:pushable_by_entity'] = {
+        presets: [{ require_collision_overlap: key === 'touch' }]
+      };
+      if (key === 'ignore') c['minecraft:pushable_by_entity'] = { presets: [{ push_mode: 'none' }] };
+      json(join(bp, id + '.json'), {
+        format_version: fmt, 'minecraft:entity': {
+          description: { identifier: 'aw:push_' + id, is_summonable: true, is_spawnable: false }, components: c
+        }
+      });
+    }
+    return [def];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

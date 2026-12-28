@@ -367,12 +367,41 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - There is a bug report that `query.is_on_ground` comes out true on mobs with no gravity. `{single report}`
 - After the Happy Ghast update, if a floating mob does not look in its direction of travel, try `minecraft:body_rotation_always_follows_head`. There is no component equivalent to the dolphin's grace.
 
+import PushLimits from '@site/src/examples/PushLimits.mdx';
+
+### Separate piston and entity pushes
+
+**To carry a decoration on a moving platform**, add [`"minecraft:pushable_by_block": {}`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_block?view=minecraft-bedrock-stable) to the BP entity's `components`. To leave it in place, omit the key and keep the piston head and moving blocks clear of the decoration's body.
+
+`{measured}` We tested Windows release 1.26.71.1 locally and on Windows BDS of the same build with experiments off and stable `@minecraft/server` 2.12.0. The [legacy `minecraft:pushable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable?view=minecraft-bedrock-stable) worked in the three entity formats tested through 1.26.9. All eight tested from 1.26.10 rejected the definition even with both flags false. An empty object on the old key enables both pushes. When migrating, add the block key for `is_pushable_by_piston` and the entity key for `is_pushable`. Omit each key whose flag was false.
+
+`{measured}` We extended a piston one block along +X and measured displacement after 12 ticks. These actors were 0.6 wide and 0.9 high with gravity and collision enabled.
+
+| Contact | Block push off | Block push on |
+| --- | --- | --- |
+| Stone underfoot | Stationary | 1.8 horizontally, 1 down |
+| Slime underfoot | Stationary | 7.48–7.65 horizontally, 1 down |
+| Honey underfoot | Stationary | 0.5 horizontally |
+| Head or stone directly against body | 0.8 horizontally | 0.8 horizontally |
+
+Direct stone contact displaced the actor to the side (+Z) in 4 of 34 runs per environment. The two configurations without gravity had block push enabled and traveled 1 horizontally on stone and slime. Every configuration drifted 0.5792 in flowing water and moved 0.5503 in a separate test with `applyImpulse({x: 0.25, y: 0, z: 0})`. Omitting both keys still allows movement.
+
+**To keep the earlier behavior of pushing before contact**, set a [`minecraft:pushable_by_entity`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_entity?view=minecraft-bedrock-stable) preset. This is part of `components` in entity format 1.26.70.
+
+<PushLimits />
+
+`{measured}` We lined up two actors of width 0.6 along X. With an empty object in target format 1.26.39 or with the example above, the target moved at a center distance of 0.799 and stayed put at 0.800. For 1.26.40 and 1.26.70, an empty object or explicit true allowed a push at 0.599 and stopped it at 0.600 and beyond. Omitting the key or setting `push_mode` to `"none"` kept the target still even at 0.36.
+
+`{code}` Candidate search expands the box by 0.2 on both sides of X and Z. With the overlap check on, touching faces alone do not qualify. [Pack generation and positions by tick](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pushlab)
+
+Shulker boxes, piston retraction, attack knockback, diagonal placement and real remote players remain untested.
+
 ### Pushing, physics
 
-- An entity standing on a block pushed by a piston moves even without a pushable component. `minecraft:pushable` has not been parsed since 1.26.10. Workaround: `world.afterEvents.pistonActivate`, `piston.getAttachedBlocksLocations()`, and a teleport back to a position stored in dynamic properties.
-- Water flow is not blocked by pushable false, and with `has_gravity false` it drifts away. Teleporting every tick is the only fix. For projectiles pushed by flowing water, one report says only removing `minecraft:projectile` stopped the push. That breaks entity collision and the animation. The same reporter calls `stick_in_ground` somewhat of a solution but did not give the settings. `{single report}`
+- One report says a passenger on top of a moving block followed it without a push component. In the test above only direct contact with the head or stone moved an unconfigured actor. A proposed recovery is to check `world.afterEvents.pistonActivate` and `piston.getAttachedBlocksLocations()` and teleport back to a saved position. We did not test that recovery. `{single report}`
+- One report says removing `minecraft:projectile` stopped water from moving a projectile but broke entity collision and animation. The same reporter had partial success with `stick_in_ground` and did not give the settings. `{single report}`
 - Drift is due to vertical inertia. There are `minecraft:friction_modifier` and `uses_uniform_air_drag` but no liquid drag component and no XZ deceleration component.
-- Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field). The docs are late.
+- Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
 - Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
 - `rail_movement` entities are lifted above rails, so fit them with `tryTeleport` with the keep-velocity option. `minecraft:dimension_bound` for portal blocking affects both dimensions.
