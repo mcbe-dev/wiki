@@ -262,6 +262,7 @@ export function generate(out) {
       pack(root, 'fault-' + role, 'fault', { role }, undefined, version, '2.12.0')
     ));
   }
+  scenario('batch', root => [pack(root, 'batch', 'batch', {}, undefined, version, '2.12.0')]);
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

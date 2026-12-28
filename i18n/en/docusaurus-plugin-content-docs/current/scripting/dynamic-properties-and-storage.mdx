@@ -74,7 +74,16 @@ Two packs used the same key on all three owners. Calling `world.clearDynamicProp
 
 On a second pickaxe, replacing one 32,767-byte string with 32,768 bytes raised `ArgumentOutOfBoundsError` and preserved the previous length. We did not save or transmit the large stacks.
 
-`{code}` The previously cited 1 MiB and 128 KiB figures come from **definition registration** in the old `registerWorldDynamicProperties` and `registerEntityTypeDynamicProperties` paths respectively. The current single-key writes exceeded both totals. These are successful sizes. The upper bound, performance at larger sizes, batch writes and remote servers remain open. For chunked data, track the chunk count and version, verify the new values and remove stale tail keys. Blocks have a separate `minecraft:dynamic_properties` component.
+`{code}` The previously cited 1 MiB and 128 KiB figures come from **definition registration** in the old `registerWorldDynamicProperties` and `registerEntityTypeDynamicProperties` paths respectively. The current single-key writes exceeded both totals. These are successful sizes. The upper bound, performance at larger sizes and remote servers remain open. For chunked data, track the chunk count and version, verify the new values and remove stale tail keys. Blocks have a separate `minecraft:dynamic_properties` component.
+
+### Oversized values in a batch
+
+**Check the UTF-8 length of each string** before combining new chunks and deletion of old keys in `setDynamicProperties`. In local Creative on Windows release 1.26.71.1 with experiments off and `@minecraft/server` 2.12.0, we compared the world, a player, an iron pickaxe `ItemStack` copy and a different pickaxe’s `ContainerSlot`. We initialized three keys to 1 and repeated with reversed input order. `{measured}`
+
+- One 32,768-byte ASCII string caused an error in the first, middle or last position. All three keys remained 1 in all 32 failures, including batches starting with an `undefined` deletion.
+- A single 32,767-byte string succeeded, as did three 12,000-byte strings together. In a valid batch, `undefined` removed only that key. All four targets retained three ones when reopened after the final failure.
+
+`{code}` The length check precedes the per-key writes. This does not establish rollback on every error or simultaneous saving across targets. See `trials/addon-runtime/batch.js` and `results/batch.json`.
 
 ### Block property budget
 

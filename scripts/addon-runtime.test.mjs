@@ -990,3 +990,23 @@ test('rapid toggles stall a three-tick machine while rewriting an unchanged stat
     }
   }
 });
+
+test('a length failure leaves all three keys intact including an earlier deletion', () => {
+  const rows = result('batch');
+  const names = ['world', 'player', 'item', 'slot'];
+  assert.equal(rows.length, 68);
+  for (const name of names) {
+    const original = [1, 1, 1];
+    assert.deepEqual(rows.filter(x => x.name === name && x.op === 'saved').map(x => x.values), [original]);
+    for (const run of ['1', '2']) {
+      const data = rows.filter(r => r.name === name && r.run === run);
+      assert.deepEqual(data.map(r => r.mode), ['ok', 'first', 'middle', 'last', 'split', 'limit', 'delete', 'mixed']);
+      for (const r of data) {
+        const good = { ok: [2, 3, 4], split: Array(3).fill([12000, true]), limit: [2, [32767, true], 4], delete: [null, 3, 4] }[r.mode];
+        assert.deepEqual(r.before, original);
+        assert.equal(r.error, good ? null : 'ArgumentOutOfBoundsError');
+        assert.deepEqual(r.values, good ? (run === '1' ? good : good.reverse()) : original);
+      }
+    }
+  }
+});
