@@ -104,3 +104,7 @@
 ## swing
 
 [공격 휘두름의 손 아이템과 출처 필터](swing.md)
+
+## ricofmt
+
+[투사체 고정 피해와 두 가지 범위 판독](ricofmt.md)

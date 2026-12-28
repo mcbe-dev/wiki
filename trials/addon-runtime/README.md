@@ -763,3 +763,14 @@ Windows 정식판 1.26.71.1 로컬 평지 네 곳. 실험·멀티플레이·LAN 
 events는 [경과 틱, 종류, 부가값…]이다. swing은 출처·아이템·수량, hit는 종류·해당 표적 여부, beforeHurt는 피해량·취소 여부·원인, hurt는 피해량·원인이다. filters의 빈 배열은 생략한다. initial과 final은 대상의 체력이다. 5틱에 차단물을 확인한 ray와 스윙 중 aim은 구분한다. world 0은 조정용 22회다. 9번에서 양털 두 개가 놓여 10~12번 시야에 남았다. 13번 전에 치우고 세 조건을 다시 시험했다. 본시험부터는 매번 앞 세 칸을 비웠다. aim과 높이는 world 2부터 기록했다. 모든 월드에 대한 코드 검사는 같은 필드가 있는 행끼리만 비교한다.
 
 [예제](../../src/examples/SwingStart.mdx)의 JS 코드만 별도 파일로 저장하고 [버전 대조](#levels)의 캐시를 사용해 `node trials/addon-runtime/api-check.mjs CACHE swing-example.js --json`으로 검사했다. 이 선언 검사에는 전체 실측 스크립트가 포함되지 않는다. 게임의 이전 빌드를 실행한 결과로 해석하지 않는다.
+
+## ricofmt
+
+[결과 128행](results/ricofmt.json) · [실측 스크립트](ricofmt.js) · [판독기와 스키마](../../native-notes/addon-runtime/ricofmt.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1. 같은 일회용 평지의 별도 사본에 ricofmt BP 하나만 적용했다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0, 실험 기능 끔. 로컬은 멀티플레이·LAN 끔, BDS는 외부 접속 없이 실행했다. 원점 주변의 바닥과 플레이어 위치를 바꾼다.
+
+1. `packs.mjs`의 ricofmt는 16개 엔티티 `format_version`에 숫자(scalar), min/max(pair), range_min/range_max(range), 배열(array)을 각각 쓴다. 모든 끝값은 6이다. 형식을 가르는 인접 값도 넣었다. 이 문자열들은 16개의 출시 빌드를 뜻하지 않는다.
+2. **의도한 오류가 있는 팩이다.** 로드 시 `impact_damage.damage`의 형식 오류가 있는 정의 12개를 확인한다. 나머지 정의로 실험을 계속한다. 이 오류 사례들을 실제 배포 팩에 포함하지 않는다. 로컬은 채팅에 `/scriptevent aw:ricofmt start`, BDS는 콘솔에 맨 앞 슬래시를 빼고 한 번 보낸다.
+3. 각 조합에서 방어구 거치대를 소유자로 지정하고, 정지한 체력 100짜리 새 표적을 3블록 앞에 생성한다. 중력 0, 관성 1, z축 속도 1로 쏜다. 7틱 동안 그 표적에 대한 `projectileHitEntity` 횟수(contacts)와 `entityHurt.damage` 배열(hurt), 마지막 체력(health)을 기록한다. 다음 조합 전에 남은 두 엔티티를 치운다. spawn은 컴포넌트가 있으면 true, 생성 실패 시 예외 이름이다. 이때 health를 생략한다.
+4. `[ricofmt]`의 64행과 fmtDone을 확인한다. 월드별로 env를 붙이고 로드 오류는 엔티티별로 경로와 중복을 뺀 문구를 errors에 합쳤다. 1.26.50·51·60·70에서 scalar와 array는 객체 요구, range는 두 키가 스키마에 없다는 진단이 나왔다. 나머지 52개는 각 환경에서 생성됐다. 12개는 피해 0, 나머지 40개는 6이었다. 첫 예비 시험은 로드 오류에서 실행 도구가 중단돼 집계에서 제외했다.

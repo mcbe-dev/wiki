@@ -2670,3 +2670,43 @@ test('swing aim control distinguishes a calf from an adult at two pitches', () =
     }
   }
 });
+
+test('impact damage uses the projectile file format and can deliver a zero hurt event', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = join(root, 'ricofmt', 'behavior_packs', 'ricofmt');
+  assert.deepEqual(read(bp, 'manifest.json').header.min_engine_version, [1, 26, 70]);
+  const rows = result('ricofmt');
+  const filter = source => rows.filter(r => r.env === source).map(({ env, ...row }) => row);
+  const local = filter('local');
+  assert.equal(rows.length, 128);
+  assert.deepEqual(filter('bds'), local);
+  assert.equal(new Set(local.map(x => x.fmt + '-' + x.type)).size, 64);
+  assert.equal(new Set(local.map(x => x.fmt)).size, 16);
+  const inputs = { scalar: 6, pair: { min: 6, max: 6 }, range: { range_min: 6, range_max: 6 }, array: [6, 6] };
+  for (const x of local) {
+    const file = x.type + '_' + x.fmt.replaceAll('.', '_') + '.json';
+    const def = read(bp, 'entities', file);
+    assert.equal(def.format_version, x.fmt);
+    const proj = def['minecraft:entity'].components['minecraft:projectile'];
+    assert.deepEqual(proj.on_hit.impact_damage.damage, inputs[x.type]);
+    const modern = ['1.26.50', '1.26.51', '1.26.60', '1.26.70'].includes(x.fmt);
+    if (modern && x.type !== 'pair') {
+      assert.equal(x.spawn, 'InvalidArgumentError');
+      assert.equal(x.health, undefined);
+      assert.equal(x.contacts, 0);
+      assert.deepEqual(x.hurt, []);
+      assert.equal(x.errors.length, x.type === 'range' ? 2 : 1);
+      for (const error of x.errors) assert.match(error, x.type === 'range' ? /not present in the Schema/ : /expected an object/);
+    } else {
+      const zero = !modern && x.type === 'pair';
+      assert.equal(x.spawn, true);
+      assert.equal(x.errors, undefined);
+      assert.equal(x.contacts, zero && ['1.26.30', '1.26.40', '1.26.41', '1.26.49'].includes(x.fmt) ? 3 : 1);
+      assert.deepEqual(x.hurt, [zero ? 0 : 6]);
+      assert.equal(x.health, zero ? 100 : 94);
+    }
+  }
+  assert.equal(local.filter(x => x.health === 94).length, 40);
+  assert.equal(local.filter(x => x.health === 100).length, 12);
+});

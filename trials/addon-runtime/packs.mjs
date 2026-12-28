@@ -508,6 +508,43 @@ export function generate(out) {
     pack(root, 'swing', 'swing', {}, undefined, version, '2.12.0', [], [1, 26, 70])
   ]);
 
+  scenario('ricofmt', root => {
+    const formats = ['1.20.0', '1.21.0', '1.21.60', '1.21.100', '1.21.130', '1.26.0',
+      '1.26.10', '1.26.20', '1.26.30', '1.26.40', '1.26.41', '1.26.49', '1.26.50', '1.26.51', '1.26.60', '1.26.70'];
+    const variants = ['scalar', 'pair', 'range', 'array'];
+    const def = pack(root, 'ricofmt', 'ricofmt', { formats, variants }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs/ricofmt/entities');
+    mkdirSync(dir);
+    json(join(dir, 'marker.json'), {
+      format_version: '1.26.70',
+      'minecraft:entity': {
+        description: { identifier: 'aw:fmt_target', is_spawnable: false, is_summonable: true },
+        components: {
+          'minecraft:physics': { has_gravity: false }, 'minecraft:health': { value: 100, max: 100 },
+          'minecraft:collision_box': { width: 1, height: 1.75 }
+        }
+      }
+    });
+    for (const fmt of formats) for (const type of variants) {
+      const key = type + '_' + fmt.replaceAll('.', '_');
+      const damage = { scalar: 6, pair: { min: 6, max: 6 }, range: { range_min: 6, range_max: 6 }, array: [6, 6] }[type];
+      json(join(dir, key + '.json'), {
+        format_version: fmt,
+        'minecraft:entity': {
+          description: { identifier: 'aw:' + key, is_spawnable: false, is_summonable: true },
+          components: {
+            'minecraft:physics': { has_gravity: false },
+            'minecraft:projectile': {
+              on_hit: { impact_damage: { damage, knockback: true, destroy_on_hit: true }, stick_in_ground: {} },
+              power: 1, gravity: 0, inertia: 1
+            }
+          }
+        }
+      });
+    }
+    return [def];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

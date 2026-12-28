@@ -456,14 +456,31 @@ Limits: the first-person camera does not follow root bone animation and only the
 
 ## 8. Projectiles
 
+### Projectile damage by file format
+
+Check the **projectile entity's `format_version`** when a hit deals no damage. To deal a fixed 6, set `minecraft:projectile.on_hit.impact_damage.damage` as follows.
+
+| File formats tested | Values that dealt 6 | Other inputs |
+| --- | --- | --- |
+| 12 formats from `1.20.0` through `1.26.49` | `6`, `[6,6]`, `{"range_min":6,"range_max":6}` | `{"min":6,"max":6}` spawned and hit but left health at 100 |
+| `1.26.50`, `1.26.51`, `1.26.60`, `1.26.70` | `{"min":6,"max":6}` | The other three failed to load and could not spawn |
+
+`{measured}` We tested 64 combinations each in a local world and on Windows BDS, both on release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0. In each environment 40 reduced health from 100 to 94, 12 left it at 100 and the remaining 12 threw `InvalidArgumentError` at `spawnEntity`. The pack minimum stayed at 1.26.70 throughout.
+
+`{measured}` All 12 cases with unchanged health still fired `entityHurt` once with `damage` equal to 0. Four of them (`1.26.30`, `1.26.40`, `1.26.41`, `1.26.49`) fired `projectileHitEntity` three times per shot. Deduplicate contact effects. For life steal proportional to damage, require `damage > 0` in `entityHurt`.
+
+`{code}` The older reader looks up `range_min` and `range_max` in objects and defaults missing values to zero. A separate schema registers `min` and `max` for `FloatRange`. The file format boundary comes from the experiment above. [Procedure and all 128 results](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricofmt)
+
+The distribution for unequal endpoints, interactions with armor and `power_multiplier`, and earlier game builds remain untested.
+
 ### Components and runtime_identifier
 
-- Basic damage:
+- This component deals a fixed 6 in entity format `1.26.70`.
 
 ```json
 "minecraft:projectile": {
-  "on_hit": { "impact_damage": { "damage": 6, "knockback": true, "destroy_on_hit": true }, "stick_in_ground": {} },
-  "power": 6.7
+  "on_hit": { "impact_damage": { "damage": { "min": 6, "max": 6 }, "knockback": true, "destroy_on_hit": true }, "stick_in_ground": {} },
+  "power": 1, "gravity": 0, "inertia": 1
 }
 ```
 
