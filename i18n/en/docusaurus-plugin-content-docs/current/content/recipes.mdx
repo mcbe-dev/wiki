@@ -137,6 +137,34 @@ To **keep a tool's name and accumulate wear** while removing rust from armor, us
 
 This bypasses the crafting screen. The new iron helmet does not inherit the armor's name or enchantments. The two writes are not atomic. Concurrent multiplayer changes, automatic crafters and bulk crafting remain unverified. See `filetool` in `trials/addon-runtime/README.md` for reproduction.
 
+import BenchGrid from '@site/src/examples/BenchGrid.mdx';
+
+### Crafting on a four-cell tabletop
+
+This example turns four iron ingots into one iron trapdoor. **Use the top face to put one ingot in a cell. Use an empty hand or a stick to retrieve it.** Use a side when all four cells are full to craft. Script handles the interaction. The recipe book does not gain an entry.
+
+1. Give `aw:grid` integer states from 0 through 15. Assign 1, 2, 4 and 8 to the northwest, northeast, southwest and southeast cells. Set `bone_visibility` in the BP’s `minecraft:geometry` to control the ingot bones in the RP model. Loose items on the ground do not count.
+2. Cancel normal use on this block in `world.beforeEvents.playerInteractWithBlock`. Process only `isFirstEvent` and select the cell from the **event's `faceLocation`**. The function below computes candidate states for a top face with coordinates from 0 to 1.
+3. Capture the position, state, revision in a block dynamic property, player and selected slot. Recheck each inside `system.run`. Verify the block type and accept only items stackable with plain iron ingots. Advance the revision and set the state before granting the item. If `addItem` returns the single output, restore the previous state and keep the new revision. Other pending callers need a fresh press.
+
+<BenchGrid />
+
+`{measured}` Windows release 1.26.71.1, local Creative and Survival, experiments off, stable `@minecraft/server` 2.12.0. Selecting the four top cells at (0, 64, 2) in order gave states 1 → 3 → 7 → 15. Holding the button deposited one ingot. A named ingot was rejected. State 15 and revision 6 survived reopening the world.
+
+`{measured}` On the same top-face press the event reported z = 0.75 while `getBlockFromViewDirection()` gave z = 0.448. Substituting one for the other would cross the 0.5 boundary and select another cell.
+
+| Situation | Observation |
+| --- | --- |
+| All 36 Survival slots full | All four ingots stayed on the table. Freeing one slot and retrying granted one trapdoor. |
+| A player broke the table | The script counted materials from `brokenBlockPermutation` after the break. It dropped four ingots in Creative and two in Survival. |
+| Two requests on the same tick | In the simulation below only the first took effect. No grant occurred if the table was gone. |
+
+`{measured}` On Windows BDS 1.26.71.1, two simulated players used Beta APIs and `@minecraft/server-gametest` 1.0.0-beta. Across two worlds we issued 16 pairs each of deposits, withdrawals and crafts at 14-tick intervals. Exactly one request took effect in all 48 pairs. When the other player broke the table on the tick of the craft request, four ingots dropped and no trapdoor appeared.
+
+`{measured}` The simulated player's `useItemInSlotOnBlock` failed nine ticks after a success and succeeded at ten ticks, including after switching both table and slot. Empty-hand simulated calls produced no event, so the withdrawal control used a stick. A real mouse press with an empty hand did work.
+
+The example stores one uniform ingredient per cell and cannot preserve arbitrary gear properties. Its revision cannot guarantee recovery after an external command recreates identical state, a server interruption or concurrent use by separate accounts. See `bench` in `trials/addon-runtime/README.md` for pack generation and input steps.
+
 ## 4. Smithing
 
 - An upgrade recipe is `minecraft:recipe_smithing_transform` (`tags:["smithing_table"]`, template/base/addition/result). For the base item use the tag `minecraft:transformable_items` (diamond to netherite) and for a custom template the tag `minecraft:transform_template`. `addition` must be `minecraft:netherite_ingot` (hardcoded) and the `{"tag": ...}` form does not work (tested in format 1.26.50). However, a 2026-08-27 report says that from 26.40 transforms using a custom template are supported and `addition` accepts the tag `minecraft:transform_materials`, so it was conflicting `{conflict}`. On Windows 1.26.65.1 a custom item with the tag `minecraft:transform_materials` as `addition` was accepted without a log line, and a custom item without the tag and a stick were rejected with `Smithing Transform Recipe: <id> addition item must have the 'minecraft:transform_materials' tag.` `{measured}`. The code checks this tag instead of the hardcoded `minecraft:netherite_ingot` `{code}`, and the result of the transform was not checked in the game. The tag strings in the code are `minecraft:transformable_items`, `minecraft:transform_materials` and `minecraft:transform_templates` (plural), and the singular `minecraft:transform_template` above is not in the code. The template tag was not measured `{code}`. On 2026-01-09 smithing with a custom base item did not work. Tags cannot be attached to vanilla items. A block with no item file has no item tag. An old custom smithing recipe needed `<ns>:netherite_ingot` in the second slot, and this has not worked since 1.18.30.

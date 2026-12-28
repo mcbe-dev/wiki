@@ -600,3 +600,23 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능·LA
 - 네 조건을 8회씩 반복하고 두 요청의 예약 순서를 매회 바꿨다. take는 한 장비의 회수, put은 한 칸으로 입고, filled는 예약 직후 첫 요청자의 목적지 채우기, replaced는 예약 직후 원본을 다른 장비로 교체하기다.
 - before와 atDispatch, after는 상자·플레이어 0·플레이어 1의 0번 칸에 있는 일련번호다. before는 예약 전, atDispatch는 의도한 교체 직후, after는 예약 3틱 뒤다. calls는 실행 순서로 [플레이어 번호, 예약 이후 틱, 함수 반환값]이다. all은 세 컨테이너 전체에서 찾은 일련번호, drops는 반경 5 안의 아이템 엔티티 수다.
 - 두 월드 64쌍 모두 두 콜백이 예약 1틱 뒤에 실행됐다. atDispatch와 all의 일련번호별 개수는 같고 drops는 0이었다. 한 콜백 안에 대기 구간을 두지 않았다. 물리적인 상자 화면을 열지 않았으며, 서로 다른 계정의 네트워크 입력, 접근권, 원자성이나 장애 복구를 입증하지 않는다.
+
+## bench
+
+2026-12-29 Windows 정식판 1.26.71.1 로컬 평지 두 곳, 멀티플레이·LAN·실험 끔, bench BP와 RP 각 하나, 안정 `@minecraft/server` 2.12.0. [입력 및 처리](bench.js) · [모의 플레이어](benchpair.js) · [상태와 모델 생성](packs.mjs) · [입력별 기록](results/bench.json) · [네이티브](../../native-notes/addon-runtime/bench.md)
+
+**빈 시험 월드에서만 실행한다.** 마우스 조작이며 0번에 곡괭이 한 개만 둔다. `/scriptevent aw:bench start`로 높이 63에 발판과 (0,64,2)에 제작대를 만들고 1번에 철괴 12개, 3번에 이름을 붙인 철괴 1개를 넣는다. 메시지 피드백을 끈다. 아래 단어들은 같은 명령의 start 자리에 넣는다. 선택과 각도만 맞춘 다음 실제 우클릭으로 상호작용한다. view0은 가운데를 본다. 0~3은 북서·북동·남서·남동 순이다. put은 1번, take는 2번, name은 3번, side와 break는 0번 슬롯을 고른다. take가 빈손인지 확인한다. 이름이 붙은 철괴도 bag의 총수에 포함된다.
+
+1. creative에서 [빈 탁자](results/benchEmpty.png)에 put0으로 길게 한 번 눌러 [한 칸](results/benchOne.png)을 채운다. put0을 다시 누르고 name1, side0, take0을 이어서 시험한다. put0~put3으로 [네 칸](results/benchFour.png)을 채우고 나갔다가 [다시 들어와](results/benchReload.png) rejoin으로 상태와 변경 번호를 읽는다. side0으로 [철 다락문 한 개](results/benchOutput.png)를 만들고 한 번 더 누른다.
+2. head0은 조준 높이를 발 +1.62에서 getHeadLocation으로 바꾼다. 이 월드의 머리 높이는 발 +1.52였다. [실제 다른 칸에 놓인 결과](results/benchHead.png)의 z는 0.5214였다. 이때 take2는 이미 다락문이 있는 슬롯이어서 회수가 되지 않았다. checkClear라는 관측 이름에 관계없이 상태 4가 남았다. put0~put3을 누르고 break1을 조준해 좌클릭했다. [철괴 4개](results/benchBreak.png)가 나온 뒤 (0.5,64,2.5)로 이동해 주웠다.
+3. survival은 start 후 `/gamemode survival @s`로 전환했다. put3을 길게 누르고 take3으로 회수했다. put0~put3으로 [네 칸](results/benchSurvival.png)을 채웠다. full로 남은 칸을 모두 돌로 채우고 side0으로 [지급 거절](results/benchFull.png)을 대조했다. `/replaceitem entity @s slot.hotbar 8 air`로 한 칸을 비우고 side0으로 [재시도](results/benchRetry.png)했다. put1과 put2로 [두 칸](results/benchTwo.png)을 채우고 break3에서 좌클릭을 유지했다. [철괴 두 개와 조약돌](results/benchMined.png)이 나왔다. 채굴 입력이 뒤쪽 발판까지 이어졌다. 철괴를 [회수한 뒤](results/benchPicked.png) 조약돌은 남았다.
+4. t는 각 월드의 틱이고 req는 스크립트 재시작 때 1로 돌아간다. aim은 조준 명령, point는 이벤트의 실제 x·y·z, ray는 같은 콜백에서 읽은 시선 레이의 면과 x·y·z다. held는 isFirstEvent가 거짓인 행이다. 연속으로 동일한 로그만 count로 묶었고 생략 시 1이다. 입력 유지 시간과 이벤트 수는 부하에 따라 달라져 빈도 추정에는 쓰지 않는다. stage는 해당 메시지로 읽은 스냅샷, bag은 플레이어별 [철괴, 철 다락문], drops는 주변 아이템이다. 코드가 한 칸에 평범한 철괴 한 개만 받으므로 블록 상태에서 수량을 복원할 수 있다.
+
+### benchpair
+
+Windows BDS 1.26.71.1, 매번 새 평지에 benchpair BP와 bench RP 한 쌍, Beta APIs와 치트 켬. 안정 서버 모듈 2.12.0, `@minecraft/server-gametest` 1.0.0-beta. 콘솔에서 `scriptevent aw:benchpair start`를 보낸다. 시나리오마다 상자 대신 시험용 제작대를 쓰고 두 모의 플레이어의 가방과 제작대를 초기화한다.
+
+- pair1·pair2는 start를 서로 다른 월드에서 측정했다. 빈손의 interactWithBlock과 빈 슬롯의 useItemInSlotOnBlock은 모두 false였고 before도 오지 않았다. 올리기는 철괴, 회수와 제작은 막대기로 useItemInSlotOnBlock을 썼다. 순서를 바꿔 14틱마다 한 쌍을 보냈다. 각 쌍의 ack는 모의 호출 반환값, result는 스크립트 판정이다. 두 true가 두 번의 지급을 뜻하지 않는다.
+- full·retry·remove는 클릭 없이 같은 처리 함수를 호출한 대조다. 첫 수신자가 가득 차면 네 칸을 복원하고 번호는 전진한다. 뒤의 요청은 changed이며 새 요청으로 재시도했다. setType으로 제거하면 출력을 주지 않지만 플레이어 파괴가 아니므로 재료도 돌려주지 않는다. 마지막은 실제 모의 플레이어 A의 제작 호출과 B의 breakBlock을 같은 틱에 실행했다.
+- fast에서는 7틱 간격으로 24쌍 중 12쌍만 이벤트가 왔다. pace에서는 14틱 이상 띄워 새 묶음을 시작하고 1·2·4·6·7·8·9·10·11·12·14틱을 대조했다. split은 A가 두 번째 제작대(2,64,2)와 다른 슬롯으로 바꾸고 B가 그곳에 같은 틱에 처음 사용한다. A의 9틱 요청은 false, B는 true였다. 10틱에는 둘 다 true였다. stopUsingItem과 stopInteracting을 호출했다. 이 간격은 실제 마우스의 재입력 제한이 아니다.
+- 예비 실행은 format 1.26.70의 충돌 박스에서 origin·size, 음수 min, 채굴 시간의 seconds_to_destroy 때문에 등록되지 않았다. min [0,0,0]·max [16,14,16]과 base_time_to_destroy로 바꿨다. 초기 setRotation만으로는 입력 좌표가 그대로였고 머리 높이로 조준하면 경계를 넘었다. 별도 월드에서 이동과 함께 회전을 정하고 이벤트의 실제 면과 좌표를 다시 읽었다. 이 예비 실행들은 집계에서 뺐다.

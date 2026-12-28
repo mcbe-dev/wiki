@@ -1750,3 +1750,105 @@ test('vaultpair rechecks source and destination in both orders on BDS with two s
     }
   }
 });
+
+test('four-cell workbench maps input, reopens, restores a rejected grant and refunds on break', t => {
+  const root = scratch(t);
+  generate(root);
+  for (const kit of ['bench', 'benchpair']) {
+    const bp = [root, kit, 'behavior_packs', kit], rp = [root, kit, 'resource_packs', 'bench'];
+    const def = read(...bp, 'blocks', 'bench.json')['minecraft:block'];
+    assert.deepEqual(def.description.states['aw:grid'], Array.from({ length: 16 }, (_, i) => i));
+    const manifest = read(...bp, 'manifest.json');
+    assert.equal(manifest.dependencies[1].uuid, read(...rp, 'manifest.json').header.uuid);
+    assert.deepEqual(manifest.dependencies.map(d => d.module_name).filter(Boolean),
+      kit === 'bench' ? ['@minecraft/server'] : ['@minecraft/server', '@minecraft/server-gametest']);
+    const visibility = def.components['minecraft:geometry'].bone_visibility;
+    const bones = read(...rp, 'models', 'blocks', 'bench.geo.json')['minecraft:geometry'][0].bones;
+    assert.deepEqual(Object.keys(visibility), bones.slice(1).map(b => b.name));
+    const script = readFileSync(join(...bp, 'scripts', kit === 'bench' ? 'main.js' : 'bench.js'), 'utf8');
+    assert.ok(script.includes('e.isFirstEvent'));
+    assert.ok(script.includes('rev(b) !== revision'));
+  }
+  const rows = result('bench');
+  const example = readFileSync(new URL('../src/examples/BenchGrid.mdx', import.meta.url), 'utf8');
+  const top = Function(example.trim().split('\n').slice(1, -1).join('\n') + '\nreturn readTop;')();
+  for (const run of ['creative', 'survival']) {
+    const records = rows.filter(r => r.run === run);
+    const at = name => records.find(r => r.stage === name);
+    const held = records.slice(0, records.indexOf(at('held')));
+    assert.equal(held.filter(r => r.origin).length, 1);
+    assert.ok(held.some(r => r.held));
+    assert.deepEqual(at('held').bag, [[12, 0]]);
+    for (const r of records.filter(r => r.stage)) {
+      const loose = r.drops.filter(([id]) => id === 'minecraft:iron_ingot').reduce((s, a) => s + a[1], 0);
+      const [ingots, doors] = r.bag[0];
+      assert.equal(ingots + 4 * doors + loose + [1, 2, 4, 8].filter(bit => r.mask & bit).length, 13);
+    }
+    for (const [i, row] of records.entries()) {
+      if (!row.point || row.face !== 'Up') continue;
+      const next = records.slice(i + 1).find(r => r.result);
+      const view = top(row.mask, { x: row.point[0], z: row.point[2] });
+      if (['put', 'take'].includes(next.result)) assert.equal(next.mask, view[next.result]);
+      if (next.result === 'occupied') assert.equal(view.occupied, true);
+    }
+    if (run === 'creative') {
+      assert.ok(records.some(r => r.result === 'hand'));
+      assert.equal(at('rejoin').mask, 15);
+      assert.equal(at('rejoin').revision, at('four').revision);
+      assert.deepEqual(at('crafted').bag, [[9, 1]]);
+      assert.equal(at('headCheck').mask, 4);
+      assert.deepEqual(at('destroy').drops, [['minecraft:iron_ingot', 4]]);
+    } else {
+      assert.deepEqual(records.filter(r => r.t === 27396 && r.ray)[0].ray, ['Up', 0.2838, 0.875, 0.448]);
+      assert.equal(records.find(r => r.t === 27396 && r.point).index, 2);
+      assert.equal(at('denied').mask, 15);
+      assert.deepEqual(at('denied').bag, [[9, 0]]);
+      assert.equal(at('retry').mask, 0);
+      assert.deepEqual(at('retry').bag, [[9, 1]]);
+      assert.equal(records.find(r => r.broke).refund, 2);
+      assert.deepEqual(at('pickup').bag, [[9, 1]]);
+    }
+  }
+});
+
+test('workbench paired BDS uses separate simulation acceptance from committed grants', () => {
+  const all = result('bench');
+  for (const run of ['pair1', 'pair2', 'fast']) {
+    const rows = all.filter(r => r.run === run);
+    assert.equal(rows.at(-1).done, true);
+    assert.deepEqual(rows.filter(r => r.method).map(r => r.ack), [[false, false], [false, false]]);
+    const actions = rows.filter(r => r.action);
+    assert.equal(actions.length, 24);
+    for (const [j, r] of actions.entries()) {
+      const accepted = run !== 'fast' || j % 2 === 0;
+      assert.deepEqual(r.ack, [accepted, accepted]);
+      if (j) assert.equal(r.t - actions[j - 1].t, run === 'fast' ? 7 : 14);
+      const requests = rows.filter(x => x.t === r.t && x.origin === 'event');
+      assert.deepEqual(requests.map(x => x.who), accepted ? r.order.map(i => 'AB'[i]) : []);
+      assert.deepEqual(requests.map(x => rows.find(y => y.req === x.req && y.result).result),
+        accepted ? [r.action, 'changed'] : []);
+    }
+    const at = stage => rows.find(r => r.stage === stage);
+    assert.equal(at('restored').mask, 15);
+    assert.equal(at('restored').revision, 1);
+    assert.deepEqual(at('retried').bag, [[0, 0], [0, 1]]);
+    assert.deepEqual(at('removed').drops, []);
+    assert.equal(rows.find(r => r.requestedCraft).t, rows.find(r => r.requestedBreak).t);
+    assert.deepEqual(at('broken').drops, [['minecraft:iron_ingot', 4]]);
+    assert.deepEqual(at('broken').bag, [[0, 0], [0, 0]]);
+  }
+  const pace = all.filter(r => r.run === 'pace' && r.delay);
+  assert.equal(pace.length, 15);
+  for (const r of pace) {
+    assert.equal(r.elapsed, r.delay);
+    assert.deepEqual(r.first, [true, true]);
+    assert.deepEqual(r.second, [r.delay >= 10, r.delay >= 10]);
+  }
+  const split = all.filter(r => r.run === 'split' && r.split);
+  assert.equal(split.length, 7);
+  for (const r of split) {
+    assert.equal(r.elapsed, r.split);
+    assert.equal(r.first && r.control, true);
+    assert.equal(r.next, r.split >= 10);
+  }
+});

@@ -261,6 +261,72 @@ export function generate(out) {
   scenario('vaultpair', root => [pack(root, 'vaultpair', 'vaultpair', {}, undefined, version, '2.12.0',
     [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }])]);
 
+  const benchRP = uuid('bench/rp');
+  for (const kit of ['bench', 'benchpair']) scenario(kit, root => {
+    const deps = [{ uuid: benchRP, version }];
+    if (kit === 'benchpair') deps.push({ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' });
+    const bp = pack(root, kit, kit, {}, undefined, version, '2.12.0', deps, [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', kit);
+    if (kit === 'benchpair') writeFileSync(join(dir, 'scripts/bench.js'), readFileSync(new URL('bench.js', import.meta.url)));
+    const rp = join(root, 'resource_packs/bench');
+    mkdirSync(join(rp, 'models/blocks'), { recursive: true });
+    mkdirSync(join(dir, 'blocks'));
+    mkdirSync(join(dir, 'loot_tables/blocks'), { recursive: true });
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial bench', description: 'Four ingot workbench', uuid: benchRP, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('bench/resources'), version }]
+    });
+    const cube = (origin, size, material_instance) => ({
+      origin, size, uv: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map(face =>
+        [face, { uv: [0, 0], uv_size: [16, 16], material_instance }]))
+    });
+    const table = [
+      cube([-8, 9, -8], [16, 4, 16], 'wood'),
+      cube([-8, 13, -8], [16, 1, 16], 'rim')
+    ];
+    const bones = [{ name: 'table', pivot: [0, 0, 0], cubes: table }];
+    const bone_visibility = {};
+    for (let i = 0; i < 4; i++) {
+      const x = i & 1 ? -4 : 4, z = i & 2 ? 4 : -4;
+      table.push(cube([x * 1.25 - 1.5, 0, z * 1.25 - 1.5], [3, 9, 3], 'wood'));
+      table.push(cube([x - 3.4, 14, z - 3.4], [6.8, 0.25, 6.8], 'wood'));
+      bones.push({ name: 'ingot' + i, pivot: [x, 14, z], cubes: [
+        cube([x - 2.75, 14.25, z - 1.75], [5.5, 1.25, 3.5], 'iron'),
+        cube([x - 2.25, 15.5, z - 1.25], [4.5, 0.5, 2.5], 'iron')
+      ] });
+      bone_visibility['ingot' + i] = "math.mod(math.floor(q.block_state('aw:grid') / " + (1 << i) + "), 2) == 1";
+    }
+    json(join(rp, 'models/blocks/bench.geo.json'), {
+      format_version: '1.21.0',
+      'minecraft:geometry': [{
+        description: { identifier: 'geometry.aw_bench', texture_width: 16, texture_height: 16 }, bones
+      }]
+    });
+    const material = texture => ({ texture, render_method: 'opaque' });
+    const box = { origin: [-8, 0, -8], size: [16, 14, 16] };
+    json(join(dir, 'loot_tables/blocks/empty.json'), { pools: [] });
+    json(join(dir, 'blocks/bench.json'), {
+      format_version: '1.26.70',
+      'minecraft:block': {
+        description: { identifier: 'aw:bench', states: { 'aw:grid': Array.from({ length: 16 }, (_, i) => i) } },
+        components: {
+          'minecraft:geometry': { identifier: 'geometry.aw_bench', bone_visibility },
+          'minecraft:material_instances': { '*': material('planks'), wood: material('planks'),
+            rim: material('obsidian'), iron: material('iron_block') },
+          'minecraft:selection_box': box,
+          'minecraft:collision_box': [{ min: [0, 0, 0], max: [16, 14, 16] }],
+          'minecraft:destructible_by_mining': { base_time_to_destroy: 0.2 },
+          'minecraft:destructible_by_explosion': false,
+          'minecraft:movable': { movement_type: 'immovable' },
+          'minecraft:loot': 'loot_tables/blocks/empty.json',
+          'minecraft:block_entity': { dynamic_properties: true }
+        }
+      }
+    });
+    return [bp];
+  }, [{ pack_id: benchRP, version }]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
