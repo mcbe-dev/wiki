@@ -121,7 +121,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **`dimension.fillBlocks(volume, perm|type, { ignoreChunkBoundErrors, blockFilter: {includeTypes, includePermutations} })`**: The fast path for mass placement (one big call is much faster than many small calls - the cost is per native call). Big volumes are slow, so cut into chunks and `runJob` (example of filling 1000x1000: 32x32x32 `BlockVolume` pieces + `runJob` + `yield`, a `ListBlockVolume` per block type, `tickingarea add circle` via `runCommand`). The `matchingBlock` replace filter problem (unresolved, per-block handling recommended). Greedy merging. `cloneBlocks` reduces lag if you exclude air with a mask. Repeating `setBlockType` in a loop is also possible.
 - **`getTopmostBlock({x,z}, minHeight)`**: Very fast (~5 ms/chunk vs raycast ~40 ms), returns above the bedrock roof in the Nether. In a local world on Windows 1.26.71.1 (measured 3 times per condition, 2026-12-17) it skipped leaves, cobweb, water, carpet, rail, lever and snow layer, and returned glass, ice, packed ice, a stone pressure plate, a wooden button and a stone button. `minHeight` is not a lower limit but the height where the downward search starts, and that height is included: with blocks at y=210 and y=199, 210 returned 210 and 209 returned 199. In the Nether, a start height inside the roof (127, 126, 120) returned the first floor below the roof (y=95). A loaded empty End column returned undefined. A column that was not loaded (x=4096) returned a `Block` at y=319, not undefined, and reading its `typeId` or `isAir` threw `LocationInUnloadedChunkError`, so check `isChunkLoaded` first ([record](#surface-search-height-and-unloaded-columns)). It has been in stable `@minecraft/server` since 1.19.0 and is still in 2.11.0 `{code}` (Source: npm-minecraft-server type definitions). An older report that it is beta only was wrong.
 - **`dimension.getBlockFromRay(origin, dir, {maxDistance, includePassableBlocks, includeLiquidBlocks, excludeTypes, excludePermutations})`** (on Dimension, not World; `excludePermutations` takes an array of permutations, for example `[BlockPermutation.resolve(typeId, {})]`): `BlockRaycastHit` (`.block`, `.face`, `.faceLocation`) or undefined (`?.block`). It stops at the first solid and cannot return air (implement DDA yourself for targeting air positions). A diagonal target may require [a larger maxDistance than an axial target](#diagonal-block-ray-reach) at the same straight-line distance. A separate report puts the limit around 320 blocks. It can skip very thin blocks and corners and is based on the collision box, not the selection box. `includePassableBlocks:false` hides liquids even with `includeLiquidBlocks:true`, so use `true` + `excludeTypes`. Reaching an unloaded chunk gives `LocationInUnloadedChunkError` (distance limit/try-catch).
-- **`faceLocation` bug**: Since 1.21.90 it is based on the nearest corner toward the world origin, not block local, so negative coordinates need a `1 - face` correction (edges are inexact), it is wrong on the -x/-y/-z faces, and in about 1% of cases it cannot tell top/bottom hits apart (MCPE-236442, MCPE-227192, MCPE-223452). Workaround: if the face is Up/East/South and the value on that axis is 0~1e-6, make it 1 (1e-7 is too small, and an unconditional +1 breaks non-full blocks). The `faceLocation` of `playerInteractWithBlock` is also reported broken (multi-hitbox blocks like drawers are hard). The ray origin is `getHeadLocation()` + 0.1.
+- **Older `faceLocation` reports** since 1.21.90 include coordinates measured from the corner nearest the origin, reversed axes at negative positions, edge errors, negative-face errors and roughly 1% top/bottom confusion (MCPE-236442, MCPE-227192, MCPE-223452). The earlier example below maps near-zero values to 1 on Up/East/South. A tolerance of 1e-7 was reportedly too small. In 1.26.71.1 [event and ray coordinates](#splitting-a-block-face-into-cells) needed different handling. Do not apply this example indiscriminately to inset faces.
 
 ```js
 const EPSILON = 1e-6;
@@ -236,6 +236,30 @@ Both worlds independently produced these results during preparation.
 - A one-block `execute if blocks … all` comparison against stone succeeded at offsets 1.51 and 1.99 from x=1728 and failed at 2.01 and 2.49 across the stone/dirt boundary. View direction and negative coordinates were untested.
 - Calling `world.getDynamicProperty` as a method of a different object raised `ReferenceError` in each world. Direct calls and `.call(world, …)` returned each world's stored boolean (false or true).
 
+import FacePair from '@site/src/examples/FacePair.mdx';
+
+## Splitting a block face into cells
+
+**Use the event's `blockFace` and `faceLocation` together to choose a cell.** The ray field with the same name uses a different convention. Pressing X = −3.75 on a block at X = −4 puts the hit 0.25 from the west edge. The 2.x event returned about 0.75. A ray aimed there returned about 0.25.
+
+| Input | How to read the two axes along the face |
+| --- | --- |
+| 1.x `playerInteractWithBlock` | Subtract `block.location` from the world coordinates. |
+| 2.x `playerInteractWithBlock` | Use `1 - value` **only on axes where the block position is negative**. |
+| 2.x `getBlockFromRay` | Keep both coordinates along the face. For the outer face of a full cube, reconstruct only the perpendicular axis from the face name. |
+
+The first function returns X and Z on top and bottom, Z and Y on east and west, and X and Y on north and south. Values increase along world axes. Account for orientation separately to follow the screen or the front of a model. The second function converts a ray hit on a **full cube** to world coordinates. Do not use it for the [crafting table](../content/recipes.mdx) with a height of 0.875.
+
+<FacePair />
+
+`{measured}` Windows release 1.26.71.1, local flat worlds, experiments off. Four BPs requesting stable modules 1.15.0, 1.19.0, 2.0.0 and 2.12.0 received each click. The loader [promoted older requests within each major](./versions-and-beta.mdx). We pressed four cells on six faces at eight locations. Using raw 2.x event values selected a different cell at 144 of 192 points. The correction matched all 192 targets.
+
+- A `getBlockFromRay` starting 1.62 above the feet of a standing first-person player matched all 192. During the same presses, `getBlockFromViewDirection()` hit the north face for 16 of the 32 top targets and a different top cell for the other 16. The measured height of `getHeadLocation()` was about 1.52 above the feet.
+- For 14 wool placements, all four packs received matching before and after coordinates in the same tick. Two right-clicks with an iron pickaxe produced only before events. Prefer before for buttons that need no successful placement.
+- `{code}` The 2.x event field drops the sign of the fractional part of each world coordinate. Both exact endpoints give zero. The first function leaves a hit unresolved when either coordinate along the face is zero.
+
+The targets were at 0.25 and 0.75 inside each face. Touch, sneaking, other camera heights, precision at large coordinates and arbitrary collision shapes remain untested.
+
 ## Negative coordinates and command rotation
 
 Two isolated worlds on Windows BDS 1.26.65.1 with Script API 2.6.0 gave the same results. At each x boundary (−4 and 4), the block immediately to the left was stone and the boundary block was dirt. A one-block `execute if blocks … all` comparison against stone succeeded at offset −0.01 and failed at offsets 0 and +0.01. In particular, −4.01 selected the stone at −5, consistent with flooring the x coordinate.
@@ -300,7 +324,7 @@ The same fixture ran in two independent worlds on Windows BDS 1.26.65.1, stable 
 
 ### Diagonal block ray reach
 
-For a tool with a straight-line reach limit, give `getBlockFromRay` extra search range. Add `faceLocation` to `block.location` and check the distance from the origin to that hit point. In the example below, a search limit of 5 misses the diagonal target. A limit of 7 finds it so you can compare the hit distance with 5. Check chunk availability when extending the search.
+For a tool with a straight-line reach limit, give `getBlockFromRay` extra search range. Check the distance from the origin to the [hit point reconstructed for that shape](#splitting-a-block-face-into-cells). In 2.x a full cube's top is one block above its base even if the reported Y offset is zero. In the example below, a search limit of 5 misses the diagonal target. A limit of 7 finds it so you can compare the hit distance with 5. Check chunk availability when extending the search.
 
 On Windows stable 1.26.71.1, local flat world, experiments off, server module 2.12.0, we aimed from the center of an air block at the center of one stone block. Both (5, 0, 0) and (3, 0, 4) were five units away, but the first hits occurred at 5 and 7 respectively. At all nine positions the first hit in 0.25 steps matched the sum of absolute block coordinate differences. Doubling the direction length from one to two and reversing the order gave the same results `{measured}`.
 

@@ -9,7 +9,7 @@ const log = row => console.warn('[bench] ' + JSON.stringify({ t: system.currentT
 let running = false;
 
 system.afterEvents.scriptEventReceive.subscribe(async e => {
-  if (running || e.id !== 'aw:benchpair' || e.sourceType !== 'Server' || !['start', 'fast', 'pace', 'split'].includes(e.message)) return;
+  if (running || e.id !== 'aw:benchpair' || e.sourceType !== 'Server' || !['start', 'fast', 'pace', 'split', 'edges'].includes(e.message)) return;
   running = true;
   const dim = world.getDimension('overworld');
   const players = [];
@@ -38,6 +38,30 @@ system.afterEvents.scriptEventReceive.subscribe(async e => {
       b.setPermutation(BlockPermutation.resolve('aw:bench', { 'aw:grid': mask }));
       await wait(3);
     };
+    if (e.message === 'edges') {
+      const p = players[0];
+      const neg = { x: -2, y: 64, z: -2 };
+      const other = dim.getBlock(neg);
+      if (!other?.isAir) throw Error('second test cell occupied');
+      for (const target of [at, neg]) {
+        for (const axis of ['x', 'z']) {
+          for (const n of [0, 1 / 64, 0.499, 0.5, 0.501, 63 / 64, 1]) {
+            await setup(0, true);
+            other.setType('minecraft:air');
+            other.setType('aw:bench');
+            await wait(11);
+            log({ axis, n, target: [target.x, target.y, target.z] });
+            const ok = p.useItemInSlotOnBlock(0, target, Direction.Up, { ...point, [axis]: n });
+            p.stopInteracting();
+            p.stopUsingItem();
+            await wait(3);
+            log({ ok, remaining: bags[0].getItem(0)?.amount,
+              grid: dim.getBlock(target).permutation.getAllStates()['aw:grid'] });
+          }
+        }
+      }
+      return;
+    }
     if (e.message === 'split') {
       const other = { ...at, x: 2 };
       const right = dim.getBlock(other);

@@ -334,10 +334,12 @@ export function generate(out) {
     ['levelsback', [...levels].reverse()],
     ['solo1', ['1.0.0']],
     ['solo2', ['2.0.0']],
-    ['faces', ['1.15.0', '1.19.0', '2.0.0', '2.12.0']]
+    ['faces', ['1.15.0', '1.19.0', '2.0.0', '2.12.0']],
+    ['facesdual', ['1.15.0', '1.19.0', '2.0.0', '2.12.0']]
   ]) scenario(kit, root => requests.map(api => {
     const name = 'api-' + api.replaceAll('.', '-');
-    const def = pack(root, name, 'levels', { api, cancel: kit === 'levelscancel' }, undefined, version, api, [], [1, 26, 70]);
+    const config = kit === 'facesdual' ? { api, dual: true } : { api, cancel: kit === 'levelscancel' };
+    const def = pack(root, name, 'levels', config, undefined, version, api, [], [1, 26, 70]);
     if (api === '2.12.0' || requests.length === 1) {
       const dir = join(root, 'behavior_packs', name, 'blocks');
       mkdirSync(dir);

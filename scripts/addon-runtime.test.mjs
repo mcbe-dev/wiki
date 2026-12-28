@@ -1788,7 +1788,7 @@ test('four-cell workbench maps input, reopens, restores a rejected grant and ref
     for (const [i, row] of records.entries()) {
       if (!row.point || row.face !== 'Up') continue;
       const next = records.slice(i + 1).find(r => r.result);
-      const view = top(row.mask, { x: row.point[0], z: row.point[2] });
+      const view = top(row.mask, { x: row.point[0], z: row.point[2] }, { x: 0, z: 2 });
       if (['put', 'take'].includes(next.result)) assert.equal(next.mask, view[next.result]);
       if (next.result === 'occupied') assert.equal(view.occupied, true);
     }
@@ -1936,4 +1936,134 @@ test('requested, promoted and observed module versions stay distinct in stacks a
       }
     }
   }
+});
+
+test('the six faces at eight signed positions keep event and ray coordinates separate', t => {
+  const root = scratch(t);
+  generate(root);
+  const apis = ['1.15.0', '1.19.0', '2.0.0', '2.12.0'];
+  for (const kit of ['faces', 'facesdual']) {
+    const expected = apis.map(api => {
+      const path = join(root, kit, 'behavior_packs', 'api-' + api.replaceAll('.', '-'));
+      const manifest = read(path, 'manifest.json');
+      assert.equal(manifest.dependencies[0].version, api);
+      assert.equal(readFileSync(join(path, 'scripts', 'main.js'), 'utf8').includes('"dual":true'), kit === 'facesdual');
+      return manifest.header.uuid;
+    });
+    assert.deepEqual(read(root, kit, 'world_behavior_packs.json').map(p => p.pack_id), expected);
+  }
+  const directions = ['West', 'East', 'Down', 'Up', 'North', 'South'];
+  const Direction = Object.fromEntries(directions.map(face => [face, face]));
+  const code = readFileSync(new URL('../src/examples/FacePair.mdx', import.meta.url), 'utf8');
+  const [pair, ray] = Function('Direction', code.trim().split('\n').slice(2, -1).join('\n') +
+    '\nreturn [facePairV2, fullCubeRayPointV2];')(Direction);
+  const xyz = ([x, y, z]) => ({ x, y, z });
+  const close = (x, y, tolerance = 0.000011) => assert.ok(Math.abs(x - y) < tolerance, x + ' vs ' + y);
+  const records = result('faces');
+  assert.deepEqual(records[0], { run: 'faceall', missed: '10u', retry: 'faceunder' });
+  const cases = records.filter(r => r.v1);
+  assert.equal(cases.length, 192);
+  assert.equal(new Set(cases.map(r => r.aim)).size, 192);
+  let reversed = 0, otherFace = 0, otherCell = 0;
+  for (const r of cases) {
+    assert.match(r.aim, /^[0-7][0-3][udnsew]$/);
+    const site = Number(r.aim[0]);
+    assert.deepEqual(r.pos, [site & 2 ? -4 : 3, site & 4 ? -40 : 64, site & 1 ? -4 : 3]);
+    assert.equal(r.face[0].toLowerCase(), r.aim[2]);
+    assert.equal(r.run, r.aim.endsWith('d') || r.aim === '10u' ? 'faceunder' : 'faceall');
+    const axis = Math.floor(directions.indexOf(r.face) / 2);
+    const axes = [[2, 1], [0, 2], [0, 1]][axis];
+    const block = { location: xyz(r.pos) };
+    const values = pair({ block, blockFace: r.face, faceLocation: xyz(r.v2) });
+    const local = r.v1.map((n, i) => n - r.pos[i]);
+    const cell = v => Number(v[0] >= 0.5) + 2 * Number(v[1] >= 0.5);
+    const index = v => cell(axes.map(i => v[i]));
+    assert.equal(index(local), Number(r.aim[1]));
+    assert.equal(cell(values), index(local));
+    if (index(r.v2) !== index(local)) reversed++;
+    assert.equal(r.v2[axis], 0);
+    axes.forEach((i, j) => close(values[j], local[i]));
+    r.v1.forEach((n, i) => {
+      close(r.v2[i], Math.abs(n - Math.trunc(n)));
+      close(local[i], r.offset[i], 0.00042);
+    });
+    assert.equal(r.ray1[0], r.face);
+    assert.equal(r.ray2[0], r.face);
+    const worldPoint = ray({ block, face: r.ray2[0], faceLocation: xyz(r.ray2.slice(1)) });
+    Object.values(worldPoint).forEach((n, i) => {
+      close(n, r.v1[i], 0.000051);
+      close(n - r.pos[i], r.ray1[i + 1]);
+    });
+    assert.equal(r.ray2[axis + 1], 0);
+    close(r.eye[1] - r.head[1], 0.1, 0.000021);
+    if (r.view2[0] !== r.face) otherFace++;
+    else if (index(r.view2.slice(1)) !== index(local)) otherCell++;
+  }
+  assert.deepEqual([reversed, otherFace, otherCell], [144, 16, 16]);
+  const dual = records.filter(r => r.run === 'dual');
+  assert.equal(dual.length, 16);
+  assert.equal(dual.filter(r => r.held === 'wool').length, 14);
+  assert.equal(new Set(dual.filter(r => r.held === 'wool').map(r => r.face)).size, 6);
+  for (const r of dual) {
+    assert.deepEqual(Object.keys(r.before).sort(), apis);
+    assert.deepEqual(r.after, r.held === 'wool' ? r.before : {});
+    assert.deepEqual(r.before['1.15.0'], r.before['1.19.0']);
+    assert.deepEqual(r.before['2.0.0'], r.before['2.12.0']);
+  }
+});
+
+test('signed workbench cells consume one ingot and ambiguous top edges leave items alone', () => {
+  const records = result('faces');
+  const bench = records.filter(r => r.run === 'benchneg');
+  const script = readFileSync(new URL('../trials/addon-runtime/bench.js', import.meta.url), 'utf8').replaceAll('\r', '');
+  const example = readFileSync(new URL('../src/examples/BenchGrid.mdx', import.meta.url), 'utf8').replaceAll('\r', '');
+  const face = readFileSync(new URL('../src/examples/FacePair.mdx', import.meta.url), 'utf8');
+  const pair = Function('Direction', face.trim().split('\n').slice(2, -1).join('\n') +
+    '\nreturn facePairV2;')({ Up: 'Up' });
+  const readTop = Function(example.trim().split('\n').slice(1, -1).join('\n') + '\nreturn readTop;')();
+  assert.ok(script.includes(example.slice(example.indexOf('function cell('), example.indexOf('function readTop')).trim()));
+  const requests = bench.filter(r => r.origin);
+  assert.equal(requests.length, 12);
+  assert.deepEqual(requests.filter(r => r.index === 0).map(r => r.pos), [[2, 64, -2], [-2, 64, 2], [-2, 64, -2]]);
+  for (const [i, row] of requests.entries()) {
+    const next = bench.find(r => r.req === row.req && r.result);
+    assert.equal(row.index, i % 4);
+    assert.equal(row.point[1], 0.875);
+    assert.equal(next.result, 'put');
+    assert.equal(next.mask, [1, 3, 7, 15][i % 4]);
+    assert.equal(next.mask, readTop(row.mask, { x: row.point[0], z: row.point[2] }, { x: row.pos[0], z: row.pos[2] }).put);
+    assert.deepEqual(next.items, [12 - i, 0]);
+  }
+  const raw = records.filter(r => r.run === 'edgesraw');
+  const guarded = records.filter(r => r.run === 'edgesfixed');
+  assert.equal(raw.length, 28);
+  assert.equal(guarded.length, 28);
+  let refused = 0;
+  for (const [i, r] of guarded.entries()) {
+    for (const key of ['target', 'axis', 'n', 'point']) assert.deepEqual(r[key], raw[i][key]);
+    const pos = { x: r.target[0], y: r.target[1], z: r.target[2] };
+    const point = { x: r.point[0], y: r.point[1], z: r.point[2] };
+    const cell = readTop(0, point, pos);
+    const coords = pair({ block: { location: pos }, blockFace: 'Up', faceLocation: point });
+    if (r.n === 0 || r.n === 1) {
+      refused++;
+      assert.equal(point[r.axis], 0);
+      assert.equal(raw[i].remaining, 4);
+      assert.equal(cell, undefined);
+      assert.equal(coords, undefined);
+      assert.equal(r.index, null);
+      assert.equal(r.grid, 0);
+      assert.equal(r.remaining, 5);
+    } else {
+      assert.equal(r.remaining, 4);
+      assert.equal(r.index, r.n < 0.5 ? 0 : r.axis === 'x' ? 1 : 2);
+      assert.equal(r.grid, 1 << r.index);
+      assert.equal(cell.put, r.grid);
+      assert.ok(Math.abs(coords[r.axis === 'x' ? 0 : 1] - r.n) < 0.000051);
+    }
+  }
+  assert.equal(refused, 8);
+  const pairs = records.filter(r => r.run === 'pairguard' && r.action);
+  assert.equal(pairs.length, 24);
+  for (const r of pairs) assert.deepEqual(r.results, [r.action, 'changed']);
 });

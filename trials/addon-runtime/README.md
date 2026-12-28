@@ -648,3 +648,20 @@ node $cli $dir trials/addon-runtime/api-cases --json
 2. `levels`(asc), `levelsback`(desc), `levelscancel`(cancel)을 각각 새 월드로 연다. 앞의 두 월드는 같은 33개 BP의 순서만 뒤집었다. 세 번째는 정순이며 각 콜백이 즉시 취소한다. 첫 시험의 무조건 취소를 키트에서는 설정으로 분리했다. `/scriptevent aw:levels start`의 ready 8을 기다리고 `/scriptevent aw:levels 00u`, `33u`, `70u`, `73s` 순서로 같은 명령의 마지막 인수를 바꾼다. 이동마다 화면이 안정되면 우클릭 한 번 후 버튼을 뗀다.
 3. `api`는 요청 버전, `promotedTo`는 서버 모듈의 승격 행에 적힌 도착 버전(행이 없으면 null)이다. loadOrder와 called는 각각 초기화 순서와 같은 틱의 수신 순서다. 팩당 첫 입력을 틱별로 한 번만 기록한다. 취소 월드의 33개 구독은 성공했지만 2.0.0 요청 팩만 네 번 받았다. 이 순서를 팩 우선순위 규칙으로 쓰지 않는다.
 4. `old`는 itemUseOn 구독 함수의 존재만 조사했다. `props`는 모듈 export, `component`는 해당 블록에서 얻은 get 함수의 타입이다. 2.x 중 자신의 헤더 UUID로 값을 쓴 2.12.0 요청 팩에서만 `own`이 42였다. 다른 2.x 팩의 null은 함수 부재와 다르다.
+
+## faces
+
+[블록과 조준 설정](levels.js) · [좌표, 별도 설치 대조와 제작대 기록](results/faces.json) · [이벤트 생성 함수](../../native-notes/addon-runtime/faces.md)
+
+2026-12-29 Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·LAN·멀티플레이 끔. `faces`와 `facesdual`은 각기 BP 4개를 1.15.0, 1.19.0, 2.0.0, 2.12.0 요청 순으로 넣었다. [모듈 승격](#levels)으로 실제 비교는 1.19.0과 2.12.0이다. 원본 로그는 소수 다섯 자리까지 기록한다. `t`와 `pos`는 틱과 블록 정수 좌표다.
+
+1. 철 곡괭이를 든 채 서서 1인칭을 쓴다. `/scriptevent aw:levels start` 후 ready 8을 확인한다. `/scriptevent aw:levels 00u`처럼 세 글자 인수를 바꾸며 이동마다 화면이 안정된 뒤 우클릭하고 뗀다. 첫 자리의 비트 1은 Z=−4, 2는 X=−4, 4는 Y=−40을 고른다. 나머지 축의 기본값은 (3,64,3)이다. 두 번째 숫자의 비트 1·2가 면 안 첫째·둘째 축의 목표값을 각각 0.25에서 0.75로 바꾼다. 축은 위아래 XZ, 동서 ZY, 남북 XY다. 마지막 문자는 u, d, n, s, e, w다.
+2. 첫 월드(faceall)는 위치 0,3,7,4,1,2,5,6 순으로 u,n,s,e,w 각각 네 칸을 측정했다. 10u 한 곳에 콜백이 없어 첫 행에 남겼다. 같은 구성의 새 월드(faceunder)에서 10u를 다시 누르고 `/scriptevent aw:levels under`로 바닥을 내려 0부터 7까지 아랫면 d 네 칸씩을 측정했다. [00u](results/face00u.png) · [33u](results/face33u.png) · [00d](results/face00d.png)
+3. 192곳에서 같은 틱의 네 콜백이 모두 첫 입력이었다. 계열 안에서 같은 수치만 묶었다. `v1`과 `v2`는 이벤트 좌표, `view1/2`는 시선 조회, `ray1/2`는 발 위 1.62에서 같은 방향으로 쏜 레이다. 두 레이의 `maxDistance`는 6이다. `v1 - pos`와 목표의 축별 차이는 최대 0.00041, 명시한 원점의 레이와 이벤트 차이는 면 안의 축에서 최대 0.00004였다. 윗면 32곳의 시선 조회는 16곳에서 북쪽 면, 16곳에서 윗면의 다른 칸을 돌려줬다. 표본 분포를 일반적인 실패율로 쓰지 않는다.
+4. facesdual의 새 월드에서 30u, 72s를 곡괭이로 먼저 누른다. `/replaceitem entity @s slot.hotbar 0 minecraft:lime_wool 64`로 양털을 들고 dual의 wool 행 순서대로 누른다. 한 번마다 방금 놓은 양털을 지우고 00d 직전에 under를 실행한다. [30u 설치](results/wool30u.png). 네 팩별로 같은 틱에 한 번씩 온 before와 after를 묶었다. 첫 두 번은 after가 없었다.
+
+### 제작대에 적용
+
+- [bench](#bench) 로컬 월드에서 start 후 (2,64,−2), (−2,64,2), (−2,64,−2)에 제작대를 하나씩 추가했다. `/scriptevent aw:bench put0` 등으로 철괴를 선택한 뒤 각 제작대 (x,y,z)에 대해 (x+0.5,y,z−1.5)에서 높이 y+0.875의 네 점을 향하도록 텔레포트한다. 좌표는 위의 XZ 기준이고 시점은 발 위 1.62다. 12회 모두 원하는 칸만 채워졌다. [음수 위치 첫 칸](results/benchNW0.png) · [네 칸](results/benchNW3.png). benchneg는 첫 입력과 결과만 남기고 누르고 있는 동안 무시한 행은 생략했다.
+- [benchpair](#benchpair)와 같은 구성의 새 Windows BDS 두 곳에서 `scriptevent aw:benchpair edges`를 실행했다. 모의 플레이어 A가 높이 0.875, 다른 축 0.25를 고정한 채 X 또는 Z를 0, 1/64, 0.499, 0.5, 0.501, 63/64, 1로 바꾼다. 기준 블록은 (0,64,2)와 (−2,64,−2)다. `edgesraw`는 부호 보정만 적용한 중간 버전이다. 재현하려면 시험 사본의 [cell](bench.js)에서 0을 거르는 첫 줄만 뺀다. `edgesfixed`는 현행 키트다.
+- BDS는 양 끝에서 모두 0을 줬다. 중간 버전은 끝점 8회에도 철괴를 소비했다. 수정 뒤 끝점에서는 5개와 상태 0이 유지되고, 내부 20회에서만 4개가 남았다. 각 축의 0.5는 큰 값 쪽 칸이었다. 세 번째 BDS의 start(pairguard)에서 바뀐 예제도 두 모의 플레이어의 24쌍마다 먼저 온 요청만 반영했고, 제작 틱 파괴 후 철괴 네 개만 떨어졌다. 모의 입력은 마우스가 정확한 끝점에 도달할 수 있는지 판정하지 않는다.

@@ -121,7 +121,7 @@ Windows 1.26.70.3 안정판 server 2.6.0 프로필에서 `typeof dimension.getWe
 - **`dimension.fillBlocks(volume, perm|type, { ignoreChunkBoundErrors, blockFilter: {includeTypes, includePermutations} })`**: 대량 배치의 빠른 경로(큰 호출 한 번이 작은 호출 여러 번보다 훨씬 빠름, 비용은 네이티브 호출당). 큰 볼륨은 느리므로 청크로 잘라 `runJob`(1000x1000 채우기 예: 32x32x32 `BlockVolume` 조각 + `runJob` + `yield`, 블록 종류별 `ListBlockVolume`, `runCommand`로 `tickingarea add circle`). `matchingBlock` 치환 필터 문제(미해결, 블록별 처리 권장). 그리디 병합. `cloneBlocks`는 마스크로 공기를 제외하면 렉 감소. 루프에서 `setBlockType` 반복도 가능.
 - **`getTopmostBlock({x,z}, minHeight)`**: 매우 빠름(~5 ms/청크 vs 레이캐스트 ~40 ms), 네더에서는 기반암 지붕 위를 반환. Windows 1.26.71.1 로컬 월드 실측(조건마다 3회, 2026-12-17)에서 잎, 거미줄, 물, 카펫, 레일, 레버, 눈 층은 건너뛰었고 유리, 얼음, 꽁꽁 언 얼음, 돌 압력판, 나무 버튼, 돌 버튼은 그 블록을 반환했다. `minHeight`는 하한이 아니라 아래로 찾기 시작하는 높이이고 그 높이도 포함한다: y=210과 y=199에 블록이 있을 때 210은 210을, 209는 199를 반환했다. 네더에서 시작 높이를 지붕 안(127, 126, 120)으로 주면 지붕 아래 첫 바닥(y=95)을 반환했다. 로드된 엔드의 빈 열은 undefined였다. 로드되지 않은 열(x=4096)은 undefined가 아니라 y=319인 `Block`을 반환했고 그 `typeId`와 `isAir`를 읽자 `LocationInUnloadedChunkError`가 났으므로 먼저 `isChunkLoaded`를 확인한다([기록](#surface-search-height-and-unloaded-columns)). stable `@minecraft/server` 1.19.0부터 있고 2.11.0에도 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). beta 전용이라는 예전 보고는 틀렸다.
 - **`dimension.getBlockFromRay(origin, dir, {maxDistance, includePassableBlocks, includeLiquidBlocks, excludeTypes, excludePermutations})`**(World가 아니라 Dimension; `excludePermutations`는 퍼뮤테이션 배열, 예: `[BlockPermutation.resolve(typeId, {})]`): `BlockRaycastHit`(`.block`, `.face`, `.faceLocation`) 또는 undefined(`?.block`). 첫 고체에서 멈추고 공기를 반환할 수 없다(공기 위치 타깃은 직접 DDA 구현). `maxDistance`는 대각선에서 [같은 직선거리의 정면 표적보다 큰 값](#diagonal-block-ray-reach)이 필요할 수 있다. 약 320블록 상한은 별도 보고다. 아주 얇은 블록·모서리를 건너뛸 수 있고 선택 박스가 아니라 충돌 박스 기준. `includePassableBlocks:false`는 `includeLiquidBlocks:true`여도 액체를 숨기므로 `true` + `excludeTypes`를 쓴다. 언로드 청크까지 가면 `LocationInUnloadedChunkError`(거리 제한/try-catch).
-- **`faceLocation` 버그**: 1.21.90부터 블록 로컬이 아니라 월드 원점 쪽 가장 가까운 모서리 기준이라 음수 좌표에서 `1 - face` 보정이 필요하고(가장자리 부정확), -x/-y/-z 면에서 틀리며 위/아래 히트를 구분 못 하는 경우가 ~1%(MCPE-236442, MCPE-227192, MCPE-223452). 우회: 면이 Up/East/South이고 해당 축 값이 0~1e-6이면 1로(1e-7은 너무 작음, 무조건 +1은 비완전 블록을 깨뜨림). `playerInteractWithBlock`의 `faceLocation`도 깨짐 보고(서랍 같은 다중 히트박스 블록이 어려움). 레이 원점은 `getHeadLocation()` + 0.1.
+- **`faceLocation` 관련 이전 보고**. 1.21.90 이후 원점 쪽 기준, 음수 축 반전과 가장자리 오차, 음의 방향 면의 오류, 위·아래 판정 혼동이 약 1%라는 보고가 있었다(MCPE-236442, MCPE-227192, MCPE-223452). 아래는 Up/East/South의 0에 가까운 성분을 1로 처리하던 예다. 1e-7은 부족했다는 보고도 있다. 1.26.71.1에서 [이벤트와 레이의 면 좌표](#splitting-a-block-face-into-cells)를 비교하니 음수 보정이 필요한 경로가 달랐다. 손잡이처럼 면이 안쪽으로 들어간 블록에는 아래 예를 일괄 적용하지 않는다.
 
 ```js
 const EPSILON = 1e-6;
@@ -236,6 +236,30 @@ Windows BDS 1.26.65.1과 Script API 2.6.0에서 두 격리 월드의 원격 틱 
 - 양의 x축에서 돌·흙 경계 양옆을 한 블록 크기의 `execute if blocks … all`로 돌과 비교했다. 기준 x=1728에서 오프셋 1.51과 1.99는 성공했고 2.01과 2.49는 실패했다. 시선 방향 및 음수 좌표는 미측정이다.
 - `world.getDynamicProperty`를 다른 객체의 메서드로 호출하면 두 월드 모두 `ReferenceError`가 났다. 직접 호출과 `.call(world, …)`는 각 월드에 저장한 불리언(false 또는 true)을 반환했다.
 
+import FacePair from '@site/src/examples/FacePair.mdx';
+
+## 블록 면을 여러 칸으로 나누기
+
+**클릭한 칸을 고를 때는 이벤트의 `blockFace`와 `faceLocation`을 함께 쓴다.** 같은 이름의 레이 결과와 좌표 규칙이 다르다. 예를 들어 X가 −4인 블록에서 X=−3.75를 누르면 서쪽 끝에서 0.25 떨어진 지점이다. 2.x 이벤트는 약 0.75를 줬고 같은 곳을 향해 쏜 레이는 약 0.25를 줬다.
+
+| 받은 값 | 면 안의 두 축을 읽는 법 |
+| --- | --- |
+| 1.x `playerInteractWithBlock` | 월드 좌표에서 `block.location`을 뺀다. |
+| 2.x `playerInteractWithBlock` | 각 축에서 **블록 위치가 음수일 때만** `1 - 값`을 쓴다. |
+| 2.x `getBlockFromRay` | 면 안의 두 값은 그대로 쓴다. 완전한 큐브의 바깥 면에서 수직인 축만 면 이름으로 복원한다. |
+
+아래 첫 함수는 위·아래에서 X와 Z, 동·서에서 Z와 Y, 남·북에서 X와 Y를 돌려준다. 두 값은 월드 축이 증가하는 방향이다. 화면 왼쪽이나 블록 모델의 정면을 기준으로 삼으려면 방향을 따로 맞춘다. 두 번째 함수는 **완전한 큐브**에 쏜 레이의 적중점을 월드 좌표로 바꾼다. 높이 0.875인 [제작대](../content/recipes.mdx)에는 적용하지 않는다.
+
+<FacePair />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔. 안정 모듈 1.15.0과 1.19.0, 2.0.0과 2.12.0을 요청한 네 BP가 같은 클릭을 받았다. 실제 모듈은 [각 계열의 마지막 버전으로 승격](./versions-and-beta.mdx)됐다. 위치 8곳에서 6면을 4칸씩 눌렀다. 2.x 이벤트를 그대로 나누면 192곳 중 144곳에서 칸이 바뀌었다. 위 보정 뒤에는 192곳 모두 조준한 칸과 일치했다.
+
+- 서 있는 1인칭 플레이어의 발에서 1.62 위를 원점으로 쏜 `getBlockFromRay`도 192곳 모두 맞았다. 같은 순간 `getBlockFromViewDirection()`은 윗면 32곳 중 16곳에서 북쪽 면을, 나머지 16곳에서 윗면의 다른 칸을 가리켰다. 이때 `getHeadLocation()` 높이는 발에서 약 1.52였다.
+- 양털을 놓은 14회는 네 팩 모두 같은 틱의 before와 after 좌표가 같았다. 철 곡괭이로 우클릭한 두 번은 before만 왔다. 설치가 필요 없는 버튼에는 before 쪽이 유용하다.
+- `{코드}` 이벤트의 2.x 필드는 각 월드 좌표의 소수부에서 부호를 지운다. 정확히 양 끝을 가리키면 둘 다 0이 된다. 따라서 첫 함수는 면 안의 축이 0이면 판정을 보류한다.
+
+이 표본은 면 내부의 0.25와 0.75를 겨눴다. 터치, 웅크리기, 다른 카메라 높이, 먼 좌표의 정밀도와 임의 모양의 충돌 상자는 미확인이다.
+
 ## 음수 좌표와 실행 방향
 
 Windows BDS 1.26.65.1, Script API 2.6.0의 격리 월드 두 곳에서 같은 결과를 얻었다. x 경계 −4와 4 바로 왼쪽에 돌, 경계에는 흙을 놓고 한 블록의 `execute if blocks … all`로 돌과 비교했다. 두 경계 모두 −0.01 오프셋에서 성공했고 경계와 +0.01에서는 실패했다. 특히 −4.01에서 −5의 돌이 선택되어 이 조건의 x 좌표 변환이 floor와 일치한다.
@@ -300,7 +324,7 @@ Windows BDS 1.26.65.1, 안정 Script API 2.6.0, 블록 형식 1.26.60에서 같�
 
 ### 대각선 블록 조준 거리
 
-도구의 사거리를 직선거리로 제한하려면 `getBlockFromRay`의 검색 범위를 넉넉히 잡고, 반환된 `block.location`에 `faceLocation`을 더한 실제 적중점과 원점 사이의 거리를 다시 검사한다. 예를 들어 아래 조건에서 반경 5라면 검색값 5로는 대각선 표적을 놓치지만 7로 찾은 뒤 적중점 거리를 5와 비교할 수 있다. 더 먼 청크를 읽을 때는 로드 여부도 확인한다.
+도구의 사거리를 직선거리로 제한하려면 `getBlockFromRay`의 검색 범위를 넉넉히 잡고, [블록 모양에 맞게 복원한 적중점](#splitting-a-block-face-into-cells)과 원점 사이의 거리를 다시 검사한다. 2.x에서 윗면을 맞았을 때 Y가 0이어도 완전한 큐브의 윗면은 블록 Y보다 1 높다. 예를 들어 아래 조건에서 반경 5라면 검색값 5로는 대각선 표적을 놓치지만 7로 찾은 뒤 적중점 거리를 5와 비교할 수 있다. 더 먼 청크를 읽을 때는 로드 여부도 확인한다.
 
 Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 서버 모듈 2.12.0으로 공기 블록 중심에서 돌 한 개의 중심을 겨눴다. 표적 중심까지 거리가 5인 (5, 0, 0)은 5부터, (3, 0, 4)는 7부터 맞았다. 0.25 간격으로 조사한 9개 위치에서 첫 적중 입력은 모두 블록 좌표 차의 절댓값 합과 같았다. 방향 길이를 1에서 2로 바꾸고 순서를 뒤집어도 같았다 `{실측}`.
 

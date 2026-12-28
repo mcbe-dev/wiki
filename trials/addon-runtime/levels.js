@@ -1,6 +1,6 @@
 import * as mc from '@minecraft/server';
 
-const { api, cancel } = /*CONFIG*/{};
+const { api, cancel, dual } = /*CONFIG*/{};
 const { world, system } = mc;
 const log = row => console.warn('[levels] ' + JSON.stringify({ api, ...row }));
 const xyz = p => [p.x, p.y, p.z].map(v => +v.toFixed(5));
@@ -45,6 +45,12 @@ try {
 } catch (error) {
   log({ load: false, error: String(error) });
 }
+
+if (dual) world.afterEvents.playerInteractWithBlock.subscribe(e => {
+  if (e.block.typeId !== 'aw:tile') return;
+  log({ after: system.currentTick, pos: xyz(e.block.location), face: e.blockFace,
+    first: e.isFirstEvent, point: xyz(e.faceLocation), item: e.beforeItemStack?.typeId ?? null });
+});
 
 if (leader) system.afterEvents.scriptEventReceive.subscribe(e => {
   if (e.id !== 'aw:levels' || e.sourceEntity?.typeId !== 'minecraft:player') return;

@@ -22,8 +22,11 @@ const items = player => [count(inv(player), iron), count(inv(player), output)];
 const hits = new Map();
 let serial = 0;
 
-function cell(point) {
-  return Number(point.x >= 0.5) + 2 * Number(point.z >= 0.5);
+function cell(point, pos) {
+  if (point.x === 0 || point.z === 0) return undefined;
+  const x = pos.x < 0 ? 1 - point.x : point.x;
+  const z = pos.z < 0 ? 1 - point.z : point.z;
+  return Number(x >= 0.5) + 2 * Number(z >= 0.5);
 }
 
 function apply(request) {
@@ -68,13 +71,17 @@ function apply(request) {
 export function schedule(player, block, face, point, origin) {
   const mask = grid(block.permutation), revision = rev(block);
   const slot = player.selectedSlotIndex;
-  const index = cell(point);
-  const mode = face === Direction.Up ? (canTake(inv(player).getItem(slot)) ? 'take' : 'put') : 'craft';
   const dim = block.dimension, pos = block.location;
-  const request = { player, dim, pos, slot, mask, revision, bit: 1 << index, mode };
+  const index = cell(point, pos);
+  if (face === Direction.Up && index === undefined) {
+    log({ edge: [point.x, point.y, point.z], who: label(player), pos: [pos.x, pos.y, pos.z] });
+    return;
+  }
+  const mode = face === Direction.Up ? (canTake(inv(player).getItem(slot)) ? 'take' : 'put') : 'craft';
+  const request = { player, dim, pos, slot, mask, revision, bit: index === undefined ? 0 : 1 << index, mode };
   const req = ++serial;
   const who = label(player);
-  log({ req, who, origin, face, point: [point.x, point.y, point.z].map(n => +n.toFixed(4)), index, mode, mask, revision });
+  log({ req, who, origin, face, pos: [pos.x, pos.y, pos.z], point: [point.x, point.y, point.z].map(n => +n.toFixed(4)), index, mode, mask, revision });
   system.run(() => {
     const result = apply(request);
     const now = dim.getBlock(pos);
