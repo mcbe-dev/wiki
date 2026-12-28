@@ -490,3 +490,20 @@ Windows 정식판 1.26.71.1, 실험 기능·LAN·멀티플레이 끔. 별도 평
 640×354 PNG에서 X 197, 320, 443과 Y 144, 201을 중심으로 7×7 픽셀의 채널별 중앙값을 읽었다. 첫 두 배치는 R에 선형 커브, G에 직접 쿼리, B에 부모 0.3과 자식 1을 넣었다. 명령 배치의 R과 G는 전부 0이다. 엔티티 배치의 부모 세 개와 가운데 자식은 R과 G가 각각 119 → 180 → 0 → 59 → 119로 변했다. [가운데 엔티티를 2블록 올린 뒤](results/actorMove.png)에도 이미 방출한 두 사각형은 원래 위치에서 일몰 색을 보였다. 흰 작은 표식이 엔티티다.
 
 cloudfade에서는 자식만 particles_blend와 시각별 색·알파 식으로 바꿨다. 뒤 벽을 sea_lantern으로 교체했다. 가운데 자식은 [정오](results/lightNoon.png)에 두 배경 모두 (240,240,240), [자정](results/lightNight.png)에 검은 벽 (7,7,29), 밝은 벽 (194,202,215)였다. 이는 합성 후 RGB이며 알파 자체를 역산하지 않았다.
+
+## positions
+
+Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, LAN·멀티플레이·실험 기능 끔. clocks BP, positions BP(안정 `@minecraft/server` 2.12.0), positions RP를 확인했다. [스크립트](positions.js) · [네이티브 판독](../../native-notes/addon-runtime/positions.md) · [색 판독](results/positions.json)
+
+**빈 월드 전용**이다. 배경을 교체하며 fixed와 script 대조에서 의도적으로 몰랑 오류가 반복된다. 이 두 효과는 배포용으로 쓰지 않는다. 정오에 HUD를 숨기고 각 행에서 카메라와 배경을 고정한다.
+
+| 장면 | 검은 콘크리트 fill 범위 | free 카메라 pos, rot 0 0 | 입력 좌표 | 이벤트 인자 |
+| --- | --- | --- | --- | --- |
+| [원점](results/posZero.png) | −8 −8 4 ~ 8 8 4 | 1 1 −6 | 0 0 0 | zero |
+| [원점 밖](results/posFar.png) | 1 −54 12 ~ 17 −39 12 | 9 −47 2 | 8 −48 8 | far |
+
+각 좌표로 `/particle aw:fixed`, `/summon aw:source_0`을 실행하고 `/scriptevent aw:position zero` 또는 `/scriptevent aw:position far`를 실행했다. 두 번째 장면에서 `/tp @e[type=aw:source_0] -8 -32 -8` 후 [다시 촬영](results/posMove.png)했다. 정수 명령 인자와 스크립트의 실수 좌표가 동일한 지점을 가리킨다고 가정하지 않았다.
+
+위에서부터 명령, 엔티티 애니메이션, 스크립트 직접 방출, 스크립트 좌표 전달 순이다. X 오프셋은 1, Y는 2.5부터 한 칸씩 줄어든다. RGB 입력은 (0.5+X/32, 0.5+Y/128, 0.5+Z/32)다. 640×354 PNG에서 (320,100), (422,151), (348,205), (348,260)을 중심으로 7×7 중앙값을 읽었다. 엔티티는 (183,29,183)에서 (63,59,63)으로 바뀌었고 명시적 전달은 (180,29,180)으로 유지됐다. 픽셀에서 정확한 실수 좌표를 역산하지 않았다.
+
+콘텐츠 로그에서 `query.position called without an entity specified.`가 fixed.particle.json의 축마다 1,098회, script.particle.json의 축마다 942회 기록됐다. 횟수는 실행 시간에 따라 달라질 수 있다. 두 대조는 세 화면 모두 (119,119,119)였다.

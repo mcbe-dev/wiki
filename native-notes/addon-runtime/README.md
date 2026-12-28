@@ -36,3 +36,7 @@
 ## daylight
 
 [자식 입자의 시각 쿼리와 이벤트 형식](daylight.md)
+
+## positions
+
+[입자 위치 쿼리의 엔티티 참조와 축 선택](positions.md)

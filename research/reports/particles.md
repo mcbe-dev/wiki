@@ -18,7 +18,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 17 |
+| 실측 표기 | 18 |
 | 네이티브 참조 | 0 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 6 |
@@ -27,9 +27,9 @@
 | 문서 표기 | 3 |
 | 커뮤니티 언급 | 5 |
 | 추론 표기 | 1 |
-| 실측과 버전 언급 | 10 |
-| 실측과 환경 언급 | 10 |
-| 재현 자료 경로 | 30 |
+| 실측과 버전 언급 | 11 |
+| 실측과 환경 언급 | 11 |
+| 재현 자료 경로 | 31 |
 | 추가 확인 후보 | 15 |
 | 충돌 표시 후보 | 2 |
 
@@ -38,11 +38,11 @@
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
 | [design/particle-contact](../../docs/design/particle-contact.mdx) | 0 | 4 | 0 | 2 | 0 | 0 |
-| [rendering/particles](../../docs/rendering/particles.mdx) | 2 | 13 | 0 | 13 | 0 | 0 |
+| [rendering/particles](../../docs/rendering/particles.mdx) | 2 | 14 | 0 | 13 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
 - design/particle-contact ([49](../../docs/design/particle-contact.mdx#L49), [86](../../docs/design/particle-contact.mdx#L86))
-- rendering/particles ([81](../../docs/rendering/particles.mdx#L81), [114](../../docs/rendering/particles.mdx#L114), [121](../../docs/rendering/particles.mdx#L121), [122](../../docs/rendering/particles.mdx#L122), [128](../../docs/rendering/particles.mdx#L128), [144](../../docs/rendering/particles.mdx#L144), [146](../../docs/rendering/particles.mdx#L146), [172](../../docs/rendering/particles.mdx#L172), [178](../../docs/rendering/particles.mdx#L178), [179](../../docs/rendering/particles.mdx#L179), [182](../../docs/rendering/particles.mdx#L182), [218](../../docs/rendering/particles.mdx#L218), [219](../../docs/rendering/particles.mdx#L219), [435](../../docs/rendering/particles.mdx#L435), [457](../../docs/rendering/particles.mdx#L457))
+- rendering/particles ([81](../../docs/rendering/particles.mdx#L81), [114](../../docs/rendering/particles.mdx#L114), [121](../../docs/rendering/particles.mdx#L121), [122](../../docs/rendering/particles.mdx#L122), [128](../../docs/rendering/particles.mdx#L128), [144](../../docs/rendering/particles.mdx#L144), [146](../../docs/rendering/particles.mdx#L146), [172](../../docs/rendering/particles.mdx#L172), [178](../../docs/rendering/particles.mdx#L178), [179](../../docs/rendering/particles.mdx#L179), [182](../../docs/rendering/particles.mdx#L182), [218](../../docs/rendering/particles.mdx#L218), [219](../../docs/rendering/particles.mdx#L219), [435](../../docs/rendering/particles.mdx#L435), [469](../../docs/rendering/particles.mdx#L469))

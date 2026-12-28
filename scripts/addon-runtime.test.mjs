@@ -1459,3 +1459,21 @@ test('child time curves depend on parent context and event type', t => {
   assert.deepEqual(sample('cloudNoon'), sample('lightNoon'));
   assert.ok(sample('lightNight')[0] - sample('cloudNight')[0] > 150);
 });
+
+test('particle position query follows the actor while explicit coordinates stay fixed', t => {
+  const root = scratch(t);
+  generate(root);
+  const [zero, far, move] = result('positions');
+  for (const r of [zero, far, move]) {
+    assert.deepEqual(r.fixed, [119, 119, 119]);
+    assert.deepEqual(r.script, r.fixed);
+  }
+  assert.deepEqual(zero.mapped, zero.fixed);
+  assert.deepEqual(far.mapped, move.mapped);
+  assert.notDeepEqual(far.mapped, zero.mapped);
+  assert.ok(far.actor[0] > move.actor[0] && far.actor[1] < move.actor[1] && far.actor[2] > move.actor[2]);
+  const folder = join(root, 'positions', 'resource_packs', 'positions', 'particles');
+  const color = key => read(folder, key + '.particle.json').particle_effect.components['minecraft:particle_appearance_tinting'].color;
+  assert.deepEqual(color('script'), color('clock_0'));
+  assert.equal(color('mapped')[0], '0.5+v.wx/32');
+});

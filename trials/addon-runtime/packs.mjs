@@ -453,6 +453,43 @@ export function generate(out) {
     }
     return actors ? clockActors(root, dir) : [];
   }, [{ pack_id: daylight, version }]);
+  const positions = uuid('positions/rp');
+  scenario('positions', root => {
+    const dir = join(root, 'resource_packs/positions');
+    mkdirSync(join(dir, 'particles'), { recursive: true });
+    mkdirSync(join(dir, 'textures'));
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial positions', description: 'Particle coordinate sources', uuid: positions, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('positions/resources'), version }]
+    });
+    writeFileSync(join(dir, 'textures/clock_white.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const actors = clockActors(root, dir);
+    for (const [i, key] of ['fixed', 'clock_0', 'script', 'mapped', 'clock_1', 'clock_2'].entries()) {
+      const [x, y, z] = key === 'mapped' ? ['v.wx', 'v.wy', 'v.wz'] : ['q.position(0)', 'q.position(1)', 'q.position(2)'];
+      json(join(dir, 'particles', key + '.particle.json'), {
+        format_version: '1.10.0',
+        particle_effect: {
+          description: { identifier: 'aw:' + key, basic_render_parameters: {
+            material: 'particles_alpha', texture: 'textures/clock_white'
+          } },
+          components: {
+            'minecraft:emitter_rate_instant': { num_particles: 1 },
+            'minecraft:emitter_lifetime_once': { active_time: 90 },
+            'minecraft:emitter_shape_point': { offset: [1, 2.5 - i, 0] },
+            'minecraft:particle_lifetime_expression': { max_lifetime: 90 },
+            'minecraft:particle_appearance_billboard': {
+              size: [0.25, 0.25], facing_camera_mode: 'lookat_xyz',
+              uv: { texture_width: 16, texture_height: 16, uv: [0, 0], uv_size: [16, 16] }
+            },
+            'minecraft:particle_appearance_tinting': { color: ['0.5+' + x + '/32', '0.5+' + y + '/128', '0.5+' + z + '/32', 1] }
+          }
+        }
+      });
+    }
+    return [...actors, pack(root, 'positions', 'positions', {}, undefined, version, '2.12.0')];
+  }, [{ pack_id: positions, version }]);
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');
