@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { versions as levels } from './api-check.mjs';
 import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
@@ -326,6 +327,34 @@ export function generate(out) {
     });
     return [bp];
   }, [{ pack_id: benchRP, version }]);
+
+  for (const [kit, requests] of [
+    ['levelscancel', levels],
+    ['levels', levels],
+    ['levelsback', [...levels].reverse()],
+    ['solo1', ['1.0.0']],
+    ['solo2', ['2.0.0']],
+    ['faces', ['1.15.0', '1.19.0', '2.0.0', '2.12.0']]
+  ]) scenario(kit, root => requests.map(api => {
+    const name = 'api-' + api.replaceAll('.', '-');
+    const def = pack(root, name, 'levels', { api, cancel: kit === 'levelscancel' }, undefined, version, api, [], [1, 26, 70]);
+    if (api === '2.12.0' || requests.length === 1) {
+      const dir = join(root, 'behavior_packs', name, 'blocks');
+      mkdirSync(dir);
+      json(join(dir, 'tile.json'), {
+        format_version: '1.26.70',
+        'minecraft:block': {
+          description: { identifier: 'aw:tile' },
+          components: {
+            'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+            'minecraft:material_instances': { '*': { texture: 'gold_block', render_method: 'opaque' } },
+            'minecraft:block_entity': { dynamic_properties: true }
+          }
+        }
+      });
+    }
+    return def;
+  }));
 
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');

@@ -7,6 +7,7 @@ import { unzipSync } from 'fflate';
 import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs';
 import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
+import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
 
 const result = name => JSON.parse(readFileSync(new URL('../trials/addon-runtime/results/' + name + '.json', import.meta.url)));
@@ -1850,5 +1851,89 @@ test('workbench paired BDS uses separate simulation acceptance from committed gr
     assert.equal(r.elapsed, r.split);
     assert.equal(r.first && r.control, true);
     assert.equal(r.next, r.split >= 10);
+  }
+});
+
+test('API comparison keeps incompatible majors and failures separate without executing inputs', t => {
+  const dir = scratch(t);
+  mkdirSync(join(dir, 'node_modules'));
+  writeFileSync(join(dir, 'node_modules', 'extra.ts'), 'throw 1;');
+  writeFileSync(join(dir, 'types.d.ts'), 'declare const a: number;');
+  assert.throws(() => inputFiles(dir), /No JS or TS/);
+  writeFileSync(join(dir, 'example.mjs'), 'throw 2;');
+  assert.deepEqual(inputFiles(dir).map(f => basename(f)), ['example.mjs', 'types.d.ts']);
+  assert.equal(versions.length, 33);
+  const plan = packagePlan();
+  assert.deepEqual(Object.values(plan.dependencies).filter(n => n.startsWith('npm:')),
+    versions.map(v => 'npm:@minecraft/server@' + v));
+  const ranges = intervals(versions.map(version => ({ version, ok: !['1.8.0', '2.11.0'].includes(version) })));
+  assert.deepEqual(ranges, [['1.0.0', '1.7.0'], ['1.9.0', '1.19.0'], ['2.0.0', '2.10.0'], ['2.12.0', '2.12.0']]);
+  const expected = {
+    before: [['1.15.0', '1.19.0'], ['2.0.0', '2.12.0']], old: [['1.4.0', '1.19.0']],
+    method: [['1.15.0', '1.19.0']], property: [['2.0.0', '2.12.0']], dynamic: [['2.10.0', '2.12.0']], mixed: []
+  };
+  const scans = result('levels').filter(r => r.case);
+  assert.equal(scans.length, 6);
+  for (const row of scans) {
+    assert.equal(row.compiler, '5.6.3');
+    assert.equal(row.errorsByVersion.length, 33);
+    assert.deepEqual(row.ranges, expected[row.case]);
+    assert.deepEqual(intervals(versions.map((version, i) => ({
+      version, ok: row.errorsByVersion[i].length === 0
+    }))), row.ranges);
+  }
+});
+
+test('requested, promoted and observed module versions stay distinct in stacks and single-pack worlds', t => {
+  const root = scratch(t);
+  generate(root);
+  const results = result('levels');
+  for (const [kit, run, requests] of [
+    ['levels', 'asc', versions], ['levelsback', 'desc', [...versions].reverse()],
+    ['levelscancel', 'cancel', versions], ['solo1', 'solo1', ['1.0.0']], ['solo2', 'solo2', ['2.0.0']]
+  ]) {
+    const solo = requests.length === 1;
+    const order = read(root, kit, 'world_behavior_packs.json').map(x => x.pack_id);
+    const rows = results.filter(r => r.run === run);
+    assert.equal(order.length, requests.length);
+    assert.equal(new Set(order).size, requests.length);
+    assert.equal(rows.filter(r => r.load).length, requests.length);
+    for (const [i, api] of requests.entries()) {
+      const name = 'api-' + api.replaceAll('.', '-');
+      const dir = join(root, kit, 'behavior_packs', name);
+      const pack = read(dir, 'manifest.json');
+      assert.equal(order[i], pack.header.uuid);
+      assert.deepEqual(pack.header.min_engine_version, [1, 26, 70]);
+      assert.deepEqual(pack.dependencies, [{ module_name: '@minecraft/server', version: api }]);
+      assert.ok(readFileSync(join(dir, 'scripts', 'main.js'), 'utf8').includes(JSON.stringify({ api, cancel: run === 'cancel' })));
+      const row = rows.find(r => r.api === api);
+      const legacy = api.startsWith('1.');
+      const top = legacy ? '1.19.0' : '2.12.0';
+      assert.equal(row.promotedTo, top === api ? null : top);
+      assert.equal(row.before, true);
+      assert.equal(row.old, legacy);
+      assert.equal(row.props, legacy ? 'undefined' : 'function');
+      if (run === 'cancel' && api !== '2.0.0') assert.deepEqual(row.clickTicks, []);
+      else {
+        assert.equal(row.clickTicks.length, solo ? 2 : 4);
+        assert.equal(new Set(row.clickTicks).size, row.clickTicks.length);
+        assert.equal(row.valid, legacy ? 'function' : 'boolean');
+        assert.equal(row.component, legacy ? 'undefined' : 'function');
+      }
+      if (!solo) {
+        assert.deepEqual(rows.filter(r => r.called?.includes(api)).map(r => r.tick), row.clickTicks);
+        if (row.clickTicks.length) assert.equal(row.first, true);
+        if (!legacy && run !== 'cancel') assert.equal(row.own, api === '2.12.0' ? 42 : null);
+      }
+    }
+    if (!solo) {
+      assert.equal(rows.filter(r => r.promotedTo).length, 31);
+      const aims = rows.filter(r => r.aim);
+      assert.deepEqual(aims.map(r => r.aim), ['00u', '33u', '70u', '73s']);
+      for (const aim of aims) {
+        if (run === 'cancel') assert.deepEqual(aim.called, ['2.0.0']);
+        else assert.deepEqual([...aim.called].sort(), [...versions].sort());
+      }
+    }
   }
 });

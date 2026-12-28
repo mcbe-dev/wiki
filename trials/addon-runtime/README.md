@@ -620,3 +620,31 @@ Windows BDS 1.26.71.1, 매번 새 평지에 benchpair BP와 bench RP 한 쌍, Be
 - full·retry·remove는 클릭 없이 같은 처리 함수를 호출한 대조다. 첫 수신자가 가득 차면 네 칸을 복원하고 번호는 전진한다. 뒤의 요청은 changed이며 새 요청으로 재시도했다. setType으로 제거하면 출력을 주지 않지만 플레이어 파괴가 아니므로 재료도 돌려주지 않는다. 마지막은 실제 모의 플레이어 A의 제작 호출과 B의 breakBlock을 같은 틱에 실행했다.
 - fast에서는 7틱 간격으로 24쌍 중 12쌍만 이벤트가 왔다. pace에서는 14틱 이상 띄워 새 묶음을 시작하고 1·2·4·6·7·8·9·10·11·12·14틱을 대조했다. split은 A가 두 번째 제작대(2,64,2)와 다른 슬롯으로 바꾸고 B가 그곳에 같은 틱에 처음 사용한다. A의 9틱 요청은 false, B는 true였다. 10틱에는 둘 다 true였다. stopUsingItem과 stopInteracting을 호출했다. 이 간격은 실제 마우스의 재입력 제한이 아니다.
 - 예비 실행은 format 1.26.70의 충돌 박스에서 origin·size, 음수 min, 채굴 시간의 seconds_to_destroy 때문에 등록되지 않았다. min [0,0,0]·max [16,14,16]과 base_time_to_destroy로 바꿨다. 초기 setRotation만으로는 입력 좌표가 그대로였고 머리 높이로 조준하면 경계를 넘었다. 별도 월드에서 이동과 함께 회전을 정하고 이벤트의 실제 면과 좌표를 다시 읽었다. 이 예비 실행들은 집계에서 뺐다.
+
+## levels
+
+[타입 대조 도구](api-check.mjs) · [다섯 표본](api-cases/) · [인게임 스크립트](levels.js) · [결과](results/levels.json) · [등록과 승격](../../native-notes/addon-runtime/levels.md)
+
+**선언 검사**. 저장소 루트에 `npm ci --include=dev`로 TypeScript까지 설치한다. Node.js 24.22.0, TypeScript 5.6.3에서 다음과 같이 실행했다. 스캔할 프로젝트에서 npm을 실행할 필요는 없다.
+
+```powershell
+$dir = Join-Path $env:TEMP ("mcbe-types-" + [guid]::NewGuid())
+$cli = 'trials/addon-runtime/api-check.mjs'
+node $cli --init $dir
+npm install --prefix $dir --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+Get-ChildItem trials/addon-runtime/api-cases -Filter *.ts | ForEach-Object {
+  node $cli $dir $_.FullName --json
+}
+node $cli $dir trials/addon-runtime/api-cases --json
+```
+
+- `--init`은 새 디렉터리에만 쓴다. `@minecraft/server` 1.0.0–1.19.0과 2.0.0–2.12.0을 마이너마다 별칭으로 고정한다. 공통 선언은 `@minecraft/common` 1.3.0과 `@minecraft/vanilla-data` 1.26.70이다. JSON의 `errorsByVersion`은 위 순서대로 중복을 뺀 진단 번호다. 빈 배열이 통과다. 다른 디렉터리에 새로 설치한 뒤 각 파일 33개 결과와 합본의 JSON을 다시 비교해 모두 일치했다.
+- 입력은 JS, MJS, TS, MTS 파일이나 디렉터리다. 하위 심볼릭 링크, .git, node_modules는 건너뛴다. ES2022, ESNext, Bundler, strict, checkJs, noEmit, skipLibCheck를 쓴다. 대상 코드나 설정 파일을 실행하지 않는다. PASS는 이 설정에서 프로젝트 소스에 오류가 없다는 뜻이다. 무시 주석, any, 외부 의존성, 경로 별칭, 런타임 권한이나 매니페스트 유효성까지 보장하지 않는다.
+- 통과 구간이 있으면 종료 코드 0, 공통 구간이 없으면 1, 입력·설치 오류면 2다. 합본은 1이다. @minecraft/server를 전혀 가져오지 않는 파일, 이미 존재하는 초기화 경로는 각각 2였다. 일반 타입 오류도 구간을 끊으므로 `--json`의 진단을 확인한다.
+
+**월드 대조**. 같은 게임의 로더와 선언을 분리했다. 위 다섯 파일을 과거 게임에서 하나씩 실행한 시험이 아니다. 공통 JS에서 이벤트 구독, `typeof`, 블록 속성 읽기를 측정했다. 각 BP의 `min_engine_version`은 [1,26,70], 블록 형식은 1.26.70이다. 콘텐츠 로그의 Scripting verbose와 warning을 켠다. 크리에이티브, 1인칭, 서서 첫 칸에 철 곡괭이를 든다.
+
+1. `solo1`, `solo2`는 각각 BP 하나만 쓴다. `/fill -2 63 -2 6 63 6 stone`, `/setblock 3 64 3 aw:tile`을 실행한다. `/tp @s 3.5 64 1.5 8.1301 19.326` 후 한 번, `/tp @s 3.5 64 1.5 -6.3402 15.316` 후 한 번 우클릭한다. [1.x 조준](results/solo1.png), [2.x 조준](results/solo2.png). 로그에서 `promoted [@minecraft/server]`와 최초 클릭을 맞춘다.
+2. `levels`(asc), `levelsback`(desc), `levelscancel`(cancel)을 각각 새 월드로 연다. 앞의 두 월드는 같은 33개 BP의 순서만 뒤집었다. 세 번째는 정순이며 각 콜백이 즉시 취소한다. 첫 시험의 무조건 취소를 키트에서는 설정으로 분리했다. `/scriptevent aw:levels start`의 ready 8을 기다리고 `/scriptevent aw:levels 00u`, `33u`, `70u`, `73s` 순서로 같은 명령의 마지막 인수를 바꾼다. 이동마다 화면이 안정되면 우클릭 한 번 후 버튼을 뗀다.
+3. `api`는 요청 버전, `promotedTo`는 서버 모듈의 승격 행에 적힌 도착 버전(행이 없으면 null)이다. loadOrder와 called는 각각 초기화 순서와 같은 틱의 수신 순서다. 팩당 첫 입력을 틱별로 한 번만 기록한다. 취소 월드의 33개 구독은 성공했지만 2.0.0 요청 팩만 네 번 받았다. 이 순서를 팩 우선순위 규칙으로 쓰지 않는다.
+4. `old`는 itemUseOn 구독 함수의 존재만 조사했다. `props`는 모듈 export, `component`는 해당 블록에서 얻은 get 함수의 타입이다. 2.x 중 자신의 헤더 UUID로 값을 쓴 2.12.0 요청 팩에서만 `own`이 42였다. 다른 2.x 팩의 null은 함수 부재와 다르다.
