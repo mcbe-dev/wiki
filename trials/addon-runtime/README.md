@@ -409,3 +409,26 @@ Windows 정식판 1.26.71.1, 클래식 UI, 마우스, 안정 `@minecraft/server`
 [filereturn 기록](results/filereturn.json)에서 table은 [기본값 반환](results/filetool/shaped.png), extra는 [data 4 반환](results/filetool/fixed.png)이다. 양쪽 모두 이름이 사라졌다. batch에서 [첫 제작](results/filetool/repeat1.png) 후 다시 지급하지 않고 같은 제작대를 열어 [두 번째 제작](results/filetool/repeat2.png)을 했다. 25169틱과 25368틱의 손상값은 모두 4이고 다이아몬드는 1 → 2였다.
 
 별도 batch에서 책을 사용했고, 마지막에는 `/give @s aw:file 3`으로 도구를 추가한 뒤 read로 네 개를 확인했다. [책에서 선택한 직후](results/filetool/four.png) 한 세트만 채워졌고 결과를 꺼낸 뒤 26172틱에 다이아몬드는 하나였다. Shift 입력을 보냈지만 일괄 제작 요청이 실제로 처리됐다는 근거는 없다. 자동 제작기, 원격 서버, 동시 조작은 미측정이다. [결과 목록과 이벤트 등록 판독](../../native-notes/addon-runtime/filetool.md)을 함께 본다.
+
+## pistontrace
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 블록 형식 1.26.70. 두 개의 새 평지 크리에이티브 월드에서 각각 pistontrace BP 하나, RP 없음, 실험 기능·LAN·멀티플레이 끔을 저장 파일로 확인했다. [스크립트](pistontrace.js)와 [네이티브 판독](../../native-notes/addon-runtime/pistontrace.md)을 함께 본다.
+
+### 재현
+
+1. **폐기할 평지 전용**이다. 명령은 발밑과 같은 높이에서 플레이어 기준 X +3~+7, Z −15~+15 범위에 장치를 설치하고 바닥을 교체한다. 다른 블록과 아이템이 없는 곳에 선다. 첫 월드에서 `/scriptevent aw:piston run`을 한 번 보낸다. [기본 드롭 로그](results/pistontrace.json)와 [수축 후 배치](results/pistontrace.png)에서 오른쪽 끝이 direct다. 사진은 측정 종료 후 관전 모드로 바꿔 촬영했다.
+2. 두 번째 월드에서 `/gamerule doTileDrops false` 다음 `/scriptevent aw:piston sync`를 보낸다. [드롭 차단 로그](results/pistonsync.json)를 확인한다. 첫 실측 이후 대조군을 4틱 늦추는 sync 분기를 추가했다. run은 원래처럼 전원 공급 직후 대조군을 처리한다.
+3. 각 줄은 +X를 향하며 Z 간격은 3이다. direct 본체를 원점으로 좌표를 기록한다. 시작 10틱 뒤 전원 공급을 t=0으로 두고 t=1, 2, 5, 10, 20에 다시 읽는다. t=10 판독 직후 전원을 끈다. line은 각 줄의 X 0~3에 있는 종류와 aw:mark 값이다. break의 current는 콜백이 읽은 현재 블록이고 old와 mark는 파괴 전 순열이다. source와 actor의 null은 값이 없었다는 뜻이다. drop은 생성 시점의 아이템과 내림한 상대 좌표다.
+
+### 두 실행의 대조
+
+| 줄 | 관찰 |
+| --- | --- |
+| direct, sticky | popped 블록의 onBreak에서 일반·끈끈이 피스톤 본체를 읽었다. X=1은 이미 팔이고 확장 시 연결 목록은 비었다. |
+| chain | X=1 돌 뒤 X=2의 popped 블록도 원인은 X=0 본체다. X=2는 콜백에서 moving_block, t=10에 돌이다. 연결 좌표는 X=1만 반환했다. |
+| move, pull | push_pull 블록은 두 줄 모두 X=2로 갔다. 수축 후 일반은 X=2, 끈끈이는 X=1에서 mark가 true였다. 파괴 기록은 없다. |
+| stop | immovable은 제자리에 남았고 pistonActivate도 없었다. |
+| torch, torchChain, air | 횃불은 직접 밀거나 돌을 통해 밀면 사라졌다. 직접 민 경우는 빈 줄처럼 연결 좌표가 없었고 돌 뒤의 횃불은 돌 위치만 나왔다. |
+| command, silent | 각각 setblock air destroy와 setType으로 popped 블록을 제거했다. 두 줄 모두 onBreak가 왔고 원인 블록은 없었다. 첫 월드 t=0, 둘째 t=4다. |
+
+각 월드에서 확장 8건(t=4), 수축 8건(t=14), onBreak 5건(피스톤 3, 대조 2), playerBreakBlock 0건이었다. 첫 월드는 에메랄드 4개(피스톤 3, command 1)와 횃불 2개가 각각 한 번 생성됐고 둘째는 아이템 생성 0건이었다. 4틱은 이 장치에서 관찰한 지연이다. sync는 같은 틱의 독립적인 파괴를 구별하는 대조이며 같은 좌표에서 충돌하는 쓰기는 시험하지 않았다. 다른 방향, 슬라임 부착, 원격 서버는 미측정이다.

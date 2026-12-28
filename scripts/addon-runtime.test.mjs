@@ -1360,3 +1360,38 @@ test('crafting returns fixed tool data while block interaction increments the na
   for (const i of [3, 5, 6]) assert.deepEqual(b[i].items[0], [0, 'aw:file', 1, null, 4]);
   assert.deepEqual(b.slice(4, 7).map(r => r.items.map(x => x[2])), [[1, 4], [1, 3, 1], [1, 2, 2]]);
 });
+
+test('piston break sources survive disabled drops and exclude same-tick controls', t => {
+  const root = scratch(t);
+  generate(root);
+  const file = read(root, 'pistontrace', 'behavior_packs', 'pistontrace', 'blocks', 'popped.json');
+  assert.equal(file['minecraft:block'].components['minecraft:movable'].movement_type, 'popped');
+  for (const name of ['pistontrace', 'pistonsync']) {
+    const rows = result(name);
+    const sync = name === 'pistonsync';
+    const row = (lane, op, t) => rows.find(r => r.lane === lane && r.op === op && r.t === t);
+    const breaks = rows.filter(r => r.op === 'break');
+    assert.equal(breaks.length, 5);
+    assert.equal(rows.filter(r => r.op === 'piston').length, 16);
+    assert.equal(rows.filter(r => r.op === 'player').length, 0);
+    assert.equal(rows.filter(r => r.op === 'drop').length, sync ? 0 : 6);
+    for (const lane of ['direct', 'chain', 'sticky']) {
+      const b = row(lane, 'break', 4);
+      const p = row(lane, 'piston', 4);
+      assert.deepEqual(b.source, p.base);
+      assert.equal(b.old, 'aw:popped');
+      assert.equal(b.mark, true);
+      assert.equal(b.current[1], lane === 'chain' ? 2 : 1);
+      assert.deepEqual(p.locations, lane === 'chain' ? [[1, 0, 3]] : []);
+      assert.deepEqual(p.blocks.map(x => x.slice(1)), p.locations);
+    }
+    for (const lane of ['command', 'silent']) assert.equal(row(lane, 'break', sync ? 4 : 0).source, null);
+    for (const lane of ['torch', 'air']) assert.deepEqual(row(lane, 'piston', 4).locations, []);
+    assert.deepEqual(row('torchChain', 'piston', 4).locations, [[1, 0, 15]]);
+    assert.equal(row('torchChain', 'before', 0).line[2][0], 'minecraft:torch');
+    assert.equal(row('torchChain', 'read', 10).line[2][0], 'minecraft:stone');
+    assert.deepEqual(row('move', 'read', 20).line[2], ['aw:push_pull', true]);
+    assert.deepEqual(row('pull', 'read', 20).line[1], ['aw:push_pull', true]);
+    assert.equal(row('stop', 'read', 20).line[1][0], 'aw:immovable');
+  }
+});

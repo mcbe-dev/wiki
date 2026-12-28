@@ -176,6 +176,31 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  scenario('pistontrace', root => {
+    const def = pack(root, 'pistontrace', 'pistontrace', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/pistontrace');
+    mkdirSync(join(dir, 'blocks'));
+    mkdirSync(join(dir, 'loot_tables'));
+    json(join(dir, 'loot_tables/probe.json'), {
+      pools: [{ rolls: 1, entries: [{ type: 'item', name: 'minecraft:emerald' }] }]
+    });
+    for (const movement_type of ['popped', 'push_pull', 'immovable']) {
+      json(join(dir, 'blocks', movement_type + '.json'), {
+        format_version: '1.26.70',
+        'minecraft:block': {
+          description: { identifier: 'aw:' + movement_type, states: { 'aw:mark': [false, true] } },
+          components: {
+            'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+            'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+            'minecraft:movable': { movement_type }, 'minecraft:loot': 'loot_tables/probe.json',
+            'aw:watch': {}
+          },
+          permutations: [{ condition: "q.block_state('aw:mark')", components: { 'minecraft:light_emission': 5 } }]
+        }
+      });
+    }
+    return [def];
+  });
   function fileKit(root, name) {
     const def = pack(root, name, 'wear', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs', name);

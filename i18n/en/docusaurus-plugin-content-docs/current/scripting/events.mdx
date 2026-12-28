@@ -16,6 +16,7 @@ sources:
 
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
+import PistonBreak from '@site/src/examples/PistonBreak.mdx';
 
 ## Four branches of events
 
@@ -312,6 +313,27 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Health/healing**: `world.afterEvents.entityHealthChanged` (oldValue/newValue; better than intervals for a low-health effect), `entityHeal` before/after (2025-12 Preview; canceling in before is beta only as of 2.8.0-beta; `EntityHealCause`/`HealReason` `SelfHeal`, `TotemOfUndying` in 26.20.23-24).
 - **Dimension/weather/others**: `playerDimensionChange` (after only, cannot block portals; to send back, the default spawn is better than `fromLocation`), `weatherChange` (the dimension string is inconsistent in case as `overworld`/`Overworld`, so use `DimensionTypes.get(id)?.typeId` or normalize), `pressurePlatePush` (`source`, no before, does not fire for a second player on an already pressed plate), `afterPlayerUseNameTag` (Preview 2026-03), `EntityUpgradeAfterEvent` (entity versioning `https://learn.microsoft.com/en-us/minecraft/creator/documents/entity-versioning`), `packSettingChange` (custom pack settings, experimental), `system.beforeEvents.shutdown`.
 - **Crafting** `{measured}` On Windows release 1.26.71.1 in local survival with experiments off and stable `@minecraft/server` 2.12.0, a `world.afterEvents.playerCraftRecipe` subscription logged no event when taking the output of [tool and armor recipes](../content/recipes.mdx) at a regular or custom-tagged table. Cutting stone into cobblestone in the same world reported the stonecutter as `block` and cobblestone as `itemStack`. `{conflict}` Reports disagree on the crafter, which was not tested here. Source for stabilization in 26.70 is minecraft-changelog-26-70.
+
+#### Detecting a block destroyed by a piston
+
+For **a block you define**, check whether `blockDestructionSource` in the custom component's `onBreak` is a piston or sticky piston. Read the base position from `source.location`, the destroyed cell from `event.block.location`, and the original type and states from `brokenBlockPermutation`.
+
+For this example add `"aw:watch": {}` and `"minecraft:movable": { "movement_type": "popped" }` to the block's `components`. The latter makes the block break when pushed. Add only the watcher to preserve an existing movement behavior.
+
+<PistonBreak />
+
+`{measured}` Two local flat worlds on Windows release 1.26.71.1 with stable `@minecraft/server` 2.12.0 and experiments off. Pistons faced +X. Distances below are in blocks from the base.
+
+| Layout | Break observation | Attached locations on extension |
+| --- | --- | --- |
+| Popped block touching a regular or sticky piston | The base was the source. The first cell already contained the arm. | Empty |
+| Popped block behind stone | The base was the source. The second cell was already a `moving_block`. | Only the first cell where stone started |
+| Movable custom block | No break callback on push or pull. The state survived movement. | First cell |
+| Torch alone or empty space | The torch disappeared. Both layouts gave the same list. | Empty |
+
+With `doTileDrops` off, all three piston breaks still reported the source and original state. Both `/setblock … air destroy` and `setType` on the same tick triggered callbacks with no source block. A missing source alone cannot identify a cause.
+
+**Vanilla blocks** do not have this custom component. `{code}` Both attachment methods read the same coordinate array. `{measured}` When a torch behind stone disappeared, only the stone's starting position was listed. For a small machine, consider caching candidate permutations before activation and comparing after motion ends. Concurrent changes make attribution uncertain. See `pistontrace` in `trials/addon-runtime/README.md` for reproduction.
 
 #### Events that do not exist (reports as of 2026-11)
 

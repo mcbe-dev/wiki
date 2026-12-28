@@ -18,7 +18,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | A · 4 | [아이템과 제작](reports/items.md) | 하위 경로·파일 대소문자와 기기별 아이템 순서 | [conflicts.mdx L31](../docs/json-ui/conflicts.mdx#L31) |
 | A · 5 | [서버와 프로토콜](reports/server.md) | 서버 팩 강제와 클라이언트 확인 창 분리 | [server-software.mdx L71](../docs/server/server-software.mdx#L71) |
 | A · 6 | [블록](reports/blocks.md) | 청크를 다시 불러올 때 기계의 생산 시각과 수량 | [blocks.mdx L198](../docs/content/blocks.mdx#L198) |
-| A · 7 | [Script API와 명령](reports/scripting.md) | 연속 채굴 중 보호 상태가 바뀔 때의 보상 | [events.mdx L172](../docs/scripting/events.mdx#L172) |
+| A · 7 | [Script API와 명령](reports/scripting.md) | 연속 채굴 중 보호 상태가 바뀔 때의 보상 | [events.mdx L173](../docs/scripting/events.mdx#L173) |
 | A · 8 | [JSON UI](reports/json-ui.md) | 이미 존재하는 화면 속성 실측을 먼저 연결 | [10-screen-hosts-and-data.json L836](../rules/10-screen-hosts-and-data.json#L836) |
 | B · 9 | [서버 UI와 인벤토리](reports/server-ui.md) | 인벤토리 위젯과 실제 입력 구별 | [slot-dock.mdx L20](../docs/design/invui/slot-dock.mdx#L20) |
 | B · 10 | [팩과 버전](reports/basics.md) | manifest 3 작성자 필드의 전달 경로 차이 | [manifest.mdx L36](../docs/basics/manifest.mdx#L36) |
@@ -42,7 +42,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [블록](reports/blocks.md) | 14 | 5 | 662 | 54 | 9 | 5 | 21 | 5 |
 | [아이템과 제작](reports/items.md) | 28 | 5 | 721 | 67 | 1 | 0 | 24 | 9 |
 | [엔티티](reports/entities.md) | 75 | 4 | 952 | 68 | 7 | 2 | 21 | 10 |
-| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1572 | 66 | 3 | 3 | 104 | 7 |
+| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1583 | 68 | 3 | 3 | 104 | 7 |
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3381 | 85 | 105 | 6 | 125 | 3 |
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2552 | 62 | 11 | 3 | 94 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
