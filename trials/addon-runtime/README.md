@@ -718,3 +718,17 @@ runs 각 행은 [첫 틱, 끝 틱(포함), 단계 0, 1, 2, 3, 자동, 클릭]이
 - exact와 gone은 호스트 이름 그대로, case는 대소문자 변경, different는 뒤에 _aw를 붙인 이름으로 잔액 900과 보너스 42를 쓴다. gone만 처음에 별도 aw_anchor에 플레이어 점수 13을 줬다가 저장 전에 지운다. pin과 first는 같은 점수를 유지하되 각각 가상 참가자를 만들기 전과 후에 준다. 전부 `.aw:`를 앞에 붙인 문자열에도 잔액 755를 쓴다. 결과의 순서는 [anchor, balance, bonus]다.
 - from과 player는 최초 참가자 번호와 대조했다. named는 900에 쓰인 번호, prefixed는 755에 쓰인 번호, old는 최초 플레이어 번호다. exact와 fold는 현재 표시 이름과 호스트 이름이 각각 원문, 소문자 변환 후에 일치하는지다. unchanged는 조회 전후 참가자 스냅샷 비교다. exact와 gone에서 최초 named 번호가 첫 spawn부터 Player로 이어졌다.
 - 별도 BDS 두 곳에 ledgerpair BP와 Beta APIs를 적용하고 `scriptevent aw:ledgerpair start`를 보냈다. @minecraft/server-gametest 1.0.0-beta로 두 명을 만들고 같은 번호를 넣어 중복·누락 모두 보류되는지 확인한 뒤 다른 번호로 돌려놓는다. 한 명씩 끊고 15틱 뒤마다 기존 객체, 처음 얻은 참가자, 번호로 다시 찾은 참가자를 비교한다. 둘 다 나간 뒤 7과 8을 더하고 같은 이름으로 역순 생성한다. pair 1과 2는 같은 결과다. 모의 플레이어의 재생성은 실제 계정 재접속을 대신하지 못한다.
+
+## blockguard
+
+[시험 스크립트](blockguard.js) · [기록](results/blockguard.json) · [네이티브 대조](../../native-notes/addon-runtime/blockguard.md) · [매번 취소](results/guarddeny.png) · [첫 입력만 취소](results/guardrepeat.png) · [웅크리고 설치](results/guardplace.png) · [전원 열림](results/guardpower.png) · [좌클릭](results/guardbreak.png)
+
+2026-12-29 Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, 멀티플레이·LAN·실험 기능 끔. blockguard 시나리오의 guard BP만 적용한다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. **빈 월드 전용이다.** 좌표 원점 주위의 지면과 블록을 덮어쓰며 단축바 1번을 교체한다. 동명의 명령을 쓰는 guard-A/B 다중 팩 시험과 별도다.
+
+1. `/scriptevent aw:guard start`를 한 번 실행한다. 이어서 같은 접두사로 catalog와 survey를 보낸다. catalog는 바닐라 기본 상태 전체에서 태그가 붙은 다른 종류와 저장 블록 후보를 찾는다. survey는 문·다락문·버튼의 각 ID와 대조군 7종을 출력한다. 두 로컬 월드와 별도 Windows BDS 두 사본(각 명령 하나, 실험 기능 끔, 외부 접속 없음)에서 결과가 같아 한 벌씩만 보관했다. 기본 상태 목록과 직접 클릭한 대상 수는 다르다.
+2. `/scriptevent aw:guard upper doors`처럼 대상과 정책, 필요하면 손 아이템을 지정한다. 각 명령은 직전 시험을 기록하고 다음을 준비한다. 85틱 경과 또는 stop도 기록을 마친다. upper·lower는 일반 문 위·아래, copper는 구리 문, oak·hatch는 나무·구리 다락문, button·wood는 돌·나무 버튼이다. lever, chest, barrel, trapped, metal, ender, craft는 레버·일반 상자·배럴·함정 상자·구리 상자·엔더 상자·제작대다. 방향은 스크립트가 맞춘다.
+3. matrix에서 각 지점에 pass(한 번 우클릭), 종류별 취소(약 0.92초 누름), first(첫 이벤트만 취소, 같은 길이로 누름)를 적용한다. 종류별 취소는 doors, hatches, buttons, storage와 레버·제작대의 deny다. 입장 2에서는 정책 순서를 반대로 한다. 열린 창은 Esc로 닫는다. world 1의 n=1은 조준 대조다. world 2의 n=19는 나무 버튼에 첫 이벤트 없이 반복 입력만 왔고 n=23은 레버 입력 기록이 없었다. 둘은 held로 남기고, 각 시험 사이 약 1초를 더 두고 1.04초 누른 n=69·70으로 대체했다. 유효 84건은 첫 이벤트를 확인하고 길게 누른 시험은 반복 입력까지 확인했다. 열림은 실제 컨테이너 화면과 open 기록으로 대조했다. first에서 같은 블록의 첫 after까지 4틱 2건, 5틱 1건, 6틱 16건, 7틱 9건이다. world 1의 n=15에서 구리 다락문이 21틱에 exposed로 바뀌었지만 open_bit는 false로 남았다.
+4. control에서 block은 손 아이템의 ID가 BlockTypes에 있으면 허용한다. sneak은 웅크리면 허용하고 wool은 웅크리고 빨간 양털을 들었을 때만 허용한다. 해당 시험은 보통 상자와 배럴의 북쪽 면에서 수행했다. empty·pick·wool은 빈손·철 곡괭이·빨간 양털이다. 상자에서 first와 웅크림·양털을 조합한 경우만 길게 누르고, 나머지는 한 번 누른다. 두 번째 월드에서 26건을 역순으로 반복했다. power는 우클릭하지 않고 대상 옆에 레드스톤 블록을 놓는다. left는 빈손 좌클릭이며 상자와 일반 문이 사라졌다. tap 두 건은 상자 한 번 취소와 길게 눌러 첫 입력만 취소한 화면 대조다.
+5. 처음 조준을 맞춘 world 0은 calibration으로만 보관했다. 이때 문은 north로 놓여 측면을 보았고 전원은 y=64에 놓여 다락문이 열리지 않았다. 본 실험은 문을 east로 돌리고 전원은 y=65에 놓았다. 초기 시험과 누락을 본 집계에 포함하지 않았다.
+
+before 행은 [명령 이후 틱, x, y, z, 종류, open 또는 pressed, 문 위쪽 여부, 첫 입력, 웅크림, 손 아이템, 면, 취소값]이다. after는 첫 입력까지만, place와 open은 문 위쪽 여부까지만 쓴다. changes는 [틱, 관찰한 네 칸]이고 final도 같은 칸들이다. 순서는 문 아래 또는 받침, 대상, 앞, 위다. 누른 동안 문이 열리고 나서 바닥을 겨누는 등 후속 before가 다른 블록을 가리킬 수 있어 첫 after의 종류와 시각을 따로 대조했다.

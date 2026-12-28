@@ -197,6 +197,34 @@ When allowed, the explosion replaced the glass with air, breaking replaced stone
 
 `{code}` In this build the inner signal loop does not inspect cancellation after each subscriber. The outer loop reads the final value when a signal returns and decides whether to proceed. Avoid relying on a later pack’s before callback for logging or rewards.
 
+import InteractionGuard from '@site/src/examples/InteractionGuard.mdx';
+
+### Protecting interactive blocks
+
+**Cancel each before event for a protected block.** Use `isFirstEvent` for a notice or form that should appear once. This example blocks vanilla doors, trapdoors, buttons, chests and barrels. Remove a category from `blocked` to allow it. Add explicit IDs for separate controls such as levers and crafting tables.
+
+<InteractionGuard />
+
+`{measured}` Windows stable 1.26.71.1, experiments off, stable `@minecraft/server` 2.12.0, one BP. Two local flat Creative worlds covered 14 targets. We tried both halves of an oak door, a copper door, oak and copper trapdoors, stone and wooden buttons, a lever, normal, trapped, copper and ender chests, a barrel and a crafting table. We used unconditional cancellation for the lever and crafting table control. The second world reversed the policy order.
+
+| Input and handling | Trials with an interaction after event | Trials opening a screen |
+| --- | --- | --- |
+| Allow one click | 28 / 28 | 12 |
+| Hold for about one second, cancel every event | 0 / 28 | 0 |
+| Hold for about one second, cancel only the first event | 28 / 28 | 12 |
+
+`{measured}` Cancelling only the first event let an input with `isFirstEvent === false` operate the same block 4–7 ticks later. A lever even toggled twice back to its starting state. Crafting tables also fired `blockContainerOpened`. We retained two incomplete records and repeated them after missing an initial press on a wooden button and an input on a lever.
+
+**Limit placement exceptions by block, face, posture and item.** `{measured}` Allowing any held block let a standing player open a chest and press a button with red wool. Checking only for sneaking let an empty-handed player open the chest. Under the conditions shown by enabling `allowWool`, sneaking with red wool against the north face of a normal chest or barrel placed one adjacent block without opening a screen in both worlds. Cancelling every event also prevented placement.
+
+`{measured}` We inspected 1,507 default vanilla permutations locally and on Windows BDS of the same build. The `one_way_collidable` tag included 22 doors, 22 trapdoors and 13 fence gates. Only the 22 trapdoors had `trapdoors`. The 15 buttons shared no tag. Matching only IDs ending in `_trapdoor` misses the oak variant, `minecraft:trapdoor`.
+
+`{measured}` Left-clicking still broke the chest and door. Placing redstone blocks beside the oak and copper doors and trapdoors opened all four without a click event. Handle breaking and power changes separately.
+
+`{code}` The event object copies the initial-input flag and initializes its cancellation flag separately. [Procedure, screens and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#blockguard)
+
+Other placement items and faces, hopper extraction, touch input and remote display timing remain untested.
+
 ### When protection fails only on glass
 
 `{measured}` Two packs subscribed to `playerBreakBlock` with server module 2.12.0 on the same build. A canceled every break. A second subscriber **in A** wrote `cancel = false` for glass only. B wrote only `false` in this condition. All 12 stone breaks were canceled. For all 12 glass breaks, the second subscriber cleared cancellation on the same object and the glass broke. In the 12 trials where B canceled first, neither A subscriber ran, even for glass.
@@ -296,8 +324,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### Block and entity interaction
 
-- **`playerInteractWithBlock`**: before fires on every right click (repeats while held, also when placing), so filter with `event.isFirstEvent` (otherwise double item consumption and duplicate forms). after fires only on blocks with a real interaction. Canceling before also cancels block placement, sleeping, campfire cooking and so on, and `playerPlaceBlock` before/after do not fire either (the interaction is handled first; the client briefly shows the block and the arm swings). `itemStack` (not `item`) is on the event and is undefined for an empty hand, and read-only in before. "aligned/snappable placement" (moving while holding) can fire interact with the air/up face.
-- **Blocking interaction but allowing placement**: No clean way. A heuristic of not canceling if the held item is a block (`BlockTypes.get(itemStack.typeId)`) or when sneaking (it misjudges when pressing a button holding dirt). The block component `onPlayerInteract` prevents placing on that block without sneaking, so for cases where another block must be attached, such as stripping a log, `world.beforeEvents.playerInteractWithBlock` + `system.run` is better. A custom block becomes interactable and swings the arm.
+- **`playerInteractWithBlock`**: Before events repeat while held and also fire during placement. Use `event.isFirstEvent` to avoid duplicate consumption and forms. Apply [interaction guards](#protecting-interactive-blocks) on every event. after fires only on blocks with a real interaction. Canceling before also cancels block placement, sleeping, campfire cooking and so on, and `playerPlaceBlock` before/after do not fire either (the interaction is handled first; the client briefly shows the block and the arm swings). `itemStack` (not `item`) is on the event and is undefined for an empty hand, and read-only in before. "aligned/snappable placement" (moving while holding) can fire interact with the air/up face.
+- **Blocking interaction but allowing placement**: See the [sneak and specific item example](#protecting-interactive-blocks). Checking just one condition can still open a chest or press a button. The block component `onPlayerInteract` prevents placing on that block without sneaking, so for cases where another block must be attached, such as stripping a log, `world.beforeEvents.playerInteractWithBlock` + `system.run` is better. A custom block becomes interactable and swings the arm.
 - **Entity interaction**: `afterEvents.playerInteractWithEntity` fires only when an interaction really happens (it has `minecraft:interact` or taming/feeding succeeded; iron golem, warden and so on only in before). To catch all, before + `system.run`. There is also a case where it did not fire without Beta APIs.
 - **Direction**: A report that `blockFace` North/South look swapped in `playerInteractWithBlock` (use them swapped). Bell ringing detection is a combination of after interact + (not sneaking or empty hand/axe/hoe), and comparing `toggle_bit` is a bug.
 - **Water/lava buckets**: Canceling `itemUse` does not stop them, while canceling `playerInteractWithBlock` before works (for blocks that can hold water, also check `isWaterlogged`). For a desync where flooding shows only on the client after canceling a liquid placement, toggle the block state to refresh. Compute the bucket placement position with `itemStartUseOn` + `blockFace` (`playerPlaceBlock` does not include buckets). A custom block `onPlayerInteract` does not fire when holding a bucket.

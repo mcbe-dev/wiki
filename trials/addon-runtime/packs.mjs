@@ -17,10 +17,10 @@ function json(path, value) {
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
 }
 
-function pack(root, name, script, config, ids = [name, name, name], version = [1, 0, 0], api = '2.6.0', dependencies = [], minimum = [1, 26, 30]) {
+function pack(root, name, script, config, ids = [name, name, name], version = [1, 0, 0], api = '2.6.0', dependencies = [], minimum = [1, 26, 30], uuidLabel = script) {
   const dir = join(root, 'behavior_packs', name);
   mkdirSync(join(dir, 'scripts'), { recursive: true });
-  const [header, data, code] = ids.map((key, i) => uuid(script + '/' + i + '/' + key));
+  const [header, data, code] = ids.map((key, i) => uuid(uuidLabel + '/' + i + '/' + key));
   json(join(dir, 'manifest.json'), {
     format_version: 2,
     header: { name: 'Wiki trial ' + name, description: 'Disposable test world only',
@@ -396,6 +396,9 @@ export function generate(out) {
     [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }], [1, 26, 70])]);
 
   scenario('aliases', root => [pack(root, 'aliases', 'aliases', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+
+  // Keep the measured pack IDs while using a separate file from the guard-A/B trials.
+  scenario('blockguard', root => [pack(root, 'guard', 'blockguard', {}, undefined, version, '2.12.0', [], [1, 26, 70], 'guard')]);
 
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');

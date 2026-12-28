@@ -2434,3 +2434,105 @@ test('two disconnected simulated players share a display name but retain distinc
     assert.ok(created.newPlayers.every(x => !x.equal && x.coin === 'throws:Error' && x.owner === 'throws:Error'));
   }
 });
+
+test('interactive block families cover the default tags without classifying fence gates as doors', t => {
+  const dir = scratch(t);
+  generate(dir);
+  const bp = join(dir, 'blockguard/behavior_packs/guard');
+  assert.equal(read(bp, 'manifest.json').header.uuid, 'ca92d35e-f182-4763-a0ba-c5f85283313d');
+  const script = readFileSync(join(bp, 'scripts/main.js'), 'utf8');
+  assert.equal(script, readFileSync(new URL('../trials/addon-runtime/blockguard.js', import.meta.url), 'utf8'));
+  const old = readFileSync(join(dir, 'guard-none-AB/behavior_packs/guard-A/scripts/main.js'), 'utf8');
+  assert.match(old, /playerBreakBlock/);
+  assert.doesNotMatch(old, /function family/);
+  const snippet = readFileSync(new URL('../src/examples/InteractionGuard.mdx', import.meta.url), 'utf8');
+  const family = s => s.replaceAll('\r', '').match(/function family\(id\) \{[\s\S]*?\n\}/)[0];
+  assert.equal(family(script), family(snippet));
+  const rows = result('blockguard');
+  assert.deepEqual(rows.find(r => r.checked), { checked: 1507, failed: 0, oneWay: 13, hatches: 0, storage: 12 });
+  const byGroup = name => rows.filter(r => r.group === name);
+  assert.deepEqual(['door', 'hatch', 'button', 'other'].map(k => byGroup(k).length), [22, 22, 15, 7]);
+  const tags = (k, tag) => byGroup(k).filter(x => x.tags.includes(tag)).length;
+  assert.equal(tags('door', 'one_way_collidable'), 22);
+  assert.equal(tags('hatch', 'one_way_collidable'), 22);
+  assert.equal(tags('hatch', 'trapdoors'), 22);
+  assert.ok(byGroup('hatch').some(r => r.id === 'minecraft:trapdoor'));
+  assert.ok(!byGroup('button')[0].tags.some(tag => tags('button', tag) === 15));
+  const extra = rows.find(r => r.extra === 'oneWay').hits;
+  assert.equal(extra.length, 13);
+  assert.ok(extra.every(x => x.endsWith('fence_gate')));
+});
+
+test('repeating the cancel check protects all fourteen targets while cancelling only the initial input misses them', () => {
+  const data = result('blockguard');
+  const gaps = data.filter(r => r.held);
+  assert.deepEqual(gaps.map(x => [x.world, x.n, x.held]), [[2, 19, 'no-new-press'], [2, 23, 'no-before']]);
+  assert.equal(gaps[0].before[0][7], false);
+  assert.equal(gaps[1].before.length, 0);
+  const matrix = data.filter(r => !r.held && ['matrix', 'retry'].includes(r.part));
+  for (const r of matrix.filter(x => x.replaces)) {
+    const a = gaps.find(x => x.n === r.replaces);
+    assert.deepEqual([r.world, r.target, r.policy], [a.world, a.target, a.policy]);
+  }
+  const targets = ['upper', 'lower', 'copper', 'oak', 'hatch', 'button', 'wood', 'lever',
+    'chest', 'barrel', 'trapped', 'metal', 'ender', 'craft'];
+  const latencies = [];
+  assert.equal(matrix.length, 84);
+  for (const world of [1, 2]) for (const [j, target] of targets.entries()) {
+    const group = matrix.filter(r => r.world === world && r.target === target);
+    assert.equal(group.length, 3);
+    const ok = group.find(r => r.policy === 'pass');
+    const deny = group.find(r => !['first', 'pass'].includes(r.policy));
+    const first = group.find(r => r.policy === 'first');
+    assert.equal(ok.before[0][7], true);
+    assert.ok(ok.after.length > 0);
+    assert.ok(deny.before.length > 1 && deny.before[0][7] && deny.before.every(b => b[11]));
+    assert.equal(deny.after.length + deny.place.length + deny.open.length, 0);
+    // Natural copper oxidation changed the type in one run while the hatch stayed closed.
+    assert.ok(deny.changes.every(([, state]) => state[1][1] !== true));
+    if (world === 1 && target === 'hatch') {
+      assert.deepEqual(deny.changes.map(([, state]) => state[1].slice(0, 2)),
+        [['copper_trapdoor', false], ['exposed_copper_trapdoor', false]]);
+    }
+    assert.ok(first.before[0][7] && first.before[0][11]);
+    assert.equal(first.after[0][7], false);
+    assert.equal(first.after[0][4], first.before[0][4]);
+    latencies.push(first.after[0][0] - first.before[0][0]);
+    for (const allow of [first, ok]) {
+      assert.equal(allow.open.length, j >= 8 ? 1 : 0);
+      if (j < 8) assert.ok(allow.changes.some(x => x[1][1][1] === true));
+      if (target === 'upper' || target === 'lower') assert.equal(allow.before[0][6], target === 'upper');
+    }
+  }
+  assert.deepEqual([latencies.length, Math.min(...latencies), Math.max(...latencies)], [28, 4, 7]);
+});
+
+test('placement exceptions are narrow and interaction cancellation leaves other paths open', () => {
+  const rows = result('blockguard');
+  for (const world of [1, 2]) {
+    const list = rows.filter(r => r.world === world && r.part === 'control');
+    assert.equal(list.length, 26);
+    if (world === 2) list.reverse();
+    for (const i of [0, 1, 2]) assert.equal(list[i].open.length, 1);
+    assert.equal(list[2].before[0][8], true);
+    assert.equal(list[2].before[0][9], null);
+    for (const i of [7, 10]) {
+      const r = list[i];
+      assert.deepEqual(r.before[0].slice(8), [true, 'minecraft:red_wool', 'North', false]);
+      assert.deepEqual([r.place.length, r.open.length, r.final[2][0]], [1, 0, 'red_wool']);
+    }
+    for (const i of [4, 5, 6, 8, 11, 16]) assert.equal(list[i].open.length + list[i].place.length, 0);
+    for (const i of [12, 13, 14]) {
+      assert.equal(list[i].place.length, 0);
+      assert.ok(list[i].changes.some(x => x[1][1][1] === true));
+    }
+    for (const r of list.slice(-4)) {
+      assert.equal(r.policy, 'power');
+      assert.equal(r.before.length + r.after.length, 0);
+      assert.equal(r.final[1][1], true);
+    }
+  }
+  const left = rows.filter(r => r.part === 'left');
+  assert.equal(left.length, 2);
+  assert.ok(left.every(r => !r.before.length && r.final[1][0] === 'air'));
+});

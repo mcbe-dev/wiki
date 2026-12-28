@@ -92,3 +92,7 @@
 ## ledger
 
 [오프라인 점수와 동명 가상 참가자 전환](ledger.md)
+
+## blockguard
+
+[상호작용의 첫 입력 표시, 취소값과 열림 신호](blockguard.md)

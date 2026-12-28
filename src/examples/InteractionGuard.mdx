@@ -1,0 +1,26 @@
+```js
+import { Direction, world } from "@minecraft/server";
+
+function family(id) {
+  if (!id.startsWith('minecraft:')) return;
+  if (id.endsWith('_door')) return 'doors';
+  if (id === 'minecraft:trapdoor' || id.endsWith('_trapdoor')) return 'hatches';
+  if (id.endsWith('_button')) return 'buttons';
+  if (id === 'minecraft:barrel' || id === 'minecraft:chest' || id.endsWith('_chest')) return 'storage';
+}
+
+const blocked = new Set(["doors", "hatches", "buttons", "storage"]);
+const allowWool = false;
+
+world.beforeEvents.playerInteractWithBlock.subscribe(e => {
+  const id = e.block.typeId;
+  const group = family(id);
+  if (!group || !blocked.has(group)) return;
+
+  const box = id === "minecraft:chest" || id === "minecraft:barrel";
+  if (allowWool && box && e.blockFace === Direction.North &&
+      e.player.isSneaking && e.itemStack?.typeId === "minecraft:red_wool") return;
+
+  e.cancel = true;
+});
+```
