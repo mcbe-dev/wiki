@@ -175,10 +175,38 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 
 ## 7. Structure files and structure_template_feature
 
+import CityTiles from '@site/src/examples/CityTiles.mdx';
+
+### City tiles
+
+To move buildings from an existing `.mcworld` into an add-on, **split both horizontal axes into runs of at most 64 blocks. Ship the files and the placement code in a behavior pack.** A 201×301 footprint needs four columns and five rows. The last tile covers just 9×45 blocks. Padding its edges with air could erase a neighboring build.
+
+`{measured}` On Windows stable and Windows BDS 1.26.71.1 we compared `/structure save`, `createEmpty` and `createFromWorld` in the Overworld. X and Z each reached 64 blocks and Y reached the dimension height of 384. All three rejected 65×1×1, 1×1×65 and 1×385×1. For two inclusive corners, add the length minus one to the minimum coordinate. Pass the lengths directly to `createEmpty`.
+
+1. **Back up both worlds and packs.** Use a BP with stable `@minecraft/server` 2.12.0 in a copy of the source and in a separate test destination. Copy the [planner](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-plan.mjs) to `scripts/city-plan.js` and the [transfer module](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-tiles.js) to `scripts/city-tiles.js`. Add the functions below as needed. **The lab driver `cityrun.js` builds a new test floor over the source. Keep it out of your own worlds.**
+2. On the source copy, adjust the dimensions and minimum corner. Call `await saveCity()` once from a writable callback after world load. When it returns 20 for this example, save and close the world. `StructureSaveMode.World` stores the tiles inside the world. Extract them separately for the pack.
+3. Run the [extractor](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-export.py) on a PC as shown below. Supply a closed world folder or a `.mcworld` with `db/` at its root. `targetBP` is the destination pack with its own `manifest.json`. The final two numbers are the X and Z block counts. The script reads a temporary database copy and creates files starting with `structures/awcity/p0_0.mcstructure`. An existing namespace folder stops the export.
+4. Apply the updated BP to the destination. Call only `await placeCity()` once. The example uses `1` for 90° clockwise. The input point is the minimum corner of the whole rotated city. Use `0`, `2` or `3` for no rotation, 180° or 270°. Wait for completion. If a call fails, inspect the copy before retrying. Earlier placements are left in place.
+
+<CityTiles />
+
+Rotate each tile and move its starting point. For a footprint of `X, Z`, take the tile's original offset `x, z` and its actual dimensions `w, d`.
+
+| Rotation | X offset | Z offset |
+| --- | --- | --- |
+| 0° | `x` | `z` |
+| 90° | `Z - z - d` | `x` |
+| 180° | `X - x - w` | `Z - z - d` |
+| 270° | `z` | `X - x - w` |
+
+`{measured}` In the [201×4×301 trial with seam captures](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#city), files went both ways between a local world and BDS with zero players. All 242,004 floor cells across four rotations matched in each environment. The 80 single chests faced the expected directions and retained item counts and names. Existing lapis survived at `structure_void` positions. Air cleared its cells. Two early BDS runs stalled after six tiles when removal and recreation of the ticking area shared a tick. The module uses one area at a time and waits until the next tick after removal.
+
+**Scope** covers scripted placement at known coordinates. Natural generation, the cost of real towers, custom block dependencies, double chests across seams and entity restoration are untested. We excluded entities from capture and placement.
+
 ### .mcstructure
 
 - The location is `structures/<namespace>/<name>.mcstructure` and the identifier is `namespace:name`. Without a namespace folder `structure not found` appears, but jigsaw also finds subfolders. Load with `/structure load ns:name` or the script `world.structureManager`. Do not use spaces in file names. When reproducing vanilla structures, put them in a different folder under `structures/`.
-- Structure block saving is at most 64x64x64. The mcstructure maximum is 64x384x64, but for performance a 16x16 center placement is better. An about 35x64x50 structure was not generated at all by structure_template_feature while an about 32x35 one was (unresolved). If larger, split it into jigsaw pieces.
+- See [the city trial](#city-tiles) for command and Script API save limits on stable 1.26.71.1. The structure block editor needs a separate check. For natural generation, consider chunk boundaries and try a 16×16 footprint centered in a chunk. One report saw a roughly 35×64×50 template fail to generate while a roughly 32×35 footprint worked (unresolved). For larger naturally generated structures consider jigsaw pieces.
 - Get structure void with `/give @s structure_void`. Save void instead of air in the structure so existing blocks and terrain show through and trees do not overwrite it. Plain air replaces water/waterlogged blocks. .mcstructure does not store void (index -1 outside the palette). Loading a structure replaces existing blocks (including leaves), and only where there is void do existing blocks remain.
 - Structure loot: structure files and loot tables can go in subfolders (the loot path starts with `loot_tables/`). A lootless copy saved in the world by a structure block with the same name takes priority over the BP one, so run `/structure delete <name>` and load again. Chest loot is put in with NBT editing, the jigsaw processor and random loot tools. Pot loot uses the same processor method.
 - Tile entity NBT: trial spawner, vault and suspicious sand loot are tile entities, so edit the structure NBT with a structure editor. Leave the vault's `state_updating_resumes_at` at 0. Suspicious sand loot can also be set with the jigsaw processor. There are no custom tile entities, so a fully custom trial spawner block cannot be made.

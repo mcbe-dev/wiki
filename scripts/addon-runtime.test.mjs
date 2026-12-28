@@ -8,6 +8,7 @@ import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs'
 import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
+import { planCity } from '../trials/addon-runtime/city-plan.mjs';
 import { makeQueue } from '../trials/addon-runtime/queue.mjs';
 import { makePalette, schemaFor, translate } from '../trials/addon-runtime/palette.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
@@ -3064,4 +3065,116 @@ test('the default push changes at format 1.26.40 and matches the strict overlap 
     const expected = [0, 2, 7].includes(i) ? loose : [1, 3, 6, 8].includes(i) ? strict : Array(9).fill(0);
     assert.deepEqual(a.map(r => r.path.at(-1).delta[0]), expected);
   }
+});
+
+test('city tiles cover inclusive targets once even when the edge rows are narrow', () => {
+  const at = { x: -731, y: 80, z: -811 };
+  for (const [x, z] of [[1, 1], [3, 5], [64, 65], [128, 64], [201, 301]]) {
+    const city = { namespace: 'awcity', size: { x, y: 4, z } };
+    for (let turn = 0; turn < 4; turn++) {
+      const tiles = planCity(city, at, turn);
+      assert.equal(tiles.length, Math.ceil(x / 64) * Math.ceil(z / 64));
+      assert.equal(new Set(tiles.map(t => t.id)).size, tiles.length);
+      const width = turn % 2 ? z : x;
+      const height = turn % 2 ? x : z;
+      const counts = new Uint8Array(width * height);
+      for (const { from, to } of tiles) {
+        assert.equal(from.y, at.y);
+        assert.equal(to.y, at.y + 3);
+        assert.ok(from.x >= at.x && to.x < at.x + width && from.z >= at.z && to.z < at.z + height);
+        for (let i = from.x; i <= to.x; i++) for (let j = from.z; j <= to.z; j++) {
+          counts[(j - at.z) * width + i - at.x]++;
+        }
+      }
+      assert.ok(counts.every(n => n === 1));
+    }
+  }
+  const size = { x: 65, y: 1, z: 1 };
+  assert.throws(() => planCity({ namespace: 'a:b', size }, at), /namespace/);
+  assert.throws(() => planCity({ namespace: 'city', size }, at, 4), /quarter/);
+  assert.throws(() => planCity({ namespace: 'city', size: { ...size, z: 0 } }, at), /box/);
+  assert.throws(() => planCity({ namespace: 'city', size }, { ...at, x: 0.5 }), /box/);
+});
+
+test('city capture limits, corner rotations and command failures agree across local and BDS', () => {
+  const rows = result('city');
+  const get = env => rows.filter(r => r.env === env && r.run === 'bounds').map(({ env, ...r }) => r);
+  const local = get('local');
+  assert.equal(local.length, 54);
+  assert.deepEqual(local, get('bds'));
+  assert.deepEqual(local[0].height, { min: -64, max: 320 });
+  const attempts = local.filter(r => r.method);
+  assert.equal(attempts.length, 48);
+  for (const row of attempts) {
+    const [x, y, z] = row.dims;
+    const ok = x <= 64 && z <= 64 && y <= 384;
+    assert.deepEqual(row.size, ok ? row.dims : undefined);
+    if (row.method === 'command') assert.equal(row.count, Number(ok));
+    else assert.equal(row.error, ok ? undefined : 'InvalidArgumentError');
+  }
+  assert.deepEqual(local.filter(r => r.rotation).map(r => r.offsets), [
+    [[0, 0], [2, 0], [0, 4], [2, 4]], [[4, 0], [4, 2], [0, 0], [0, 2]],
+    [[2, 4], [0, 4], [2, 0], [0, 0]], [[0, 2], [0, 0], [4, 2], [4, 0]]
+  ]);
+  assert.equal(local.at(-1).left, 0);
+});
+
+test('city pack round trips preserve every floor, marker, chest and void control', () => {
+  const rows = result('city');
+  const vec = p => [p.x, p.y, p.z];
+  const city = { namespace: 'awcity', size: { x: 201, y: 4, z: 301 } };
+  const files = rows.filter(r => r.run === 'compare');
+  assert.equal(files.length, 20);
+  assert.equal(files.reduce((sum, f) => sum + f.bytes, 0), 985435);
+  for (const file of files) {
+    assert.equal(file.format, 2);
+    assert.equal(file.compression, 0);
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+  }
+  for (const env of ['local', 'bds']) {
+    const get = run => rows.filter(r => r.env === env && r.run === run);
+    for (const run of ['save', 'place']) {
+      const save = run === 'save';
+      const group = get(run);
+      const done = group.at(-1);
+      assert.equal(done.cityDone, run);
+      assert.equal(done.world, save ? 20 : 0);
+      assert.equal(done.pack, save ? 0 : 20);
+      for (const turn of save ? [-1] : [0, 1, 2, 3]) {
+        const entries = group.filter(r => r.turn === turn);
+        const total = entries.pop();
+        assert.deepEqual([total.count, total.total, total.bad, total.before, total.after], [20, 60501, 0, 0, 0]);
+        assert.equal(entries.length, 20);
+        const [x, y, z] = entries.reduce((min, r) => min.map((n, i) => Math.min(n, r.from[i])), [Infinity, Infinity, Infinity]);
+        const rotation = save ? 0 : turn;
+        const plan = planCity(city, { x, y, z }, rotation);
+        for (const [i, r] of entries.entries()) {
+          const t = plan[i];
+          assert.equal(r.id, t.id);
+          assert.deepEqual(r.from, vec(t.from));
+          assert.deepEqual(r.to, vec(t.to));
+          assert.deepEqual(r.floor, [t.size.x * t.size.z, 0]);
+          assert.ok(r.chunks > 0 && r.chunks <= 25);
+          assert.deepEqual(r.corners, [true, true, true, true]);
+          assert.deepEqual(r.chest, [['north', 'east', 'south', 'west'][rotation], i + 1, t.id]);
+          assert.deepEqual(r.controls, [save ? 'minecraft:structure_void' : 'minecraft:lapis_block', 'minecraft:air']);
+          if (save) {
+            assert.deepEqual(r.size, vec(t.size));
+            assert.deepEqual(r.saved, [null, 'minecraft:air']);
+            assert.deepEqual(files.find(f => f.file === t.id.split(':')[1] + '.mcstructure').size, r.size);
+          }
+        }
+      }
+    }
+  }
+  for (const run of ['sameTick', 'heartbeat']) {
+    assert.equal(rows.filter(r => r.run === run && r.id).length, 6);
+  }
+  const stalled = rows.filter(r => r.run === 'heartbeat' && r.t >= 80);
+  assert.equal(stalled.length, 11);
+  assert.ok(stalled.every(r => r.active === 25 && r.total === 23360));
+  assert.deepEqual(rows.filter(r => r.failure).map(r => r.failure), [
+    'Error: Missing tile awcity:p3_4', 'Error: Wrong size awcity:p3_4'
+  ]);
+  assert.ok(!rows.some(r => ['missing', 'wrong'].includes(r.run) && r.id));
 });

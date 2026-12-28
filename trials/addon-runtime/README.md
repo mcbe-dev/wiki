@@ -874,3 +874,35 @@ Windows 정식판 1.26.71.1 로컬과 같은 빌드 Windows BDS에서 각각 네
 - head는 피스톤 바로 앞, stone은 피스톤이 미는 돌 앞, stand·slime·honey는 이동할 블록 위에 대상을 둔다. 전원 연결 뒤 다섯 판 × 34개에서 머리가 전개되고 바닥이 남았는지 확인한다. impulse는 X에 0.25를 한 번 더한다. water는 벽이 있는 수로에 flowing_water를 두고 65틱 기다려 물이 닿은 X=2에 대상을 놓는다. 물이 도달하지 않은 예비 시험과 돌 바닥 때문에 슬라임·꿀 피스톤이 전개되지 않은 예비 시험은 제외했다. 유광 테라코타 바닥으로 다시 쟀다.
 - overlap·close·edge·apart는 대상 왼쪽에 1.26.70의 both를 각각 0.36·0.18·0.59·0.66블록 중심 간격으로 소환한다. 숫자 test는 그 간격을 그대로 사용한다. 위치를 강제로 고정하지 않는다.
 - 로컬과 BDS의 로그가 일치한 schema 99행, force 136행, range 198행은 한 번씩만 담았다. 나머지 272행씩은 local과 BDS를 모두 보존했다. 피스톤 전개 시점과 중간 경로에 차이가 있어 시간에 따른 위치가 같다고 해석할 수 없다.
+
+## city
+
+[399행](results/city.json) · [크기·회전 시험](citysize.js) · [원본과 대상 시험](cityrun.js) · [네이티브 판독](../../native-notes/addon-runtime/city.md) · [기존 건물에 쓰는 예](../../docs/content/worldgen-and-features.mdx#도시를-조각으로-나눠-다른-월드로-옮기기)
+
+2026-12-29 Windows 정식판과 Windows BDS 1.26.71.1. 명령을 허용한 별도 평지 오버월드마다 동명의 BP 하나, RP 없음, 실험 기능 끔, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 플레이어 한 명의 로컬과 접속자 없는 BDS 콘솔에서 실행했다. 콘솔에서는 첫 슬래시를 뺀다. **실험용 citysource는 해당 범위의 모든 블록을 교체한다.** 실제로 보존할 건물에는 [계산 모듈](city-plan.mjs)과 [전송 모듈](city-tiles.js)만 사용한다.
+
+1. 위 준비 절차대로 `$out`에 키트를 만든다. 첫 월드 citysize에서 `/scriptevent aw:citysize all`을 보낸다. `[citysize]`의 bounds는 (-32,-64,-32)에서 시작한 12개 크기와 빈 구조물, 정·역순 캡처, `structure save … false memory true`의 결과다. 각 시도 뒤 ID를 조회해 크기를 읽고 지운다. 3×1×5의 서로 다른 네 귀퉁이 색을 회전별로 찾아 북서·북동·남서·남동 순으로 X/Z 오프셋을 기록한다. sizeDone에서 틱 영역이 0으로 돌아왔다.
+2. 둘째 월드 citysource에서 `/scriptevent aw:city save`로 (-101,80,-151)~(99,83,149)를 만든다. 저장 모드는 World, 엔티티 제외다. `[cityrun]`의 cityDone에서 world 20과 pack 0을 확인하고 저장 후 완전히 닫는다. 닫은 월드 폴더 또는 `db/`가 루트에 있는 신뢰할 수 있는 백업을 입력으로 쓴다. `$source`는 이 경로다.
+3. 저장소 루트에서 아래 명령으로 [추출기](city-export.py)를 실행한다. [amulet-leveldb 1.1.1](https://pypi.org/project/amulet-leveldb/1.1.1/)을 Python 3.14 가상환경에서 썼다. 임시 DB 사본을 열어 `structuretemplate_awcity:p열_행` 값을 다시 인코딩하지 않고 쓴다. 마지막 조각이 빠지면 폴더를 남기지 않는다. 기존 폴더가 있어도 멈춘다. 실험에서 원본 DB의 파일별 해시는 실행 전후 동일했다.
+
+```powershell
+py -3.14 -m venv "$out/city-py"
+$python = "$out/city-py/Scripts/python.exe"
+& $python -m pip install amulet-leveldb==1.1.1
+& $python trials/addon-runtime/city-export.py $source "$out/citytarget/behavior_packs/citytarget" awcity 201 301
+node trials/addon-runtime/world.mjs "$out/citytarget" $lab "$out/placed.mcworld"
+```
+
+4. 로컬에서 캡처한 월드를 압축해 꺼낸 파일은 BDS에, BDS에서 저장한 폴더에서 꺼낸 파일은 로컬에 넣었다. 두 팩의 20개 값은 바이트 단위로 일치했다. compare에 파일명·길이·크기·SHA-256을 남겼다. 합계 985,435바이트, 모두 리틀 엔디언 NBT이며 format_version 2, compression 0, 구조물 안에 block_indices가 있다. 예비 시험에서는 반대 입력 형태로도 일치했다.
+5. 셋째 월드 citytarget에서 `/scriptevent aw:city place`를 실행한다. world 0, pack 20으로 시작하고 끝난다. 배치는 [StructureManager](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structuremanager?view=minecraft-bedrock-stable)를 쓴다. 타일별 회전식과 독립적으로, 전체에서 블록 하나의 좌표를 (x,z), (300−z,x), (200−x,300−z), (z,200−x)로 바꿔 실제 블록을 읽는다.
+
+| 시계 방향 회전 | 최소 X, Y, Z | 단일 상자 방향 | 로컬 / BDS 틱 수 |
+| --- | --- | --- | --- |
+| [0°](results/city-north.png) | −731, 80, −811 | 북 | 194 / 228 |
+| [90°](results/city-east.png) | 817, 80, −587 | 동 | 183 / 223 |
+| [180°](results/city-south.png) | 737, 80, 697 | 남 | 179 / 218 |
+| [270°](results/city-west.png) | −1151, 80, 785 | 서 | 183 / 228 |
+
+- 각 회전마다 20종 바닥 60,501칸의 불일치 0, 모서리 80개 일치, 상자 20개 첫 칸의 자수정 수량 1~20과 이름 일치. [회전 전 경계](results/city-corner.png)와 [90° 경계](results/city-corner-east.png)의 파란 청금석은 structure_void로 유지한 자리다. 바로 옆 청금석은 공기로 지워졌다. 전체 사진은 북쪽, 확대는 남쪽이 위다. 0°와 두 확대 사진은 같은 파일로 먼저 배치한 로컬 반복에서, 다른 사진은 마지막 반복에서 찍었다. 틱 수에는 매 칸 읽기와 대기가 포함된다.
+- [TickingAreaManager](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/tickingareamanager?view=minecraft-bedrock-stable)의 제거와 재생성을 같은 틱에 붙인 예비 시험에서 로컬(sameTickLocal)은 완료했다. BDS(sameTick·heartbeat)는 6개까지 진행했다. heartbeat의 80~480틱에서 25청크를 쓰는 동안 일곱째 영역 (−37,−87)~(26,−24)의 양쪽 Z 끝 중 −24 쪽 두 모서리가 계속 로드되지 않았다. 예비 코드는 제거 직후 대기와 200틱 타임아웃이 없었고 heartbeat에서는 40틱마다 네 모서리를 읽었다. 원인은 분리하지 못했다. 최종 코드는 제거와 다음 생성을 다른 틱으로 나누고 각 로드에 200틱 제한을 뒀다. 정상 완료마다 사용 청크 수가 0으로 돌아왔다.
+- 별도 BDS에서 맨 끝 파일 p3_4를 빼거나(missing), p0_0으로 대체해 크기를 바꿨다(wrong). 둘 다 해당 ID를 지목한 예제의 사전 검사에서 멈췄다. 구조물 파일 자체의 손상, 동일 이름을 쓰는 두 팩, 네트워크 접속, 거대한 실제 도시와 자연 생성은 시험하지 않았다.

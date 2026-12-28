@@ -917,6 +917,16 @@ export function generate(out) {
     return [def];
   });
 
+  scenario('citysize', root => [pack(root, 'citysize', 'citysize', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+
+  for (const name of ['citysource', 'citytarget']) scenario(name, root => {
+    const def = pack(root, name, 'cityrun', { name }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    for (const file of ['city-plan', 'city-tiles']) writeFileSync(join(dir, file + '.js'),
+      readFileSync(new URL(file + (file === 'city-plan' ? '.mjs' : '.js'), import.meta.url)));
+    return [def];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
