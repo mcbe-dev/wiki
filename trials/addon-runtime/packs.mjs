@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { versions as levels } from './api-check.mjs';
+import { outcropFiles, outcropModes } from './outcrop.mjs';
 import { schemaFor } from './palette.mjs';
 import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
@@ -993,6 +994,63 @@ export function generate(out) {
       });
     }
     return [def];
+  });
+
+  for (const name of [...outcropModes, 'rockplain']) scenario(name, root => {
+    const dir = join(root, 'behavior_packs', name);
+    const plain = name === 'rockplain';
+    const files = outcropFiles(plain ? 'rockoffset' : name);
+    for (const folder of ['features', 'feature_rules']) mkdirSync(join(dir, folder), { recursive: true });
+    for (const [path, contents] of Object.entries(files)) json(join(dir, path), contents);
+    if (!plain) return [pack(root, name, 'rockpatch', { name }, undefined, version, '2.12.0', [], [1, 26, 70])];
+    const id = uuid('outcrop/pack');
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial outcrops', description: 'New test terrain only',
+        uuid: id, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'data', uuid: uuid('outcrop/data'), version }]
+    });
+    return [{ pack_id: id, version }];
+  });
+  scenario('rockbench', root => {
+    const dir = join(root, 'behavior_packs/rockbench/features');
+    mkdirSync(dir, { recursive: true });
+    const rules = join(root, 'behavior_packs/rockbench/feature_rules');
+    mkdirSync(rules);
+    const ids = [];
+    const otherStone = ['andesite', 'diorite', 'granite', 'polished_andesite', 'polished_diorite', 'polished_granite']
+      .map(id => 'minecraft:' + id);
+    const original = outcropFiles()['features/outcrop_stone.json']['minecraft:single_block_feature'];
+    for (const [suffix, format_version] of [['a', '1.21.40'], ['b', '1.26.70']]) {
+      for (const [label, bottom] of Object.entries({
+        stone: ['minecraft:stone'], diorite: ['minecraft:diorite'], rock: ['minecraft:cobblestone'],
+        ground: original.may_attach_to.bottom, deny: ['minecraft:stone'],
+        empty: [{ name: 'minecraft:stone', states: {} }],
+        legacy: [{ name: 'minecraft:stone', states: { stone_type: 'stone' } }]
+      })) {
+        const id = 'foot_' + label + '_' + suffix;
+        ids.push(id);
+        json(join(rules, id + '_rule.json'), {
+          format_version: '1.13.0',
+          'minecraft:feature_rules': {
+            description: { identifier: 'aw:' + id + '_rule', places_feature: 'aw:' + id },
+            conditions: { placement_pass: 'final_pass', 'minecraft:biome_filter': [
+              { test: 'has_biome_tag', operator: '!=', value: 'nether' }
+            ] },
+            distribution: { iterations: 0, x: 0, y: 286, z: 0 }
+          }
+        });
+        json(join(dir, id + '.json'), {
+          format_version,
+          'minecraft:single_block_feature': {
+            ...original, description: { identifier: 'aw:' + id }, places_block: 'minecraft:gold_block',
+            may_attach_to: { bottom, auto_rotate: false },
+            ...(label === 'deny' ? { may_not_attach_to: { bottom: otherStone } } : {})
+          }
+        });
+      }
+    }
+    return [pack(root, 'rockbench', 'rockbench', { ids }, undefined, version, '2.12.0', [], [1, 26, 70])];
   });
 
   scenario('torchpower', root => {

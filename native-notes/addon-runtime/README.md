@@ -132,3 +132,7 @@
 ## statepool
 
 [한 블록 피처의 소수 가중치와 방향 선택](statepool.md)
+
+## rockpatch
+
+[월드젠 노이즈 초기값과 고정 격자의 높이 오프셋](rockpatch.md)

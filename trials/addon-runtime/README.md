@@ -20,7 +20,7 @@ Invoke-Item -LiteralPath "$out\matrix.mcworld"
 node --test scripts/addon-runtime.test.mjs
 ```
 
-`packs.mjs`는 각 조건의 팩, 활성화 순서 JSON을 만든다. 기존 조건 폴더가 있으면 중단한다. `world.mjs`는 지정된 조건과 닫힌 시험 월드의 설정을 새 이름으로 묶는다. 지원하는 little-endian `level.dat`의 이름, 마지막 플레이 시각과 길이를 바꾼다. 기본은 새 DB다. 자연 생성 시험에서만 `--terrain`으로 무한 월드와 고정 시드 122871을 지정한다. `--upcoming`은 실험 기록이 비어 있는 시험용 설정 사본에 Upcoming Creator Features만 켠다. 두 옵션 모두 DB 복사와 함께 쓸 수 없다. 저장값과 기존 청크 교체 시험에는 **기준 데이터를 기록하고 저장한 월드**를 원본으로 `--copy-db`를 붙인다. 기존 파일을 덮어쓰지 않는다. DB 복사본에는 월드 및 플레이어 정보가 들어갈 수 있으므로 공유하지 않는다.
+`packs.mjs`는 각 조건의 팩, 활성화 순서 JSON을 만든다. 기존 조건 폴더가 있으면 중단한다. `world.mjs`는 지정된 조건과 닫힌 시험 월드의 설정을 새 이름으로 묶는다. 지원하는 little-endian `level.dat`의 이름, 마지막 플레이 시각과 길이를 바꾼다. 기본은 새 DB다. 자연 생성 시험에서만 `--terrain`으로 무한 월드와 고정 시드 122871을 지정한다. `--terrain=-122871`처럼 부호 있는 64비트 정수 시드로 바꿀 수 있다. `--upcoming`은 실험 기록이 비어 있는 시험용 설정 사본에 Upcoming Creator Features만 켠다. 두 옵션 모두 DB 복사와 함께 쓸 수 없다. 저장값과 기존 청크 교체 시험에는 **기준 데이터를 기록하고 저장한 월드**를 원본으로 `--copy-db`를 붙인다. 기존 파일을 덮어쓰지 않는다. DB 복사본에는 월드 및 플레이어 정보가 들어갈 수 있으므로 공유하지 않는다.
 
 ```powershell
 node trials/addon-runtime/world.mjs "$out\seed" $lab "$out\seed.mcworld"
@@ -938,3 +938,52 @@ node trials/addon-runtime/world.mjs "$out/statepool" $lab "$out/statepool.mcworl
 [plain·fixed](results/statepool-base.png) · [equal·heavy](../../static/img/design/addon-runtime/statepool-weight.png) · [half·fraction](results/statepool-decimal.png) · [scaled·double](results/statepool-integer.png)
 
 screen은 로컬의 마지막 직접 배치(run 7)에서 각 쌍의 왼쪽과 오른쪽이다. 측정이 끝난 뒤 Y=229에 검은 바탕을 깔고 위에서 수직으로 보았다. 864×465 PNG의 X 시작은 13 또는 457, Y 시작은 35다. 각 축에서 `round((칸 번호 + 0.5) × 394 / 16)`을 더해 중심 11×11픽셀의 평균 RGB를 읽었다. R−B가 50 초과면 금, G−B와 G−R 모두 50 초과면 에메랄드, B−R이 50 초과면 다이아몬드, 남은 칸은 철로 집계했다. 8개 판의 상태별 개수가 해당 로그와 모두 일치했다. 이 기준은 이 화면에 한정한다.
+
+## rockpatch
+
+2026-12-29 KST. Windows 정식판 로컬 월드와 접속자 없는 Windows BDS 1.26.71.1에서 지면에 생기는 바위를 비교했다. 실험 기능 끔, 새 무한 오버월드, 행동 팩 한 개, 리소스 팩 없음. 엔진 하한 1.26.70, 피처 1.21.40, 룰 1.13.0. [피처와 룰 생성기](outcrop.mjs) · [측정 코드](rockpatch.js) · [2,075행](results/rockpatch.json) · [부착 조건 800행](results/rockbench.json) · [네이티브 판독](../../native-notes/addon-runtime/rockpatch.md)
+
+```powershell
+node trials/addon-runtime/world.mjs "$out\rockplain" $lab "$out\boulders.mcworld" --terrain
+node trials/addon-runtime/world.mjs "$out\rockoffset" $lab "$out\measured.mcworld" --terrain
+node trials/addon-runtime/world.mjs "$out\rockmap" $lab "$out\negative.mcworld" --terrain=-122871
+node trials/addon-runtime/outcrop-log.mjs "$out\measured.log" local 122871
+```
+
+- 위 준비 단계의 `$lab`과 `$out`을 사용한다. 매 조건마다 독립된 새 월드를 만든다. `rockplain`에는 데이터 모듈만 있다. 모래 위 바위를 보려면 관전자로 `/tp @s -16325 79 -8185`를 실행하고 청크가 그려지기를 기다린다. 작은 파일 일곱 개를 다른 곳에 복사할 때에는 `rockplain/behavior_packs/rockplain` 안에 있는 `manifest.json`이 팩 루트에 오게 한다. 한 월드에 여러 조건을 동시에 넣으면 피처 ID가 충돌한다.
+- 측정용 팩만 `@minecraft/server` 2.12.0을 쓴다. `/scriptevent aw:rockpatch all`을 1회 실행한다. 서버 콘솔에서는 앞의 슬래시를 뺀다. `small`은 첫 지역만 보는 예비 검사다. `rockDone` 뒤에 저장하고 종료한 콘텐츠 로그 또는 서버 출력을 `measured.log` 위치에 둔다. [판독기](outcrop-log.mjs)의 두 번째 인자는 `local` 또는 `bds`다. 시드는 닫은 월드의 `level.dat`에서 확인한 정수다. 준비가 끝난 열을 읽으며, 조사 스크립트가 피처를 직접 놓지 않는다.
+- (16384,8192), (−16384,−8192), (8192,−16384), (−8192,16384)에서 각각 X와 Z가 증가하는 64×64열을 읽었다. 4×4청크가 한 구역이다. 로드 완료 후 한 틱을 더 넘기고 각 구역을 해제했다. 실행 전후 ticking area 청크 수는 0이었다. 각 조건의 `regions` 행에 실행 정보가 있다. `run`은 환경/시드/조건이다. 같은 256행은 `sameRows`로 한 번만 저장했다. 위치별로 같은 항목만 가리키며 지지 블록 개수는 각 실행에 따로 기록한다.
+
+### 좌표와 시드
+
+- `rockmap`은 공중에서 Y=280, 286, 292, 298부터 세 칸씩 읽는다. `masks`의 금·에메랄드·다이아몬드·철 순서로, 열당 한 자리 16진수의 하위 비트가 아래 칸이다. 금은 월드 좌표, 에메랄드는 두 축을 각 청크의 0~15로 환산한 값, 다이아몬드는 월드 X에 16을 더한 값, 철은 1회 고정이다. 시드 122871에서 로컬과 BDS의 네 배열이 일치했다.
+- 철은 16,384열 전체에 있었다. `q.noise` 입력은 X와 Z를 10으로 나눈 값이다. 0.35를 빼고 6을 곱해 내림한 뒤 0~3 범위로 제한했다. 금은 0/1/2/3칸이 차례로 13,962/1,574/618/230열이다. 다이아몬드와 동쪽 16칸의 금을 비교할 수 있는 12,288쌍이 모두 같았다. 금끼리 16칸 옮겨 비교하면 동쪽 3,166쌍, 남쪽 3,180쌍이 달랐다. 에메랄드끼리는 두 방향 모두 차이가 없었다.
+- BDS 시드 −122871에서도 `rockmap` 배열은 같았다. `rockbase`는 피처가 없는 측정 대조군이다. 두 시드에서 `getTopmostBlock`의 높이가 달랐던 곳은 16,112열이었다. 최상단에 조약돌이 나온 곳은 양쪽 모두 0열이었다. `rockoffset`에서 돌이 보인 열은 1,450개와 758개였다. `q.noise` 자체의 실수 비트, 모든 시드의 호환성, 생성 속도는 측정하지 않았다.
+- `rockgrid`는 네 칸을 읽었다. 범위와 반복 횟수는 `[0,2]×3`, `[1,2]×2`, `[1,3]×2`, `[0,1]×2`다. 모든 열의 마스크가 각각 7, 3, 6, 3이라 `uniformMasks`로 요약했다. 두 번째는 0·1, 세 번째는 1·2가 찼다.
+- 예비 실행에서 `scatter_feature`의 배치 필드를 바로 루트에 쓰면 이 형식에서 로드 오류가 났다. `distribution`에 넣었다. 또 철 위의 눈을 처음에 비정상 표식으로 처리했다. 최종본은 해당 표식만 비트로 세고 다른 블록은 `extra`에 별도로 기록한다. 시드 122871과 −122871의 `rockmap`에서 눈층은 각각 3,670개와 9,578개였다.
+
+### 지면과 층수
+
+`final_pass`에서 `q.heightmap(v.worldx, v.worldz)`를 썼다. 바닥돌과 윗돌 모두 공기만 교체하며 조약돌과 이끼 낀 조약돌을 가중치 3과 1로 놓는다. `height`는 최상단에서 아래로 연속된 두 돌의 개수, `moss`는 그중 이끼 낀 수, `support`는 바로 아래 블록의 집계다. 나무 아래에 가린 돌, 시도 자체가 없었던 곳과 배치에 실패한 곳은 이 판독만으로 구분할 수 없다.
+
+| 시드 122871에서 바꾼 항목 | 1층 | 2층 | 3층 | 물 바로 위 | 이끼 낀 돌 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rockraw, 지면 검사 없음 | 1272 | 504 | 158 | 236 | 716 |
+| rockland, 매번 지면 검사 | 1450 | 0 | 0 | 0 | 377 |
+| rockstack, 첫 돌만 검사하고 윗돌 [1,2] | 955 | 495 | 0 | 0 | 521 |
+| rocksteps, 첫 돌만 검사하고 +1, +2를 따로 지정 | 955 | 360 | 135 | 0 | 562 |
+| rockoffset, 첫 돌만 검사하고 [0,2]와 grid_offset 1 | 955 | 360 | 135 | 0 | 562 |
+
+두 환경의 열별 높이와 이끼 낀 수가 일치했다. 지지 블록 분포까지 같지는 않았다. 예를 들어 `rockoffset`의 잔디 블록과 흙은 로컬 806/11, BDS 813/4였다. 바닥돌을 `aggregate_feature`의 첫 피처로 놓고 `first_failure`를 사용했다. 뒤쪽 항목이 실패했을 때 동작하거나 모든 장애물 위에서 층이 이어진다고 보장하지 않는다.
+
+[지면 검사 생략](results/rockpatch-water.png) · [같은 수면에서 첫 돌 검사](results/rockpatch-filtered.png) · [모든 층 검사](results/rockpatch-single.png) · [오프셋 사용](../../static/img/design/addon-runtime/rockpatch-ridge.png) · [높이 두 개를 따로 지정](results/rockpatch-steps.png)
+
+스크립트 없는 `rockplain`과 팩이 전혀 없는 `removed` BDS에서 `tickingarea add`로 해당 청크를 로드한 뒤 `testforblock`으로 각 19칸을 확인하고 영역을 제거했다. (−16325, −8185), (−16324, −8185), (−16323, −8183) 각각 Y=69의 모래 위 세 칸은 팩을 쓰면 조약돌, 없으면 공기였다. Y=73은 모두 공기다. (16440, 8194)에서 Y=62는 물, 그 위 세 칸은 모두 공기였다.
+
+### 바닥 조건의 범위
+
+[rockbench](rockbench.js)는 별도 시험 월드에서 `/scriptevent aw:rockbench all`로 실행한다. 실험장 X=0~63, Z=0~107, Y=228~231의 블록을 바꾸므로 폐기할 월드에서만 쓴다. 룰을 생략한 BDS 예비 실행에서는 `aw:foot_stone_a`가 레지스트리에 없었다. 최종본은 `iterations: 0`으로 연결한다.
+
+- `direct`는 Y=230에서 `placeFeature`를 호출해 반환값과 금 블록 수를 센 결과다. 조건당 16회, 바닥 15종과 돌을 동쪽·북쪽·위에 둔 추가 배치 12종, 피처 7개, 형식 2개(a=1.21.40, b=1.26.70)로 환경별 6,048회다. 1,664회 성공했다. 두 환경의 378행이 일치했다. 아래에 장벽을 한 칸 더 둬 모래와 자갈이 떨어지지 않게 했다.
+- `stone`은 이름만, `empty`는 빈 상태, `legacy`는 `stone_type: "stone"`, `deny`는 이름에 여섯 암석 제외를 추가했다. `diorite`와 `rock`은 섬록암과 조약돌 단독, `ground`는 바닥돌 목록이다. 돌 이름만 주면 일반 돌, 안산암, 화강암, 섬록암과 세 윤나는 변형이 통과했다. 빈 상태도 같았다. legacy와 deny는 일반 돌만 통과했다. 옆이나 위에 돌을 더해도 결과가 바뀌지 않았다.
+- `terrain`은 `rockplain`의 `features/outcrop_stone.json`만 바꾼 BDS 대조군이다. `filter`에 따라 원래 목록, stone만 제거, 단일 이름, legacy, deny를 사용했다. 매번 새 월드에서 `tickingarea add -8192 0 16384 -8129 0 16447 awrock true`로 로드했다. 각 행의 X·Y·Z와 Y+1을 `testforblock`으로 확인한 뒤 영역을 지웠다. 시드 122871에서 legacy와 deny는 모두 섬록암 위를 비우고 일반 돌 위에 놓았다. **(−8140,100,16411)의 자갈 위에는 두 방법 모두 조약돌이 남았다.** 고정 시험대의 자갈에서는 0회였다. 판정 당시 바닥을 추적하지 않았으므로 원인은 미확정이다.

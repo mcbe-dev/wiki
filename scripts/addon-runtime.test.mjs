@@ -9,6 +9,8 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { outcropFiles, outcropModes } from '../trials/addon-runtime/outcrop.mjs';
+import { readOutcrop } from '../trials/addon-runtime/outcrop-log.mjs';
 import { makeQueue } from '../trials/addon-runtime/queue.mjs';
 import { makePalette, schemaFor, translate } from '../trials/addon-runtime/palette.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
@@ -110,6 +112,14 @@ test('world export does not modify the source, include its DB by default or over
   assert.equal(settings.readInt32LE(settings.indexOf('Generator') + 'Generator'.length), 1);
   assert.equal(settings.readBigInt64LE(settings.indexOf('RandomSeed') + 'RandomSeed'.length), 122871n);
   assert.equal(fresh['db/CURRENT'], undefined);
+  const alternate = join(root, 'alternate.mcworld');
+  assert.throws(() => archive(scene, root, alternate, '--terrain=11.5'), /Unknown world option/);
+  assert.throws(() => archive(scene, root, alternate, '--terrain=9223372036854775808'), RangeError);
+  archive(scene, root, alternate, '--terrain=-122871');
+  const changed = unzipSync(readFileSync(alternate));
+  const altLevel = Buffer.from(changed['level.dat']);
+  assert.equal(altLevel.readBigInt64LE(altLevel.indexOf('RandomSeed') + 'RandomSeed'.length), -122871n);
+  assert.equal(changed['db/CURRENT'], undefined);
   const upcoming = join(root, 'upcoming.mcworld');
   archive(join(root, 'drops'), root, upcoming, '--upcoming');
   const toggled = unzipSync(readFileSync(upcoming));
@@ -3256,5 +3266,144 @@ test('statepool separates orientation from variant selection and preserves fract
     const file = readFileSync(new URL('../' + folder + r.file, import.meta.url));
     assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [864, 465]);
     assert.deepEqual(r.values, rows.find(x => x.method === 'forced' && x.env === r.env && x.run === r.run && x.id === r.id).values);
+  }
+});
+
+test('surface outcrops install as data alone and the upper axis starts one block up', t => {
+  const root = scratch(t);
+  generate(root);
+  const plain = join(root, 'rockplain/behavior_packs/rockplain');
+  const manifest = read(plain, 'manifest.json');
+  assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+  assert.equal(manifest.dependencies, undefined);
+  assert.deepEqual(read(root, 'rockplain/world_behavior_packs.json'), [
+    { pack_id: manifest.header.uuid, version: manifest.header.version }
+  ]);
+  const files = outcropFiles();
+  assert.equal(Object.keys(files).length, 6);
+  assert.throws(() => outcropFiles('invalid'), /Unknown layout/);
+  for (const [file, expected] of Object.entries(files)) {
+    assert.deepEqual(read(plain, file), expected);
+    assert.deepEqual(read(root, 'rockoffset/behavior_packs/rockoffset', file), expected);
+  }
+  const get = (mode, file, type) => read(root, mode, 'behavior_packs', mode, file)['minecraft:' + type];
+  const rule = get('rockplain', 'feature_rules/outcrop_rule.json', 'feature_rules');
+  assert.equal(rule.conditions.placement_pass, 'final_pass');
+  assert.equal(rule.distribution.iterations, 256);
+  assert.equal(rule.distribution.coordinate_eval_order, 'xzy');
+  for (const axis of ['x', 'z']) {
+    assert.deepEqual(rule.distribution[axis], { distribution: 'fixed_grid', extent: [0, 15] });
+  }
+  assert.equal(rule.distribution.y, 'q.heightmap(v.worldx, v.worldz)');
+  const guard = get('rockplain', 'features/supported.json', 'aggregate_feature');
+  assert.deepEqual(guard.features, ['aw:outcrop_stone', 'aw:upper']);
+  assert.equal(guard.early_out, 'first_failure');
+  assert.ok(get('rockplain', 'features/outcrop_stone.json', 'single_block_feature').may_attach_to.bottom.includes('minecraft:sand'));
+  assert.equal(get('rockplain', 'features/cap.json', 'single_block_feature').may_attach_to, undefined);
+  const axis = mode => get(mode, 'features/upper.json', 'scatter_feature').distribution.y;
+  assert.deepEqual(axis('rockstack'), { distribution: 'fixed_grid', extent: [1, 2] });
+  assert.deepEqual(axis('rockplain'), { distribution: 'fixed_grid', extent: [0, 2], grid_offset: 1 });
+  const mdx = readFileSync(new URL('../src/examples/Outcrop.mdx', import.meta.url), 'utf8');
+  const example = JSON.parse(mdx.split('title="BP/features/upper.json"')[1].split('`'.repeat(3))[0]);
+  assert.deepEqual(example, files['features/upper.json']);
+});
+
+test('outcrop survey rejects incomplete runs and reproduces the fixed grid controls', () => {
+  const rows = result('rockpatch');
+  const runs = rows.filter(r => r.regions);
+  assert.equal(runs.length, 19);
+  const find = (mode, env = 'bds', seed = 122871) => runs.find(r => r.mode === mode && r.env === env && r.seed === seed);
+  const data = run => rows.filter(r => r.run === (run.sameRows ?? [run.env, run.seed, run.mode].join('/')));
+  for (const mode of outcropModes) {
+    const b = find(mode), local = find(mode, 'local');
+    assert.deepEqual(b.counts, local.counts);
+    assert.deepEqual(data(b), data(local));
+    assert.deepEqual(b.regions, local.regions);
+  }
+  for (const r of runs) {
+    assert.equal(r.before, 0);
+    assert.equal(r.after, 0);
+    if (r.mode === 'rockgrid') {
+      assert.deepEqual(r.uniformMasks, ['7', '3', '6', '3']);
+      assert.equal(r.columns, 16384);
+      continue;
+    }
+    const group = data(r);
+    assert.equal(group.length, 256);
+    group.forEach(({ i, dz }, n) => assert.equal(i * 64 + dz, n));
+    if (r.mode === 'rockmap') continue;
+    assert.equal(r.counts.reduce((a, b) => a + b), 16384);
+    assert.equal(Object.values(r.support).reduce((a, b) => a + b, 0), 16384 - r.counts[0]);
+    if (r.mode === 'rockbase') {
+      assert.equal(r.counts[0], 16384);
+      continue;
+    }
+    const h = group.map(row => row.height).join(''), m = group.map(row => row.moss).join('');
+    assert.equal(h.length, 16384);
+    assert.deepEqual([0, 1, 2, 3].map(n => h.split(n).length - 1), r.counts);
+    assert.equal([...m].reduce((sum, c) => sum + Number(c), 0), r.moss);
+    assert.equal(r.support['minecraft:water'] ?? 0, r.mode === 'rockraw' ? 236 : 0);
+    assert.equal(r.support['minecraft:air'] ?? 0, 0);
+  }
+  const map = find('rockmap'), masks = data(map);
+  assert.deepEqual(masks, data(find('rockmap', 'bds', -122871)));
+  const log = [{ mode: map.mode, regions: map.regions, before: 0 },
+    ...masks.map(({ i, dz, masks }) => ({ i, dz, masks })), ...map.extra, { rockDone: map.mode, after: 0 }];
+  const text = () => log.map(r => 'prefix [rockpatch] ' + JSON.stringify(r)).join('\n');
+  assert.deepEqual(readOutcrop(text(), 'bds', 122871)[0], map);
+  log.pop();
+  assert.throws(() => readOutcrop(text(), 'bds', 122871), /Incomplete/);
+  let candidates = 0, differences = 0;
+  for (const [n, { masks: [world, wrapped, shifted, full], dz }] of masks.entries()) {
+    assert.equal(full, '1'.repeat(64));
+    assert.equal(shifted.slice(0, 48), world.slice(16));
+    assert.equal(wrapped.slice(0, 48), wrapped.slice(16));
+    if (dz < 48) assert.equal(wrapped, masks[n + 16].masks[1]);
+    candidates += world.replaceAll('0', '').length;
+    differences += [...world.slice(16)].filter((c, i) => c !== world[i]).length;
+  }
+  assert.deepEqual([candidates, differences], [2422, 3166]);
+  const baseY = seed => data(find('rockbase', 'bds', seed)).flatMap(r => r.y);
+  const negative = baseY(-122871);
+  assert.equal(baseY(122871).filter((v, i) => v !== negative[i]).length, 16112);
+  assert.deepEqual(find('rockraw').counts, [14450, 1272, 504, 158]);
+  assert.deepEqual(find('rockland').counts, [14934, 1450, 0, 0]);
+  assert.deepEqual(find('rockstack').counts, [14934, 955, 495, 0]);
+  assert.deepEqual(find('rockoffset').counts, [14934, 955, 360, 135]);
+  assert.deepEqual(find('rockoffset', 'bds', -122871).counts, [15626, 513, 181, 64]);
+  assert.deepEqual(data(find('rockoffset')), data(find('rocksteps')));
+  const probes = rows.filter(r => r.method === 'testforblock');
+  assert.equal(probes.length, 8);
+  for (const probe of probes) {
+    const placed = probe.mode === 'rockplain' ? 'cobblestone' : 'air';
+    assert.deepEqual(probe.observed, probe.from === 62
+      ? ['water', 'air', 'air', 'air'] : ['sand', placed, placed, placed, 'air']);
+  }
+});
+
+test('stone supports distinguish legacy states, exclusions and the natural gravel exception', () => {
+  const rows = result('rockbench');
+  const direct = env => rows.filter(r => r.method === 'direct' && r.env === env).map(({ env, ...r }) => r);
+  const bds = direct('bds');
+  assert.equal(bds.length, 378);
+  assert.deepEqual(bds, direct('local'));
+  const rocks = ['stone', 'granite', 'andesite', 'diorite', 'polished_andesite', 'polished_diorite', 'polished_granite'];
+  for (const r of bds) {
+    const [, id, format] = r.id.split('_');
+    assert.ok(['a', 'b'].includes(format));
+    const accepted = {
+      stone: rocks, empty: rocks, legacy: ['stone'], deny: ['stone'], diorite: ['diorite'], rock: ['cobblestone'],
+      ground: [...rocks, 'grass_block', 'sand', 'gravel', 'deepslate', 'cobblestone', 'mossy_cobblestone']
+    };
+    assert.equal(r.seen, accepted[id].includes(r.floor) ? 16 : 0);
+    assert.equal(r.placed, r.seen);
+  }
+  const generated = rows.filter(r => r.method === 'terrain');
+  assert.equal(generated.length, 44);
+  for (const format of ['1.21.40', '1.26.70']) {
+    for (const filter of ['legacy', 'deny']) {
+      const found = generated.filter(r => r.format === format && r.filter === filter && r.above === 'cobblestone');
+      assert.deepEqual(found.map(r => r.support), ['stone', 'gravel']);
+    }
   }
 });
