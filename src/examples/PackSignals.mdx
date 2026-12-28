@@ -1,0 +1,15 @@
+```js
+import { system } from '@minecraft/server';
+
+const signal = system.afterEvents.scriptEventReceive;
+const filter = { namespaces: ['awbus'] };
+const send = (id, obj) => system.sendScriptEvent('awbus:' + id, JSON.stringify(obj));
+
+signal.subscribe(e => {
+  if (e.id !== 'awbus:query') return;
+  let req;
+  try { req = JSON.parse(e.message); } catch { return; }
+  if (req?.v !== 1 || typeof req.nonce !== 'string') return;
+  send('reply', { v: 1, nonce: req.nonce, pack: 'mill', revision: 2, feature: 'grind' });
+}, filter);
+```

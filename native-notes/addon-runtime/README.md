@@ -56,3 +56,7 @@
 ## spin
 
 [60방향 블록의 시각 회전과 축별 상태 참조](spin.md)
+
+## registry
+
+[팩 사이의 ScriptEvent 전달과 구독 필터](registry.md)

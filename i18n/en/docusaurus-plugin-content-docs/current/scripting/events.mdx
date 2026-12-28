@@ -125,6 +125,31 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 // /scriptevent my:ping hello
 ```
 
+import PackSignals from '@site/src/examples/PackSignals.mdx';
+
+### Discovering features offered by another pack
+
+**Agree on request and reply IDs with the packs you support.** For example, a workbench can look for a grinding feature before displaying its menu. This is the response handler in the provider pack. Only participating packs can be discovered this way.
+
+<PackSignals />
+
+Subscribe to `awbus:reply` first. Record a fresh `nonce` for each request, then send `v` and `nonce` to `awbus:query`. Validate the reply format, protocol version and pending request ID. Count each pack once per request. At the deadline, remove the pending ID and hide features with no reply.
+
+`{measured}` Windows stable 1.26.71.1, local flat world, experiments off, stable `@minecraft/server` 2.12.0. With either BP order, the normal response arrived in the request tick. The example rejected an incompatible version, a stale ID and a duplicate. Closing the window at eight ticks left an empty list both when the provider replied after 12 ticks and when it was absent. **Silence alone cannot establish that a pack is missing.** The trial chose these timings.
+
+For `system.sendScriptEvent`, the receiver saw `sourceType` of `Server` without a source entity, block or dialogue initiator. A pack name in the message does not authenticate the sender. Do not grant items or permissions based on it.
+
+### Troubleshooting missing script events
+
+| Symptom | Observations and action `{measured}` |
+| --- | --- |
+| Only the unfiltered subscriber receives it | Neither `coop` nor `coop:sub` matched `coop:sub:test` from the API. The `coop` filter received `coop:sub.test`. Use one colon and match case. |
+| Second filter has no effect | Registering the same callback twice with different filters kept only the first. One subscription with `{ namespaces: ['coop', 'bee'] }` received both. An empty array received neither. |
+| Changing the filter stops delivery | Unsubscribing and resubscribing the same callback during dispatch of that signal removed it from both. Replacing it on a later tick outside dispatch enabled the new filter alone. |
+| Long JSON is missing | Plain `scriptevent` messages via `Dimension.runCommand` arrived through 2,048 UTF-8 bytes for ASCII and Korean tests. At 2,049 bytes, `successCount` was zero without an exception. The direct API delivered 2,049 bytes. |
+
+See `registry` in `trials/addon-runtime/README.md` for the same setup. The maximum direct API payload and remote server timing remain untested.
+
 ## Cancellation within and across packs
 
 When region protection and tool restrictions subscribe separately, **write `event.cancel = true` only when blocking the action**. A second subscriber that always assigns `event.cancel = isBlocked` can undo an earlier decision whenever its own condition is false. The example protects diamond blocks and separately checks for a player whose mining is locked.

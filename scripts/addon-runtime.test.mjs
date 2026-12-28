@@ -1579,3 +1579,39 @@ test('four quarter turns and fifteen visual states resolve sixty yaw bins after 
   }
   for (const { yaw, q, f } of placed) assert.equal(wrap(4 * f - 15 * q), wrap(Math.round(yaw / 6)));
 });
+
+test('cooperating packs accept one reply and distinguish filtered dispatch from command success', t => {
+  const root = scratch(t);
+  generate(root);
+  const rows = result('registry');
+  for (const [name, roles] of [['registry', ['ask', 'offer']], ['registryrev', ['offer', 'ask']], ['registryone', ['ask']]]) {
+    const packs = read(root, name, 'world_behavior_packs.json');
+    assert.deepEqual(packs.map(p => p.pack_id), roles.map(role =>
+      read(root, name, 'behavior_packs', role, 'manifest.json').header.uuid));
+    const run = rows.filter(r => r.world === name);
+    assert.equal(run.at(-1).done, true);
+    const paired = roles.length === 2;
+    assert.deepEqual(run.filter(r => r.closed).map(r => r.found), [paired ? [['mill', [2, 'grind']]] : [], []]);
+    const replies = run.filter(r => r.reply);
+    assert.deepEqual(replies.map(r => r.result), paired ? ['invalid', 'unknown', 'accepted', 'duplicate', 'unknown'] : []);
+    if (paired) {
+      assert.ok(replies.every(r => r.source === 'Server' && !r.entity && !r.initiator && !r.block));
+      assert.equal(replies.at(-1).tick - run[0].tick, 12);
+    }
+    const received = run.filter(r => r.received).map(r => r.received);
+    for (const prefix of ['a', 'k']) {
+      assert.ok(received.includes('awsize:api' + prefix + '2049'));
+      assert.ok(received.includes('awsize:cmd' + prefix + '2048'));
+      assert.ok(!received.includes('awsize:cmd' + prefix + '2049'));
+    }
+    const labels = key => run.find(r => r.key === key)?.labels;
+    assert.deepEqual(labels('api/coop:sub:test'), ['all']);
+    assert.deepEqual(labels('api/coop:sub.test'), ['coop', 'all', 'first-coop']);
+    assert.deepEqual(labels('api/bee:test'), ['bee', 'all', 'first-bee']);
+    assert.equal(labels('cmd/coop:sub:test'), undefined);
+    assert.ok(!run.some(r => r.labels?.includes('empty')));
+  }
+  assert.deepEqual(rows.filter(r => r.command).map(r => r.success), [0, 1, 0, 1, 1, 1, 1, 0, 0]);
+  const after = rows.filter(r => r.hit?.[0] === 'after').map(r => r.hit.slice(1));
+  assert.deepEqual(after, [['combined', 'coop:test'], ['combined', 'bee:test'], ['outside', 'bee:test']]);
+});

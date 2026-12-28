@@ -176,6 +176,14 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  for (const [name, order] of Object.entries({
+    registry: ['ask', 'offer'], registryrev: ['offer', 'ask'], registryone: ['ask']
+  })) {
+    scenario(name, root => order.map(role => pack(root, role, 'registry', { role }, undefined, version, '2.12.0')));
+  }
+
+  scenario('routes', root => [pack(root, 'routes', 'routes', {}, undefined, version, '2.12.0')]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

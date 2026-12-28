@@ -555,3 +555,15 @@ Windows 정식판 1.26.71.1 로컬 크리에이티브 평지, 실험 기능·LAN
 ### 역회전 대조
 
 같은 팩 구성으로 별도 평지에서 `/fill -4 -53 -3 5 -53 3 black_concrete`와 `/camera @s set minecraft:free pos 1.0 -49.0 0.5 rot 90 0`을 실행한다. `/scriptevent aw:spin cycle`로 두 표식을 서로 반대 방향으로 2틱마다 한 단계씩 돌린다. 종료 후 같은 명령으로 한 번 더 반복했다. [두 번째 시작 전](results/spinZero.png) · [진행 중](results/spinTurn.png) · [반 바퀴 이후](results/spinBack.png) · [한 바퀴 후](results/spinEnd.png). 중간 캡처 시점은 틱과 동기화하지 않았다. 마지막 두 cycle 행의 states는 매번 쓰기 전에 읽은 정방향과 역방향의 [q, f] 쌍이다. 두 실행 모두 120틱 뒤 두 블록이 [0, 0]으로 돌아왔다. 대량 설치 성능은 측정하지 않았다.
+
+## registry
+
+Windows 정식판 1.26.71.1, 안정 `@minecraft/server` 2.12.0, 새 로컬 평지 4개. 실험 기능·멀티플레이·LAN 끔, 월드 RP 없음. [두 팩의 송수신](registry.js) · [필터 교체와 명령 결과](routes.js) · [실측](results/registry.json) · [정적 분석](../../native-notes/addon-runtime/registry.md)
+
+1. registry(ask, offer), registryrev(offer, ask), registryone(ask만)을 각각 연다. 저장 종료 후 각 월드 팩 목록의 UUID와 순서를 대조했다. 처음 세 월드에서 각각 `/scriptevent aw:registry start`를 한 번 실행하고 done까지 60틱을 기다린다. 요청 두 개는 같은 틱에 보냈다. now와 late는 한 번만 실행하는 실험의 고정 요청 번호다.
+2. offer는 now에 다른 버전, 다른 번호, 정상 두 건을 순서대로 보낸다. ask는 요청별로 첫 정상 답만 채택한다. 대기 목록은 8틱에 닫고 late의 답은 12틱 후 전송한다. ask만 있는 경우와 구분하려면 마감 기록과 별도로 수신 이력을 본다. 로그 tick은 월드마다 초기 기준이 다르다.
+3. 20틱 후 ID와 필터를 대조한다. api는 system.sendScriptEvent, cmd는 Dimension.runCommand다. all은 필터 생략, empty는 빈 배열, first-coop은 같은 함수를 coop, bee 순서로 두 번 구독한 경우다. first-bee는 역순이다. labels는 실제로 호출된 콜백 목록이다. sent는 호출이 예외 없이 끝났다는 뜻으로만 쓴다.
+4. 42틱 후 a는 ASCII, k는 한글에 필요하면 ASCII를 더한 평문을 보낸다. 숫자는 UTF-8 바이트 수다. received와 chars는 실제 수신과 JS 문자열 길이다. 한글 683자(2049바이트)는 API로만 전달됐다.
+5. routes BP만 있는 네 번째 월드에서 `/scriptevent aw:routes go`를 한 번 실행한다. inside는 같은 신호의 콜백 안에서, outside는 별도 타이머에서 구독 해제 후 같은 함수를 새 필터로 등록한다. combined는 두 이름공간을 한 번에 구독한다. hit의 tick은 모아 둔 결과를 출력한 시각이다. success는 명령의 successCount다. 2047·2048·2049바이트와 구분자 세 조건을 재확인했다. 26틱 후 done이 기록된다.
+
+협력 팩의 응답을 모으는 실험이다. 모든 설치 팩 열거, 발신자 인증, 외부 라이브러리 호환성은 검사하지 않았다.
