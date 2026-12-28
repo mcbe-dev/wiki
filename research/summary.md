@@ -41,18 +41,18 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [팩과 버전](reports/basics.md) | 16 | 15 | 996 | 49 | 5 | 3 | 44 | 11 |
 | [블록](reports/blocks.md) | 14 | 5 | 609 | 50 | 8 | 5 | 21 | 5 |
 | [아이템과 제작](reports/items.md) | 28 | 5 | 622 | 55 | 1 | 0 | 18 | 9 |
-| [엔티티](reports/entities.md) | 75 | 4 | 952 | 68 | 7 | 2 | 21 | 10 |
+| [엔티티](reports/entities.md) | 75 | 4 | 953 | 68 | 7 | 2 | 21 | 10 |
 | [Script API와 명령](reports/scripting.md) | 17 | 13 | 1474 | 51 | 3 | 3 | 98 | 7 |
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3361 | 85 | 105 | 6 | 123 | 3 |
-| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2542 | 61 | 11 | 3 | 93 | 3 |
+| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2543 | 61 | 11 | 3 | 93 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
-| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1782 | 165 | 27 | 13 | 92 | 14 |
+| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1784 | 165 | 27 | 13 | 92 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 245 | 17 | 0 | 0 | 6 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 173 | 14 | 0 | 0 | 14 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
 | [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 522 | 17 | 0 | 0 | 25 | 4 |
-| [도구와 AI](reports/tools.md) | 11 | 10 | 1155 | 3 | 5 | 0 | 17 | 2 |
+| [도구와 AI](reports/tools.md) | 11 | 10 | 1156 | 3 | 5 | 0 | 17 | 2 |
 | [공통 색인과 복합 연구](reports/shared.md) | 20 | 7 | 1238 | 26 | 505 | 0 | 33 | 0 |
 
 ## 별도 집계

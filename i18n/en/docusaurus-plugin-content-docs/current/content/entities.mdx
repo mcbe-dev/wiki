@@ -131,7 +131,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - There is one `runtime_identifier` per entity, and the hardcoded behaviors tied to it (panda eating, parrot dismounting a shoulder, zombie/skeleton undead handling, phantom ignoring spawn rules) cannot be mixed. `minecraft:copper_golem` was suggested as a candidate with little hardcoded behavior. `{unverified}`
 - Even if you add `runtime_identifier`, mobs already spawned keep old data, so kill them and spawn again. Experienced members recommend not using it if possible.
 - For immunity to slowing blocks such as cobwebs, one answer says the entity component `minecraft:block_movement_slowdown_immunity` (26.50 schema, used by spider.json in bedrock-samples) replaces `runtime_identifier`; another said it does not work yet (MCPE-244598). On Windows 1.26.65 it worked: an entity with `"minecraft:block_movement_slowdown_immunity": {"blocks": ["minecraft:web"]}` fell through a 10-block cobweb column within 20 ticks, while one without it sank 0.04 blocks per 10 ticks `{measured}`. Horizontal slowdown was not measured.
-- A goat runtime ID clone did not spawn on snowy peaks, and removing the runtime ID loses ramming and horn drops. There is a report that the guardian's attack, eye animation and spawning are also hardcoded.
+- A goat runtime ID clone did not spawn on snowy peaks, and removing the runtime ID loses ramming and horn drops. There is a report that the guardian's attack, eye animation and spawning are also hardcoded. On a custom entity with the guardian runtime ID the eye queries work and the attack deals damage, but the beam is not drawn `{single report}`.
 - Using the `armor_stand` runtime ID on a decorative entity removes the hit sound and the red hit effect.
 
 ### Entity version upgrade system
@@ -237,6 +237,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
   - The non-array `"triggers": {"cause": "all", "deals_damage": "no"}` behaved exactly like the array form. The observation for each value is in `native-notes/client-1-26-70-findings.md` in the repository.
   - For letting projectiles pass, use `"no"` and avoid `"no_but_side_effects_apply"` (the projectile may explode).
 - Suffocation immunity turns off `deals_damage` for `cause: suffocation`. To block damage only while an effect is active, join `is_family` and `has_mob_effect` with `all_of`. In the latest schema, filter parse errors such as "failed to parse inputs -> has_damage" and "must be a preset string" appeared but the entity still worked.
+- An entity with 1 health that adds a `minecraft:explode` group through `minecraft:on_hurt` did not explode. The explanation given was that the hit kills it before the event runs, and the suggested fix is to block the damage with `minecraft:damage_sensor` and fire the same event from it `{single report}`.
 - Custom damage causes cannot be made. Even with damage multiplier 0, resistance 255 and script cancellation all applied to a boss, it can still die from `self_destruct` damage.
 - To block only melee attacks and allow projectiles, put a separate projectile trigger first and then use the following trigger.
 

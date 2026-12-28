@@ -131,7 +131,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 엔티티당 `runtime_identifier`는 하나이고 그에 묶인 하드코딩 동작(panda 먹기, parrot 어깨에서 내리기, zombie/skeleton 언데드 처리, phantom의 스폰 규칙 무시)은 섞을 수 없다. 하드코딩 동작이 적은 후보로 `minecraft:copper_golem`이 제안됐다. `{미검증}`
 - `runtime_identifier`를 추가해도 이미 스폰된 몹은 옛 데이터를 유지하니 죽이고 다시 스폰한다. 경험 많은 회원들은 가능하면 쓰지 말라고 권한다.
 - 거미줄 같은 감속 블록 면역은 `runtime_identifier` 대신 엔티티 컴포넌트 `minecraft:block_movement_slowdown_immunity`(26.50 스키마, bedrock-samples의 spider.json이 사용)로 준다는 답과, 아직 동작하지 않는다(MCPE-244598)는 답이 있었다. Windows 1.26.65에서는 동작했다: `"minecraft:block_movement_slowdown_immunity": {"blocks": ["minecraft:web"]}`를 준 엔티티는 거미줄 10칸 기둥을 자유 낙하로 20틱 안에 지나갔고, 없는 엔티티는 10틱에 0.04칸씩 내려갔다 `{실측}`. 수평 이동의 감속은 재지 않았다.
-- goat 런타임 ID 복제본은 눈 덮인 봉우리에서 스폰하지 않았고, 런타임 ID를 빼면 들이받기와 뿔 드롭을 잃는다. guardian의 공격, 눈 애니메이션, 스폰도 하드코딩이라는 보고가 있다.
+- goat 런타임 ID 복제본은 눈 덮인 봉우리에서 스폰하지 않았고, 런타임 ID를 빼면 들이받기와 뿔 드롭을 잃는다. guardian의 공격, 눈 애니메이션, 스폰도 하드코딩이라는 보고가 있다. guardian 런타임 ID를 쓴 커스텀 엔티티에서는 눈 쿼리가 동작하고 공격이 피해를 주지만 광선은 그려지지 않는다 `{단일 보고}`.
 - `armor_stand` 런타임 ID를 장식 엔티티에 쓰면 피격 소리와 빨간 피격 효과가 사라진다.
 
 ### 엔티티 버전 업그레이드 시스템
@@ -237,6 +237,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
   - 배열이 아닌 `"triggers": {"cause": "all", "deals_damage": "no"}`도 배열과 똑같이 동작했다. 값별 관찰은 저장소의 `native-notes/client-1-26-70-findings.md`에 있다.
   - 투사체 통과 용도로는 `"no"`를 쓰고 `"no_but_side_effects_apply"`는 피한다(투사체가 터질 수 있다).
 - 질식 면역은 `cause: suffocation`에 `deals_damage`를 끈다. 효과가 있을 때만 피해를 막으려면 `all_of`로 `is_family`와 `has_mob_effect`를 묶는다. 최신 스키마에서 "failed to parse inputs -> has_damage", "must be a preset string" 같은 필터 파싱 오류가 나도 엔티티는 동작했다.
+- 체력이 1인 엔티티가 `minecraft:on_hurt`로 `minecraft:explode` 그룹을 더하는 구성은 폭발하지 않았다. 맞는 순간 죽어 이벤트가 실행되지 않는다는 설명이 있었고, `minecraft:damage_sensor`로 피해를 막으면서 같은 이벤트를 부르는 방법이 제안됐다 `{단일 보고}`.
 - 커스텀 피해 원인은 만들 수 없다. 보스에 피해 multiplier 0, resistance 255, 스크립트 취소를 모두 걸어도 `self_destruct` 피해로는 죽을 수 있다.
 - 근접 공격만 막고 투사체는 허용하려면 투사체 트리거를 앞에 따로 두고 다음 트리거를 쓴다.
 
