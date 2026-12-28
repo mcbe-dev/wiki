@@ -279,6 +279,29 @@ export function generate(out) {
     }
     return [def];
   });
+  function rewards(name, cases) {
+    scenario(name, root => {
+      const def = pack(root, name, 'rewards', { pack: name, names: Object.keys(cases) }, undefined, version, '2.12.0');
+      const dir = join(root, 'behavior_packs', name, 'loot_tables/aw');
+      mkdirSync(dir, { recursive: true });
+      for (const [key, [item, functions, rolls = 1]] of Object.entries(cases)) {
+        const entry = { type: 'item', name: 'minecraft:' + item, weight: 1, functions };
+        json(join(dir, key + '.json'), { pools: [{ rolls, entries: [entry] }] });
+      }
+      return [def];
+    });
+  }
+  const amount = count => ({ function: 'set_count', count });
+  const stacks = {};
+  for (const [item, max] of [['stone', 64], ['ender_pearl', 16], ['iron_pickaxe', 1]]) {
+    for (const count of new Set([1, max, max + 1, 2 * max + 1])) {
+      stacks[item + '_' + count] = [item, [amount(count)]];
+    }
+    stacks[item + '_twice'] = [item, [amount(max)], 2];
+  }
+  stacks.replace = ['stone', [amount(60), amount(10)]];
+  stacks.reverse = ['stone', [amount(10), amount(60)]];
+  rewards('stacks', stacks);
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

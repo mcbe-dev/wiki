@@ -223,7 +223,21 @@ We called `generateLootFromTable` with a single stone entry in a local world on 
 | 1.1 → 1.9 | 0 | 1,024 | 0 |
 | 0.1 → 2.9 | 358 | 338 | 328 |
 
-The frequencies do not establish exact probabilities. Negative counts, stack overflow and drops from actual mob kills remain untested.
+The frequencies do not establish exact probabilities. Negative counts and drops from actual mob kills remain untested.
+
+### Giving more than one stack
+
+Reward scripts should **iterate over the entire array** from `generateLootFromTable`. Giving only the first element loses 65 of 129 stone. When filling an inventory, handle the remainder from each `addItem` call as well.
+
+We called 16 tables eight times each on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0. Each example below uses one pool, one entry and one roll. Brackets show stack sizes in return order `{measured}`.
+
+| Item | Limit | Limit + 1 | Twice the limit + 1 |
+|---|---:|---|---|
+| Stone | 64 | [64, 1] | [64, 64, 1] |
+| Ender pearl | 16 | [16, 1] | [16, 16, 1] |
+| Iron pickaxe | 1 | [1, 1] | [1, 1, 1] |
+
+Two `set_count` functions on one entry with 60 followed by 10 yielded ten stone. Reversing them yielded 60. The last count wins. For two full stacks, set one entry to the stack limit and use `rolls: 2` on its single-entry pool. All three items returned two full stacks `{measured}`. The native trace confirms assignment of the new count `{code}`. Arbitrarily large counts, insufficient chest space and actual mob drops remain untested.
 
 ### Individual functions
 

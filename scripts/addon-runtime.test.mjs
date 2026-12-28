@@ -1036,3 +1036,40 @@ test('fractional loot counts match floored endpoints across both table orders', 
     assert.deepEqual(['-', '1', '2'].map(v => draws.split(v).length - 1), totals);
   }
 });
+
+function checkRewards(t, pack, size, expected) {
+  const root = scratch(t);
+  generate(root);
+  const rows = result(pack);
+  const names = rows.slice(0, size).map(r => r.name);
+  assert.equal(new Set(names).size, size);
+  assert.equal(rows.length, 2 * (size + 1));
+  for (const [i, order] of [names, [...names].reverse()].entries()) {
+    const batch = rows.slice(i * (size + 1), (i + 1) * (size + 1));
+    assert.ok(batch.every(r => r.pack === pack && r.run === String(i + 1)));
+    assert.equal(batch.pop().done, true);
+    assert.deepEqual(batch.map(r => r.name), order);
+    for (const { name, draws } of batch) {
+      const { pools } = read(root, pack, 'behavior_packs', pack, 'loot_tables/aw', name + '.json');
+      assert.equal(pools.length, 1);
+      assert.equal(pools[0].entries.length, 1);
+      const stacks = expected(pools[0].entries[0], pools[0].rolls);
+      assert.deepEqual(draws, Array(4).fill(stacks), name);
+    }
+  }
+}
+
+test('loot keeps every stack, applies rolls separately and uses the last set_count', t => {
+  checkRewards(t, 'stacks', 16, ({ name, functions }, rolls) => {
+    const max = { 'minecraft:stone': 64, 'minecraft:ender_pearl': 16, 'minecraft:iron_pickaxe': 1 }[name];
+    assert.ok(max);
+    assert.ok(functions.every(f => f.function === 'set_count'));
+    const stacks = [];
+    for (let i = 0; i < rolls; i++) {
+      for (let n = functions.at(-1).count; n > 0; n -= max) {
+        stacks.push([name, Math.min(n, max), max, max === 1 ? 0 : null, max === 1 ? 250 : null]);
+      }
+    }
+    return stacks;
+  });
+});

@@ -267,3 +267,11 @@ ok는 숫자, first·middle·last는 해당 위치만 32,768바이트, split은 
 Windows 정식판 1.26.71.1에서 위 준비 조건대로 새 로컬 평지에 `counts`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:counts 1`의 done을 기다리고 `/scriptevent aw:counts 2`로 테이블 순서를 뒤집는다.
 
 각 테이블은 풀 하나에 한 번만 뽑는 돌 한 종류를 넣고 `set_count`만 바꾼다. `world.getLootTableManager()`에서 `getLootTable('aw/' + name)`으로 찾아 도구 없이 `generateLootFromTable(table)`을 테이블당 512번 호출한다. `system.runJob`에서 32회마다 양보한다. 두 회차 합계는 12종 × 512회 × 2 = 12,288회다. draws 24행의 문자열은 호출 순서대로 빈 배열을 `-`, 한 스택의 수량을 `1` 또는 `2`로 기록한다. done 두 행은 집계에서 뺀다. 다시 실행하면 횟수 분포는 달라질 수 있다.
+
+## stacks
+
+[테이블 생성](packs.mjs) · [측정 코드](rewards.js) · [결과](results/stacks.json) · [수량 대입 경로](../../native-notes/addon-runtime/counts.md#한-항목에서-수량을-두-번-설정할-때)
+
+위 준비 조건의 Windows 로컬 평지에서 `stacks`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:stacks 1`의 done을 기다린 뒤 `/scriptevent aw:stacks 2`로 순서를 뒤집는다. 콘텐츠 로그에서 AW로 시작하는 JSON을 읽는다. 두 회차에 테이블 16종을 각 4번씩 도구 없이 `generateLootFromTable`에 전달했다. draws의 각 호출은 반환 순서대로 [종류, 수량, 스택 상한, 소모량, 최대 내구도]의 배열이다. 내구도가 없으면 뒤 두 필드는 null이다.
+
+돌·엔더 진주·철 곡괭이 한 종류만 든 풀에서 1개, 상한, 상한+1, 상한×2+1을 비교한다. 곡괭이의 1개와 상한은 같은 조건이다. twice는 상한을 두 번 추첨하고 replace와 reverse는 한 번의 추첨에서 두 set_count를 순서만 바꿔 적용한다. 실제 컨테이너나 인벤토리로 옮기지 않았다.
