@@ -1439,3 +1439,23 @@ test('edge offsets are evaluated at spawn and the render probe changes in place'
   assert.deepEqual(center(a.pulseRed), center(b.pulseGreen));
   assert.ok(b.pulseGreen[4] > a.pulseRed[4]);
 });
+
+test('child time curves depend on parent context and event type', t => {
+  const root = scratch(t);
+  generate(root);
+  const particle = key => read(root, 'cloudfade', 'resource_packs', 'daylight', 'particles', key + '.particle.json');
+  assert.equal(particle('clock_1').particle_effect.events.begin.particle_effect.type, 'emitter_bound');
+  const example = readFileSync('src/examples/CloudTime.mdx', 'utf8').split('```json')[1].split('```')[0];
+  assert.deepEqual(JSON.parse(example), particle('clock_1_child'));
+  const rows = result('daylight');
+  const sample = name => rows.find(x => x.frame === name).children[1];
+  for (const row of rows.slice(0, 10)) {
+    const [a, b, c] = row.children;
+    assert.deepEqual(a.slice(0, 2), [0, 0]);
+    assert.deepEqual(c.slice(0, 2), [0, 0]);
+    assert.deepEqual(b.slice(0, 2), row.parents[1].slice(0, 2));
+  }
+  assert.deepEqual(rows.slice(5, 10).map(r => r.children[1][0]), [119, 180, 0, 59, 119]);
+  assert.deepEqual(sample('cloudNoon'), sample('lightNoon'));
+  assert.ok(sample('lightNight')[0] - sample('cloudNight')[0] > 150);
+});

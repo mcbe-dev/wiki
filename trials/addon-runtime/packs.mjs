@@ -372,6 +372,87 @@ export function generate(out) {
     }
     return [];
   }, [{ pack_id: edges, version }]);
+  function clockActors(root, dir) {
+    const bp = join(root, 'behavior_packs/clocks');
+    mkdirSync(join(bp, 'entities'), { recursive: true });
+    json(join(bp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki clock actors', description: 'Fixed emitter positions', uuid: uuid('clock/bp'), version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'data', uuid: uuid('clock/data'), version }]
+    });
+    for (const folder of ['entity', 'animations', 'models/entity']) mkdirSync(join(dir, folder), { recursive: true });
+    json(join(dir, 'models/entity/marker.geo.json'), {
+      format_version: '1.12.0',
+      'minecraft:geometry': [{
+        description: { identifier: 'geometry.aw_clock', texture_width: 16, texture_height: 16,
+          visible_bounds_width: 4, visible_bounds_height: 4, visible_bounds_offset: [0, 0, 0] },
+        bones: [{ name: 'root', pivot: [0, 0, 0], cubes: [{ origin: [0, -9, 0], size: [1, 1, 1], uv: [0, 0] }] }]
+      }]
+    });
+    json(join(dir, 'animations/clock.animation.json'), { format_version: '1.8.0', animations: {
+      'animation.aw.clock': { loop: false, animation_length: 90, particle_effects: { '0.1': { effect: 'clock' } } }
+    } });
+    for (const i of [0, 1, 2]) {
+      const identifier = 'aw:source_' + i;
+      json(join(bp, 'entities', i + '.json'), { format_version: '1.21.90', 'minecraft:entity': {
+        description: { identifier, is_spawnable: false, is_summonable: true },
+        components: { 'minecraft:physics': { has_gravity: false }, 'minecraft:collision_box': { width: 0.2, height: 0.2 } }
+      } });
+      json(join(dir, 'entity', i + '.entity.json'), { format_version: '1.10.0', 'minecraft:client_entity': {
+        description: { identifier, materials: { default: 'entity_alphatest' },
+          textures: { default: 'textures/clock_white' }, geometry: { default: 'geometry.aw_clock' },
+          particle_effects: { clock: 'aw:clock_' + i }, animations: { emit: 'animation.aw.clock' },
+          scripts: { animate: ['emit'] }, render_controllers: ['controller.render.default'] }
+      } });
+    }
+    return [{ pack_id: uuid('clock/bp'), version }];
+  }
+  const daylight = uuid('daylight/rp');
+  for (const mode of ['daylight', 'clockactors', 'cloudfade']) scenario(mode, root => {
+    const actors = mode !== 'daylight';
+    const dir = join(root, 'resource_packs/daylight');
+    mkdirSync(join(dir, 'particles'), { recursive: true });
+    mkdirSync(join(dir, 'textures'));
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial daylight', description: 'Child emitter clocks', uuid: daylight, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('daylight/resources'), version }]
+    });
+    writeFileSync(join(dir, 'textures/clock_white.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [index, type] of ['emitter', 'emitter_bound', 'particle'].entries()) {
+      for (const child of [false, true]) {
+        const key = 'clock_' + index + (child ? '_child' : '');
+        const fade = mode === 'cloudfade' && child;
+        const manual = child && type === 'particle';
+        const trigger = { effect: 'aw:clock_' + index + '_child', type };
+        json(join(dir, 'particles', key + '.particle.json'), {
+          format_version: '1.10.0',
+          particle_effect: {
+            description: { identifier: 'aw:' + key, basic_render_parameters: {
+              material: fade ? 'particles_blend' : 'particles_alpha', texture: 'textures/clock_white'
+            } },
+            curves: { 'variable.clock': { type: 'linear', input: 'q.time_of_day', horizontal_range: 1, nodes: fade ? [0, 0.5, 1, 0.5, 0] : [0, 1] } },
+            ...(child ? {} : { events: { begin: { particle_effect: trigger } } }),
+            components: {
+              ...(child ? {} : { 'minecraft:emitter_lifetime_events': { creation_event: 'begin' } }),
+              ...(manual ? { 'minecraft:emitter_rate_manual': { max_particles: 8 } }
+                : { 'minecraft:emitter_rate_instant': { num_particles: 1 } }),
+              'minecraft:emitter_lifetime_once': { active_time: 90 },
+              'minecraft:emitter_shape_point': { offset: [0, child ? 0 : 1, 0] },
+              'minecraft:particle_lifetime_expression': { max_lifetime: 90 },
+              'minecraft:particle_appearance_billboard': {
+                size: [0.25, 0.25], facing_camera_mode: 'lookat_xyz',
+                uv: { texture_width: 16, texture_height: 16, uv: [0, 0], uv_size: [16, 16] }
+              },
+              'minecraft:particle_appearance_tinting': { color: fade ? ['0.2+0.8*v.clock', '0.2+0.8*v.clock', 1, '0.1+0.9*v.clock'] : ['v.clock', 'q.time_of_day', child ? 1 : 0.3, 1] }
+            }
+          }
+        });
+      }
+    }
+    return actors ? clockActors(root, dir) : [];
+  }, [{ pack_id: daylight, version }]);
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');

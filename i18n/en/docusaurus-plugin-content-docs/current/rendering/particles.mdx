@@ -415,6 +415,25 @@ Drawing the entity needs a geometry and a render controller as well. `resource_p
 
 For `textures/entity/wiki/white.png`, use any 16x16 white PNG. Spawn it with `/summon wiki:size_emitter ~ ~ ~3`. In the measurement, an entity with property value 8 gave a large particle and one with 2 gave a small particle. The red channel of the color is 1 when `v.pe` is 1, and 0.15 otherwise. The example has no lang line, so the entity name shows as the key `entity.wiki:size_emitter.name`, and right after the entity is killed the last emission logs `query.property does not have an actor` once `{measured}`.
 
+import CloudTime from '@site/src/examples/CloudTime.mdx';
+
+## Matching child particle color and opacity to world time
+
+**Emit the parent from an entity animation and use `emitter_bound` for the child event.** With a parent started by `/particle`, the same setting alone did not respond to time.
+
+`{measured}` On Windows release 1.26.71.1 in local flat worlds with experiments off, the same particles stayed alive through noon → sunset → midnight → sunrise → noon. Both the linear curve input and green channel used `q.time_of_day`. Red used the curve result.
+
+| Parent source | Parent | emitter child | emitter_bound child | particle child |
+| --- | --- | --- | --- | --- |
+| Command | Both channels 0 | 0 | 0 | 0 |
+| Entity animation | Changed with time | 0 | Matched parent | 0 |
+
+In the parent's `events`, add `"begin": {"particle_effect":{"effect":"aw:clock_1_child","type":"emitter_bound"}}` and set `minecraft:emitter_lifetime_events.creation_event` to `"begin"`. Save the complete child below in its own file. The trial uses a white 16×16 texture at `textures/clock_white`.
+
+<CloudTime />
+
+`{code}` The clock reads 0 at midnight, 0.25 at sunrise, 0.5 at noon and 0.75 at sunset. `{measured}` The child appeared white at noon. At midnight the difference between black concrete and a sea lantern showed through. Matching positions is a separate issue. Locators and repeated emission in motion remain untested. See `daylight` in `trials/addon-runtime/README.md` for reproduction.
+
 ## The Particle Jester repository (tools and validation)
 
 (Source: particle-jester, commit b91df84, MIT, 2 commits made in one day on 2026-10-09. This wiki did not run the repository's tools.)

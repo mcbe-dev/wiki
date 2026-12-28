@@ -415,6 +415,25 @@ BP 엔티티의 property를 파티클이 `q.property`로 읽고, 방출 키프�
 
 `textures/entity/wiki/white.png`는 아무 16x16 흰색 PNG를 쓴다. `/summon wiki:size_emitter ~ ~ ~3`으로 부른다. 측정에서는 property 값이 8인 엔티티가 큰 파티클을, 2인 엔티티가 작은 파티클을 냈다. 색의 빨강 채널은 `v.pe`가 1일 때 1, 아니면 0.15다. 이 예제에는 lang 줄이 없어 엔티티 이름이 `entity.wiki:size_emitter.name` 키 그대로 보이고, 엔티티를 죽인 직후 마지막 방출에서 `query.property does not have an actor` 오류가 한 번 남는다 `{실측}`.
 
+import CloudTime from '@site/src/examples/CloudTime.mdx';
+
+## 자식 파티클의 색과 투명도를 월드 시각에 맞추기
+
+**엔티티 애니메이션에서 부모를 방출하고 자식 이벤트는 `emitter_bound`로 지정한다.** 부모를 `/particle`로 만든 경우에는 이 설정만으로 시각이 반영되지 않았다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 같은 입자를 유지하며 정오 → 일몰 → 자정 → 일출 → 정오 순으로 바꿨다. 선형 커브의 입력과 초록 채널을 모두 `q.time_of_day`로 두고 빨강 채널에는 커브 결과를 넣었다.
+
+| 부모 방출 방식 | 부모 | emitter 자식 | emitter_bound 자식 | particle 자식 |
+| --- | --- | --- | --- | --- |
+| 명령 | 두 채널 0 | 0 | 0 | 0 |
+| 엔티티 애니메이션 | 시각에 따라 변화 | 0 | 부모와 같은 변화 | 0 |
+
+부모의 `events`에 `"begin": {"particle_effect":{"effect":"aw:clock_1_child","type":"emitter_bound"}}`를 넣고 `minecraft:emitter_lifetime_events.creation_event`에 `"begin"`을 지정한다. 아래는 별도 파일로 쓰는 자식 전체다. 테스트 팩의 `textures/clock_white`는 흰색 16×16 텍스처다.
+
+<CloudTime />
+
+`{코드}` 시각 값은 자정 0, 일출 0.25, 정오 0.5, 일몰 0.75다. `{실측}` 위 자식은 정오에 흰색으로 보였고 자정에는 검은 콘크리트와 바다 랜턴 배경의 차이가 비쳤다. 부모와 자식의 위치까지 자동으로 일치하는지는 별개다. 로케이터나 이동 중 반복 방출은 확인하지 않았다. 재현 자료는 `trials/addon-runtime/README.md`의 `daylight`에 있다.
+
 ## Particle Jester 저장소 (도구와 검증)
 
 (출처: particle-jester, 커밋 b91df84, MIT, 2026-10-09 하루 만든 커밋 2개. 이 위키는 저장소 도구를 실행하지 않았다.)

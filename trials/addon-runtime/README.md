@@ -472,3 +472,21 @@ Windows 정식판 1.26.71.1, 새 평지 크리에이티브, 실험 기능·LAN·
 
 - spawn(낮음, 높음, 높음)은 192개 요청으로 모서리를 그렸다. 두 프레임 모두 2,278픽셀이다. late(R>200, 55<G<180, B<60)는 같은 수를 요청했지만 한 점 크기인 60픽셀로 유지됐다. 겹친 입자의 수는 판독하지 않았다.
 - pulse는 렌더 식이 바꾼 변수를 X 오프셋, 크기와 색에서 읽었다. 빨강(높음, 낮음, 낮음) 90픽셀에서 초록(낮음, 높음, 낮음) 1,722픽셀로 바뀌었다. 두 경계의 중심은 (480, 302.5)였다. 이동 모션이나 매 프레임 호출 횟수는 측정하지 않았다.
+
+## daylight
+
+Windows 정식판 1.26.71.1, 실험 기능·LAN·멀티플레이 끔. 별도 평지 월드의 월드 팩 목록과 플래그를 확인했다. daylight는 RP만, clockactors와 cloudfade는 각각 해당 시나리오의 BP와 RP를 함께 사용했다. 같은 RP UUID를 쓰므로 섞지 않는다. [파일 생성기](packs.mjs) · [네이티브 판독](../../native-notes/addon-runtime/daylight.md) · [RGB 중앙값](results/daylight.json)
+
+1. 빈 월드에서 `/gamerule dodaylightcycle false`, `/time set noon`, `/fill -10 -60 5 10 -40 5 black_concrete`, `/camera @s set minecraft:free pos 0 -51.5 -5 rot 0 0`을 실행한다. HUD를 숨긴다.
+2. daylight에서 `/particle aw:clock_0 2 -52 0`, `/particle aw:clock_1 0 -52 0`, `/particle aw:clock_2 -2 -52 0`을 차례로 실행한다. 나머지 두 월드는 같은 좌표로 각각 `/summon aw:source_0`, `aw:source_1`, `aw:source_2`를 실행한다. 애니메이션 0.1초에서 한 번 방출한다. 입자 수명은 90초다.
+3. 위쪽은 부모, 아래쪽은 왼쪽부터 emitter, emitter_bound, particle 자식이다. 마지막 열의 자식은 manual이다. 부모 생성 이벤트에 연결했다. 처음 정오와 `/time set`에 12000, 18000, 0, 6000을 순서대로 넣은 뒤 약 1.5초 후마다 화면을 저장했다. 새로 방출하지 않았다.
+
+| 배치 | 정오 | 일몰 | 자정 | 일출 | 다시 정오 |
+| --- | --- | --- | --- | --- | --- |
+| 명령 | [화면](results/dayNoon.png) | [화면](results/daySunset.png) | [화면](results/dayNight.png) | [화면](results/dayRise.png) | [화면](results/dayReturn.png) |
+| 엔티티 | [화면](results/actorNoon.png) | [화면](results/actorSunset.png) | [화면](results/actorNight.png) | [화면](results/actorRise.png) | [화면](results/actorReturn.png) |
+| 구름 색과 알파 | [화면](results/cloudNoon.png) | [화면](results/cloudSunset.png) | [화면](results/cloudNight.png) | [화면](results/cloudRise.png) | [화면](results/cloudReturn.png) |
+
+640×354 PNG에서 X 197, 320, 443과 Y 144, 201을 중심으로 7×7 픽셀의 채널별 중앙값을 읽었다. 첫 두 배치는 R에 선형 커브, G에 직접 쿼리, B에 부모 0.3과 자식 1을 넣었다. 명령 배치의 R과 G는 전부 0이다. 엔티티 배치의 부모 세 개와 가운데 자식은 R과 G가 각각 119 → 180 → 0 → 59 → 119로 변했다. [가운데 엔티티를 2블록 올린 뒤](results/actorMove.png)에도 이미 방출한 두 사각형은 원래 위치에서 일몰 색을 보였다. 흰 작은 표식이 엔티티다.
+
+cloudfade에서는 자식만 particles_blend와 시각별 색·알파 식으로 바꿨다. 뒤 벽을 sea_lantern으로 교체했다. 가운데 자식은 [정오](results/lightNoon.png)에 두 배경 모두 (240,240,240), [자정](results/lightNight.png)에 검은 벽 (7,7,29), 밝은 벽 (194,202,215)였다. 이는 합성 후 RGB이며 알파 자체를 역산하지 않았다.
