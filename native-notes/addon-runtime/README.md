@@ -108,3 +108,7 @@
 ## ricofmt
 
 [투사체 고정 피해와 두 가지 범위 판독](ricofmt.md)
+
+## ricochet
+
+[벽 반사에 쓰는 투사체 접촉과 재발사](ricochet.md)

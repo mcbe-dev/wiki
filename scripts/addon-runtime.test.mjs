@@ -2710,3 +2710,78 @@ test('impact damage uses the projectile file format and can deliver a zero hurt 
   assert.equal(local.filter(x => x.health === 94).length, 40);
   assert.equal(local.filter(x => x.health === 100).length, 12);
 });
+
+test('ricochet example matches the kit and reflects its own shots on all six faces', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = join(root, 'ricochet', 'behavior_packs', 'ricochet');
+  const sample = readFileSync(new URL('../src/examples/Ricochet.mdx', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const parts = sample.split('```');
+  assert.deepEqual(JSON.parse(parts[1].slice(4)), read(bp, 'entities', 'dart.json'));
+  assert.equal(parts[3].slice(3).trim(), readFileSync(join(bp, 'scripts', 'rebound.js'), 'utf8').replaceAll('\r\n', '\n').trim());
+  const rows = result('ricochet');
+  const group = env => new Map(rows.filter(x => x.env === env).map(({ env, ...x }) => [x.id, x]));
+  const local = group('local'), bds = group('bds');
+  assert.equal(rows.length, 95);
+  assert.equal(local.size, 52);
+  assert.equal(bds.size, 43);
+  for (const [id, row] of bds) assert.deepEqual(row, local.get(id));
+  const axes = { West: 0, East: 0, Up: 1, Down: 1, South: 2, North: 2 };
+  const step = (v, face, gain) => v.map((p, i) => p * gain * (i === axes[face] ? -1 : 1));
+  function near(v, expected) {
+    assert.equal(v.length, expected.length);
+    v.forEach((p, i) => assert.ok(Math.abs(p - expected[i]) < 0.00003));
+  }
+  const faces = new Set();
+  for (let i = 1; i <= 6; i++) {
+    const x = local.get('speed' + i), h = x.hits[0];
+    faces.add(h.face);
+    assert.equal(x.launched.length, 1);
+    near([Math.hypot(...h.vector)], [1]);
+    const expected = step(x.launched[0][2], h.face, 0.8);
+    near(h.reuse[0], expected);
+    near(x.path.find(s => s[0] === h.tick + 1).slice(5), expected);
+  }
+  assert.deepEqual(faces, new Set(Object.keys(axes)));
+  for (let i = 1; i <= 3; i++) {
+    const probe = local.get('probe' + i);
+    assert.equal(probe.launched[0][4], i !== 1);
+    assert.deepEqual(probe.hits.map(h => [h.tick, h.face]), Array.from({ length: 9 }, (_, j) => [5 + j, 'West']));
+  }
+  assert.equal(local.get('probe5').hits[0].valid, false);
+  assert.equal(local.get('speed4').hits[0].faceLocation[1], 0);
+  const hit = local.get('speed7').hits[0];
+  assert.deepEqual(hit.velocity, [0.3, 0, 0.1125]);
+  assert.deepEqual(hit.reuse[0], [-0.8, 0, 0.3]);
+  assert.deepEqual(['probe8', 'probe9', 'speed9'].map(k => local.get(k).entity[0][0]), [8, 13, 9]);
+  for (const k of ['speed7', 'speed8', 'speed9', 'speed10']) assert.equal(local.get(k).health, 97);
+  assert.deepEqual(local.get('speed11').hits.map(h => [h.tick, h.face]), [[5, 'West'], [6, 'West']]);
+  assert.equal(local.get('speed11').health, 100);
+  assert.deepEqual(local.get('speed12').hits.map(h => h.tick), [3, 9, 16, 24]);
+  for (let i = 1; i <= 7; i++) {
+    const x = local.get('salvo' + i);
+    assert.equal(x.hits.length, 4);
+    assert.equal(x.after.length, 3);
+    assert.equal(x.end, x.hits[3][0] + 1);
+    let v = x.v;
+    for (const [j, [tick, face, source]] of x.hits.entries()) {
+      assert.equal(source, true);
+      if (j === 3) break;
+      v = step(v, face, 0.8);
+      near(x.after[j], [tick + 1, ...v]);
+    }
+  }
+  assert.deepEqual(local.get('salvo8').hits, []);
+  assert.equal(local.get('salvo8').end, 100);
+  assert.equal(local.get('salvoTarget').health, 97);
+  const attribution = rows.filter(x => /^(owner|player)/.test(x.id));
+  assert.equal(attribution.length, 24);
+  const hits = attribution.filter(x => x.entity.length);
+  assert.equal(hits.length, 21);
+  assert.equal(hits.filter(x => x.damage[0][3]).length, 6);
+  for (const x of hits) {
+    assert.deepEqual(x.entity[0].slice(2, 4), [true, true]);
+    assert.deepEqual(x.damage[0].slice(1), [3, 'projectile', x.kind === 'arrow', true, x.kind === 'arrow' ? x.shooter : 'aw:ric_' + x.kind]);
+  }
+  assert.deepEqual([local.get('demo1').hits[0].tick, local.get('demo1').damage[0][0]], [27, 44]);
+});

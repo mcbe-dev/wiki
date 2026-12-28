@@ -545,6 +545,81 @@ export function generate(out) {
     return [def];
   });
 
+  const ricochet = uuid('ricochet/rp');
+  scenario('ricochet', root => {
+    const def = pack(root, 'ricochet', 'ricochet', {}, undefined, version, '2.12.0',
+      [{ uuid: ricochet, version }], [1, 26, 70]);
+    const bp = join(root, 'behavior_packs/ricochet/entities'), rp = join(root, 'resource_packs/ricochet');
+    mkdirSync(bp);
+    writeFileSync(join(bp, '../scripts/rebound.js'), readFileSync(new URL('rebound.js', import.meta.url)));
+    for (const part of ['entity', 'models/entity', 'render_controllers', 'textures/aw']) {
+      mkdirSync(join(rp, part), { recursive: true });
+    }
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki ricochet', description: 'Moving shots and a marker', uuid: ricochet, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('ricochet/resources'), version }]
+    });
+    for (const color of ['red', 'cyan']) {
+      const source = '../../addons/re12-probes/fixtures/worn-attachable-controls/rp/textures/wa/' + color + '.png';
+      writeFileSync(join(rp, 'textures/aw/' + color + '.png'), readFileSync(new URL(source, import.meta.url)), { flag: 'wx' });
+    }
+    const shapes = [];
+    for (const name of ['dart', 'bounce', 'stick', 'vanish', 'arrow', 'snow', 'legacy', 'target']) {
+      const target = name === 'target', id = 'aw:ric_' + name;
+      const components = {
+        'minecraft:collision_box': target ? { width: 0.7, height: 1.4 } : { width: 0.125, height: 0.125 },
+        'minecraft:physics': { has_gravity: false },
+        'minecraft:health': { value: 100, max: 100 },
+        'minecraft:persistent': {}
+      };
+      if (target) components['minecraft:type_family'] = { family: ['monster', 'aw_marker'] };
+      else {
+        const effect = { impact_damage: { damage: { min: 3, max: 3 }, knockback: false, destroy_on_hit: false } };
+        if (name === 'stick') effect.stick_in_ground = {};
+        if (name === 'vanish') effect.remove_on_hit = {};
+        components['minecraft:projectile'] = {
+          power: 1, gravity: 0, inertia: 1, on_hit: effect,
+          ...(['arrow', 'snow', 'legacy'].includes(name) ? { isolated_physics: false } : {}),
+          should_bounce: name === 'bounce' ? 'if_no_damage_dealt' : 'no'
+        };
+      }
+      json(join(bp, name + '.json'), {
+        format_version: '1.26.70',
+        'minecraft:entity': {
+          description: { identifier: id, is_spawnable: false, is_summonable: true,
+            ...(['arrow', 'snow'].includes(name) ? { runtime_identifier: name === 'arrow' ? 'minecraft:arrow' : 'minecraft:snowball' } : {})
+          }, components
+        }
+      });
+      const geometry = 'geometry.aw.ric_' + name;
+      const size = target ? [11.2, 22.4, 11.2] : [3, 3, 3];
+      const face = { uv: [0, 0], uv_size: [16, 16] };
+      shapes.push({
+        description: { identifier: geometry, texture_width: 16, texture_height: 16,
+          visible_bounds_width: 3, visible_bounds_height: 3, visible_bounds_offset: [0, 0, 0] },
+        bones: [{ name: 'root', pivot: [0, 0, 0], cubes: [{
+          origin: [-size[0] / 2, target ? 0 : -1.5, -size[2] / 2], size,
+          uv: Object.fromEntries(['north', 'south', 'east', 'west', 'up', 'down'].map(side => [side, face]))
+        }] }]
+      });
+      json(join(rp, 'entity/' + name + '.entity.json'), {
+        format_version: '1.10.0', 'minecraft:client_entity': { description: {
+          identifier: id, materials: { default: 'entity_alphatest' }, geometry: { default: geometry },
+          textures: { default: 'textures/aw/' + (target ? 'red' : 'cyan') },
+          render_controllers: ['controller.render.aw_ricochet']
+        } }
+      });
+    }
+    json(join(rp, 'models/entity/shots.geo.json'), { format_version: '1.16.0', 'minecraft:geometry': shapes });
+    json(join(rp, 'render_controllers/shots.json'), {
+      format_version: '1.8.0', render_controllers: { 'controller.render.aw_ricochet': {
+        geometry: 'Geometry.default', textures: ['Texture.default'], materials: [{ '*': 'Material.default' }]
+      } }
+    });
+    return [def];
+  }, [{ pack_id: ricochet, version }]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

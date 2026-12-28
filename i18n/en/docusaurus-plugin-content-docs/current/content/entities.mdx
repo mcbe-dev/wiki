@@ -489,10 +489,10 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
 - The vanilla fireball has `is_summonable` false so it cannot be `/summon`ed. The projectile `shoot_sound` seems not to work and `hit_sound`/`hit_ground_sound` work. For a projectile fired by an item, create it in only one of the item definition and the script (creating it in both spawns two).
 - A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
 - Effect of runtime_identifier:
-  - `minecraft:arrow` is the only case where gravity 0 works properly. The owner is respected and the direction is right.
-  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. It ignores the owner in scripts (damagingEntity becomes the projectile). There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
+  - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
+  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. Even when `damagingEntity` was the projectile, `projectileHitEntity.source` returned the shooter. There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
   - Copying a vanilla fireball copies fireball.json including `"runtime_identifier":"arrow"` and the client entity. A custom dragon fireball that exploded the moment it spawned was fixed with `"runtime_identifier": "minecraft:dragon_fireball"`.
-  - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview content error).
+  - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
 - Straight flight is gravity 0 + `inertia`, and slowdown in water is `liquid_inertia`. The homing flag did not work.
 - `ignored_entities` `{conflict}`: it works for vanilla IDs but was unstable for custom IDs (experimental). The reliable workaround is to give the shield entity a vanilla `runtime_identifier` and put that vanilla ID in. Another user said custom IDs also worked in format 1.21.40/1.26.0.
@@ -500,7 +500,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
 - Explosion on hit is done with `minecraft:explode` inside a group, but breaking obsidian and bedrock could not be blocked. `minecraft:shooter` `power` 0.2 gave an "instantly removed" bug. `impact_damage.catch_fire` makes fire-immune mobs take no damage.
 - Reflection: `minecraft:reflect_projectiles` (`azimuth_angle`, `reflection_scale`) did not reflect custom projectiles. There is also the projectile `reflect_on_hurt`.
 - The `definition_event` on_hit may not fire on an entity hit, so use the script projectile hit event. Projectile collision cannot be detected in the RP, so set a property from scripts.
-- Since the stable patch around 2026-08 projectile damage is proportional to speed (projectiles with power above 50 jumped from about 6 to 100 or more). Give fixed damage with scripts. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
+- A report around August 2026 saw damage jump from about 6 to 100 or more with power above 50. The `power: 1` trials below dealt 3 at two different speeds. High power was not tested. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
 - Arrow knockback is given by a custom projectile or by scripts on hit. To let a tagged player pass through, use a `has_tag` filter in the `player.json` damage_sensor. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
 - There is a report that the behavior of `offset`/`anchor` of `minecraft:projectile` changed after an update. An `offset` inside a group was the cause of ranged mobs dropping out of the air and losing collision. Custom sounds of `minecraft:shooter` are buggy.
 
@@ -521,6 +521,30 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - A custom projectile created with `dimension.spawnEntity` and fired with `shoot(vector)` flew upward or dropped even with `gravity: 0.0` and `has_gravity: false`, and setting the entity's `runtime_identifier` to snowball made it fly straight. Spawning it at `getHeadLocation()` without a view-direction offset was enough `{single report}`.
 - The `iconcrack` hit particle of a custom projectile shows the wrong atlas texture (not resolved).
 - For spear-like projectiles (javelins), the snowball runtime ID does not persist like a trident and the trident runtime ID breaks other behavior. Work around it with a timer that kills and respawns it about every 30 seconds while it is stuck in the ground.
+
+import Ricochet from '@site/src/examples/Ricochet.mdx';
+
+### Ricochet off walls and floors
+
+**Use the face from `projectileHitBlock` to reverse the direction along one axis.** For example, flip x on the west face or y on the top of a floor. Take direction from `hitVector` and store speed by projectile ID at launch. Move the projectile a short distance outside the face from `e.location`, then fire it again.
+
+Save the BP entity as `entities/dart.json` and the script as `scripts/rebound.js`. Import `fireDart` in `main.js` and pass the shooter, a world position and a velocity vector. For example, call `fireDart(mob, origin, { x: 0.8, y: 0, z: 0.3 })` for a mob. The dart bounces up to three times, retaining 80% of its speed each time. It continues through entity hits. The fourth block contact or a 100-tick timeout removes it. The trial kit includes a sample RP and target.
+
+<Ricochet />
+
+`{measured}` We ran a local world and Windows BDS on release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0. In a stone room, `should_bounce: "no"`, `should_bounce: "if_no_damage_dealt"` and a script setting `shouldBounceOnHit = true` each gave nine contacts on the same west face over ticks 5–13. The latter two read back as true but the shot did not bounce off the wall.
+
+`{measured}` **Reusing velocity at impact can slow a shot down.** With a launch vector of `(0.8, 0, 0.3)`, velocity still matched at tick 4 but read `(0.3, 0, 0.1125)` at contact on tick 5. At the same instant `hitVector` was `(0.93633, 0, 0.35112)`. With no damping, replacement shots reflected using the unit vector, the contact velocity and the original speed reached the target on ticks 8, 13 and 9 respectively.
+
+`{measured}` Leaving the dart (width and height 0.125) at the contact point caused another hit on the same wall one tick later and missed the target. Moving it out by 0.16 blocks reduced target health from 100 to 97. Even the top face of the floor gave `faceLocation.y` of 0. Adding that value to the block origin places the shot one block too low. A dart with `remove_on_hit` was already invalid in the callback. Use the event position and source to launch a replacement in that case.
+
+`{measured}` With the code above, seven simultaneous shots covering all six faces each bounced three times, giving 21 reflections per environment. Each fourth contact removed only that dart. An eighth shot that never reached a wall expired at tick 100.
+
+`{measured}` **Check attribution before awarding points.** We compared direct and reflected shots with a cow and a player as shooters. In 21 hits, `projectileHitEntity.source` was the shooter and `damageSource.damagingProjectile` was the shot. Only the six hits with the `minecraft:arrow` runtime ID also had the shooter as `damagingEntity`. The rest had the projectile. Deduplicate by shot ID for a single reward since a shot can hit multiple targets.
+
+`{code}` The event stores position and direction separately. `shoot` passes direction and length separately. The example passed the stable 2.0.0–2.12.0 type declarations. [Pack generator, five frames and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricochet)
+
+The example assumes straight flight at constant speed between hits, with zero gravity and air inertia 1. Gravity or water drag may change the incoming speed. Thin blocks, simultaneous corner contacts, recovery across chunk unloads or reconnects, and real remote players remain untested.
 
 ## 9. Breeding, taming, age
 

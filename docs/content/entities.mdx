@@ -489,10 +489,10 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 바닐라 fireball은 `is_summonable`이 false라 `/summon`할 수 없다. 투사체 `shoot_sound`는 동작하지 않는 것으로 보이고 `hit_sound`/`hit_ground_sound`는 동작한다. 아이템으로 쏘는 투사체는 아이템 정의와 스크립트 중 한 곳에서만 만든다(양쪽에서 만들면 두 개 스폰된다).
 - 충돌 박스 없는 투사체도 피해를 준다. 크기 0인 박스로 취급되며 맞힘 여유가 틱당 0.05씩 최대 0.3블록까지 커진다. `on_hit`은 충돌 박스 없이도 발생한다. 반대로 `collision_box`를 1블록 넘게 키워도 맞힘 범위는 커지지 않는다.
 - runtime_identifier 영향:
-  - `minecraft:arrow`는 중력 0이 제대로 동작하는 유일한 경우다. owner가 존중되고 방향도 맞다.
-  - `minecraft:snowball`은 블록 배치 방해와 포물선 문제를 고치지만 다른 컴포넌트를 깨뜨린다. 스크립트에서 owner를 무시한다(damagingEntity가 투사체가 됨). 몹이 사수에게만 어그로를 갖는 데는 snowball이 필요했다는 보고도 있다. `{충돌}`
+  - `minecraft:arrow`만 중력 0이 제대로 동작하고 owner와 방향도 맞았다는 보고가 있다. 아래 [벽 반사 실험](#ricochet-off-walls-and-floors)의 1.26.70 정의에서는 런타임 ID 없이도 수평으로 날았다. `{충돌}`
+  - `minecraft:snowball`은 블록 배치 방해와 포물선 문제를 고치지만 다른 컴포넌트를 깨뜨린다. `damagingEntity`가 투사체로 나와도 `projectileHitEntity.source`에서는 사수를 읽었다. 몹이 사수에게만 어그로를 갖는 데는 snowball이 필요했다는 보고도 있다. `{충돌}`
   - 바닐라 fireball 복제는 `"runtime_identifier":"arrow"`를 포함한 fireball.json과 클라이언트 엔티티를 복사한다. 스폰하자마자 터지는 커스텀 드래곤 화염구는 `"runtime_identifier": "minecraft:dragon_fireball"`로 고쳐졌다.
-  - 투사체 `isolated_physics`는 바닐라 투사체 런타임 ID와 함께 쓰면 효과가 없다(프리뷰 content 오류).
+  - 투사체 `isolated_physics`는 바닐라 투사체 런타임 ID와 함께 쓰면 효과가 없다(프리뷰 보고 및 Windows 정식판 1.26.71.1의 arrow·snowball 진단).
 - 런타임 ID가 필요한 컴포넌트가 따로 있으나 목록은 알려지지 않았다. 가능하면 runtime_identifier를 피한다.
 - 직선 비행은 중력 0 + `inertia`, 물속 감속은 `liquid_inertia`다. homing 플래그는 동작하지 않았다.
 - `ignored_entities` `{충돌}`: 바닐라 ID에는 동작하지만 커스텀 ID에는 불안정했다(실험적). 확실한 우회법은 방패 엔티티에 바닐라 `runtime_identifier`를 주고 그 바닐라 ID를 넣는 것이다. 다른 사용자는 format 1.21.40/1.26.0에서 커스텀 ID도 동작했다고 했다.
@@ -500,7 +500,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 명중 시 폭발은 그룹 안의 `minecraft:explode`로 하되 흑요석과 기반암 파괴는 막을 수 없었다. `minecraft:shooter` `power` 0.2는 "즉시 제거" 버그를 냈다. `impact_damage.catch_fire`는 화염 면역 몹이 피해를 받지 않게 한다.
 - 반사: `minecraft:reflect_projectiles`(`azimuth_angle`, `reflection_scale`)는 커스텀 투사체를 반사하지 않았다. 투사체 `reflect_on_hurt`도 있다.
 - `definition_event` on_hit은 엔티티 명중에서 발동하지 않을 수 있으니 스크립트 투사체 명중 이벤트를 쓴다. 투사체 충돌은 RP에서 감지할 수 없으니 스크립트로 속성을 설정한다.
-- 2026년 8월쯤 정식 패치부터 투사체 피해가 속도에 비례한다(power 50 넘는 투사체가 약 6에서 100 이상으로 뛰었다). 스크립트로 고정 피해를 준다. 연사 총은 피해 면역 틱 때문에 맞힘을 잃으므로 면역을 무시하는 override 피해를 쓴다.
+- 2026년 8월 무렵 power 50을 넘는 투사체 피해가 약 6에서 100 이상으로 뛰었다는 보고가 있다. 아래 `power: 1` 실험은 서로 다른 두 속도에서 피해 3이었고 높은 power는 시험하지 않았다. 연사 총은 피해 면역 틱 때문에 맞힘을 잃으므로 면역을 무시하는 override 피해를 쓴다.
 - 화살 넉백은 커스텀 투사체나 명중 시 스크립트로 준다. 태그가 있는 플레이어를 통과시키려면 `player.json` damage_sensor에 `has_tag` 필터를 쓴다. `skin_id` 변형 투사체를 쏘려면 엔티티 파일을 따로 만든다. 투사체는 시각적으로 완벽히 동기화되지 않아 닿지 않은 것처럼 보이는 대상에 "맞고" 사라질 수 있다.
 - `minecraft:projectile`의 `offset`/`anchor`는 업데이트 후 동작이 바뀌었다는 보고가 있다. 그룹 안의 `offset`은 원거리 공격 몹이 공중에서 떨어지고 충돌을 잃게 한 원인이었다. `minecraft:shooter`의 커스텀 소리는 버그가 있다.
 
@@ -521,6 +521,30 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - `dimension.spawnEntity`로 만든 커스텀 투사체를 `shoot(vector)`로 쏘면 `gravity: 0.0`과 `has_gravity: false`를 줘도 위로 솟거나 떨어졌고, 엔티티의 `runtime_identifier`를 snowball로 바꾸자 똑바로 날았다. 이때 시선 방향 오프셋 없이 `getHeadLocation()`에서 스폰해도 충분했다 `{단일 보고}`.
 - 커스텀 투사체의 `iconcrack` 명중 파티클은 아틀라스 텍스처가 잘못 나온다(해결 안 됨).
 - 창 같은 투사체(재블린)는 snowball 런타임 ID가 삼지창처럼 지속되지 않고 trident 런타임 ID는 다른 동작을 깨뜨린다. 땅에 박혀 있는 동안 약 30초마다 죽이고 다시 스폰하는 타이머로 우회한다.
+
+import Ricochet from '@site/src/examples/Ricochet.mdx';
+
+### 벽과 바닥에서 투사체 튕기기
+
+**`projectileHitBlock`에서 맞은 면을 읽고 진행 방향의 해당 축만 뒤집는다.** 예를 들어 서쪽 면이면 x, 바닥 윗면이면 y다. `hitVector`는 방향으로 쓰고, 속력은 발사할 때 투사체 ID별로 저장한다. 충돌점 `e.location`에서 면 바깥으로 조금 옮긴 뒤 같은 투사체를 다시 쏜다.
+
+아래 BP 엔티티를 `entities/dart.json`, 스크립트를 `scripts/rebound.js`에 둔다. `main.js`에서 `fireDart`를 가져와 사수 엔티티, 발사할 월드 좌표, 속도 벡터를 넘긴다. 예를 들어 `fireDart(mob, origin, { x: 0.8, y: 0, z: 0.3 })`으로 몹이 쏜다. 세 번까지 튕기고 반사할 때마다 속력의 80%를 유지한다. 엔티티를 맞힌 뒤에도 지나간다. 네 번째 블록 접촉 또는 100틱에 제거한다. 예제 RP와 표적은 아래 실험 키트에 있다.
+
+<Ricochet />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬과 같은 빌드의 Windows BDS에서 실험 기능을 끄고 안정 `@minecraft/server` 2.12.0으로 시험했다. 돌로 만든 방에서 `should_bounce: "no"`를 준 경우와 `should_bounce: "if_no_damage_dealt"`, 스크립트로 `shouldBounceOnHit = true`를 준 경우 모두 5~13틱에 같은 서쪽 면이 아홉 번 기록됐다. 뒤의 둘은 속성을 다시 읽으면 true였지만 벽에서 되돌아오지 않았다.
+
+`{실측}` **충돌 때 읽은 속도를 그대로 쓰면 느려질 수 있다.** `(0.8, 0, 0.3)`으로 쏘면 4틱에 그대로였던 속도가 5틱 접촉 때 `(0.3, 0, 0.1125)`였다. 같은 때 `hitVector`는 `(0.93633, 0, 0.35112)`였다. 감쇠 없이 방향만 반사해 새 투사체를 쏜 대조군에서 단위 방향, 접촉 속도, 원래 속력을 사용하면 각각 8·13·9틱에 표적을 맞혔다.
+
+`{실측}` 가로·세로 0.125인 투사체를 충돌점에 그대로 놓으면 다음 틱에 같은 벽을 다시 맞고 표적을 놓쳤다. 0.16블록 바깥에 놓으면 표적 체력이 100에서 97이 됐다. 바닥 윗면에서도 `faceLocation.y`가 0이어서 블록 원점에 그 값을 더하면 한 칸 낮아진다. `remove_on_hit`이 있으면 이벤트에서 이미 무효가 된 사례가 있다. 이때는 이벤트의 위치·출처를 이용해 새로 쏜다.
+
+`{실측}` 위 코드를 그대로 쓴 동시 발사에서 여섯 면을 나눠 겨눈 일곱 발은 환경마다 세 번씩 총 21회 반사됐다. 네 번째 접촉마다 해당 투사체만 사라졌다. 벽에 닿지 않은 여덟 번째 투사체는 100틱에 사라졌다.
+
+`{실측}` **사수에게 점수를 줄 때는 출처를 따로 확인한다.** 소와 플레이어를 사수로 지정해 직접 사격과 반사 사격을 비교했다. 명중한 21건에서 `projectileHitEntity.source`는 사수, `damageSource.damagingProjectile`은 투사체였다. `damagingEntity`까지 사수인 경우는 `minecraft:arrow` 런타임 ID를 준 6건뿐이다. 나머지는 투사체였다. 같은 투사체가 여러 대상을 맞힐 수 있으니 점수를 한 번만 줄 때는 발사 ID로 중복을 거른다.
+
+`{코드}` 이벤트가 보관한 위치와 방향은 별개이고 `shoot`은 벡터의 방향과 길이를 나눠 전달한다. 예제는 안정판 2.0.0~2.12.0 타입 검사를 통과했다. [실험 팩 생성·화면 5장·틱별 원자료](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricochet)
+
+예제는 중력 0, 공기 관성 1, 속력이 일정한 직선 구간을 가정한다. 중력이나 물 저항이 있으면 저장한 발사 속력과 입사 속력이 달라질 수 있다. 얇은 블록, 모서리의 동시 충돌, 청크를 벗어나거나 월드에 다시 입장한 뒤의 상태, 실제 원격 플레이어는 확인하지 않았다.
 
 ## 9. 번식, 테이밍, 나이
 

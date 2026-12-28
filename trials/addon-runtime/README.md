@@ -774,3 +774,20 @@ events는 [경과 틱, 종류, 부가값…]이다. swing은 출처·아이템·
 2. **의도한 오류가 있는 팩이다.** 로드 시 `impact_damage.damage`의 형식 오류가 있는 정의 12개를 확인한다. 나머지 정의로 실험을 계속한다. 이 오류 사례들을 실제 배포 팩에 포함하지 않는다. 로컬은 채팅에 `/scriptevent aw:ricofmt start`, BDS는 콘솔에 맨 앞 슬래시를 빼고 한 번 보낸다.
 3. 각 조합에서 방어구 거치대를 소유자로 지정하고, 정지한 체력 100짜리 새 표적을 3블록 앞에 생성한다. 중력 0, 관성 1, z축 속도 1로 쏜다. 7틱 동안 그 표적에 대한 `projectileHitEntity` 횟수(contacts)와 `entityHurt.damage` 배열(hurt), 마지막 체력(health)을 기록한다. 다음 조합 전에 남은 두 엔티티를 치운다. spawn은 컴포넌트가 있으면 true, 생성 실패 시 예외 이름이다. 이때 health를 생략한다.
 4. `[ricofmt]`의 64행과 fmtDone을 확인한다. 월드별로 env를 붙이고 로드 오류는 엔티티별로 경로와 중복을 뺀 문구를 errors에 합쳤다. 1.26.50·51·60·70에서 scalar와 array는 객체 요구, range는 두 키가 스키마에 없다는 진단이 나왔다. 나머지 52개는 각 환경에서 생성됐다. 12개는 피해 0, 나머지 40개는 6이었다. 첫 예비 시험은 로드 오류에서 실행 도구가 중단돼 집계에서 제외했다.
+
+## ricochet
+
+[95행](results/ricochet.json) · [실행](ricochet.js) · [반사 함수](rebound.js) · [위키 예제](../../src/examples/Ricochet.mdx) · [네이티브](../../native-notes/addon-runtime/ricochet.md)
+
+2026-12-29 Windows 정식판과 [Windows BDS](../../native-notes/addon-runtime/vault.md#bds) 1.26.71.1. ricochet BP와 RP 한 쌍, 최소 엔진과 BP 엔티티 1.26.70, 안정 `@minecraft/server` 2.12.0. 실험 기능 끔. 로컬 크리에이티브 평지는 멀티플레이·LAN 끔, BDS는 외부 접속 없음. `rebound.js`는 [타입 검사](#levels)에서 33개 중 2.0.0~2.12.0을 통과했다. 원점에 밀폐된 방을 만들고 시각과 카메라, HUD 및 플레이어 위치를 바꾸므로 일회용 월드에서만 쓴다.
+
+1. `/scriptevent aw:ric probe`처럼 한 번에 한 명령을 보내고 `[ricochet]`의 ricDone을 기다린다. 로컬은 salvo, owner, player, speed, probe, demo 순서로 실행했다. BDS 콘솔에서는 슬래시 없이 각기 새 사본에서 owner, probe, speed, salvo를 실행했다. 두 환경의 공통 43개 행은 env를 제외하고 일치했다. 로컬 전용 9행과 함께 보관한다.
+2. probe 첫 세 발은 기본, 정의에 if_no_damage_dealt, 스크립트로 true다. stick은 stick_in_ground, vanish는 remove_on_hit이다. 6·7은 마지막 표본으로 재발사, 8은 이벤트 방향, 9·10은 마지막 속도로 새 투사체를 쏜다. 11은 바닥, 12는 중력 0.05와 공기 관성 0.96이다. await 직후의 마지막 속도도 충돌 틱에 이미 줄어든 경우가 있다. vanish는 무효화 전 마지막 표본만 남았다.
+3. speed 1~6은 여섯 면, 7·8은 같은 개체, 9·10은 교체, 11은 바깥으로 옮기지 않은 대조군, 12는 85% 감쇠 3회, 13·14는 속력 0.33·4.8이다. 최초 위치는 (0.5,69.5,0.5), 표적은 (1,68.8,3), 방 내부는 축마다 7칸이다. 표적은 monster 계열 고정 엔티티다. 발사는 스크립트가 담당한다. 몹 AI의 자동 조준은 시험하지 않았다.
+4. owner(소)와 player(로컬 플레이어)는 1~4번을 반사 경로, 5~8번을 직선 경로로 쏜다. 각 네 발은 dart, arrow, snow, legacy 순이다. dart는 런타임 ID가 없고 기본 물리 설정이다. 나머지는 isolated_physics를 false로 지정했다. 런타임 ID는 순서대로 minecraft:arrow, minecraft:snowball, 생략이다. legacy 반사 경로는 첫 틱 x 이동이 1.528이고 벽 접촉 이벤트와 표적 피해가 없었다. 직선은 맞았다. 이 세 묶음의 24발 중 명중한 21발에서만 사수 귀속을 비교했다.
+5. salvo는 위키 예제와 같은 JS로 소가 한 틱에 여덟 발을 쏜다. hits는 [경과 틱, 면, 출처 일치], after는 [다음 틱, vx, vy, vz], end는 무효를 처음 관찰한 틱이다. salvoTarget은 표적의 최종 체력이다. 엄격한 타입 검사에 맞춰 컴포넌트 누락을 처리한 최종본으로 두 환경에서 이 명령을 각각 다시 실행했다. 9개 행이 전부 같아 한 벌씩만 담았다.
+6. demo는 소가 느리게 한 발 쏜다. [접근](results/ricBefore.png) · [벽 근처](results/ricWall.png) · [반사 후](results/ricAfter.png) · [표적 근처](results/ricNear.png) · [통과 뒤](results/ricPast.png). 청록색은 투사체, 빨간색은 표적이다. 화면은 같은 결과를 낸 첫 로컬 실행에서 찍었고 틱과 동기화하지 않았다. 서쪽 면 접촉 27틱과 피해 44틱은 로그로 판정한다.
+
+salvo 외의 path는 [경과 틱, 투사체 순번, x, y, z, vx, vy, vz], launched는 [틱, 위치, 요청 벡터, 직후 속도, 반사 플래그, 소유자 일치]다. hits의 at과 vector는 이벤트, position과 velocity는 투사체에서 읽었다. reuse는 [재발사 벡터, 직후 속도]다. entity는 [틱, 엔티티 종류, 표적 일치, 출처 일치, 위치, 방향], damage는 [틱, 양, 원인, 사수 일치, 투사체 일치, damagingEntity 종류]다. 좌표와 속도는 소수 다섯 자리까지 기록했다.
+
+예비 시험에서 바닐라 투사체 런타임 ID와 함께 isolated_physics를 기본값으로 두면 효과가 없다는 진단을 확인했다. 처음에는 투사체가 사라지는 즉시 관측을 끝내 remove_on_hit의 후속 콜백을 놓쳤다. 한 틱 더 기다리고 유효성을 다시 확인하는 본시험만 집계했다.
