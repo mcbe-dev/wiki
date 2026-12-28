@@ -258,6 +258,9 @@ export function generate(out) {
 
   scenario('vault', root => [pack(root, 'vault', 'vault', {}, undefined, version, '2.12.0')]);
 
+  scenario('vaultpair', root => [pack(root, 'vaultpair', 'vaultpair', {}, undefined, version, '2.12.0',
+    [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }])]);
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');

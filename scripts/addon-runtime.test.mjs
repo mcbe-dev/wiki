@@ -1714,3 +1714,39 @@ test('vault distinguishes overwrite, exchange, remainder and cursor recovery wit
     }
   }
 });
+
+test('vaultpair rechecks source and destination in both orders on BDS with two simulated players', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = [root, 'vaultpair', 'behavior_packs', 'vaultpair'];
+  assert.deepEqual(read(...bp, 'manifest.json').dependencies, [
+    { module_name: '@minecraft/server', version: '2.12.0' },
+    { module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }
+  ]);
+  const snippet = readFileSync(new URL('../src/examples/VaultDeposit.mdx', import.meta.url), 'utf8');
+  const script = readFileSync(join(...bp, 'scripts', 'main.js'), 'utf8').replaceAll('\r', '');
+  assert.ok(script.includes(snippet.trim().split('\n').slice(1, -1).join('\n').replaceAll('\r', '')));
+  const all = result('vaultpair');
+  const expected = { take: ['moved', 'stale'], put: ['moved', 'occupied'],
+    filled: ['occupied', 'moved'], replaced: ['stale', 'stale'] };
+  for (const run of [1, 2]) {
+    const rows = all.filter(r => r.run === run);
+    assert.equal(rows.length, 34);
+    assert.deepEqual(rows[0], { run, players: 2, sizes: [27, 36, 36] });
+    assert.deepEqual(rows.at(-1), { run, done: true });
+    for (let round = 0; round < 8; round++) {
+      const order = round % 2 ? [1, 0] : [0, 1];
+      for (const [mode, statuses] of Object.entries(expected)) {
+        const row = rows.find(r => r.round === round && r.mode === mode);
+        assert.deepEqual(row.order, order);
+        assert.deepEqual(row.calls, order.map((i, j) => [i, 1, statuses[j]]));
+        assert.deepEqual(row.all.slice().sort(), row.atDispatch.filter(Boolean).sort());
+        assert.equal(row.drops, 0);
+        if (mode === 'take') assert.equal(row.after[1 + order[0]], 'C');
+        if (mode === 'put') assert.equal(row.after[0], 'P' + order[0]);
+        if (mode === 'filled') assert.equal(row.after[1 + order[1]], 'C');
+        if (mode === 'replaced') assert.deepEqual(row.after, ['R', null, null]);
+      }
+    }
+  }
+});

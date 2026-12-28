@@ -590,3 +590,13 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능·LA
 2. [room 입고](results/vaultDeposit.png)에서 상자를 연 뒤 아무것도 집지 않고 Esc로 닫고 closed를 보냈다. swap으로 에메랄드와 자리를 바꿔 [확인](results/vaultSwap.png)하고 저장 후 월드를 나갔다. 같은 월드에서 reload를 보내고 [다시 열어](results/vaultReopen.png) 0번을 좌클릭해 [커서에 든 채](results/vaultCarry.png) Esc로 닫았다. escape, 1초 이상 뒤 settled를 보냈다. [단축바에 돌아온 상태](results/vaultAfter.png)를 확인하고 다시 저장·재진입해 last를 보냈다. [두 번째 재진입](results/vaultLast.png)
 3. full 월드에서는 start 뒤 swap, full을 순서대로 보내고 빈칸 0개를 확인했다. [가득 찬 인벤토리](results/vaultFull.png)에서 [같은 동작](results/vaultFullCarry.png)으로 닫고 escape, settled를 보냈다. [상자](results/vaultFullAfter.png)와 [바닥](results/vaultFloor.png)을 대조했다. `/replaceitem entity @s slot.hotbar 8 air`로 돌 한 묶음을 비우고 `/tp @s 0.5 64 2.3`으로 다가간 뒤 recovered를 보냈다. [회수 후](results/vaultRecovered.png)
 4. stage 행은 명령 처리 시점의 관측이다. found는 플레이어와 두 일반 상자에서 찾은 다이아몬드 곡괭이, drops는 첫 상자 반경 8의 해당 아이템 엔티티 수다. 첫 실행 후 두 번째 실행에 full 준비와 바닥 스택의 상세 기록을 더했다. 두 월드 모두 원본 장비 1개에 대해서만 비교했다. 이름이나 일련번호를 다시 만드는 방식은 사용하지 않았다. owner는 월드 속성과 명령 실행자 ID의 일치 여부에 한정된다. 별도 계정의 접근 권한과 동시성은 검증하지 않았다.
+
+### vaultpair
+
+2026-12-29 Windows BDS 1.26.71.1, 새 평지 월드 두 곳, 크리에이티브 모의 플레이어 둘, 치트와 Beta APIs 켬. 각 월드에 vaultpair BP 하나만 사용했다. 안정 `@minecraft/server` 2.12.0, `@minecraft/server-gametest` 1.0.0-beta다. [시나리오](vaultpair.js) · [기록](results/vaultpair.json) · [BDS 네이티브](../../native-notes/addon-runtime/vault.md#bds)
+
+폐기용 월드의 명령 콘솔에서 `scriptevent aw:vaultpair start`를 한 번 보낸다. (2,201,2)가 공기인 곳에 단일 상자를 만들고 27·36·36칸을 읽는다. 두 플레이어의 ID가 다르고 0번 칸이 비었는지 먼저 확인한다. 상자와 바닥이 남으므로 매번 새 월드를 쓴다.
+
+- 네 조건을 8회씩 반복하고 두 요청의 예약 순서를 매회 바꿨다. take는 한 장비의 회수, put은 한 칸으로 입고, filled는 예약 직후 첫 요청자의 목적지 채우기, replaced는 예약 직후 원본을 다른 장비로 교체하기다.
+- before와 atDispatch, after는 상자·플레이어 0·플레이어 1의 0번 칸에 있는 일련번호다. before는 예약 전, atDispatch는 의도한 교체 직후, after는 예약 3틱 뒤다. calls는 실행 순서로 [플레이어 번호, 예약 이후 틱, 함수 반환값]이다. all은 세 컨테이너 전체에서 찾은 일련번호, drops는 반경 5 안의 아이템 엔티티 수다.
+- 두 월드 64쌍 모두 두 콜백이 예약 1틱 뒤에 실행됐다. atDispatch와 all의 일련번호별 개수는 같고 drops는 0이었다. 한 콜백 안에 대기 구간을 두지 않았다. 물리적인 상자 화면을 열지 않았으며, 서로 다른 계정의 네트워크 입력, 접근권, 원자성이나 장애 복구를 입증하지 않는다.
