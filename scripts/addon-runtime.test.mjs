@@ -1073,3 +1073,17 @@ test('loot keeps every stack, applies rolls separately and uses the last set_cou
     return stacks;
   });
 });
+
+test('set_damage floors the spent durability after subtracting the remaining fraction', t => {
+  checkRewards(t, 'wear', 20, ({ name, functions }, rolls) => {
+    assert.equal(rolls, 1);
+    const limit = { 'minecraft:iron_pickaxe': 250, 'minecraft:diamond_pickaxe': 1561 }[name];
+    assert.ok(limit);
+    assert.ok(functions.every(f => f.function === 'set_damage'));
+    const value = functions.at(-1)?.damage ?? 1;
+    if (typeof value === 'object') assert.equal(value.min, value.max);
+    const fraction = Math.fround(value.min ?? value);
+    const spent = Math.floor(Math.fround(Math.fround(1 - fraction) * limit));
+    return [[name, 1, 1, spent, limit]];
+  });
+});

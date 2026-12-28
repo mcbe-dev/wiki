@@ -302,6 +302,17 @@ export function generate(out) {
   stacks.replace = ['stone', [amount(60), amount(10)]];
   stacks.reverse = ['stone', [amount(10), amount(60)]];
   rewards('stacks', stacks);
+  const damage = value => ({ function: 'set_damage', damage: value });
+  const wear = {};
+  for (const item of ['iron_pickaxe', 'diamond_pickaxe']) {
+    for (const percent of [0, 1, 25, 50, 75, 99, 100]) {
+      wear[item + '_' + percent] = [item, [damage(percent / 100)]];
+    }
+    wear[item + '_base'] = [item, []];
+    wear[item + '_fixed'] = [item, [damage({ min: 0.25, max: 0.25 })]];
+    wear[item + '_twice'] = [item, [damage(0.25), damage(0.75)]];
+  }
+  rewards('wear', wear);
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

@@ -92,7 +92,7 @@ test('all packs have techniques and cross-checks require a matching environment'
   assert.ok(data.addons.every(a=>a.techniques.length));
   const paired = new Set(find({ verification: 'paired' }).map(t => t.id));
   for (const id of ['tech-image-clip', 'tech-step-on', 'tech-dp-owner', 'tech-dp-limit', 'tech-cancel',
-    'tech-dp-block', 'tech-dp-drop', 'tech-forms', 'tech-aux-id', 'tech-feature-name', 'tech-loot-count']) {
+    'tech-dp-block', 'tech-dp-drop', 'tech-forms', 'tech-aux-id', 'tech-feature-name', 'tech-loot-count', 'tech-loot-wear']) {
     assert.ok(paired.has(id), id);
   }
   assert.ok(find({verification:'rule-conflict'}).some(t=>t.id==='tech-forms'));

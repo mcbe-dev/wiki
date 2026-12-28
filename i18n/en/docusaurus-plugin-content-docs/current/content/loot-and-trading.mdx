@@ -239,6 +239,22 @@ We called 16 tables eight times each on Windows stable 1.26.71.1 in a local worl
 
 Two `set_count` functions on one entry with 60 followed by 10 yielded ten stone. Reversing them yielded 60. The last count wins. For two full stacks, set one entry to the stack limit and use `rolls: 2` on its single-entry pool. All three items returned two full stacks `{measured}`. The native trace confirms assignment of the new count `{code}`. Arbitrarily large counts, insufficient chest space and actual mob drops remain untested.
 
+### Setting remaining tool durability
+
+To leave about 25% durability on an iron pickaxe, use `{"function":"set_damage","damage":0.25}`. **The input is the fraction to keep.** The Script API property `ItemDurabilityComponent.damage` reports durability already spent, so it reads 187 with 63 remaining.
+
+For the tested vanilla tools, damage is `floor((1 - fraction) × maximum durability)`. The engine uses single precision and floors the spent amount `{code}`. We read the following values with `generateLootFromTable` on Windows stable 1.26.71.1 in a local world with experiments off and server module 2.12.0. All eight calls per condition agreed `{measured}`.
+
+| Input damage | Iron damage / 250 | Diamond damage / 1,561 |
+|---|---:|---:|
+| 0 | 250 | 1,561 |
+| 0.25 | 187 | 1,170 |
+| 0.5 | 125 | 780 |
+| 0.75 | 62 | 390 |
+| 1 or function omitted | 0 | 0 |
+
+Setting both endpoints to 0.25 matched the fixed value. Applying 0.25 followed by 0.75 matched 0.75 alone. An input of zero still returned a pickaxe with damage equal to its maximum durability. First use of that tool, custom tools and inputs outside 0 to 1 remain untested.
+
 ### Individual functions
 
 - `random_aux_value` has the same implementation as `set_data`. Its members are `data` (fixed) or `values` (random from a `{min, max}` range), and with neither the log gets `Invalid json keyname for specifying the data range for set_data function. Only 'data' and 'values' are supported.`. `data: 5` on a potion gave the same potion in all 5 items and `values: {min: 1, max: 20}` mixed 8 kinds. `set_data` with `data: 5` was the same `{measured, code}`. This differs from the reference's explanation that it is similar to `random_block_state`.
