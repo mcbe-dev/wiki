@@ -299,3 +299,11 @@ base는 함수 생략, both는 이름과 두 줄 설명, rename·rewrite·empty�
 위 준비 조건에서 `gates`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:gates 1`을 실행하고 done 뒤에 `/scriptevent aw:gates 2`로 역순 실행한다. 단일 풀에서 돌 한 항목을 한 번 추첨한다. [스택 시험](#stacks)과 같은 필드로 기록한다. 조건 16개 × 회차당 4회 × 두 순서로 128회다.
 
 pool과 entry는 수량을 3 다음 7로 설정하고 풀이나 항목에 조건을 둔다. function은 수량을 3으로 정하는 유일한 함수에 조건을 둔다. last는 무조건 3을 정하고 7을 설정하는 두 번째 함수에만 조건을 둔다. 각 위치에서 random_chance 값은 off가 [0], on이 [1], mixed가 [1, 0], reversed가 [0, 1]이다. 빈 배열과 기본 수량 1을 구분한다.
+
+## reach
+
+[시험 코드](reach.js) · [결과](results/reach.json) · [네이티브 판독](../../native-notes/addon-runtime/reach.md)
+
+위 준비 조건의 새 평지에서 `reach`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:reach 1`의 done 뒤에 `/scriptevent aw:reach 2`로 순서를 뒤집는다. (0.5, 70.5, 0.5)에서 한 번에 돌 하나의 중심을 조준한다. delta는 원점 블록에서 표적까지의 정수 차이다. 공기인 위치만 쓰고 매번 원래 퍼뮤테이션을 복원한다.
+
+방향 길이 1과 2 각각에 대해 maxDistance만 0.25부터 16까지 0.25씩 늘린다. hits의 첫 글자가 0.25이고 1은 표적 적중, 0은 미검출이다. first는 최초 적중 입력, 면, 블록 내 좌표다. 다른 장애물은 오류로 중단한다. 9방향 × 2길이 × 64입력 × 2순서의 총 2,304회다.

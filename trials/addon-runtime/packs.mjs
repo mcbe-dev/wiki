@@ -355,6 +355,7 @@ export function generate(out) {
     for (const [key, table] of Object.entries(cases)) json(join(dir, key + '.json'), table);
     return [def];
   });
+  scenario('reach', root => [pack(root, 'reach', 'reach', {}, undefined, version, '2.12.0')]);
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

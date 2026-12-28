@@ -1135,3 +1135,20 @@ test('failed loot conditions suppress their pool, entry or individual set_count'
   }
   assert.deepEqual(rows.map(r => r.done ? 'done' : r.name), [...names, 'done', ...names.reverse(), 'done']);
 });
+
+test('block ray thresholds agree across both direction lengths and orders', () => {
+  const rows = result('reach');
+  const deltas = [[5,0,0], [3,0,4], [4,0,3], [-3,0,-4], [4,0,4], [6,0,8], [4,4,4], [0,5,0], [3,4,0]];
+  assert.equal(rows.length, 38);
+  for (const run of ['1', '2']) {
+    const data = rows.filter(r => r.run === run);
+    assert.equal(data.pop().done, true);
+    const order = run === '1' ? deltas : [...deltas].reverse();
+    assert.deepEqual(data.map(r => [r.delta, r.scale]), order.flatMap(d => [[d, 1], [d, 2]]));
+    for (const { delta, hits, first } of data) {
+      const limit = delta.reduce((a, b) => a + Math.abs(b), 0);
+      assert.equal(first[0], limit);
+      assert.equal(hits, '0'.repeat(limit * 4 - 1) + '1'.repeat(65 - limit * 4));
+    }
+  }
+});
