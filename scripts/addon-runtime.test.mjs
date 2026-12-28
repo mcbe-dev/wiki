@@ -1152,3 +1152,30 @@ test('block ray thresholds agree across both direction lengths and orders', () =
     }
   }
 });
+
+test('brewing recipes and lookup controls cover both withdrawal paths', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'brew/behavior_packs/brew');
+  const rows = result('brew');
+  for (let i = 0; i < 4; i++) {
+    const id = 'aw:result' + i;
+    const max = i < 2 ? 1 : 64;
+    const kind = i % 2 ? 'container' : 'mix';
+    assert.equal(read(dir, 'recipes/brew' + i + '.json')['minecraft:recipe_brewing_' + kind].output, id);
+    assert.equal(read(dir, 'items/result' + i + '.json')['minecraft:item'].components['minecraft:max_stack_size'], max);
+    const sample = rows.filter(r => r.i === String(i));
+    assert.deepEqual(sample.find(r => r.tick === 25096).slots, [null, id, null, null, null]);
+    const tests = sample.filter(r => r.op === 'test' && r.tick > 25096);
+    const run = ['brewed', 'new', 'give', 'named'];
+    assert.deepEqual(tests.map(r => r.source), [...run, 'reload', 'creative', ...run, 'reload']);
+    for (const r of tests) {
+      const match = ['new', 'give', 'creative'].includes(r.source);
+      assert.equal(r.session, r === tests.at(-1) ? 'ui' : 'script');
+      assert.deepEqual([r.id, r.amount, r.max, r.byType], [id, 1, max, 5]);
+      assert.deepEqual(r.fresh, match ? [5, 5, true] : [null, null, false]);
+      assert.deepEqual(r.self, [5, 5, true]);
+      assert.deepEqual(r.stack, Array(2).fill(match && max === 64));
+    }
+  }
+});

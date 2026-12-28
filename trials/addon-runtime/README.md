@@ -307,3 +307,14 @@ pool과 entry는 수량을 3 다음 7로 설정하고 풀이나 항목에 조건
 위 준비 조건의 새 평지에서 `reach`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:reach 1`의 done 뒤에 `/scriptevent aw:reach 2`로 순서를 뒤집는다. (0.5, 70.5, 0.5)에서 한 번에 돌 하나의 중심을 조준한다. delta는 원점 블록에서 표적까지의 정수 차이다. 공기인 위치만 쓰고 매번 원래 퍼뮤테이션을 복원한다.
 
 방향 길이 1과 2 각각에 대해 maxDistance만 0.25부터 16까지 0.25씩 늘린다. hits의 첫 글자가 0.25이고 1은 표적 적중, 0은 미검출이다. first는 최초 적중 입력, 면, 블록 내 좌표다. 다른 장애물은 오류로 중단한다. 9방향 × 2길이 × 64입력 × 2순서의 총 2,304회다.
+
+## brew
+
+**소모용 월드 전용.** 시작과 검사 과정에서 플레이어 인벤토리를 반복해서 비운다. Windows 정식판 1.26.71.1, 위 공통 설정에서 `brew` BP만 사용한다. 안정 서버 모듈 2.12.0, 아이템 형식 1.21.90, 레시피 형식 1.20.10이다.
+
+1. 오버월드 (0, 65, 4)부터 (3, 65, 4)까지 공기이고 아래에 받침이 있는 상태에서 근처에 선다. `/scriptevent aw:brew start`로 양조대 네 개에 설탕·베이스·연료를 넣는다. 0·2는 mix, 1·3은 container, 앞 두 개는 최대 1, 뒤는 64다.
+2. `/scriptevent aw:brew report`로 1번 칸 네 곳이 모두 결과물로 바뀐 것을 확인하고 `/scriptevent aw:brew test`를 실행한다. 실제 기록에서 24971틱은 완료 전 대조군뿐이고 25096틱에 네 결과를 확인했다. 25112틱에 각 결과를 복사해 비교한 뒤 단축바에 남겼다.
+3. 저장 후 재입장해 `/scriptevent aw:brew reload`를 실행한다. 크리에이티브에서 `AWBrewresult`로 검색해 네 종류를 각각 한 개씩 첫 네 칸에 두고 `/scriptevent aw:brew creative`로 대조한다. 마지막으로 test를 반복했다.
+4. 게임을 다시 열고 이 시험 월드에서 `/clear @s` 후 각 양조대 화면에서 결과를 마우스로 단축바 0~3번에 직접 옮긴다. 저장 후 재입장해 reload를 실행한다. 이 두 번째 세션만 `session=ui`로 표시했다.
+
+[기록](results/brew.json)의 fresh와 self는 각각 새 키와 슬롯에서 다시 읽은 키의 [find, findLast, contains]다. 배열의 undefined는 JSON에서 null로 기록된다. byType은 종류만 대조한 위치, stack은 두 방향의 isStackableWith다. [스크립트](brew.js) · [네이티브 판독과 저장 기록](../../native-notes/addon-runtime/brew.md)

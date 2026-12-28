@@ -356,6 +356,36 @@ export function generate(out) {
     return [def];
   });
   scenario('reach', root => [pack(root, 'reach', 'reach', {}, undefined, version, '2.12.0')]);
+  scenario('brew', root => {
+    const cases = [['mix', 1], ['container', 1], ['mix', 64], ['container', 64]];
+    const def = pack(root, 'brew', 'brew', { cases }, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/brew');
+    for (const sub of ['items', 'recipes']) mkdirSync(join(dir, sub));
+    for (const [i, [kind, max]] of cases.entries()) {
+      for (const prefix of ['base', 'result']) {
+        const name = prefix + i;
+        json(join(dir, 'items', name + '.json'), {
+          format_version: '1.21.90',
+          'minecraft:item': {
+            description: { identifier: 'aw:' + name, menu_category: { category: 'items' } },
+            components: {
+              'minecraft:display_name': { value: 'AWBrew' + name },
+              'minecraft:icon': prefix === 'base' ? 'apple' : 'diamond',
+              'minecraft:max_stack_size': max
+            }
+          }
+        });
+      }
+      json(join(dir, 'recipes', 'brew' + i + '.json'), {
+        format_version: '1.20.10',
+        ['minecraft:recipe_brewing_' + kind]: {
+          description: { identifier: 'aw:brew' + i }, tags: ['brewing_stand'],
+          input: 'aw:base' + i, reagent: 'minecraft:sugar', output: 'aw:result' + i
+        }
+      });
+    }
+    return [def];
+  });
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

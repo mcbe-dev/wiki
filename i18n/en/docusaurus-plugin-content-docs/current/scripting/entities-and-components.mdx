@@ -307,6 +307,20 @@ Single chests in two Windows BDS 1.26.70.3 worlds compared stacks of three and t
 
 In a separate control, `setDynamicProperty` threw `UnsupportedFunctionalityError` for an item whose maximum stack size was 64, even with a current amount of one. An item defined with a maximum stack size of one returned the value immediately after the write. Persistence after reload remains unmeasured.
 
+### Finding brewed items
+
+For a quest that accepts any item of a given type, scan slots 0 through `bag.size - 1` for `bag.getItem(i)?.typeId === id`. Check a returned index against `undefined` because slot 0 is valid. If a trade requires a specific name or properties, check those separately. Replacing the original with a new stack can discard data.
+
+On Windows stable 1.26.71.1, a local Creative world used `@minecraft/server` 2.12.0 with experiments off. We crossed two brewing recipes (`mix`, `container`) with maximum stack sizes 1 and 64. Each lookup used one item alone in player slot 5.
+
+| Search key and slot contents | `find` / `findLast` | `contains` |
+| --- | --- | --- |
+| Fresh `ItemStack(id)` against a brewed item or renamed control | Both `undefined` | `false` |
+| Same key against a new stack, a `/give` item or a Creative catalog item | Both 5 | `true` |
+| Stack read from the slot against that slot | Always 5 | `true` |
+
+The fresh key still missed after saving and reopening the world, both for scripted copies and for items taken from the brewing screen by hand. Type checks always succeeded. At maximum size 1, even successful controls returned false for `isStackableWith`. Saved brewed items showed `wasJustBrewed`. We did not isolate that flag, test vanilla potions or repeat on a remote server.
+
 ### Observed button and close hook order on an actual NPC
 
 A dedicated Minecraft for Windows 1.26.70.3 world used a test pack declaring stable `@minecraft/server` 2.12.0. The tester assigned the scene to the probe NPC with `/dialogue change` and opened it by right-clicking the NPC. In the button trial, the window closed automatically and chat showed `OPEN → BUTTON → CLOSE`. The script received the events at ticks 271549, 271761, and 271767. In the separate ESC trial, with no button press, chat showed `OPEN → CLOSE` and the script received the events at ticks 271948 and 272137. All five events reported the source type `NPCDialogue`.
