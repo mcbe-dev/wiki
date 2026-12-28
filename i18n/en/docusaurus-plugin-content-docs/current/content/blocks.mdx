@@ -216,6 +216,27 @@ On two rejoins, the first observed call for blocks with a period of nine came si
 
 `{code}` We traced the fixed interval from the block configuration to the scheduling function. The fate of a previous queue entry remains unknown. See `trials/addon-runtime/timer.js`, `results/timer.json` and `results/timer-rapid.json`.
 
+### When a machine ignores a right-click
+
+**Check whether the input event arrived and whether its effect survived.** Read `block.permutation` immediately before writing a display update and use `withState` to change only the display state. Where practical, keep the control separate from a constantly changing display.
+
+On Windows stable 1.26.71.1 in local Creative with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0, we right-clicked the same face empty-handed. Both states kept the same component. `onTick` ran every tick. We varied how it wrote a display bit. Clicks toggled a separate switch bit. `{measured}`
+
+| Display update | Outgoing block-use requests | Count for each of before, component and after | Switch change retained two ticks later |
+| --- | ---: | ---: | ---: |
+| No write | 20 | 20 | 20 |
+| Rewrite the current value every tick | 20 | 20 | 20 |
+| Flip every tick | 19 | 18 | 18 |
+| Flip every two ticks | 20 | 2 | 2 |
+| Flip every four ticks | 19 | 8 | 8 |
+| Flip every tick except ticks with a before event | 19 | 13 | 13 |
+| Flip every tick using the permutation saved at the previous display update | 19 | 15 | 0 |
+
+- **No before event.** The two runs at a two-tick interval produced zero and two events from ten requests each. Increasing the interval alone did not solve the problem. A guard based on `beforeEvents.playerInteractWithBlock` cannot skip a write for an event it never receives.
+- **Overwritten switch.** All 15 callbacks using cached state followed the same order within a tick. The before event ran first, then `onPlayerInteract`, the display write and the after event. By the after event the switch had reverted. All 18 callbacks using the current permutation every tick retained the change in the same order.
+
+Counts use requests sent for the target position, including one repeat. Two runs per condition do not establish general failure rates. Native code compares the request with block candidates at that position. We could not attribute individual misses to that branch. Remote servers and touch input remain untested. `{code}` See `trials/addon-runtime/switchboard.js` and `results/switchboard.json`.
+
 ### Example: a block that swaps its texture with a boolean state
 
 Each time a player uses the block, it flips the state `wiki:on`, and a permutation tied to that state swaps the texture. It takes a behavior pack, a resource pack and one script. With the code below, each use of the block switched the state `false`, `true`, `false` and the texture followed `{measured}` ([example measurement record](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).

@@ -386,6 +386,21 @@ export function generate(out) {
     }
     return [def];
   });
+  scenario('switchboard', root => {
+    const def = pack(root, 'switchboard', 'switchboard', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/switchboard/blocks');
+    mkdirSync(dir);
+    const config = block('base');
+    const data = config['minecraft:block'];
+    data.description.identifier = 'aw:switchboard';
+    data.description.states['aw:pulse'] = [false, true];
+    delete data.permutations;
+    delete data.components['aw:a'];
+    data.components['aw:switchboard'] = {};
+    data.components['minecraft:tick'] = { interval_range: [1, 1], looping: true };
+    json(join(dir, 'switchboard.json'), config);
+    return [def];
+  });
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

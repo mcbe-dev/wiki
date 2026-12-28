@@ -318,3 +318,15 @@ pool과 entry는 수량을 3 다음 7로 설정하고 풀이나 항목에 조건
 4. 게임을 다시 열고 이 시험 월드에서 `/clear @s` 후 각 양조대 화면에서 결과를 마우스로 단축바 0~3번에 직접 옮긴다. 저장 후 재입장해 reload를 실행한다. 이 두 번째 세션만 `session=ui`로 표시했다.
 
 [기록](results/brew.json)의 fresh와 self는 각각 새 키와 슬롯에서 다시 읽은 키의 [find, findLast, contains]다. 배열의 undefined는 JSON에서 null로 기록된다. byType은 종류만 대조한 위치, stack은 두 방향의 isStackableWith다. [스크립트](brew.js) · [네이티브 판독과 저장 기록](../../native-notes/addon-runtime/brew.md)
+
+## switchboard
+
+전용 평지 두 곳에서 예비와 본 실험을 분리했다. Windows 정식판 1.26.71.1, 크리에이티브, 실험·LAN·멀티플레이 끔, `switchboard` BP 하나, 블록 형식과 최소 엔진 1.26.30, 안정 서버 모듈 2.12.0. **선택 슬롯을 비우고 발판과 조준 블록을 교체하므로 소모용 월드에서만 사용한다.**
+
+1. 플레이어가 오버월드에서 `/scriptevent aw:switch 0`을 실행한다. (0.5, 64, 0.5)에서 (0, 65, 3)의 고정된 면을 본다. [스크립트](switchboard.js)는 명령마다 공기로 교체한 뒤 같은 블록을 배치한다. 모든 상태에서 같은 컴포넌트와 1틱 루프를 유지한다.
+2. 명령의 마지막 인자를 `0 2 1 4 same stale guard` 순서로 하나씩 바꾸고 역순으로 반복한다. 각 명령 직후 약 800ms 기다려 오른쪽 버튼을 10회 누른다. MCP feed로 i=0~9에 대해 105ms 누르고 `340 + (79*i % 239)`ms 뗐다. 마지막은 `/scriptevent aw:switch stop`이다. 실제 틱 간격은 다를 수 있다.
+3. 0은 쓰기 중지, 숫자 n은 시작 틱과의 차가 n의 배수인 때 현재 표시 상태를 반전한다. same은 같은 값을 쓰고 stale은 직전 표시 쓰기 때 보관한 전체 상태에서 반전한다. guard는 before가 관측된 틱에만 반전을 건너뛴다. 클릭은 현재 상태에서 스위치만 반전한다.
+4. [본 기록](results/switchboard.json)의 from과 to는 인접한 CommandRequest 번호다. 이 구간의 송신 InventoryTransaction 중 ActionType 0, 목표 좌표를 확인했다. hits는 [패킷 번호, 시작 명령 후 ms, 요청 BlockRuntimeID, TriggerType, 같은 구간의 직전·직후 대상 좌표 Layer 0 수신 UpdateBlock ID 각 하나]다. 없는 값은 null이다. 전체 패킷이나 사용자 식별 정보는 포함하지 않는다.
+5. events는 [서버 스크립트 틱, 단계, 상태, 부가값]이다. 상태 하위 비트는 스위치, 다음 비트는 표시다. before와 after의 부가값은 isFirstEvent, use와 write는 쓰기 전 상태다. later는 2틱 후 판독이다. gaps는 연속 onTick 사이 1틱이 아닌 횟수, errors는 표시 쓰기 직후 불일치 횟수다. 각 구간에서 요청과 이벤트를 따로 세었다. 두 시계를 맞춰 개별 요청을 특정하지 않았다.
+
+예비 월드의 75ms 입력에서는 2틱 조건 두 구간에 before가 없었다. 송신 요청 수를 확인한 본 실험에서는 0/10과 2/10이었다. 예비 기록은 집계에서 제외했다. 본 실험도 140회 입력 시도, 136건의 송신 요청(TriggerType 1이 135건, 2가 1건), 96건의 before(최초 95건)를 구분한다. [네이티브 판독](../../native-notes/addon-runtime/switchboard.md)

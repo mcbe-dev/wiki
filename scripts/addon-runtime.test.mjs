@@ -1179,3 +1179,48 @@ test('brewing recipes and lookup controls cover both withdrawal paths', t => {
     }
   }
 });
+
+test('machine display writes distinguish missing events from overwritten clicks', t => {
+  const root = scratch(t);
+  generate(root);
+  const block = read(root, 'switchboard/behavior_packs/switchboard/blocks/switchboard.json')['minecraft:block'];
+  assert.deepEqual(block.components['minecraft:tick'], { interval_range: [1, 1], looping: true });
+  assert.deepEqual(block.components['aw:switchboard'], {});
+  assert.equal(block.permutations, undefined);
+  const runs = result('switchboard');
+  const order = ['0', '2', '1', '4', 'same', 'stale', 'guard'];
+  assert.deepEqual(runs.map(r => r.mode), [...order, ...order.slice().reverse()]);
+  const counts = {};
+  for (const r of runs) {
+    assert.deepEqual([r.gaps, r.errors], [0, 0]);
+    assert.ok([0, 1].includes(r.stop - r.start - r.calls));
+    const count = counts[r.mode] ??= [0, 0, 0];
+    count[0] += r.hits.length;
+    for (const [id, ms, , trigger] of r.hits) {
+      assert.ok(r.from < id && id < r.to && ms > 0 && [1, 2].includes(trigger));
+    }
+    const events = r.events.slice();
+    while (events.length) {
+      const [tick, op, start, first] = events.shift();
+      assert.equal(op, 'before');
+      count[1]++;
+      const clicked = start ^ 1;
+      assert.deepEqual(events.shift(), [tick, 'use', clicked, start]);
+      let end = clicked;
+      if (r.mode === 'guard') {
+        assert.deepEqual(events.shift(), [tick, 'skip', clicked]);
+      } else if (r.mode !== '0' && (tick - r.start) % (Number(r.mode) || 1) === 0) {
+        end = r.mode === 'same' ? clicked : (r.mode === 'stale' ? start : clicked) ^ 2;
+        assert.deepEqual(events.shift(), [tick, 'write', end, clicked]);
+      }
+      assert.deepEqual(events.shift(), [tick, 'after', end, first]);
+      const [later, label, state] = events.shift();
+      assert.deepEqual([later, label, state & 1], [tick + 2, 'later', end & 1]);
+      if ((state & 1) === (clicked & 1)) count[2]++;
+    }
+  }
+  assert.deepEqual(counts, {
+    0: [20, 20, 20], 1: [19, 18, 18], 2: [20, 2, 2], 4: [19, 8, 8],
+    same: [20, 20, 20], stale: [19, 15, 0], guard: [19, 13, 13]
+  });
+});
