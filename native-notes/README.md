@@ -42,6 +42,7 @@
 
 | 파일 | 짝이 되는 사이트 페이지 |
 | --- | --- |
+| [addon-runtime/](./addon-runtime/README.md) | 동적 속성 소유자와 용량, 블록 훅과 드롭, 구독과 취소, 서버 폼, 아이콘, 피처 룰과 청크 처리 ([인게임 대조](../trials/addon-runtime/README.md), Windows 1.26.71.1) |
 | [death-hurt-animation/](./death-hurt-animation/findings.md) | `docs/content/entities.mdx` "사망 기울기, 사망 후 제거, 피격 신호", `docs/rendering/render-controllers.mdx` "색과 틴트" |
 | [rider-link/](./rider-link/README.md) | `docs/content/entities.mdx` "탑승자를 탈것 애니메이션에 맞추기", 시험 팩 `addons/rider-link-kit/` |
 | [bds-1-26-70-block-geometry.md](./bds-1-26-70-block-geometry.md) | 블록 `minecraft:geometry` BP 키 인식과 정적 비교 치수 |

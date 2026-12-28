@@ -151,12 +151,14 @@ system.beforeEvents.startup.subscribe((init) => {
 - `min_engine_version`은 출시된 버전이다. 게임보다 높거나 아직 나오지 않은 값이면 팩이 가져와지지 않는다. 핫픽스 번호 없이 0으로 끝나는 값(`[1, 26, 10]`)을 쓴다.
 - 버전 접미사가 `beta`이거나 major가 0이면 월드에 Beta APIs 실험이 켜져 있어야 한다. `internal` 접미사는 일반 팩에서 거부된다 `{코드}`.
 - `@minecraft/server`와 `@minecraft/server-ui`는 짝을 맞춘다. 동작한 짝: 2.7.0 + 2.0.0(이 예제), 2.10.0 + 2.2.0(26.50), 2.11.0 + 2.3.0(26.60 이후 최신 안정) `{커뮤니티 확인}`.
-- 팩과 모듈 UUID는 업데이트해도 바꾸지 않고 `header.version`만 올린다. 동적 속성은 스크립트 모듈 UUID별로 격리되어, UUID를 바꾸면 이전 값이 보이지 않는다.
+- 업데이트할 때 팩과 모듈 UUID는 고정하고 버전을 올린다. [동적 속성](../scripting/dynamic-properties-and-storage.mdx#missing-values-after-an-update) 중 월드와 플레이어 값은 행동 팩 헤더 UUID, `ItemStack` 값은 스크립트 모듈 UUID로 구분됐다.
 - 게임은 `.js`만 실행한다. TypeScript는 JS로 컴파일하고 entry는 컴파일된 파일을 가리킨다.
 - import는 상대 경로에 `.js` 확장자까지 쓴다. `.json` import, 폴더 import, 다른 애드온의 스크립트 import는 안 된다.
 - 모듈 최상위는 early execution이다. 이벤트 구독과 `system.run` 계열은 되지만 `world.getDimension`, `world.getAllPlayers`, 동적 속성 쓰기, 폼 생성은 실패한다. `world.afterEvents.worldLoad`나 `system.run` 안으로 옮긴다.
 - before 이벤트 콜백과 커스텀 커맨드 콜백은 restricted execution이다. 읽기와 `world.sendMessage`, `setDynamicProperty`는 되고, 월드를 바꾸는 호출은 `system.run(() => { ... })`으로 미룬 뒤 그 안에서 `isValid`를 다시 본다.
 - 취소는 `event.cancel = true`로 쓴다. `({ cancel }) => { cancel = true }`는 사본만 바꾼다. `cancel`은 콜백을 끝내지 않으므로 뒤 코드를 건너뛰려면 `return`한다.
+- 여러 기능이 같은 행동을 검사할 때는 막을 조건에서만 `true`를 쓴다. 한 팩에서 나중에 쓴 `false`가 먼저 걸린 보호를 풀었다. [팩 안과 팩 사이의 차이](../scripting/events.mdx#cancellation-within-and-across-packs)를 참고한다.
+- [파괴할 블록의 상태 필터](../scripting/events.mdx#combining-block-types-and-permutations)에 종류를 함께 쓰면 둘 중 하나만 맞아도 실행됐다. 대상이 비면 구독하지 않는다.
 - 미룬 `system.run` 콜백 안에서는 이미 이벤트가 끝났으므로 취소할 수 없다.
 - 콜백은 이벤트 객체 하나를 받는다. 이름은 이벤트마다 다르다(`itemUse`는 `source`, `entityHurt`는 `hurtEntity`).
 - 커스텀 커맨드는 `system.beforeEvents.startup`에서만 등록하고, 이름에 네임스페이스(`ns:cmd`)를 붙인다. 열거형은 `registerEnum`을 먼저 부르고 매개변수 `name`을 열거형 이름과 같게 한다.
@@ -178,7 +180,7 @@ system.beforeEvents.startup.subscribe((init) => {
 | `Native function [...] cannot be used in early execution.` | 모듈 최상위나 `startup`에서 월드에 접근했다 | `worldLoad` 안이나 `system.run` 안으로 옮긴다 |
 | `Could not find export '...'` | 인터페이스(`Vector3`, `StartupEvent` 등)를 `.js`에서 import했다(26.40 이후), 또는 모듈 버전이 너무 낮다 | 타입 전용 이름은 import하지 않는다. 모듈 버전을 올린다 |
 | 새로 만든 파일이 `Import not found` | `/reload`는 새 파일을 읽지 않는다 | 월드에 다시 들어가거나 게임을 다시 켠다 |
-| 업데이트 뒤 동적 속성이 사라졌다 | 팩이나 모듈 UUID를 바꿨다 | 원래 UUID로 되돌리면 다시 보인다. 업데이트는 `version`만 올린다 |
+| 업데이트 뒤 동적 속성이 보이지 않는다 | 저장 대상에 해당하는 UUID가 달라졌다 | 복제본에서 월드·플레이어는 헤더, 아이템은 스크립트 모듈 UUID를 원본과 대조하고 초기화 전에 읽는다 |
 | `Maximum string size exceeded` | 동적 속성 문자열이 32,767바이트를 넘었다 | 여러 키로 나눈다 |
 | 아이템 lore나 동적 속성이 남지 않는다 | ItemStack 사본만 고쳤다 | `container.setItem(slot, item)`으로 되돌려 쓴다 |
 | `playerInteractWithBlock` before에서 아이템이 두 번 쓰인다 | 누르고 있는 동안 반복해서 발생한다 | `if (!event.isFirstEvent) return;` |

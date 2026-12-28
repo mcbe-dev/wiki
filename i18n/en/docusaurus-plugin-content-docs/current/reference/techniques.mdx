@@ -69,7 +69,12 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../content/blocks.mdx)
 
 - **Observed · Windows · 1.26.65** Changing state switched textures with the base component in place.
-- **Open question** Does a base handler still run when permutations add another handler?
+- **Observed · Windows · 1.26.71.1** With named V2 components, adding B with an interaction hook kept both A and B active. With only C and no interaction hook in the state, input arrived but neither handler ran.
+- **Observed · Windows · 1.26.71.1** The last matching custom list remained active. A later light-only condition left B in place. A repeated ID ran once with the parameters from the state.
+- **Code review · Windows · 1.26.71.1** The state list gates a hook before queuing. Dispatch combines it with the base list, retaining the state entry for duplicate IDs.
+- **Observed · Windows · 1.26.71.1** The base A received all 32 pre-placement calls. Four on-state placements with none of the hooks in the last list had no place, tick or player-break callbacks. On break the current block was air and brokenBlockPermutation retained the old state.
+- **Code review · Windows · 1.26.71.1** Pre-placement has a separate bit and event. Tick and player-break check their bits in the selected list before combining it with the base.
+- **Open question** When only the active state defines minecraft:tick or the interval changes by state, when does the next scheduled tick run?
 
 ### Connect glass of the same color<RuleAnchor id="tech-connected-glass" />
 
@@ -133,7 +138,13 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · 1.26.70.3** In this test the shifting range started at 854.
 - **Observed · 1.26.63** Registering custom items shifted vanilla IDs from 853 up.
-- **Open question** Is the boundary the same with the target build and pack order?
+- **Observed · Windows · 1.26.71.1** Adding one or four custom items shifted only the 35 entries at 854–888. Reversing the two packs reordered the custom items at 854–857.
+- **Observed · Windows · 1.26.71.1** A slot bound to 854 changed icons across stacks. The ice ball by name kept its icon across all five worlds.
+- **Observed · Windows · 1.26.71.1** Literal 264 became 306 and 318 became 359. Input 512 stayed at 512 while 513 became 358.
+- **Code review · Windows · 1.26.71.1** New definitions and vanilla registrations share a counter. Unnamed literals trigger a legacy lookup at 257 or above. An empty result skips replacement.
+- **Observed · Windows · 1.26.71.1** Two packs sharing a file path registered both distinct identifiers. A shared identifier registered once and the first active pack supplied even the named icon.
+- **Code review · Windows · 1.26.71.1** The diagnostic path for an item already overridden by a higher pack bypasses the new registration call.
+- **Open question** Do nested paths and case, remote servers or mobile clients change registration order?
 
 ## Entities
 
@@ -188,12 +199,46 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 ## Script API and commands
 
-### Size dynamic property strings<RuleAnchor id="tech-dp-limit" />
+### Size individual and combined dynamic properties<RuleAnchor id="tech-dp-limit" />
 
 [Read the guide](../scripting/dynamic-properties-and-storage.mdx)
 
 - **Observed** The tested string limit was 10,922 Korean characters.
-- **Open question** Which owner is subject to the 128 KiB aggregate limit in code?
+- **Observed · Windows · 1.26.71.1** The world held 1,056,264 bytes and the player and armor stand each held 160,040 bytes. Every value matched after reopening the world.
+- **Observed · Windows · 1.26.71.1** A detached iron pickaxe accepted a 32,767-byte string and rejected a 32,768-byte replacement. Five keys on another pickaxe totaled 160,040 bytes in memory.
+- **Code review · Windows · 1.26.71.1** Single-key setters reject strings starting at 32,768 bytes. The 1 MiB and 128 KiB constants occur in legacy world and entity-type definition registration.
+- **Open question** At what sizes do batch writes or higher totals cause delays or save failures?
+
+### Recover dynamic properties after a pack update<RuleAnchor id="tech-dp-owner" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** Changing only the header UUID hid world and player values. Changing only the script module UUID hid the pickaxe value. A version or data-module-only change kept all three.
+- **Code review · Windows · 1.26.71.1** World and entity lookups use the pack header string in ContextConfig. ItemStack lookups use the script module string.
+- **Observed · Windows · 1.26.71.1** Restoring the original pack exposed all three values after saving with different UUIDs or saving without the pack.
+- **Observed · Windows · 1.26.71.1** Clearing the world, player and pickaxe in A preserved the same key in B on all three targets after reopening.
+- **Open question** How does this behave on older saves with overlapping module and header keys or after migration to Realms?
+
+### Budget block storage across state changes<RuleAnchor id="tech-dp-block" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two packs each used 1,024 bytes on the same block. One string held 987 UTF-8 bytes and 36 numbers fit.
+- **Code review · Windows · 1.26.71.1** For each header, block storage subtracts the previous cost and adds the replacement. A string costs 37 bytes plus its payload. Other values cost 28 bytes each.
+- **Observed · Windows · 1.26.71.1** Values survived state changes and a reload. Replacing the block with another storage-enabled ID or breaking and placing it again left the store empty.
+- **Observed · Windows · 1.26.71.1** After a script module swap, block values stayed visible. Changing the header hid values only from the affected pack.
+- **Observed · Windows · 1.26.71.1** The (+DATA) label on block.getItemStack(1, true) did not establish either pack’s block keys. Placing the granted item immediately or after a rejoin produced empty storage.
+- **Observed · Windows · 1.26.71.1** With experiments off in Survival, each pack updated minecraft:block&#95;dynamic&#95;properties on the single collected drop and wrote it back. Both values survived a rejoin and placement while the on state reset.
+- **Code review · Windows · 1.26.71.1** The item-side block property setter uses the block budget check and dedicated serialization. The (+DATA) label is produced on a separate path.
+- **Open question** How can concurrent breaks and pickups of identical machines be correlated without duplication?
+
+### Transfer block properties with loot<RuleAnchor id="tech-dp-drop" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** In Survival with Upcoming Creator Features, carry&#95;over&#95;block&#95;entity&#95;data and dynamic&#95;properties set to true preserved both packs’ keys in the drop and placed block. With the experiment off the function was rejected but the item dropped.
+- **Code review · Windows · 1.26.71.1** A separate loot registry checks an experiment flag. The enabled dynamic&#95;properties branch calls the same serialization routine as the item-side block setter.
+- **Open question** Which keys remain readable on the item and placed block across a pack header or script UUID change?
 
 ### Check non-player pitch persistence<RuleAnchor id="tech-pitch" />
 
@@ -222,7 +267,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../scripting/events.mdx)
 
 - **Observed · Linux BDS · 1.26.70.3** In a two-pack beforeEvents.explosion test, cancellation in the first pack skipped the next handler.
-- **Open question** Does this apply to multiple handlers in a single pack?
+- **Observed · Windows · 1.26.71.1** For explosions, breaking and block interaction in one pack, a later subscriber writing false to cancel on the same event allowed the action after an earlier true.
+- **Observed · Windows · 1.26.71.1** With one subscriber per pack for the same three events, cancellation in the first pack skipped the second. Reversing pack order changed which ran first.
+- **Code review · Windows · 1.26.71.1** The inner signal loop does not check cancellation after each subscriber. The outer loop skips later signals when a signal returns canceled.
+- **Observed · Windows · 1.26.71.1** Across 72 trials with either dependency direction or none and both active orders, the first active pack ran first. After A canceled, its glass-only subscriber could clear cancellation for glass while stone stayed protected.
+- **Observed · Windows · 1.26.71.1** Before and after a player break, a match in either blockTypes or permutations passed. Empty arrays alone matched all ten actions.
+- **Code review · Windows · 1.26.71.1** A match in either list or two empty lists reaches the common subscriber check.
+- **Observed · Windows · 1.26.71.1** With one pack, throwing before canceling allowed the break. Throwing after cancellation left the stone in place and both later subscribers read true. Throwing in the first after callback did not stop the next two.
+- **Observed · Windows · 1.26.71.1** Replacing the second listener inside the first after callback left the original listener on that action. The next two actions ran the previous third listener followed by the replacement.
+- **Code review · Windows · 1.26.71.1** The after-break signal defers additions and removals in separate lists until its dispatch depth reaches zero.
+- **Open question** If the first pack throws synchronously before or after canceling, which callbacks in the second pack run and what happens to the block?
 
 ### Detect an open chest<RuleAnchor id="tech-container-filter" />
 
@@ -467,7 +521,10 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Not reproduced · Windows · 1.26.65.1** After a 30-button form, a four-button form reported 4 for #form&#95;button&#95;length.
 - **Observed · Windows · 1.26.52** A smaller form retained the previous large count.
 - **Code review · Windows · 1.26.70.3** The client reads the length of the current form’s buttons array.
-- **Open question** Which screen reuse or binding conditions leave a stale size?
+- **Observed · Windows · 1.26.71.1** Across 20 opens, always and always&#95;when&#95;visible tracked the current rows, including four after 93. The visible condition left a blank label and no visible cells.
+- **Observed · Windows · 1.26.71.1** In seven rows with four buttons, a header, a label and a divider, clicking the last button returned 3 in the response and selection.
+- **Code review · Windows · 1.26.71.1** The current array counts all rows. Clicks read option&#95;index. Both visible and always&#95;when&#95;visible check visibility.
+- **Open question** When can a retained native screen or a different router miss a refresh?
 
 ### Check slot and overlay input<RuleAnchor id="tech-slot-input" />
 
@@ -830,7 +887,12 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../content/worldgen-and-features.mdx)
 
 - **Observed** The /place featurerule command succeeded despite a file name mismatch log.
-- **Open question** Does the rule generate features naturally in new chunks?
+- **Observed · Windows · 1.26.71.1** Both renamed worlds logged the error and generated one marker per chunk in all 18 chunks. Matching names did the same. Zero attempts left both areas empty.
+- **Code review · Windows · 1.26.71.1** After reporting a rule file name mismatch, the loader rejoins the matching registration path.
+- **Observed · Windows · 1.26.71.1** After clearing the western markers, the command placed one in each of four one-attempt worlds. The zero-attempt world reported an error and placed none.
+- **Observed · Windows · 1.26.71.1** In five world copies, none of the 75 positions with saved chunk keys received the new marker. All 15 visited positions without keys and all 90 unvisited positions received it.
+- **Code review · Windows · 1.26.71.1** Storage lookup and task selection are separate. One load path attempts a transition from 1 to 6. Decoration is selected by a transition from 4 to 5.
+- **Open question** How do block changes, time spent in the area and nearby structures affect the 15 visited positions with no saved keys?
 
 ### Check runtime biome changes<RuleAnchor id="tech-biome-edit" />
 

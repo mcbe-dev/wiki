@@ -279,7 +279,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 ### Button data and cells
 
-- The action form collection is named `form_buttons`, and its values are `#form_button_text` (text) and `#form_button_texture` (icon path). The button count is `#form_button_length`, and the vanilla factory length is `#form_button_contents`.
+- The action form collection is named `form_buttons`, and its values are `#form_button_text` (text) and `#form_button_texture` (icon path). The total row count is `#form_button_length`, and the vanilla factory length is `#form_button_contents`.
 - A pressable cell needs a `collection_details` binding and `$pressed_button_name: "button.form_button_click"` on the cell itself. Without them the script gets `canceled` (COL-04).
 - Inside a window created by the router, set the grid length and the cell's `collection_details` to `binding_condition: "always"` (COL-47). Labels filled without `always` when the collection binding came first and the view binding that cuts its value came after (BND-37).
 - A fixed `collection_index` cell must be a direct child of a `stack_panel` that has `collection_name`. For a 2D layout, put horizontal stack rows with `collection_name` inside a vertical stack (COL-38, COL-50).
@@ -333,10 +333,28 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 | The same form piles up several times | A form is sent on every item use event | Add a cooldown or a check for an open form |
 | The form does not show and is canceled at once | Another UI such as chat is open (`UserBusy`) | Reopen at intervals of a few ticks |
 
+## Grid row count
+
+For a variable grid, bind `#form_button_length` with `always` and handle selections in the **order you added the buttons**. A header or a description also occupies a row. To keep the same numbers across empty slots, send a `button()` for each placeholder and ignore those selections in the script.
+
+In a local Windows 1.26.71.1 release world with experiments off, we compared three grids in one router. The pack requested `@minecraft/server` 2.6.0 and `@minecraft/server-ui` 2.0.0. The game resolved them to 2.12.0 and 2.4.0 respectively. We alternated 30 and four buttons and also opened a four-button form after 93. We compared the label and visible cells on each of 20 opens. `{measured}`
+
+| Length binding condition | Label / cells for four rows after 93 | One header, label and divider plus four buttons |
+| --- | --- | --- |
+| `always` | 4 / 4 | 7 / 7 |
+| `visible` | blank / 0 | blank / 0 |
+| `always_when_visible` | 4 / 4 | 7 / 7 |
+
+Clicking the seventh row in the mixed form returned `3` in both the response packet and `selection`. The client puts all rows in the array and assigns an `option_index` to buttons only. The length getter has no comparison with a previous maximum. `{code}`
+
+![The same mixed form shows seven rows for A and W with a blank label and no cells in the center V grid](/img/design/addon-runtime/form-reuse-19.jpg)
+
+A blank label tells us nothing about its numeric value. Caching the `ActionFormData` for each size produced the same results. Native screen reuse and the timing of other factory layouts remain unverified. See `trials/addon-runtime/results/forms.json`.
+
 ## Version conditions
 
 - On Windows 1.26.65, an expression that divides a string by a number froze the client. It did not freeze on mobile 1.26.63. On every version, convert with `(#v - 0)` before dividing (EXP-49).
-- `#form_button_length` staying at the button count of the largest form seen so far was measured on Windows 1.26.52 and did not reproduce on Windows 1.26.65.1 `{conflict}` (COL-34). If the grid cell count must be exact, send the cell count separately.
+- `#form_button_length` staying at the button count of the largest form seen so far was recorded on Windows 1.26.52. The tests on 1.26.65.1 and 1.26.71.1 did not reproduce it `{conflict}` (COL-34). Try shrinking the form on the target screen. If cells remain, send the count separately.
 - The modal form `multiselect` row exists in vanilla from 1.26.50. The 1.26.60 preview vanilla gives this row an upper label and a tooltip and changes the head button text to `#multiselect_option_text`. A pack that redraws this row checks the vanilla file again on each version (HOST-47).
 - `@minecraft/server-ui` has no `multiselect` in `ModalFormData` up to the 26.70 preview versions (2.4.0-rc, 2.5.0-beta) (COL-21).
 

@@ -172,7 +172,7 @@ my_worldgen_bp/
 
 - Features, feature rules, structures and jigsaw files all go in the BP. In the RP they fail silently.
 - Folder names: `features/`, `feature_rules/`, `structures/`, `worldgen/structures/`, `worldgen/structure_sets/` (plural), `worldgen/template_pools/`, `worldgen/processors/`. `world_gen`, `worldgen/jigsaw_structures` and singular `structure_set` do not work.
-- The feature rule file name equals the name part of its identifier (MCPE-242144). When they differ, the Content Log shows `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'` and entering the world shows "At least one of your resource or behavior packs failed to load." `/place featurerule` still succeeded; whether such a rule generates naturally was not measured `{measured}`.
+- The feature rule file name equals the name part of its identifier (MCPE-242144). When they differ, the Content Log shows `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'` and entering the world shows "At least one of your resource or behavior packs failed to load." `/place featurerule` still succeeded. In [separate Windows 1.26.71.1 runs](../content/worldgen-and-features.mdx#rule-filename), the renamed rule generated a marker in each of 18 unvisited chunks in each of two worlds. A name error alone cannot diagnose failed generation `{measured}`.
 - A feature file name may differ from the identifier. `wiki:odd_ore` in `features/some_other_name.json` loaded with no error and was placed with `/place feature wiki:odd_ore` `{measured}`.
 - `places_feature` equals the feature identifier character for character. Pointing at a missing ID is an error.
 - A feature is registered only when at least one feature rule references it (MCPE-242142). A feature without a rule cannot be used even with `/place feature`, which fails with `Syntax error: Unexpected "wiki:rule_less_ore"`. To use it only with `/place` and no natural placement, reference it from a rule with `iterations` 0 `{measured}`.
@@ -198,13 +198,13 @@ my_worldgen_bp/
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| No feature generates at all | No feature rule, the files are in the RP, or the rule file name differs from the identifier (MCPE-242144) | Put a file named after the identifier in the BP's `feature_rules/` |
+| No feature generates at all | Missing rule, files in the RP, zero `iterations`, or unmet biome or replacement conditions | Use a matching name in the BP’s `feature_rules/`. Check new chunks with one iteration and 100% chance. |
 | scatter does not work | Usually a JSON error (a missing comma) | Lint it and read the Content Log |
 | The biome filter is ignored | `has_tag` or a biome ID was used | Use `has_biome_tag` with a tag |
 | `unknown variable variable.worldz` | y comes before x and z in `coordinate_eval_order` | Put y last |
 | A structure or tree is cut at a chunk border (no log) | It exceeds the 3x3 chunk limit | Shrink it to 16x16 or less and place it at x and z 8, or use jigsaw |
 | An ore is shifted by +8 or a large ore stops on one side | `ore_feature` bug (MCPE-242122). `/place feature` places with the same x, z +8 offset `{measured}` | Give it a +8, +8 offset with a scatter |
-| Square borders remain after changing a feature | Old chunks saved on disk | Create a new world. Deleting only the db files and keeping the seed also works |
+| Square borders remain after changing a feature | Old chunks saved on disk | Compare a new world with a [copy of the old world](../content/worldgen-and-features.mdx#updating-a-feature) using the same seed |
 | Nothing generates on superflat | Superflat does not run biomes, structure sets or feature rules | Look in a normal world or test with `/place` |
 | `structure not found` | There is no namespace folder under `structures/` | Move it to `structures/<namespace>/<name>.mcstructure` |
 | `Empty or non-existent pool` | The pool ID, namespace, `location` or letter case is wrong | Align `start_pool`, the pool identifier and the `location` path |
@@ -234,7 +234,7 @@ my_worldgen_bp/
 ## How to check
 
 1. Put the pack in `development_behavior_packs` and restart the game. Turn on the Content Log under Creator in Settings.
-2. Create a new world after each change. New features and jigsaws do not apply to chunks that were already generated. Write down the seed to compare with the same seed.
+2. Record the seed and create a fresh world after each change. To test an update, compare areas that retained old blocks with unvisited areas in a copy of the original world. A visit alone does not establish that a chunk was saved. For jigsaws, check the structure boundaries separately.
 3. In chat, run `/place feature wiki:my_ore_feature` and `/place featurerule wiki:my_ore_feature_rule` to see the placement. `ore_feature` places +8 away on x and z from the given coordinates, so put the test stone box around X+8, Z+8. With the box centered on X, Z the command says "Feature could not be placed at this location." and places nothing `{measured}`. `/place` cannot run from command blocks or functions. It also works in loaded chunks of a superflat world. The result of `/place feature` can differ from natural placement, and the placed result sometimes stays invisible until the world is reopened.
 4. Look at natural generation in new chunks of a normal world. The example ore shows as diamond block veins in stone between y -32 and 64. While testing, set large values such as `scatter_chance` 100 and `iterations` 1, then lower them later.
 5. Place the jigsaw with `/place structure wiki:hut ~~~`, and check piece connections with `/place structure ... keepJigsaws=true` or `/place jigsaw <pool> <target> <depth> ~~~ true`. The `terrain_matching` projection does not work with `/place`.

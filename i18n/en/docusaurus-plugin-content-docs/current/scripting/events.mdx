@@ -14,6 +14,9 @@ sources:
   - better-pm-ac
 ---
 
+import CancelGuards from '@site/src/examples/CancelGuards.mdx';
+import BreakFilter from '@site/src/examples/BreakFilter.mdx';
+
 ## Four branches of events
 
 Events are used in the way that "a subscribed callback receives an event object". The official documentation divides events into four groups (Source: ms-learn, `creator/Documents/scripting/events.md`).
@@ -69,6 +72,25 @@ const handler = world.afterEvents.playerSpawn.subscribe((e) => { /* ... */ });
 world.afterEvents.playerSpawn.unsubscribe(handler);  // the same reference is needed
 ```
 
+### Combining block types and permutations
+
+**To protect a specific state, supply only `permutations`.** Including all oak logs in `blockTypes` would also block the other axes. Skip registration when there are no targets. For an existing subscription, pass the returned callback to `unsubscribe`.
+
+<BreakFilter />
+
+`{measured}` In a local Windows 1.26.71.1 release world with experiments off and `@minecraft/server` 2.12.0, we registered the same [BlockEventOptions](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockeventoptions?view=minecraft-bedrock-stable) before and after a player break. With cancellation disabled, we broke stone, glass and oak logs on three axes, then repeated in reverse. Counts are out of ten per phase.
+
+| `blockTypes` | `permutations` | Matches | Before / after |
+| --- | --- | --- | --- |
+| Omitted or empty | Omitted or empty | All blocks for each of the four combinations | 10 / 10 each |
+| Glass | Omitted | Glass | 2 / 2 |
+| Omitted | X-axis log | X-axis log | 2 / 2 |
+| Glass | X-axis log | Glass and X-axis logs | 4 / 4 |
+| Oak log | X-axis log | Logs on all three axes | 6 / 6 |
+| Air | Omitted | None | 0 / 0 |
+
+After each break `event.block` was air, yet the filters matched the broken block. Read the original state from `brokenBlockPermutation`. `{code}` Both phases have a path that accepts a match in either list and a path that accepts two empty lists. Other signals and namespace filters need separate tests.
+
 ### Long jobs and tick time
 
 Count completed units of work when reporting progress for `system.runJob`. On Windows 1.26.65 an idle tick allowed roughly 18 ms, but a tick interval above 50 ms left only one step per tick. A fixed estimate of iterations per tick would drift under load. `{measured}` [Trial conditions](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering)
@@ -102,6 +124,51 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 // /scriptevent my:ping hello
 ```
 
+## Cancellation within and across packs
+
+When region protection and tool restrictions subscribe separately, **write `event.cancel = true` only when blocking the action**. A second subscriber that always assigns `event.cancel = isBlocked` can undo an earlier decision whenever its own condition is false. The example protects diamond blocks and separately checks for a player whose mining is locked.
+
+<CancelGuards />
+
+We compared `explosion`, `playerBreakBlock` and `playerInteractWithBlock` in a local Windows 1.26.71.1 release world with experiments off and `@minecraft/server` (requested 2.6.0, resolved 2.12.0). Within one pack, both callbacks received **the same event object**. After a cancellation, the next callback still ran, read `true` and could change it to `false`. With one callback in each of two packs, cancellation in the first pack skipped the second pack. `{measured}`
+
+| First action → second action in execution order | Two subscribers in one pack | One subscriber in each of two packs |
+| --- | --- | --- |
+| Leave → leave, or false → false | Both ran, allowed | Both ran, allowed |
+| Leave → true, or false → true | Both ran, canceled | Both ran, canceled |
+| true → leave, or true → true | Both ran, canceled | Only the first ran, canceled |
+| true → false | Both ran, **allowed** | Only the first ran, **canceled** |
+
+“Leave” means no assignment to `cancel`. Order matched subscription order within one pack and the `world_behavior_packs.json` array across the two packs we tested. Reversing A and B produced the same table relative to whichever ran first. This table covers two independent packs.
+
+When allowed, the explosion replaced the glass with air, breaking replaced stone with air, and interaction moved the lever from off to on. Each corresponding after event fired once. Canceled actions left the target intact and produced no after event. These results cover 168 trials with confirmed input. Missing and repeated inputs are separate in `trials/addon-runtime/results/events-held.json`.
+
+`{code}` In this build the inner signal loop does not inspect cancellation after each subscriber. The outer loop reads the final value when a signal returns and decides whether to proceed. Avoid relying on a later pack’s before callback for logging or rewards.
+
+### When protection fails only on glass
+
+`{measured}` Two packs subscribed to `playerBreakBlock` with server module 2.12.0 on the same build. A canceled every break. A second subscriber **in A** wrote `cancel = false` for glass only. B wrote only `false` in this condition. All 12 stone breaks were canceled. For all 12 glass breaks, the second subscriber cleared cancellation on the same object and the glass broke. In the 12 trials where B canceled first, neither A subscriber ran, even for glass.
+
+Across six worlds we reversed the active pack order and varied the dependency (none, A depends on B, B depends on A). The first active pack ran first in each case. Including unchanged controls, 36 of 72 actions succeeded and 36 were canceled. Avoid relying on `dependencies` for protection priority.
+
+### Callback failures and subscription changes
+
+**An exception alone did not cancel the break.** Decide whether to block the action first. When denying it, set `event.cancel = true` before optional work that might fail. When turning rewards off, check the enabled flag inside the handler too. Another callback can unsubscribe it while it is still due to run for the current action.
+
+In the same local Windows environment, one pack registered three callbacks each for the before and after signals of `playerBreakBlock`. Each of eight conditions changed only the first break attempt. We reset the stone and tried twice more, then repeated all conditions in reverse order for 48 actions. `{measured}`
+
+| First action | Outcome of that action | Next two actions |
+| --- | --- | --- |
+| Allow or cancel without an exception | Air when allowed, stone when canceled | Both allowed |
+| Throw in the first before callback before writing cancel | The next two read false and the stone broke | Both allowed |
+| Throw after setting cancel to true | The next two read true, the stone remained and no after callback ran | Both allowed |
+| Throw in the first after callback | The stone had broken and both remaining after callbacks ran | All three after callbacks ran |
+| Replace the second listener from the first after callback | Original second, then third | Third, then replacement |
+
+Replacing the after listener immediately or via `system.run` produced the same listener order. The before callback cannot change subscriptions directly, so we deferred that replacement via `system.run`. The new before listener ran last starting with the next break. [Before signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeeventsignal?view=minecraft-bedrock-stable) · [After signal](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockaftereventsignal?view=minecraft-bedrock-stable)
+
+`{code}` The after signal queues additions and removals separately while iterating and applies them when the outermost loop finishes. The exception results cover synchronous callbacks in a single pack. Cross-pack effects and asynchronous failures remain untested. See `trials/addon-runtime/dispatch.js` and `results/dispatch*.json`.
+
 ## Order of after-event handling
 
 After events that occur in the same tick are delivered in a fixed order decided by the engine. Mojang's order table (`engine-after-events-ordering.json` in bedrock-samples) is a list per module version. For example, in 1.3.0 the order is `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave`, and in 1.4.0 `ScriptEventCommandMessage` comes first, followed by `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, the item use family, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit` and `TripWireTrip` (Source: bedrock-samples).
@@ -131,9 +198,9 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Do not destructure `cancel` in before**: `({cancel}) => { cancel = true }` changes only a copy. Always `event.cancel = true`. `cancel` is only a property that cancels the action and does not end the callback, so `return` to skip the code after it.
 - **unsubscribe**: `subscribe()` returns the callback you passed, and `unsubscribe(sameReference)` needs the same reference. It is used for toggleable modules, listeners limited to an entity's lifetime, and one-shot handlers. Do not subscribe to other events inside an event callback (handlers accumulate and leak).
 - **Filter options are the second argument**: `entityHurt.subscribe(cb, { entityFilter: { type: "minecraft:wolf" } })`, `{ entityFilter: { tags: ["parrying"] } }`, `{ allowedDamageCauses: [...] }`, `{entityTypes:["minecraft:player"]}` for `entityHealthChanged`, `{buttons:[InputButton.Jump], state: ButtonState.Pressed}` for `playerButtonInput`. They are server-side filters so efficient.
-- **Multiple subscriptions to the same event**: All handlers run. There is no measurable performance problem, but dispatching with an object map keyed by typeId (`handlers[typeId]?.(event)`) or merging into one is the tidy way. There is also a case where subscribing to the same event several times in one file tangled the behavior.
+- **Multiple subscriptions to the same event** — Combine checks or write only when canceling. See [cancellation within and across packs](#cancellation-within-and-across-packs) before relying on another pack to run.
 - **Only before can cancel**: After events cannot be canceled, and not every after has a before counterpart. List of before events: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldbeforeevents` . You cannot make custom before/after events (the bridge between C++ and QuickJS).
-- **Several packs subscribing to the same before**: once a handler sets `cancel` to true, the other packs' handlers later in the order are not called `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Two packs subscribed to `world.beforeEvents.explosion`, and it was measured twice with the pack order swapped. When the first pack set true, the second pack's handler did not run and the explosion was cancelled. When the first pack set false or left it alone, the second pack was called, and setting true there cancelled it. When both set false or left it alone, it exploded. The result looks like OR, but the reason is "once cancelled, the remaining handlers are skipped", and one pack cannot turn another pack's true back to false. The earlier statement ("one pack's cancel does not stop other packs' handlers") and the report that "the last assignment decides" both disagree with this. Several handlers within one pack and other before events were not measured.
+- **Several packs subscribing to the same before** — Two packs subscribed to `world.beforeEvents.explosion` on Linux BDS 1.26.70.3 (2026-12-10), with pack order reversed for a second run. When the first pack left `true`, the second callback was skipped and the explosion was canceled. When the first wrote `false` or left the value alone, the second pack could still cancel. `{measured}` This BDS test did not cover multiple subscribers in a single pack. Earlier reports that later packs would still run conflict with this observation.
 - **After-event order table**: `https://github.com/Mojang/bedrock-samples/blob/main/metadata/engine_modules/engine-after-events-ordering.json` . Within the same tick the order StartBreak, then Break or Cancel, is guaranteed. The order can get mixed such as a wind charge explosion vs an arrow hit.
 
 #### Renamed or removed events (migration table)

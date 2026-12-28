@@ -90,8 +90,14 @@ test('catalog rejects missing IDs, missing packs, incorrect observations and bad
 
 test('all packs have techniques and cross-checks require a matching environment', () => {
   assert.ok(data.addons.every(a=>a.techniques.length));
-  assert.equal(find({verification:'paired'})[0].id,'tech-image-clip');
+  const paired = new Set(find({ verification: 'paired' }).map(t => t.id));
+  for (const id of ['tech-image-clip', 'tech-step-on', 'tech-dp-owner', 'tech-dp-limit', 'tech-cancel',
+    'tech-dp-block', 'tech-dp-drop', 'tech-forms', 'tech-aux-id', 'tech-feature-name']) {
+    assert.ok(paired.has(id), id);
+  }
   assert.ok(find({verification:'rule-conflict'}).some(t=>t.id==='tech-forms'));
+  assert.ok(find({q:'carry_over_block_entity_data', toggles:'required'}).some(t=>t.id==='tech-dp-drop'));
+  assert.ok(!find({toggles:'off'}).some(t=>t.id==='tech-dp-drop'));
   const bad = structuredClone(knowledge);
   const key = bad.claims.find(c=>c.id==='claim-image-clip-native').experiments[0];
   bad.experiments.find(e=>e.id===key).build='0.0.0';

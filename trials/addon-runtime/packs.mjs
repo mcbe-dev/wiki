@@ -1,0 +1,293 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { formDefinitions, serverForm } from './form-ui.mjs';
+import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
+
+function uuid(label) {
+  const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), 'a' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
+}
+
+function json(path, value) {
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
+}
+
+function pack(root, name, script, config, ids = [name, name, name], version = [1, 0, 0], api = '2.6.0', dependencies = [], minimum = [1, 26, 30]) {
+  const dir = join(root, 'behavior_packs', name);
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  const [header, data, code] = ids.map((key, i) => uuid(script + '/' + i + '/' + key));
+  json(join(dir, 'manifest.json'), {
+    format_version: 2,
+    header: { name: 'Wiki trial ' + name, description: 'Disposable test world only',
+      uuid: header, version, min_engine_version: minimum },
+    modules: [
+      { type: 'data', uuid: data, version },
+      { type: 'script', language: 'javascript', uuid: code, version, entry: 'scripts/main.js' }
+    ],
+    dependencies: [{ module_name: '@minecraft/server', version: api }, ...dependencies]
+  });
+  const source = readFileSync(new URL(script + '.js', import.meta.url), 'utf8');
+  writeFileSync(join(dir, 'scripts/main.js'), source.replace('/*CONFIG*/{}', JSON.stringify(config)), { flag: 'wx' });
+  return { pack_id: header, version };
+}
+
+export const storage = {
+  seed: ['a', 'a', 'a'],
+  version: ['a', 'a', 'a'],
+  script: ['a', 'a', 'b'],
+  data: ['a', 'b', 'a'],
+  header: ['b', 'a', 'a'],
+  other: ['b', 'b', 'b'],
+  restore: ['a', 'a', 'a']
+};
+
+// Each entry is one matching permutation. "v" changes only a built-in property.
+export const layouts = {
+  base: ['v'], add: ['b'], repeat: ['ab'], same: ['a'],
+  missing: ['c'], restore: ['ac'], overlap: ['b', 'd'],
+  reverse: ['d', 'b'], tail: ['b', 'v'], gate: ['b', 'c'], front: ['c', 'b']
+};
+
+export const lifeCases = ['base', 'add', 'same', 'repeat', 'missing', 'restore', 'gate', 'front'];
+
+function block(name) {
+  const custom = id => ['aw:' + id, { label: id + '_state' }];
+  return {
+    format_version: '1.26.30',
+    'minecraft:block': {
+      description: { identifier: 'aw:' + name, states: { 'aw:on': [false, true] } },
+      components: {
+        'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+        'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+        'aw:a': { label: 'a_base' }
+      },
+      permutations: layouts[name].map((ids, index) => ({
+        condition: index ? "q.block_state('aw:on') == 1" : "q.block_state('aw:on')",
+        components: ids === 'v' ? { 'minecraft:light_emission': 7 } : Object.fromEntries([...ids].map(custom))
+      }))
+    }
+  };
+}
+
+export function generate(out) {
+  mkdirSync(out, { recursive: true });
+  function scenario(name, build, resources = []) {
+    const root = join(out, name);
+    mkdirSync(root);
+    json(join(root, 'world_behavior_packs.json'), build(root));
+    json(join(root, 'world_resource_packs.json'), resources);
+  }
+  for (const [name, ids] of Object.entries(storage)) {
+    scenario(name, root => [
+      pack(root, 'store', 'storage', { name }, ids, [1, 0, name === 'version' ? 1 : 0])
+    ]);
+  }
+  scenario('capacity', root => [pack(root, 'capacity', 'capacity', {})]);
+  for (const mode of ['matched', 'mismatch', 'control', 'upgrade']) {
+    scenario('gen-' + mode, root => {
+      const def = pack(root, 'generation', 'generation', {});
+      const dir = join(root, 'behavior_packs/generation');
+      mkdirSync(join(dir, 'features'));
+      mkdirSync(join(dir, 'feature_rules'));
+      json(join(dir, 'features/marker.json'), {
+        format_version: '1.21.0',
+        'minecraft:single_block_feature': {
+          description: { identifier: 'aw:marker' },
+          places_block: mode === 'upgrade' ? 'minecraft:emerald_block' : 'minecraft:diamond_block',
+          enforce_placement_rules: false, enforce_survivability_rules: false, may_replace: ['minecraft:air']
+        }
+      });
+      const file = mode === 'mismatch' ? 'other_name' : 'marker_rule';
+      json(join(dir, 'feature_rules', file + '.json'), {
+        format_version: '1.13.0',
+        'minecraft:feature_rules': {
+          description: { identifier: 'aw:marker_rule', places_feature: 'aw:marker' },
+          conditions: {
+            placement_pass: 'surface_pass',
+            'minecraft:biome_filter': [{ test: 'has_biome_tag', operator: '!=', value: 'nether' }]
+          },
+          distribution: { iterations: mode === 'control' ? 0 : 1, coordinate_eval_order: 'zyx', x: 4, y: 286, z: 6 }
+        }
+      });
+      return [def];
+    });
+  }
+  for (const key of ['seed', 'script', 'header', 'carry']) {
+    const action = key === 'carry' ? 'carry' : 'locker';
+    const name = action === 'carry' ? action : 'locker-' + key;
+    scenario(name, root => {
+      // Carry uses pack()'s folder-based default IDs. Only the storage cases vary one UUID.
+      const owner = key === 'carry' ? undefined : storage[key];
+      const packs = ['A', 'B'].map(role =>
+        pack(root, 'locker-' + role, action, { name, role }, role === 'A' ? owner : ['c', 'c', 'c'],
+          [1, 0, 0], '2.12.0', [], [1, 26, 50])
+      );
+      const dir = join(root, 'behavior_packs/locker-A/blocks');
+      mkdirSync(dir);
+      for (const id of ['locker', 'other_locker']) {
+        json(join(dir, id + '.json'), {
+          format_version: '1.26.50',
+          'minecraft:block': {
+            description: { identifier: 'aw:' + id, states: { 'aw:on': [false, true] } },
+            components: {
+              'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+              'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+              'minecraft:block_entity': { dynamic_properties: true }
+            },
+            permutations: [{ condition: "q.block_state('aw:on')", components: { 'minecraft:light_emission': 7 } }]
+          }
+        });
+      }
+      return packs;
+    });
+  }
+  scenario('drops', root => {
+    const bps = ['A', 'B'].map(role =>
+      pack(root, 'drops-' + role, 'drops', { role }, undefined, [1, 0, 0], '2.12.0', [], [1, 26, 70]));
+    const dir = join(root, 'behavior_packs/drops-A');
+    mkdirSync(join(dir, 'blocks'));
+    mkdirSync(join(dir, 'loot_tables/blocks'), { recursive: true });
+    for (const name of ['plain', 'disabled', 'enabled']) {
+      const identifier = 'aw:' + name;
+      const file = 'loot_tables/blocks/' + name + '.json';
+      const entry = { type: 'item', name: identifier };
+      if (name !== 'plain') {
+        entry.functions = [{ function: 'carry_over_block_entity_data', dynamic_properties: name === 'enabled' }];
+      }
+      json(join(dir, file), { pools: [{ rolls: 1, entries: [entry] }] });
+      json(join(dir, 'blocks', name + '.json'), {
+        format_version: '1.26.70',
+        'minecraft:block': {
+          description: { identifier, states: { 'aw:on': [false, true] } },
+          components: {
+            'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' },
+            'minecraft:material_instances': { '*': { texture: 'stone', render_method: 'opaque' } },
+            'minecraft:block_entity': { dynamic_properties: true },
+            'minecraft:destructible_by_mining': { base_time_to_destroy: 0.05 },
+            'minecraft:loot': file
+          },
+          permutations: [{ condition: "q.block_state('aw:on')", components: { 'minecraft:light_emission': 7 } }]
+        }
+      });
+    }
+    return bps;
+  });
+  const rp = uuid('forms/rp');
+  const version = [1, 0, 0];
+  const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
+  for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {
+    const legacy = variant === 'legacy' || variant === 'readback';
+    const roles = variant === 'none' || legacy ? '' : variant;
+    const name = 'items-' + variant;
+    const id = uuid(name + '/rp');
+    scenario(name, root => {
+      const dir = join(root, 'resource_packs/icons');
+      mkdirSync(join(dir, 'ui'), { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki trial ' + name, description: 'Item ID comparison', uuid: id, version, min_engine_version: [1, 26, 30] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'ui/_ui_defs.json'), { ui_defs: ['ui/aw_items.json'] });
+      json(join(dir, 'ui/aw_items.json'), itemBoard(roles, legacy, variant === 'readback'));
+      json(join(dir, 'ui/hud_screen.json'), itemHud);
+      return (roles ? [...roles] : ['none']).map(role => {
+        const folder = 'items-' + role;
+        const def = pack(root, folder, 'items', { name, role });
+        const definitions = items[role] ?? overlaps[role];
+        if (definitions) {
+          const dest = join(root, 'behavior_packs', folder, 'items');
+          mkdirSync(dest);
+          for (const [file, item, texture] of definitions) {
+            json(join(dest, file + '.json'), {
+              format_version: '1.26.30',
+              'minecraft:item': {
+                description: { identifier: 'aw:' + item, menu_category: { category: 'items' } },
+                components: {
+                  'minecraft:icon': { textures: { default: texture } },
+                  'minecraft:display_name': { value: 'AW ' + item }
+                }
+              }
+            });
+          }
+        }
+        return def;
+      });
+    }, [{ pack_id: id, version }]);
+  }
+  scenario('forms', root => {
+    const dir = join(root, 'resource_packs/grid');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial grid', description: 'AW grid only', uuid: rp, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('forms/resources'), version }]
+    });
+    json(join(dir, 'ui/_ui_defs.json'), { ui_defs: ['ui/aw_grid.json'] });
+    json(join(dir, 'ui/aw_grid.json'), formDefinitions());
+    json(join(dir, 'ui/server_form.json'), serverForm);
+    return [pack(root, 'forms', 'forms', {}, undefined, version, '2.6.0', [
+      { module_name: '@minecraft/server-ui', version: '2.0.0' }, { uuid: rp, version }
+    ])];
+  }, [{ pack_id: rp, version }]);
+  scenario('both', root => [
+    pack(root, 'store', 'storage', { name: 'a' }, storage.seed),
+    pack(root, 'second', 'storage', { name: 'b' }, storage.other)
+  ]);
+  scenario('removed', () => []);
+  for (const split of [false, true]) {
+    for (const order of ['AB', 'BA']) {
+      const name = (split ? 'two-' : 'one-') + order;
+      scenario(name, root => (split ? [...order] : [order]).map(roles =>
+        pack(root, 'events-' + roles, 'events', { name, roles })
+      ));
+    }
+  }
+  scenario('filters', root => [pack(root, 'filters', 'filters', {}, undefined, version, '2.12.0')]);
+  scenario('dispatch', root => [pack(root, 'dispatch', 'dispatch', {}, undefined, version, '2.12.0')]);
+  for (const dependent of ['none', 'A', 'B']) {
+    for (const order of ['AB', 'BA']) {
+      const name = 'guard-' + dependent + '-' + order;
+      scenario(name, root => [...order].map(role => {
+        const other = role === 'A' ? 'B' : 'A';
+        const deps = role === dependent ? [{ uuid: uuid('guard/0/guard-' + other), version }] : [];
+        return pack(root, 'guard-' + role, 'guard', { name, role }, undefined, version, '2.12.0', deps);
+      }));
+    }
+  }
+  scenario('block-life', root => {
+    const def = pack(root, 'life', 'life', { cases: lifeCases }, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/life/blocks');
+    mkdirSync(dir);
+    for (const name of [...lifeCases, 'clock_block']) {
+      const config = block(name === 'clock_block' ? 'base' : name);
+      const data = config['minecraft:block'];
+      data.components['minecraft:tick'] = { interval_range: [3, 3], looping: true };
+      if (name === 'clock_block') {
+        data.description = { identifier: 'aw:clock_block' };
+        delete data.permutations;
+        delete data.components['aw:a'];
+        data.components['aw:clock'] = {};
+      }
+      json(join(dir, name + '.json'), config);
+    }
+    return [def];
+  });
+  for (const name of ['base', 'add', 'repeat', 'matrix']) {
+    const cases = name === 'matrix' ? Object.keys(layouts) : [name];
+    scenario('block-' + name, root => {
+      const def = pack(root, 'hooks', 'blocks', { name, cases }, [name, name, name], [1, 0, 0], '2.12.0');
+      const dir = join(root, 'behavior_packs/hooks/blocks');
+      mkdirSync(dir);
+      for (const id of cases) json(join(dir, id + '.json'), block(id));
+      return [def];
+    });
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!process.argv[2]) throw new Error('Pass a fresh output directory');
+  generate(process.argv[2]);
+}

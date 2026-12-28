@@ -73,7 +73,7 @@ tile.wiki:toggle_block.name=Toggle Block
 <ToggleScriptExample />
 
 - `blocks.json`은 쓰지 않는다. 지오메트리를 쓰는 블록에서 `blocks.json`은 `sound`만 유효하고, `textures`를 두면 `trying to override the Geometry component with blocks.json settings` 오류가 난다.
-- `wiki:toggle`은 base `components`에만 두고 퍼뮤테이션에는 `material_instances`만 둔다(MCPE-234714, 아래 표).
+- `wiki:toggle`은 base `components`에만 두고 퍼뮤테이션에는 `material_instances`만 둔다([상태별 훅 실측](../content/blocks.mdx#custom-component-dispatch)).
 - `onPlayerInteract`가 있으면 그 블록에 대고 하는 일반 사용과 설치가 막혀, 옆에 블록을 놓으려면 웅크려야 한다.
 
 ### 커스텀 지오메트리로 바꾸기
@@ -147,7 +147,9 @@ BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에
 - `bone_visibility`는 `minecraft:geometry` 객체 안에 두고, 1.26.20 이상에서는 값을 `"true"`/`"false"` 문자열이나 Molang으로 쓴다(MCPE-238524).
 - `ambient_occlusion`은 1.26.20 이상에서 숫자(0~10)다. 불리언은 엉뚱한 `invalid string` 오류를 낸다.
 - 커스텀 컴포넌트는 `components`에 `"ns:id": {}`로 직접 쓰고, `system.beforeEvents.startup`의 `blockComponentRegistry.registerCustomComponent`로 등록한다. BP manifest에 `script` 모듈과 `@minecraft/server` 2.0.0 이상이 필요하고, 컴포넌트 파일은 엔트리에서 import한다.
-- 퍼뮤테이션에 커스텀 컴포넌트를 하나라도 두면 base의 커스텀 컴포넌트가 무시된다(MCPE-234714). 그때는 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 다시 적는다.
+- 마지막으로 일치한 커스텀 컴포넌트 목록에 `onPlayerInteract`가 없으면 기본 클릭도 빠질 수 있다(MCPE-234714). [상태별 훅 실측](../content/blocks.mdx#custom-component-dispatch)에서 같은 ID를 다시 선언한 경우와 다른 ID를 추가한 경우를 비교했다.
+- [켜진 채로 놓는 기계](../content/blocks.mdx#placing-an-active-machine)는 설치 후, 틱과 파괴에 필요한 ID를 켜진 조건에도 넣는다. 파괴 직전 상태는 `brokenBlockPermutation`에서 읽는다.
+- [회수해서 다시 놓는 상자](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item)는 아이템의 `minecraft:block_dynamic_properties`를 확인한다. `(+DATA)` 표시만으로는 키가 옮겨졌는지 알 수 없다.
 - 커스텀 컴포넌트 매개변수의 중첩 깊이는 최대 2다.
 - 블록 이름 lang 키는 `tile.<ns>:<id>.name`이고 RP `texts/en_US.lang`에 둔다.
 
@@ -169,7 +171,7 @@ BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에
 | 박스 값을 바꾼 뒤 `Block type ... not found` | 박스가 허용 영역 밖이거나 `selection_box`를 배열로 썼다 | 충돌은 높이 24, 선택은 높이 16 안에 두고 선택 박스는 객체 하나로 쓴다 `{실측}` |
 | `child 'x:y' not valid here` 또는 `component found in input but not present in Schema` | 커스텀 컴포넌트가 등록되지 않았다(스크립트 오류, `itemComponentRegistry`에 등록, 옛 `format_version`, manifest에 script 모듈 없음) | 등록 조건을 맞춘다. 스크립트가 로드되어야 오류가 사라진다 |
 | `Block custom component 'x' is not being used by a block` | `format_version`이 낮거나 컴포넌트 위치가 틀렸다 | 블록 format 1.21.90 이상, `components` 안에 둔다 |
-| 커스텀 컴포넌트가 어떤 상태에서만 안 불린다 | 퍼뮤테이션에 다른 커스텀 컴포넌트가 있어 base 것이 무시됐다(MCPE-234714) | 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 적는다 |
+| 커스텀 컴포넌트가 어떤 상태에서만 안 불린다 | 마지막으로 적용된 커스텀 목록에 해당 훅이 없는지 확인 | 공통 동작을 기본에 두고 재질만 바꾸거나 해당 조건에 공통 ID도 넣는다 |
 | `Identifier must have a namespace / Failed to create Block State Description` | 상태 이름에 네임스페이스가 없다 | `ns:name`으로 쓴다 |
 | `making use of non-registered block state` | 트레이트를 켜지 않고 트레이트 상태를 읽었다 | `traits`의 `enabled_states`에 넣는다 |
 | 태그를 넣었더니 블록이 등록되지 않는다 | 태그 형식이 블록 `format_version`과 맞지 않는다 | 1.26.20 이상은 `minecraft:tags` 배열, 그 아래는 `tag:` 컴포넌트 `{실측}` |

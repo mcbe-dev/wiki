@@ -1,6 +1,6 @@
 # P1-1 · 위키 검증 현황 조사
 
-[조사 결론과 이전 기록 비교](assessment.md) · [분야별 현황과 연구 순서](summary.md) · [규칙](reports/rules.md) · [런타임 시험](reports/runtime.md)
+[애드온 개발 과제와 인게임 대조](addon-runtime.md) · [조사 결론과 이전 기록 비교](assessment.md) · [분야별 현황과 연구 순서](summary.md) · [규칙](reports/rules.md) · [런타임 시험](reports/runtime.md)
 
 개발자가 어느 조건까지 기존 결과를 재사용할 수 있는지, 무엇을 한 번 더 확인해야 하는지 찾는 자료다. Docusaurus 배포 문서와 분리해 관리한다. 조사 기준은 저장소에 기록된 빌드다. 외부 최신판의 동작은 이 자료로 보증할 수 없다.
 

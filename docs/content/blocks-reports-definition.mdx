@@ -66,7 +66,7 @@ sources:
 - **onBreak**: 1.21.130에서 실험으로 나왔다. `brokenBlockPermutation`과 `entitySource`를 주며 피스톤, 폭발, 지지 상실로 깨질 때도 발생한다. 2칸짜리 블록의 양쪽을 부수거나 폭발 전용 루트를 만들 때, 그리고 부서진 블록 상태를 보존할 때 쓴다. 생존성(survivability) 실패로 부서질 때는 발생하지 않는다(MCPE-240755).
 - **onPlayerInteract**: 그 블록에 대고 하는 일반 사용과 설치를 막는다(웅크려야 설치 가능). 바닐라의 상호작용 조건이 이식되지 않았고 버그로 취급되지 않는다. 한 퍼뮤테이션에만 있어도 모든 퍼뮤테이션이 상호작용 가능해진다(MCPE-225746). 27.0.20 프리뷰에서는 `onPlayerInteract`와 `beforeOnPlayerPlace`가 그 훅을 쓰도록 정의한 퍼뮤테이션에서만 불린다. 활성 커스텀 컴포넌트가 하나라도 있으면 블록이 interactable이 된다. 막지 않으려면 `world.beforeEvents.playerInteractWithBlock`을 쓰고 `system.run` 안에서 처리한다(after 이벤트는 interactable 블록에서만 발생).
 - **beforeOnPlayerPlace**: `e.permutationToPlace`를 바꾸거나 `e.cancel = true`로 막는다(물 위 설치 금지 등). 이 훅을 쓰면 클라이언트 예측이 꺼져 빠른 브리징이 어려워진다. 퍼뮤테이션 안에 두면 예측이 억제되지 않았다(MCPE-238017, 2026-05-19경 수정, opaque/blend만 해당). `replace_block_item` 블록에서는 블록이 놓인 뒤에 실행된다. 아이템이 놓은 블록은 이 훅을 부르지 않는다는 보고도 있다.
-- **onPlace 주의**: 모든 설치(fill/setblock 포함)에서 발생한다. `onPlace`만 쓰면 플레이어 설치의 클라이언트 예측이 남아 잠깐 깜빡이며, `beforeOnPlayerPlace`를 정의하면 예측을 건너뛴다. 같은 틱에 부서지면 `e.block`이 `minecraft:air`일 수 있다(after 이벤트는 나중 상태를 반영). 이웃이 자리 잡기 전에 실행될 수 있으니 `system.run`으로 늦춘다.
+- **onPlace 주의**: 플레이어 설치와 fill/setblock에서 발생한다는 보고가 있다. [상태별 훅 누락 실측](./blocks.mdx#placing-an-active-machine)도 함께 본다. `onPlace`만 쓰면 플레이어 설치의 클라이언트 예측이 남아 잠깐 깜빡이며, `beforeOnPlayerPlace`를 정의하면 예측을 건너뛴다. 같은 틱에 부서지면 `e.block`이 `minecraft:air`일 수 있다(after 이벤트는 나중 상태를 반영). 이웃이 자리 잡기 전에 실행될 수 있으니 `system.run`으로 늦춘다.
 - **onNeighborChanged가 발생하는 경우**(커뮤니티 테스트): 원인과 관계없이 이웃의 블록 종류가 바뀔 때(떨어지는 블록, 텔레포트된 블록, 피스톤 머리의 뻗음과 수축, 좀벌레가 돌에 들어가고 나옴, 켜진 블록과 꺼진 블록의 교체), 원인과 관계없이 이웃의 상태가 바뀔 때(퇴비통 채움, 양조기 물약 칸, 조각된 책장의 책, vault 열림과 배출, 수상한 모래와 자갈), 물에 잠길 때 발생한다. 일부 블록 엔티티 데이터에도 발생한다: 액자와 선반의 아이템, 표지판과 매다는 표지판의 글이나 색, 화분 내용물(커스텀 화분 아이템 포함), 모닥불 아이템, 상자, 통, 셜커 상자 내용물, 종 울림, 가마솥 내용물(염료 포함), 피스톤 작동, 시련 스포너의 몹 변경, 구조물 블록의 모든 속성 변경(UI를 열고 닫기만 해도), 명령 블록 속성 변경(열고 닫기만으로는 발생하지 않음).
 - **onNeighborChanged가 발생하지 않는 경우**(커뮤니티 테스트): 커스텀 컨테이너 블록 내용물, 커스텀 블록 동적 속성 변경, 제작기(crafter) 격자, 몬스터 스포너의 몹, jigsaw 데이터, 엔드 포탈 프레임에 엔더의 눈 넣기, 침대 사용, 셜커 상자 열고 닫기, 화로 내용물, 양조기 연료와 재료 칸, 리스폰 정박기 충전, 소리 블록 조율, 주크박스 음반, 독서대 책, 그림 설치와 파괴, 장식 단지 보관과 상호작용, 신호기 활성화. 벌이 벌집에 들어가는 경우는 시험되지 않았다.
 - **onNeighborChanged의 기준**: Mojang 개발자 설명에 따르면 이 이벤트는 Script API보다 오래된 플래그가 붙은 내부 업데이트 메서드를 재사용한다. 빠진 경우는 그 업데이트가 필요 없었던 경우이고, 앞으로 추가되는 경우는 옵저버도 작동시킨다. 경험칙은 "옵저버를 작동시키는 변화는 `onNeighborChanged`도 발생시킨다"이다(Bedrock 옵저버는 소리 블록에 반응하지 않는다).
@@ -77,6 +77,8 @@ sources:
 - **손 흔들기**: 블록 컴포넌트 이벤트 절반은 손 흔들기 애니메이션을 강제한다.
 
 #### 퍼뮤테이션과 커스텀 컴포넌트 버그(MCPE-234714)
+
+아래는 당시 커뮤니티 보고다. Windows 1.26.71.1 [상태별 훅 실측](./blocks.mdx#custom-component-dispatch)에서는 상태 쪽에 같은 훅이 있을 때 기본 ID도 실행됐다.
 
 - **증상**: 매칭되는 퍼뮤테이션 중 마지막(가장 아래) 퍼뮤테이션의 커스텀 컴포넌트만 적용되고, 다른 곳에 정의한 것은 무시된다(하나의 `minecraft:custom_components` 값으로 합쳐지는 것으로 추정). 루트와 기본 퍼뮤테이션 양쪽에 있으면 퍼뮤테이션 쪽만 읽힌다. 다른 컴포넌트나 틱도 깨질 수 있다. 우회법은 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 정의하는 것이다. 2026-10 기준 미해결.
 
@@ -155,7 +157,7 @@ sources:
 - **컨테이너 제목**: container 안의 `title`(로컬라이즈 키, 예 `tile.chest.name`, 테스트용 일반 문자열 가능)이다. 예: `"minecraft:block_entity": {"dynamic_properties": true, "entity_storage": true, "container": {"slot_count": 16, "title": "Synthesis"}}`. 문서는 Microsoft Learn에 있다.
 - **할 수 없는 것**: 낙하 블록(하드코딩된 `minecraft:falling_block` 엔티티)과 애니메이션은 만들 수 없다. 상자 열림 애니메이션은 상태와 퍼뮤테이션으로 지오메트리를 단계별로 바꿔 흉내 낸다(뻣뻣함). 멀티블록이 블록 엔티티 하나를 공유하는 것도 아직 안 된다. 커스텀 UI를 블록 엔티티 컨테이너에 연결하는 방법은 확인되지 않았다(슬롯 1의 특정 이름 아이템으로 UI를 띄웠다는 소문만 있음).
 - **버그**: 레드스톤 업데이트 뒤 스크립트로 컨테이너 아이템을 바꾸면 열린 UI가 닫힌다(26.50, 버그로 추정). 눈에 묻힌(snowlogged) 컨테이너 블록 엔티티는 아이템을 떨어뜨린다.
-- **아이템으로 옮기기**: 루트 함수 `carry_over_block_entity_data`에 `dynamic_properties:true`를 주면 블록 동적 속성이 아이템으로 넘어간다(26.40, Upcoming Creator Features).
+- **아이템으로 옮기기**: 루트 함수 `carry_over_block_entity_data`에 `dynamic_properties:true`를 주면 블록 동적 속성이 아이템으로 넘어간다(26.40, Upcoming Creator Features). [1.26.71.1의 서바이벌 재설치 결과](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item)도 참고한다.
 - **블록 엔티티 이전의 저장 방법**: 블록별 데이터는 월드나 엔티티 동적 속성에 둔다(스크립트 리로드와 재시작 후에도 유지). 엔티티 기반 저장은 블록이 많으면 렉이 생기고 `/kill @e`로 사라진다. clone/fill은 가로챌 수 없다.
 - **아이템 표시**: 블록 엔티티는 attachable로 아이템을 보여줄 수 있다(블록인 척하는 엔티티, 뼈와 슬롯을 수동 매핑). Mojang은 커스텀 블록 컨테이너를 작업 중이라고 했다.
 - **요청**: `minecraft:ender_chest`/`spawner` 컴포넌트 API가 요청됐다.

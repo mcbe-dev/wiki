@@ -36,7 +36,7 @@ The full list of MS Learn block components is in the [block component index](./r
 
 1. Block features are decided by the `format_version` of the block file (the manifest `min_engine_version` affects only the Molang/commands of the BP). Custom components v2 need 1.21.90 or higher, `connection_rule` and the new traits need 1.26.0 or higher, and the `minecraft:tags` array needs 1.26.20 or higher.
 2. Register custom components with `blockComponentRegistry.registerCustomComponent("ns:id", {...})` in `system.beforeEvents.startup`, and write `"ns:id": {}` directly in the block `components`. The `minecraft:custom_components` array and `world.beforeEvents.worldInitialize` are dropped. The old trigger components (`minecraft:on_step_on`, `on_step_off`, `on_fall_on`, `on_interact`, `on_player_destroyed`, `on_player_placing`) and block `events` (`set_block`, `spawn_loot`, `swing` and others) are still listed in the 1.26.70.3 in-game docs `{docs}` but cannot be used. Format 1.26.70 rejected the block with `member "minecraft:on_step_on" is deprecated` and `member "events" is deprecated`, and formats 1.21.40, 1.20.80 and 1.20.10 with `child 'minecraft:on_step_on' not valid here.`. Turning on every experiment toggle gave the same result `{measured}`(BDS 1.26.70.3 Linux, 2026-12-09).
-3. Putting a custom component in a permutation makes the custom components in the base `components` disappear (MCPE-234714, unresolved). Define them again in every permutation.
+3. If a click stops working in one state, check the last matching list of custom components in the [permutation measurements](#custom-component-dispatch) (MCPE-234714).
 4. A block model is about 30px per axis (at most 14px outside the block), and only cubes are allowed. Geometry that is too large or invalid makes all custom blocks in that subchunk invisible (confirmed on 1.26.71.1 with a model over the size limit, [measurement record](../design/content-rendering-claims.mdx#18-block-models-culling-and-block-items)) `{measured}`.
 5. `minecraft:collision_box` accepts an array of several boxes (experimental in 1.21.130, stable in 26.0). There is only one selection box. From format 1.26.70, `min`/`max` boxes are the standard without an experiment, `origin`/`size` is deprecated, and there can be at most 32 boxes ([26.70 release changes](../basics/release-26-70.mdx)).
 6. The JSON, loot tables and behavior of vanilla blocks cannot be modified by add-ons. Silk Touch and Fortune are hardcoded, so handle them with scripts.
@@ -143,7 +143,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 - `onBreak` appeared as an experiment in 1.21.130. It gives `brokenBlockPermutation` and `entitySource` and also fires when broken by pistons, explosions and loss of support. It does not fire when broken by a survivability failure (MCPE-240755).
 - `onPlayerInteract` blocks normal use and placement against that block (placing works only while sneaking). Even if it is on only one permutation, every permutation becomes interactable (MCPE-225746). In the 27.0.20 preview, `onPlayerInteract` and `beforeOnPlayerPlace` are called only for permutations defined to use that hook (MCPE-225746 fixed). If any active custom component exists, the block becomes interactable. To avoid blocking, use `world.beforeEvents.playerInteractWithBlock` and handle it inside `system.run`. `onPlayerInteract` does not give the item that was used. An empty `onPlayerInteract` makes the player swing on right click, but it fires every time, removes the block's normal interactions and does not work with the offhand item `{single report}`.
 - `beforeOnPlayerPlace` changes `e.permutationToPlace` or blocks with `e.cancel = true`. Using this hook turns off client prediction, which makes fast bridging hard. On a `replace_block_item` block it runs after the block is placed.
-- `onPlace` fires on every placement. If broken in the same tick, `e.block` can be `minecraft:air`. It can run before neighbors settle, so delay with `system.run`.
+- `onPlace` supports placement by players and commands. [The placed state can suppress the callback](#placing-an-active-machine). If broken in the same tick, `e.block` can be `minecraft:air`. It can run before neighbors settle, so delay with `system.run`.
 - Tick timers: `minecraft:tick` has no count limit and supports delayed queued ticks, but one block cannot have two tick timers. `onRandomTick` is preferred for performance. To turn ticking off, use one state and two permutations (only one containing `minecraft:tick`).
 - Ambient effects of vanilla blocks (particles and so on) run on the client-side animate tick, not on random ticks. One explanation says each pass picks 667 positions within 16 blocks and 667 within 32 blocks (1,334 in total) and calls the block class `animateTick()` on them `{single report}`. Block ambient sounds (leaves, sand, terracotta, bushes and others) are not exposed to add-ons, so the suggested workaround is a random tick custom component that calls `dimension.playSound`.
 - Scheduled tick throughput: for each chunk-dimension pair only 100 blocks per tick run scheduled-tick behavior, and the rest cycle. When about 30 pressure plates used block `onTick`, 10-15ms spikes occurred. Player-side ticks or the projectile hit event are recommended.
@@ -151,7 +151,49 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 
 ### Permutations and the custom component bug (MCPE-234714)
 
-Only the custom components of the last (bottom-most) matching permutation apply, and those defined elsewhere are ignored. If it is in both the root and the default permutation, only the permutation side is read. The workaround is to define every custom component in every permutation. Unresolved as of 2026-10.
+If a chest stops opening in one state, find the **last matching permutation that declares custom components**. When none of those components implements `onPlayerInteract`, even the base handler can go silent. The simplest design keeps common behavior in the base and varies only materials or light. When a state needs extra logic, include the shared ID there too and supply the parameters needed in that state.
+
+#### Custom component dispatch
+
+We tested named V2 components in a local Windows 1.26.71.1 release world with experiments off, block format 1.26.30 and `@minecraft/server` 2.12.0. Base A and conditional B and D handle both interaction and state changes. C handles state changes but omits the interaction hook. A′ uses the same ID as A with different parameters. An arrow joins two simultaneously true conditions in file order.
+
+| Matching conditions while on | `onBlockStateChange` when switching on | `onPlayerInteract` on an empty-hand click while on |
+| --- | --- | --- |
+| Light only | A | A |
+| B | A, B | A, B |
+| A′ | A′ | A′ |
+| A′ and B | A′, B | A′, B |
+| C | A, C | No callback |
+| A′ and C | A′, C | A′ |
+| B → D | A, D | A, D |
+| D → B | A, B | A, B |
+| B → light only | A, B | A, B |
+| B → C | A, C | No callback |
+| C → B | A, B | A, B |
+
+`{measured}` We ran each of the 11 layouts twice in one pack. We also ran light only, B, and A′ with B twice each in separate packs. All 28 placements started off and called A once each for `beforeOnPlayerPlace` and `onPlace`. The script switched states with `setPermutation`. Switching off and both clicks while off invoked only A. The first `playerInteractWithBlock` input arrived even for rows marked “No callback”.
+
+`{code}` In this build the engine checks the state-specific list for the hook first when that list exists. Once the event is queued, dispatch combines it with the base list, preferring the state entry for duplicate IDs. This explains why A can appear in the state-change log but disappear on a click with C alone. A later light-only condition left the previous custom list in place.
+
+[Reports through October 2026](./blocks-reports-definition.mdx) describe repeating the entire list in every permutation as a workaround for MCPE-234714. The issue status and legacy `minecraft:custom_components` arrays remain open.
+
+#### Placing an active machine
+
+To place a machine already switched on, change `event.permutationToPlace` in `beforeOnPlayerPlace` and keep the machine's component ID in the active state. For break rewards, read the state from `brokenBlockPermutation` in `onPlayerBreak`. The current `block` at that position was already air in these tests.
+
+`{measured}` In the same environment we placed eight layouts off and then on by changing the pending permutation. We repeated the sequence in reverse. In this test C handles clicks only. The base definition includes a looping `minecraft:tick` at a three-tick interval. In all 32 placements the base A saw the off state before placement and the world placement event reported the requested state.
+
+| Matching conditions after placement | Recipients of each of `onPlace`, `onTick` and `onPlayerBreak` |
+| --- | --- |
+| Off or light only | A |
+| B or C → B | A, B |
+| A′ or A′ with C | A′ |
+| A′ with B | A′, B |
+| C or B → C | All three silent |
+
+Each listed component ran once after placement, eight times over 24 ticks, and once on a direct player break. In all four silent cases an adjacent control still ticked eight times. We also confirmed world placement and break events and air at the end. We did not remove `minecraft:tick` or change its interval by state, or test random ticks or explosions.
+
+`{code}` The engine selects the pre-placement handler separately. For post-placement, tick and player break it checks the bit for the specific hook before combining the selected and base lists. See `trials/addon-runtime` for packs and per-input logs and `native-notes/addon-runtime/blocks.md` for the native branches.
 
 ### Example: a block that swaps its texture with a boolean state
 
@@ -189,7 +231,7 @@ tile.wiki:toggle_block.name=Toggle Block
 
 Things to watch:
 
-- MCPE-234714 (unresolved) applies. This example puts the custom component `wiki:toggle` only in the base `components`, and the permutation holds only `material_instances`. If you add any custom component to a permutation, the custom components of the base disappear, so then define `wiki:toggle` again in every permutation.
+- This example keeps `wiki:toggle` in the base `components` and changes only `material_instances` in the permutation. If you add a custom component without an interaction hook to a permutation, also include `wiki:toggle` in that condition ([MCPE-234714 measurements](#custom-component-dispatch)).
 - With `onPlayerInteract` present, normal use and placement against that block are blocked. To place another block next to it, sneak.
 - Components are registered only in startup, so after editing the script or the block JSON, leave the world and re-enter. `/reload` does not run startup again.
 
@@ -301,7 +343,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. Only `show_ui_on_interaction` still needs Upcoming Creator Features `{docs}` (Source: minecraft-changelog-26-70). The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. The container title is `title` inside container (a localization key or a plain string for testing).
 - What cannot be done: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations. A chest opening animation is imitated by changing geometry in steps with states and permutations. A multi-block sharing one block entity also does not work yet.
 - Bugs: changing container items with scripts after a redstone update closes the open UI (26.50). A snowlogged container block entity drops its items.
-- Giving `dynamic_properties:true` to the loot function `carry_over_block_entity_data` passes block dynamic properties to the item (26.40).
+- `carry_over_block_entity_data` with `dynamic_properties: true` required Upcoming Creator Features in Windows 1.26.71.1. With experiments off, [write values to the actual drop](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
 - Storage methods before block entities: keep per-block data in world or entity dynamic properties. Entity-based storage lags with many blocks and disappears with `/kill @e`.
 
 ### container measurements (Windows 1.26.65)

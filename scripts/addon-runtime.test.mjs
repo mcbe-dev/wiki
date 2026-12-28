@@ -1,0 +1,883 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, basename } from 'node:path';
+import { unzipSync } from 'fflate';
+import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs';
+import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
+import { archive } from '../trials/addon-runtime/world.mjs';
+import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
+
+const result = name => JSON.parse(readFileSync(new URL('../trials/addon-runtime/results/' + name + '.json', import.meta.url)));
+const read = (...parts) => JSON.parse(readFileSync(join(...parts)));
+const values = r => [r.world[0], r.player[0], r.item[0]];
+const original = ['a1', 'a2', 'a3'];
+const empty = [null, null, null];
+
+function scratch(t) {
+  const parent = realpathSync(tmpdir());
+  const dir = mkdtempSync(join(parent, 'wiki-runtime-'));
+  t.after(() => {
+    const path = realpathSync(dir);
+    assert.equal(dirname(path), parent);
+    assert.match(basename(path), /^wiki-runtime-[a-z0-9]+$/i);
+    rmSync(path, { recursive: true, force: true });
+  });
+  return dir;
+}
+
+test('trial packs vary the specified UUID only and preserve active pack order', t => {
+  const root = scratch(t);
+  generate(root);
+  assert.throws(() => generate(root), { code: 'EEXIST' });
+  const get = (id, bp) => read(root, id, 'behavior_packs', bp, 'manifest.json');
+  const uuids = m => [m.header, ...m.modules].map(part => part.uuid);
+  const ids = uuids(get('seed', 'store'));
+  const changed = (id, name, reference) => uuids(get(id, name)).flatMap((v, i) => v === reference[i] ? [] : [i]);
+  for (const [id, indexes] of Object.entries({
+    version: [], header: [0], data: [1], script: [2], other: [0, 1, 2], restore: []
+  })) assert.deepEqual(changed(id, 'store', ids), indexes, id);
+  assert.deepEqual(get('version', 'store').header.version, [1, 0, 1]);
+  assert.deepEqual(read(root, 'removed', 'world_behavior_packs.json'), []);
+  for (const order of ['AB', 'BA']) {
+    const id = 'two-' + order;
+    assert.deepEqual(read(root, id, 'world_behavior_packs.json').map(p => p.pack_id),
+      [...order].map(role => get('two-AB', 'events-' + role).header.uuid));
+  }
+  const locker = uuids(get('locker-seed', 'locker-A'));
+  assert.deepEqual(changed('locker-script', 'locker-A', locker), [2]);
+  assert.deepEqual(changed('locker-header', 'locker-A', locker), [0]);
+  for (const [id, groups] of Object.entries(layouts)) {
+    const file = read(root, 'block-matrix', 'behavior_packs/hooks/blocks', id + '.json');
+    const def = file['minecraft:block'];
+    assert.equal(file.format_version, '1.26.30');
+    assert.equal(def.components['aw:a'].label, 'a_base');
+    assert.deepEqual(def.permutations.map(p => Object.keys(p.components).map(k =>
+      k === 'minecraft:light_emission' ? 'v' : k.slice(3)).join('')), groups);
+  }
+  const storage = result('storage').find(r => r.id === 'seed');
+  for (const [key, id] of [[1, ids[0]], [2, ids[0]], [3, ids[2]]]) {
+    assert.ok(storage.save.seen.some(([uuid, props]) => uuid === id && props['aw:a'] === key));
+  }
+});
+
+test('world export does not modify the source, include its DB by default or overwrite existing output', t => {
+  const root = scratch(t);
+  generate(root);
+  const tag = (n, key, value) => Buffer.from([n, key.length, 0, ...Buffer.from(key), ...value]);
+  const flags = ['MultiplayerGame', 'MultiplayerGameIntent', 'LANBroadcast', 'LANBroadcastIntent',
+    'experiments_ever_used', 'saved_with_toggled_experiments'];
+  const data = Buffer.concat([Buffer.alloc(8), ...flags.slice(0, 4).map(k => tag(1, k, [0])),
+    tag(10, 'experiments', []), ...flags.slice(4).map(k => tag(1, k, [0])), Buffer.from([0]),
+    tag(1, 'commandsEnabled', [1]), tag(3, 'GameType', [1, 0, 0, 0]),
+    tag(3, 'Generator', [2, 0, 0, 0]), tag(4, 'RandomSeed', Buffer.alloc(8)),
+    tag(4, 'LastPlayed', Buffer.alloc(8)), tag(8, 'LevelName', [1, 0, 65])]);
+  data.writeUInt32LE(data.length - 8, 4);
+  const src = join(root, 'level.dat');
+  const dest = join(root, '새 시험.mcworld');
+  writeFileSync(src, data);
+  const run = () => archive(join(root, 'forms'), root, dest);
+  run();
+  assert.deepEqual(readFileSync(src), data);
+  const zip = unzipSync(readFileSync(dest));
+  assert.ok(zip['resource_packs/grid/ui/server_form.json']);
+  assert.ok(zip['behavior_packs/forms/scripts/main.js']);
+  assert.equal(Buffer.from(zip['levelname.txt']).toString(), '새 시험');
+  const level = Buffer.from(zip['level.dat']);
+  assert.equal(level.readUInt32LE(4), level.length - 8);
+  assert.ok(level.includes(Buffer.from('새 시험')));
+  assert.ok(!Object.keys(zip).some(k => k.startsWith('db/')));
+  assert.throws(run, { code: 'EEXIST' });
+  const copy = join(root, 'copy.mcworld');
+  const scene = join(root, 'gen-matched');
+  mkdirSync(join(root, 'db'));
+  writeFileSync(join(root, 'db', 'LOCK'), 'test');
+  assert.throws(() => archive(scene, root, copy, '--copy-db'), /Missing saved database/);
+  writeFileSync(join(root, 'db', 'CURRENT'), 'trial');
+  archive(scene, root, copy, '--copy-db');
+  const saved = unzipSync(readFileSync(copy));
+  assert.equal(Buffer.from(saved['db/CURRENT']).toString(), 'trial');
+  assert.equal(saved['db/LOCK'], undefined);
+  const terrain = join(root, 'terrain.mcworld');
+  archive(scene, root, terrain, '--terrain');
+  const fresh = unzipSync(readFileSync(terrain));
+  const settings = Buffer.from(fresh['level.dat']);
+  assert.equal(settings.readInt32LE(settings.indexOf('Generator') + 'Generator'.length), 1);
+  assert.equal(settings.readBigInt64LE(settings.indexOf('RandomSeed') + 'RandomSeed'.length), 122871n);
+  assert.equal(fresh['db/CURRENT'], undefined);
+  const upcoming = join(root, 'upcoming.mcworld');
+  archive(join(root, 'drops'), root, upcoming, '--upcoming');
+  const toggled = unzipSync(readFileSync(upcoming));
+  const testLevel = Buffer.from(toggled['level.dat']);
+  assert.equal(testLevel.readUInt32LE(4), testLevel.length - 8);
+  assert.ok(testLevel.includes(Buffer.concat([tag(10, 'experiments', []),
+    ...flags.slice(4).map(k => tag(1, k, [1])), tag(1, 'upcoming_creator_features', [1]), Buffer.from([0])])));
+  assert.equal(toggled['db/CURRENT'], undefined);
+  assert.ok(!level.includes(Buffer.from('upcoming_creator_features')));
+  assert.deepEqual(readFileSync(src), data);
+  assert.throws(() => archive(scene, root, copy, '--other'), /Unknown world option/);
+  data[data.indexOf('MultiplayerGame') + 'MultiplayerGame'.length] = 1;
+  writeFileSync(src, data);
+  assert.throws(run, /MultiplayerGame/);
+});
+
+test('storage records distinguish missing keys, explicit clears and restoration after a pack change', () => {
+  const saves = result('storage');
+  const first = (id, pack) => saves.find(r => r.id === id).rows.find(r => r.op === 'read' && (!pack || r.pack === pack));
+  for (const id of ['seed', 'v1', 'd1', 'r1', 'r2']) assert.deepEqual(values(first(id)), original, id);
+  assert.deepEqual(values(first('s1')), ['a1', 'a2', null]);
+  assert.deepEqual(values(first('h1')), [null, null, 'a3']);
+  assert.deepEqual(values(first('o1')), empty);
+  assert.deepEqual(saves.find(r => r.id === 'z1').save.active, []);
+  const both = saves.find(r => r.id === 'b1').rows;
+  assert.deepEqual(both.filter(r => r.op.startsWith('clear')).map(values),
+    [[null, 'a2', 'a3'], [null, null, 'a3'], empty]);
+  assert.deepEqual(values(first('b2', 'a')), empty);
+  assert.deepEqual(values(first('b2', 'b')), ['b1', 'b2', 'b3']);
+  assert.deepEqual(result('storage-held').map(r => r.excluded), Array(2).fill('activation-not-verified'));
+});
+
+test('capacity records compare every key, including the post-save read and failed replacement', () => {
+  const [write, read] = result('capacity');
+  for (const [trial, expected] of [[write, ['world', 'player', 'stand', 'detached']], [read, ['world', 'player', 'stand']]]) {
+    const entries = trial.rows.filter(r => r.op === trial.op);
+    assert.deepEqual(entries.map(r => r.target), expected);
+    for (const row of entries) {
+      const count = row.target === 'world' ? 33 : 5;
+      assert.equal(row.width, 32000);
+      assert.equal(row.bytes, (row.width + 8) * count);
+      assert.equal(row.failure, null);
+      assert.deepEqual([row.ids, row.good], [count, count]);
+      assert.equal(row.begin, trial === write ? 0 : row.bytes);
+    }
+  }
+  assert.deepEqual(write.rows.filter(r => r.op === 'single').map(r => [r.size, r.read, !!r.error]),
+    [[32767, 32767, false], [32768, 32767, true]]);
+});
+
+test('block rows require one physical input per state, including when a hook stays silent', () => {
+  const data = result('blocks');
+  const valid = data.filter(r => !r.excluded);
+  assert.equal(valid.length, 28);
+  assert.deepEqual(data.filter(r => r.excluded).map(r => r.excluded).sort(),
+    ['missingInput', 'multipleInputs', 'multipleInputs', 'pilot', 'placement']);
+  for (const [name, groups] of Object.entries(layouts)) {
+    const group = groups.filter(g => g !== 'v').at(-1) ?? '';
+    const labels = [...(group.includes('a') ? [] : ['a_base']), ...[...group].map(c => c + '_state')];
+    const use = group === 'c' ? [] : labels.filter(s => s !== 'c_state');
+    const runs = valid.filter(r => r.rows[0].id === name);
+    assert.equal(runs.filter(r => r.rows[0].pack === 'matrix').length, 2, name);
+    assert.equal(runs.filter(r => r.rows[0].pack === name).length, ['base', 'add', 'repeat'].includes(name) ? 2 : 0);
+    for (const { id, rows } of runs) {
+      assert.deepEqual(rows.map(r => r.op), ['armed', 'empty', 'read', 'read', 'read'], id);
+      const events = i => rows[i].events.map(e => e.slice(1));
+      const off = [['input', true, false, null], ['use', 'a_base', false]];
+      assert.deepEqual(events(1), [['placing', 'a_base', false], ['placed', 'a_base', false], ['placeInput', 'aw:' + name, false]], id);
+      assert.deepEqual(events(2), off, id);
+      assert.deepEqual(events(3), [['set', false, true], ...labels.map(k => ['change', k, false, true]),
+        ['input', true, true, null], ...use.map(k => ['use', k, true])], id);
+      assert.deepEqual(events(4), [['set', true, false], ['change', 'a_base', true, false], ...off], id);
+    }
+  }
+});
+
+test('cancellation: verify every callback, after-event count and final block for both orders', () => {
+  const runs = result('events');
+  const configs = result('event-packs');
+  const masks = ['--', '1-', '-1', '10', '01', '00', '11'];
+  const kinds = {
+    blast: [['minecraft:glass', null], ['minecraft:air', null]],
+    break: [['minecraft:stone', null], ['minecraft:air', null]],
+    use: [['minecraft:lever', false], ['minecraft:lever', true]]
+  };
+  assert.equal(runs.length, 168);
+  assert.deepEqual(configs.map(c => c.scenario), ['one-AB', 'one-BA', 'two-AB', 'two-BA']);
+  for (const { id, scenario, active } of configs) {
+    const [group, order] = scenario.split('-');
+    const split = group === 'two';
+    assert.deepEqual(active.map(a => a[0]), (split ? [...order] : [order]).map(k => 'events-' + k + ':header'));
+    for (const [kind, states] of Object.entries(kinds)) {
+      for (const series of [1, 2]) {
+        const trials = runs.filter(r => r.id === id && r.kind === kind && r.series === series);
+        assert.deepEqual(trials.map(r => r.mask), series === 1 ? masks : [...masks].reverse());
+        for (const { mask, rows } of trials) {
+          const context = [id, kind, series, mask].join(' ');
+          const last = rows.at(-1);
+          const before = rows.filter(r => r.op === 'before');
+          assert.equal(rows[0].op, 'armed', context);
+          assert.deepEqual(rows[0].initial, states[0], context);
+          assert.ok(rows.every(r => r.pack === scenario && r.kind === kind && r.run === String(series) && r.mask === mask));
+          const expected = [];
+          let cancel = false;
+          for (const who of order) {
+            const enter = cancel;
+            const action = mask[who === 'A' ? 0 : 1];
+            if (action !== '-') cancel = action === '1';
+            expected.push([who, enter, cancel, !split && expected.length ? true : null]);
+            if (cancel && split) break;
+          }
+          assert.deepEqual(before.map(r => [r.who, r.enter, r.leave, r.same]), expected, context);
+          if (kind === 'use') assert.ok(before.every(r => r.firstInput === true));
+          if (kind === 'blast') {
+            assert.ok(before.every(r => r.impacted === 1));
+            assert.deepEqual(rows.filter(r => r.op === 'created').map(r => r.created), [!cancel], context);
+          }
+          assert.equal(last.op, 'result');
+          assert.deepEqual(last.end, states[Number(!cancel)], context);
+          assert.equal(last.after, Number(!cancel), context);
+          assert.equal(rows.filter(r => r.op === 'after').length, last.after);
+        }
+      }
+    }
+  }
+  for (const { rows, excluded } of result('events-held')) {
+    const before = rows.filter(r => r.op === 'before');
+    if (excluded === 'pilot') assert.equal(rows[0].run, 'pilot');
+    else if (excluded === 'missingInput') assert.equal(before.length, 0);
+    else assert.ok(before.some(r => r.firstInput === false) || new Set(before.map(r => r.who)).size < before.length);
+  }
+});
+
+test('block storage accounts per header, preserves failed writes and resets on type changes', () => {
+  const runs = result('locker');
+  const group = (id, sequence) => runs.find(row => row.id === id && row.sequence === sequence).rows;
+  const reads = rows => rows.filter(r => r.op === 'read');
+  for (const seq of [1, 2]) {
+    const rows = group('l1', seq);
+    const writes = rows.filter(r => r.op === 'set');
+    assert.ok(writes.every(r => r.role === (seq === 1 ? 'A' : 'B')));
+    const entry = label => writes.find(r => r.label === label);
+    assert.deepEqual(writes.map(r => r.bytes),
+      [28, 28, 28, 28, 37, 38, 1024, 1024, 1024, 1024, 0, 1024, 0, 512, 1024, 1024, 512, 1024, 0]);
+    assert.deepEqual(writes.filter(r => r.error).map(r => [r.label, r.before, r.read]),
+      [['over', 1024, 987], ['ko-plus', 1024, 329], ['one-over', 1024, 475]]);
+    assert.ok(writes.every(r => r.error ? !r.match && /storage limit exceeded/.test(r.error) : r.match || r.label === 'vector'));
+    assert.equal(entry('integer').read, 16777217);
+    assert.equal(entry('vector').read.x, 16777216);
+    assert.equal(entry('long').keyLength, 96);
+    assert.equal(Buffer.byteLength('가'.repeat(entry('ko').read)) + 37, 1024);
+    const n = rows.find(r => r.op === 'numbers');
+    assert.deepEqual([n.saved, n.bytes, n.last, n.extra], [36, 1008, 35, null]);
+    assert.match(n.error, /storage limit exceeded/);
+    assert.equal(rows.find(r => r.op === 'clean').bytes, 0);
+  }
+  const filled = reads(group('l1', 2));
+  assert.deepEqual(filled.map(r => [r.role, r.bytes, !!r.full]),
+    [['A', 1024, true], ['B', 1024, true], ['A', 0, false], ['B', 1024, true], ['A', 0, false], ['B', 0, false]]);
+  const states = reads(group('l1', 3));
+  assert.deepEqual(states.map(r => r.on), [true, true, false, false, true, true]);
+  assert.ok(states.every(r => r.value === r.role + '-3' && r.bytes === 68 && r.serial === 16777217));
+  for (const id of ['l1', 'l2', 'l3', 'l4']) {
+    const saved = reads(group(id, id === 'l1' ? 4 : 1));
+    assert.deepEqual(saved.map(r => [r.role, r.on, r.value, r.serial]), [
+      ['A', true, id === 'l3' ? null : 'A-3', id === 'l3' ? null : 16777217], ['B', true, 'B-3', 16777217]
+    ]);
+  }
+  for (const run of [2, 3]) {
+    const rows = group('l4', run);
+    for (const role of ['A', 'B']) {
+      const mine = rows.filter(r => r.role === role);
+      const v = role + '-' + run;
+      assert.deepEqual(reads(mine).map(r => [r.type, r.value]), [
+        ['aw:locker', v], ['aw:other_locker', null], ['aw:locker', null], ['minecraft:air', null], ['aw:locker', null]
+      ]);
+      assert.deepEqual(mine.filter(r => r.op === 'breaking' || r.op === 'broken').map(r => [r.op, r.type, r.value]),
+        [['breaking', 'aw:locker', v], ['broken', 'minecraft:air', null]]);
+    }
+  }
+});
+
+test('form grids separate current row count from option index and blank labels', () => {
+  const forms = result('forms');
+  const sequence = ['30', '4', '30', '4', '30', '93', '4', 'mixed', 'mixed', '4'];
+  const mixed = ['header', 'button', 'label', 'button', 'divider', 'button', 'button'];
+  assert.deepEqual(forms.map(r => r.size), [...sequence, ...sequence]);
+  const cache = new Set();
+  for (const [i, sample] of forms.entries()) {
+    const { mode, size, request, response, index, labels, visible, rows } = sample;
+    const n = size === 'mixed' ? mixed.length : Number(size);
+    const buttons = size === 'mixed' ? 4 : n;
+    assert.equal(mode, i < 10 ? 'new' : 'reuse');
+    assert.deepEqual(rows.map(r => [r.op, r.cached, r.mode, r.run, r.size]),
+      ['open', 'answer'].map(op => [op, cache.has(size), mode, String(i + 1), size]));
+    if (mode === 'reuse') cache.add(size);
+    assert.equal(request.id, response.id);
+    assert.deepEqual([request.key, request.content, request.length, request.buttons], ['elements', size, n, buttons]);
+    if (size === 'mixed') assert.deepEqual(request.order, mixed);
+    assert.deepEqual(labels, { A: n, V: null, W: n });
+    assert.deepEqual(visible, { A: n, V: 0, W: n });
+    assert.equal(sample.pressed, i % 2 ? 'W' : 'A');
+    assert.equal(index, n - 1);
+    const bytes = Buffer.from(response.hex.replaceAll(' ', ''), 'hex');
+    assert.deepEqual([...bytes.subarray(0, 2)], [request.id, 1]);
+    assert.equal(JSON.parse(bytes.subarray(3, 3 + bytes[2]).toString()), response.answer);
+    assert.equal(rows[1].canceled, false);
+    assert.equal(rows[1].selection, response.answer);
+    assert.equal(response.answer, buttons - 1);
+  }
+});
+
+test('item registry deltas and visible textures follow the active packs in both orders', () => {
+  const data = result('items');
+  const baseline = new Map(data[0].positions);
+  assert.deepEqual(data.map(s => s.id), ['i0', 'i1', 'i2', 'i3', 'i4']);
+  assert.deepEqual([...baseline.values()], Array.from({ length: 39 }, (_, i) => i + 850));
+  assert.equal(baseline.get('minecraft:end_crystal'), 853);
+  assert.equal(baseline.get('minecraft:ice_ball'), 854);
+  assert.equal(baseline.get('minecraft:apple'), 887);
+  const icons = new Map(Object.values(items).flat().map(([, id, texture]) => ['aw:' + id, texture]));
+  const byNumber = positions => {
+    const names = new Map(positions.map(([name, n]) => [n, name]));
+    return n => icons.get(names.get(n)) ?? names.get(n)?.slice('minecraft:'.length);
+  };
+  for (const [index, run] of data.entries()) {
+    const roles = [['none'], ['A'], ['A', 'B'], ['B', 'A'], ['none']][index];
+    assert.deepEqual(run.ready.map(r => r.role), roles);
+    assert.deepEqual(run.active.map(([name]) => name), roles.map(role => 'items-' + role + ':header'));
+    const custom = roles.flatMap(role => (items[role] ?? []).map(([, name]) => 'aw:' + name));
+    assert.deepEqual(run.added, custom);
+    assert.deepEqual(run.missing, []);
+    assert.deepEqual(run.outside, []);
+    assert.equal(run.count, 2109 + custom.length);
+    assert.equal(run.changed, custom.length ? 35 : 0);
+    assert.deepEqual(run.delta, custom.length ? { 0: 2074, [custom.length]: 35 } : { 0: 2109 });
+    const positions = new Map(run.positions);
+    assert.equal(positions.size, baseline.size + custom.length);
+    for (const [key, originalId] of baseline) {
+      assert.equal(positions.get(key), originalId + (originalId >= 854 ? custom.length : 0));
+    }
+    for (const [i, name] of custom.entries()) assert.equal(positions.get(name), 854 + i);
+    assert.deepEqual(run.bound, run.check.map(byNumber(run.positions)));
+    assert.deepEqual(run.literal, run.bound);
+    assert.deepEqual(run.names, run.check.map(byNumber(data[0].positions)));
+  }
+});
+
+test('legacy item lookup can change numeric literals, leave gaps and retain higher values', () => {
+  const [sibling, self] = result('item-constants');
+  assert.equal(sibling.labelSource, 'sibling');
+  assert.ok(sibling.fields.every(r => r.label === null));
+  assert.equal(self.labelSource, 'self');
+  assert.deepEqual(sibling.fields, self.fields.map(r => ({ ...r, label: null })));
+  assert.deepEqual(self.fields.map(r => [r.id, r.bound]), legacyIds.map(([n, name]) => [n, name && 'minecraft:' + name]));
+  assert.deepEqual(self.fields.filter(r => r.id !== r.label).map(r => [r.id, r.label]), [
+    [257, 299], [258, 300], [259, 301], [260, 887], [264, 306], [306, 346],
+    [318, 359], [359, 424], [430, 566], [511, 555], [513, 358]
+  ]);
+  for (const r of self.fields) {
+    if (r.id === r.label) assert.equal(r.bound, r.literal);
+    else assert.notEqual(r.bound, r.literal);
+  }
+});
+
+test('feature tests compare complete unvisited areas before any command and keep incomplete reads', t => {
+  const root = scratch(t);
+  generate(root);
+  const rule = (id, file) => read(root, 'gen-' + id, 'behavior_packs/generation/feature_rules', file)['minecraft:feature_rules'];
+  const matched = rule('matched', 'marker_rule.json');
+  assert.equal(matched.description.identifier, 'aw:marker_rule');
+  assert.deepEqual(rule('mismatch', 'other_name.json'), matched);
+  assert.deepEqual(rule('control', 'marker_rule.json'), {
+    ...matched, distribution: { ...matched.distribution, iterations: 0 }
+  });
+  const placement = [-12, 4, 20].flatMap(x => [-10, 6, 22].map(z => [x, z]));
+  const runs = result('generation');
+  assert.deepEqual(runs.map(r => r.variant), ['matched', 'mismatch', 'control', 'mismatch', 'matched']);
+  assert.deepEqual(runs.flatMap(r => r.held).map(h => [h.site, h.read]), [['west', 1024]]);
+  for (const sample of runs) {
+    const wrong = sample.variant === 'mismatch';
+    const n = sample.variant === 'control' ? 0 : 1;
+    const found = n ? placement : [];
+    assert.deepEqual([sample.seed, sample.generator, sample.iterations], [122871, 1, n]);
+    assert.equal(sample.file, wrong ? 'other_name.json' : 'marker_rule.json');
+    assert.equal(sample.diagnostics.length, Number(wrong));
+    if (wrong) assert.match(sample.diagnostics[0], /Feature rule identifier 'marker_rule' does not match filename 'other_name'/);
+    assert.deepEqual(sample.rows.filter(r => r.op === 'move').map(r => [r.site, r.x, r.z]),
+      [['east', 16384, 8192], ['west', -16384, -8192]]);
+    const scans = sample.rows.filter(r => r.op === 'scan');
+    assert.deepEqual(scans.map(r => [r.site, r.run]), [['east', '1'], ['east', '2'], ['west', '1'], ['west', '2']]);
+    for (const r of scans) {
+      assert.equal(r.read, 2304);
+      assert.deepEqual(r.found, found);
+    }
+    const after = sample.responseRows;
+    assert.equal(sample.logRows, sample.rows.length + after.length + sample.held.length);
+    assert.ok(scans.at(-1).tick < after[0].tick);
+    assert.deepEqual(after.map(r => [r.op, r.site, r.read, r.found]), [
+      ['clear', 'west', 2304, found], ['scan', 'west', 2304, []], ['scan', 'west', 2304, n ? [[4, 6]] : []]
+    ]);
+    assert.equal(sample.command, '/place featurerule aw:marker_rule -16384 0 -8192');
+    assert.ok(sample.response.endsWith(n ? '[command ok] commands.place.success' : '[command error] commands.place.invalidposition.error'));
+  }
+});
+
+test('requested module versions stay distinct from the versions recorded by the loader', t => {
+  const root = scratch(t);
+  generate(root);
+  const notes = result('modules');
+  for (const [scenario, folder] of [['seed', 'store'], ['capacity', 'capacity'], ['forms', 'forms'],
+    ['two-BA', 'events-B'], ['gen-matched', 'generation'], ['items-AB', 'items-A']]) {
+    const manifest = read(root, scenario, 'behavior_packs', folder, 'manifest.json');
+    for (const dep of manifest.dependencies.filter(d => d.module_name)) {
+      const row = notes.find(m => m.pack === folder && m.module === dep.module_name && m.version === manifest.header.version.join('.'));
+      assert.equal(row.request, dep.version);
+      assert.equal(row.resolved, dep.module_name === '@minecraft/server' ? '2.12.0' : '2.4.0');
+    }
+  }
+});
+
+test('overlapping item files: vary path and name independently in both pack orders', t => {
+  const root = scratch(t);
+  generate(root);
+  const runs = result('item-overlap');
+  assert.deepEqual(runs.map(r => r.roles), ['AC', 'CA', 'AD', 'DA', 'AE', 'EA', 'AF', 'FA']);
+  for (const r of runs) {
+    const order = [...r.roles];
+    const first = r.roles[0] === 'A' ? 'diamond' : 'emerald';
+    const other = r.roles.replace('A', '');
+    const collision = ['D', 'F'].includes(other);
+    const file = ['E', 'F'].includes(other) ? 'probe.json' : 'different.json';
+    const definitions = order.map(role =>
+      read(root, 'items-' + r.roles, 'behavior_packs', 'items-' + role, 'items', role === 'A' ? 'probe.json' : file)['minecraft:item']);
+    assert.deepEqual(definitions.map(d => d.description.identifier),
+      order.map(role => role === 'A' || collision ? 'aw:amber' : 'aw:mint'));
+    const names = [...new Set(definitions.map(d => d.description.identifier))];
+    const textures = definitions.map(d => d.components['minecraft:icon'].textures.default);
+    assert.equal(textures[0], first);
+    assert.deepEqual(r.ready.map(e => e.role), order);
+    assert.deepEqual(r.active.map(e => e[0]), order.map(role => 'items-' + role + ':header'));
+    assert.deepEqual(r.added, names);
+    assert.deepEqual(r.missing, []);
+    assert.deepEqual(r.outside, []);
+    assert.equal(r.count, 2109 + names.length);
+    assert.deepEqual(r.delta, { 0: 2074, [names.length]: 35 });
+    const map = new Map(r.positions);
+    assert.equal(map.get('minecraft:apple'), 887 + names.length);
+    assert.equal(map.get('minecraft:ice_ball'), 854 + names.length);
+    assert.deepEqual(names.map(name => map.get(name)), names.map((_, i) => 854 + i));
+    assert.deepEqual(r.numeric, collision ? [first, 'ice_ball'] : textures);
+    assert.deepEqual(r.named, collision ? [first, null] : ['diamond', 'emerald']);
+    assert.equal(r.warnings.length, Number(collision));
+    if (collision) assert.match(r.warnings[0], /aw:amber.*overridden by a pack higher/);
+  }
+});
+
+test('direct placement, tick and break follow the selected list with a live clock beside the target', t => {
+  const root = scratch(t);
+  generate(root);
+  const files = join(root, 'block-life/behavior_packs/life/blocks');
+  for (const id of [...lifeCases, 'clock_block']) {
+    const b = read(files, id + '.json')['minecraft:block'];
+    assert.deepEqual(b.components['minecraft:tick'], { interval_range: [3, 3], looping: true });
+    assert.equal(b.description.identifier, 'aw:' + id);
+  }
+  const all = result('life');
+  assert.deepEqual(all.filter(r => r.excluded).map(r => r.excluded), ['pilot', 'pilot']);
+  const seen = all.filter(r => !r.excluded);
+  const order = lifeCases.flatMap(id => [false, true].map(want => [id, want]));
+  assert.deepEqual(seen.map(r => [r.id, r.want, r.run]), [
+    ...order.map(pair => [...pair, '1']), ...order.toReversed().map(pair => [...pair, '2'])
+  ]);
+  const on = {
+    base: ['a_base'], add: ['a_base', 'b_state'], same: ['a_state'], repeat: ['a_state', 'b_state'],
+    missing: [], restore: ['a_state'], gate: [], front: ['a_base', 'b_state']
+  };
+  let pulses = 0;
+  for (const { id, want, rows } of seen) {
+    assert.deepEqual(rows.map(r => r.op), ['armed', 'sample', 'read']);
+    const [, s, end] = rows;
+    const ids = want ? on[id] : ['a_base'];
+    const type = 'aw:' + id;
+    assert.equal(s.type, type);
+    assert.equal(s.on, want);
+    assert.deepEqual(s.events.map(e => e.slice(1)), [
+      ['placing', 'a_base', false, want], ...ids.map(label => ['place', label, want]), ['placed', type, want]
+    ]);
+    assert.equal(s.tick - s.start, 24);
+    const checkIntervals = ticks => {
+      assert.equal(ticks.length, 8);
+      assert.ok(ticks[0] >= s.start && ticks.at(-1) < s.tick);
+      for (let i = 1; i < ticks.length; i++) assert.equal(ticks[i] - ticks[i - 1], 3);
+    };
+    checkIntervals(s.control);
+    assert.equal(s.pulses.length, ids.length * 8);
+    for (const label of ids) {
+      const ticks = s.pulses.filter(p => p[1] === label && p[2] === want).map(p => p[0]);
+      checkIntervals(ticks);
+    }
+    pulses += s.pulses.length;
+    assert.deepEqual(end.events.map(e => e.slice(1)), [
+      ['before', type, want], ...ids.map(label => ['break', label, want, 'minecraft:air']),
+      ['after', type, want, 'minecraft:air']
+    ]);
+    assert.equal(end.type, 'minecraft:air');
+  }
+  assert.equal(pulses, 272);
+});
+
+test('guard subscriptions distinguish a same-pack exception from a canceled earlier pack', t => {
+  const root = scratch(t);
+  generate(root);
+  const packs = result('guard-packs');
+  const rows = result('guard');
+  assert.deepEqual(packs.map(p => p.pack), ['none', 'A', 'B'].flatMap(d => ['AB', 'BA'].map(o => 'guard-' + d + '-' + o)));
+  const valid = rows.filter(r => !r.excluded);
+  assert.equal(valid.length, 72);
+  assert.deepEqual(rows.filter(r => r.excluded).map(r => r.excluded), ['pilot', ...Array(5).fill('repeat'), 'missed']);
+  for (const p of packs) {
+    const [, dependent, order] = p.pack.split('-');
+    const manifest = role => read(root, p.pack, 'behavior_packs/guard-' + role, 'manifest.json');
+    assert.deepEqual(p.active, [...order]);
+    assert.deepEqual(p.ready.map(r => r.role), p.active);
+    assert.deepEqual(p.depends, dependent === 'none' ? {} : { [dependent]: dependent === 'A' ? 'B' : 'A' });
+    assert.deepEqual(read(root, p.pack, 'world_behavior_packs.json').map(x => x.pack_id),
+      p.active.map(role => manifest(role).header.uuid));
+    for (const role of p.active) {
+      const deps = manifest(role).dependencies.filter(dep => dep.uuid);
+      assert.deepEqual(deps, p.depends[role] ?
+        [{ uuid: manifest(p.depends[role]).header.uuid, version: [1, 0, 0] }] : []);
+    }
+    for (const run of ['1', '2']) {
+      const cases = ['stone', 'glass'].flatMap(kind => ['--', '10', '01'].map(mask => [kind, mask]));
+      const trials = valid.filter(r => r.id === p.id && r.run === run);
+      assert.deepEqual(trials.map(r => [r.kind, r.mask]), run === '1' ? cases : cases.toReversed());
+      for (const r of trials) {
+        assert.equal(r.pack, p.pack);
+        assert.ok(r.rows.every(e => e.kind === r.kind && e.run === r.run && e.mask === r.mask && e.pack === r.pack));
+        const type = 'minecraft:' + r.kind;
+        assert.deepEqual(r.rows.filter(e => e.op === 'armed').map(e => e.role).sort(), ['A', 'B']);
+        const before = r.rows.filter(e => e.op === 'before');
+        const expected = [];
+        let canceled = false;
+        for (const role of p.active) {
+          canceled = r.mask[role === 'A' ? 0 : 1] === '1';
+          expected.push([role, false, null, type, false, canceled]);
+          if (role === 'A' && r.kind === 'glass') {
+            expected.push([role, true, true, type, canceled, false]);
+            canceled = false;
+          }
+          if (canceled) break;
+        }
+        assert.deepEqual(before.map(e => [e.role, e.filtered, e.same, e.type, e.enter, e.leave]), expected);
+        const after = r.rows.filter(e => e.op === 'after');
+        assert.deepEqual(after.map(e => [e.type, e.end, e.after]), canceled ? [] : [[type, 'minecraft:air', 1]]);
+        const end = r.rows.at(-1);
+        assert.deepEqual([end.op, end.initial, end.end, end.after],
+          ['result', type, canceled ? type : 'minecraft:air', Number(!canceled)]);
+      }
+    }
+  }
+});
+
+test('before and after player breaks match the original block by either list and accept empty filters', () => {
+  const [ready, pilot, ...rows] = result('filters');
+  assert.equal(ready.op, 'ready');
+  assert.equal(ready.installed.length, 18);
+  assert.deepEqual(ready.errors, []);
+  assert.equal(pilot.excluded, 'pilot');
+  const kinds = ['stone', 'glass', 'x', 'y', 'z'];
+  assert.deepEqual(rows.map(r => r.kind), [...kinds, ...kinds.toReversed()]);
+  const common = ['all', 'emptyTypes', 'emptyPerms', 'emptyBoth'];
+  const extra = { stone: [], glass: ['glass', 'different'], x: ['x', 'different', 'same'], y: ['same'], z: ['same'] };
+  for (const { kind, rows: [input, output] } of rows) {
+    const isLog = kind.length === 1;
+    const type = 'minecraft:' + (isLog ? 'oak_log' : kind);
+    const axis = isLog ? kind : null;
+    assert.deepEqual([input.initial, input.axis, output.end], [type, axis, 'minecraft:air']);
+    const expected = [...common, ...extra[kind]];
+    assert.deepEqual(output.events.map(e => e.slice(1)), ['before', 'after'].flatMap(phase =>
+      expected.map(key => [phase, key, type, axis, phase === 'before' ? type : 'minecraft:air'])));
+  }
+});
+
+test('block snapshots with a data label can still place without the original properties', () => {
+  const [meta, pilot, ...trials] = result('carry');
+  assert.deepEqual(meta.active, ['locker-A', 'locker-B']);
+  assert.equal(pilot.excluded, 'pilot');
+  const order = ['plain', 'permutation', 'data', 'clone', 'full', 'deny'];
+  assert.deepEqual(trials.map(t => t.mode), [...order, ...order.toReversed(), 'data', 'data']);
+  for (const { mode, rows, step, ready } of trials) {
+    const by = phase => rows.filter(v => v.op === phase);
+    const canceled = mode === 'deny';
+    if (step !== 'resume') {
+      const before = by('before');
+      assert.deepEqual(before.map(v => [v.role, v.on, v.matches, v.cancel]),
+        [['A', true, true, false], ['B', true, true, canceled]]);
+      if (mode === 'full') assert.ok(before.every(v => v.bytes === 1024));
+      assert.equal(by('after').length, canceled ? 0 : 2);
+      assert.deepEqual(by('read').map(r => r.delivered), canceled ? [0, 0] : [1, 0]);
+      assert.ok(by('read').every(r => canceled ? r.matches && r.held === null : r.type === 'minecraft:air'));
+    } else {
+      assert.deepEqual(ready.map(r => r.role), ['A', 'B']);
+      assert.deepEqual(by('resume').map(r => r.held), trials.at(-2).rows.filter(r => r.op === 'read').map(r => r.held));
+    }
+    if (step === 'hold') continue;
+    const finish = by('finish');
+    assert.equal(finish.length, 2);
+    assert.equal(by('placed').length, canceled ? 0 : 2);
+    for (const r of finish) {
+      assert.equal(r.type, 'aw:locker');
+      assert.equal(r.matches, canceled);
+      assert.equal(r.on, canceled);
+      if (canceled) assert.equal(r.held, null);
+      else {
+        const data = !['plain', 'permutation'].includes(mode);
+        assert.equal(r.bytes, 0);
+        assert.deepEqual(r.held.lore, data ? ['(+DATA)'] : []);
+        assert.deepEqual(r.held.keys, []);
+        assert.equal(r.held.stacksWithNew, !data);
+      }
+    }
+  }
+});
+
+test('Survival drops carry both properties via an enabled loot function or an explicit slot write', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'drops/behavior_packs/drops-A');
+  for (const name of ['plain', 'disabled', 'enabled']) {
+    const block = read(dir, 'blocks', name + '.json');
+    const def = block['minecraft:block'];
+    assert.equal(block.format_version, '1.26.70');
+    assert.equal(def.components['minecraft:block_entity'].dynamic_properties, true);
+    assert.equal(def.components['minecraft:destructible_by_mining'].base_time_to_destroy, 0.05);
+    const entry = { name: def.description.identifier, type: 'item' };
+    if (name !== 'plain') {
+      entry.functions = [{ function: 'carry_over_block_entity_data', dynamic_properties: name === 'enabled' }];
+    }
+    assert.deepEqual(read(dir, def.components['minecraft:loot']), { pools: [{ rolls: 1, entries: [entry] }] });
+  }
+  const [failed, ...pilots] = result('drop-pilots');
+  assert.equal(failed.diagnostics.filter(d => d.includes('missing required field')).length, 3);
+  assert.deepEqual(pilots.map(r => r.excluded), ['setup', 'pilot', 'pilot']);
+  const modes = ['plain', 'disabled', 'enabled', 'full', 'copy', 'deny'];
+  for (const toggled of [false, true]) {
+    const [meta, ...all] = result(toggled ? 'drop-on' : 'drop-off');
+    assert.deepEqual(meta.active, ['drops-A', 'drops-B']);
+    assert.equal(meta.experiments.upcoming_creator_features, toggled ? 1 : null);
+    assert.equal(meta.experiments.saved_with_toggled_experiments, Number(toggled));
+    assert.equal(meta.diagnostics.length, toggled ? 0 : 2);
+    assert.ok(meta.diagnostics.every(s => s.includes('outside of Upcoming Creator Features Experiment')));
+    assert.deepEqual(all.filter(r => r.excluded).map(r => r.excluded), toggled ? [] : ['pickup']);
+    const trials = all.filter(t => !t.excluded);
+    const reload = toggled ? 'enabled' : 'copy';
+    assert.deepEqual(trials.map(r => r.mode), [...modes, ...modes.toReversed(), reload, reload]);
+    assert.deepEqual(trials.slice(-2).map(r => r.step), ['hold', 'resume']);
+    for (const { mode, rows, run, step, ready } of trials) {
+      const type = 'aw:' + ({ full: 'enabled', deny: 'enabled', copy: 'plain' }[mode] ?? mode);
+      const canceled = mode === 'deny';
+      const auto = toggled && ['enabled', 'full'].includes(mode);
+      const carried = auto || mode === 'copy';
+      const by = op => rows.filter(r => r.op === op);
+      const verify = (v, role, exists) => {
+        const value = mode === 'full' ? 987 : role + '-' + run;
+        assert.equal(v.available, true);
+        assert.equal(v.matches, exists);
+        assert.equal(v.value, exists ? value : null);
+        assert.equal(v.bytes, exists ? (value === 987 ? 1024 : 37 + value.length) : 0);
+      };
+      const checkItem = (v, role, exists) => {
+        assert.equal(v.type, type);
+        assert.equal(v.count, 1);
+        assert.deepEqual(v.keys, []);
+        verify(v, role, exists);
+      };
+      assert.ok(rows.every(v => v.op !== 'error' && v.mode === mode && v.run === run));
+      if (step !== 'resume') {
+        for (const op of ['write', 'before', 'ground']) assert.deepEqual(by(op).map(r => r.role), ['A', 'B']);
+        for (const v of by('write')) {
+          assert.equal(v.gameMode, 'Survival');
+          assert.equal(v.on, true);
+          verify(v, v.role, true);
+        }
+        for (const v of by('before')) {
+          assert.equal(v.cancel, canceled && v.role === 'B');
+          verify(v, v.role, true);
+          checkItem(v.plain, v.role, false);
+          checkItem(v.data, v.role, false);
+          assert.deepEqual(v.data.lore, ['(+DATA)']);
+        }
+        assert.equal(by('after').length, canceled ? 0 : 2);
+        for (const v of by('ground')) {
+          assert.equal(v.after, Number(!canceled));
+          assert.equal(v.ground.length, Number(!canceled));
+          assert.equal(v.held, null);
+          if (!canceled) checkItem(v.ground[0], v.role, auto);
+        }
+        assert.deepEqual(by('edit').map(v => v.role), mode === 'copy' ? ['A', 'B'] : []);
+        if (!canceled) assert.equal(by('return').at(-1).slots, 1);
+      } else {
+        assert.deepEqual(ready.map(v => v.role), ['A', 'B']);
+        assert.deepEqual(by('resume').map(v => v.held),
+          trials.at(-2).rows.filter(v => v.op === 'held').map(v => v.held));
+      }
+      assert.equal(by('held').length, canceled ? 0 : 2);
+      for (const v of by('held')) {
+        assert.deepEqual(v.ground, []);
+        checkItem(v.held, v.role, carried);
+      }
+      if (step === 'hold') continue;
+      assert.equal(by('placed').length, canceled ? 0 : 2);
+      assert.deepEqual(by('finish').map(v => v.role), ['A', 'B']);
+      for (const v of by('finish')) {
+        assert.equal(v.gameMode, 'Survival');
+        assert.equal(v.type, type);
+        assert.equal(v.on, canceled);
+        verify(v, v.role, carried || canceled);
+        assert.equal(v.held, null);
+        assert.deepEqual(v.ground, []);
+      }
+    }
+  }
+});
+
+test('chunk presence reader honors deletion and rejects corruption and compacted databases', t => {
+  // A synthetic WriteBatch for (1024, 512), with a put and delete for its upper subchunk.
+  const record = Buffer.from(
+    'ba6e7a0b590001010000000000000004000000010900040000000200002c012a0109000400000002000036040200' +
+    '0000010a00040000000200002f11176d696e6563726166743a6469616d6f6e645f626c6f636b000a00040000000200002f11', 'hex');
+  const cells = scanLog(record);
+  assert.deepEqual(cells.east[4], { offset: [4, 6], keys: 2, tag2c: 42, tag36: 2, diamond: false });
+  assert.equal(Object.values(cells).flat().filter(c => c.keys).length, 1);
+  assert.throws(() => scanLog(record.subarray(0, -1)), /fragment/);
+  assert.throws(() => scanLog(Buffer.alloc(0)), /No log records/);
+  assert.throws(() => scanLog(Buffer.concat([record, Buffer.from([1, 2])])), /fragment header/);
+  const bad = Buffer.from(record);
+  bad[bad.length - 1] ^= 1;
+  assert.throws(() => scanLog(bad), /checksum/);
+  const root = scratch(t);
+  mkdirSync(join(root, 'db'));
+  writeFileSync(join(root, 'db/000003.log'), record);
+  assert.deepEqual(surveySource(root), cells);
+  writeFileSync(join(root, 'db/000004.ldb'), 'not a log');
+  assert.throws(() => surveySource(root), /no table files/);
+});
+
+test('an updated feature fills positions without saved chunk keys and leaves the saved empty controls alone', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = (kind, file) => read(root, 'gen-' + kind, 'behavior_packs/generation', file);
+  for (const file of ['manifest.json', 'feature_rules/marker_rule.json']) {
+    assert.deepEqual(bp('upgrade', file), bp('matched', file));
+  }
+  const feature = bp('matched', 'features/marker.json');
+  const spec = feature['minecraft:single_block_feature'];
+  assert.deepEqual(spec.may_replace, ['minecraft:air']);
+  assert.equal(spec.places_block, 'minecraft:diamond_block');
+  spec.places_block = 'minecraft:emerald_block';
+  assert.deepEqual(bp('upgrade', 'features/marker.json'), feature);
+
+  const baseline = result('generation');
+  const source = result('chunk-source');
+  const samples = result('chunk-update');
+  const areas = { east: [16384, 8192], west: [-16384, -8192], north: [8192, -16384], south: [-8192, 16384] };
+  const grid = [-12, 4, 20].flatMap(x => [-10, 6, 22].map(z => [x, z]));
+  assert.deepEqual(source.map(c => c.id), baseline.map(r => r.id));
+  assert.deepEqual(samples.map(r => r.id), ['u2', 'u3', 'u1', 'u0', 'u4', 'u5']);
+  assert.deepEqual(samples.filter(r => r.reentry.length).map(r => r.id), ['u5']);
+  let old = 0, emptySaved = 0, absent = 0, unvisited = 0;
+  for (const { id, before } of source) {
+    const original = baseline.find(r => r.id === id);
+    for (const [site, cells] of Object.entries(before)) {
+      assert.deepEqual(cells.map(c => c.offset), grid);
+      const previous = site === 'west' ? original.responseRows.at(-1) :
+        original.rows.find(r => r.op === 'scan' && r.site === site);
+      for (const cell of cells) {
+        assert.deepEqual([cell.tag2c, cell.tag36], cell.keys ? [42, 2] : [null, null]);
+        if (previous) {
+          const wasDiamond = previous.found.some(([x, z]) => x === cell.offset[0] && z === cell.offset[1]);
+          assert.equal(cell.diamond, Boolean(cell.keys && wasDiamond));
+          if (!cell.keys) absent++;
+          else if (cell.diamond) old++;
+          else emptySaved++;
+        } else {
+          assert.equal(cell.keys, 0);
+          assert.equal(cell.diamond, false);
+          unvisited++;
+        }
+      }
+    }
+  }
+  assert.deepEqual([old, emptySaved, absent, unvisited], [33, 42, 15, 90]);
+  for (const sample of samples) {
+    const { id, seed, generator, dbFiles, rows, reentry, active } = sample;
+    assert.equal(sample.source, id === 'u0' ? null : 'g' + id.slice(1));
+    assert.deepEqual([seed, generator, dbFiles], [122871, 1, sample.source ? 3 : 0]);
+    assert.deepEqual(active, [['generation:header', [1, 0, 0]]]);
+    assert.equal(rows.length + reentry.length, sample.logRows);
+    const before = source.find(c => c.id === sample.source)?.before;
+    const sites = Object.keys(areas);
+    if (['u3', 'u0', 'u5'].includes(id)) sites.reverse();
+    for (const [i, cycle] of [rows, reentry].entries()) {
+      if (i && !cycle.length) continue;
+      const order = i ? [...sites].reverse() : sites;
+      assert.deepEqual(cycle.filter(r => r.op === 'move').map(r => [r.site, r.x, r.z]),
+        order.map(site => [site, ...areas[site]]));
+      const scans = cycle.filter(r => r.op !== 'move' && !r.excluded);
+      assert.deepEqual(scans.map(r => [r.site, r.run]), order.flatMap(site => [[site, '1'], [site, '2']]));
+      for (const r of cycle.filter(r => r.excluded)) assert.ok(r.op === 'error' || r.read < 2304);
+      for (const r of scans) {
+        assert.equal(r.op, 'survey');
+        assert.equal(r.read, 2304);
+        const cells = before?.[r.site];
+        assert.deepEqual(r.found, cells?.filter(c => c.diamond).map(c => c.offset) ?? []);
+        assert.deepEqual(r.emerald, cells?.filter(c => !c.keys).map(c => c.offset) ?? grid);
+      }
+    }
+  }
+});
+
+test('a failing protection callback keeps its prior write and a changed listener starts on the next break', t => {
+  const root = scratch(t);
+  generate(root);
+  const manifest = read(root, 'dispatch', 'behavior_packs/dispatch/manifest.json');
+  assert.deepEqual(manifest.dependencies, [{ module_name: '@minecraft/server', version: '2.12.0' }]);
+  const records = result('dispatch');
+  const held = result('dispatch-held');
+  const [log] = result('dispatch-log');
+  assert.deepEqual(log.active, [['dispatch:header', [1, 0, 0]]]);
+  const order = ['pass', 'deny', 'early', 'late', 'reward', 'swap', 'defer', 'reload'];
+  const expected = ['1', '2'].flatMap(run => (run === '1' ? order : [...order].reverse())
+    .flatMap(mode => [1, 2, 3].map(step => [run, mode, step])));
+  assert.deepEqual(records.map(r => [r.run, r.mode, r.step]), expected);
+  for (const { mode, step, start, end, trace, arm, tick } of records) {
+    const cancel = step === 1 && (mode === 'deny' || mode === 'late');
+    assert.equal(start, 'minecraft:stone');
+    assert.equal(end, cancel ? start : 'minecraft:air');
+    let previous = arm;
+    for (const [when] of trace) {
+      assert.ok(when >= previous && when < tick);
+      previous = when;
+    }
+    const events = [['guard', false]];
+    if (cancel) events.push(['cancel', true]);
+    if (mode === 'reload' && step > 1) events.push(['before-tail', false], ['before-new', false]);
+    else events.push(['before-old', cancel], ['before-tail', cancel]);
+    if (mode === 'reload' && step === 1) events.push(['before-replaced', null]);
+    if (!cancel) {
+      events.push(['reward', null]);
+      if (mode === 'swap' && step === 1) events.push(['after-replaced', null]);
+      if (['swap', 'defer'].includes(mode) && step > 1) events.push(['after-tail', null], ['after-new', null]);
+      else events.push(['after-old', null], ['after-tail', null]);
+      if (mode === 'defer' && step === 1) events.push(['after-replaced', null]);
+    }
+    assert.deepEqual(trace.map(([, name, value]) => [name, value]), events);
+  }
+  for (const { reason, rows } of held) {
+    const guards = rows.at(-1).trace.filter(([, name]) => name === 'guard');
+    if (reason === 'multiple') assert.ok(guards.length > 1);
+    else {
+      assert.equal(reason, 'missing');
+      assert.equal(guards.length, 0);
+    }
+  }
+  const all = [...records, ...held.flatMap(r => r.rows)].sort((a, b) => a.arm - b.arm);
+  assert.equal(log.lines, 2 * all.length);
+  const errors = all.flatMap(r => {
+    if (r.step !== 1 || !['early', 'late', 'reward'].includes(r.mode)) return [];
+    const name = r.mode === 'reward' ? 'reward' : 'guard';
+    return r.trace.filter(e => e[1] === name).map(() => 'AW dispatch ' + r.mode + ' ' + r.run);
+  });
+  assert.deepEqual(log.errors.map(s => s.split(' at ')[0]), errors);
+});

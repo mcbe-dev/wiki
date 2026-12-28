@@ -19,7 +19,59 @@ For an icon fixed in the resource pack, write the item identifier in `#item_name
 
 The problem is that a script has no way to know this number. This page covers how the numeric IDs are laid out (section 2), what a behavior pack script can compute from that (section 3), and ways to draw items without computing numbers, by placing the real item in an inventory slot and letting the engine draw it (section 4).
 
-The rules were checked on 1.26.63 mobile with the probe add-on (section 5).
+Section 2 covers 1.26.63 mobile with the probe add-on in section 5. The following test covers Windows release 1.26.71.1.
+
+## Windows item registry
+
+For a fixed icon, write the identifier literally in `#item_name` and supply a numeric `#item_id_aux` key. When the script chooses the icon, consider texture paths or a set of predefined controls. Access to a per-world registry through a diagnostic tool does not give ordinary scripts the same access.
+
+We compared the incoming `ItemRegistry` with a HUD in five fresh local worlds with experiments off. The item format and engine minimum were 1.26.30. The ready signal requested `@minecraft/server` 2.6.0 and ran with 2.12.0. Pack order below comes from the active list. `{measured}`
+
+| Added items | Names inserted starting at 854 | Ice ball | Apple | Glow berries |
+| --- | --- | ---: | ---: | ---: |
+| None | — | 854 | 887 | 888 |
+| A | amber | 855 | 888 | 889 |
+| A → B | amber, zinc, jade, blue | 858 | 891 | 892 |
+| B → A | zinc, jade, blue, amber | 858 | 891 | 892 |
+| None again | — | 854 | 887 | 888 |
+
+Of 2,109 baseline names, only the **35 entries originally at 854–888** shifted by the number added. The other 2,074, including end crystal at 853, kept their IDs. Files `a_first`, `m_middle` and `z_last` in B define `aw:zinc`, `aw:jade` and `aw:blue` respectively. Their order within B matched file name order in both stacks. These trials did not vary path depth, case, duplicate names or saturation.
+
+The custom items used diamond, emerald, gold ingot and iron ingot textures. A slot bound to 854 showed an ice ball without added items, a diamond with A first and an emerald with B first. The slot named `minecraft:ice_ball` kept the ice ball in all five runs. Vanilla and new definitions share a registration counter in the code. The boundary of 854 comes from this build and these packs. `{code, measured}`
+
+![With A and B, numeric slots 854–857 show custom items while the Name row retains its vanilla icons](/img/design/addon-runtime/items-i2.jpg)
+
+### Same file name and same identifier
+
+Adding the number of JSON files in each pack can give the wrong shift. In eight fresh worlds on the same build, we varied the item file path and `description.identifier` in two packs. Pack A defines `aw:amber` in `items/probe.json` with a diamond icon. The comparison pack uses an emerald icon. We tested both orders. `{measured}`
+
+| Other pack | Relative path | Identifier | Added registrations | Apple |
+| --- | --- | --- | ---: | ---: |
+| C | `items/different.json` | `aw:mint` | 2 | 889 |
+| D | `items/different.json` | `aw:amber` | 1 | 888 |
+| E | `items/probe.json` | `aw:mint` | 2 | 889 |
+| F | `items/probe.json` | `aw:amber` | 1 | 888 |
+
+A and E shared a relative path and registered both names. With D or F only one `aw:amber` registered at 854 regardless of the path. The icon was a diamond with A first and an emerald with D or F first. Even a fixed name draws the **icon from the first pack claiming that name**. Use a distinct namespace for coexistence. For deliberate overrides, test both orders for appearance and behavior. This comparison covered registration and appearance.
+
+### Constants and bindings
+
+When the upper 16 bits of `#item_id_aux` are at least 257 and the name is empty, the UI definition loader checks the legacy ID table. It can skip replacement if the lookup returns no name. These controls used data value zero. The inputs below precede multiplication by 65536.
+
+| Input ID | Runtime binding | Literal in the definition |
+| ---: | --- | --- |
+| 257 | blank | Iron pickaxe |
+| 264 | Cod | Diamond |
+| 318 | Diamond sword | Flint |
+| 430 | Potion | Acacia door |
+| 854 | Ice ball | Ice ball |
+| 887 | Apple | Apple |
+
+Two worlds with no added items showed the same icons. In the second, we also put each literal on the label itself and read its value. The orange number after `n` is the resulting ID. Input 264 became 306 and 318 became 359. Input 512 stayed at 512 while 513 became 358, so a single unchanged number cannot predict what happens to higher ones.
+
+![Runtime bindings, numeric literals with their resulting IDs in orange, and fixed identifiers](/img/design/addon-runtime/items-i6.jpg)
+
+See ANI-51 on [legacy IDs and fixed icons](../json-ui/renderers/item.mdx). For the trial data see `items.json` and `item-constants.json` in `trials/addon-runtime/results/`.
 
 ## 1. The Script API has no numeric ID
 

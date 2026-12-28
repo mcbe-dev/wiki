@@ -221,16 +221,151 @@
         }
       },
       {
-        "key": "scope",
-        "status": "open",
+        "key": "dispatch",
         "text": {
-          "ko": "상태별 추가 핸들러를 선언하면 기본 핸들러가 계속 실행되는가?",
-          "en": "Does a base handler still run when permutations add another handler?"
+          "ko": "V2에서 기본 A와 같은 상호작용 훅을 가진 B를 조건에 더하면 A와 B가 모두 실행됐다. 그 훅이 없는 C만 두면 클릭은 들어와도 둘 다 실행되지 않았다.",
+          "en": "With named V2 components, adding B with an interaction hook kept both A and B active. With only C and no interaction hook in the state, input arrived but neither handler ran."
         },
+        "status": "observed",
         "sources": [
           {
             "file": "docs/content/blocks.mdx",
-            "find": "매칭되는 퍼뮤테이션 중 마지막(가장 아래) 퍼뮤테이션의 커스텀 컴포넌트만 적용되고 다른 곳에"
+            "find": "표의 ‘호출 없음’에서도"
+          },
+          {
+            "file": "trials/addon-runtime/results/blocks.json",
+            "find": "\"block-mb-0-missing\""
+          },
+          {
+            "file": "trials/addon-runtime/results/blocks.json",
+            "find": "\"block-singleadd-0-add\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "블록 형식 1.26.30, 서버 모듈 2.12.0으로 직접 놓은 뒤 빈손 클릭과 setPermutation을 번갈아 끔·켬·끔 순서로 비교한다.",
+            "en": "Place the block using format 1.26.30 and server module 2.12.0. Alternate empty-hand clicks and setPermutation to compare off, on and off."
+          }
+        }
+      },
+      {
+        "key": "order",
+        "text": {
+          "ko": "동시에 맞는 조건에서는 마지막 커스텀 목록이 남았다. 뒤에 밝기만 바꾸는 조건을 붙여도 B가 남았고, 같은 ID는 상태 매개변수로 한 번만 호출됐다.",
+          "en": "The last matching custom list remained active. A later light-only condition left B in place. A repeated ID ran once with the parameters from the state."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/blocks.mdx",
+            "find": "화살표는 동시에 참인 조건을"
+          },
+          {
+            "file": "trials/addon-runtime/results/blocks.json",
+            "find": "\"block-mb-0-tail\""
+          },
+          {
+            "file": "trials/addon-runtime/results/blocks.json",
+            "find": "\"block-mb-0-reverse\""
+          },
+          {
+            "file": "trials/addon-runtime/results/blocks.json",
+            "find": "\"block-mb-0-repeat\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "상태 쪽 목록의 훅 비트를 먼저 검사한다. 큐 처리 중에는 기본 목록과 합치되, 같은 ID는 상태 쪽만 남긴다.",
+          "en": "The state list gates a hook before queuing. Dispatch combines it with the base list, retaining the state entry for duplicate IDs."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/blocks.md",
+            "find": "## B2."
+          },
+          {
+            "file": "native-notes/addon-runtime/blocks.md",
+            "find": "## B3."
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "life",
+        "text": {
+          "ko": "직접 설치 32회 모두 기본 A가 설치 전 상태를 받았다. 켜진 상태에서 마지막 목록에 세 훅이 없던 4회는 설치 후·틱·직접 파괴 콜백이 모두 빠졌다. 파괴 훅에서 현재 블록은 공기였고 원래 상태는 brokenBlockPermutation에 남았다.",
+          "en": "The base A received all 32 pre-placement calls. Four on-state placements with none of the hooks in the last list had no place, tick or player-break callbacks. On break the current block was air and brokenBlockPermutation retained the old state."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/blocks.mdx",
+            "find": "32회 모두 설치 전에는"
+          },
+          {
+            "file": "trials/addon-runtime/results/life.json",
+            "find": "\"id\":\"missing\",\"want\":true,\"run\":\"1\""
+          },
+          {
+            "file": "trials/addon-runtime/results/life.json",
+            "find": "\"id\":\"front\",\"want\":true,\"run\":\"2\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "block-life 8종을 두 상태로 직접 놓는다. 24틱 동안 옆 대조 블록과 비교한 뒤 직접 파괴하고 월드 이벤트와 현재 블록을 확인한다. 전체 역순으로 반복한다.",
+            "en": "Place each of eight block-life layouts in both states. Compare 24 ticks with a neighboring control, break by hand and check world events and the final block. Repeat in reverse."
+          }
+        }
+      },
+      {
+        "key": "life-code",
+        "text": {
+          "ko": "설치 전에는 별도 비트와 이벤트를 쓴다. 틱과 플레이어 파괴는 선택 목록의 해당 비트를 검사한 뒤 기본 목록과 합친다.",
+          "en": "Pre-placement has a separate bit and event. Tick and player-break check their bits in the selected list before combining it with the base."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/blocks.md",
+            "find": "## B4."
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "작동 상태에서만 minecraft:tick을 선언하거나 주기를 바꾸면 예약된 다음 틱은 언제 실행되는가?",
+          "en": "When only the active state defines minecraft:tick or the interval changes by state, when does the next scheduled tick run?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/blocks.mdx",
+            "find": "주기를 바꾼 경우"
           }
         ]
       }

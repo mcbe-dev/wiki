@@ -151,12 +151,14 @@ The callback runs in restricted execution. Reading a dynamic property is taken t
 - `min_engine_version` is a released version. A value higher than the game or not yet released keeps the pack from importing. Use a value ending in 0 without a hotfix number (`[1, 26, 10]`).
 - If the version suffix is `beta` or the major is 0, the world must have the Beta APIs experiment on. An `internal` suffix is rejected for normal packs `{code}`.
 - Pair `@minecraft/server` and `@minecraft/server-ui`. Pairs that worked: 2.7.0 + 2.0.0 (this example), 2.10.0 + 2.2.0 (26.50), 2.11.0 + 2.3.0 (latest stable from 26.60) `{community confirmed}`.
-- Do not change the pack and module UUIDs on updates; raise only `header.version`. Dynamic properties are isolated per script module UUID, so changing the UUID hides the earlier values.
+- Keep pack and module UUIDs when raising the version. [Dynamic property tests](../scripting/dynamic-properties-and-storage.mdx#missing-values-after-an-update) separated world and player values by behavior pack header UUID and `ItemStack` values by script module UUID.
 - The game runs only `.js`. Compile TypeScript to JS and point the entry at the compiled file.
 - Imports use relative paths with the `.js` extension. `.json` imports, folder imports and imports of another add-on's script do not work.
 - Module top level is early execution. Event subscription and the `system.run` family work, but `world.getDimension`, `world.getAllPlayers`, dynamic property writes and form creation fail. Move them inside `world.afterEvents.worldLoad` or `system.run`.
 - Before event callbacks and custom command callbacks run in restricted execution. Reads, `world.sendMessage` and `setDynamicProperty` work; defer world-changing calls with `system.run(() => { ... })` and check `isValid` again inside.
 - Cancel with `event.cancel = true`. `({ cancel }) => { cancel = true }` changes only a copy. `cancel` does not end the callback, so `return` to skip the code after it.
+- When several features check one action, write `true` only when blocking. A later `false` in the same pack undid an earlier protection decision. See [cancellation within and across packs](../scripting/events.mdx#cancellation-within-and-across-packs).
+- [Block break filters](../scripting/events.mdx#combining-block-types-and-permutations) matched either the type or the permutation. Skip registration when there are no targets.
 - Inside a deferred `system.run` callback the event is already over, so it cannot be canceled.
 - A callback receives one event object. The names differ per event (`itemUse` has `source`, `entityHurt` has `hurtEntity`).
 - Register custom commands only in `system.beforeEvents.startup`, and give the name a namespace (`ns:cmd`). For enums, call `registerEnum` first and make the parameter `name` the same as the enum name.
@@ -178,7 +180,7 @@ The callback runs in restricted execution. Reading a dynamic property is taken t
 | `Native function [...] cannot be used in early execution.` | The world was accessed at module top level or in `startup` | Move it inside `worldLoad` or `system.run` |
 | `Could not find export '...'` | An interface (`Vector3`, `StartupEvent`, etc.) was imported in `.js` (from 26.40), or the module version is too low | Do not import type-only names. Raise the module version |
 | A newly created file gives `Import not found` | `/reload` does not read new files | Rejoin the world or restart the game |
-| Dynamic properties disappeared after an update | The pack or module UUID was changed | Changing back to the original UUID shows them again. Updates raise only `version` |
+| Dynamic properties disappeared after an update | The UUID used by that owner changed | Test a copy before writing defaults. Compare the header for worlds and players and the script module for items. |
 | `Maximum string size exceeded` | A dynamic property string is over 32,767 bytes | Split it across several keys |
 | Item lore or a dynamic property does not stay | Only the ItemStack copy was changed | Write it back with `container.setItem(slot, item)` |
 | An item is used twice in `playerInteractWithBlock` before | It fires repeatedly while the button is held | `if (!event.isFirstEvent) return;` |

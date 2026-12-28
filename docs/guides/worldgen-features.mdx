@@ -172,7 +172,7 @@ my_worldgen_bp/
 
 - 피처, 피처 룰, 구조물, 지그소 파일은 모두 BP에 둔다. RP에 두면 조용히 실패한다.
 - 폴더 이름: `features/`, `feature_rules/`, `structures/`, `worldgen/structures/`, `worldgen/structure_sets/`(복수형), `worldgen/template_pools/`, `worldgen/processors/`. `world_gen`, `worldgen/jigsaw_structures`, 단수 `structure_set`은 동작하지 않는다.
-- 피처 룰 파일 이름은 식별자의 이름 부분과 같다(MCPE-242144). 다르면 Content Log에 `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'`가 나오고 월드 입장 때 "At least one of your resource or behavior packs failed to load."가 뜬다. 이때도 `/place featurerule`은 성공했고, 자연 생성되는지는 재지 않았다 `{실측}`.
+- 피처 룰 파일 이름은 식별자의 이름 부분과 같다(MCPE-242144). 다르면 Content Log에 `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'`가 나오고 월드 입장 때 "At least one of your resource or behavior packs failed to load."가 뜬다. 이때도 `/place featurerule`은 성공했다. [Windows 1.26.71.1 별도 대조](../content/worldgen-and-features.mdx#rule-filename)에서 이름이 달라도 새 월드 두 개의 미방문 청크 18개씩에 자연 생성됐다. 파일명 오류만으로 생성 실패를 진단하지 않는다 `{실측}`.
 - 피처 파일 이름은 식별자와 달라도 된다. `features/some_other_name.json`에 둔 `wiki:odd_ore`는 오류 없이 로드되고 `/place feature wiki:odd_ore`로 놓였다 `{실측}`.
 - `places_feature`는 피처 식별자와 글자까지 같다. 없는 ID를 가리키면 오류가 난다.
 - 피처는 피처 룰이 하나 이상 참조해야 등록된다(MCPE-242142). 룰이 없는 피처는 `/place feature`로도 쓸 수 없고 `Syntax error: Unexpected "wiki:rule_less_ore"`가 난다. 자연 배치 없이 `/place`로만 쓰려면 `iterations`가 0인 룰로 참조하면 된다 `{실측}`.
@@ -198,13 +198,13 @@ my_worldgen_bp/
 
 | 증상 | 원인 | 고치는 법 |
 | --- | --- | --- |
-| 피처가 하나도 생성되지 않는다 | 피처 룰이 없거나, RP에 넣었거나, 룰 파일 이름이 식별자와 다르다(MCPE-242144) | BP의 `feature_rules/`에 식별자 이름과 같은 파일로 둔다 |
+| 피처가 하나도 생성되지 않는다 | 피처 룰이 없거나 RP에 넣음. `iterations`가 0이거나 바이옴·교체 조건이 맞지 않음 | BP의 `feature_rules/`에 이름을 맞춘 룰을 두고 횟수 1, 확률 100%로 미방문 청크에서 확인한다 |
 | scatter가 안 된다 | 대개 JSON 오류(쉼표 누락) | 린트하고 Content Log를 본다 |
 | 바이옴 필터가 무시된다 | `has_tag`를 썼거나 바이옴 ID를 썼다 | `has_biome_tag`와 태그를 쓴다 |
 | `unknown variable variable.worldz` | `coordinate_eval_order`에서 y가 x, z보다 앞이다 | y를 마지막에 둔다 |
 | 구조물이나 나무가 청크 경계에서 잘린다(로그 없음) | 3x3 청크 한도를 넘었다 | 16x16 이하로 줄여 x, z 8에 놓거나 지그소를 쓴다 |
 | 광석 위치가 +8 밀리거나 큰 광석이 한쪽에서 멈춘다 | `ore_feature` 버그(MCPE-242122). `/place feature`도 같은 x, z +8 오프셋으로 놓는다 `{실측}` | scatter로 +8, +8 오프셋을 준다 |
-| 피처를 바꿨는데 정사각 경계가 남는다 | 디스크에 저장된 옛 청크 | 월드를 새로 만든다. db 파일만 지우고 시드를 유지해도 된다 |
+| 피처를 바꿨는데 정사각 경계가 남는다 | 디스크에 저장된 옛 청크 | 같은 시드의 새 월드와 [기존 월드 복사본](../content/worldgen-and-features.mdx#updating-a-feature)을 비교한다 |
 | 슈퍼플랫에서 아무것도 안 나온다 | 슈퍼플랫은 바이옴, structure set, 피처 룰을 돌리지 않는다 | 일반 월드에서 보거나 `/place`로 시험한다 |
 | `structure not found` | `structures/` 아래 네임스페이스 폴더가 없다 | `structures/<namespace>/<name>.mcstructure`로 옮긴다 |
 | `Empty or non-existent pool` | pool ID, 네임스페이스, `location`, 대소문자가 틀렸다 | `start_pool`과 pool 식별자, `location` 경로를 맞춘다 |
@@ -234,7 +234,7 @@ my_worldgen_bp/
 ## 확인 방법
 
 1. 팩을 `development_behavior_packs`에 넣고 게임을 다시 켠다. 설정의 크리에이터 항목에서 Content Log를 켠다.
-2. 파일을 바꿀 때마다 새 월드를 만든다. 이미 생성된 청크에는 새 피처와 지그소가 적용되지 않는다. 같은 시드로 비교하려면 시드를 적어 둔다.
+2. 시드를 적어 두고 파일 변경마다 새 월드를 만든다. 기존 월드의 업데이트를 시험할 때는 사본에서 이전 블록이 남은 구역과 미방문 구역을 구분한다. 방문 기록만으로 청크가 저장됐다고 단정할 수 없다. 지그소는 구조물 경계도 따로 본다.
 3. 채팅에서 `/place feature wiki:my_ore_feature`, `/place featurerule wiki:my_ore_feature_rule`을 실행해 배치를 본다. `ore_feature`는 지정 좌표에서 x, z로 +8 떨어진 곳에 놓이므로 시험용 돌 상자를 X+8, Z+8 근처에 둔다. 상자가 X, Z 중심이면 "Feature could not be placed at this location."이 나오고 아무것도 놓이지 않는다 `{실측}`. `/place`는 명령 블록과 함수에서 실행할 수 없다. 슈퍼플랫의 로드된 청크에서도 동작한다. `/place feature`의 결과와 자연 배치는 다를 수 있고, 놓은 결과가 월드를 다시 열기 전까지 보이지 않는 경우가 있다.
 4. 자연 생성은 일반 월드의 새 청크에서 본다. 예제 광석은 y -32에서 64 사이 돌에 다이아몬드 블록 덩어리로 보인다. 시험 중에는 `scatter_chance` 100, `iterations` 1처럼 크게 두고 나중에 낮춘다.
 5. 지그소는 `/place structure wiki:hut ~~~`로 놓고, 조각 연결은 `/place structure ... keepJigsaws=true`나 `/place jigsaw <pool> <target> <depth> ~~~ true`로 본다. `terrain_matching` 투영은 `/place`에서 동작하지 않는다.
