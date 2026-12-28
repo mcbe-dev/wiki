@@ -446,6 +446,14 @@ Define the `aw:mapped` effect in the RP and read `v.wx`, `v.wy` and `v.wz` in it
 
 `{measured}` In a local flat world on Windows release 1.26.71.1 with experiments off and stable `@minecraft/server` 2.12.0, we encoded coordinates as RGB. Moving the entity changed the query-driven color even though the existing particle stayed in the same place on screen. The color driven by explicit coordinates stayed fixed. Direct emission via `/particle` or `Dimension.spawnParticle` produced the zero-input color even away from the origin and repeated the diagnostic `query.position called without an entity specified.` See `positions` in `trials/addon-runtime/README.md` for reproduction.
 
+## Particle markers behind opaque walls
+
+**Avoid relying on `DisableDepthTest` for a particle waypoint behind a wall.** With a fixed camera, place a separate marker along the line to the target, on the camera side of the wall. Halving the distance makes an unchanged marker look larger. Reduce the billboard dimensions proportionally to match its apparent size.
+
+`{measured}` On Windows stable 1.26.71.1 in a local flat world with experiments off and one RP, we tested `particles_alpha`, `particles_blend` and `particles_opaque` with defaults and four separate changes (`DisableDepthTest`, `depthFunc: Always`, `depthFunc: Greater`, `DisableDepthWrite`). We saw 0/15 marker centers behind stone or black concrete and 15/15 after removing the wall or using glass. One additional default particle in front of the stone appeared over the target. See `walls` in `trials/addon-runtime/README.md`.
+
+Whether the derived material settings reached the draw call remains unverified. A world-space marker can drift off target when the camera moves or another player views it from a different angle.
+
 ## The Particle Jester repository (tools and validation)
 
 (Source: particle-jester, commit b91df84, MIT, 2 commits made in one day on 2026-10-09. This wiki did not run the repository's tools.)

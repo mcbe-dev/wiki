@@ -446,6 +446,14 @@ import SpawnCoords from '@site/src/examples/SpawnCoords.mdx';
 
 `{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0에서 좌표를 RGB에 대응시켰다. 엔티티를 옮겨도 기존 입자는 화면의 같은 곳에 남았지만 쿼리로 정한 색은 바뀌었다. 직접 전달한 좌표의 색은 유지됐다. `/particle`과 `Dimension.spawnParticle`로 직접 만든 입자에서 쿼리를 호출하면 원점과 떨어진 곳에서도 0 입력과 같은 색이 나오고 `query.position called without an entity specified.` 오류가 반복됐다. 재현 자료는 `trials/addon-runtime/README.md`의 `positions`에 있다.
 
+## 불투명 벽 뒤의 입자 표식
+
+**벽 너머 목표를 표시할 때 입자 재질의 `DisableDepthTest`에 의존하지 않는다.** 고정 카메라라면 카메라와 목표를 잇는 선 위에서 벽보다 가까운 곳에 표식을 따로 띄울 수 있다. 거리를 절반으로 줄이면 같은 크기의 입자가 더 크게 보이므로 화면 크기도 맞추려면 빌보드 크기를 함께 줄인다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 RP 하나로 비교했다. `particles_alpha`, `particles_blend`, `particles_opaque` 각각에 기본값과 네 가지 변경(`DisableDepthTest`, `depthFunc: Always`, `depthFunc: Greater`, `DisableDepthWrite`)을 따로 적용했다. 돌과 검은색 콘크리트 뒤에서는 0/15개, 벽을 치운 뒤와 유리 뒤에서는 15/15개의 중심이 보였다. 돌 앞에 추가한 기본 입자 하나도 화면의 목표 위치에 보였다. 재현 자료는 `trials/addon-runtime/README.md`의 `walls`에 있다.
+
+파생 재질의 설정이 실제 그리기 단계까지 전달됐는지는 확인하지 못했다. 카메라가 움직이거나 시점이 다른 플레이어가 있으면 같은 월드 좌표에 둔 표식이 목표와 어긋날 수 있다.
+
 ## Particle Jester 저장소 (도구와 검증)
 
 (출처: particle-jester, 커밋 b91df84, MIT, 2026-10-09 하루 만든 커밋 2개. 이 위키는 저장소 도구를 실행하지 않았다.)

@@ -507,3 +507,15 @@ Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, LAN·멀티플레
 위에서부터 명령, 엔티티 애니메이션, 스크립트 직접 방출, 스크립트 좌표 전달 순이다. X 오프셋은 1, Y는 2.5부터 한 칸씩 줄어든다. RGB 입력은 (0.5+X/32, 0.5+Y/128, 0.5+Z/32)다. 640×354 PNG에서 (320,100), (422,151), (348,205), (348,260)을 중심으로 7×7 중앙값을 읽었다. 엔티티는 (183,29,183)에서 (63,59,63)으로 바뀌었고 명시적 전달은 (180,29,180)으로 유지됐다. 픽셀에서 정확한 실수 좌표를 역산하지 않았다.
 
 콘텐츠 로그에서 `query.position called without an entity specified.`가 fixed.particle.json의 축마다 1,098회, script.particle.json의 축마다 942회 기록됐다. 횟수는 실행 시간에 따라 달라질 수 있다. 두 대조는 세 화면 모두 (119,119,119)였다.
+
+## walls
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 생성한 walls RP만 활성화. [정적 분석](../../native-notes/addon-runtime/walls.md) · [판독값](results/walls.json)
+
+1. 정오에 `/fill -9 -60 5 9 -39 5 black_concrete`로 배경을 세운다. `/camera @s set minecraft:free pos 0 -50 -6 rot 0 0`으로 고정하고 HUD를 숨긴다.
+2. 위에서 아래로 alpha, blend, opaque, 왼쪽부터 plain, disable, always, greater, write 순이다. 0부터 센 행 i와 열 j에 대해 `/particle aw:행_열 X Y 0`을 한 번씩 실행한다. X는 2 − 1.25j, Y는 −49 − 1.25i다. 정수는 소수점 없이 입력한다. 수명 90초 안에 다음 장면을 비교한다.
+3. `/fill -4 -54 -2 4 -46 -2 stone`의 재료를 바꾼다. [시작](results/wallOpen.png) → [돌](results/wallStone.png) → [검은색 콘크리트](results/wallDark.png) → [공기](results/wallClear.png)에서 청록색 픽셀은 15622 → 0 → 0 → 15622였다.
+4. [절반만 돌](results/wallHalf.png)은 끝 X를 −1로 바꿨다. 앞 두 열의 중심 6곳이 보였다. [유리](results/wallGlass.png)는 전체 폭으로 채웠다. 중심 15곳이 보였지만 청록색 면적은 13014픽셀이었다.
+5. 전체를 다시 돌로 채우고 `/particle aw:alpha_plain 0.125 -50.125 -3.0`으로 [벽 앞](results/wallFront.png)에 하나를 더 놓았다. 가운데 표식 위치에 더 큰 사각형이 보였다. 원래 입자가 벽을 통과했다는 증거로 세지 않았다.
+
+800px 너비 원본에서 R ＜ 50, G와 B 각각 ＞ 180인 픽셀을 셌다. grid는 x = 272, 384, 464, 544, 592와 y = 156, 236, 316의 교점이다. 이 실험의 새 콘텐츠 로그는 확인되지 않았다.

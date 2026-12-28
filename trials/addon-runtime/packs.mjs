@@ -490,6 +490,48 @@ export function generate(out) {
     }
     return [...actors, pack(root, 'positions', 'positions', {}, undefined, version, '2.12.0')];
   }, [{ pack_id: positions, version }]);
+  const walls = uuid('walls/rp');
+  scenario('walls', root => {
+    const dir = join(root, 'resource_packs/walls');
+    for (const sub of ['particles', 'textures', 'materials']) mkdirSync(join(dir, sub), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial walls', description: 'Particle depth comparison', uuid: walls, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('walls/resources'), version }]
+    });
+    writeFileSync(join(dir, 'textures/wall_white.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const materials = { version: '1.0.0' };
+    for (const base of ['alpha', 'blend', 'opaque']) {
+      for (const [kind, setting] of Object.entries({
+        plain: null, disable: { '+states': ['DisableDepthTest'] }, always: { depthFunc: 'Always' },
+        greater: { depthFunc: 'Greater' }, write: { '+states': ['DisableDepthWrite'] }
+      })) {
+        const key = base + '_' + kind;
+        if (setting) materials['aw_' + key + ':particles_' + base] = setting;
+        const material = setting ? 'aw_' + key : 'particles_' + base;
+        json(join(dir, 'particles', key + '.particle.json'), {
+          format_version: '1.10.0',
+          particle_effect: {
+            description: { identifier: 'aw:' + key, basic_render_parameters: { material, texture: 'textures/wall_white' } },
+            components: {
+              'minecraft:emitter_rate_instant': { num_particles: 1 },
+              'minecraft:emitter_lifetime_once': { active_time: 90 },
+              'minecraft:emitter_shape_point': { offset: [0, 0, 0] },
+              'minecraft:particle_lifetime_expression': { max_lifetime: 90 },
+              'minecraft:particle_appearance_billboard': {
+                size: [0.25, 0.25], facing_camera_mode: 'lookat_xyz',
+                uv: { texture_width: 16, texture_height: 16, uv: [0, 0], uv_size: [16, 16] }
+              },
+              'minecraft:particle_appearance_tinting': { color: [0, 1, 1, 1] }
+            }
+          }
+        });
+      }
+    }
+    json(join(dir, 'materials/particles.material'), { materials });
+    return [];
+  }, [{ pack_id: walls, version }]);
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');

@@ -1477,3 +1477,24 @@ test('particle position query follows the actor while explicit coordinates stay 
   assert.deepEqual(color('script'), color('clock_0'));
   assert.equal(color('mapped')[0], '0.5+v.wx/32');
 });
+
+test('particle depth grid disappears behind opaque walls and returns after removal', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'walls', 'resource_packs', 'walls');
+  const materials = read(dir, 'materials', 'particles.material').materials;
+  for (const base of ['alpha', 'blend', 'opaque']) {
+    for (const kind of ['plain', 'disable', 'always', 'greater', 'write']) {
+      const key = base + '_' + kind;
+      const params = read(dir, 'particles', key + '.particle.json').particle_effect.description.basic_render_parameters;
+      assert.equal(params.material, kind === 'plain' ? 'particles_' + base : 'aw_' + key);
+      if (kind !== 'plain') assert.ok(materials[params.material + ':particles_' + base]);
+    }
+  }
+  const [open, stone, dark, clear, half, glass, front] = result('walls');
+  assert.deepEqual([open, stone, dark, clear, half, glass, front].map(r => r.grid.flat().filter(Boolean).length),
+    [15, 0, 0, 15, 6, 15, 1]);
+  assert.equal(stone.pixels + dark.pixels, 0);
+  assert.equal(open.pixels, clear.pixels);
+  assert.equal(front.grid[1][2], 1);
+});
