@@ -1,0 +1,19 @@
+# Molang assignment and expression probes
+
+2026-12-28, Windows release 1.26.71.1, local single-player creative world, cheats on, experiments off. One world BP and one RP, no other world packs. The pack minimum is 1.26.0, client entity format 1.21.0, controller and particle formats 1.10.0. The log promoted the requested @minecraft/server 2.0.0 to 2.12.0. Only client Molang was evaluated. Preview, other platforms, multiplayer, server-side expressions and persistence between frames were not tested.
+
+## Reproduce
+
+1. Use Node 22+ and run `node trials/molang-variables/create.mjs <empty-directory>`. Copy the generated folders and two activation files into a fresh disposable world with no packs while the game is closed. Enable the content log file. These tests deliberately generate errors.
+2. Enter the world and face open space. After loading, issue `/scriptevent lab:run start`. The script places a separate small actor per reading and emits test particles three blocks ahead, then removes the actors after 120 ticks. Wait for removal before repeating with `/scriptevent lab:run repeat`. Leave the world and allow the log to flush.
+3. Run `node trials/molang-variables/read.mjs <ContentLog.txt>`. Compare the output with [results.tsv](results.tsv). The harness uses one actor per expression result and distinct variable prefixes for each context. The columns i, p, ac and fx are client initialize, pre_animation, controller on_entry and emitter creation_expression. The order and shared probes use separate array elements in the first three contexts. The emitter uses a single expression and skips shared, split, semi and bone.
+
+## Reading the evidence
+
+The [generator](create.mjs) lists setup statements and each expression read, in column order. A conditional selects an intentionally undefined variable whose name encodes the matching number. Only the diagnostic suffix counts. A log line may also quote the entire source with all unselected names. The two runs yielded 352 distinct markers, each twice. A dash means no numeric marker. Other means no candidate matched, not a numeric value. The diagnostic distinguishes equality to a candidate, not internal types. No private paths or player identifiers are needed.
+
+- deep, reverse and partial show independent edits in the tested directions. replace and both lost the destination-only x field. latecopy and plainfield copied the parent value and reading x on the destination failed. lateextract also failed on c.x. All of these missing fields produced an unknown .x diagnostic. empty and deleted hit an unknown source variable first, so clearing via an undefined source remains unresolved.
+- parent, parentagain, late and latecalc separate first creation from later assignment. In an earlier run that reused names, later phases read 10 instead of 0. The isolated names remove this dependency. The bone probe copied the root transform and changed the copy's translation to 7 while the source stayed at 0 and its x scale was 1.
+- pass and zero left 100 intact. The latter sets zero before creating the field. latezero sets zero afterwards and overwrote 100. The temporary in pass did not compare equal to 0. Its coalesced and incremented values matched none of the candidates. In chain the second temporary read 81 via coalescing but the final variable stayed at 42. No special type is inferred.
+- nested and nullfield produced 7 alongside diagnostics rejecting a nested temporary assignment and a non-direct left operand of ?? respectively. read and tread also differed on the temporary field read. Do not rely on these accesses.
+- badspace failed expression reduction and badname reported an unknown token. In initialize and pre_animation, split and semi required a terminating semicolon in the first string. The standalone semicolon also reported an invalid start. Adjacent valid strings passed the order and shared tests. The test does not establish a general whitespace removal rule.

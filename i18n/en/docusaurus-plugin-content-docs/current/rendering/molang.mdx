@@ -85,6 +85,8 @@ The second expression is independent of the loop limit. It cannot replace iterat
 
 Expressions use a C-family style syntax. A simple expression is one statement with no `;`, and its value is the result. A complex expression ends each statement with `;` (the last one too), and the last statement needs `return` to set the result. Without `return` the result is 0.0. A simple expression cannot contain `;`. `{docs}`
 
+On Windows release 1.26.71.1, `v.a.field==-20` and `v.a .field == - 20` agreed. Line breaks around `=`, `.field` and `-`, a tab and a carriage return also worked in the tested assignment and comparison. Splitting a number as `1 0` or a name as `v.a b` caused parse errors. `{measured}`
+
 - Everything is case-insensitive except strings, which keep the case typed.
 - All numbers are floats. Booleans are stored as 0.0 (false) and 1.0 (true), and in a condition anything other than 0.0 is true.
 - Array indices are cast to int the C way. Negative values become 0 and large values wrap by the array size.
@@ -111,6 +113,8 @@ Both sides of an alias behave identically and can be mixed.
 - A mob's variables are private to that mob by default. To let other mobs read one, turn on the `public` setting for that variable in the owning entity's resource definition. The document also advises initializing it with a default.
 
 `{docs}`
+
+In both `initialize` and `pre_animation`, the string immediately after `"t.a=123;"` could read 123 from `t.a`. Each string still had to parse on its own. Persistence across frames was not tested. `{measured}`
 
 ### Keywords
 
@@ -166,6 +170,7 @@ When there are no parentheses, higher rows are evaluated first. The order of com
 - `{` `}` group several statements into one, mostly used in loops and conditionals.
 - `->` reads the variables or queries of the entity an entity reference points to. If the left side is an error (null, an entity already killed and so on), the right side is not evaluated and the result is 0.
 - `??` uses the right-hand default when the left side is not yet initialized, is a reference to a deleted entity, is an invalid reference or holds an error. It works for numbers and entity references only, not for resources such as materials, textures and geometries.
+- `v.a ?? 99` gave 99 before initialization and 0 after `v.a.x=1;`. Even with a field present, `v.a.x ?? 99` reported that its left operand was not a direct variable reference. Avoid this field check even if it produces a value. `{measured}`
 
 ### Structs, strings, arrays
 
@@ -174,6 +179,35 @@ When there are no parentheses, higher rows are evaluated first. The order of com
 - Arrays are defined in render controllers per resource kind: materials, textures and geometries. All elements of one array must be of the same kind. Other arrays and resources can be mixed in, duplicates included. See [Render controllers](./render-controllers.mdx).
 
 `{docs}`
+
+#### Struct initialization and assignment order
+
+Except for the entity-only bone query, these results agreed across client entity `initialize` and `pre_animation`, animation controller `on_entry` and particle emitter `creation_expression` on Windows release 1.26.71.1. Each test started with fresh variables in a local world with experiments off. [Probes and results](https://github.com/mcbe-dev/wiki/tree/main/trials/molang-variables) `{measured}`
+
+**Create a field before setting the parent value.** Creating the first field and updating an existing field gave different results.
+
+| Execution order | Values read |
+|---|---|
+| `v.a=10; v.a.x=7;` | Parent 0, child 7. Assigning `v.a*10+20` back to the parent gave 20 |
+| `v.a.x=7; v.a=10; v.a.y=4;` | Parent 10, children 7 and 4. Setting the parent to 10 after creating a field gave 120 in the same calculation |
+| `v.a='Struct'; v.a.value=100;` | The parent compared unequal to `'Struct'`. The field `v.a.value` read 100 |
+| `v.a.x=7; v.a='old';` | The parent compared equal to `'old'`. The child read 7 |
+
+**Which fields survive a copy** also depends on how the source was initialized.
+
+```text
+v.a.x = 1; v.a.y = 2;
+v.b.y = 3; v.b.z = 4;
+v.a = v.b;
+```
+
+Afterwards `v.a.y` read 3 and `v.a.z` read 4. Reading `v.a.x` raised an error. With `v.a.x.y.z.w=13; v.b=v.a; v.b.x.y.z.w=27;`, the original stayed at 13. Changing the original after copying and copying only a subtree also showed independent values. On the client entity, changing `.t.x` to 7 on a copy of `q.bone_orientation_trs('root')` left the original at 0.
+
+With `v.a.x=7; v.a=10; v.b=v.a;`, however, `v.b` read 10 and reading `v.b.x` raised an error. Assigning a number, a string or a plain numeric variable to the parent preserved its existing fields. Avoid using an undefined variable to clear fields. Reading it already raises an error.
+
+**Temporary variables.** After `v.a.x=1; t.b=v.a; v.c=t.b; v.d=100; v.d=t.b;`, the new `v.c` read 0 and `v.d` stayed at 100. The comparison `t.b==0` was false. Initializing `t.b` to 55 beforehand left it at 55. Explicitly assigning `v.a=0;` **after** creating the field changed `v.d` to 0. A parent that reads as zero can therefore produce different assignment results.
+
+`t.a.x=7;` raised an assignment error even though the following read gave 7. After `v.a=20; v.a.x=7; t.b=v.a;`, reading `t.b.x` also gave 7. Reversing the setup to `v.a.x=7; v.a=20; t.b=v.a;` gave 20 for `t.b` and 1 for `t.b.x`. Avoid assuming that temporary variables always lose fields. Extract the needed value directly with `t.x=v.a.x;`.
 
 ### Additions from The Bedrock Notebook
 

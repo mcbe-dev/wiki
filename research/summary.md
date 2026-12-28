@@ -24,7 +24,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | B · 10 | [팩과 버전](reports/basics.md) | manifest 3 작성자 필드의 전달 경로 차이 | [manifest.mdx L36](../docs/basics/manifest.mdx#L36) |
 | B · 11 | [엔티티](reports/entities.md) | 다른 플레이어가 보는 탑승자 보정 | [README.md L5](../addons/rider-link-kit/README.md#L5) |
 | B · 12 | [월드 생성과 차원](reports/worldgen.md) | 피처 룰 파일명과 자연 생성 | [worldgen-and-features.mdx L35](../docs/content/worldgen-and-features.mdx#L35) |
-| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L604](../docs/rendering/molang.mdx#L604) |
+| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L638](../docs/rendering/molang.mdx#L638) |
 | B · 14 | [애니메이션](reports/animation.md) | 저틱 환경에서 바퀴 회전과 이동 거리 | [motion-kart.mdx L88](../docs/guides/motion-kart.mdx#L88) |
 | B · 15 | [파티클](reports/particles.md) | 입자 접촉의 대조 범위 확장 | [particle-contact.mdx L49](../docs/design/particle-contact.mdx#L49) |
 | B · 16 | [렌더링과 사운드](reports/rendering.md) | 색 전환 기준점과 설정 화면 관측 | [color-grading.md L103](../native-notes/r161-190/color-grading.md#L103) |
@@ -46,9 +46,9 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3361 | 85 | 105 | 6 | 123 | 3 |
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2542 | 61 | 11 | 3 | 93 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
-| [Molang](reports/molang.md) | 1 | 1 | 522 | 5 | 0 | 0 | 4 | 0 |
+| [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1782 | 165 | 27 | 13 | 92 | 14 |
-| [애니메이션](reports/animation.md) | 9 | 9 | 244 | 16 | 0 | 0 | 6 | 0 |
+| [애니메이션](reports/animation.md) | 9 | 9 | 245 | 17 | 0 | 0 | 6 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 173 | 14 | 0 | 0 | 14 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
 | [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 522 | 17 | 0 | 0 | 25 | 4 |
@@ -61,7 +61,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 - 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 0쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
 - 규칙 604개 중 실측 표시 580개, 코드와 실측 표시가 모두 있는 규칙 574개, 자체 측정과 클라이언트 분석 짝 573개다. 짝이 없는 31개와 충돌 3개는 서로 다른 기준이다.
 - 시험 90개 중 보류 변형이 있는 ID는 43개다. 보류 267행은 89개 변형의 반복을 포함한다. 정적 판독 근거와 현장 관찰이 모두 부족한 ID는 11개다.
-- 본문 154쪽에서 한계 표현 659행을 찾았다. 이 중 67행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 71행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
+- 본문 154쪽에서 한계 표현 660행을 찾았다. 이 중 68행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 71행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
 
 ## 독립 안내가 필요한 주제
 
