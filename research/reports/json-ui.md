@@ -49,8 +49,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 56 |
 | 실측과 환경 언급 | 56 |
-| 재현 자료 경로 | 128 |
-| 추가 확인 후보 | 124 |
+| 재현 자료 경로 | 129 |
+| 추가 확인 후보 | 125 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -95,7 +95,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/renderers/item](../../docs/json-ui/renderers/item.mdx) | 1 | 0 | 1 | 1 | 0 | 0 |
 | [json-ui/renderers/other](../../docs/json-ui/renderers/other.mdx) | 1 | 3 | 2 | 6 | 0 | 1 |
 | [json-ui/renderers/player-and-entity](../../docs/json-ui/renderers/player-and-entity.mdx) | 1 | 1 | 2 | 4 | 0 | 0 |
-| [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 1 | 2 | 1 | 2 | 0 | 0 |
+| [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 1 | 2 | 1 | 3 | 0 | 0 |
 | [json-ui/text-and-localization](../../docs/json-ui/text-and-localization.mdx) | 1 | 3 | 3 | 1 | 0 | 0 |
 | [json-ui/value-dictionary](../../docs/json-ui/value-dictionary.mdx) | 1 | 0 | 4 | 0 | 0 | 0 |
 
@@ -135,5 +135,5 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/renderers/item ([48](../../docs/json-ui/renderers/item.mdx#L48))
 - json-ui/renderers/other ([24](../../docs/json-ui/renderers/other.mdx#L24), [71](../../docs/json-ui/renderers/other.mdx#L71), [77](../../docs/json-ui/renderers/other.mdx#L77), [130](../../docs/json-ui/renderers/other.mdx#L130), [131](../../docs/json-ui/renderers/other.mdx#L131), [139](../../docs/json-ui/renderers/other.mdx#L139))
 - json-ui/renderers/player-and-entity ([149](../../docs/json-ui/renderers/player-and-entity.mdx#L149), [160](../../docs/json-ui/renderers/player-and-entity.mdx#L160), [164](../../docs/json-ui/renderers/player-and-entity.mdx#L164), [220](../../docs/json-ui/renderers/player-and-entity.mdx#L220))
-- json-ui/screen-hosts-and-data ([178](../../docs/json-ui/screen-hosts-and-data.mdx#L178), [311](../../docs/json-ui/screen-hosts-and-data.mdx#L311))
+- json-ui/screen-hosts-and-data ([144](../../docs/json-ui/screen-hosts-and-data.mdx#L144), [200](../../docs/json-ui/screen-hosts-and-data.mdx#L200), [333](../../docs/json-ui/screen-hosts-and-data.mdx#L333))
 - json-ui/text-and-localization ([98](../../docs/json-ui/text-and-localization.mdx#L98))

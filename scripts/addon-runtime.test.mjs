@@ -1243,3 +1243,38 @@ test('inventory toggle defaults and saved form values have separate lifetimes', 
   assert.deepEqual(rows.filter(r => r.op === 'save').map(r => [r.submitted, r.value]), [[true, true], [false, false]]);
   assert.deepEqual(rows.filter(r => r.op === 'cancel').map(r => r.value), [true, true, false]);
 });
+
+test('chest tooltip memory keeps separate slot values and hides empty labels', t => {
+  const root = scratch(t);
+  generate(root);
+  const ui = read(root, 'hover/resource_packs/hover/ui/chest_screen.json');
+  const rows = ui.small_chest_panel.modifications[0].value[0].aw_hover.controls;
+  const sample = JSON.parse(readFileSync('src/examples/HoverMemory.mdx', 'utf8').split('```json')[1].split('```')[0]);
+  const slot = rows[0].aw_slot_0;
+  assert.deepEqual(sample.aw_slot_0, { ...slot, controls: [slot.controls[1], slot.controls[4]] });
+  const indices = [0, 1, 2, 3, 8];
+  rows.forEach((row, i) => {
+    const n = indices[i];
+    const controls = Object.assign({}, ...row['aw_slot_' + n].controls);
+    const memory = controls['aw_memory_' + n];
+    const label = controls['aw_safe_' + n];
+    assert.equal(memory.collection_index, n);
+    assert.equal(label.collection_index, n);
+    assert.equal(memory.bindings[1].binding_condition, 'visibility_changed');
+    assert.equal(label.bindings[2].source_control_name, 'aw_memory_' + n);
+    assert.equal(label.bindings[1].source_property_name, '(not (#item_id_aux = -1))');
+  });
+  const records = result('hover/observations');
+  assert.equal(records.length, 19);
+  assert.equal(records.filter(r => r.file.endsWith('Down')).length, 6);
+  let last = Array(5).fill(null);
+  for (const r of records) {
+    const png = readFileSync('trials/addon-runtime/results/hover/' + r.file + '.png');
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    if (r.file.endsWith('Down')) assert.deepEqual(r.raw, Array(5).fill(null));
+    last = r.raw.map((name, i) => name ?? last[i]);
+    assert.deepEqual(r.old, last);
+    assert.deepEqual(r.show, last.map((name, i) => r.aux[i] === -1 ? null : name));
+    assert.equal(r.show[4], 'FIXED');
+  }
+});

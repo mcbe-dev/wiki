@@ -1,6 +1,6 @@
 ---
 title: Screen hosts and data channels
-description: Rules for using server forms, modal forms, chests, NPC dialogue and the HUD as hosts to receive script data (HOST-01~54).
+description: Rules for using server forms, modal forms, chests, NPC dialogue and the HUD as hosts to receive script data (HOST-01~55).
 sidebar_position: 10
 sources:
   - repo-guide
@@ -16,6 +16,8 @@ sources:
   - bedrock-wiki
   - repo-survey
 ---
+
+import HoverMemory from '@site/src/examples/HoverMemory.mdx';
 
 ## Concept: hosts and channels
 
@@ -120,6 +122,26 @@ third_party_server_screen@common.base_screen   ($screen_content = server_form.ma
 - **[HOST-19]** `$container_title` is the entity nameTag and can be used in text but not in binding expressions. Do routing with slot values. In the code it receives the actor name for an actor container and the block side name for a block container, so it is not only for entities. The value is not a string but an object with the keys `__string`, `__rawtext` and `value`, so a direct comparison does not match (FILE-28). The only place that unwraps the object into its `value` string is the property value resolver, and it unwraps only when the whole property value is a single `$name`. A `$container_title` written inside an expression is looked up by the expression parser as the object itself, and `=` with only one side a string is true only when both are falsy (EXP-34), so a direct comparison with a non-empty object is always false whatever the name is. Because `__rawtext` is true, a `value` starting with `(` is not computed as a constant expression. On Windows 1.26.65.1, `text: "$container_title"` (`localize: false`) was the name for the named chest `RE9Box`, the chest boat `RE9Boat` and the donkey `RE9Donkey`, `container.chest` for an unnamed chest, `container.chestDouble` for a large chest, and `(1 + 2)` for a chest named `(1 + 2)`. The direct comparison was false whether or not there was a name. Workaround: `"property_bag": { "#t": "$container_title" }` puts the unwrapped string into `#t` (BND-28), so a binding expression can compare it as a string. In the same measurement `(#t = 'container.chest')` on the unnamed chest and `(#t = 'RE9Box')` on the named chest were true, and `('T' + #t)` gave the name as is, such as `Tcontainer.chest`, `TRE9Box` and `T(1 + 2)`. `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): 2026-11-23 Windows 1.26.65.1 decompilation, 2026-11-24 decompilation, 2026-11-25 Windows 1.26.65.1, NB-697 (Windows 1.26.70.3), NB-235 (Windows 1.26.70.3), NB-732 (Windows 1.26.70.3))
 - **[HOST-20]** A script-side caution: there is no lock mode that makes slots read-only (poll and restore is the only way). In the code a lock is the item's `minecraft:item_lock` component, not a property of the slot, and its `mode` has only two names, `lock_in_slot` and `lock_in_inventory`. If you refill a slot while the player holds the original, it is duplicated. In a measurement where a script refilled an empty slot with 5 diamonds every 2 ticks, picking up that slot raised the total from 5 to 10 diamonds, and part of them could be placed in the player inventory. The cursor can be read and cleared with `PlayerCursorInventoryComponent`, but the description in `@minecraft/server` 2.0.0 says the component is not used with touch controls. `setDynamicProperty` throws on stackable items, so mark them with lore. This error depends on whether the item can stack, not on the current count, so it is thrown for a stack of one too. In a Windows 1.26.70.3 measurement one stone failed with `Cannot set dynamic properties on stackable items.` and a diamond sword succeeded. `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-675 (Windows 1.26.70.3), measured: jui70-kc4-5, jui70-kn-4 (Windows 1.26.70.3, 2026-12-12))
 - **[HOST-53]** The chest screen cannot read the sidebar and title channels. Even right after a sidebar was sent, the global `#objective_sidebar_name`, `#player_name_sidebar` of the `scoreboard_players` collection and `#hud_title_text_string` all read empty. In the code these bindings are registered only by the HUD controller (the sidebar ones also by the pause screen controller), not by the container screen controllers. Send the text of an entity chest menu through slot item names (`#hover_text`, HOST-17). `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): SG, Windows 1.26.65.1, NB-849 (Windows 1.26.70.3))
+
+### When a slot label flickers on press
+
+- **[HOST-55]** Pressing a small chest slot also blanked direct `#hover_text` labels for other slots. Keeping the last nonempty value and hiding the label when its slot had `#item_id_aux` of -1 preserved names during presses and hid empty slots. `{code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): Windows 1.26.71.1 binary 0x1416A01B0, native-notes/addon-runtime/hover.md, measured: trials/addon-runtime/README.md (hover))
+
+Distinguish a name that disappears during a press from a slot emptied by picking up its item. We used a small chest in Classic UI on Windows stable 1.26.71.1 in local Creative with experiments off. We pressed the left and right mouse buttons and gamepad A on empty and occupied slots. In all six held samples, even the untouched item in slot 8 lost its label. Its name returned on release.
+
+| Display | Slot 0 while pressing empty slot 2 | Slot 0 after picking up its paper |
+| --- | --- | --- |
+| Direct `#hover_text` | Blank | Blank |
+| Last name retained | Visible | Stale name |
+| Retained name gated by `#item_id_aux` | Visible | Hidden |
+
+Use BND-18 to keep only new, nonempty names per slot. Hide a separate label when `#item_id_aux` at the same index is `-1`. Hiding leaves the stored value intact. Placing another piece of paper updated the name. Avoid using this number to identify item types.
+
+This element of the `controls` array comes from slot 0 with diagnostic labels removed. For other slots change both `collection_index` values, the control names and `source_control_name` together.
+
+<HoverMemory />
+
+This technique controls a pack's label. It does not force the vanilla tooltip to stay open. A name may be missing before the first update or stale if the item changes during a press. Pocket UI, touch and remote servers remain untested. See `hover` in `trials/addon-runtime/README.md` for captures and steps.
 
 ## NPC dialogue screen (`npc_interact_screen.json`)
 

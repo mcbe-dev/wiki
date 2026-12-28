@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formDefinitions, serverForm } from './form-ui.mjs';
+import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
 
 function uuid(label) {
@@ -175,6 +176,18 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const hover = uuid('hover/rp');
+  scenario('hover', root => {
+    const dir = join(root, 'resource_packs/hover');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial hover', description: 'Chest text comparison', uuid: hover, version, min_engine_version: [1, 26, 30] },
+      modules: [{ type: 'resources', uuid: uuid('hover/resources'), version }]
+    });
+    json(join(dir, 'ui/chest_screen.json'), hoverScreen());
+    return [pack(root, 'hover', 'hover', {}, undefined, version, '2.12.0', [{ uuid: hover, version }])];
+  }, [{ pack_id: hover, version }]);
   const retain = uuid('retain/rp');
   scenario('retain', root => {
     const dir = join(root, 'resource_packs/retain');

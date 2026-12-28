@@ -348,3 +348,15 @@ Windows 1.26.71.1, 클래식 UI, 1920×1061 클라이언트, GUI 480×266, 마�
 | 역순 대조 | 인벤토리에서 [B](results/retain/b.png) → [A](results/retain/ba.png) → [A 재클릭](results/retain/back.png) → [Esc 후 다시 열기](results/retain/final.png) |
 
 매번 인벤토리를 닫은 다음 HUD로 돌아온 뒤 다시 열었다. 폼의 미설정 값은 null로 기록하고 기본값 false를 전달했다. session 1과 2는 서로 다른 프로세스다. 다른 계정, 포켓 UI 및 원격 서버는 측정하지 않았다.
+
+## hover
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플레이·LAN 끔, 클래식 UI, 1920×1061, GUI 480×266. `hover` BP와 RP만 활성화했다. 서버 모듈 2.12.0. 새 월드에서만 실행한다. [준비 코드](hover.js)는 발판과 작은 상자를 만들고 다섯 칸을 바꾼다. [화면 정의](hover-ui.mjs) · [네이티브 판독](../../native-notes/addon-runtime/hover.md)
+
+1. 오버월드에서 `/scriptevent aw:hover start` 후 정면의 상자를 연다. 0·1·3·8칸에 각각 TRUE, NEXT, EIGHT, FIXED라는 종이가 있고 2칸은 비었다. 3칸만 8장이다. 재배치가 필요하면 닫고 `/scriptevent aw:hover reset`을 실행한다. 본 측정은 예비 화면에서 reset 후 최종 RP를 다시 불러오고 상자를 열어 시작했다.
+2. [처음](results/hover/start.png) → 빈 2칸 [왼쪽 누름](results/hover/emptyLDown.png)·[놓음](results/hover/emptyLUp.png) → [오른쪽 누름](results/hover/emptyRDown.png)·[놓음](results/hover/emptyRUp.png).
+3. 3칸 [오른쪽 누름](results/hover/fullRDown.png)·[놓음](results/hover/fullRUp.png) → [왼쪽으로 합침](results/hover/merge.png) → 0칸 [왼쪽 누름](results/hover/fullLDown.png)·[놓음](results/hover/fullLUp.png) → [2칸에 놓기](results/hover/move.png).
+4. Esc로 HUD 복귀 후 [같은 상자 열기](results/hover/reopen.png) → [1칸 집기](results/hover/nextPick.png) → [0칸에 놓기](results/hover/new.png). 빈 0칸에서 노란 줄의 이전 값이 다시 관측됐다. 영구 저장을 증명하지 않는다.
+5. 게임패드 방향키로 빈 1칸에 맞춰 A [누름](results/hover/padEmptyDown.png)·[놓음](results/hover/padEmptyUp.png) → 오른쪽 2칸에서 A [누름](results/hover/padFullDown.png)·[놓음](results/hover/padFullUp.png) → [A로 돌려놓기](results/hover/padBack.png). Bedrock MCP 입력으로 마우스는 누름·놓음 뒤 각각 350ms, 패드는 각각 약 630ms 이상 기다려 촬영했다. 모든 프레임을 검사하지 않았다.
+
+[판독표](results/hover/observations.json)는 캡처에서 읽은 0·1·2·3·8칸 순서다. raw는 서식을 제거한 흰 글자, old는 마지막 비어 있지 않은 노란 글자, aux는 숫자, show는 빈 칸을 숨긴 녹색 글자다. null은 값이 보이지 않았다는 표시다. 원본 문자열 바이트 덤프가 아니다. 아이템 이름 TRUE가 식에서 true로 표시된 것도 구분했다. 화면별 텍스트 유무는 세 글자색으로 재검사했다.
