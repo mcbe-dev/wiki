@@ -14,6 +14,8 @@ sources:
 
 레시피는 제작대, 화로류, 양조대 등에서 일어나는 아이템 변환을 정의한다. 레시피 사용에는 실험 기능 토글이 필요 없다. 모루 상호작용은 레시피 파일이 아니라 [아이템 정의](./items.mdx)가 다루고 베틀 변환은 현재 지원되지 않는다. 근거는 MS Learn 레시피 문서(a9fd1c0), Bedrock Wiki(0930b39)의 loot/recipes, bedrock-samples(15701fa9)의 바닐라 레시피, 커뮤니티 조사(2025-10~2026-11), 한 Dragonfly 기반 서버 기술 문서다.
 
+import FirePotionPair from '@site/src/examples/FirePotionPair.mdx';
+
 ## 1. 구조와 최소 예제
 
 레시피는 BP 루트의 `recipes/` 폴더에 두며 이름과 하위 구조는 자유다. 공통 요소는 다음과 같다(출처: bedrock-wiki, ms-learn).
@@ -90,6 +92,28 @@ sources:
 - shapeless/석재 절단기 재료의 `count: 2`는 오류 없이 받아지고 클라이언트에는 Count:1 입력 두 개로 펼쳐져 전달됐다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13).
 - smithing 재료 `minecraft:diamond`는 `Smithing Transform Recipe: ne:n08_diamond addition item must have the 'minecraft:transform_materials' tag.`로 거부된다. addition에 아이템을 쓰려면 그 태그가 필요하다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13).
 - 결과 아이템이 없으면 `The Item: ne:nothing is missing or invalid, can't make the recipe`와 `Recipe result malformed`가 나고 레시피가 거부된다(크래시 없음) `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13).
+
+### 화염 저항 물약 두 병만 재료로 쓰기
+
+**마시는 화염 저항 물약 3분짜리 두 병**을 받으려면 `minecraft:potion`에 `data: 12`를 지정하고 재료 배열에 두 번 넣는다. 아래는 실제 사용한 행동 팩의 `recipes/pair.json`이다. 결과인 다이아몬드는 원하는 아이템으로 바꾼다.
+
+<FirePotionPair />
+
+**8분짜리도 허용**하려면 같은 결과를 내는 모양 없는 레시피 세 개를 서로 다른 식별자로 등록한다. 섞어서 넣는 조합은 한 방향만 작성해도 됐다.
+
+| 레시피 식별자 예시 | 첫 재료의 data | 둘째 재료의 data | 허용한 조합 |
+| --- | ---: | ---: | --- |
+| `aw:fire_12_12` | 12 | 12 | 3분 두 병 |
+| `aw:fire_12_13` | 12 | 13 | 3분과 8분, 양쪽 순서 |
+| `aw:fire_13_13` | 13 | 13 | 8분 두 병 |
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 서바이벌, 레시피 형식 1.20.10에서 인벤토리 2×2 칸에 직접 놓고 결과를 꺼냈다. 12 두 병만 지정한 월드에서는 연장형을 섞거나 회복·물병·투척·잔류 물약 두 병을 넣으면 재료가 남았다. 세 조합을 함께 넣은 별도 월드에서는 표의 네 배치 모두 두 병이 사라지고 다이아몬드 하나만 남았다. 회복 또는 투척용을 섞은 대조에서는 제작되지 않았다.
+
+- **이름으로 지정할 때** 재료 두 개를 각각 문자열 `"minecraft:potion_type:fire_resistance"`로 쓰고 깃털을 추가한 대조에서는 두 재료가 모두 12로 전달됐다. 연장형은 받지 않았다.
+- **data를 생략하면** 석탄을 추가한 대조에서 두 재료가 32767로 전달돼 일반형과 연장형 혼합, 회복 두 병, 물병 두 병도 소비했다. 투척용 두 병은 거부됐다.
+- 모양 있는 조합에서도 위쪽 두 칸에 12를 지정하고 그 아래 왼쪽에 막대를 둔 경우 일반형 두 병만 성공했다. 양조대의 `recipe_brewing_mix`는 별개다.
+
+레시피 자체는 스크립트 없이 쓸 수 있다. 실험에서는 안정 `@minecraft/server` 2.12.0으로 지급한 물약의 효과와 소비 전후 인벤토리를 기록했다. 레시피 책 자동 채우기, 직접 양조한 물약, 원격 서버는 미측정이다. 재현 자료는 `trials/addon-runtime/README.md`의 `potion`에 있다.
 
 ## 4. 스미딩
 

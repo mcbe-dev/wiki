@@ -1278,3 +1278,51 @@ test('chest tooltip memory keeps separate slot values and hides empty labels', t
     assert.equal(r.show[4], 'FIXED');
   }
 });
+
+test('potion pairs match the published recipe, world-specific descriptors and inventory changes', t => {
+  const root = scratch(t);
+  generate(root);
+  const recipe = (pack, key) => read(root, pack, 'behavior_packs', pack, 'recipes', key + '.json');
+  const example = readFileSync('src/examples/FirePotionPair.mdx', 'utf8').split('```json')[1].split('```')[0];
+  assert.deepEqual(JSON.parse(example), recipe('potion', 'pair'));
+  for (const [pack, count, wins, skipped] of [['potion', 25, 8, 6], ['firepair', 7, 4, 2]]) {
+    const [{ wire }, ...rows] = result(pack);
+    const mixed = pack === 'firepair';
+    assert.equal(wire.length, mixed ? 3 : 5);
+    let valid = 0, crafted = 0;
+    for (const r of rows) {
+      const [key, a, b] = r.test.split(' ');
+      const slots = key === 'pair' ? [28, 29] : [28, 29, 30];
+      if (r.excluded) {
+        assert.equal(r.excluded, 'incomplete-grid');
+        assert.ok(r.slots.length < slots.length);
+        assert.ok(rows.some(x => !x.excluded && x.test === r.test));
+        continue;
+      }
+      valid++;
+      assert.deepEqual(r.slots, slots);
+      const pair = [a, b].sort().join('_');
+      const name = mixed ? 'fire_' + pair : key;
+      const id = mixed ? 'aw:' + name : 'aw:pot_' + key;
+      const descriptor = wire.find(x => x.id === id);
+      const accept = mixed ? ['12_12', '12_13', '13_13'].includes(pair)
+        : key === 'coal' ? [a, b].every(x => /^\d+$/.test(x))
+        : pair === (key === 'sugar' ? '13_13' : '12_12');
+      if (!accept) {
+        assert.deepEqual(r.craft, []);
+        assert.deepEqual(r.after, r.before);
+        continue;
+      }
+      crafted++;
+      const def = recipe(pack, name);
+      const rec = def['minecraft:recipe_shaped'] ?? def['minecraft:recipe_shapeless'];
+      assert.equal(rec.description.identifier, id);
+      const inputs = rec.ingredients ?? [rec.key.P, rec.key.P];
+      assert.deepEqual(descriptor.items.slice(0, 2).map(x => x[1]),
+        inputs.slice(0, 2).map(x => x === 'minecraft:potion_type:fire_resistance' ? 12 : x.data ?? 32767));
+      assert.deepEqual(r.craft, [descriptor.net]);
+      assert.deepEqual(r.after, [[pack === 'potion' && r.n === 15 ? 0 : 4, rec.result.item, 1, null, null, null]]);
+    }
+    assert.deepEqual([valid, crafted, rows.length - valid], [count, wins, skipped]);
+  }
+});

@@ -176,6 +176,48 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  scenario('potion', root => {
+    const def = pack(root, 'potion', 'potion', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/potion/recipes');
+    mkdirSync(dir);
+    const base = { item: 'minecraft:potion', data: 12 };
+    for (const [key, input, output] of [
+      ['pair', base, 'diamond'], ['stick', base, 'emerald'],
+      ['sugar', { item: 'minecraft:potion', data: 13 }, 'gold_ingot'],
+      ['coal', { item: 'minecraft:potion' }, 'iron_ingot'],
+      ['feather', 'minecraft:potion_type:fire_resistance', 'amethyst_shard']
+    ]) {
+      const shaped = key === 'stick';
+      const recipe = {
+        description: { identifier: 'aw:pot_' + key }, tags: ['crafting_table'],
+        unlock: { context: 'AlwaysUnlocked' },
+        ...(shaped ? { pattern: ['PP', 'S '], key: { P: input, S: { item: 'minecraft:stick' } } }
+          : { ingredients: [input, input, ...(key === 'pair' ? [] : [{ item: 'minecraft:' + key }])] }),
+        result: { item: 'minecraft:' + output }
+      };
+      json(join(dir, key + '.json'), { format_version: '1.20.10',
+        [shaped ? 'minecraft:recipe_shaped' : 'minecraft:recipe_shapeless']: recipe });
+    }
+    return [def];
+  });
+  scenario('firepair', root => {
+    const def = pack(root, 'firepair', 'potion', {}, undefined, version, '2.12.0');
+    const dir = join(root, 'behavior_packs/firepair/recipes');
+    mkdirSync(dir);
+    for (const [a, b] of [[12, 12], [12, 13], [13, 13]]) {
+      const name = 'fire_' + a + '_' + b;
+      json(join(dir, name + '.json'), {
+        format_version: '1.20.10',
+        'minecraft:recipe_shapeless': {
+          description: { identifier: 'aw:' + name }, tags: ['crafting_table'],
+          unlock: { context: 'AlwaysUnlocked' },
+          ingredients: [a, b].map(data => ({ item: 'minecraft:potion', data })),
+          result: { item: 'minecraft:diamond' }
+        }
+      });
+    }
+    return [def];
+  });
   const hover = uuid('hover/rp');
   scenario('hover', root => {
     const dir = join(root, 'resource_packs/hover');

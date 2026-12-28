@@ -360,3 +360,23 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플
 5. 게임패드 방향키로 빈 1칸에 맞춰 A [누름](results/hover/padEmptyDown.png)·[놓음](results/hover/padEmptyUp.png) → 오른쪽 2칸에서 A [누름](results/hover/padFullDown.png)·[놓음](results/hover/padFullUp.png) → [A로 돌려놓기](results/hover/padBack.png). Bedrock MCP 입력으로 마우스는 누름·놓음 뒤 각각 350ms, 패드는 각각 약 630ms 이상 기다려 촬영했다. 모든 프레임을 검사하지 않았다.
 
 [판독표](results/hover/observations.json)는 캡처에서 읽은 0·1·2·3·8칸 순서다. raw는 서식을 제거한 흰 글자, old는 마지막 비어 있지 않은 노란 글자, aux는 숫자, show는 빈 칸을 숨긴 녹색 글자다. null은 값이 보이지 않았다는 표시다. 원본 문자열 바이트 덤프가 아니다. 아이템 이름 TRUE가 식에서 true로 표시된 것도 구분했다. 화면별 텍스트 유무는 세 글자색으로 재검사했다.
+
+## potion
+
+Windows 정식판 1.26.71.1, 클래식 UI와 마우스, 실험 기능·멀티플레이·LAN을 끈 새 평지 월드 두 개에서 각각 `potion`, `firepair` BP 하나만 활성화했다. 두 팩은 [기록 스크립트](potion.js)(안정 `@minecraft/server` 2.12.0)를 공유한다. 레시피 형식은 1.20.10이다.
+
+1. **빈 실험 월드 전용**이다. 지급할 때 인벤토리를 비운다. `/gamemode survival @s` 후 `/scriptevent aw:potion pair 12 12`를 실행한다. 각 행의 `test`가 이벤트 인자다. 0은 물병, 12와 13은 마시는 화염 저항(3600, 9600틱), 21은 회복, s12와 l12는 투척·잔류 화염 저항이다.
+2. 인벤토리 2×2 윗줄에 순서대로 한 병씩 놓고 추가 재료가 있으면 왼쪽 아래에 놓는다. 출력 칸을 클릭하고 단축바 다섯째 칸에 놓는다. Esc로 닫고 `/scriptevent aw:potion read`로 확인한다. 다음 입력 전에 기록을 저장한다.
+3. [potion](results/potion.json)과 [firepair](results/firepair.json)의 첫 행은 각 월드의 CraftingData에서 식별자로 찾은 재료 이름·데이터와 레시피 네트워크 ID다. 재료 수는 각각 1이다. 데이터는 ZigZag VarInt(18, 1A, FE FF 03을 각각 12, 13, 32767로 해석), ID는 crafting_table과 플래그 뒤의 VarUInt로 읽었다. ID는 월드 간에 재사용된다.
+4. `start`와 `stop` 사이 ItemStackRequest의 제작 칸(컨테이너 13) 위치를 `slots`, 제작 요청 ID를 `craft`에 적었다. `before`와 `after`의 각 스택은 0부터 센 칸, 아이템, 개수, 효과 ID, 틱, 전달 방식 순이다. 유효한 제작 12회 모두 결과 하나만 남고 빈 병도 남지 않았다. 결과 위치는 첫 월드 15번(0번 칸)을 제외하면 4번 칸이었다. 거부된 경우에는 닫은 뒤 지급 직후와 같았다.
+
+| 팩과 입력 | 성공한 배치 | 거부한 배치 |
+| --- | --- | --- |
+| potion pair, 12 두 개 | [12 12](results/potion/single-pair-12-12.png) 두 번 | [12 13](results/potion/single-pair-12-13.png), 13 12, [13 13](results/potion/single-pair-13-13.png), 21 21, 0 0, s12 s12, l12 l12, 12 s12 |
+| potion stick, 모양 있는 12 두 개와 막대 | [12 12](results/potion/single-stick-12-12.png) | 12 13, 13 13, 21 21 |
+| potion sugar, 13 두 개와 설탕 | [13 13](results/potion/single-sugar-13-13.png) | 12 12, 12 13 |
+| potion coal, data 생략과 석탄 | [12 13](results/potion/single-coal-12-13.png), 21 21, [0 0](results/potion/single-coal-0-0.png) | s12 s12 |
+| potion feather, 문자열 `minecraft:potion_type:fire_resistance` 두 개와 깃털 | [12 12](results/potion/single-feather-12-12.png) | 13 13, 12 13, 21 21 |
+| firepair pair, 12+12, 12+13, 13+13 동시 등록 | 12 12, [12 13](results/potion/mixed-pair-12-13.png), [13 12](results/potion/mixed-pair-13-12.png), 13 13 | [12 21](results/potion/mixed-pair-12-21.png), [13 s12](results/potion/mixed-pair-13-s12.png), 21 21 |
+
+첫 월드 31회 중 6회, 둘째 9회 중 2회는 배치 누락으로 제외하고 같은 조건을 다시 시도했다. 특히 첫 월드 22번은 깃털이 빠져 pair가 제작됐다. 유효 32회 중 성공 12회, 거부 20회다. [네이티브 비교 경로](../../native-notes/addon-runtime/potion.md)는 정적 분석이다. 레시피 책, 직접 양조한 물약, 원격 서버는 확인하지 않았다.
