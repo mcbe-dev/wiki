@@ -9,6 +9,8 @@ sources:
   - bedrock-samples
 ---
 
+import LootLabels from '@site/src/examples/LootLabels.mdx';
+
 # Loot tables and trade tables
 
 A loot table is JSON that picks some items from a declared collection of items, and a trade table is JSON that holds the trades of an entity. Neither is registered on its own. They are referenced by path from elsewhere (entities, blocks, `/loot`, structure chests). The evidence is the loot docs of the Bedrock Wiki (0930b39), MS Learn (a9fd1c0), `loot_tables/` and `trading/` of bedrock-samples (15701fa9), and community research.
@@ -254,6 +256,20 @@ For the tested vanilla tools, damage is `floor((1 - fraction) × maximum durabil
 | 1 or function omitted | 0 | 0 |
 
 Setting both endpoints to 0.25 matched the fixed value. Applying 0.25 followed by 0.75 matched 0.75 alone. An input of zero still returned a pickaxe with damage equal to its maximum durability. First use of that tool, custom tools and inputs outside 0 to 1 remain untested.
+
+### Keeping loot names and lore
+
+**Put `set_name` and `set_lore` after the final `set_count`.** Even setting one stone back to one removed the earlier name and lore. One native count assignment path replaces the tags with those of a fresh stack `{code}`.
+
+For example, use this `functions` array on one entry to get 65 stone in two stacks of 64 and one, both named Token with two lines of lore.
+
+<LootLabels />
+
+We tested 16 cases eight times each with `generateLootFromTable` on Windows stable 1.26.71.1, local world, experiments off, server module 2.12.0 `{measured}`.
+
+- With 65 stone, setting the count last removed both fields from both stacks. Name → count → lore kept only the lore. Both iron pickaxes kept their labels with count first and lost them with count last.
+- Following two lines with `["Third"]` left only Third. An empty array `[]` kept both original lines. The writer returns early for an empty list `{code}`.
+- We inspected `nameTag` and `getLore()` on the returned stacks. Enchantments and other custom data remain untested.
 
 ### Individual functions
 

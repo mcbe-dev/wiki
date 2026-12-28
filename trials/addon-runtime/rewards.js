@@ -15,6 +15,7 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message: run }) => {
       const items = manager.generateLootFromTable(table);
       if (!items) throw Error('Missing result ' + name);
       draws.push(items.map(item => {
+        if (pack === 'labels') return [item.typeId, item.amount, item.nameTag, item.getLore()];
         const d = item.getComponent('minecraft:durability');
         return [item.typeId, item.amount, item.maxAmount, d?.damage, d?.maxDurability];
       }));

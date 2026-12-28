@@ -16,6 +16,7 @@
 | [피처 룰](generation.md) | 이름 진단 후 합류, 청크 조회와 장식 작업 선택 |
 | [전리품 수량](counts.md) | set_count의 범위 내림과 추첨 순서 |
 | [도구 내구도](wear.md) | set_damage 입력과 소모량 계산 |
+| [이름과 설명](labels.md) | 수량 지정과 표시 태그 교체 |
 
 ## join-warning
 

@@ -313,6 +313,27 @@ export function generate(out) {
     wear[item + '_twice'] = [item, [damage(0.25), damage(0.75)]];
   }
   rewards('wear', wear);
+  const title = name => ({ function: 'set_name', name });
+  const lore = (...lines) => ({ function: 'set_lore', lore: lines });
+  const label = [title('Token'), lore('First', 'Second')];
+  rewards('labels', {
+    base: ['stone', []],
+    both: ['stone', label],
+    rename: ['stone', [...label, title('Badge')]],
+    rewrite: ['stone', [...label, lore('Third')]],
+    empty: ['stone', [...label, lore()]],
+    same: ['stone', [...label, amount(1)]],
+    small: ['stone', [...label, amount(2)]],
+    full: ['stone', [...label, amount(64)]],
+    single: ['stone', [amount(1), ...label]],
+    repeated: ['stone', [amount(2), ...label, amount(2)]],
+    before: ['stone', [...label, amount(65)]],
+    after: ['stone', [amount(65), ...label]],
+    middle: ['stone', [title('Token'), amount(65), lore('First', 'Second')]],
+    pearls: ['ender_pearl', [amount(17), ...label]],
+    tools: ['iron_pickaxe', [amount(2), ...label]],
+    tools_before: ['iron_pickaxe', [...label, amount(2)]]
+  });
   scenario('timer', root => {
     const def = pack(root, 'timer', 'timer', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/timer/blocks');

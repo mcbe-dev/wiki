@@ -283,3 +283,11 @@ Windows 정식판 1.26.71.1에서 위 준비 조건대로 새 로컬 평지에 `
 기본 준비 조건으로 새 평지에 `wear`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:wear 1`이 끝나면 `/scriptevent aw:wear 2`로 역순 실행한다. [스택 실험](#stacks)과 같은 필드로 기록한다. 조건 20개 × 4회 × 두 순서로 총 160회 호출했다.
 
 풀 하나에서 곡괭이 하나를 뽑는다. 철과 다이아몬드 각각 이름 끝의 백분율을 100으로 나눠 damage로 넣었다. base는 함수 생략, fixed는 양 끝값 0.25, twice는 0.25 다음 0.75를 적용한다. 생성 직후의 내구도 컴포넌트를 읽고 사용하거나 인벤토리에 넣지 않는다.
+
+## labels
+
+[테이블 생성](packs.mjs) · [호출 코드](rewards.js) · [결과](results/labels.json) · [태그 교체](../../native-notes/addon-runtime/labels.md)
+
+기본 준비 조건에서 `labels`만 활성화한다. 최소 엔진 1.26.30, 서버 모듈 2.12.0. `/scriptevent aw:labels 1`의 done 뒤에 `/scriptevent aw:labels 2`를 실행한다. 단일 풀, 한 항목, 한 번 추첨이다. 테이블 16종을 순방향과 역방향으로 각각 4번씩 호출한다. 콘텐츠 로그 AW 행의 draws는 호출별 반환 배열이다. 각 스택은 [종류, 수량, nameTag, getLore()]로 읽고 이름이 없으면 JSON 배열에 null로 남는다.
+
+base는 함수 생략, both는 이름과 두 줄 설명, rename·rewrite·empty는 그 뒤 이름이나 설명을 다시 지정한다. same·small·full은 표시 설정 뒤 1·2·64개로 바꾼다. single은 1개 설정 후 표시하고 repeated는 2개로 두 번 지정하는 사이에 표시한다. before·after·middle은 65개 설정과 두 표시 함수의 순서를 바꾼다. pearls와 tools는 수량을 먼저, tools_before는 나중에 쓴다. HUD나 번역 결과를 판독하지 않는다.

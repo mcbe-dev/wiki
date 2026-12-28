@@ -1087,3 +1087,26 @@ test('set_damage floors the spent durability after subtracting the remaining fra
     return [[name, 1, 1, spent, limit]];
   });
 });
+
+test('loot labels survive splitting when applied after the last count', t => {
+  checkRewards(t, 'labels', 16, ({ name, functions }, rolls) => {
+    assert.equal(rolls, 1);
+    let count = 1, title = null, lines = [];
+    for (const f of functions) {
+      if (f.function === 'set_count') {
+        count = f.count;
+        title = null;
+        lines = [];
+      } else if (f.function === 'set_name') title = f.name;
+      else {
+        assert.equal(f.function, 'set_lore');
+        if (f.lore.length) lines = f.lore;
+      }
+    }
+    const max = { 'minecraft:stone': 64, 'minecraft:ender_pearl': 16, 'minecraft:iron_pickaxe': 1 }[name];
+    assert.ok(max);
+    const stacks = [];
+    for (; count > 0; count -= max) stacks.push([name, Math.min(count, max), title, lines]);
+    return stacks;
+  });
+});

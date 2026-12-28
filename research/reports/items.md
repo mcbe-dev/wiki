@@ -18,19 +18,19 @@ Windows 1.26.71.1의 추가 8개 월드에서 경로가 같아도 이름이 다�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 62 |
+| 실측 표기 | 63 |
 | 네이티브 참조 | 1 |
 | 두 신호가 같은 행 | 0 |
-| 코드 표기 | 25 |
+| 코드 표기 | 27 |
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 1 |
 | 커뮤니티 언급 | 34 |
 | 추론 표기 | 1 |
-| 실측과 버전 언급 | 43 |
-| 실측과 환경 언급 | 35 |
+| 실측과 버전 언급 | 44 |
+| 실측과 환경 언급 | 36 |
 | 재현 자료 경로 | 34 |
-| 추가 확인 후보 | 20 |
+| 추가 확인 후보 | 21 |
 | 충돌 표시 후보 | 9 |
 
 ## 본문별 대조
@@ -38,7 +38,7 @@ Windows 1.26.71.1의 추가 8개 월드에서 경로가 같아도 이름이 다�
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
 | [content/items](../../docs/content/items.mdx) | 3 | 20 | 0 | 6 | 0 | 0 |
-| [content/loot-and-trading](../../docs/content/loot-and-trading.mdx) | 2 | 22 | 1 | 7 | 0 | 0 |
+| [content/loot-and-trading](../../docs/content/loot-and-trading.mdx) | 2 | 23 | 1 | 8 | 0 | 0 |
 | [content/recipes](../../docs/content/recipes.mdx) | 2 | 8 | 0 | 2 | 0 | 0 |
 | [design/item-aux-id](../../docs/design/item-aux-id.mdx) | 0 | 3 | 0 | 3 | 3 | 3 |
 | [guides/custom-items-3d](../../docs/guides/custom-items-3d.mdx) | 2 | 9 | 0 | 2 | 0 | 0 |
@@ -48,7 +48,7 @@ Windows 1.26.71.1의 추가 8개 월드에서 경로가 같아도 이름이 다�
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
 - content/items ([212](../../docs/content/items.mdx#L212), [255](../../docs/content/items.mdx#L255), [371](../../docs/content/items.mdx#L371), [380](../../docs/content/items.mdx#L380), [388](../../docs/content/items.mdx#L388), [406](../../docs/content/items.mdx#L406), [419](../../docs/content/items.mdx#L419), [420](../../docs/content/items.mdx#L420), [437](../../docs/content/items.mdx#L437), [447](../../docs/content/items.mdx#L447), [457](../../docs/content/items.mdx#L457), [491](../../docs/content/items.mdx#L491), [536](../../docs/content/items.mdx#L536))
-- content/loot-and-trading ([226](../../docs/content/loot-and-trading.mdx#L226), [240](../../docs/content/loot-and-trading.mdx#L240), [256](../../docs/content/loot-and-trading.mdx#L256), [261](../../docs/content/loot-and-trading.mdx#L261), [264](../../docs/content/loot-and-trading.mdx#L264), [275](../../docs/content/loot-and-trading.mdx#L275), [277](../../docs/content/loot-and-trading.mdx#L277))
+- content/loot-and-trading ([228](../../docs/content/loot-and-trading.mdx#L228), [242](../../docs/content/loot-and-trading.mdx#L242), [258](../../docs/content/loot-and-trading.mdx#L258), [272](../../docs/content/loot-and-trading.mdx#L272), [277](../../docs/content/loot-and-trading.mdx#L277), [280](../../docs/content/loot-and-trading.mdx#L280), [291](../../docs/content/loot-and-trading.mdx#L291), [293](../../docs/content/loot-and-trading.mdx#L293))
 - content/recipes ([63](../../docs/content/recipes.mdx#L63), [96](../../docs/content/recipes.mdx#L96))
 - design/item-aux-id ([109](../../docs/design/item-aux-id.mdx#L109), [147](../../docs/design/item-aux-id.mdx#L147), [238](../../docs/design/item-aux-id.mdx#L238))
 - guides/custom-items-3d ([32](../../docs/guides/custom-items-3d.mdx#L32), [310](../../docs/guides/custom-items-3d.mdx#L310), [329](../../docs/guides/custom-items-3d.mdx#L329))
