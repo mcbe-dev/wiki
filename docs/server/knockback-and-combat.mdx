@@ -7,7 +7,7 @@ sources:
 ---
 
 :::note[검증 기준]
-이 문서는 Windows BDS `1.26.71.1` 및 Windows 클라이언트 `1.26.71.1` 바이너리의 읽기 전용 PE64 정적 분석 노트(`native-notes/bds-1-26-71-knockback-and-combat.md`)를 바탕으로 정리했다. 모든 수식과 상수는 정적 분석 `{코드}`이며, 인게임 실측 검증이 필요한 항목은 `{실측 필요}`로 구분했다.
+이 문서는 Windows BDS `1.26.71.1` 및 Windows 클라이언트 `1.26.71.1` 바이너리의 읽기 전용 PE64 정적 분석 노트(`native-notes/bds-1-26-71-knockback-and-combat.md`, `native-notes/bds-1-26-71-physics-combat-gaps.md`)를 바탕으로 정리했다. 모든 수식과 상수는 정적 분석 `{코드}`이며, 인게임 실측 검증이 필요한 항목은 `{실측 필요}`로 구분했다.
 :::
 
 ## 검증 범위와 전제 조건
@@ -337,6 +337,55 @@ func ApplyKnockback(
 - **비-Mob 대상 (ECS `0xe0f57b82`)**: `Actor::push(target, {vx * K * 0.6f / horizLen, 0.1f, vz * K * 0.6f / horizLen})`을 호출한다.
 - 적중 시 `0x21b4419`에서 **`[target + 0x391] = 1`**(같은 틱 투사체 플래그)을 세팅한다. 이 플래그는 아래 `Mob::_hurt` / `Player::_hurt` 무적 틱 예외 판정에서 읽힌다.
 
+### ProjectileComponent 기본값과 바닐라 JSON 오버라이드
+
+`ProjectileComponent` C++ 스키마 파서(`0x21aab20..0x21ab22e`)에서 확인된 기본값은 다음과 같다 `{코드}`.
+
+| 필드 | 구조체 오프셋 | 기본값 | `.rdata` RVA | IEEE-754 hex |
+|---|---|---|---|---|
+| `power` | `+0x0c` | **`1.3f`** (`1.29999995f`) | `0xb925ae0` | `0x3fa66666` |
+| `gravity` | `+0x14` | **`0.05f`** (`0.0500000007f`) | `0xb7fb470` | `0x3d4ccccd` |
+| `angle_offset` | `+0x18` | `0.0f` | — | `0x00000000` |
+| `splash_range` | `+0x30` | **`4.0f`** | `0xb7eebb0` | `0x40800000` |
+| `inertia` | `+0x38` | **`0.99f`** (`0.99000001f`) | `0xb925ae4` | `0x3f7d70a4` |
+| `liquid_inertia` | `+0x3c` | **`0.6f`** (`0.600000024f`) | `0xb88f124` | `0x3f19999a` |
+
+BDS `1.26.71.1` 동봉 `behavior_packs/vanilla*/__brarchive/entities.brarchive`의 **최신 유효 오버라이드 팩** 기준 주요 투사체 JSON 파라미터다. 생략된 `inertia` / `liquid_inertia`는 위 C++ 기본값(`0.99f` / `0.6f`)을 상속한다 `{코드}`.
+
+| 엔티티 | 최신 팩 경로 | `gravity` | `power` | `inertia` / `liquid_inertia` | `impact_damage` 및 특수 물리/넉백 |
+|---|---|---:|---:|---|---|
+| `snowball` | `vanilla_1.26.70/entities/snowball.json` | `0.03` | `1.5` | *(기본 `0.99` / `0.6`)* | `damage: {min:3, max:3}`, `filter: "blaze"`, `knockback: true`, `apply_knockback_to_blocking_targets: true` |
+| `egg` | `vanilla_1.26.70/entities/egg.json` | `0.03` | `1.5` | *(기본 `0.99` / `0.6`)* | `damage: {min:0, max:0}`, `minecraft:apply_knockback_rules`: `vertical_power: 0.1`, `vertical_velocity_cap: 0.1` |
+| `wind_charge_projectile` | `vanilla_1.26.50/entities/wind_charge_projectile.json` | `0.0` | `1.5` | `1.0` / `1.0` | `damage: {min:1, max:1}`, `wind_burst_on_hit: {}`, `explode`: `power: 1.2`, **`knockback_scaling: 1.22`**, `damage_scaling: 0`, **`negates_fall_damage: true`** |
+| `breeze_wind_charge_projectile` | `vanilla_1.26.70/entities/breeze_wind_charge_projectile.json` | `0.0` | `0.7` | `1.0` / `1.0` | `damage: {min:1, max:1}`, `wind_burst_on_hit: {}`, `explode`: `power: 3.0`, **`knockback_scaling: 0.6`**, `damage_scaling: 0`, **`negates_fall_damage: false`** |
+| `thrown_trident` | `vanilla_1.26.70/entities/thrown_trident.json` | `0.1` | `4` | *(기본 `0.99`)* / **`0.99`** | `damage: {min:8, max:8}`, `destroy_on_hit: false`, `should_bounce: "if_no_damage_dealt"`, `stop_on_hurt: true` |
+| `fishing_hook` | `vanilla_1.26.50/entities/fishing_hook.json` | *(기본 `0.05`)* | *(기본 `1.3`)* | *(기본 `0.99` / `0.6`)* | 충돌 박스 `0.15x0.15`, `on_hit: {stick_in_ground: {}}` |
+| `arrow` *(기본)* | `vanilla_1.26.70/entities/arrow.json` | `0.05` | `1.1` | *(기본 `0.99` / `0.6`)* | `power_multiplier: 2.0`, `ceil_pre_critical_damage: true`. 그룹 오버라이드: `player_arrow=3.0`, `player_crossbow_arrow=3.15`, `mob_arrow=1.6`, `mob_crossbow_arrow=1.6` |
+| `splash_potion` / `lingering_potion` / `xp_bottle` | `vanilla_1.26.70/entities/*.json` | `0.05` | `0.5` | *(기본 `0.99` / `0.6`)* | `angle_offset: -20.0` |
+| `ender_pearl` | `vanilla_1.26.50/entities/ender_pearl.json` | `0.025` | `1.5` | `1` / `1` | `angle_offset: 0.0`, `endermite` 스폰 확률 `0.05` |
+| `llama_spit` | `vanilla_1.26.70/entities/llama_spit.json` | `0.06` | `1.5` | `1` / *(기본 `0.6`)* | `damage: {min:1, max:1}`, `knockback: false`, `apply_knockback_to_blocking_targets: true` |
+
+### WindBurstOnHitSubcomponent와 FishingHook
+
+- **`WindBurstOnHitSubcomponent`** (vtable `0xb9e1ed0`, `slot[2]` `0x21bbb10`, `slot[3]` `0x21bbd30..0x21bc47b`): `size` (`+0xc`), `snap_to_block` (`+0x10`), `shape` (`+0x8`: `1="sphere"`, 그 외 `"cube"`)를 직렬화하고, 적중 위치(옵션 시 `+0.5f` 블록 중심 스냅) 범위 내 전환 가능 블록에 상호작용(`vtable` 호출 `0x21bc284`, `r9d = 3`)을 전달한다 `{코드}`.
+- **`ExplodeComponent::negates_fall_damage`**: 스키마 바인딩 `0x214f124` (필드 오프셋 `+0x28`), 파티클 매핑(`0x2150380`)은 `"explosion"`→`0x7e9`, `"wind_burst"`→`0xe1e`, `"breeze_wind_burst"`→`0xe1a`다 `{코드}`.
+- **`FishingHook` 틱 감쇠(`0x28b2e90`)**: 지상 착지(`0xc29078a0`) 또는 컴포넌트 `0xd5ee0bd8` 보유 시 **`0.5f`** (`0xb78ff70`), 공중에서는 **`0.92f`** (`0xb950b64`)를 사용한다 `{코드}`.
+- **`FishingHook::pullInEntity` (`0x28b0e40..0x28b106e`)**: 이중 `sqrtss` 양력을 계산하며 속도를 누적(`+=`)하지 않고 **직접 덮어쓴다(`=`)** `{코드}`.
+
+```c
+Vec3 ownerPos = getPos(owner);                      // 0x1786430
+float dx = (ownerPos.x - target.x) * 0.1f;          // 0xb8a9ee8 = 0.1f
+float dy = ((ownerPos.y + 1.0f) - target.y) * 0.1f; // 0xb6c1090 = 1.0f
+float dz = (ownerPos.z - target.z) * 0.1f;
+if (isRiding(target)) stopRiding(target);           // 0x1781190 -> 0x178f040
+float scaledLen = sqrtf(dx*dx + dy*dy + dz*dz);     // 0x28b0ff6 sqrtss
+float lift = sqrtf(scaledLen) * 0.08f;              // 0x28b0ffa sqrtss (double sqrt!), 0xb8b95d0 = 0.08f
+target.motion.x = dx;                               // 직접 대입 (+= 아님)
+target.motion.y = dy + lift;
+target.motion.z = dz;
+// owner != nullptr && !flag(vtable+0x9e8) 시 SetActorMotionPacket (0x29f8e40) 전송
+```
+
 ## 폭발 넉백과 감쇠: Explosion::explode
 
 `Explosion::explode` (`0xd9ceb0..0xd9f76f`, `10,431` B)의 엔티티별 거리 감쇠·피해·밀어내기 공식이다 `{코드}`. `knockback_scaling`의 Cereal 스키마 기본값은 `1.0f`(`0x214ef9a`)다.
@@ -370,7 +419,28 @@ if (knockback_resistance >= 1.0f) {
 }
 ```
 
-`push == (0, 0, 0)`이면 속도 적용 블록(`0xd9e7bd..0xd9e7da`)을 건너뛴다 `{코드}`. 노출도 레이캐스트 헬퍼 `0x1ba78f0` 내부 구현은 이번 정적 분석에서 풀지 않았다.
+`push == (0, 0, 0)`이면 속도 적용 블록(`0xd9e7bd..0xd9e7da`)을 건너뛴다 `{코드}`.
+
+### Explosion::getSeenPercent 노출도 레이캐스트
+
+`Explosion::getSeenPercent` (`0x1ba78f0..0x1ba7c76`, `Explosion::explode` `0xd9deaa`에서 호출)는 폭발 좌표가 대상 AABB 내부에 있으면 즉시 `1.0f`를 반환하고, 그렇지 않으면 `1 / ((max - min) * 2 + 1)` 간격의 3D 격자 샘플에 대해 `region->clip(..., maxDist=200, solidOnly=true)` 레이캐스트를 수행한다 `{코드}`.
+
+```text
+if (expPos inside targetBox) return 1.0f;
+stepX = 1.0f / ((box.max.x - box.min.x) * 2.0f + 1.0f);
+stepY = 1.0f / ((box.max.y - box.min.y) * 2.0f + 1.0f);
+stepZ = 1.0f / ((box.max.z - box.min.z) * 2.0f + 1.0f);
+if (stepX < 0.0f || stepY < 0.0f || stepZ < 0.0f) return 0.0f;
+
+xOffset = (1.0f - floor(1.0f / stepX) * stepX) * 0.5f;
+zOffset = (1.0f - floor(1.0f / stepZ) * stepZ) * 0.5f;
+
+// tz, ty, tx in [0.0f, 1.0f]:
+//   sample = (lerp(min.x, max.x, tx) + xOffset, lerp(min.y, max.y, ty), lerp(min.z, max.z, tz) + zOffset)
+//   region.clip(sample, expPos, maxDist=200, solidOnly=true, ignoreLiquid=false)
+//   if ((hit.type & ~1) == 2) ++visible; // 미충돌 / 비차단 히트 타입 (2 또는 3)
+return float(visible) / float(total);
+```
 
 ## SetActorMotionPacket 전송 경로
 
@@ -417,6 +487,15 @@ if (knockback_resistance >= 1.0f) {
 - **`damage >= 18.0f`**: 이벤트 `0x1e` (`30`) 방출.
 - **`damage >= 100.0f` + 철퇴**: 이벤트 `0x70` (`112`) 방출.
 
+### 방패 막기 활성화 지연 (Player::isBlocking)
+
+`Player::isBlocking` (`0x17476f0..0x17477b5`, `.rdata` 가상 테이블 `0xb8f7210`, `0xb8fdff0`, `0xb8fe820`의 가상 메서드)은 다음 세 조건을 모두 검사한다 `{코드}`:
+1. 액터 플래그 `0x48` (`72`) 활성.
+2. 주 손/활성 손 아이템이 `minecraft:shield` (전역 `0xe00b888`).
+3. 아이템 사용 경과 틱(`0x16eeb50`) **`>= 5`** (`cmp eax, 5; setge al`, `20 TPS` 기준 **`0.25 s`** 방패 올리기 지연).
+
+(참고: `0x28d96a1`에서 쓰이는 패킹 상수 `{0.6f, 0.6f}` @ `0xb950d20`는 수영 AABB가 아니라 `Mob::knockback` `vtable+0x468`로 전달되는 `KnockbackParameters {H=0.6f, V=0.6f}`다 `{코드}`.)
+
 ## Windows 클라이언트 1.26.71.1 패리티 대조
 
 클라이언트 `Minecraft.Windows.exe` `1.26.71.1`과의 읽기 전용 대조 결과 핵심 헬퍼와 패킷 규격이 일치한다 `{코드}`.
@@ -435,12 +514,9 @@ if (knockback_resistance >= 1.0f) {
 ## 미확인·실측 필요 항목
 
 아래 항목은 BDS·클라이언트 `1.26.71.1` 정적 분석에서 아직 확정되지 않았으므로 인게임 실험이나 추가 역분석이 필요하다 `{실측 필요}`:
-- **`Snowball` / `Egg` 단독 기본값**: 팩토리 `"snowball"` (`0x294ad8e`)과 `ImpactDamageSubcomponent`는 확인됐으나, 바닐라 엔티티 JSON의 피해·넉백 오버라이드 값은 읽지 않았다.
-- **`FishingHook` 끌어당김 속도**: 팩토리 `"fishing_hook"` (`0x294a8ba`)은 찾았으나, 낚싯줄 회수 시 대상에게 주는 속도 공식 본문은 미확인이다.
-- **`WindCharge` / `WindBurst` 충격량과 인챈트**: `"wind_charge_projectile"`, `"breeze_wind_charge_projectile"`, `"wind_burst"` (`0x2150380`, ID `0xe1e`) 및 `Explosion::explode`의 엔티티 타입 `0x13f` 분기는 확인됐으나, 바람 돌풍의 반경·수직 양력·`knockback_scaling` 프리셋과 `doPostAttack` 호출부는 미확인이다.
-- **`ThrownTrident` 근접·투척 오버라이드**: 팩토리 `"thrown_trident"` (`0x294ae0c`)와 `Impaling` `+2.5f * level`은 확인됐으나, 삼지창 전용 근접·충성·투척 파라미터 오버라이드는 미확인이다.
-- **방패 공격자 반동 및 무력화 틱**: `DamageSensorComponent` 차단 분기와 `apply_knockback_to_blocking_targets` (`+0x1d`)는 확인됐으나, 방패에 막혔을 때 공격자 전용 반동 속도 상수나 도끼 방패 무력화 틱 수는 찾지 못했다.
-- **`attack_reach` / 히트박스 확장 레이캐스트 상수**: Cereal 스키마 바인딩(`0x776fb81`, `0x87548b1`)만 확인했고, 실제 액터 피킹 레이캐스트(AABB 확장·사거리 제한 상수)는 미확인이다.
-- **`Explosion` 노출도 레이캐스트 본문**: `0x1ba78f0` 내부 로직은 개별 역어셈블하지 않았다.
+- **`WindBurst` 인챈트 `doPostAttack` 호출부**: 파티클 `"wind_burst"` (`0x21503d0`, `0xe1e`), `WindBurstOnHitSubcomponent` (`0x21bbd30`), 식별자 `"WindBurst"` (`0x86634af`)는 확인됐으나, 인챈트 레지스트리 `0x20f8af0`에는 `"wind_burst"` 항목이 없으며 `doPostAttack` 호출부는 미위치다.
+- **`ThrownTrident` 근접·충성·투척 C++ 오버라이드**: 바닐라 JSON 투척값(`gravity=0.1`, `power=4`, `liquid_inertia=0.99`, `damage=8`)과 `Impaling` `+2.5f * level`은 확인됐으나, C++ 근접/충성 오버라이드는 미확인이다.
+- **방패 공격자 반동 및 도끼 무력화(`100`틱) 타이머**: `Player::isBlocking`의 `5`틱 올리기 지연(`0x17477a5`)과 `DamageSensorComponent` 차단 분기는 확인됐으나, `Player::attack`/`Mob::_hurt`/`Player::_hurt` 및 방패 헬퍼(`0x20ecae0`, `0x20ed730`)에서 `100`틱(`0x64`) 무력화 타이머나 공격자 반동 속도 상수는 찾지 못했다.
+- **`attack_reach` / 히트박스 확장 레이캐스트 상수**: `"attack_reach"` `.text` xref 3곳(`0x2933c11`, `0x776fb81`, `0x87548b1`)은 위치했으나, 실제 액터 피킹 레이캐스트(`0.1f` AABB 확장·사거리 제한 상수)는 미해독이다.
 - **ECS 컴포넌트 해시의 원래 C++ 심볼명**: `0xe0f57b82`, `0xf95d258f`, `0x823739d8`, `0xc29078a0`, `0x78e89f39`, `0xce6b34f6` 등 스트립된 해시 이름은 사용처 기반 추정이다.
 - **클라이언트 `Mob::knockback` 본문**: 호출자 `hurtEffects` (`0x37a5dac -> vtable+0x468`)와 헬퍼 일치는 확인됐으나, 클라이언트 본문 자체는 개별 덤프하지 않았다.

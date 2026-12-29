@@ -16,6 +16,7 @@ This page consolidates Bedrock movement, fluid, and server-authoritative validat
 - Movement, friction, fall damage, elytra, and fireworks: `native-notes/bds-1-26-71-movement-and-elytra.md` `{code}`
 - Swimming, water/lava, bubble columns, air supply, and Riptide: `native-notes/bds-1-26-71-swimming-and-fluids.md` `{code}`
 - Server-authoritative movement, `server.properties`, and pick-range checks: `native-notes/bds-1-26-71-server-auth-movement.md` `{code}`
+- Follow-up gap closure (levitation, sneaking, item-use slowdown, fall blocks, liquid delays, `ReplayStatePolicy`): `native-notes/bds-1-26-71-physics-combat-gaps.md` `{code}`
 - Planned runtime measurement directory: `trials/bds-physics-and-combat/` `{needs measurement}`
 
 For custom fluid JSON definitions and world-generation integration, see [Custom fluids](../content/custom-fluids.mdx).
@@ -51,7 +52,19 @@ vy = (vy - 0.08f) * 0.98f;
 | `PrimedTnt` *(inferred)* | `0x46a1250` | **`-0.04f`** | **`0.98f`** all 3 axes | Skips gravity when on ground and `!hasNoGravity` `{code}` |
 | Unidentified water-drag actor | `0x469dea0` / `0x469eb70` | — | **`0.96f`** or **`0.997f`** | Branched by `0x1417916f0` `{code}` |
 
-The `normalTick` functions for `Arrow`, `Throwable` (snowball, egg, ender pearl), and `ThrownPotion`, as well as the `Levitation` (`0.05 * (amp + 1)` lerp) formula, were not located in this pass. `{needs measurement}`
+The C++ `normalTick` bodies for `Arrow`, `Throwable` (snowball, egg, ender pearl), and `ThrownPotion` remain unlocated; their shipped vanilla JSON parameters and `ProjectileComponent` defaults are documented in [Knockback, projectiles, explosions, and combat](./knockback-and-combat.mdx). `{needs measurement}`
+
+### LevitateSystem levitation formula
+
+`LevitateSystem` (effect ID **`24` / `0x18`**, BSS `0xdffe748`, kernel **`0x6e56390..0x6e56481`**) applies the following formula. `{code}`
+
+```c
+float vy = delta.y * 0.8f;                  // 0xb8a1f30 = 0.800000012f
+vy += float(amplifier + 1) * 0.01f;         // 0xb8ab824 = 0.00999999978f
+delta.y = vy;
+```
+
+- **Algebraic equivalence**: `vy * 0.8f + (amp + 1) * 0.01f === vy + (0.05f * (amp + 1) - vy) * 0.2f` (`1.0 - 0.2 = 0.8`, `0.05 * 0.2 = 0.01`). `{code}`
 
 ## Jump and auto-step physics
 
@@ -137,7 +150,10 @@ float accel  = baseSpeed * (factor * factor * factor);
 
 - **Sprint speed boost** (`0x2ae2642..0x2ae2707`): UUID `D208FC00-42AA-4AAD-9276-D5446530DE43`, name `"Sprinting speed boost"`, amount **`0.3f`**, operation **`2` (`MultiplyTotal`, i.e., `×1.3`)**. *(A separate site at `0x28d3f42` computing `0.03f * (1.0f + 0.35f * level)` has an unverified caller `{needs measurement}`)* `{code}`
 - **Air control** (`0x22396c0`, table `0xb927f98`): **`0.026f`** while sprinting, **`0.02f`** normally. `{code}`
-- **Sneak edge-clamping** (`SneakMovementSystem` `0x69bfdf0`): uses AABB offsets `0.5f`, `1.01f`, and `0.025f`. *(Sneak `0.3f` and use-item `0.2f` input multipliers were not traced `{needs measurement}`)* `{code}`
+- **Sneak edge-clamping and speed multiplier**:
+  - Edge-clamping (`SneakMovementSystem` `0x69bfdf0`): uses AABB offsets `0.5f`, `1.01f`, and `0.025f`. `{code}`
+  - Movement multiplier (`SneakingSystem` kernel **`0x69c6e90..0x69c6f3a`**): **`min(0.3f + 0.15f * SwiftSneak, 1.0f)`** (`0.3f` @ `0xb7f9854`, `0.15f` @ `0xb7fb46c`, Swift Sneak flags `(flags[0] & 2) || (flags[14] & 4)`). `{code}`
+- **Item-use slowdown** (`ItemUseSlowdownSystem` helper **`0xb329460..0xb3295e5`**): default multiplier is **`0.35f`** (`0xb927fa0`, `0x3eb33333`) — **NOT Java Edition's `0.2f`.** If the active item exposes the slowdown modifier component (key `0xdf59d88`), uses `[rax+0x48]` when active else `1.0f`. `{code}`
 
 ## Fall damage and landing blocks
 
@@ -150,8 +166,27 @@ int capped = (epf < 20) ? epf : 20;
 float mult = 1.0f + capped * -0.04f; // min 0.2f (max 80% reduction)
 ```
 
-- **Honey block (`minecraft:honey_block`)**: event handler `0x46ef490` (`0x46ef576`) passes `fallDistance * 0.5f` to `0x328a260`. `BlockLegacy` `slot[126]` returns `-1.0f` for `honey_block` and `1.0f` for `slime`. `{code}`
-- **Partially unlocated items**: the exact `3.0f` safe fall subtraction, hay bale (`0.2f`), bed (`0.5f` / `-0.66f` bounce), slime bounce negation, cobweb/powder-snow slow multipliers, and pointed dripstone (`death.attack.stalagmite`) `2.0f` multiplier were not disassembled in this pass. `{needs measurement}`
+- **`calculateFallDamage`** (`Mob` vtable `+0x2d0` = **`0x28cfa10..0x28cfdad`**, called twice from `causeFallDamage` `0x1790580`): subtracts base safe fall distance **`3.0f`** (`-3.0f` @ `0xb8f7078`) and `JUMP_BOOST` (effect ID `8`), then takes `ceil`. `{code}`
+
+```c
+float jumpBoost = hasEffect(8 /* JUMP_BOOST */) ? float(amp + 1) : 0.0f;
+float raw = (fallDistance + (-3.0f) - jumpBoost) * fallbackScale;
+float dmg = ceil(raw * multiplier);
+```
+
+- **Landing block `onFallOn` handlers** (registered via `0x24b76e0`): `{code}`
+
+| Block | Identification evidence | Handler RVA | Effect on `fallDistance` / multiplier | `slot[126]` restitution |
+|---|---|---|---|---|
+| `minecraft:hay_block` | ID **`0xaa` (`170`)**, vtable `0xb9e32e0` | `0x46ef460` | `fallDistance *= 0.2f` (`0xb7f97e8`) | **`0.0f`** (`0x90bf90`) `{code}` |
+| `minecraft:honey_block` | ID **`0x1db` (`475`)**, vtable `0xb9e3b40` | `0x46ef490` | `fallDistance * 0.5f` (`0xb78ff70`), `mult = 1.0f`, cause `5` (`Fall`) | **`-1.0f`** (`0x46efb00`) `{code}` |
+| `minecraft:bed` | Height `0.5625f` (`9/16`), vtable `0xba68750` | `0x69d6100` | `fallDistance *= 0.5f` (`0xb78ff70`) | **`0.75f`** (`0x69d8b90`) `{code}` |
+| `minecraft:slime` | ID **`0xa5` (`165`)**, vtable `0xba0efb0` | `0x4673790` | `fallDistance = 0` | **`1.0f`** (`0x982de0`) `{code}` |
+| `minecraft:pointed_dripstone` *(stalagmite)* | Reg `0x516c9db` | `0x516d750` | When pointing up: `fallDistance += 2.0f`, **`mult = 2.0f`**, cause **`0x1d` (`29`, `Stalagmite`)** | — `{code}` |
+| Block ID `0x77` (`119`) | vtable `0xbb18d60`, sound `0xd16`, name BSS `0xe018b50` | `0x996fab0` | `fallDistance = 0` | — `{code}` |
+| Generic scalar block | `0x24b767e` | `0x24b7a50` | `fallDistance *= [block + 0x384]` | — `{code}` |
+
+- `SlimeBlock` and `HoneyBlock` also share `BlockLegacy` vtable `slot[118]` (`+0x3b0` = `0x46ef950`). Cobweb/powder-snow slowdown multipliers and the string initializer for block ID `0x77` remain unlocated. `{needs measurement}`
 
 ## Elytra gliding and firework rocket boost
 
@@ -213,6 +248,7 @@ vz *= 0.99f;
 ### GlideInputSystem and firework duration
 
 - **`GlideInputSystem` (`0x9eabdc0`)**: when the counter reaches **`>= 11` ticks (`0xb`)** under the required state and jump input flags, adds `vy += 0.1f`. `{code}`
+- **`ElytraFlightTimeTicksComponent`** (hash **`0xd5fcbe52`**, `0x6fa7870..0x6fa79b5`): invokes game-event helper `0x1816740` (event global `0xdfdbdc8`) whenever **`(currentTick - flightStartTick) % 20 == 0`** (`1.0 s` interval, multiplicative inverse `0xcccccccccccccccd`) and `byte [actor+0x299] == 0`. *(Chest-slot `1`-durability decrement callsite and minimum stall descent speed remain unlocated `{needs measurement}`)* `{code}`
 - **`FireworksRocketActor` duration (`0x4697d60`)**: reads NBT `Fireworks.Flight` (byte) to compute lifetime. `{code}`
 
 ```c
@@ -237,7 +273,7 @@ mLifeTime = base + random.nextInt(6) + random.nextInt(7);
 | `SwimControlSystem` | `0x07134f10` | `lerp = flag ? 1.3f : (lookY < -0.2f ? 0.085f : 0.06f)`. Clamps `delta.y = 0.0f` on surface check; otherwise `delta.y += (lookY - delta.y) * lerp` `{code}` |
 | `CurrentSwimAmountSystem` | `0x070dca60` | Steps by `+0.1f` while swimming/horizontal or `-0.1f` otherwise, clamped to `[0.0f, 1.0f]` `{code}` |
 
-The headroom probe (`0x06f81a20`) uses `+1.8f` height with `0.01f` margin, and `0x06f81461` picks between `1.8f` and `1.49f`. Exact `0.6 × 0.6` swim AABB resize and `1.62 → 0.4` eye-height writes were not located in C++ (likely data-driven in `player.json`). `{needs measurement}`
+The headroom probe (`0x06f81a20`) uses `+1.8f` height with `0.01f` margin, and `0x06f81461` picks between `1.8f` and `1.49f`. Across **all 13** shipped `vanilla*` `player.json` versions (`vanilla` through `vanilla_1.26.70`), `minecraft:collision_box` defines only the standing **`0.6 × 1.8`** box with zero `0.6 × 0.6` or eye-height `0.4` overrides (`"swim"` appears only in `exhaustion_values: 0.01`). The runtime swim resize write remains unlocated. `{needs measurement}`
 
 ### Water/lava drag, gravity, sinking, and wall-hop
 
@@ -275,6 +311,9 @@ Enchantment IDs (`0x020f8af0`): `respiration = 6`, `depth_strider = 7`, `aqua_af
   - Water (`5`): **`0.014f`** (`0x3c656042`) `{code}`
   - Lava (`6`): **`0.0035f`** (`0x3b656042`, `0.014f / 4`) — there is **no Overworld vs Nether branch** inside this push function. `{code}`
 - **`LiquidBlock::getFlow` (`0x09aa2d10`)**: maps falling depth (`>= 8`) to `0`, sums differences over the 4 horizontal neighbors (`{2,5,3,4}`), adds `+8` drop bias for non-solid drop-offs, and adds `(0, -6.0f, 0)` for falling liquid adjacent to solid blocks. `{code}`
+- **Dynamic flow drop-off and tick delays** (`LiquidBlock`, **`0x9aa0371..0x9aa0403`**): `{code}`
+  - Horizontal depth drop-off (`dropOff`): lava (`6`) is **`2 - isUltraWarm()`** (Overworld **`2`**, Nether **`1`**); water (`5`) is **`1`**. `{code}`
+  - Dynamic tick delay (`delay`): water (`5`) is **`5`**; lava (`6`) is **`isUltraWarm() ? 10 : 30`** (Overworld **`30`**, Nether **`10`**); others **`0`**. `{code}`
 
 ### Bubble columns
 
@@ -290,7 +329,7 @@ Three handlers — `0x02f7f310`, `0x02f7f420` (emits `minecraft:water_splash_par
 - **`BreathableSystem` (`0x0a078960`)**: `{code}`
   - Immunity effects: **Water Breathing (ID `13`)** and **Conduit Power (ID `26`)**. `{code}`
   - Respiration probability: decrements `airSupply` by `1` only when `rng->nextInt(respLevel + 1) == 0` — i.e., **`1 / (level + 1)`**. `{code}`
-  - Drowning damage: when `airSupply <= suffocateTime`, deals **`2.0f`** damage and resets **`airSupply = 0`**. *(C++ constructor defaults `300`/`-20` were not located `{needs measurement}`)* `{code}`
+  - Drowning damage: when `airSupply <= suffocateTime`, deals **`2.0f`** damage and resets **`airSupply = 0`**. In `vanilla_1.26.70/entities/player.json`, `minecraft:breathable` defaults are **`total_supply: 15`** (`300` ticks), **`suffocate_time: -1`** (`-20` ticks), **`inhale_time: 3.75`**, and **`generates_bubbles: false`**. *(C++ constructor default literals were not located `{needs measurement}`)* `{code}`
   - Bubble event: level event **`0x7df` (`2015`)** with data `8`. `{code}`
 - **Riptide trident (`StartSpinAttackActionSystem`, `0x0713ba80`)**: `{code}`
 
@@ -319,7 +358,7 @@ Movement, combat, and block-breaking keys verified across the `PropertiesSetting
 | `server-authoritative-entity-attack-request-validation` | `+0x288` `u8` | `disabled` (`0`) | `disabled=0`, `observe=1`, `enforce=2` (unknown resets to `0`) `{code}` |
 | `server-authoritative-entity-attack-range-validation` | `+0x289` `u8` | `disabled` (`0`) | Same enum mapping `{code}` |
 | `server-authoritative-entity-attack-range-tolerance` | `+0x28c` `f32` | `0.5` | Non-finite/negative resets to `0.5`. Values `> 1.0f` warn but are kept `{code}` |
-| `server-authoritative-block-breaking` *(hidden)* | `+0x280` `bool` | Toggle `0x21` | Reads `enable_server_auth_block_breaking` *(resolved default untraced `{needs measurement}`)* `{code}` |
+| `server-authoritative-block-breaking` *(hidden)* | `+0x280` `bool` | **`true` (`1`)** | Toggle `0x21` (`enable_server_auth_block_breaking`, `0xa6faa6` → `0xa775a7`) `{code}` |
 | `server-authoritative-block-breaking-pick-range-scalar` | `+0x284` `f32` | `1.5` | Clamped **`>= 1.0f`** in parser (no upper clamp) `{code}` |
 | `player-position-acceptance-threshold` | `+0x24c` `f32` | `0.5` | Derived `v / 100.0f` (`0.005`), `(v / 100.0f)^2` (`2.5e-5`). No parser clamp `{code}` |
 | `player-rewind-min-correction-delay-ticks` *(hidden)* | `+0x259` `u8` | `5` | `<=` comparison (`jbe`) yields **`>= 6` ticks** between corrections at default `5` `{code}` |
@@ -352,6 +391,19 @@ Full `.rdata` and loader scans returned **0 hits** for these legacy keys. `{code
   6. If `distSq < [rcx+0x24]` (`"3 ReplayState packet pos"`), return `1` (accept client position, reset counter).
   7. If `server-authoritative-movement-strict=true`, return **`2`**; otherwise return `1` with `"3 ReplayState acceptPos"` persuasion lerp.
 
+**`PropertiesSettings` → `PlayerMovementSettingsComponent` (`0xb212ef87`) → `ReplayStatePolicy` copy mapping** (`0x1eb4163..0x1eb418f`, copies `0x14` bytes directly into `+0x20..+0x33`) `{code}`:
+
+| `PropertiesSettings` | `PlayerMovementSettingsComponent` | `ReplayStatePolicy` | Type | Default | Role |
+|---|---|---|---|---|---|
+| `+0x248` | `+0x00` | *(not copied)* | `float` | `0.85f` | `playerMovementActionDirectionThreshold` |
+| `+0x24c` | `+0x04` | **`+0x20`** | `float` | **`0.5f`** | `playerRewindPosThreshold` (hard mismatch / rotation threshold) |
+| `+0x250` | `+0x08` | **`+0x24`** | `float` | **`2.5e-05f`** | `playerRewindPosAcceptance` (`(v/100)^2`, accept threshold) |
+| `+0x254` | `+0x0c` | **`+0x28`** | `float` | **`0.005f`** | `playerRewindPosPersuasion` (`v/100`, max per-tick lerp step) |
+| `+0x258` | `+0x10` | **`+0x2c`** | `uint8` | **`0x02`** | Enabled / mode gate (`0` skips check) |
+| `+0x259` | `+0x11` | **`+0x2d`** | `uint8` | **`5`** | `playerRewindMinCorrectionDelayTicks` (min spacing `6` ticks) |
+| `+0x25a` | `+0x12` | **`+0x2e`** | `uint8` | **`10`** | Max consecutive persuades before hard correction |
+| `+0x25c` | `+0x14` | **`+0x30`** | `uint16` | **`40`** | `playerRewindHistorySizeTicks` (clamped `[1, 1000]`) |
+
 ### Interaction and attack pick-range validation
 
 - **`getPickRange` (`0x2b1c550`)** (called by `ItemUseOnActorInventoryTransaction::handle` at `0x3a6fe4d`): returns **`12.0f`** for Creative (`GameType == 1`) or `GameType == 5 && [rcx+0x468] == 1`, and **`6.7f`** (`6.699999809265137f`) otherwise. The preceding distance branch checks **`6.0f`** (`0x3a6fda3`). `{code}`
@@ -378,6 +430,6 @@ Key byte-sequence and packed-constant matches verified read-only in `Minecraft.W
 
 The items below were not located statically or still require live BDS/client measurement. Future verification logs belong in `trials/bds-physics-and-combat/`. `{needs measurement}`
 
-- **Movement, non-mob & fall damage**: `Levitation` `0.05 * (amp + 1)` lerp, `Arrow`/`Throwable`/`ThrownPotion` tick functions, sneak `0.3f` / use-item `0.2f` input multipliers, exact `3.0f` safe fall subtraction and hay/bed/slime/cobweb/powder-snow/dripstone `onFallOn` multipliers, elytra durability DPS rate, and minimum stall descent speed. `{needs measurement}`
-- **Swimming & fluids**: swim AABB `0.6 × 0.6` resize and `1.62 → 0.4` eye-height writes (likely data-driven), lava drag `0.5f` and base water/lava acceleration `0.02f`, water `fallDistance = 0` callsite, Aqua Affinity `5×` mining-speed callsite, `DolphinBoostSystem` `[r8]` container type, `BreathableComponent` ctor defaults (`300`/`-20`), and liquid dynamic tick delays (`5`/`30`/`10`). `{needs measurement}`
-- **Server-authoritative movement**: resolved default of `server-authoritative-block-breaking` toggle `0x21`, exact `PropertiesSettings` → `ReplayStatePolicy` (`+0x20..+0x2e`) copy mapping, `InputData` bit `0x2d` enum name, component names for hashes `0xf95d258f`/`0xc29078a0`/`0x1b5d5238`/`0x75df36b7`, `GameType == 5` `[rcx+0x468]` meaning in `getPickRange`, full `PlayerAuthInputPacket` wire serializer, downstream consumers of hidden attack-validation/throttle keys, and live runtime confirmation of all static formulas. `{needs measurement}`
+- **Movement, non-mob & fall damage**: C++ `normalTick` bodies for `Arrow`/`Throwable`/`ThrownPotion`, cobweb/powder-snow slowdown multipliers, block ID `0x77` (`119`) name literal (`0xe018b50`), elytra chest-slot durability decrement callsite, and minimum stall descent speed. `{needs measurement}`
+- **Swimming & fluids**: runtime swim AABB `0.6 × 0.6` resize and `1.62 → 0.4` eye-height writes (confirmed absent from all 13 `vanilla*` `player.json` packs), lava drag `0.5f` and base water/lava acceleration `0.02f`, water `fallDistance = 0` callsite, Aqua Affinity (`8`) `5×` mining-speed callsite (0 `id=8` hits in `0x28d0610`, `0x20f0fa0`, `0x20f3150`, and `0x20f4080`), `DolphinBoostSystem` `[r8]` container type, and `BreathableComponent` C++ ctor defaults. `{needs measurement}`
+- **Server-authoritative movement**: downstream consumers of `PropertiesSettings` `+0x248`, `+0x268`, `+0x270`, `+0x279`, `+0x27a`, `+0x284`, `+0x288..+0x28c`, `InputData` bit `0x2d` enum name, component names for hashes `0xf95d258f`/`0xc29078a0`/`0x1b5d5238`/`0x75df36b7`, `GameType == 5` `[rcx+0x468]` meaning in `getPickRange`, full `PlayerAuthInputPacket` wire serializer, and live runtime confirmation of all static formulas. `{needs measurement}`

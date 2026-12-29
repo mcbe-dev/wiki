@@ -23,8 +23,25 @@ sources:
 Windows 클라이언트 `1.26.71.1` 정적 분석(`native-notes/server-join-and-chunks-client-1-26-71.md`)으로 확인한 다운로드 흐름과 임계값이다. `{코드}`
 
 - **병렬 청크 요청 파이프라이닝**: `ResourcePackFileDownloaderManager::tryStartDownloadingFile`은 빈 파일 이름, `.`, `..`, 또는 `/`, `\`, `:`, `\0`이 든 경로를 거부한다(상태 `6`). 다운로드를 시작할 때 `min(mChunkCount, 100)`개의 `ResourcePackChunkRequest` 패킷을 동시에 보내고, `chunkReceived`가 순서 없이 도착한 청크를 정렬해 연속 인덱스를 비워 낼 때마다 슬라이딩 윈도우로 다음 요청을 1개씩 보충한다. `{코드}`
-- **다운로드 확인 창 임계값**: 확인 창 빌더(`0x1468371A0`)는 `byte[rsi+0xF1A] == 1`일 때 런타임 서비스(`0x153980CF8` vtable `+0x60`) 반환값에 따라 **`50 MiB` (`0x3200000`)** 또는 **`100 MiB` (`0x6400000`)**를 임계값으로 택하며, 전체 팩 크기 합(`r15`)이 임계값 미만이면 창을 띄우지 않고 자동 수락한다. `{코드}` 위 1.26.65 관찰(50 MiB 이하 창 없음, 150 MiB 창 표시)은 이 범위와 맞는다. 다만 선택 서비스(`0x153980CF8` `+0x60`)의 정확한 조건과 `texturepack-required`가 `byte[rbx+0x80]`·`byte[rsi+0xF1A]`에 대응되는 방식 및 실제 확인 창 동작(`A · 5`)은 `{실측 필요}`다.
-- **고정 청크 크기와 `texturepack-required` 거절 분기**: `ResourcePackChunkData`의 하드코딩 크기(`102,400` B 등)와 BDS 쪽 `texturepack-required` 거절 분기는 이번 정적 분석에서 위치를 찾지 못했다. `{실측 필요}`
+- **다운로드 확인 창 임계값**: 확인 창 빌더(`0x1468371A0`)는 `byte[rsi+0xF1A] == 1`일 때 런타임 서비스(`0x153980CF8` vtable `+0x60`, `.text` 내 유일한 쓰기 위치 `0xb3ea2c` / `0xb3db00`) 반환값에 따라 **`50 MiB` (`0x3200000`)** 또는 **`100 MiB` (`0x6400000`)**를 임계값으로 택하며, 전체 팩 크기 합(`r15`)이 임계값 미만이면 창을 띄우지 않고 자동 수락한다. `{코드}` 위 1.26.65 관찰(50 MiB 이하 창 없음, 150 MiB 창 표시)은 이 범위와 맞는다. 다만 `0x153980CF8`의 구체 클래스명, `texturepack-required`와 `byte[rbx+0x80]`·`byte[rsi+0xF1A]`의 대응, 실제 확인 창 동작(`A · 5`)은 `{실측 필요}`다.
+- **지연 `contents.json`·`BRPAK/1`·스택 재사용(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`)**:
+  - `contents.json` 로더(`0x2d6e4d0`, vtable `0x10391f18`/`0x10392bc8`/`0x103ed718`)는 마운트 시 `"path"`와 `"version"==1`만 **지연 인덱싱**하며 마운트 시점 AES 복호화를 수행하지 않는다. 개별 파일 읽기 시 `0x298d3d0`이 `EVP_DecryptUpdate`(`0x63090`)·`EVP_DecryptFinal_ex`(`0x637d0`)를 호출한다. 항목별 `"key"` 생략 시 복호화 면제 여부는 정적 미확인이다. `{코드}`
+  - `content.zipe`/`brpak` 로더(`0x2d6dc10`, `0x2d834b0`, `0x4ebf690`)는 `"brpak streamable entry"`를 지원한다. `{코드}`
+  - `ResourcePackStackPacket`(`0x79f1ac0`, `ClientNetworkHandler` `0x104840f0+0x7f8`)은 `!mMustAccept`(`byte[r12+0x68]`)를 `[r14+0x18a]`에 저장해 변경 시에만 dirty(`[r14+0x189]`)로 표시하고, `mMustAccept==1`이면 현재 스택 개수(`stride 0x120`)와 수신 스택 개수(`stride 0x50`)를 비교해 불일치할 때만 복사 루프(`0x79f1df5`)로 진입한다(`mMustAccept==0`이면 항목별 `byte[+0x11c]` vs `byte[info+0x38]` 비교). `{코드}`
+
+### BDS 1.26.71.1 팩 응답·청크·BRPAK 및 라이브 실측
+
+BDS `1.26.71.1` 정적 분석(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`)과 NetherNet 루프백 와이어 실측(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C, 프로토콜 `2259`) 결과다.
+
+- **`ResourcePackClientResponsePacket` 핸들러(`0x1ee5250`, 점프 테이블 `0xb918480`)**: 유효성 검사 실패 시 이유 `0x31`(`49`)로 연결을 끊는다. 상태 `0..3` 분기: `0`(`Cancel`/`Refused`) → `0x121fa80` 연결 종료 **`0x36` (`54`)**, `1`(`SendPacks`) → `0x121f540` → `0x121f780` → `0x1c23e40`, `2`(`HaveAllPacks`) → `0x121f010`(`ResourcePackStackPacket` 전송), `3`(`Completed`) → `0x121fb80`+`0x1225c00`. `{코드}`
+- **`ResourcePackChunkRequestPacket` 핸들러(`0x1204630`) 및 `BRPAK/1`**: 서브클라이언트 오류 시 `0x38`(`56`), 팩 미일치 시 `0x5a`(`90`)로 끊고, `FileUploadManager::_uploadChunk`(`0x2273e10`)와 업로더 vtable `0xb90cb60`(`DataInfo` `0x1c2b3e0`, `ChunkData` `0x1c2be00`)을 통해 전송한다. BDS는 `0x1c23ffb`에서 `"BRPAK/1"` 매직을 네이티브로 판별한다. `{코드}`
+
+| 팩 페이로드 | `DataChunkSize` | 청크 수 | 실제 전송 바이트 | 마지막 청크 | 전송 시간 | 처리율 | `texturepack-required=true` 거절 코드 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1 MiB` (`1,048,576 B`) | **`102,400 B`** (`100 KiB`) | `11` | `1,049,407 B` | `25,407 B` | `437.9 ms` | `2.29 MiB/s` | **`54`** (`MissingClient`) |
+| `5 MiB` (`5,242,880 B`) | **`102,400 B`** (`100 KiB`) | `52` | `5,244,991 B` | `22,591 B` | `2,007.4 ms` | `2.49 MiB/s` | **`54`** (`MissingClient`) |
+
+정적 분석에서 찾지 못했던 `ResourcePackChunkData` 기본 청크 크기는 라이브 와이어에서 **`102,400 B` (`0x19000` = `100 KiB`)**로 확인됐고, `texturepack-required=true`에서 `PackResponseRefused` 응답 시 즉시 `Disconnect(Reason=54, Message="")`로 종료됐다. `{실측}`
 
 ## gophertunnel의 전달 설정 (MIT)
 
@@ -185,4 +202,4 @@ Dragonfly v0.11.7-0.20261107232451-0f9a3a573626과 gophertunnel v1.63.0에 대�
 
 세부 요구(모든 비바닐라 RP를 정확한 버전으로 나열, 직접 링크, 올바른 `Content-Length`)는 [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx)에 있다.
 
-Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network.md`)에서 확인한 `cdn_config.json` 동작: 파일명은 `.rdata` 문자열이 아닌 SSO 인라인 상수로 구성된다. `ServerNetworkHandler::_onClientAuthenticated`는 클라이언트 플랫폼이 `"playstation_4_pro"` 또는 `"playstation_5_emu"`이면 CDN 목록을 비우고 건너뛰며, `cdnEntries.size() != packInfos.size()`이면 불일치 로그(`"Reverting to legacy world pack downloading."`)를 남기고 CDN 목록을 비워 서버 직접 전송(legacy world pack downloading)으로 되돌아간다. `{코드}` `A · 5` 클라이언트 GUI 재측정은 `trials/server-join-and-chunks/run-nel-client-trial.mjs`로 대기 중이다. `{실측 필요}`
+Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network.md`)에서 확인한 `cdn_config.json` 동작: 파일명은 `.rdata` 문자열이 아닌 SSO 인라인 상수로 구성된다. `ServerNetworkHandler::_onClientAuthenticated`는 클라이언트 플랫폼이 `"playstation_4_pro"` 또는 `"playstation_5_emu"`이면 CDN 목록을 비우고 건너뛰며, `cdnEntries.size() != packInfos.size()`이면 불일치 로그(`"Reverting to legacy world pack downloading."`)를 남기고 CDN 목록을 비워 서버 직접 전송(legacy world pack downloading)으로 되돌아간다. `{코드}` 다만 라이브 루프백 시험(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C)에서 루트 디렉터리 `cdn_config.json`에 평면 맵(`{"<uuid>_<ver>": "https://..."}`)과 배열 스키마(`[{"packId","version","cdnUrl"}]`)를 각각 배치하고 `texturepack-required=true` 및 `content-log-level=verbose`로 실행했을 때, 두 경우 모두 `ResourcePacksInfo.DownloadURL`은 빈 문자열(`""`)로 남았고 stdout에도 CDN 오류/불일치 로그가 출력되지 않았다. `{실측}` 비어 있지 않은 `DownloadURL`을 유발하는 정확한 스키마/등록 조건과 `A · 5` 클라이언트 GUI 재측정(`trials/server-join-and-chunks/run-nel-client-trial.mjs`)은 대기 중이다. `{실측 필요}`

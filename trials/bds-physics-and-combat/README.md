@@ -18,6 +18,7 @@ Windows Bedrock Dedicated Server(BDS) `1.26.71.1` 정적 바이너리 판독 결
   - [bds-1-26-71-knockback-and-combat.md](../../native-notes/bds-1-26-71-knockback-and-combat.md)
   - [bds-1-26-71-movement-and-elytra.md](../../native-notes/bds-1-26-71-movement-and-elytra.md)
   - [bds-1-26-71-swimming-and-fluids.md](../../native-notes/bds-1-26-71-swimming-and-fluids.md)
+  - [bds-1-26-71-physics-combat-gaps.md](../../native-notes/bds-1-26-71-physics-combat-gaps.md)
 
 ## 검증 상태 (`rebuilt` vs `observed`)
 
@@ -34,21 +35,21 @@ Windows Bedrock Dedicated Server(BDS) `1.26.71.1` 정적 바이너리 판독 결
 
 | 파일 | 역할 |
 | --- | --- |
-| [knockback_model.py](./knockback_model.py) | `Mob::knockback`, `Player::knockback`, `getScaledKnockbackForce`, `ReapplyDefault`/`MultiplyReduced`, `scale_with_damage`, 영벡터 폴백, `[-128, 128]` 수평 클램프, `1.2f` 수직 배율+캡, `0x0c * 1.15f` 인챈트, `+1.0f` 스프린트, `Punch * 1.6f`, `Explosion::explode`, `invulnerableTime=10`/`lastHurt` 델타 덮어쓰기, 9게이트 치명타 `1.5f` 재구현 |
-| [movement_swim_elytra_model.py](./movement_swim_elytra_model.py) | 중력/항력, 점프/`jumpDelay=10`, 마찰/가속 세제곱(`0.546000063f / drag`), 낙하 피해/EPF/꿀·용암, `GlideMoveSystem`+폭죽 부스트 및 지속 시간, `SwimTriggerSystem`/`SwimControlSystem`, Depth Strider, 물/용암 흐름(`0.014f`/`0.0035f`), 버블 칼럼(표면 vs 잠수), Respiration 확률, 립타이드 발사 속도 재구현 |
-| [test_models.py](./test_models.py) | 경계값·영벡터·음수·캡/클램프·레벨 `0..3`·피치 `-90..+90` 스윕·표면/잠수 버블 칼럼·무적 틱 델타·폭발 노출/저항 등을 검증하는 165개 단위 테스트 |
+| [knockback_model.py](./knockback_model.py) | `Mob::knockback`, `Player::knockback`, `getScaledKnockbackForce`, `ReapplyDefault`/`MultiplyReduced`, `scale_with_damage`, 영벡터 폴백, `[-128, 128]` 수평 클램프, `1.2f` 수직 배율+캡, `0x0c * 1.15f` 인챈트, `+1.0f` 스프린트, `Punch * 1.6f`, `ProjectileComponent` 기본값/바닐라 JSON, `FishingHook::pullInEntity` 이중 `sqrtss`, `Explosion::explode`/`getSeenPercent`, `Player::isBlocking` `5`틱 지연, `invulnerableTime=10`/`lastHurt` 델타 덮어쓰기, 9게이트 치명타 `1.5f` 재구현 |
+| [movement_swim_elytra_model.py](./movement_swim_elytra_model.py) | 중력/항력, `LevitateSystem`, `SneakingSystem`, `ItemUseSlowdownSystem`(`0.35f`), 점프/`jumpDelay=10`, 마찰/가속 세제곱(`0.546000063f / drag`), `calculateFallDamage`(`3.0f`+점프 강화)/`onFallOn` 블록·반발 계수/EPF, `GlideMoveSystem`+폭죽 부스트·`ElytraFlightTimeTicksComponent` `20`틱 주기, `SwimTriggerSystem`/`SwimControlSystem`, Depth Strider, 물/용암 흐름(`0.014f`/`0.0035f`)·틱 지연(`5`/`30`/`10`), 버블 칼럼, Respiration 확률, 립타이드, `ReplayStatePolicy` 상수 재구현 |
+| [test_models.py](./test_models.py) | 경계값·영벡터·음수·캡/클램프·레벨 `0..3`·피치 `-90..+90` 스윕·표면/잠수 버블 칼럼·무적 틱 델타·폭발 노출/저항 및 `1.26.71.1` 갭 해소 항목을 검증하는 177개 단위 테스트 |
 | [probe-script.js](./probe-script.js) | `@minecraft/server` 라이브 관찰 스크립트(틱별 위치·속도·회전·낙하 거리·수영·활강 상태 및 `entityHurt` 이벤트 JSONL 로깅, `[PHYSICS_PROBE] ` 접두어) |
 
 ## 단위 테스트 실행
 
 ```powershell
-python -X utf8 trials\bds-physics-and-combat\test_models.py
+python -B -X utf8 trials\bds-physics-and-combat\test_models.py
 ```
 
 실행 결과(`Python 3.13.7`, 종료 코드 `0`):
 
 ```text
-Ran 165 tests in 0.007s
+Ran 177 tests in 0.008s
 
 OK
 ```

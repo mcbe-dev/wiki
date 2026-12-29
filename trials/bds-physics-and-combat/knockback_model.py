@@ -3,7 +3,9 @@ knockback, projectile, explosion, and combat math.
 
 Target binary: bedrock_server.exe 1.26.71.1
 SHA-256: B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0
-Paired static notes: native-notes/bds-1-26-71-knockback-and-combat.md
+Paired static notes:
+  - native-notes/bds-1-26-71-knockback-and-combat.md
+  - native-notes/bds-1-26-71-physics-combat-gaps.md
 Status: rebuilt (in-game observation pending)
 """
 
@@ -65,6 +67,48 @@ MACE_DAMAGE_EVENT_18 = f32(18.0)      # 0xb8bc850
 MACE_DAMAGE_EVENT_100 = f32(100.0)    # 0xb7f22c0
 WIND_CHARGE_ENTITY_TYPE = 0x13F       # 319
 TNT_ENTITY_TYPE = 0x41                # 65
+
+# ProjectileComponent C++ schema defaults (0x21aab20..0x21ab22e)
+PROJECTILE_DEFAULT_POWER = f32(1.3)           # 0xb925ae0 (0x3fa66666)
+PROJECTILE_DEFAULT_GRAVITY = f32(0.05)        # 0xb7fb470 (0x3d4ccccd)
+PROJECTILE_DEFAULT_SPLASH_RANGE = f32(4.0)    # 0xb7eebb0 (0x40800000)
+PROJECTILE_DEFAULT_INERTIA = f32(0.99)        # 0xb925ae4 (0x3f7d70a4)
+PROJECTILE_DEFAULT_LIQUID_INERTIA = f32(0.6)  # 0xb88f124 (0x3f19999a)
+
+# Vanilla shipped projectile JSON parameters (latest effective pack in BDS 1.26.71.1)
+VANILLA_PROJECTILE_PARAMS: dict[str, dict[str, float | int | bool | None]] = {
+    "snowball": {"gravity": f32(0.03), "power": f32(1.5), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "damage": 3},
+    "egg": {"gravity": f32(0.03), "power": f32(1.5), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "damage": 0},
+    "wind_charge_projectile": {
+        "gravity": f32(0.0), "power": f32(1.5), "inertia": f32(1.0), "liquid_inertia": f32(1.0),
+        "damage": 1, "explode_power": f32(1.2), "knockback_scaling": f32(1.22), "negates_fall_damage": True,
+    },
+    "breeze_wind_charge_projectile": {
+        "gravity": f32(0.0), "power": f32(0.7), "inertia": f32(1.0), "liquid_inertia": f32(1.0),
+        "damage": 1, "explode_power": f32(3.0), "knockback_scaling": f32(0.6), "negates_fall_damage": False,
+    },
+    "thrown_trident": {"gravity": f32(0.1), "power": f32(4.0), "inertia": f32(0.99), "liquid_inertia": f32(0.99), "damage": 8},
+    "fishing_hook": {"gravity": f32(0.05), "power": f32(1.3), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "damage": 0},
+    "arrow": {"gravity": f32(0.05), "power": f32(1.1), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "damage": 0},
+    "splash_potion": {"gravity": f32(0.05), "power": f32(0.5), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "angle_offset": f32(-20.0)},
+    "lingering_potion": {"gravity": f32(0.05), "power": f32(0.5), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "angle_offset": f32(-20.0)},
+    "xp_bottle": {"gravity": f32(0.05), "power": f32(0.5), "inertia": f32(0.99), "liquid_inertia": f32(0.6), "angle_offset": f32(-20.0)},
+    "ender_pearl": {"gravity": f32(0.025), "power": f32(1.5), "inertia": f32(1.0), "liquid_inertia": f32(1.0), "damage": 0},
+    "llama_spit": {"gravity": f32(0.06), "power": f32(1.5), "inertia": f32(1.0), "liquid_inertia": f32(0.6), "damage": 1},
+}
+
+# FishingHook tick & pullInEntity constants (0x28b2e90, 0x28b0e40..0x28b106e)
+FISHING_HOOK_GROUND_DAMP = f32(0.5)           # 0xb78ff70
+FISHING_HOOK_AIR_DAMP = f32(0.92)             # 0xb950b64
+FISHING_HOOK_PULL_SCALE = f32(0.1)            # 0xb8a9ee8
+FISHING_HOOK_PULL_Y_OFFSET = f32(1.0)         # 0xb6c1090
+FISHING_HOOK_PULL_LIFT_SCALE = f32(0.08)      # 0xb8b95d0
+
+# Explosion::getSeenPercent (0x1ba78f0)
+EXPLOSION_CLIP_MAX_DIST = 200                 # 0xc8
+
+# Player::isBlocking (0x17476f0)
+SHIELD_RAISE_DELAY_TICKS = 5                  # cmp eax, 5; setge al
 
 # Enchantment IDs
 ENCHANT_KNOCKBACK = 0x0C  # 12
@@ -654,3 +698,96 @@ def mace_attack_events(damage: float, fall_distance: float, *, is_mace: bool = T
     if is_mace and dmg >= MACE_DAMAGE_EVENT_100:
         events.append(0x70)
     return events
+
+
+def fishing_hook_damping(*, grounded_or_attached: bool) -> float:
+    """FishingHook tick damping (0x28b2ef0..0x28b3028): 0.5f grounded/attached else 0.92f."""
+    return FISHING_HOOK_GROUND_DAMP if grounded_or_attached else FISHING_HOOK_AIR_DAMP
+
+
+def fishing_hook_pull_in_entity(
+    target: ActorState,
+    owner_pos: Tuple[float, float, float],
+    *,
+    send_motion_packet: bool = True,
+) -> Tuple[float, float, float]:
+    """FishingHook::pullInEntity (0x28b0e40..0x28b106e).
+
+    Exact double-sqrtss lift: sqrt(sqrt(dx^2 + dy^2 + dz^2)) * 0.08f.
+    Directly SETS (does NOT +=) target.motion.
+    """
+    ox, oy, oz = f32(owner_pos[0]), f32(owner_pos[1]), f32(owner_pos[2])
+    dx = f32(f32(ox - target.pos.x) * FISHING_HOOK_PULL_SCALE)
+    dy = f32(f32(f32(oy + FISHING_HOOK_PULL_Y_OFFSET) - target.pos.y) * FISHING_HOOK_PULL_SCALE)
+    dz = f32(f32(oz - target.pos.z) * FISHING_HOOK_PULL_SCALE)
+
+    scaled_len = f32(math.sqrt(f32(f32(f32(dx * dx) + f32(dy * dy)) + f32(dz * dz))))
+    lift = f32(f32(math.sqrt(scaled_len)) * FISHING_HOOK_PULL_LIFT_SCALE)
+
+    target.motion.x = dx
+    target.motion.y = f32(dy + lift)
+    target.motion.z = dz
+    if send_motion_packet:
+        target.motion_packets_sent += 1
+    return target.motion.as_tuple()
+
+
+def explosion_get_seen_percent(
+    exp_pos: Tuple[float, float, float],
+    box_min: Tuple[float, float, float],
+    box_max: Tuple[float, float, float],
+    is_visible: Optional[object] = None,
+) -> float:
+    """Explosion::getSeenPercent (0x1ba78f0..0x1ba7c76).
+
+    If `is_visible` is None, all rays are treated as unblocked (miss).
+    Otherwise `is_visible(sample_pos, exp_pos)` returns True when clip misses / is non-blocking.
+    """
+    ex, ey, ez = f32(exp_pos[0]), f32(exp_pos[1]), f32(exp_pos[2])
+    min_x, min_y, min_z = f32(box_min[0]), f32(box_min[1]), f32(box_min[2])
+    max_x, max_y, max_z = f32(box_max[0]), f32(box_max[1]), f32(box_max[2])
+
+    # 1. Inside-AABB fast path (0x1ba7964..0x1ba79b4)
+    if min_x <= ex <= max_x and min_y <= ey <= max_y and min_z <= ez <= max_z:
+        return ONE_F
+
+    # 2. Grid step sizes (0x1ba79be..0x1ba7a00)
+    step_x = f32(ONE_F / f32(f32(f32(max_x - min_x) * f32(2.0)) + ONE_F))
+    step_y = f32(ONE_F / f32(f32(f32(max_y - min_y) * f32(2.0)) + ONE_F))
+    step_z = f32(ONE_F / f32(f32(f32(max_z - min_z) * f32(2.0)) + ONE_F))
+    if step_x < 0.0 or step_y < 0.0 or step_z < 0.0:
+        return f32(0.0)
+
+    # 3. Centering offsets (0x1ba7a01..0x1ba7ab5)
+    x_offset = f32(f32(ONE_F - f32(math.floor(f32(ONE_F / step_x)) * step_x)) * HALF_F)
+    z_offset = f32(f32(ONE_F - f32(math.floor(f32(ONE_F / step_z)) * step_z)) * HALF_F)
+
+    visible = 0
+    total = 0
+    tz = f32(0.0)
+    while tz <= ONE_F:
+        ty = f32(0.0)
+        while ty <= ONE_F:
+            tx = f32(0.0)
+            while tx <= ONE_F:
+                sample = (
+                    f32(f32(min_x + f32(f32(max_x - min_x) * tx)) + x_offset),
+                    f32(min_y + f32(f32(max_y - min_y) * ty)),
+                    f32(f32(min_z + f32(f32(max_z - min_z) * tz)) + z_offset),
+                )
+                hit_clear = True if is_visible is None else bool(is_visible(sample, (ex, ey, ez)))
+                if hit_clear:
+                    visible += 1
+                total += 1
+                tx = f32(tx + step_x)
+            ty = f32(ty + step_y)
+        tz = f32(tz + step_z)
+
+    if total == 0:
+        return f32(0.0)
+    return f32(f32(float(visible)) / f32(float(total)))
+
+
+def player_is_blocking(*, flag_blocking: bool, has_shield: bool, use_ticks_elapsed: int) -> bool:
+    """Player::isBlocking (0x17476f0..0x17477b5): >= 5-tick shield raise delay."""
+    return bool(flag_blocking and has_shield and int(use_ticks_elapsed) >= SHIELD_RAISE_DELAY_TICKS)

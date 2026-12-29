@@ -613,6 +613,50 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.wing_flap_speed` | wing flap speed, 0 if not applicable |  |
 | `query.yaw_speed` | yaw speed of the entity |  |
 
+### `query.noise(x, z)` implementation and BDS/client parity (Windows 1.26.71.1) `{code}`
+
+Static PE64 verification and isolated native machine-code execution against Windows release BDS (`bedrock_server.exe`) and Client (`Minecraft.Windows.exe`) `1.26.71.1` confirm that both binaries use the **exact same constants and gradient table** and match a float32-rounded Python reimplementation **`31,576 / 31,576` bit-for-bit (`0` diffs)** on each binary (no in-game runtime capture was performed in this pass). Source: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+
+- **Arguments and seed**: Enforces an exact argument count of `2` (`sub rax, rcx; cmp rax, 0x20`, two 16-byte `ExpressionNode` entries) and lazily constructs a static singleton `PerlinSimplex` with **fixed seed `2345` (`0x929`) and `octaves = 1`**. Reads no world seed, dimension, entity, or tick state directly.
+- **MT19937 and permutation table**: Uses multiplier `0x6c078965`, state length `624` (`0x270`), twist offset `397` (`0x18d`), tempering masks `0x9d2c5680` / `0xefc60000`, and twist matrix `0x9908b0df`. The generator draws 3 floats scaled by `256.0f` into `+0x0..+0x8` (unused by `noise2d`), initializes `p = [0..255]` at `+0xc`, runs Fisher-Yates (`j = i + rng.nextInt(256 - i)`), and duplicates `p[0..255]` into `p[256..511]` (`+0x40c`).
+- **2D simplex constants (`float32`)**: `F2 = 0x3ebb67ae` (`0.36602539f`, **1 ULP below** the rounded float32 value `0x3ebb67af` of `(sqrt(3) - 1) / 2`), `G2 = 0x3e58658c` (`0.21132487f`), output multiplier **`70.0f` (`0x428c0000`)**. `F3 = 0x3fddb3d7` is unused in 2D.
+- **Gradient table**: `12 × vec3` (`0x90` bytes, byte-identical between BDS and Client): `(±1, ±1, 0)`, `(±1, 0, ±1)`, `(0, ±1, ±1)` (only `.xy` are read in 2D).
+- **2D evaluation (`octaves = 1`, so `noise2d(x, z)` is returned directly)**:
+
+```text
+s  = (x + z) * F2
+i  = fl(x + s);  j = fl(z + s)      # fl(v) = (v > 0) ? trunc(v) : trunc(v) - 1
+t  = (i + j) * G2
+x0 = x - (i - t);  y0 = z - (j - t)
+(i1, j1) = (x0 > y0) ? (1, 0) : (0, 1)
+(x1, y1) = (x0 - i1 + G2, y0 - j1 + G2)
+(x2, y2) = (x0 - 1 + (G2 + G2), y0 - 1 + (G2 + G2))
+a = i & 255;  b = j & 255
+g0 = p[a + p[b]] % 12
+g1 = p[a + i1 + p[b + j1]] % 12
+g2 = p[a + 1 + p[b + 1]] % 12
+corner(dx, dy, g):
+    r = (0.5 - dx*dx) - dy*dy
+    return (r < 0) ? 0 : (r*r*r*r) * (dx*GRAD[g].x + dy*GRAD[g].y)
+return 70.0 * (corner(x0,y0,g0) + corner(x1,y1,g1) + corner(x2,y2,g2))
+```
+
+- **Sample values and range**: Both BDS and Client return `(0, 0) -> 0.0`, `(1, 0) -> 0.420802`, `(0.5, 0.5) -> -0.614313`, `(1, 1) -> -0.880535`, `(1.5625, 3.125) -> -0.537835`, `(10.5, 3.25) -> 0.019277`, `(-45.217976, 183.782024) -> -0.997889`. Because the algorithm, constants, and seed-`2345` permutation are identical to `1.26.52.3`, the prior numerical bound (`|q.noise(x, z)| <= ~0.99789`) and lattice period vectors (`(+201.90, -54.10)`, `(-54.10, +201.90)`, `(+147.80, +147.80)`) carry over unchanged.
+
+| Role (RVA relative to `ImageBase=0x140000000`) | BDS `1.26.71.1` | Client `1.26.71.1` |
+| --- | --- | --- |
+| `"query.noise"` registration fn (xref) | `0x17e7100..0x17e7ba7` (`0x17e792d`) | `0xc4a410..0xc4aeb7` (`0xc4ac3d`) |
+| `query.noise` handler | `0x17e8790` | `0xc4baa0` |
+| Static singleton guard / ptr | `0xdfdba80` / `0xdfdba78` | `0x139cbd60` / `0x139cbd58` |
+| Noise wrapper ctor (`seed`, `octaves`) | `0x17fa140` → `0x6beea60` | `0xc5e480` → `0x4c79150` |
+| Permutation table generator | `0x6bfacf0..0x6bfaf47` | `0x4c85310` |
+| `noise2d` evaluator | `0x6beedb0..0x6bef029` | `0x4c794a0..0x4c79719` |
+| Constant & gradient initializer | `0x6bfe1f0..0x6bfe29e` | `0x4c88a80..0x4c88b2e` |
+| Gradient table (12 × `vec3`) | `0xba7a7a0` (ptr `0xe11d238`) | `0x104ceaa0` (ptr `0x13a62f18`) |
+| `F2` / `G2` float32 globals | `0xe11d254` / `0xe11d258` | `0x13a62f34` / `0x13a62f38` |
+| Scale `70.0f` (`0x428c0000`) | `0xb9d7f04` | `0x104ce720` |
+| MT19937 core | `0x9452b0` | (inlined seeding at `0x4c791e0`) |
+
 ## Versioned changes
 
 Molang looks at the `min_engine_version` in the `manifest.json` of the resource or behavior pack that contains each expression to decide which rules apply. This lets behavior change without breaking existing content. It applies per expression, so loading several packs can have different versions active at once. A change is in effect when its version is less than or equal to the pack's `min_engine_version`. `{docs}`

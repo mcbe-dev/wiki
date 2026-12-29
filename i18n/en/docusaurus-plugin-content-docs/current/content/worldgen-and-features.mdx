@@ -18,7 +18,7 @@ The center of add-on worldgen is features, feature rules, structure files and ji
 
 ## Key summary
 
-1. A feature generates naturally (and is registered and validated) only if a feature rule references it. One feature can use only the 3x3 chunks around the origin chunk (-16..+32 from the origin), and anything outside is cut off.
+1. A feature generates naturally (and is registered and validated) only if a feature rule references it. One feature can use only the 3x3 chunks around the origin chunk (inclusive `-16..+31`, 48×48 blocks from the origin), and anything outside is cut off.
 2. Vanilla features/feature rules are modified by overriding with the same identifier (`iterations: 0` disables them) or replaced. The latest vanilla files are in `data/definitions/` in the BDS download.
 3. `q.noise()` is independent of the seed (the same in every world). `q.get_level_seed_based_fraction` cannot be used in features. To use it like a seed, add a coordinate offset yourself.
 4. The terrain shape cannot be changed with biome files.
@@ -75,7 +75,7 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 - A feature is generated only if a feature rule (a root feature) exists. A feature that no feature rule references is not registered, so it cannot be used even with `/place feature`, which fails with `Syntax error: Unexpected "wiki:rule_less_ore"` `{measured}`. A feature can be used from commands/scripts only when a rule or processor list references it (MCPE-242142). To register a feature without natural placement, reference it from a rule with `iterations` 0. Two structure features referenced by such rules were placed with `/place feature` `{measured}`. The starting points are the features introduction on MS Learn, the wiki world-generation/generating-custom-ores, and the Features docs on bedrock.dev.
 - If format_version does not match the feature type, a `description missing places_feature` error appears. `no valid version passed` means format_version is missing.
 - `iterations` is the number placed in the area decided by the distribution rule (count per chunk) and is rounded to an integer (0.4 is 0, 0.5 is 1). Less than 1 is impossible. `scatter_chance` is the probability per chunk, written as a percent (0-100, 5 = 5%, 0.40 = 0.4%) or `{numerator, denominator}`. With `iterations` 0 the rule is off. Start tests with scatter_chance 100 and iterations 1 and lower them.
-- 3x3 chunk limit: a feature can edit only the origin chunk and the 3x3 chunks around it. The origin is the minimum x/z corner of the middle chunk, so the reach is -16..+32 (48x48). Blocks outside the origin chunk ignore the placement pass order. Large structures and trees being cut at chunk borders is not a bug and gives no log error. Put structures at the center of a chunk at 16x16 or smaller, placed at x=z=8. A large range such as scatter x/z extent [0,64] pushes structures outside the border and gets them cut.
+- 3x3 chunk limit: a feature can edit only the origin chunk and the 3x3 chunks around it. The origin is the minimum x/z corner of the middle chunk, so the reach is inclusive `-16..+31` (48×48 blocks). Blocks outside the origin chunk ignore the placement pass order. Large structures and trees being cut at chunk borders is not a bug and gives no log error. Put structures at the center of a chunk at 16x16 or smaller, placed at x=z=8. A large range such as scatter x/z extent [0,64] pushes structures outside the border and gets them cut.
 - Chunk-covering distributions: the `fixed_grid` extent must be `[0,15]` and `uniform` must be `[0,16]` to cover the whole chunk. A grid distribution extent that does not go beyond the origin is offset wrongly (MCPE-242145). Negative values in fixed_grid behave strangely, so put one more scatter in front and put the negative offset directly in x/y/z. A feature with no offset and x=y=z=0 is placed at the chunk minimum corner y=0. Feature rules are evaluated per chunk and biome filters per block.
 - Placement passes: put trees in `first_pass`/`before_surface_pass`, ground decoration in `after_surface_pass` and ore in `underground_pass`. Ore mostly runs later than features and sees previously placed stone as valid, so it also overwrites `final_pass` structures. To make a patch bigger, put one more copy in another pass (`final_pass`).
 - Features have no version, so new changes can break existing features. Placement has been observed to differ between PC and mobile (a bug).
@@ -84,6 +84,14 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 - Generate features with code. There is a recommendation to generate features and Molang with TS/Python/JS scripts instead of nesting by hand. Feature/scatter placement is faster than scripting.
 - Debugging: in non-Molang-debug builds `q.log` does not exist, so in-game debugging is hard. If scatter does not work it is usually a JSON error (a missing comma), so lint and check the Content Log. After changing biomes or features, create a fresh test world with the same seed. To support existing saves, use a copy to compare saved and unvisited areas.
 - Getting vanilla files: vanilla feature/feature rule identifiers are in `metadata/command_modules/mojang-commands.json` of the sample pack. The files are in `data/definitions/` of the BDS zip, the PC install folder, the APK and the old features_archive.zip (1.18). The vanilla BP template on GitHub has no biome features or feature rules. Not every vanilla feature/rule is in the current files, and many basic vanilla features are not data-driven (MCPE-242143). For example, the poplar tree feature rule is not in the APK or BDS files. The poplar features themselves exist and use random weights to pick one of several tree features with different leaves. `{single report}`
+
+### Post-processing 3x3 chunk bounds (BDS 1.26.71.1) `{code}`
+
+In Windows BDS `1.26.71.1`, the diagnostic string `void ChunkSource::_launchStructurePostProcessingTask(...)` present in `1.26.52.3` is **no longer present**. The equivalent function was located at `0x1c54660..0x1c56bd9` via `.rdata` `ivec4` constants `(-1, 0, -1, 1)` (`0xb90d1c0`) and `(3, 1, 3, 9)` (`0xb90d1d0`, xref `0x1c54814` / `0x1c5481c`), alongside companion trace strings `"StructurePostProcess"` (`0xbbbdfbd`) and `"DecorationPostProcess"` (`0xbbbdfa7`). Source: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+
+- **Chunk-view bounds construction (`0x1c558fe..0x1c55969`)**: From target chunk `(x, z)`, builds `min = (x - 1, 0, z - 1)`, `max = (x + 1, 0, z + 1)`, **`dim = (3, 1, 3)`**, **`area = 9`**, `volume = 9`, and chunk side length `16` (`0x10`), allocating a `0x1c0`-byte chunk-view object (vtable `0xb8875f0`, inner interface `0xb90e830`). In block coordinates relative to the target chunk's minimum x/z corner, this spans inclusive **`-16..+31` (48×48 blocks)**.
+- **3x3 neighbor readiness loop (`0x1c55da6..0x1c55f16`)**: Checks the center chunk state byte (`byte [center + 0xf0] == byte [r14 - 0x10]` and `>= 2`), then loops over `cx in [x - 1 .. x + 1]` and `cz in [z - 1 .. z + 1]`. A missing neighbor (`nullptr`) aborts with status `1`; if `byte [neighbor + 0x164e] == 1`, it queues `(cx << 4, 0, cz << 4)` via `0x1ca3930` and continues with status `7`. Status `0` or `7` continues the scan; any other status exits early to `0x1c56650`.
+- **Caveat**: Coordinate generation (`ScatterParams`) itself has no chunk clamp, but the post-processing task view only covers this 3×3 chunk neighborhood. Exact out-of-bounds write rejection inside the block setter was not traced in this pass.
 
 ## 3. Worldgen Molang
 
@@ -94,7 +102,7 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 "iterations": "math.floor(v.originx/16)==math.floor(100/16)&&math.floor(v.originz/16)==math.floor(100/16) ? 1 : 0"
 ```
 
-- `q.noise()` is a single 2D Perlin-like function independent of the seed. The value is roughly -1..1 and skews toward both ends, so normalize with `/2+0.5`. Use a coordinate offset as the salt instead of a seed. Scales below 8 are almost useless, use low frequencies for large zones and 1/256-1/64 for patches. There is no 3D noise. An example zone that takes up about 14% of the world at biome size:
+- `q.noise()` is a single 2D Perlin-like function independent of the seed. The value is roughly -1..1 and skews toward both ends, so normalize with `/2+0.5`. Use a coordinate offset as the salt instead of a seed. Scales below 8 are almost useless, use low frequencies for large zones and 1/256-1/64 for patches. There is no 3D noise. See the [Molang reference](../rendering/molang.mdx) for the `1.26.71.1`-verified fixed seed `2345`, `octaves = 1`, simplex constants (`F2`/`G2`/`70.0f`), and BDS/client `31,576 / 31,576` bit-exact parity `{code}`. An example zone that takes up about 14% of the world at biome size:
 
 ```text
 "iterations": "v.freq=1/8192;v.q=100*(q.noise(v.worldx*v.freq,v.worldz*v.freq)*0.5+0.5); return(v.q>=34&&v.q<=47)?1:0;"
@@ -135,6 +143,48 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 - Moss spread (bone meal) is decided by `replaceable_blocks` of the vanilla feature `minecraft:moss_patch_bonemeal_feature` (`minecraft:vegetation_patch_feature`, format 1.16.0). Copy it into `BP/features/` and add blocks (it overrides the identifier, so no feature rule is needed).
 - To remove leaves from a tree feature, set `leaf_blocks` to air. The `range_min` of `branch_start_offset_from_top` must be 0 or less.
 - `{measured}` Windows 1.26.65, 2026-12-07 ([record](../design/addon-technique-ideas.mdx#11-entities-items-and-worldgen)): `search_feature` places nothing when there are fewer valid positions than `required_successes`, and places only that many when there are more. `growing_plant_feature` grows within the `height_distribution` range and stops at the floor. Blocks with states work only in the `{ "name": ..., "states": {...} }` object form; the string `"ns:b[\"s\"=3]"` places `minecraft:unknown` without an error. `height_difference_filter_feature` appeared to compare only cells on the north, south, east, and west axes. A script `runCommand("place feature ...")` gave result 0, while `dimension.placeFeature` placed it.
+
+### `ScatterParams` (`extent`) coordinate formulas and evaluation order (BDS 1.26.71.1) `{code}`
+
+Static analysis and isolated native machine-code verification of `CoordinateRange` (`0x38` bytes per axis: `x` at `+0x00`, `y` at `+0x38`, `z` at `+0x70`, `coordinate_eval_order` at `+0xa8`) and the single-axis evaluator (`0x2fde390..0x2fde56f`, jump table `0xb9792a0`) in Windows BDS `1.26.71.1` matched **`90,000 / 90,000` samples (`0` diffs)** across distributions `0..6` (`0`: 12,894, `1`: 12,910, `2`: 12,914, `3`: 12,695, `4`: 12,690, `5`: 12,802, `6`: 13,095). Source: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+
+For `lo = (int32)roundf(min)` and `hi = (int32)roundf(max)` (CRT `roundf` at `0xb6c05b0`, halves away from zero), `n = hi - lo`, C-truncated signed `/` and `%`, and `rnd(k)` in `0..k-1`:
+
+```text
+0 (single):            return lo, counter
+1 (uniform):           return (n <= 0 ? lo : lo + rnd(n)), counter          # range [lo, hi-1] (hi excluded!)
+2 (gaussian):          h = n / 2
+                       d = ((uint32)(n + 1) >= 3) ? (u32()%h - u32()%h) : 0
+                       return lo + h + d, counter                           # triangular, NOT true Gaussian; endpoints excluded for n>=2
+3 (inverse_gaussian):  if (uint32)(n + 1) >= 3:
+                           h = n / 2
+                           d = (int32)(u32()%h - u32()%h)
+                           if d < 0: return lo - d, counter
+                           if d > 0: return hi - d, counter
+                       return (rng.nextBool() ? hi : lo), counter
+4 (fixed_grid) /
+5 (jittered_grid):     size = (uint32)(hi - lo + 1)
+                       v = lo + grid_offset + counter * step_size
+                       if dist == 5 && (uint32)step_size >= 2:
+                           v += rnd(step_size)
+                       coord   = v % (int32)size                            # signed C remainder; lo is NOT added back!
+                       counter = (uint32)(counter * step_size + grid_offset) / size
+                       return coord, counter
+6 (triangle):          h = n / 2;  upper = n - h
+                       a = (n >= -1) ? rnd(h + 1) : 0
+                       b = (upper >= 0) ? rnd(upper + 1) : 0
+                       return lo + a + b, counter                           # range [lo, hi] (inclusive)
+```
+
+Distribution values `> 6` return `0`. Because `fixed_grid`/`jittered_grid` do **not** add `lo` back after `v % size`, any grid `extent` that does not include `0` drops the `lo` offset (for example, `[4, 19]` yields `0..15`, and `[-20, -5]` yields `-15..0`).
+
+| Topic | BDS `1.26.71.1` behavior | Key RVAs |
+| --- | --- | --- |
+| `coordinate_eval_order` | `0`=`xyz`, `1`=`xzy` (also out-of-range default), `2`=`yxz`, `3`=`yzx`, `4`=`zxy`, `5`=`zyx`. Only `fixed_grid`/`jittered_grid` mutate the shared `counter`. | const `0xb9792bc` / Molang `0xb9792d4` |
+| `iterations` loop direction | Starts at `iterations` and runs `dec r8d` first, so iterations run **descending from `iterations - 1` down to `0`**, resetting `counter` from `index` each iteration. | `0x3ad5900..0x3ad5924` |
+| Const vs Molang path | If all three axes have `isConstant == 1` (`+0x34`, `+0x6c`, `+0xa4`), the const path **skips updating `v.worldx/y/z`** between axes. Otherwise the Molang path calls `0x2ff4ea0` (returns `min` without advancing `counter` if `max <= min`) and writes `v.worldx/y/z` after each axis (`0x13e4df0`/`0x13e4ce0`). `v.originx/y/z` and `v.worldx/y/z` are initialized before the loop. | dispatch `0x3ad5939..0x3ad5985`, const `0x2fde570`, Molang `0x2fde7b0`, init `0x2fdd4c0..0x2fdd61a` |
+| `scatter_chance` / `iterations` | Rational (`num > 0 && den > 0`) passes if `num == den` or `rng.nextInt(den) < num`. Percentage `>= 100.0f` always passes, `<= 0.0f` always fails, else `chance > rng.nextFloat() * 100.0f`. `iterations` uses `roundf`, clamped to `0` if `<= 0.0f`. | `0x2fdd750..0x2fdd896` |
+| Validation & schema | Constant extents require `hi > lo`; `step_size`/`grid_offset` reject distributions other than `4`/`5`. | validator `0x2fdf8b0..0x2fdfec0`, parser `0x754af20..0x754c392`, order schema `0x754ab50..0x754ad1a` |
 
 ## 5. Terrain changes and modifying/removing vanilla generation
 
@@ -196,7 +246,7 @@ Format 1.13.0 and 1.20.30 both work on 1.26.65 (two otherwise identical features
 ```
 
 - Minimal natural generation is a `surface_pass` feature rule placing `structure_template_feature` with `scatter_chance`, `y: "query.heightmap(variable.worldx, variable.worldz)"` and a `has_biome_tag` filter. A floating structure uses `unburied` + `block_intersection.block_allowlist ["minecraft:air"]`, adjustment_radius 0 and rule y uniform [100,240].
-- Placement geometry: the corner of the selected chunk is the origin, and the structure grows +x/+z from the rolled x/z. Anything beyond the 3x3 chunk range (-16..32, 48x48) is cut. A 48x48 structure moves the origin to (-16,-16) with a negative `extent` in the rule's x/z. `rotate_around_center` moves the pivot to the selected position and fits up to 33x33. If you fix the scatter offset at 8,8 the pivot is at the chunk center. The `rotate_around_center` bug was fixed in 1.26.30, but the new `ground_level` option has the same problem.
+- Placement geometry: the corner of the selected chunk is the origin, and the structure grows +x/+z from the rolled x/z. Anything beyond the 3x3 chunk range (inclusive `-16..+31`, 48×48 blocks) is cut. A 48x48 structure moves the origin to (-16,-16) with a negative `extent` in the rule's x/z. `rotate_around_center` moves the pivot to the selected position and fits up to 33x33. If you fix the scatter offset at 8,8 the pivot is at the chunk center. The `rotate_around_center` bug was fixed in 1.26.30, but the new `ground_level` option has the same problem.
 - Entities in a structure placed by a feature are not generated. Put command blocks or custom blocks inside the structure or use jigsaw. There is a report that jigsaw blocks inside a structure placed by a feature do not work and a report that jigsaw now works together with features. `{conflict}`
 
 ## 8. Jigsaw structures

@@ -24,7 +24,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | B · 10 | [팩과 버전](reports/basics.md) | manifest 3 작성자 필드의 전달 경로 차이 | [manifest.mdx L36](../docs/basics/manifest.mdx#L36) |
 | B · 11 | [엔티티](reports/entities.md) | 다른 플레이어가 보는 탑승자 보정 | [README.md L5](../addons/rider-link-kit/README.md#L5) |
 | B · 12 | [월드 생성과 차원](reports/worldgen.md) | 월드 업데이트 때 방문한 청크가 저장되는 조건 | [worldgen-and-features.mdx L37](../docs/content/worldgen-and-features.mdx#L37) |
-| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L638](../docs/rendering/molang.mdx#L638) |
+| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L682](../docs/rendering/molang.mdx#L682) |
 | B · 14 | [애니메이션](reports/animation.md) | 저틱 환경에서 바퀴 회전과 이동 거리 | [motion-kart.mdx L88](../docs/guides/motion-kart.mdx#L88) |
 | B · 15 | [파티클](reports/particles.md) | 입자 접촉의 대조 범위 확장 | [particle-contact.mdx L49](../docs/design/particle-contact.mdx#L49) |
 | B · 16 | [렌더링과 사운드](reports/rendering.md) | 색 전환 기준점과 설정 화면 관측 | [color-grading.md L103](../native-notes/r161-190/color-grading.md#L103) |
@@ -46,22 +46,22 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3381 | 85 | 105 | 6 | 125 | 3 |
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2567 | 67 | 11 | 3 | 94 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
-| [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
-| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1809 | 171 | 27 | 13 | 94 | 14 |
+| [Molang](reports/molang.md) | 1 | 1 | 556 | 9 | 1 | 0 | 5 | 0 |
+| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1827 | 171 | 28 | 13 | 94 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 258 | 23 | 0 | 0 | 7 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 193 | 19 | 0 | 0 | 16 | 2 |
-| [서버와 프로토콜](reports/server.md) | 16 | 15 | 1712 | 93 | 49 | 7 | 86 | 1 |
-| [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 541 | 20 | 0 | 0 | 25 | 4 |
+| [서버와 프로토콜](reports/server.md) | 16 | 15 | 1915 | 132 | 53 | 10 | 79 | 1 |
+| [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 554 | 20 | 2 | 0 | 25 | 4 |
 | [도구와 AI](reports/tools.md) | 11 | 10 | 1156 | 3 | 5 | 0 | 17 | 2 |
 | [공통 색인과 복합 연구](reports/shared.md) | 20 | 7 | 1238 | 26 | 505 | 0 | 33 | 0 |
 
 ## 별도 집계
 
-- [원자료 연결](materials.json)에서 네이티브 기록·애드온·실험 키트 안내표 127행을 대조했다. 첫 링크가 없거나 명시한 문서 경로가 사라진 행은 0개다.
+- [원자료 연결](materials.json)에서 네이티브 기록·애드온·실험 키트 안내표 132행을 대조했다. 첫 링크가 없거나 명시한 문서 경로가 사라진 행은 0개다.
 - 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 0쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
 - 규칙 606개 중 실측 표시 582개, 코드와 실측 표시가 모두 있는 규칙 576개, 자체 측정과 클라이언트 분석 짝 573개다. 짝이 없는 33개와 충돌 3개는 서로 다른 기준이다.
 - 시험 90개 중 보류 변형이 있는 ID는 43개다. 보류 267행은 89개 변형의 반복을 포함한다. 정적 판독 근거와 현장 관찰이 모두 부족한 ID는 11개다.
-- 본문 159쪽에서 한계 표현 756행을 찾았다. 이 중 69행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
+- 본문 159쪽에서 한계 표현 749행을 찾았다. 이 중 73행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
 
 ## 독립 안내가 필요한 주제
 
@@ -79,5 +79,5 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [iOS 터치와 화면 배율](../docs/json-ui/input-buttons-toggles.mdx) | 0 | 0 | 19 | HUD와 컨테이너 입력의 기기별 비교표를 만든다. |
 | [저사양 기기의 장시간 성능](../docs/rendering/vibrant-visuals-and-rtx.mdx) | 0 | 0 | 2 | 동일한 장면의 초기·장시간 프레임 분포를 그래픽 모드별로 남긴다. |
 | [오류 문구에서 원인으로 가는 색인](../docs/basics/loading-and-debugging.mdx) | 0 | 0 | 0 | 로그 원문과 잘못된 입력, 수정 예제, 관련 가이드를 연결한다. |
-| [동시 접속 수에 따른 부하 실험](../docs/server/performance.mdx) | 0 | 0 | 1 | 하드웨어, 플레이어 분산도, 청크 수와 틱 시간을 함께 공개한다. |
-| [기존 월드의 생성 규칙 업데이트](../docs/content/worldgen-and-features.mdx) | 0 | 1 | 7 | 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. |
+| [동시 접속 수에 따른 부하 실험](../docs/server/performance.mdx) | 0 | 1 | 3 | 하드웨어, 플레이어 분산도, 청크 수와 틱 시간을 함께 공개한다. |
+| [기존 월드의 생성 규칙 업데이트](../docs/content/worldgen-and-features.mdx) | 0 | 2 | 8 | 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. |

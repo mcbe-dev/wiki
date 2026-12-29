@@ -973,6 +973,12 @@ sources: [repo-guide, private-research]
 - **실측 · Windows · 1.26.71.1** 필드만 만든 변수를 임시 변수로 옮긴 뒤 대입하면 기존 100이 유지됐다. 필드 생성 후 부모를 0으로 설정하면 0으로 바뀌었다.
 - **남은 질문** 다른 빌드나 서버 쪽 Molang에서도 같은 대입 순서 차이가 있는가?
 
+### query.noise(x, z) 고정 시드 2345 및 BDS·클라이언트 비트 일치<RuleAnchor id="tech-molang-noise-parity" />
+
+[설정과 근거](../rendering/molang.mdx)
+
+- **코드 확인 · Windows · 1.26.71.1** Windows 1.26.71.1 BDS(0x6beedb0)와 클라이언트(0x4c794a0)의 query.noise(x, z)는 고정 시드 2345(0x929), octaves=1, 동일 12×vec3 그래디언트 테이블을 쓰며 31,576/31,576 비트 완전 일치한다.
+
 ## 렌더링과 사운드
 
 ### 카메라 거리로 표시 전환<RuleAnchor id="tech-camera-distance" />
@@ -1072,6 +1078,12 @@ sources: [repo-guide, private-research]
 
 - **실측 · Windows · 1.26.71.1** 단독 월드에서 playMusic으로 곡을 반복한 약 50초 동안 바닐라 음악이 끼어들지 않았다.
 - **남은 질문** 더 길게 재생하거나 차원 이동, 사망 후 부활을 거쳐도 같은가?
+
+### 머티리얼 블렌드 7바이트 리팩터링과 alphaSrc/alphaDst 무시<RuleAnchor id="tech-material-blend-alpha-ignored" />
+
+[설정과 근거](../rendering/materials-and-shaders.mdx)
+
+- **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1 변환기 0x48d33c0은 7바이트 &#123;enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA&#125;를 직접 쓰며 alphaSrc/alphaDst를 전혀 읽지 않는다(JSON 13,122/13,122, 바이트 쌍 65,536/65,536 일치).
 
 ## 애니메이션
 
@@ -1254,8 +1266,8 @@ sources: [repo-guide, private-research]
 - **코드 확인 · Windows BDS · 1.26.71.1** BDS 틱당 청크 전송 예산은 작업자 스레드 4개 미만이면 20, 4개 이상이면 40이며 클라이언트 티어 표(40, 20, 8)와 플레이어당 하한 max(1, totalBudget/activePlayers)를 쓴다.
 - **코드 확인 · Windows BDS · 1.26.71.1** BDS 패킷 압축 디스패처는 zlib 1.3.1 raw deflate 고정 level=7(windowBits=-15, memLevel=8, strategy=0) 또는 snappy를 호출하며, 알 수 없는 algorithm 값은 경고 없이 ZLib으로 대체된다.
 - **코드 확인 · Windows BDS · 1.26.71.1** client-throttle-enabled 키는 BDS 1.26.71.1 파서와 실행 파일 문자열에 없고, transport-recovery-profile(default=0, fast=1, balanced=2)은 NetworkSettingsPacket의 "SCTP Recovery Profile"로 전달된다.
-- **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1은 ECS 컴포넌트 0x48F5D1E7==0x10과 0x9557C713==0, 1회 전송 가드, 가상 조건 함수를 모두 통과해야 SetLocalPlayerAsInitializedPacket(0x71)을 보낸다.
-- **남은 질문** 같은 캐시 상태에서 run-nel-client-trial.mjs로 반복 측정한 접속 시간(C·19) 차이와 두 EnTT 컴포넌트의 실제 이름은 무엇인가?
+- **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1은 LoadingStateComponent(0x48F5D1E7)==0x10과 DimensionStateComponent(0x9557C713, 30 s 타임아웃)==0, 1회 전송 가드, 가상 조건 함수를 모두 통과해야 SetLocalPlayerAsInitializedPacket(0x71)을 보낸다.
+- **남은 질문** 같은 캐시 상태에서 run-nel-client-trial.mjs로 반복 측정한 클라이언트 GUI 접속 시간(C·19) 차이는 무엇인가? (두 EnTT 컴포넌트명은 LoadingStateComponent/DimensionStateComponent로 해소됨.)
 
 ### 리소스팩 병렬 다운로드·확인 창·CDN 폴백<RuleAnchor id="tech-pack-pipeline-and-limits" />
 
@@ -1264,7 +1276,7 @@ sources: [repo-guide, private-research]
 - **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1은 위험 경로를 거부하고 시작 시 min(mChunkCount, 100)개의 ResourcePackChunkRequest를 동시 전송해 슬라이딩 윈도우로 보충한다.
 - **코드 확인 · Windows · 1.26.71.1** 다운로드 확인 창 빌더는 byte&#91;rsi+0xF1A&#93;==1일 때 서비스 0x153980CF8(+0x60) 반환값에 따라 50 MiB 또는 100 MiB를 임계값으로 고르며, 미만이면 창 없이 자동 수락한다.
 - **코드 확인 · Windows BDS · 1.26.71.1** BDS는 cdn&#95;config.json을 SSO 인라인 상수로 만들고, playstation&#95;4&#95;pro·playstation&#95;5&#95;emu에서는 CDN 목록을 비우며, 팩 수 불일치 시 서버 직접 전송으로 되돌아간다.
-- **남은 질문** 50 MiB/100 MiB 선택 서비스 조건과 texturepack-required에 따른 실제 확인 창·글로벌 팩 적용(A·5) 결과는 무엇인가?
+- **남은 질문** 50 MiB/100 MiB 선택 서비스(0x153980CF8)의 구체 클래스명과 texturepack-required에 따른 실제 확인 창·글로벌 팩 적용(A·5) 결과는 무엇인가?
 
 ### BDS 설정 클램프·시그널링·packetlimitconfig<RuleAnchor id="tech-bds-config-and-packet-limits" />
 
@@ -1315,6 +1327,7 @@ sources: [repo-guide, private-research]
 
 - **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1 createPacket 243종(vtable 244종, 324 PlayerVideoCapturePacket 누락)은 C2S 52·S2C 151·양방향 31·미처리 9로 분류되며 BDS↔Client 오프셋은 186/186 일치한다.
 - **코드 확인 · Windows BDS · 1.26.71.1** ServerNetworkHandler::allowIncomingPacketId(0x120e5f0..0x120e9ba)가 상태 게이팅을 수행하고, Phase 4는 &#95;sendLevelData(22개)·&#95;sendAdditionalLevelData(7개) 순서로 패킷을 전송한다.
+- **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1 Suite C에서 texturepack-required=true일 때 PackResponseRefused 전송 시 DisconnectFailReason = 54(MissingClient)로 즉시 종료됐다.
 - **남은 질문** 실제 접속 트래픽에서 allowIncomingPacketId 위반 시 전송되는 오류·종료 순서와 Phase 1–4 패킷 타이밍은 미실측 상태다.
 
 ### 패킷 크기·직렬화·속도 제한과 위반 경고<RuleAnchor id="tech-packet-limits-and-violations" />
@@ -1324,15 +1337,38 @@ sources: [repo-guide, private-research]
 - **코드 확인 · Windows BDS · 1.26.71.1** 244종 중 CommandRequestPacket(77)만 getMaxSize()가 550 B(0x03bd0ba0)이고, enable-packet-rate-limiter 기본값은 false(배포 파일 누락)며, BucketPacketLimitAlgorithm(0x1340550)을 쓴다.
 - **코드 확인 · Windows BDS · 1.26.71.1** 패킷 제한 오류 빌더 4곳이 printf 형식 문자열을 fmt::vformat(v11)에 전달하는 불일치 버그를 가진다.
 - **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1에서 범위 밖 reloadpacketlimitconfig 4건 모두 &#91;ERROR&#93; Failed to load packet limit config: s로 잘려 거부됐다.
-- **남은 질문** enable-packet-rate-limiter=true일 때 PacketViolationWarningPacket(156) 임계치별 실제 차단·연결 종료 동작은 미실측 상태다.
+- **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1(enable-packet-rate-limiter=true, NetherNet Suite E)에서 ID 356(30회), 9(90회), 97(90회) 버스트 모두 PacketViolationWarning(156) 3개(type=0, sev=0/1/2, "Packet limit reached")를 전송하고 로그 3줄 후 즉시 연결을 종료했다.
+- **남은 질문** 유효 속도 제한 패킷이 경고 3개를 보내는 실제 코드 경로와 gophertunnel sev=0/1/2 대 내부 1/2/3 열거형 매핑 차이, 종료 시 클라이언트 disconnect&#95;reason은 미실측 상태다.
 
 ### 접속 로딩 병목: 체크섬·퍼뮤테이션·팩·텍스처 아틀라스<RuleAnchor id="tech-join-loading-bottlenecks" />
 
 [설정과 근거](../server/join-loading-optimization.mdx)
 
-- **코드 확인 · Windows · 1.26.71.1** StartGamePacket 클라이언트 핸들러(0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.
-- **코드 확인 · Windows · 1.26.71.1** AES-256-CFB8 복호화, TextureAtlas 파서(0x3304460), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn&#95;config.json 콘솔 제외 분기가 확인됐다.
-- **남은 질문** 동일 캐시 상태에서 run-nel-client-trial.mjs 실측, StartGame +0x688의 Cereal 바인딩 확인, 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다.
+- **코드 확인 · Windows · 1.26.71.1** StartGamePacket 클라이언트 핸들러(ClientNetworkHandler 0x104840f0+0x7c0, RVA 0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.
+- **코드 확인 · Windows · 1.26.71.1** AES-256-CFB8 복호화, TextureAtlas 파서·0→1 밉 클램프(0x3309972), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn&#95;config.json 콘솔 제외 분기가 확인됐다.
+- **남은 질문** 동일 캐시 상태에서 run-nel-client-trial.mjs 실측과 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다. (StartGame +0x688 Cereal 바인딩은 0xf6b274c6으로 증명됨.)
+
+### client-throttle +0x1f4 복사 버그·dcsctp SCTP 프로파일·compression-threshold=0 함정<RuleAnchor id="tech-join-net-throttle-sctp" />
+
+[설정과 근거](../server/join-loading-optimization.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1은 client-throttle-threshold를 +0x1f5에 쓰지만 0x7f4f41..0x7f4f6c에서 0으로 초기화된 byte&#91;+0x1f4&#93;를 enabled(+0x14c0)와 threshold(+0x14c1) 양쪽에 복사해 바닐라 BDS 스로틀 설정이 와이어 효과를 내지 않는다.
+- **코드 확인 · Windows · 1.26.71.1** 클라이언트 NetworkSystem::setSctpRecoveryProfile(0x0e36b80)은 dcsctp 프로파일 표 default=(400,220,200,3000), balanced=(200,220,100,3000), fast=(60,5,50,1000)을 적용한다.
+- **실측 · Windows BDS · 1.26.71.1** 라이브 BDS 1.26.71.1 NetherNet Suite B 실측에서 compression-threshold=0은 비압축(0xff)으로 동작해 조인 버스트가 2,490,006 B로 zlib t=1(328,745 B) 대비 7.57× 커졌다.
+
+### PacketViolationHandler·핸들러별 제한·DisconnectFailReason 160종<RuleAnchor id="tech-packet-violation-handler" />
+
+[설정과 근거](../server/packet-lifecycle-and-limits.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** &#91;conn+0x1a0&#93; PacketViolationHandler(0x170cbc0)는 내부 비정상 점수기와 서브클라이언트별 PacketSecurityController 4개(0x1308dc0, 스트라이크 1/2/3→56=KickedForExploit)의 최댓값을 반환하며 DisconnectFailReason 0..159 전체 160종이 매핑됐다.
+- **코드 확인 · Windows BDS · 1.26.71.1** TextPacket(9)은 512 B(0x200) 상한과 '/' 접두사 거부를 적용하고, PlayerSkinPacket(93)은 비-페르소나 8192/16384/65536 B 및 애니메이션/JSON 깊이를 검사하며, PurchaseReceiptPacket(92) 서버 핸들러는 0x1290 no-op이다.
+
+### BDS 1.26.71.1 ItemUseSlowdownSystem(0.35f)·부양·낚싯대·방패·ReplayStatePolicy 해소<RuleAnchor id="tech-physics-combat-gaps-1-26-71" />
+
+[설정과 근거](../server/movement-and-fluid-physics.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** ItemUseSlowdownSystem(0xb329460) 기본 감속 배율은 Java의 0.2f가 아닌 0.35f(0x3eb33333)이고, LevitateSystem(0x6e56390)은 vy = vy &#42; 0.8f + (amp + 1) &#42; 0.01f를 적용하며, ReplayStatePolicy +0x20..+0x33은 PlayerMovementSettingsComponent +0x04..+0x17에서 복사된다.
+- **코드 확인 · Windows BDS · 1.26.71.1** FishingHook::pullInEntity(0x28b0e40)는 이중 sqrtss 양력으로 속도를 덮어쓰고, Player::isBlocking(0x17476f0)은 5틱 방패 올리기 지연을 두며, Explosion::getSeenPercent(0x1ba78f0)는 3D 격자 레이캐스트를 수행한다.
 
 ## 월드 생성과 차원
 
@@ -1361,6 +1397,13 @@ sources: [repo-guide, private-research]
 
 - **실측 · Windows · 1.26.65** 시험한 게임에서는 /fillbiome을 알 수 없는 명령으로 처리했다.
 - **남은 질문** 에디터에서 미리 칠한 바이옴은 월드를 다시 열어도 유지되는가?
+
+### ScatterParams 좌표 공식 및 후처리 3×3 청크 경계<RuleAnchor id="tech-scatter-and-postprocess" />
+
+[설정과 근거](../content/worldgen-and-features.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 CoordinateRange 단일 축 평가기(0x2fde390)는 분포 0..6과 좌표 평가 순서 0..5에서 격리된 네이티브 검증 90,000/90,000 완전 일치한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1 후처리 청크 뷰(0x1c54660..0x1c56bd9)는 dim=(3, 1, 3), area=9(원점 기준 포함 범위 -16..+31)와 3×3 이웃 준비 상태 검사를 유지한다.
 
 ## 도구와 AI
 

@@ -488,6 +488,171 @@ class TestCombatInvulnAndCrits(unittest.TestCase):
         self.assertEqual(kb.mace_attack_events(100.0, 2.0, is_mace=False), [0x1E])
 
 
+class TestPhysicsCombatGaps(unittest.TestCase):
+    """Tests for BDS 1.26.71.1 gap-closure findings (bds-1-26-71-physics-combat-gaps.md)."""
+
+    def test_projectile_schema_defaults_and_vanilla_json(self) -> None:
+        self.assertAlmostEqual(kb.PROJECTILE_DEFAULT_POWER, 1.3, places=6)
+        self.assertAlmostEqual(kb.PROJECTILE_DEFAULT_GRAVITY, 0.05, places=6)
+        self.assertAlmostEqual(kb.PROJECTILE_DEFAULT_SPLASH_RANGE, 4.0, places=6)
+        self.assertAlmostEqual(kb.PROJECTILE_DEFAULT_INERTIA, 0.99, places=6)
+        self.assertAlmostEqual(kb.PROJECTILE_DEFAULT_LIQUID_INERTIA, 0.6, places=6)
+        self.assertEqual(kb.VANILLA_PROJECTILE_PARAMS["snowball"]["damage"], 3)
+        self.assertEqual(kb.VANILLA_PROJECTILE_PARAMS["egg"]["damage"], 0)
+        self.assertAlmostEqual(kb.VANILLA_PROJECTILE_PARAMS["wind_charge_projectile"]["knockback_scaling"], 1.22, places=5)
+        self.assertTrue(kb.VANILLA_PROJECTILE_PARAMS["wind_charge_projectile"]["negates_fall_damage"])
+        self.assertAlmostEqual(kb.VANILLA_PROJECTILE_PARAMS["breeze_wind_charge_projectile"]["knockback_scaling"], 0.6, places=5)
+        self.assertFalse(kb.VANILLA_PROJECTILE_PARAMS["breeze_wind_charge_projectile"]["negates_fall_damage"])
+        self.assertAlmostEqual(kb.VANILLA_PROJECTILE_PARAMS["thrown_trident"]["liquid_inertia"], 0.99, places=6)
+        self.assertEqual(kb.VANILLA_PROJECTILE_PARAMS["thrown_trident"]["damage"], 8)
+        self.assertAlmostEqual(kb.VANILLA_PROJECTILE_PARAMS["ender_pearl"]["gravity"], 0.025, places=6)
+
+    def test_fishing_hook_damping_and_pull_in_entity_double_sqrt(self) -> None:
+        self.assertAlmostEqual(kb.fishing_hook_damping(grounded_or_attached=True), 0.5, places=6)
+        self.assertAlmostEqual(kb.fishing_hook_damping(grounded_or_attached=False), 0.92, places=6)
+
+        # Start with non-zero motion to prove pullInEntity SETS (not +=) target.motion
+        target = kb.ActorState(pos=kb.Vec3(0.0, 0.0, 0.0), motion=kb.Vec3(9.0, -5.0, 7.0))
+        vx, vy, vz = kb.fishing_hook_pull_in_entity(target, (10.0, 0.0, 0.0))
+        # d = (1.0, 0.1, 0.0); scaled_len = sqrt(1.01); lift = sqrt(scaled_len) * 0.08
+        expected_len = math.sqrt(1.0 * 1.0 + 0.1 * 0.1)
+        expected_lift = math.sqrt(expected_len) * 0.08
+        self.assertAlmostEqual(vx, 1.0, places=5)
+        self.assertAlmostEqual(vy, 0.1 + expected_lift, places=5)
+        self.assertAlmostEqual(vz, 0.0, places=5)
+        self.assertEqual(target.motion_packets_sent, 1)
+
+        # Zero-distance pull checks Y+1.0 offset
+        t2 = kb.ActorState(pos=kb.Vec3(5.0, 10.0, 5.0), motion=kb.Vec3(2.0, 2.0, 2.0))
+        vx2, vy2, vz2 = kb.fishing_hook_pull_in_entity(t2, (5.0, 10.0, 5.0))
+        self.assertEqual(vx2, 0.0)
+        self.assertEqual(vz2, 0.0)
+        self.assertAlmostEqual(vy2, 0.1 + math.sqrt(0.1) * 0.08, places=5)
+
+    def test_explosion_get_seen_percent(self) -> None:
+        # Inside AABB fast path -> 1.0f
+        self.assertEqual(
+            kb.explosion_get_seen_percent((0.0, 0.5, 0.0), (-0.3, 0.0, -0.3), (0.3, 1.8, 0.3), lambda _s, _e: False),
+            1.0,
+        )
+        # Unblocked rays -> 1.0f
+        self.assertAlmostEqual(
+            kb.explosion_get_seen_percent((5.0, 0.5, 0.0), (-0.3, 0.0, -0.3), (0.3, 1.8, 0.3)),
+            1.0, places=6,
+        )
+        # All blocked -> 0.0f
+        self.assertEqual(
+            kb.explosion_get_seen_percent((5.0, 0.5, 0.0), (-0.3, 0.0, -0.3), (0.3, 1.8, 0.3), lambda _s, _e: False),
+            0.0,
+        )
+        # Half visibility (y >= 0.9 visible)
+        frac = kb.explosion_get_seen_percent(
+            (5.0, 0.5, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0),
+            lambda s, _e: s[1] >= 0.5,
+        )
+        self.assertGreater(frac, 0.0)
+        self.assertLess(frac, 1.0)
+        self.assertEqual(kb.EXPLOSION_CLIP_MAX_DIST, 200)
+
+    def test_player_is_blocking_5_tick_delay(self) -> None:
+        self.assertEqual(kb.SHIELD_RAISE_DELAY_TICKS, 5)
+        self.assertFalse(kb.player_is_blocking(flag_blocking=True, has_shield=True, use_ticks_elapsed=0))
+        self.assertFalse(kb.player_is_blocking(flag_blocking=True, has_shield=True, use_ticks_elapsed=4))
+        self.assertTrue(kb.player_is_blocking(flag_blocking=True, has_shield=True, use_ticks_elapsed=5))
+        self.assertTrue(kb.player_is_blocking(flag_blocking=True, has_shield=True, use_ticks_elapsed=20))
+        self.assertFalse(kb.player_is_blocking(flag_blocking=False, has_shield=True, use_ticks_elapsed=10))
+        self.assertFalse(kb.player_is_blocking(flag_blocking=True, has_shield=False, use_ticks_elapsed=10))
+
+    def test_levitate_system_and_algebraic_equivalence(self) -> None:
+        for amp in range(5):
+            for vy0 in (-0.5, 0.0, 0.05, 0.3):
+                got = mv.levitate_step(vy0, amp)
+                equiv = vy0 + (0.05 * (amp + 1) - vy0) * 0.2
+                self.assertAlmostEqual(got, equiv, places=5)
+
+    def test_sneaking_system_swift_sneak(self) -> None:
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(0), 0.3, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(1), 0.45, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(2), 0.6, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(3), 0.75, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(4), 0.9, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(5), 1.0, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(10), 1.0, places=6)
+        self.assertAlmostEqual(mv.sneak_speed_multiplier(3, has_sneak_flag=False), 0.3, places=6)
+
+    def test_item_use_slowdown_system_bedrock_0_35f(self) -> None:
+        default_mult = mv.item_use_slowdown_multiplier()
+        self.assertAlmostEqual(default_mult, 0.35, places=6)
+        self.assertNotAlmostEqual(default_mult, 0.2, places=2)
+        self.assertAlmostEqual(
+            mv.item_use_slowdown_multiplier(0.6, has_component=True, component_active=True), 0.6, places=6
+        )
+        self.assertAlmostEqual(
+            mv.item_use_slowdown_multiplier(0.6, has_component=True, component_active=False), 1.0, places=6
+        )
+
+    def test_calculate_fall_damage_and_jump_boost(self) -> None:
+        self.assertEqual(mv.calculate_fall_damage(3.0), 0.0)
+        self.assertEqual(mv.calculate_fall_damage(3.1), 1.0)
+        self.assertEqual(mv.calculate_fall_damage(4.0), 1.0)
+        self.assertEqual(mv.calculate_fall_damage(5.0, jump_boost_amplifier=0), 1.0)
+        self.assertEqual(mv.calculate_fall_damage(5.0, jump_boost_amplifier=1), 0.0)
+        self.assertEqual(mv.calculate_fall_damage(7.0, fallback_scale=0.5, multiplier=1.0), 2.0)
+
+    def test_on_fall_on_blocks_and_restitution(self) -> None:
+        self.assertAlmostEqual(mv.on_fall_on_block(10.0, "hay_block")[0], 2.0, places=6)
+        self.assertAlmostEqual(mv.on_fall_on_block(10.0, "honey_block")[0], 5.0, places=6)
+        self.assertAlmostEqual(mv.on_fall_on_block(10.0, "bed")[0], 5.0, places=6)
+        self.assertEqual(mv.on_fall_on_block(10.0, "slime")[0], 0.0)
+        self.assertEqual(mv.on_fall_on_block(10.0, "block_0x77")[0], 0.0)
+        fd_d, mult_d = mv.on_fall_on_block(5.0, "pointed_dripstone")
+        self.assertAlmostEqual(fd_d, 7.0, places=6)
+        self.assertAlmostEqual(mult_d, 2.0, places=6)
+        # Dripstone combo into calculateFallDamage: ceil((5+2-3)*2) = 8
+        self.assertEqual(mv.calculate_fall_damage(fd_d, multiplier=mult_d), 8.0)
+        self.assertAlmostEqual(mv.on_fall_on_block(10.0, "stone")[0], 10.0, places=6)
+
+        self.assertAlmostEqual(mv.BLOCK_RESTITUTION["slime"], 1.0, places=6)
+        self.assertAlmostEqual(mv.BLOCK_RESTITUTION["bed"], 0.75, places=6)
+        self.assertAlmostEqual(mv.BLOCK_RESTITUTION["hay_block"], 0.0, places=6)
+        self.assertAlmostEqual(mv.BLOCK_RESTITUTION["honey_block"], -1.0, places=6)
+
+    def test_elytra_flight_time_ticks_20_interval(self) -> None:
+        self.assertTrue(mv.elytra_flight_event_due(100, 100))
+        self.assertFalse(mv.elytra_flight_event_due(101, 100))
+        self.assertFalse(mv.elytra_flight_event_due(119, 100))
+        self.assertTrue(mv.elytra_flight_event_due(120, 100))
+        self.assertTrue(mv.elytra_flight_event_due(140, 100))
+        self.assertFalse(mv.elytra_flight_event_due(120, 100, suppressed=True))
+
+    def test_liquid_block_drop_off_and_tick_delays(self) -> None:
+        self.assertEqual(mv.liquid_depth_drop_off("water", is_ultra_warm=False), 1)
+        self.assertEqual(mv.liquid_depth_drop_off("water", is_ultra_warm=True), 1)
+        self.assertEqual(mv.liquid_depth_drop_off("lava", is_ultra_warm=False), 2)
+        self.assertEqual(mv.liquid_depth_drop_off("lava", is_ultra_warm=True), 1)
+        with self.assertRaises(ValueError):
+            mv.liquid_depth_drop_off("oil")
+
+        self.assertEqual(mv.liquid_tick_delay("water", is_ultra_warm=False), 5)
+        self.assertEqual(mv.liquid_tick_delay("water", is_ultra_warm=True), 5)
+        self.assertEqual(mv.liquid_tick_delay("lava", is_ultra_warm=False), 30)
+        self.assertEqual(mv.liquid_tick_delay("lava", is_ultra_warm=True), 10)
+        self.assertEqual(mv.liquid_tick_delay("unknown"), 0)
+
+    def test_breathable_and_replay_policy_constants(self) -> None:
+        self.assertEqual(mv.PLAYER_BREATHABLE_TOTAL_SUPPLY_SEC, 15)
+        self.assertEqual(mv.PLAYER_BREATHABLE_SUFFOCATE_TIME_SEC, -1)
+        self.assertAlmostEqual(mv.PLAYER_BREATHABLE_INHALE_TIME_SEC, 3.75, places=6)
+        self.assertFalse(mv.PLAYER_BREATHABLE_GENERATES_BUBBLES)
+        self.assertAlmostEqual(mv.REPLAY_POS_THRESHOLD, 0.5, places=6)
+        self.assertAlmostEqual(mv.REPLAY_POS_ACCEPTANCE, 2.5e-5, places=8)
+        self.assertAlmostEqual(mv.REPLAY_POS_PERSUASION, 0.005, places=6)
+        self.assertEqual(mv.REPLAY_MODE_GATE, 0x02)
+        self.assertEqual(mv.REPLAY_MIN_CORRECTION_DELAY, 5)
+        self.assertEqual(mv.REPLAY_MAX_CONSECUTIVE_PERSUADES, 10)
+        self.assertEqual(mv.REPLAY_HISTORY_SIZE_TICKS, 40)
+
+
 class TestGravityAndDrag(unittest.TestCase):
     def test_mob_gravity_normal_and_slow_falling(self) -> None:
         self.assertEqual(mv.mob_gravity_per_tick(0.0, has_slow_falling=False), (mv.MOB_GRAVITY, False))

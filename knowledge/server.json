@@ -642,18 +642,22 @@
       {
         "key": "spawn-gate",
         "text": {
-          "ko": "Windows 클라이언트 1.26.71.1은 ECS 컴포넌트 0x48F5D1E7==0x10과 0x9557C713==0, 1회 전송 가드, 가상 조건 함수를 모두 통과해야 SetLocalPlayerAsInitializedPacket(0x71)을 보낸다.",
-          "en": "Windows client 1.26.71.1 sends SetLocalPlayerAsInitializedPacket (0x71) only after ECS components 0x48F5D1E7==0x10 and 0x9557C713==0, a sent-once guard, and a virtual predicate all pass."
+          "ko": "Windows 클라이언트 1.26.71.1은 LoadingStateComponent(0x48F5D1E7)==0x10과 DimensionStateComponent(0x9557C713, 30 s 타임아웃)==0, 1회 전송 가드, 가상 조건 함수를 모두 통과해야 SetLocalPlayerAsInitializedPacket(0x71)을 보낸다.",
+          "en": "Windows client 1.26.71.1 sends SetLocalPlayerAsInitializedPacket (0x71) only after LoadingStateComponent (0x48F5D1E7)==0x10, DimensionStateComponent (0x9557C713, 30 s timeout)==0, a sent-once guard, and a virtual predicate all pass."
         },
         "status": "code",
         "sources": [
           {
             "file": "docs/server/performance.mdx",
-            "find": "`SetLocalPlayerAsInitializedPacket`(`0x71`)은 ECS 컴포넌트 두 개(`0x48F5D1E7 == 0x10`, `0x9557C713 == 0`)"
+            "find": "`SetLocalPlayerAsInitializedPacket`(`0x71`)은 **`LoadingStateComponent`**(`0x48F5D1E7`, `0x35dbcc0`에서 `0x10` 기록) `== 0x10`"
           },
           {
             "file": "native-notes/server-join-and-chunks-client-1-26-71.md",
             "find": "ECS pool hash `0x48F5D1E7`"
+          },
+          {
+            "file": "native-notes/client-bds-1-26-71-join-packs-net-deep.md",
+            "find": "| **`0x48F5D1E7`** | **`LoadingStateComponent`** |"
           }
         ],
         "experiment": {
@@ -666,13 +670,13 @@
         "key": "repeat-join-open",
         "status": "open",
         "text": {
-          "ko": "같은 캐시 상태에서 run-nel-client-trial.mjs로 반복 측정한 접속 시간(C·19) 차이와 두 EnTT 컴포넌트의 실제 이름은 무엇인가?",
-          "en": "What are the repeated join times (C·19) under equal cache state via run-nel-client-trial.mjs, and what are the symbol names of the two EnTT components?"
+          "ko": "같은 캐시 상태에서 run-nel-client-trial.mjs로 반복 측정한 클라이언트 GUI 접속 시간(C·19) 차이는 무엇인가? (두 EnTT 컴포넌트명은 LoadingStateComponent/DimensionStateComponent로 해소됨.)",
+          "en": "What are the repeated client GUI join times (C·19) under equal cache state via run-nel-client-trial.mjs? (The two EnTT component names are now resolved as LoadingStateComponent and DimensionStateComponent.)"
         },
         "sources": [
           {
             "file": "docs/server/performance.mdx",
-            "find": "반복 접속 시간(`C · 19`) 측정을 위한"
+            "find": "반복 클라이언트 GUI 접속 시간(`C · 19`) 측정을 위한"
           }
         ]
       }
@@ -725,7 +729,7 @@
         "sources": [
           {
             "file": "docs/server/resource-pack-delivery.mdx",
-            "find": "런타임 서비스(`0x153980CF8` vtable `+0x60`) 반환값에 따라 **`50 MiB` (`0x3200000`)** 또는 **`100 MiB` (`0x6400000`)**를 임계값으로 택하며"
+            "find": "런타임 서비스(`0x153980CF8` vtable `+0x60`, `.text` 내 유일한 쓰기 위치 `0xb3ea2c` / `0xb3db00`) 반환값에 따라 **`50 MiB` (`0x3200000`)** 또는 **`100 MiB` (`0x6400000`)**를 임계값으로 택하며"
           },
           {
             "file": "native-notes/server-join-and-chunks-client-1-26-71.md",
@@ -765,13 +769,13 @@
         "key": "modal-gui-open",
         "status": "open",
         "text": {
-          "ko": "50 MiB/100 MiB 선택 서비스 조건과 texturepack-required에 따른 실제 확인 창·글로벌 팩 적용(A·5) 결과는 무엇인가?",
-          "en": "What controls the 50 MiB/100 MiB service gate, and how does texturepack-required affect the live confirmation modal and global packs (A·5)?"
+          "ko": "50 MiB/100 MiB 선택 서비스(0x153980CF8)의 구체 클래스명과 texturepack-required에 따른 실제 확인 창·글로벌 팩 적용(A·5) 결과는 무엇인가?",
+          "en": "What is the concrete class name of the 50 MiB/100 MiB service gate (0x153980CF8), and how does texturepack-required affect the live confirmation modal and global packs (A·5)?"
         },
         "sources": [
           {
             "file": "docs/server/resource-pack-delivery.mdx",
-            "find": "선택 서비스(`0x153980CF8` `+0x60`)의 정확한 조건과"
+            "find": "다만 `0x153980CF8`의 구체 클래스명, `texturepack-required`와 `byte[rbx+0x80]`·`byte[rsi+0xF1A]`의 대응"
           }
         ]
       }
@@ -1420,6 +1424,29 @@
         }
       },
       {
+        "key": "suite-c-refused-live",
+        "text": {
+          "ko": "라이브 Windows BDS 1.26.71.1 Suite C에서 texturepack-required=true일 때 PackResponseRefused 전송 시 DisconnectFailReason = 54(MissingClient)로 즉시 종료됐다.",
+          "en": "In live Windows BDS 1.26.71.1 Suite C, sending PackResponseRefused with texturepack-required=true immediately disconnected with DisconnectFailReason = 54 (MissingClient)."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "라이브 Suite C에서 `texturepack-required=true` + `PackResponseRefused` 전송 시 `DisconnectFailReason = 54 (MissingClient)`로 종료됨이 확인됐다"
+          },
+          {
+            "file": "trials/server-join-and-chunks/bds-1-26-71-wire-results.json",
+            "find": "suite_c_resource_packs"
+          }
+        ],
+        "experiment": {
+          "method": "server",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
         "key": "runtime-lifecycle-open",
         "status": "open",
         "text": {
@@ -1429,7 +1456,7 @@
         "sources": [
           {
             "file": "docs/server/packet-lifecycle-and-limits.mdx",
-            "find": "- `{실측 필요}`: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다."
+            "find": "- **실측 필요**: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다."
           }
         ]
       }
@@ -1529,16 +1556,43 @@
         }
       },
       {
+        "key": "suite-e-rate-limiter-live",
+        "text": {
+          "ko": "라이브 Windows BDS 1.26.71.1(enable-packet-rate-limiter=true, NetherNet Suite E)에서 ID 356(30회), 9(90회), 97(90회) 버스트 모두 PacketViolationWarning(156) 3개(type=0, sev=0/1/2, \"Packet limit reached\")를 전송하고 로그 3줄 후 즉시 연결을 종료했다.",
+          "en": "On live Windows BDS 1.26.71.1 (enable-packet-rate-limiter=true, NetherNet Suite E), bursts on IDs 356 (30), 9 (90), and 97 (90) each emitted 3 PacketViolationWarning(156) packets (type=0, sev=0/1/2, \"Packet limit reached\"), logged 3 errors, and disconnected immediately."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "### 라이브 실측: enable-packet-rate-limiter=true 버스트 시험 (Suite E)"
+          },
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "1. **경고 패킷 송신 여부**: 정적 분석(`native-notes/bds-1-26-71-packet-violations-deep.md` 1.4절)은"
+          },
+          {
+            "file": "trials/server-join-and-chunks/bds-1-26-71-wire-results.json",
+            "find": "matchmaking_cancel_356_burst30"
+          }
+        ],
+        "experiment": {
+          "method": "server",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
         "key": "runtime-violation-open",
         "status": "open",
         "text": {
-          "ko": "enable-packet-rate-limiter=true일 때 PacketViolationWarningPacket(156) 임계치별 실제 차단·연결 종료 동작은 미실측 상태다.",
-          "en": "Live PacketViolationWarningPacket (156) throttling and disconnect behavior with enable-packet-rate-limiter=true remain unmeasured."
+          "ko": "유효 속도 제한 패킷이 경고 3개를 보내는 실제 코드 경로와 gophertunnel sev=0/1/2 대 내부 1/2/3 열거형 매핑 차이, 종료 시 클라이언트 disconnect_reason은 미실측 상태다.",
+          "en": "The code path emitting 3 warnings for valid rate-limited packets, the gophertunnel sev=0/1/2 vs internal 1/2/3 mapping, and client-side disconnect_reason remain unmeasured."
         },
         "sources": [
           {
             "file": "docs/server/packet-lifecycle-and-limits.mdx",
-            "find": "- `{실측 필요}`: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다."
+            "find": "- **Suite E `PacketViolationWarning(156)` 정적·라이브 불일치 경로**:"
           }
         ]
       }
@@ -1561,18 +1615,18 @@
       {
         "key": "startgame-checksum-and-parser",
         "text": {
-          "ko": "StartGamePacket 클라이언트 핸들러(0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.",
-          "en": "Client StartGamePacket handler (0x3f0a740..0x3f0f651) runs a synchronous O(B log B + P) XXH64 checksum (0x4d524d0), and the permutation JSON parser (Client 0xa2d9990, BDS 0x4126280) parses conditions single-threaded."
+          "ko": "StartGamePacket 클라이언트 핸들러(ClientNetworkHandler 0x104840f0+0x7c0, RVA 0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.",
+          "en": "Client StartGamePacket handler (ClientNetworkHandler 0x104840f0+0x7c0, RVA 0x3f0a740..0x3f0f651) runs a synchronous O(B log B + P) XXH64 checksum (0x4d524d0), and the permutation JSON parser (Client 0xa2d9990, BDS 0x4126280) parses conditions single-threaded."
         },
         "status": "code",
         "sources": [
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "RVA `0x3f0a740..0x3f0f651`(20,241 B, vtable VA `0x1504848b0`, `0x104846b0 + 0x200`)"
+            "find": "실제 `ClientNetworkHandler` vtable 베이스는 **`0x104840f0`**"
           },
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "블록 정의 로더(`0xa2f4de0..0xa2f5472`)가 호출하는 퍼뮤테이션 JSON 파서는 **클라이언트 `0xa2d9990..0xa2dd2a5`**"
+            "find": "**블록 정의·퍼뮤테이션 파싱 체인** (Client `0xa2f4de0`"
           },
           {
             "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
@@ -1592,30 +1646,30 @@
       {
         "key": "crypto-atlas-burst-cdn",
         "text": {
-          "ko": "AES-256-CFB8 복호화, TextureAtlas 파서(0x3304460), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn_config.json 콘솔 제외 분기가 확인됐다.",
-          "en": "AES-256-CFB8 decryption, TextureAtlas parser (0x3304460), 50/100 MiB modal thresholds, min(mChunkCount, 100) concurrent chunk requests, and cdn_config.json console exclusion are confirmed."
+          "ko": "AES-256-CFB8 복호화, TextureAtlas 파서·0→1 밉 클램프(0x3309972), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn_config.json 콘솔 제외 분기가 확인됐다.",
+          "en": "AES-256-CFB8 decryption, TextureAtlas parser and 0->1 mip clamp (0x3309972), 50/100 MiB modal thresholds, min(mChunkCount, 100) concurrent chunk requests, and cdn_config.json console exclusion are confirmed."
         },
         "status": "code",
         "sources": [
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "OpenSSL **`AES-256-CFB8`**(`EVP_DecryptUpdate` 함수 `0x63090`, `EVP_DecryptFinal_ex` 함수 `0x637d0`)"
+            "find": "OpenSSL **`AES-256-CFB8`**(`EVP_DecryptUpdate` `0x63090`, `EVP_DecryptFinal_ex` `0x637d0`)"
           },
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "`TextureAtlas` JSON 파서**(`terrain_texture.json`, `item_texture.json`, RVA `0x3304460..0x3306372`"
+            "find": "- **`TextureAtlas` 파이프라인 클램프·축소·직렬 실행** (`0x11ec380`"
           },
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "**`50 MiB`(`0x3200000`)** 또는 **`100 MiB`(`0x6400000`)**를 임계값으로 고른다."
+            "find": "확인 창은 서비스 `0x153980CF8` `+0x60`(단일 쓰기 위치 `0xb3ea2c`)에 따라 `50 MiB` 또는 `100 MiB`다."
           },
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "`min(mChunkCount, 100)`(`0x64`)개의 `ResourcePackChunkRequestPacket`을 동시에 보내고"
+            "find": "클라이언트는 최대 `100`개(`0x64`) 청크를 병렬 요청하고"
           },
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "클라이언트 플랫폼이 `\"playstation_4_pro\"` 또는 `\"playstation_5_emu\"`이면 CDN 목록을 비우고 건너뛴다."
+            "find": "\"playstation_4_pro\"`/`\"playstation_5_emu\"`에서는 건너뛰며(`0x1217ae6`)"
           },
           {
             "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
@@ -1644,15 +1698,218 @@
         "key": "runtime-join-profiling-open",
         "status": "open",
         "text": {
-          "ko": "동일 캐시 상태에서 run-nel-client-trial.mjs 실측, StartGame +0x688의 Cereal 바인딩 확인, 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다.",
-          "en": "Equal-cache runs via run-nel-client-trial.mjs, Cereal offset binding for StartGame +0x688, and per-stage ms profiling for permutations/atlas remain pending."
+          "ko": "동일 캐시 상태에서 run-nel-client-trial.mjs 실측과 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다. (StartGame +0x688 Cereal 바인딩은 0xf6b274c6으로 증명됨.)",
+          "en": "Equal-cache runs via run-nel-client-trial.mjs and per-stage ms profiling for permutations/atlas remain pending. (StartGame +0x688 Cereal binding is now proven via 0xf6b274c6.)"
         },
         "sources": [
           {
             "file": "docs/server/join-loading-optimization.mdx",
-            "find": "`trials/server-join-and-chunks/run-nel-client-trial.mjs`는 `--dry-run` 검증만 완료했으며"
+            "find": "실제 클라이언트 NEL MCP 측정(`A·5` 팩 정책 모달, `C·19` 반복 접속 시간 행렬"
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "join-net-throttle-sctp",
+    "title": {
+      "ko": "client-throttle +0x1f4 복사 버그·dcsctp SCTP 프로파일·compression-threshold=0 함정",
+      "en": "client-throttle +0x1f4 copy bug, dcsctp SCTP profiles, and compression-threshold=0 trap"
+    },
+    "page": "server/join-loading-optimization",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "client-throttle-copy-bug",
+        "text": {
+          "ko": "BDS 1.26.71.1은 client-throttle-threshold를 +0x1f5에 쓰지만 0x7f4f41..0x7f4f6c에서 0으로 초기화된 byte[+0x1f4]를 enabled(+0x14c0)와 threshold(+0x14c1) 양쪽에 복사해 바닐라 BDS 스로틀 설정이 와이어 효과를 내지 않는다.",
+          "en": "BDS 1.26.71.1 writes client-throttle-threshold to +0x1f5, yet 0x7f4f41..0x7f4f6c copies zero-initialized byte[+0x1f4] into both enabled (+0x14c0) and threshold (+0x14c1), leaving vanilla BDS throttle settings ineffective on the wire."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "**바닐라 BDS `client-throttle-*` 복사 버그**:"
+          },
+          {
+            "file": "native-notes/client-bds-1-26-71-join-packs-net-deep.md",
+            "find": "0x7f4f41..0x7f4f6c"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "sctp-recovery-profiles",
+        "text": {
+          "ko": "클라이언트 NetworkSystem::setSctpRecoveryProfile(0x0e36b80)은 dcsctp 프로파일 표 default=(400,220,200,3000), balanced=(200,220,100,3000), fast=(60,5,50,1000)을 적용한다.",
+          "en": "Client NetworkSystem::setSctpRecoveryProfile (0x0e36b80) loads dcsctp tables default=(400,220,200,3000), balanced=(200,220,100,3000), and fast=(60,5,50,1000)."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "**`SCTP Recovery Profile` (`dcsctp_transport.cc`) 정확한 표**:"
+          },
+          {
+            "file": "native-notes/client-bds-1-26-71-join-packs-net-deep.md",
+            "find": "| **`default`** | `0` | `0x103e4500` |"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "compression-zero-trap-live",
+        "text": {
+          "ko": "라이브 BDS 1.26.71.1 NetherNet Suite B 실측에서 compression-threshold=0은 비압축(0xff)으로 동작해 조인 버스트가 2,490,006 B로 zlib t=1(328,745 B) 대비 7.57× 커졌다.",
+          "en": "In live BDS 1.26.71.1 NetherNet Suite B, compression-threshold=0 disables compression (0xff), inflating the join burst to 2,490,006 B (7.57x zlib t=1 at 328,745 B)."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "`compression-threshold=0`은 \"전부 압축\"이 아니라 **전부 비압축(`0xff`)**으로 작동해"
+          },
+          {
+            "file": "trials/server-join-and-chunks/bds-1-26-71-wire-results.json",
+            "find": "suite_b_compression"
+          }
+        ],
+        "experiment": {
+          "method": "server",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      }
+    ]
+  },
+  {
+    "id": "packet-violation-handler",
+    "title": {
+      "ko": "PacketViolationHandler·핸들러별 제한·DisconnectFailReason 160종",
+      "en": "PacketViolationHandler, per-handler limits, and 160 DisconnectFailReason codes"
+    },
+    "page": "server/packet-lifecycle-and-limits",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "handler-and-controllers",
+        "text": {
+          "ko": "[conn+0x1a0] PacketViolationHandler(0x170cbc0)는 내부 비정상 점수기와 서브클라이언트별 PacketSecurityController 4개(0x1308dc0, 스트라이크 1/2/3→56=KickedForExploit)의 최댓값을 반환하며 DisconnectFailReason 0..159 전체 160종이 매핑됐다.",
+          "en": "[conn+0x1a0] PacketViolationHandler (0x170cbc0) returns max(inner malformed scorer, 4 per-subclient PacketSecurityControllers at 0x1308dc0, strikes 1/2/3 -> 56=KickedForExploit), with all 160 DisconnectFailReason values (0..159) mapped."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "### [conn+0x1a0] PacketViolationHandler와 PacketSecurityController"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-violations-deep.md",
+            "find": "## 5. Complete `DisconnectFailReason` Enum Mapping (`0..159`, All `160` Values)"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "per-handler-limits",
+        "text": {
+          "ko": "TextPacket(9)은 512 B(0x200) 상한과 '/' 접두사 거부를 적용하고, PlayerSkinPacket(93)은 비-페르소나 8192/16384/65536 B 및 애니메이션/JSON 깊이를 검사하며, PurchaseReceiptPacket(92) 서버 핸들러는 0x1290 no-op이다.",
+          "en": "TextPacket (9) enforces a 512 B (0x200) cap and rejects '/' prefixes; PlayerSkinPacket (93) checks non-persona sizes (8192/16384/65536 B) and anim/JSON depth; PurchaseReceiptPacket (92) server handler is a 0x1290 no-op."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "| **`PurchaseReceiptPacket (92)`** | `0x1290` (`ret`) |"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-violations-deep.md",
+            "find": "max `512` bytes (`0x200`)"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      }
+    ]
+  },
+  {
+    "id": "physics-combat-gaps-1-26-71",
+    "title": {
+      "ko": "BDS 1.26.71.1 ItemUseSlowdownSystem(0.35f)·부양·낚싯대·방패·ReplayStatePolicy 해소",
+      "en": "BDS 1.26.71.1 ItemUseSlowdownSystem (0.35f), levitation, fishing hook, shield, and ReplayStatePolicy"
+    },
+    "page": "server/movement-and-fluid-physics",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "item-use-slowdown-and-movement",
+        "text": {
+          "ko": "ItemUseSlowdownSystem(0xb329460) 기본 감속 배율은 Java의 0.2f가 아닌 0.35f(0x3eb33333)이고, LevitateSystem(0x6e56390)은 vy = vy * 0.8f + (amp + 1) * 0.01f를 적용하며, ReplayStatePolicy +0x20..+0x33은 PlayerMovementSettingsComponent +0x04..+0x17에서 복사된다.",
+          "en": "ItemUseSlowdownSystem (0xb329460) defaults to 0.35f (0x3eb33333), not Java's 0.2f; LevitateSystem (0x6e56390) applies vy = vy * 0.8f + (amp + 1) * 0.01f; ReplayStatePolicy +0x20..+0x33 copies directly from PlayerMovementSettingsComponent +0x04..+0x17."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "**아이템 사용 감속**(`ItemUseSlowdownSystem` 헬퍼 **`0xb329460..0xb3295e5`**)"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-physics-combat-gaps.md",
+            "find": "0x3eb33333"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "fishing-shield-explosion",
+        "text": {
+          "ko": "FishingHook::pullInEntity(0x28b0e40)는 이중 sqrtss 양력으로 속도를 덮어쓰고, Player::isBlocking(0x17476f0)은 5틱 방패 올리기 지연을 두며, Explosion::getSeenPercent(0x1ba78f0)는 3D 격자 레이캐스트를 수행한다.",
+          "en": "FishingHook::pullInEntity (0x28b0e40) overwrites motion using double-sqrtss lift, Player::isBlocking (0x17476f0) enforces a 5-tick shield raise delay, and Explosion::getSeenPercent (0x1ba78f0) uses 3D grid raycasts."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "**`FishingHook::pullInEntity` (`0x28b0e40..0x28b106e`)**:"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-physics-combat-gaps.md",
+            "find": "### 1.5 `FishingHook` Tick, `pullInEntity`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
       }
     ]
   }

@@ -62,7 +62,7 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-chunks-and-limit
 
 - **틱당 청크 전송 예산**: 작업자 스레드가 4개 미만이면 총예산 `20`, 4개 이상이면 `40`으로 잡는다. 클라이언트 티어 표는 `(40, 20, 8)`(네트워크/플레이어 객체가 없을 때 기본값 `20`, 티어 인덱스가 `3` 이상이면 `0`)이고, 플레이어당 전송 상한은 `max(1, totalBudget / activePlayers)`다. `ClientBlobCache`의 `ActiveTransfersManager::onBlobStatus` 티어 표는 `(200, 100, 40)`(티어 `> 2`는 기본값 `20`)이며, `startTransfer`는 대기 수가 상한을 넘으면 빈 결과를 반환해 그 틱의 청크 전송을 멈춘다. `{코드}`
 - **압축 파이프라인 내부 (`zlib 1.3.1`, `level=7`)**: 패킷 압축 디스패처(`0x1343250`)는 `compression-threshold == 0`이거나 `size < threshold`이면 압축 분기를 건너뛴다(`+0x59 == 0`이면 `level=0` raw deflate). 임계값 이상이면 `snappy`(헤더 `0x01`) 또는 **`zlib 1.3.1` 고정 `level=7`**(`windowBits=-15`, `memLevel=8`, `strategy=0`, 스크래치 버퍼 `128 KiB`, 헤더 `0x00`)을 호출하며, 압축하지 않았거나 크기가 줄지 않았으면(`+0x59 != 0`) 헤더 `0xff`를 쓴다. 알 수 없거나 빈 `compression-algorithm` 값은 경고 없이 `ZLib`(`0`)으로 대체된다. `{코드}` 위 Go Flate 벤치마크(128 KB 표본에서 레벨 1이 1.17 ms / 16,952 B, 레벨 6이 5.50 ms / 13,903 B)와 달리 바닐라 BDS는 압축 레벨을 `level=7`에서 바꿀 수 없으므로, CPU 비용을 줄이려면 `compression-threshold`나 `snappy`로 조절해야 한다.
-- **`client-throttle-*`와 `transport-recovery-profile`**: `client-throttle-enabled` 키는 BDS `1.26.71.1`의 `server.properties` 파서와 실행 파일 문자열에 없다(단, `NetworkSettingsPacket` 와이어 필드 `"Client Throttle Enabled"`는 그대로 직렬화된다). `client-throttle-scalar`에 음수를 넣으면 경고 로그 뒤 `1.0f`로 재설정된다. `transport-recovery-profile` 키(`default=0`, `fast=1`, `balanced=2`)는 `NetworkSettingsPacket`의 `"SCTP Recovery Profile"`(`+0x3c`)로 전달된다. `{코드}` `client-throttle-threshold`·`scalar`의 런타임 적용 공식과 `max-threads` 워커 풀 산정식은 이번 정적 분석에서 찾지 못했다. `{실측 필요}`
+- **`client-throttle-*` 복사 버그와 `transport-recovery-profile`**: `client-throttle-enabled` 키는 BDS `1.26.71.1`의 `server.properties` 파서와 실행 파일 문자열에 없다. 게다가 생성자(`0x7ec1ff`)가 `word [+0x1f4]`를 `0`으로 비운 뒤 `0x818825`는 `client-throttle-threshold`를 `+0x1f5`에 쓰지만 `0x816fb0`은 `+0x1f4`에 쓰지 않고, `0x7f4f41..0x7f4f6c`가 `byte [+0x1f4]`(`0`)을 `clientThrottleEnabled`(`+0x14c0`)와 `clientThrottleThreshold`(`+0x14c1`) **양쪽에 복사**해 `+0x1f5`를 무시한다(로거 `0x806c6d`만 읽음). 클라이언트(`0x3f0849d`)는 `enabled == 1`일 때만 적용하므로 바닐라 BDS `server.properties` 스로틀 설정은 와이어 효과가 없다. `transport-recovery-profile`(`default=0`, `fast=1`, `balanced=2`)은 `NetworkSettingsPacket`의 `"SCTP Recovery Profile"`(`+0x3c`)로 전달되며(`fast` 설정 시 라이브 와이어 값 `1` 확인 `{실측}`), 클라이언트는 `dcsctp` 테이블 `default=(400,220,200,3000)`, `balanced=(200,220,100,3000)`, `fast=(60,5,50,1000)`을 적용한다. `{코드}` **`compression-threshold=0`**은 전부 압축이 아니라 비압축(`0xff`, 조인 버스트 **`7.57×`** 폭증)으로 동작한다([join-loading-optimization.mdx](join-loading-optimization.mdx)). `{실측}` `max-threads` 하위 워커 풀 산정식은 이번 정적 분석에서 찾지 못했다. `{실측 필요}`
 
 ## Dragonfly(v0.11)의 스레딩
 
@@ -90,9 +90,38 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-chunks-and-limit
 
 리소스팩 크기를 줄였을 때의 접속 시간(실기기 한 번씩 접속, 2026-11-09, 플랫폼 기록 없음) `{실측}`: 팩 6개의 암호화 합계를 2.96 MB에서 1.26 MB로(기본 팩은 2.51 MB에서 0.85 MB로) 줄이자 전체가 17,629.5 ms에서 11,407.1 ms(-35%), 로그인부터 팩 완료까지가 4,971.6 ms에서 3,041.2 ms(-39%), 클라이언트 로딩이 12,657.9 ms에서 8,365.3 ms(-34%)가 됐다. 줄인 방법은 한 블록 종류의 연결 모양을 지오메트리 하나와 퍼뮤테이션별 뼈 보임으로 합치기, 픽셀이 같은 텍스처 합치기, 쓰지 않는 텍스처와 CSS 지우기, 이미지 다시 압축하기다. 클라이언트 로딩이 준 것은 블록 지오메트리 수가 함께 줄었기 때문이다. 한 번씩 잰 값이라 네트워크에 따라 달라질 수 있다. 암호화한 팩이 압축되지 않는 이유는 [resource-pack-delivery.mdx](resource-pack-delivery.mdx)에 있다.
 
-Windows 클라이언트 `1.26.71.1` 정적 분석(`native-notes/server-join-and-chunks-client-1-26-71.md`)에서 확인한 스폰 완료 게이트: `SetLocalPlayerAsInitializedPacket`(`0x71`)은 ECS 컴포넌트 두 개(`0x48F5D1E7 == 0x10`, `0x9557C713 == 0`), 1회 전송 가드(`byte[rsi+0xF83] == 0`), 가상 조건 함수(`[rsi+0xDB0]` vtable `+0x428`)를 모두 통과해야 전송되며, `ServerboundLoadingScreenPacket`(`0x138`) 구성 위치도 확인됐다. `{코드}` 두 EnTT 컴포넌트의 이름과 `StartGame` 수신 뒤 상태 전환 경로는 확인되지 않았고, 반복 접속 시간(`C · 19`) 측정을 위한 `trials/server-join-and-chunks/run-nel-client-trial.mjs`는 `--dry-run`만 통과했으며 현재 OS에 Minecraft Appx(`Microsoft.MinecraftUWP_8wekyb3d8bbwe`)가 등록돼 있지 않아 실측 대기 중이다. `{실측 필요}`
+Windows 클라이언트 `1.26.71.1` 정적 분석(`native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`)에서 확인한 스폰 완료 게이트: `SetLocalPlayerAsInitializedPacket`(`0x71`)은 **`LoadingStateComponent`**(`0x48F5D1E7`, `0x35dbcc0`에서 `0x10` 기록) `== 0x10`, **`DimensionStateComponent`**(`0x9557C713`, `0x35d39b0`, **`30 s`** 타임아웃) `== 0`, 1회 전송 가드(`byte[rsi+0xF83] == 0`), 가상 조건 함수(`[rsi+0xDB0]` vtable `+0x428`)를 모두 통과해야 전송되며, `ServerboundLoadingScreenPacket`(`0x138`) 구성 위치도 확인됐다. `{코드}` 반복 클라이언트 GUI 접속 시간(`C · 19`) 측정을 위한 `trials/server-join-and-chunks/run-nel-client-trial.mjs`는 `--dry-run`만 통과했으며 현재 OS에 Minecraft Appx(`Microsoft.MinecraftUWP_8wekyb3d8bbwe`)가 등록돼 있지 않아 실측 대기 중이다. `{실측 필요}`
 
-커스텀 블록/퍼뮤테이션 `O(P)` 체크섬, 팩·암호화·압축 병목과 최적화·우회 방안은 [join-loading-optimization.mdx](join-loading-optimization.mdx)에 정리했다.
+### BDS 1.26.71.1 라이브 동시 접속 및 청크 반경 실측
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet, `online-mode=false`, Go `gophertunnel@v1.64.0` + `go-nethernet`) 루프백 와이어 실측 결과다(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suites E–F). `{실측}`
+
+**동시 다중 클라이언트 접속 (Suite F, `view-distance=8`, `compression-threshold=1`)**
+
+| 알고리즘 | 동시 접속 | 성공 | 전체 벽시계 (ms) | `spawn` p50 (ms) | p95 (ms) | max (ms) | 총 와이어 수신 | BDS RAM 증분 | BDS CPU 증분 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `zlib` | `1` | `1/1` | `5,071.9` | `4,271.1` | `4,271.1` | `4,271.1` | `462,566 B` | `+109.3 MB` | `+9.28 s` |
+| `zlib` | `5` | `5/5` | `7,095.2` | `6,292.9` | `6,293.8` | `6,294.1` | `2,326,528 B` | `+115.4 MB` | `+10.50 s` |
+| `zlib` | `10` | `10/10` | `9,946.7` | `9,142.3` | `9,144.5` | `9,144.5` | `4,673,088 B` | `+116.3 MB` | `+11.52 s` |
+| `snappy` | `1` | `1/1` | `5,103.1` | `4,302.7` | `4,302.7` | `4,302.7` | `750,067 B` | `+110.7 MB` | `+9.05 s` |
+| `snappy` | `5` | `5/5` | `6,778.8` | `5,978.1` | `5,978.1` | `5,978.1` | `3,827,816 B` | `+127.8 MB` | `+10.56 s` |
+| `snappy` | `10` | `10/10` | `9,158.9` | **`8,357.7`** | `8,358.0` | `8,358.2` | `7,659,142 B` | `+145.1 MB` | `+11.66 s` |
+
+- `n=10` 동시 접속에서 `snappy`는 `zlib` 대비 **`spawn` p50이 `785 ms` (`8.6%`) 빠르지만**, 총 와이어 수신량은 **`1.64×`**(`7.66 MB` vs `4.67 MB`), BDS WorkingSet 증분은 **`+28.8 MB`** 더 컸다. `{실측}`
+
+**청크 반경·클라이언트 생성 설정 역전 (Suite E, `view-distance=12`, 각 3회)**
+
+| 케이스 | `SCTPRecoveryProfile` (와이어) | `ClientSideGeneration` (와이어) | 초기 청크 수 (중앙값) | 청크 raw 합계 | `spawn` 중앙값 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `vd12_default` (`ratio=Disabled`) | `0` (`default`) | **`true`** | **`71`** | **`206,251 B`** | **`2,873.1`** |
+| `vd12_ratio_1.0` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,012.1` |
+| `vd12_ratio_0.2` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,876.9` |
+| `vd12_csgen_false` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,579.8` |
+| `vd12_sctp_fast` (`ratio=Disabled`) | **`1` (`fast`)** | `true` | `71` | `206,251 B` | `2,816.6` |
+
+- `server-build-radius-ratio`를 `Disabled`가 아닌 `0.2` 또는 `1.0`으로 지정하면 `ClientSideGeneration`이 **`false`**로 내려가며 초기 청크가 **`71` → `529`개 (`7.45×`)**, 청크 raw 합계가 **`206,251 B` → `1,417,669 B` (`6.87×`)**, `spawn` 중앙값이 **`2.87 s` → `7.01–7.88 s`**로 크게 늘었다. `{실측}`
+
+커스텀 블록/퍼뮤테이션 `O(P)` 체크섬, 47-패킷 조인 버스트 해부, `compression-threshold=0` 함정, `ResourceLoadManager` DAG, `TextureAtlas` 클램프, 전 계층 최적화 매트릭스는 [join-loading-optimization.mdx](join-loading-optimization.mdx)에 정리했다.
 
 ## 클라이언트가 먼저 무거워진다
 

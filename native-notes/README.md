@@ -61,6 +61,7 @@
 | --- | --- |
 | [render-masks/](./render-masks/README.md) | `docs/rendering/render-masks.mdx`, `docs/rendering/depth-and-stencil.mdx`, `docs/design/portal-clipping.mdx`, `docs/rendering/materials-and-shaders.mdx` 스텐실·깊이 절, 시험 팩 `addons/entity-clip-plane/` |
 | [block-ghost.md](./block-ghost.md) | 블록을 반투명하거나 물들여 그리는 방법의 실측 기록 (Windows 1.26.71.1), 시험 팩 `addons/block-ghost/` |
+| [bds-client-1-26-71-worldgen-and-blend.md](./bds-client-1-26-71-worldgen-and-blend.md) | Windows BDS·클라이언트 1.26.71.1 — `docs/rendering/molang.mdx`, `docs/content/worldgen-and-features.mdx`, `docs/rendering/materials-and-shaders.mdx` (`q.noise` 시드 `2345` 패리티, `ScatterParams`, 후처리 3×3 청크 경계, `material-blend` 7바이트 리팩터링 및 `alphaSrc`/`alphaDst` 무시) |
 | [custom-fluid.md](./custom-fluid.md) | `docs/content/custom-fluids.mdx`, 애드온 `addons/custom-fluid/` (Windows 1.26.71.1, 헤엄치기는 1.26.65) |
 
 ## 서버·프로토콜
@@ -75,6 +76,8 @@
 | [bds-1-26-71-swimming-and-fluids.md](./bds-1-26-71-swimming-and-fluids.md) | Windows BDS 1.26.71.1 — `docs/server/movement-and-fluid-physics.mdx` (`SwimTrigger`/`SwimControl`/`CurrentSwimAmount`, Depth Strider, `DolphinBoostSystem`, 물·용암 흐름·거품 기둥, `BreathableSystem`, 급류) |
 | [bds-1-26-71-server-auth-movement.md](./bds-1-26-71-server-auth-movement.md) | Windows BDS 1.26.71.1 — `docs/server/movement-and-fluid-physics.mdx`, `docs/server/protocol-basics.mdx` (`PropertiesSettings` 숨겨진/제거된 키, `PlayerAuthInput`/`CorrectPlayerMovePrediction`, `ReplayStatePolicy`, `getPickRange`) |
 | [bds-1-26-71-packet-limits-and-violations.md](./bds-1-26-71-packet-limits-and-violations.md) | Windows BDS 1.26.71.1 — `docs/server/packet-lifecycle-and-limits.mdx` (패킷 244종 vtable·`getMaxSize()`, `CommandRequest 550 B`, `CerealOnly(91)`/`isValid(16)`, `enable-packet-rate-limiter`, `BucketPacketLimitAlgorithm`, `PacketViolationWarning`, `fmt::vformat` 불일치 버그) |
+| [bds-1-26-71-packet-violations-deep.md](./bds-1-26-71-packet-violations-deep.md) | Windows BDS 1.26.71.1 — `docs/server/packet-lifecycle-and-limits.mdx` (`[conn+0x1a0]` `PacketViolationHandler`·`PacketSecurityController`, 핸들러별 제한 `Text`/`ItemStackRequest`/`PlayerSkin`/`PurchaseReceipt`, `SubClientId != 0`, `IncomingPacketEvent` 기준선 정정, `DisconnectFailReason` `0..159` 전체 160종) |
+| [bds-1-26-71-physics-combat-gaps.md](./bds-1-26-71-physics-combat-gaps.md) | Windows BDS 1.26.71.1 — `docs/server/knockback-and-combat.mdx`, `docs/server/movement-and-fluid-physics.mdx` (`ProjectileComponent`·바닐라 투사체 JSON, `WindBurstOnHitSubcomponent`, `FishingHook::pullInEntity`, `Explosion::getSeenPercent`, `Player::isBlocking`, `LevitateSystem`, `SneakingSystem`, `ItemUseSlowdownSystem=0.35f`, `onFallOn`/`slot[126]`, `ElytraFlightTimeTicksComponent`, `LiquidBlock`, `ReplayStatePolicy`) |
 | [bds-1-26-71-packet-lifecycle.md](./bds-1-26-71-packet-lifecycle.md) | Windows BDS 1.26.71.1 — `docs/server/packet-lifecycle-and-limits.mdx` (`243`/`244` 패킷 방향 `C2S`/`S2C`/`Bidirectional`/`Unhandled`, `NetEventCallback` 정렬, `allowIncomingPacketId`, Phase 1–4 접속 순서, `_sendLevelData`/`_sendAdditionalLevelData`) |
 
 ## 빌드별 클라이언트 분석
@@ -85,6 +88,8 @@
 | [client-1-26-70-findings.md](./client-1-26-70-findings.md) | Windows 1.26.70.3 — `docs/content/entities.mdx` 기본값 차이 표·커스텀 블록 위 스폰·엔더 드래곤·`damage_sensor`·`trail`, `docs/json-ui/input-buttons-toggles.mdx` 상자 칸과 폼 슬라이더, `docs/rendering/attachables-and-items.mdx` 장비 칸과 지도, `docs/rendering/sounds.mdx` 볼륨 채널, `docs/server/server-software.mdx` |
 | [client-1-26-71-findings.md](./client-1-26-71-findings.md) | Windows 1.26.71.1 — `docs/design/invui/player-inventory-slot-count.mdx` 등 정적 판독 (파티클 수명·충돌 이벤트, 슬롯 수 확인) |
 | [client-1-26-71-join-loading-bottlenecks.md](./client-1-26-71-join-loading-bottlenecks.md) | Windows 1.26.71.1 — `docs/server/join-loading-optimization.mdx` (`StartGame` 동기 `O(B log B + P)` 체크섬, 퍼뮤테이션 JSON 파서, `AES-256-CFB8`/`TextureAtlas`, `50/100 MiB` 확인 창, `min(mChunkCount, 100)` 버스트, `cdn_config.json`) |
+| [client-1-26-71-join-blocks-and-atlas.md](./client-1-26-71-join-blocks-and-atlas.md) | Windows 1.26.71.1 — `docs/server/join-loading-optimization.mdx` (`"BlockNetworkIds Are Hashes"` Cereal 바인딩 `StartGamePacket+0x688`, `ResourceLoadManager` 36-노드 DAG 기준선 정정, 무조건 FNV-1a-32, `65,536` 퍼뮤테이션 경고, `num_mip_levels: 0→1` 클램프, 초대형 타일 절반 축소, 직렬 빌드·GPU 업로드 클로저) |
+| [client-bds-1-26-71-join-packs-net-deep.md](./client-bds-1-26-71-join-packs-net-deep.md) | Windows 클라이언트·BDS 1.26.71.1 — `docs/server/join-loading-optimization.mdx`, `docs/server/resource-pack-delivery.mdx`, `docs/server/performance.mdx` (`ResourcePack` 핸들러·`BRPAK/1`, 지연 `contents.json`, `ClientNetworkHandler` `0x104840f0`, `dcsctp` `SCTP` 테이블, `client-throttle-*` `+0x1f4` 복사 버그, `5 ms` `BlobCache`, `LoadingStateComponent`/`DimensionStateComponent`, `clearRecipes=0`/빈 `BiomeDefinitionList`) |
 | [server-join-and-chunks-client-1-26-71.md](./server-join-and-chunks-client-1-26-71.md) | Windows 1.26.71.1 — `docs/server/protocol-basics.mdx`, `docs/server/performance.mdx`, `docs/server/resource-pack-delivery.mdx`, `docs/server/fake-blocks-and-chunks.mdx` (리소스팩 병렬 다운로드·확인 창 임계값, `SetLocalPlayerAsInitializedPacket` 게이트, `ClientCacheBlobStatusPacket`, `savedChunks` 상한) |
 
 ## 실측 기록과 시험 키트

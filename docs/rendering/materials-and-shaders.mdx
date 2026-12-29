@@ -66,7 +66,7 @@ Windows 1.26.65.1 클라이언트의 머티리얼 파서가 받는 값이다. �
 | 필드 | 허용 값과 내부 값 |
 |---|---|
 | `depthFunc`, `stencilFunc` | `Equal` 0, `NotEqual` 1, `Always` 2, `Less` 3, `Greater` 4, `GreaterEqual` 5, `LessEqual` 6. `Never`는 없다 |
-| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. `OneMinusDestAlpha`는 없다 |
+| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. `OneMinusDestAlpha`와 `OneMinusSourceColor`는 없다(`1.26.71.1` 재확인; `OneMinusSrcColor` 사용) |
 | `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp` | `Keep` 1, `Replace` 3 |
 | `primitiveMode` | `None` 0, `QuadList` 1, `TriangleList` 2, `TriangleStrip` 3, `LineList` 4, `Line` 5. `LineStrip`은 다른 표의 이름이고 이 필드의 값이 아니다 |
 | `msaaSupport` | `NonMSAA` 1, `MSAA` 2, `Both` 3. 내부 전역 값이 1이면 읽은 값과 무관하게 `NonMSAA`로 덮는다(이 전역의 뜻은 모른다) |
@@ -111,6 +111,31 @@ Windows 1.26.65의 머티리얼 생성자가 넣는 기본값이다. 파일에 �
 
 - `geometryShader`는 `vertexShader`, `fragmentShader`와 함께 읽는다.
 - 1.26.71.1의 액터 경로는 `stencilRefOverride`를 읽지 않는다 `{코드(바이너리)}`. 게임에서 재 보면 `stencilRefOverride`를 0으로 준 것과 1로 준 것의 화면이 같았고, `stencilRef`가 없을 때는 이 키를 어떻게 주든 비교 값이 0으로 쓰였다. `{실측}`(Windows 1.26.70.3, 2026-12-13).
+
+### 블렌드 파서, 8쌍 변환표, `alphaSrc`/`alphaDst` 무시 (Windows 1.26.71.1) `{코드}`
+
+Windows 클라이언트 `1.26.71.1`(`Minecraft.Windows.exe`)의 머티리얼 JSON 파서(`0x4b947a0..0x4b9666f`, 블렌드 블록 `0x4b94a15..0x4b94b2e`), 계수 조회 맵(`0x4b863c7..0x4b86653`, 도우미 `0x4b980b0`), 렌더 상태 변환기(`0x48d33c0..0x48d36df`)를 정적 분석하고 격리된 네이티브 기계어로 검증한 결과다. 근거: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+
+- **생성자 기본값과 저장**: 생성자(`0x4b94432..0x4b94445`)는 `[rdi+0x180] = 0x08030806`(`blendSrc=6 [SourceAlpha]`, `blendDst=8 [OneMinusSrcAlpha]`, `alphaSrc=3 [One]`, `alphaDst=8 [OneMinusSrcAlpha]`), writeMask=`0x0f`, `Blending=0`으로 초기화한다. 파서는 네 값을 `+0x180..+0x183`에, `Blending` 상태 플래그(`+0xa8` 비트 1)를 `+0x185`에 저장한다. `blendSrc`/`blendDst`가 주어지고 `alphaSrc`/`alphaDst`가 생략되면 각각 `blendSrc`/`blendDst`가 복사된다. `.rdata`에 `OneMinusSourceColor`와 `OneMinusDestAlpha`는 없으며 `OneMinusSrcColor`만 존재한다.
+- **`1.26.71.1` 내부 구조 리팩터링**: 변환기 `0x48d33c0`은 이전(`1.26.52.3`)처럼 스칼라 `BlendMode` 열거값(`0`, `1`, `3..9`)과 11항목 bgfx 비트마스크 테이블을 거치지 않고, `0x58`바이트 렌더 상태 구조체 시작부에 **7바이트 `{enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA}`를 직접 기록**한다(내부 계수 코드: `0=ZERO`, `1=ONE`, `2=SRC_COLOR`, `3=INV_SRC_COLOR`, `4=DEST_COLOR`, `5=INV_DEST_COLOR`, `6=SRC_ALPHA`, `7=INV_SRC_ALPHA`). 외부 동작은 이전과 같다.
+- **`alphaSrc`/`alphaDst` 완전 무시**: `0x48d33c0`은 `[rdx+0x185] == 1`과 `blendSrc`(`+0x180`), `blendDst`(`+0x181`)만 읽으며 `+0x182`(`alphaSrc`)와 `+0x183`(`alphaDst`)는 함수 전체에서 한 번도 읽히지 않는다.
+
+| `blendSrc` (바이트) | `blendDst` (바이트) | `[desc+0..+6]` (`en, srcRGB, dstRGB, opRGB, srcA, dstA, opA`) | 적용 색 (`src, dst`) | 적용 알파 (`src, dst`) |
+| --- | --- | --- | --- | --- |
+| `One` (`3`) | `Zero` (`2`) | `(1, 1, 0, 0, 1, 0, 0)` | `ONE, ZERO` | `ONE, ZERO` |
+| `SourceAlpha` (`6`) | `OneMinusSrcAlpha` (`8`) | `(1, 6, 7, 0, 1, 7, 0)` | `SRC_ALPHA, INV_SRC_ALPHA` | **`ONE`**, `INV_SRC_ALPHA` |
+| `One` (`3`) | `OneMinusSrcAlpha` (`8`) | `(1, 1, 7, 0, 1, 7, 0)` | `ONE, INV_SRC_ALPHA` | `ONE, INV_SRC_ALPHA` |
+| `OneMinusDestColor` (`4`) | `OneMinusSrcColor` (`5`) | `(1, 5, 3, 0, 5, 3, 0)` | `INV_DEST_COLOR, INV_SRC_COLOR` | `INV_DEST_COLOR, INV_SRC_COLOR` |
+| `One` (`3`) | `One` (`3`) | `(1, 1, 1, 0, 1, 1, 0)` | `ONE, ONE` | `ONE, ONE` |
+| `SourceAlpha` (`6`) | `One` (`3`) | `(1, 6, 1, 0, 6, 1, 0)` | `SRC_ALPHA, ONE` | `SRC_ALPHA, ONE` |
+| `DestColor` (`0`) | `Zero` (`2`) | `(1, 4, 0, 0, 4, 0, 0)` | `DEST_COLOR, ZERO` | `DEST_COLOR, ZERO` |
+| `DestColor` (`0`) | `SourceColor` (`1`) | `(1, 4, 2, 0, 4, 2, 0)` | `DEST_COLOR, SRC_COLOR` | `DEST_COLOR, SRC_COLOR` |
+| **그 외 73개 JSON 쌍** (및 나머지 65,528 바이트 쌍) | | `(0, 1, 0, 0, 1, 0, 0)` | **블렌딩 꺼짐** (`enabled=0`) | **블렌딩 꺼짐** (`enabled=0`) |
+| `Blending != 1` (모든 쌍) | | `(0, 1, 0, 0, 1, 0, 0)` | **블렌딩 꺼짐** (`enabled=0`) | **블렌딩 꺼짐** (`enabled=0`) |
+
+- `SourceAlpha`/`OneMinusSrcAlpha` 행은 **`srcA = 1 (ONE)`을 강제**한다. `srcA`/`dstA`에 기록된 색 계수(`5`, `3`, `4`, `2`)는 하류 D3D 계수 테이블(`0x1072fa80`, `0xcb75056` / `0xcb9668a` 경유)에서 알파 대응 계수(`INV_DEST_ALPHA`, `INV_SRC_ALPHA`, `DEST_ALPHA`, `SRC_ALPHA`)로 매핑된다.
+- **검증 및 호출부**: 격리된 기계어 실행에서 JSON 계수 조합 `9^4 × 2 = 13,122 / 13,122`, `Blending=1` 원시 바이트 쌍 `256^2 = 65,536 / 65,536`이 완전 일치(`0`건 불일치)했고, **81개 `(blendSrc, blendDst)` 쌍 전부에서 `alphaSrc`/`alphaDst` 변경이 출력을 바꾸지 않았다(`0`건 변경)**. `0x48d33c0`은 8개 함수의 9곳(액터/엔티티 `0x48f10a0`×2, `0x48f90c0`; 블록/오버레이 `0x4912250`; PBR/풀스크린 `0x490b9e0`, `0x490d8a0`, `0x4908570`; `PrevBones`/`PrevWorld` `0x48d36e0`; 기타 `0x4904490`)에서 호출된다. 렌더러 `setState`는 `0xcc1a600..0xcc1a7f1`, D3D 블렌드 상태 검사는 `0xcb74fff`다.
+- **범위 한계**: `0x58`바이트 구조체의 `0..7` 코드에서 `0xcb74fff`의 패킹된 bgfx 비트필드로 가는 중간 변환과 `0x48d33c0`을 우회하는 특수 렌더 경로(하늘/별, 포털, UI 인벤토리 글린트 등)는 이번 패스에서 추적하지 않았다.
 
 ### 팩 병합과 defines 적용 `{코드(바이너리)}`(Windows 1.26.65, 1.26.70.3)
 

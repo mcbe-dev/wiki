@@ -7,6 +7,7 @@ SHA-256: B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0
 Paired static notes:
   - native-notes/bds-1-26-71-movement-and-elytra.md
   - native-notes/bds-1-26-71-swimming-and-fluids.md
+  - native-notes/bds-1-26-71-physics-combat-gaps.md
 Status: rebuilt (in-game observation pending)
 """
 
@@ -108,11 +109,34 @@ SPRINT_SPEED_BOOST_AMOUNT = f32(0.3)      # op 2 -> x1.3
 AIR_CONTROL_NORMAL = f32(0.02)            # 0xb927f98[1]
 AIR_CONTROL_SPRINT = f32(0.026)           # 0xb927f98[0]
 
-# Fall damage / EPF / Honey / Lava
+# Fall damage / EPF / Honey / Lava / Landing blocks
 EPF_MAX_CAP = 20
 EPF_STEP = f32(-0.04)                     # 0xb9235d8
-HONEY_FALL_MULT = f32(0.5)                # 0x46ef576
+SAFE_FALL_DISTANCE = f32(3.0)             # 0xb8f7078 stores -3.0f
+HAY_FALL_MULT = f32(0.2)                  # 0x46ef460 (0xb7f97e8)
+HONEY_FALL_MULT = f32(0.5)                # 0x46ef576 (0xb78ff70)
+BED_FALL_MULT = f32(0.5)                  # 0x69d6100 (0xb78ff70)
+SLIME_FALL_MULT = f32(0.0)                # 0x4673790
+DRIPSTONE_FALL_ADD = f32(2.0)             # 0x516d750 (0xb790358)
+DRIPSTONE_DAMAGE_MULT = f32(2.0)          # 0x516d750 cause 0x1d (29)
 LAVA_FALL_MULT = f32(0.5)                 # 0xb343540
+
+# BlockLegacy vtable slot[126] (+0x3f0) bounce/restitution leaves
+BLOCK_RESTITUTION: Dict[str, float] = {
+    "slime": f32(1.0),                    # 0x982de0 (0xb6c1090)
+    "bed": f32(0.75),                     # 0x69d8b90 (0xb7f9830)
+    "hay_block": f32(0.0),                # 0x90bf90 (xorps)
+    "honey_block": f32(-1.0),             # 0x46efb00 (0xb700270)
+}
+
+# LevitateSystem (0x6e56390)
+LEVITATE_DRAG = f32(0.8)                  # 0xb8a1f30 (0x3f4ccccd)
+LEVITATE_AMP_STEP = f32(0.01)             # 0xb8ab824 (0x3c23d70a)
+
+# SneakingSystem (0x69c6e90) & ItemUseSlowdownSystem (0xb329460)
+SNEAK_BASE_MULT = f32(0.3)                # 0xb7f9854
+SWIFT_SNEAK_STEP = f32(0.15)              # 0xb7fb46c
+ITEM_USE_DEFAULT_MULT = f32(0.35)         # 0xb927fa0 (NOT Java 0.2f!)
 
 # Elytra & Firework
 GLIDE_SLOW_DESCENT_VY = f32(-0.5)
@@ -130,6 +154,27 @@ GLIDE_DRAG_XZ = f32(0.99)                 # 0xbb433c0[0]
 GLIDE_DRAG_Y = f32(0.98)                  # 0xbb433c0[1]
 GLIDE_INPUT_MIN_TICKS = 11                # 0xb @ 0x9eabdd2
 GLIDE_INPUT_VY_ADD = f32(0.1)             # 0xb8b95c0[1]
+ELYTRA_EVENT_INTERVAL_TICKS = 20          # ElytraFlightTimeTicksComponent 0x6fa788f
+
+# LiquidBlock dynamic flow tick delays (0x9aa0371..0x9aa0403)
+LIQUID_DELAY_WATER = 5
+LIQUID_DELAY_LAVA_OVERWORLD = 30
+LIQUID_DELAY_LAVA_NETHER = 10
+
+# vanilla_1.26.70 player.json breathable defaults
+PLAYER_BREATHABLE_TOTAL_SUPPLY_SEC = 15
+PLAYER_BREATHABLE_SUFFOCATE_TIME_SEC = -1
+PLAYER_BREATHABLE_INHALE_TIME_SEC = f32(3.75)
+PLAYER_BREATHABLE_GENERATES_BUBBLES = False
+
+# ReplayStatePolicy +0x20..+0x33 defaults (0x1eb4163..0x1eb418f)
+REPLAY_POS_THRESHOLD = f32(0.5)
+REPLAY_POS_ACCEPTANCE = f32(2.5e-5)
+REPLAY_POS_PERSUASION = f32(0.005)
+REPLAY_MODE_GATE = 0x02
+REPLAY_MIN_CORRECTION_DELAY = 5
+REPLAY_MAX_CONSECUTIVE_PERSUADES = 10
+REPLAY_HISTORY_SIZE_TICKS = 40
 
 # Swimming & water/lava
 SWIM_START_LOOK_Y = f32(0.15)             # 0x0b7fb46c
@@ -389,6 +434,98 @@ def honey_block_fall_distance(fall_distance: float) -> float:
 def lava_fall_distance(fall_distance: float) -> float:
     """LavaResetFallDistanceSystem (0x0b343540): fallDistance * 0.5f."""
     return f32(f32(fall_distance) * LAVA_FALL_MULT)
+
+
+def levitate_step(vy: float, amplifier: int) -> float:
+    """LevitateSystem (0x6e56390): vy = vy * 0.8f + (amp + 1) * 0.01f.
+
+    Algebraically equivalent to vy + (0.05f * (amp + 1) - vy) * 0.2f.
+    """
+    return f32(
+        f32(f32(vy) * LEVITATE_DRAG)
+        + f32(f32(float(int(amplifier) + 1)) * LEVITATE_AMP_STEP)
+    )
+
+
+def sneak_speed_multiplier(swift_sneak_level: int = 0, *, has_sneak_flag: bool = True) -> float:
+    """SneakingSystem (0x69c6e90): min(0.3f + 0.15f * SwiftSneak, 1.0f)."""
+    mult = SNEAK_BASE_MULT
+    if has_sneak_flag and swift_sneak_level > 0:
+        mult = f32(f32(f32(float(swift_sneak_level)) * SWIFT_SNEAK_STEP) + SNEAK_BASE_MULT)
+    return clamp_f32(mult, 0.0, 1.0)
+
+
+def item_use_slowdown_multiplier(
+    override_mult: Optional[float] = None,
+    *,
+    has_component: bool = False,
+    component_active: bool = False,
+) -> float:
+    """ItemUseSlowdownSystem (0xb329460): default 0.35f (NOT Java 0.2f)."""
+    if has_component:
+        if component_active and override_mult is not None:
+            return f32(override_mult)
+        return f32(1.0)
+    return ITEM_USE_DEFAULT_MULT
+
+
+def calculate_fall_damage(
+    fall_distance: float,
+    *,
+    jump_boost_amplifier: Optional[int] = None,
+    fallback_scale: float = 1.0,
+    multiplier: float = 1.0,
+) -> float:
+    """Mob::calculateFallDamage (0x28cfa10, vtable+0x2d0).
+
+    ceil(((fallDistance + (-3.0f) - jumpBoost) * fallbackScale) * multiplier)
+    """
+    jump_boost = f32(float(jump_boost_amplifier + 1)) if jump_boost_amplifier is not None else f32(0.0)
+    raw = f32(f32(f32(f32(fall_distance) + f32(-SAFE_FALL_DISTANCE)) - jump_boost) * f32(fallback_scale))
+    return f32(math.ceil(f32(raw * f32(multiplier))))
+
+
+def on_fall_on_block(fall_distance: float, block_name: str) -> Tuple[float, float]:
+    """Landing block onFallOn handlers returning (effective_fall_distance, damage_multiplier)."""
+    fd = f32(fall_distance)
+    if block_name == "hay_block":
+        return (f32(fd * HAY_FALL_MULT), f32(1.0))
+    if block_name == "honey_block":
+        return (f32(fd * HONEY_FALL_MULT), f32(1.0))
+    if block_name == "bed":
+        return (f32(fd * BED_FALL_MULT), f32(1.0))
+    if block_name == "slime":
+        return (SLIME_FALL_MULT, f32(1.0))
+    if block_name == "pointed_dripstone":
+        return (f32(fd + DRIPSTONE_FALL_ADD), DRIPSTONE_DAMAGE_MULT)
+    if block_name == "block_0x77":
+        return (f32(0.0), f32(1.0))
+    return (fd, f32(1.0))
+
+
+def elytra_flight_event_due(current_tick: int, flight_start_tick: int, *, suppressed: bool = False) -> bool:
+    """ElytraFlightTimeTicksComponent (0x6fa7870): (tick - start) % 20 == 0."""
+    if suppressed:
+        return False
+    return (int(current_tick) - int(flight_start_tick)) % ELYTRA_EVENT_INTERVAL_TICKS == 0
+
+
+def liquid_depth_drop_off(fluid_type: str, *, is_ultra_warm: bool = False) -> int:
+    """LiquidBlock horizontal depth drop-off (0x9aa0371..0x9aa03a1)."""
+    if fluid_type == "lava":
+        return 2 - (1 if is_ultra_warm else 0)
+    if fluid_type == "water":
+        return 1
+    raise ValueError(f"Unknown fluid_type: {fluid_type!r}")
+
+
+def liquid_tick_delay(fluid_type: str, *, is_ultra_warm: bool = False) -> int:
+    """LiquidBlock dynamic tick delay (0x9aa03c5..0x9aa0403)."""
+    if fluid_type == "water":
+        return LIQUID_DELAY_WATER
+    if fluid_type == "lava":
+        return LIQUID_DELAY_LAVA_NETHER if is_ultra_warm else LIQUID_DELAY_LAVA_OVERWORLD
+    return 0
 
 
 # ---- Elytra & FireworkRocket ----
