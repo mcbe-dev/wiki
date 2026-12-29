@@ -2151,3 +2151,31 @@ node --test scripts/quiver.test.mjs
 | 첫 조건식과 수정본 | `prelim`은 0으로 검사해 ON이어도 집기만 됐다. 임시 숫자 라벨에서 빈 커서 −1을 확인했다. 최종식의 [직접 이동](../../static/img/design/addon-runtime/parcel-forward.jpg)은 인벤토리 27칸과 단축바 9칸의 버튼으로 처리했다. [독립 팩](../../static/img/design/addon-runtime/parcel-rp-quick.jpg)에서도 왕복했다. |
 | 합치기와 보류 | [12개 중 3+9](../../static/img/design/addon-runtime/parcel-merge.jpg)는 1패킷 2요청이다. [벽돌을 집은 동안](../../static/img/design/addon-runtime/parcel-split.jpg) 버튼 36개가 숨고 원래 칸에 돌아갔다. [합칠 자리도 없으면](../../static/img/design/addon-runtime/parcel-blocked.jpg) 이동 요청이 없었다. |
 | 창 수명과 한계 | [재입장](../../static/img/design/addon-runtime/parcel-rejoin.jpg)하면 조각 7개는 단축바 8에 남고 스위치는 OFF였다. 시험 중 첫 보조 클릭 한 번은 무응답이었고 스위치를 눌러도 OFF인 경우도 있었다. ON과 밑줄 확인 후 다시 측정했다. 터치·포켓 UI, 다른 GUI 배율, ON에서 게임패드, 원격 서버는 미측정이다. |
+
+## pace
+
+Reproduce local input and the resulting player displacement on Windows 1.26.71.1. The measurements used Survival on an empty flat world, commands enabled, all experiments off, one BP plus one RP, item format 1.26.70 and stable `@minecraft/server` 2.12.0. [Raw ticks and input plan](results/pace.json) · [Input representation and horizontal force](../../native-notes/addon-runtime/pace.md) · [Conversion](pace-step.js)
+
+```sh
+node trials/addon-runtime/pace.mjs compass-step.mcaddon
+node trials/addon-runtime/pace.mjs pace-lab lab
+node --test scripts/pace.test.mjs
+```
+
+Use a new output path. The demo and lab use the same pack IDs. Activate only one pair per world. The tests loaded the matching world folders. Import through the operating system was not exercised.
+
+**Standalone demo.** Give yourself `/give @s aw:pace` and select Compass Step. Stand somewhere level with at least ten blocks of clearance in all directions. Face an open stretch with `/tp @s ~ ~ ~ 0 14` and hold W, then use the item once. Wait for its one-second cooldown. Turn with `/tp @s ~ ~ ~ 90 14` and repeat. Compare +Z 0.50 and −X 0.50 on the action bar. The display shows the force passed to the API. An idle use spends the cooldown and prints Move first. The marked floor in the [screen captures](../../static/img/design/addon-runtime/pace/) is scenery in the second world and is not placed by the pack.
+
+**Measurement variant.** Use a fresh disposable world, with solid ground at Y −61 and empty space above. The trial teleports you and overwrites slot zero on each setup. The benchmark floor was flat and unobstructed. Enter `/scriptevent aw:pace set step 90 0 facing-west`. The parameters are mode, yaw, pitch and one label. Wait for `[pace]` and `ready` in the content log. Each line records the mode under its setup number. Hold movement, use once, release movement and wait at least 20 ticks before resetting.
+
+| Mode | Purpose |
+| --- | --- |
+| `none` | Walk without applying force |
+| `bad` | Catch the error when reading a nonexistent Z and scaling it |
+| `simple` | Send half the input X and Y directly to X and Z |
+| `step` | Use the rotated vector and apply knockback |
+| `kick` | Apply an impulse with the same horizontal vector and 0.15 vertical strength |
+
+The `force` log field is the candidate from the converter in every mode. Only step and kick use it. Match the controls in rows 37–39 and 85–87 before drawing conclusions from a single run. Rows 9–32 cover three inputs at eight headings. Rows 59–81 are controller input delivered to the game through the test relay. These stick values skip the physical controller dead zone. Setup 47 has no use callback and 57 repeats its trial. Inspect `before`, `after` and all ten time points because a first sample can be unchanged. The demo never subscribes to the setup event.
+
+The API values describe intended movement, not the identity of a physical key. Use held inputs away from mobs and interactive blocks when reproducing this item. Pocket controls, multiplayer timing and independent hardware were not measured.

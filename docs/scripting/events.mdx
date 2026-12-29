@@ -407,6 +407,43 @@ import Lasso from '@site/src/examples/Lasso.mdx';
 
 [재현 순서와 예제 팩 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [틱별 관측](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [수평 힘과 저항 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). 터치, 게임패드, 원격 멀티플레이와 다른 팩의 취소가 겹치는 경우는 미검증이다.
 
+## 이동 키 방향으로 짧게 대시하기
+
+**WASD를 구분할 때는 이동 입력을 읽고, 그 방향으로 밀 때는 플레이어가 보는 수평각까지 적용한다.** [`getMovementVector()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getmovementvector)의 반환형은 [`Vector2`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/vector2?view=minecraft-bedrock-stable)다. 여기서 `x`는 좌우, `y`는 전후다. `movement.z * 0.5`는 없는 값에 수를 곱한다. 실제 두 번의 대조 모두 `NaN` 오류가 났다.
+
+| 키보드 | 입력 x | 입력 y | yaw 0도에서 진행 | yaw 90도에서 진행 |
+| --- | ---: | ---: | --- | --- |
+| W | 0 | 1 | +Z | −X |
+| A | 1 | 0 | +X | +Z |
+| S | 0 | −1 | −Z | +X |
+| D | −1 | 0 | −X | −Z |
+| W+D | −0.707 | 0.707 | −X, +Z | −X, −Z |
+
+표의 오른쪽 두 열은 입력값으로 계산한 방향이다. 왼쪽 A가 양수다. 대각선은 두 성분의 부호를 모두 보고 판단한다. `x === 1`만 검사하면 W+A를 놓친다. W+S 또는 A+D를 동시에 누른 입력은 (0, 0)이었다. 정지 여부에만 관심이 있다면 두 성분으로 길이를 구한다. 이는 캐릭터가 벽에 막히거나 외부 힘으로 떠밀렸는지 판별하는 방법과 다르다.
+
+아이템 컴포넌트의 `onUse({ source })`에서 아래 `step(source)`를 호출한다. 예제 팩에서는 `/give @s aw:pace`로 받은 아이템을 손에 들고 이동 중에 우클릭한다. 멈춰서 사용해도 1초의 재사용 시간을 쓴다. `getRotation().y`는 각도라서 라디안으로 바꾼다. 입력 `y`에 앞 방향을, 입력 `x`에 왼쪽 방향을 곱해 더한 뒤 [`applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)에 보낸다. 위로 드는 힘은 별도로 0.15를 줬다.
+
+import Pace from '@site/src/examples/Pace.mdx';
+
+<Pace />
+
+**단순히 y를 z 자리에 넣으면 왜 옆으로 샐까?** W는 보는 방향과 무관하게 (0, 1)이었다. 이를 그대로 전달하면 항상 +Z에 힘이 생긴다. 아래는 yaw 90도에서 W로 이미 걷던 중 사용한 뒤 첫 틱의 위치 변화다. 순서를 뒤집은 두 번째 대조에서도 반올림한 값이 같았다.
+
+| 방법 | X 변화 | Z 변화 |
+| --- | ---: | ---: |
+| 걷기만 | −0.216 | 0 |
+| x와 y에 0.5만 곱해 X와 Z로 전달 | −0.157 | +0.200 |
+| 수평각을 반영 | −0.357 | 0 |
+
+![연두색 선을 바라보고 전진하면 Z에 양의 힘을 준다](/img/design/addon-runtime/pace/paceb-green.jpg)
+![90도 돌고 같은 전진 입력을 주면 X에 음의 힘을 준다](/img/design/addon-runtime/pace/paceb-blue.jpg)
+
+W, A, W+D를 45도 간격 여덟 방향에서 각각 시험했다. 24회 모두 첫 틱의 수평 이동이 계산한 방향과 맞았다. 시선을 위아래로 약 75도 돌려도 같은 yaw와 입력에서 수평 힘은 같았다. 화면의 X와 Z는 **요청한 힘**이다. 이미 걷고 있으므로 그만큼 이동한다는 뜻은 아니다. 호출 직후의 위치와 속도는 모두 그대로였다. 이동을 확인하려면 뒤따르는 틱도 읽는다.
+
+게임패드 입력 경로에서 90도를 바라보고 전진 0.5와 1을 넣었을 때 첫 틱 X 변화는 약 −0.178과 −0.357이었다. 두 축을 끝까지 준 시험에서는 (−1, 1)도 들어왔다. 이 예제는 길이가 1을 넘을 때만 줄이고, 0.05 미만에서는 힘을 주지 않는다. 약한 입력까지 항상 단위 벡터로 만들면 살짝 기울여도 최대 힘이 나온다.
+
+Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP·RP 한 쌍, 아이템 형식 1.26.70, 안정판 `@minecraft/server` 2.12.0. 93번 준비해 실제 콜백이 온 92회(키보드·마우스 69, 게임패드 입력 23)를 집계했다. 누락된 한 번은 같은 조작을 다시 했다. 게임패드는 도구가 스틱과 트리거 값을 보냈다. 실물 스틱의 보정, 터치, 원격 서버는 미검증이다. [실험과 예제 만들기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [입력과 틱별 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [입력 두 축과 수평 힘의 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.

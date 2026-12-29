@@ -407,6 +407,43 @@ At zero resistance these results fit **half the previous horizontal velocity plu
 
 [Reproduce and build the sample](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [Horizontal force and resistance](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). Touch, controllers, remote multiplayer and cancellation by another pack remain untested.
 
+## Dashing in the direction of input
+
+**Read the movement input to distinguish WASD. Include the player's yaw to push in that direction.** [`getMovementVector()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getmovementvector) returns a [`Vector2`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/vector2?view=minecraft-bedrock-stable). Its `x` is lateral and `y` is forward or back. `movement.z * 0.5` multiplies a missing value. Both negative controls produced a `NaN` error.
+
+| Key | Input x | Input y | Direction at yaw 0° | Direction at yaw 90° |
+| --- | ---: | ---: | --- | --- |
+| W | 0 | 1 | +Z | −X |
+| A | 1 | 0 | +X | +Z |
+| S | 0 | −1 | −Z | +X |
+| D | −1 | 0 | −X | −Z |
+| W+D | −0.707 | 0.707 | −X, +Z | −X, −Z |
+
+The last two columns give the directions calculated from the inputs. Left is positive. For diagonals check both signs. Testing only `x === 1` misses W+A. W+S or A+D gave (0, 0). Use the length of the pair to test for input. Actual travel can differ when a wall stops the player or another force pushes them.
+
+Call `step(source)` below from the item component's `onUse({ source })`. In the example pack, run `/give @s aw:pace`, select the item and use it while moving. An idle use also spends the one-second cooldown. Convert the yaw from `getRotation().y` to radians. Weight the forward direction by the input's `y` and the left direction by `x`, then send their sum to [`applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback). The separate lift is 0.15.
+
+import Pace from '@site/src/examples/Pace.mdx';
+
+<Pace />
+
+**Why can simply substituting y for z push the player sideways?** W gave (0, 1) at every heading. Sending it directly always adds force on +Z. These are the first-tick position changes when using the item while already walking with W at yaw 90°. A second pass in reverse order gave the same rounded values.
+
+| Method | Change in X | Change in Z |
+| --- | ---: | ---: |
+| Walk only | −0.216 | 0 |
+| Scale x and y directly into X and Z | −0.157 | +0.200 |
+| Rotate by yaw | −0.357 | 0 |
+
+![Facing the green line and moving forward applies positive Z force](/img/design/addon-runtime/pace/paceb-green.jpg)
+![Turning 90 degrees and moving forward applies negative X force](/img/design/addon-runtime/pace/paceb-blue.jpg)
+
+W, A and W+D were each tested at eight headings in 45° steps. All 24 first horizontal steps aligned with the calculated direction. Looking up or down about 75° at the same yaw gave the same horizontal force. The displayed X and Z are the **requested force**. The player was already walking, so these numbers do not predict travel distance. The position and velocity reads immediately after the call were unchanged. Read subsequent ticks too.
+
+On the gamepad input path at yaw 90°, forward values 0.5 and 1 gave first-tick X changes of about −0.178 and −0.357. A full diagonal also produced (−1, 1). The example scales down only lengths above one and skips forces below 0.05 input. Normalizing all input to unit length would make a slight tilt as strong as a full one.
+
+Windows retail 1.26.71.1, local Survival, experiments off, one BP and RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0. Of 93 setups, 92 produced a callback, 69 with keyboard and mouse and 23 through the controller input path. The missed setup was repeated successfully. The relay supplied stick and trigger values. Physical controller calibration, touch and remote servers remain untested. [Reproduce and build the example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [Input pair and horizontal force paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
+
 ## Community notes
 
 Below are details and pitfalls of event and combat behavior gathered from the community research.
