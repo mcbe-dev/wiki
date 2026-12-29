@@ -252,3 +252,7 @@
 ## graphics-switch
 
 [그래픽 설정과 실제 적용 모드의 경계](graphics-switch.md)
+
+## sightline
+
+[승객을 정렬하는 회전값과 머리 본의 목표 각도](sightline.md)

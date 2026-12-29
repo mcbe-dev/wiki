@@ -1563,3 +1563,20 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플
 
 - `pbr-vv-pick`에서는 누른 뒤에도 선택은 단순이었다. 닫고 다시 열어 같은 선택을 시도한 `pbr-vv-again`의 초록색은 선명한 비주얼이었다. `third-off-pick`에서 스위치가 바뀌지 않아 같은 좌표를 누른 `third-off-same`에서 바뀌었다. 고정된 클릭 횟수를 가정하지 말고 선택 표시와 창을 닫은 뒤의 실제 화면까지 확인한다.
 - 첫 실행의 일시정지 도구 설명이 패널 일부를 덮어 위치를 바꿨다. 두 번째 실행 `meterpad`의 상속 토글에 `$option_enabled_binding_name`이 없어 경고 두 건이 나왔다. 세 번째 실행은 단순의 해당 값을 빈 문자열로 지정하고 글자 뒤에 배경을 뒀다. 같은 양방향 대조를 다시 했고 종료 후 새 콘텐츠 로그 파일은 확인되지 않았다. 경고가 전혀 없었다는 뜻으로 쓰지 않는다. 옛 JSON UI 설정의 표식은 관찰되지 않았고 일부 방문에서만 Ore UI 트리가 비디오 요소를 보여 줬다. 다른 입력 방식, 기기, 모든 설정 화면 구현은 미검증이다.
+
+## sightline
+
+Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, BP·RP 한 쌍, 정의 `1.26.70`, 안정 `@minecraft/server` 2.12.0. [생성기](sightline.mjs) · [상태 전달](sightline.js) · [시험장](sightline-lab.js) · [320개 행](results/sightline.json) · [19장 각도표](results/sightline-angles.json) · [네이티브 대조](../../native-notes/addon-runtime/sightline.md)
+
+**작은 예제**는 `node trials/addon-runtime/sightline.mjs Sightline.mcaddon --demo`로 만든다. BP와 RP를 모두 켜고 평평한 오버월드에서 `/summon aw:sight_single ~ ~ ~` 또는 `/summon aw:sight_cart ~ ~ ~` 중 하나만 소환한다. 전자는 한 모델이고 후자는 승객을 자동으로 태운다. 동서남북 중 한 방향을 기준으로 정면 양옆 3칸 정도에 `/summon aw:sight_lamp ~ ~ ~`로 목표를 하나 세운다. `/event entity @e[type=aw:sight_cart] aw:scan`으로 둘러보기를 켜거나 `aw:rest`로 끈다. 승객의 별도 목표나 피해 판정은 만들지 않는다. 배포용 파일을 그대로 별도 월드에 활성화해 두 소환 방식과 목표 이동·제거, 카트의 두 이벤트를 확인했다. OS 가져오기 화면은 시험하지 않았다.
+
+**측정은 새 폐기용 월드에서만 한다.** 카메라, HUD, 시간·날씨·게임 규칙과 모드, 원점 근처 바닥과 플레이어 위치를 변경한다.
+
+1. `node trials/addon-runtime/sightline.mjs <새-출력-폴더>`로 시험 팩을 만든 뒤 `world.mjs`로 월드에 넣는다. `/scriptevent aw:sight start`로 시작한다. 이후 명령은 `/scriptevent aw:sight` 뒤에 붙인다. 보호된 월드나 일반 플레이에 넣지 않는다.
+2. `cart 0`, `wide`, `aim 45`, `aim -45`, `lost`를 실행해 자동 탑승, 목표 배치·이동과 제거를 본다. `raw 0`은 승객 머리 본에 `q.ride_head_y_rotation - q.ride_body_y_rotation`을 더한 대조고, `single 0`은 몸 회전을 막은 단일 모델이다. 둘에도 같은 목표 순서를 적용한다. `single`은 `lost` 전에 `aim 120`도 보고, `release` 후에 ±45도 대조를 반복한다. 명령마다 약 2초 기다려 정지 화면을 읽었다. 화면과 로그의 정확한 프레임 일치는 측정하지 않았다.
+3. `cart 45`, `force -105`, `turn -65`를 실행한다. `open 45`는 같은 좌석의 잠금 없는 승객으로 `force -105` 직후 `align`으로 한 번 맞추고 `turn -65`를 실행한다. `getRotation().y`의 호출 직후와 다음 틱을 비교한다.
+4. `cart 0` 뒤 `scan`으로 둘러보는 두 방향을 확인한다. `glide`는 40틱 동안 +Z로 작은 충격을 가한다. 움직이는 중과 멈춘 뒤를 확인하고 `rest`로 끈다. `angle`은 [비스듬한 관찰 화면](../../static/img/design/addon-runtime/sightline/side-cart.png) 전용이다. `seat 0`, `ride`, `align`으로 별도 좌석에 플레이어를 태우고 자유 카메라를 해제한 뒤 마우스로 시선을 돌린다. `sample`, `turn 90`, `align`, 반대쪽 마우스 입력, `sample`로 액터 시선을 구분했다. `stop`은 실험 개체를 제거하고 카메라와 HUD를 복원한다.
+5. 월드 종료 뒤 콘텐츠 로그의 `[sight]` 행에서 접두사를 뺀 배열이 결과다. 순서는 틱, 종류, 명령, 명령 후 틱 수, 차체 X·Z, 차체 상태, 승객 상태다. 각 상태에는 pitch, yaw, 시선 벡터로 계산한 yaw가 있고 자체 모델에는 추적 중·둘러보기 켜짐·이동 중이 뒤따른다. 0, 1, 2, 4, 8, 12, 20, 32, 48, 60틱 중 다음 명령 전까지 기록한다.
+6. `python trials/addon-runtime/sightline-read.py static/img/design/addon-runtime/sightline/top`으로 각도표를 다시 만든다. Pillow와 NumPy를 사용한다. `wide` 카메라는 위치 (0.5, 72.2, 0.5), 회전 (90, 0)이다. 1930×1067 화면의 (485, 53)에서 960×960을 480×480으로 줄였다. 흰 중심에서 청록·주황·연두·빨강 순의 색 중심을 향하는 각도이며 투영과 픽셀 경계에 따른 오차가 있다. `node --test scripts/sightline.test.mjs`로 시점별 조건과 예제 구성을 확인한다.
+
+초기 대조에서 `look_at_target`에 `turn_speed_horizontal`과 `turn_speed_vertical`을 각각 360으로 추가하자 `this member was found in the input, but is not present in the Schema`가 두 필드에 뜨고 엔티티 정의가 로드되지 않았다. 둘을 뺀 뒤에는 로드됐다. 별도로 `nearest_attackable_target`의 `scan_interval: 4`에 성능 경고가 나서 최종 시험은 10으로 고정했다. 원격 관찰자, 다른 버전, 여러 목표의 우선순위와 피해 판정은 미측정이다.

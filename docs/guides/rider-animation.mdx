@@ -52,6 +52,54 @@ import RiderYaw from '@site/src/examples/RiderYaw.mdx';
 
 한 자리 시험에서 승객 하나가 자리를 쓴다. 장식 수에 상한이 없는지, 실제 원격 관찰자에게도 회전 중 매 프레임 맞는지는 확인하지 않았다. 플레이어에 위 컴포넌트를 추가하는 시험도 하지 않았다.
 
+import Sightline from '@site/src/examples/Sightline.mdx';
+
+## 승객을 태울 때와 머리 본만 돌릴 때
+
+**몸은 고정하고 머리만 둘러보게 하려면 한 모델에 `head` 본을 둔다.** 승객이 별도 체력이나 행동을 가져야 한다면 실제로 태우고, 승객 몸을 탈것과 맞춘 뒤 머리 본에만 둘러보기 각도를 더한다. 이전 카트 실험에서 다룬 좌석 위치, 승객의 `getRotation()`, 화면에서 몸이 향하는 방향, 머리 본은 서로 다른 값이다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 생존 월드, 실험 끔, 정의 `1.26.70`, 안정 `@minecraft/server` 2.12.0. 플레이어 정의를 바꾸지 않는 독립 BP·RP 한 쌍을 썼다. 위에서 봤을 때 청록색은 차체, 주황색은 승객 몸 또는 한 모델의 받침, 연두색은 머리, 빨간색은 공격 목표다. 표식 중심의 수평각을 흰 점에서 읽었다. 시험용 목표는 공격 대상으로 획득하지만 피해를 주지는 않는다.
+
+| 목표가 오른쪽 약 45도에 있을 때 | 화면 | 표식 방향 |
+| --- | --- | --- |
+| 단일 모델 `single` | ![몸은 정면이고 연두색 머리만 오른쪽 목표를 향함](/img/design/addon-runtime/sightline/top/single-plus.png) | 몸 0도, 머리 44.57도 |
+| 별도 승객 `cart` | ![차체와 승객과 머리가 함께 목표를 향함](/img/design/addon-runtime/sightline/top/cart-plus.png) | 차체 44.33도, 승객 몸 44.48도, 머리 44.46도 |
+| 승객 머리에 탈것의 두 회전값 차를 추가한 대조 | ![탈것은 목표로 돌았는데 연두색 머리가 위를 가리킴](/img/design/addon-runtime/sightline/top/query-plus.png) | 차체 44.11도, 머리 0.04도 |
+
+### 몸을 고정하고 목표만 따라보기
+
+`single`은 생성 때 [`minecraft:body_rotation_blocked`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_blocked?view=minecraft-bedrock-stable)를 가진 그룹을 붙였다. `nearest_attackable_target`으로 목표를 잡고 [`look_at_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_target?view=minecraft-bedrock-stable)으로 바라보게 한다. 획득과 이탈 이벤트는 `client_sync` 불리언 `aw:tracking`을 바꾼다. 다음은 활성 컴포넌트와 RP의 계산 부분이다. 전체 [팩 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sightline.mjs)에 목표 필터, 프로퍼티와 컨트롤러 연결이 있다.
+
+<Sightline />
+
+`v.aim`은 원하는 각도를 향해 프레임마다 조금씩 바뀐다. 목표를 왼쪽으로 옮기면 몸은 0도, 머리는 −44.26도였다. 목표를 120도에 두면 머리는 약 74도까지만 돌아갔다. 예제에서 ±85도로 제한해도 실제 머리가 그 한계까지 돈다는 보장은 없다. 목표를 없애면 머리는 0.32도로 돌아왔다. `aw:release`로 몸 고정을 풀고 오른쪽 목표를 다시 주자 몸까지 44.33도로 돌았다.
+
+**정의가 로드되지 않을 때** 이 빌드의 `1.26.70` 정의는 `look_at_target`에 `turn_speed_horizontal`과 `turn_speed_vertical`을 넣으면 둘 다 스키마에 없다는 오류를 냈다. 이 두 키를 뺀 뒤 로드됐다. 위 식의 보간은 표시만 바꾼다.
+
+### 처음 한 번 맞추기와 계속 따라가기
+
+[`minecraft:addrider`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable)가 태운 승객에게 위의 `minecraft:rotation_locked_to_vehicle`를 넣은 경우와 뺀 경우를 비교했다. 차체를 생성한 틱에 수평각 45도를 지정했다.
+
+| 조작 | 잠금 승객의 yaw | 일반 승객의 yaw |
+| --- | --- | --- |
+| 생성 직후 → 다음 틱 | 0 → 45도 | 0 → 0도 |
+| 승객에 −105도를 지정한 직후 → 다음 틱 | −105 → 45도 | −105 → −105도 |
+| 일반 승객만 `rider.setRotation(base.getRotation())`으로 한 번 맞추고 차체를 −65도로 회전 | 다음 틱 −65도 | 20틱 뒤에도 45도 |
+
+한 번만 맞추려면 `getRiders()`에서 원하는 승객을 확인하고 한 번 호출한다. 이후 스크립트 yaw가 유지돼도 [일반 승객의 화면상 몸](/img/design/addon-runtime/sightline/top/free-turn.png)은 약 −13.5도였다. [잠금 승객](/img/design/addon-runtime/sightline/top/cart-turn.png)은 차체와 함께 약 −64도였다.
+
+**시선을 움직이는 우선순위**는 목표 추적, 이동 중 정면, 정지 중 둘러보기 순이다. `cart`는 목표를 향해 차체가 돌게 두고 승객 머리의 추가 각도를 0으로 둔다. `q.ride_head_y_rotation - q.ride_body_y_rotation`을 한 번 더 더한 대조에서는 차체가 목표를 향할 때 머리가 오히려 세계 0도 근처로 돌아갔다. 이 장면의 탈것과 승객 `getRotation().y`는 모두 0이었다. [네이티브 계산 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sightline.md)
+
+| 정지 중 둘러보기 | +Z로 이동 | 멈춘 뒤 |
+| --- | --- | --- |
+| ![차체에서 오른쪽으로 돌아간 시선](/img/design/addon-runtime/sightline/top/scan-2.png) | ![이동 중 한 줄로 맞는 표식](/img/design/addon-runtime/sightline/top/roll-glide.png) | ![정지 후 다시 옆을 보는 머리](/img/design/addon-runtime/sightline/top/post-glide.png) |
+
+`/event entity @e[type=aw:sight_cart] aw:scan`으로 정지 중 둘러보기를 켜고 `aw:rest`로 끈다. [스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sightline.js)는 오버월드에서 탈것의 수평 속도가 0.01을 넘는지와 추적·둘러보기 상태를 승객에게 보낸다. 목표를 놓으면 둘러보기가 꺼져 있을 때 현재 차체 정면으로 복귀한다. 승객의 공격 대상을 따로 지정하거나 조준 판정을 바꾸는 기능은 없다.
+
+**직접 탄 플레이어**는 다른 결과가 나왔다. 별도 좌석에서 자유 카메라를 해제하고 마우스로 방향을 55.43도까지 돌렸다. 탈것을 90도로 돌려도 48틱 뒤 시선은 55.43도였다. 플레이어에 `setRotation`으로 한 번 맞췄을 때는 호출 직후 90도였고 다음 틱에 55.43도로 돌아왔다. 플레이어의 좌석 잠금, 로컬 입력, 장식 승객의 회전을 따로 시험한다. 원격 관찰자와 다른 버전은 미측정이다.
+
+[실험 순서와 예제 팩 만들기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sightline) · [각도표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sightline-angles.json)
+
 ## 내 탈것에 적용하기
 
 1. `addons/rider-link-kit/bp/entities/kart_red.json`을 바탕으로 좌석과 `lock_rider_rotation`을 설정한다. 주기, 진폭, 각도, 위상은 `client_sync` 프로퍼티로 둔다.
