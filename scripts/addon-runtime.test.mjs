@@ -4037,3 +4037,40 @@ test('weave merges matching player baselines and rejects collisions or incompati
   assert.deepEqual(at('none').visible, []);
   assert.deepEqual(at('both').visible, [...at('wing').visible, ...at('crown').visible]);
 });
+
+test('boxstore keeps the measured stacks after a clean restart and distinguishes a second copy from a new stack', () => {
+  for (const host of ['windows', 'bds']) {
+    const rows = result('boxstore').filter(r => r.host === host);
+    const find = (session, step) => rows.filter(r => r.session === session && r.step === step);
+    const initial = rows.find(r => r.direct);
+    assert.equal(initial.direct[0], 'TypeError');
+    assert.equal(initial.stored, 'unchanged');
+    const raw = rows.filter(r => r.source !== undefined);
+    assert.deepEqual(raw.map(r => r.encoded), ['{}', '{}', '{}', '{}']);
+    const orig = raw.map(r => r.item);
+    assert.deepEqual(rows.filter(r => r.clone !== undefined).map(r => r.item), orig);
+    assert.equal(orig[0].damage, 137);
+    assert.equal(orig[0].serial, 'pick-17');
+    assert.deepEqual(orig[1].book[3], ['page one', null]);
+    assert.equal(orig[1].book[4][1].rawtext[1].text, '17');
+    assert.deepEqual(orig[2].bag, [[0, 'minecraft:amethyst_shard', 13, null]]);
+    assert.deepEqual(orig[3].bag, [[0, 'minecraft:emerald', 17, 'Hidden'], [26, 'minecraft:stick', 5, null]]);
+    assert.equal(rows.find(r => r.saved).sourceAfter, 'minecraft:air');
+    assert.deepEqual(rows.find(r => r.phase === 'run').present, [true, true]);
+    assert.deepEqual(rows.find(r => r.phase === 'read').present, [false, true]);
+    assert.equal(find(2, 'ram')[0].found, false);
+    for (const [session, step] of [[1, 'ram'], [1, 'disk'], [2, 'disk'], [2, 'again']]) {
+      assert.deepEqual(find(session, step).map(r => r.item), orig);
+      assert.deepEqual(find(session, step + 'Box')[0].contents, orig[3].bag);
+    }
+    const brief = find(2, 'brief').map(r => r.item);
+    assert.equal(brief[0].damage, 0);
+    assert.deepEqual(brief[1].book, [true, '', '', [], []]);
+    assert.deepEqual(brief[2].bag, []);
+    assert.deepEqual(find(2, 'briefBox')[0].contents, []);
+    const db = rows.find(r => r.db).db;
+    assert.equal(db.ram, null);
+    assert.equal(db.disk[1]['pick-17'], 1);
+    assert.equal(db.disk[1].Hidden, 1);
+  }
+});

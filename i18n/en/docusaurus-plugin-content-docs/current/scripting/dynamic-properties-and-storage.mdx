@@ -156,6 +156,31 @@ Copy `trials/addon-runtime/palette.mjs` from the wiki repository to `scripts/cod
 
 These counts describe returned permutations. They do not establish persistence after placement or neighbor updates, waterlogging, container contents or behavior on other game builds.
 
+import StoredStack from '@site/src/examples/StoredStack.mdx';
+
+## Restoring items and their contents across a world restart
+
+For mail or loadout presets that preserve signed books and filled shulkers, **save a dedicated one-block barrel as a world structure and store its ID in a dynamic property.** If you only need the type and count, an explicit JSON record is simpler.
+
+We tested Windows local play and an unattended BDS on stable 1.26.71.1 with experiments off and `@minecraft/server` 2.12.0. Passing a pickaxe directly to `world.setDynamicProperty` raised a `TypeError` and left the old string in place. `JSON.stringify(stack)` returned `"{}"` for each of the four stacks. Within the same session, `clone()` preserved the fields below.
+
+| Item | Recreated from type and amount | World structure after restart |
+| --- | --- | --- |
+| Diamond pickaxe | Damage 0, no added attributes | Damage 137, Unbreaking II, matching name, lore, dynamic property, keep-on-death flag and place/destroy lists |
+| Signed book | Signed flag true, empty title, author and pages | `Notebook`, `Lab`, matching plain text and RawMessage pages |
+| Bundle | Empty | 13 amethyst shards |
+| Shulker box | Empty | 17 emeralds named `Hidden` in slot 0 and five sticks in slot 26 |
+
+![The top row holds the four restored stacks. The bottom row was built from type and count. The top shulker tooltip shows both stacks.](/img/design/addon-runtime/boxstore-filled.png)
+
+Immediately after capture, `getWorldStructureIds()` listed both `Memory` and `World`. We emptied and removed the original barrel, shut down normally and reopened the world in a new process. Only `World` remained. We restored it twice and used an upward dispenser to place each shulker and check both slots again.
+
+<StoredStack />
+
+`place` makes a copy. Placing the same ID again produced all four items again. This example keeps the original. Single-claim mail requires a separate claim record and a recovery plan. Reserve the coordinates, allocate unique IDs and account for orphaned structures if recording the reference fails. A successful `get` right after capture does not establish disk durability.
+
+[Reproduction and readings](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#boxstore) · [Native paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/boxstore.md). We did not test every internal tag on other items, abrupt shutdown or simultaneous claims.
+
 ## Storage on entities and players
 
 ```javascript
@@ -281,7 +306,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### ItemStack and large storage
 
-- **Lossless ItemStack preservation**: DP serialization loses NBT-only data (shulker contents, ominous bottle level, goat horn sound, banner patterns, trims). Recommended: copy into a custom entity inventory and save it with `world.structureManager.createFromWorld(id, dim, loc, loc, {includeBlocks:false, includeEntities:true, saveMode: StructureSaveMode.World})` and remove the entity (memory cache + restore from the structure on reload), or a chest structure. Libraries: QIDB (needs real ItemStack storage; Map-like storage, no orphan key GC; moved to TickingAreaManager + a `ready` Promise on 2026-09-22, fixed storage location (27000,318,27000), needs Beta APIs), Carchi777 QUICK-ITEM-DATABASE (`https://github.com/Carchi777/QUICK-ITEM-DATABASE` , fork `https://github.com/Aevarkan/item-database`). Entities themselves also cannot be stored in DPs, so use structures (bedrock-boost `EntitySaver`: `https://github.com/Bedrock-OSS/bedrock-boost/blob/main/src/utils/EntitySaver.ts`).
+- **Community suggestions for storing ItemStacks** — Recording only the type and amount loses extra data such as shulker contents. One approach is to copy into a custom entity inventory and save it with `world.structureManager.createFromWorld(id, dim, loc, loc, {includeBlocks:false, includeEntities:true, saveMode: StructureSaveMode.World})` and remove the entity (memory cache + restore from the structure on reload), or a chest structure. Libraries: QIDB (needs real ItemStack storage; Map-like storage, no orphan key GC; moved to TickingAreaManager + a `ready` Promise on 2026-09-22, fixed storage location (27000,318,27000), needs Beta APIs), Carchi777 QUICK-ITEM-DATABASE (`https://github.com/Carchi777/QUICK-ITEM-DATABASE` , fork `https://github.com/Aevarkan/item-database`). Entities themselves also cannot be stored in DPs, so use structures (bedrock-boost `EntitySaver`: `https://github.com/Bedrock-OSS/bedrock-boost/blob/main/src/utils/EntitySaver.ts`).
 - **QIDB V4** (Quick Item Database, `https://github.com/MineCart7/QUICK-ITEM-DATABASE`): saves ItemStacks with their NBT without stringifying. Keys may contain `-`, so `player.id` works as a key. Saving runs in the background with `system.runJob`, and the `saveTime` setting is its ms limit. It has `pending`, `flush(key)`, `unload(key)`, runtime `settings` and `QIDB.packs`, and two add-ons using QIDB in one world detect each other and warn about namespace clashes. License: Marketplace use needs an agreement with the author, and credit is required elsewhere.
 - **DB libraries**: `https://github.com/AutoAsteroid/script-api-database` (`world.db`, `player.db`, supports external JSON through server-net), KinetixDB (`https://github.com/DevelopmentKinetix/KinetixDB` , document-style insert/find/upsert), Paradox data-hive.ts. For numeric data of ~5000 players a DP DB is enough, an external DB costs latency and money, and one large JSON risks corruption. Use an external HTTP DB only as cold storage.
 - **ShulkerDB** (`https://github.com/Duskaraa/shulkerdb` , v1.2.0 2026-11-19): Map-like storage that bundles several JSON records into one DP (2,000 records in 12 keys) and batch-saves every second. ShulkerVault keeps real ItemStacks in storage entities (the performance claim against QIDB is disputed). A QIDB key holds up to 1024 items, so comparing with "200 keys of one item each" puts QIDB at a disadvantage; with 200 items in one key both performed about the same. A fair benchmark measures both storage layouts, and when timing with the `Date.now()` difference before and after, run it several times because values vary from run to run.

@@ -1143,3 +1143,12 @@ Windows 정식판 1.26.71.1에서 여섯 개의 새 로컬 평지 월드를 열�
 카메라 대조는 `/tp @s 0.5 -60 0.5 0 0` 뒤 `/camera @s set minecraft:free pos -0.8 -58.5 3.9 facing 0.5 -58.9 0.5`를 사용했다. [스크립트](weave.js)가 이벤트 6틱 뒤 속성을 읽었다. `visible`은 사진에서 판독한 외형이다. 마치면 `/camera @s clear`로 되돌린다.
 
 [병합 CLI](merge-player.mjs)에 각 종류별 공통 원본과 두 수정본을 주면 새 경로에만 쓴다. `serverPlayer([])`와 `clientPlayer([])`를 원본으로 쓰고 `weaveab`의 대응 파일들을 넣어 [병합한 결과](player-merge.mjs)가 `weaveboth`에서 시험한 파일과 양쪽 모두 바이트 단위로 일치했다. `scripts.animate`와 `render_controllers`는 원본 뒤에 붙인 부분만 병합하며 같은 이름에 다른 값을 넣으면 중단한다. 외부 파일·UUID·동시 제어의 의미를 자동으로 해결하지 않는다.
+
+## boxstore
+
+Windows 정식판 로컬과 무인 BDS 1.26.71.1, 실험 꺼짐, 최소 엔진 1.26.70, `@minecraft/server` 2.12.0. 새 평지에 `boxstore` BP 하나만 쓴다. **시험용 월드 전용이다.** (-5,64,0)부터 (10,66,6) 부근의 블록을 교체하고 아이템을 복사한다. 서버는 콘솔에서 실행하며 시험 중 ticking area를 쓴다.
+
+1. 플레이어는 `/tp @s 4.5 65 2 0 28` 후 `/scriptevent aw:archive run`, 콘솔은 슬래시 없이 이벤트만 실행한다. `done`까지 기다린다. 셜커를 깨서 얻은 드롭, 책, 곡괭이, 꾸러미의 원본과 `clone`을 비교한다. `destroy`와 `place` 목록은 정렬했다. 책의 두 배열에서 해당 형식이 아닌 위치는 JSON으로 쓰면 `null`이다.
+2. 게임이나 BDS를 정상 종료하고 같은 월드를 새 프로세스에서 연다. 같은 위치로 이동한 뒤 `/scriptevent aw:archive read`. [실측](results/boxstore.json)에서 `session` 1·2의 `present`는 Memory, World 순이다. `disk`와 `again`은 별도 배치다. `brief`는 종류와 수량만 저장한 대조군이다. `Box`로 끝나는 행은 각각 위쪽 발사기로 다시 놓은 셜커다.
+3. Windows 화면 대조는 `read`가 끝난 뒤 `/scriptevent aw:archive preview`를 한 번 실행하고 (4,65,4)의 통을 연다. 첫 줄이 World, 세 번째 줄이 brief다. [게임 재시작](results/boxstore-read.png) · [곡괭이](results/boxstore-pick.png) · [서명 책](results/boxstore-book.png) · [꾸러미](results/boxstore-bundle.png) · [채운 셜커](../../static/img/design/addon-runtime/boxstore-filled.png) · [빈 셜커](results/boxstore-empty.png).
+4. 닫은 월드 사본은 [city와 같은 환경](#city)에서 `python trials/addon-runtime/boxstore-db.py <저장된월드경로>`로 검사한다. [보조 코드](boxstore-db.py)는 임시 사본에 한해 LevelDB를 연다. `db`는 키별 값의 길이와 문자열 출현 횟수다. 별도의 [정적 분석](../../native-notes/addon-runtime/boxstore.md)에서 저장 분기를 확인했다.

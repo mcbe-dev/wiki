@@ -187,6 +187,7 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  scenario('boxstore', root => [pack(root, 'boxstore', 'boxstore', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
   const ab = ['plumes', 'crest'], ba = [...ab].reverse(), both = ['together'];
   for (const [name, server, client] of [
     ['weaveab', ab, ab], ['weaveba', ba, ba], ['weaveclient', both, ab], ['weavereverse', both, ba],
