@@ -574,7 +574,7 @@ import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
 - 탑승자가 탈것을 조종하게 하려면 Chicken Jockey 코드를 복사하고 탑승자 회전을 잠근다. `body_rotation_always_follows_head`로 탈것이 탑승자 시선을 따라 돈다. 비 플레이어 탑승자의 조종은 해결되지 않았다.
 - 커스텀 탈것이 일정 각도를 넘으면 회전이 튄다(`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle`도 튀거나 느림). 해결책을 찾지 못했다.
 - `rider_can_select_entity`는 탈것을 때릴 수 있게 하므로 damage sensor로 취소한다. 키 큰 탑승 엔티티에는 `rider_can_interact`, `custom_hit_test`를 쓴다. 생존 모드에서는 약 6블록 높이 이상 타격이 등록되지 않는다.
-- 물에 들어가면 하차하는 문제는 좌석을 높여야 했다. 월드를 다시 불러오면 하차할 수 있으니 센서로 감지해 더미를 재스폰하고 다시 태운다.
+- 물에 들어가면 하차하는 문제는 좌석을 높여야 했다. 월드를 다시 열 때 빈 좌석이 보여도 [원래 승객의 ID부터 확인한다](#restoring-dummy-passengers-after-reopening-a-world).
 - 높은 좌석에서 인벤토리가 바로 닫히면 [블록 안의 원점 위치와 보관함 배치](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open)를 확인한다. Windows 1.26.71.1 로컬 생존에서 좌석 `[0, 5.3, 2.3]`은 닫혔다. 원점을 3블록 올리고 모델과 좌석을 같은 만큼 내리자 같은 위치에서 물건을 옮길 수 있었다. `{실측}`
 - 고정 좌석 여러 개는 좌석을 가진 본체와 미리 스폰한 탑승 엔티티를 쓴다. 회전 포탑은 자식 엔티티를 본체의 탑승자로 두고 플레이어를 포탑에 태운다.
 - 플레이어에게 엔티티를 태우려면 `/ride`와 parrot 계열 family(`parrot_tame`)를 쓰거나 `player.json` rideable을 수정한다. 위치와 회전은 `player.json` rideable이 정한다. 물고기 몹은 다른 엔티티를 탈 수 없다(하드코딩). 탄 엔티티는 공격, 인계철선, 피스톤, 압력판, 흐르는 물에 취약하다. 탑승자는 밀리지 않고 1인칭에서 렌더링되지 않는다. 2026-11-15에도 parrot식 좌석 엔티티는 `player.entity.json`과 렌더 컨트롤러를 고쳐도 1인칭에서 보이지 않았고, 제안된 대안은 어태처블(아이템이 있어야 함)이었다.
@@ -589,6 +589,32 @@ import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
 - 소유자만 탈 수 있는 테이밍 탈것은 "탑승자가 주인" JSON 필터가 없으니 스크립트를 쓴다. Happy ghast/ghastling은 서서 탈 수 있는 이동 플랫폼이고 `"minecraft:is_collidable": {}`로 위에 설 수 있다.
 - 기본 탑승 정원은 좌석 수와 같다. `seat_count` 2에 좌석 2개면 `addRider`가 true, true, false였고 좌석 3개(`seat_count` 3)면 3명까지 탔다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13). 인원 한도는 좌석별 `min_rider_count`/`max_rider_count`로 정한다.
 - 좌석 활성화는 탑승자 수 N 기준이다. N이 `min_rider_count` 이상 `max_rider_count` 이하인 좌석만 쓰이고 기존 탑승자는 다시 배정된다. 좌석 s0(min 0, max 1), s1(min 2, max 2), s2(min 2, max 2)에서 r1은 처음 s0 `(0,1,0)`에 앉았다가 r2가 타자 s1 `(0,1,1)`로 옮겨졌고 r2는 s2 `(0,1,-1)`에 앉았다. 세 번째 `addRider`는 false였다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13).
+
+import Sidecars from '@site/src/examples/Sidecars.mdx';
+
+### 월드를 다시 열 때 더미 승객 복구하기
+
+**[`entityLoad`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityloadafterevent?view=minecraft-bedrock-stable)에서 [`getRiders()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable)가 비어 있어도 그 자리에서 승객을 새로 만들지 않는다.** 저장된 승객이 나중에 원래 ID로 연결될 수 있다. 먼저 본체와 승객에 서로의 ID를 저장한다. 나중에 [`world.getEntity(id)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable)로 같은 개체를 찾고, 승객의 [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable) 방향에서도 연결을 확인한다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 카트 12대에 조명 두 개씩을 태운 월드 두 개를 각각 저장하고 메인 메뉴에서 다시 열었다. 두 월드 모두 돌아온 본체 11대 전부 로드 콜백에서 승객이 0명이었다. 첫 월드의 청크 경계를 걸친 카트 두 대는 1틱 뒤 한 명, 5틱 뒤 두 명이었다. 다른 월드에서는 같은 경계 좌석이 1틱 뒤 이미 다 찼다.
+
+| 저장 전 구성 | 다시 열고 확인한 결과 |
+| --- | --- |
+| 일반 2인승, `persistent` 생략, 승객 물리 끔, 청크 경계, [`addrider`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable)로 생성, 그룹 안의 좌석 | 별도 보충을 하지 않은 첫 월드에서 여섯 대 모두 5틱 뒤 두 ID가 그대로 연결됐다. |
+| 승객만 [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable) | 두 ID가 사라졌다. `addrider`를 둔 본체에도 다시 생기지 않았다. |
+| 본체만 `transient` | 본체가 사라지고 저장된 조명 두 개는 바닥에 남았다. |
+| 저장 전 둘째 조명을 내림 | 그대로 두면 한 명만 탔다. 40틱 뒤 직접 확인해 다시 태운 쪽은 41틱 표본에서 두 ID가 모두 원래대로였다. |
+| 로드 콜백에서 즉시 두 자리 보충 | 새 두 ID가 자리를 차지했고 원래 두 ID는 바닥에 남았다. |
+
+| 네 개가 겹쳐 두 개처럼 보이는 상태 | 본체만 세 블록 옮긴 뒤 |
+| --- | --- |
+| ![카트 위 주황색과 연두색 조명만 보인다.](/img/design/addon-runtime/sidecars/early-seat.png) | ![왼쪽 청록색 바닥에 원래 조명이 남고 오른쪽 카트 위에 새 조명이 있다.](/img/design/addon-runtime/sidecars/early-split.png) |
+
+시연 팩에서 `/summon aw:sc_patch -2.5 64 0.5 0 0`과 `/summon aw:sc_renew 3.5 64 0.5 0 0`으로 카트를 하나씩 놓는다. Y는 평지 높이에 맞춘다. `/ride @e[type=aw:sc_cap] stop_riding`으로 첫 카트의 연두색 조명을 내리고 저장한 뒤 다시 연다. 두 카트 모두 두 자리로 돌아온다. `patch`는 4블록 안에 같은 소속의 원래 조명이 남아 있을 때만 다시 태운다. `renew`의 `transient` 조명은 없어져도 되는 장식이라 로드 뒤 다시 만든다.
+
+<Sidecars />
+
+40틱은 이 예제의 점검 시점이다. 아직 다른 청크가 열리지 않았다면 찾지 못한 영구 승객을 그대로 두고 해당 청크가 열릴 때 다시 확인한다. 이 코드는 카트 로드 시 한 번만 점검한다. 같은 종류의 승객을 여럿 태우는 경우, 플레이어 승객과 원격 서버는 시험하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sidecars) · [저장 전후 ID와 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sidecars.json) · [저장 연결 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sidecars.md)
 
 ### 메뉴 없이 누른 좌석에 앉기
 

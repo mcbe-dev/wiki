@@ -2179,3 +2179,21 @@ Use a new output path. The demo and lab use the same pack IDs. Activate only one
 The `force` log field is the candidate from the converter in every mode. Only step and kick use it. Match the controls in rows 37–39 and 85–87 before drawing conclusions from a single run. Rows 9–32 cover three inputs at eight headings. Rows 59–81 are controller input delivered to the game through the test relay. These stick values skip the physical controller dead zone. Setup 47 has no use callback and 57 repeats its trial. Inspect `before`, `after` and all ten time points because a first sample can be unchanged. The demo never subscribes to the setup event.
 
 The API values describe intended movement, not the identity of a physical key. Use held inputs away from mobs and interactive blocks when reproducing this item. Pocket controls, multiplayer timing and independent hardware were not measured.
+
+## sidecars
+
+Windows 정식판 1.26.71.1 로컬 평지 크리에이티브, 실험 기능 끔, 키보드와 마우스. 월드당 BP와 RP 한 쌍, 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 실험판은 월드 규칙, 게임 모드와 시점, X −4…23, Y 63, Z −4…21 바닥을 바꾸므로 다른 팩이 없는 폐기용 새 월드에서만 사용한다.
+
+```sh
+node trials/addon-runtime/sidecars.mjs sidecars-lab
+node trials/addon-runtime/sidecars.mjs Sidecars.mcaddon --demo
+node --test scripts/sidecars.test.mjs
+```
+
+1. `sidecars-lab`을 시나리오로 `world.mjs`에 넘겨 새 월드를 만든다. 콘텐츠 로그 파일을 켜고 `/scriptevent aw:sc start` 뒤 30틱 이상 기다린다. `/tp @s 9.5 64 19.5 180 0`, `/scriptevent aw:sc view all`과 `/scriptevent aw:sc view patch`로 12대와 조명 한 쌍을 본다.
+2. `/scriptevent aw:sc eject`로 `off`와 `patch`의 둘째 조명을 내린다. 12틱 뒤 `/scriptevent aw:sc check`, `/scriptevent aw:sc clean`을 실행한다. 메인 메뉴로 저장 종료한 뒤 같은 월드를 다시 연다. `/reload`로 대체하지 않는다. 본체 로드 뒤 70틱 이상 기다려 `check`와 `view all`을 반복한다.
+3. 별도 새 월드에서 1~2를 반복하되 저장 종료 전에 `/scriptevent aw:sc race`를 추가한다. 실험용 비교로만 `base`는 로드 즉시, `edge`와 `group`은 1틱과 5틱 뒤 빈자리를 채워 본다. 재입장 후 `check`와 `view base`로 확인하고 `/tp @e[type=aw:sc_base] 3.5 64 -0.5 0 0`으로 본체만 옮긴다. `check` 뒤 `/camera @s set minecraft:free pos 7.5 68 3.5 facing 3.5 64.5 1`로 원래 승객이 바닥에 남았는지 본다. `/scriptevent aw:sc clean`으로 카메라와 HUD를 초기화한다.
+4. `[car]` 행의 ID는 월드마다 처음 나타난 순서로 치환한다. [435행](results/sidecars.json)의 `restore`와 `early` 배열에서 각각 `built`, `load`, `watch`, `check`를 비교한다. 두 월드에서 복귀한 11대씩 로드 순간에는 모두 비어 보였다. 첫 월드에서 경계 두 대의 원래 두 번째 승객은 2틱 뒤 로드되고 5틱 표본에 양쪽 모두 연결됐다. 다른 월드에서는 같은 배치가 1틱 뒤 이미 연결됐다. 즉시 보충한 본체는 새 둘만 데려가고 원래 둘은 바닥에 남았다.
+5. 시연판 `Sidecars.mcaddon`은 위 실험 명령과 바닥 변경을 포함하지 않는다. 다른 새 월드에 두 내부 팩을 그대로 활성화해 `/summon aw:sc_patch -2.5 64 0.5 0 0`과 `/summon aw:sc_renew 3.5 64 0.5 0 0`으로 한 대씩 소환했다. `/ride @e[type=aw:sc_cap] stop_riding`과 `/kill @e[type=aw:sc_flare]` 실행 후 저장 종료하고 재입장하니 둘 다 두 개가 보였다. 콘텐츠 로그 오류 0건. 운영체제의 파일 연결을 통한 설치, 원격 플레이어와 같은 종류의 승객 여러 명은 확인하지 않았다.
+
+[실험 제어](sidecars-lab.js) · [복구 코드](sidecars.js) · [팩 생성기](sidecars.mjs) · [화면 14장](../../static/img/design/addon-runtime/sidecars) · [저장 링크 판독](../../native-notes/addon-runtime/sidecars.md)

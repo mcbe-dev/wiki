@@ -574,7 +574,7 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - To make a rider control the mount, copy the Chicken Jockey code and lock the rider rotation. With `body_rotation_always_follows_head` the mount turns with the rider's gaze. Controlling by a non-player rider is unresolved.
 - A custom mount's rotation jumps when it passes a certain angle (`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle` also jump or are slow). No fix was found.
 - `rider_can_select_entity` lets you hit the mount, so cancel it with a damage sensor. For tall riding entities use `rider_can_interact` and `custom_hit_test`. In survival mode, hits above about 6 blocks of height are not registered.
-- The problem of dismounting when entering water needed the seat to be raised. Reloading the world can dismount, so detect it with a sensor, respawn the dummy and ride again.
+- Raising the seat fixed dismounting in water. If the seat looks empty when reopening the world, [check the saved rider ID first](#restoring-dummy-passengers-after-reopening-a-world).
 - If an elevated seat closes its inventory immediately, check [the origin within its block and the locker placement](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open). In local Survival on Windows 1.26.71.1, the screen closed at seat `[0, 5.3, 2.3]`. Raising the origin three blocks and lowering the seat and model by the same amount allowed item transfers from the same position. `{measured}`
 - For several fixed seats, use a body that has the seats and pre-spawned riding entities. A rotating turret puts a child entity as a rider of the body and puts the player on the turret.
 - To put an entity on a player, use `/ride` and a parrot-line family (`parrot_tame`) or modify `player.json` rideable. Position and rotation are decided by `player.json` rideable. Fish mobs cannot ride other entities (hardcoded). A ridden entity is vulnerable to attacks, tripwires, pistons, pressure plates and flowing water. Riders are not pushed and are not rendered in first person. On 2026-11-15 a parrot-style seat entity was still not visible in first person even after editing `player.entity.json` and the render controller, and the suggested alternative was an attachable (needs an item).
@@ -589,6 +589,32 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - For an owner-only tamed mount there is no "rider is the owner" JSON filter, so use scripts. The Happy ghast/ghastling is a moving platform you can ride standing, and you can stand on top with `"minecraft:is_collidable": {}`.
 - The default rider capacity equals the seat count. With `seat_count` 2 and 2 seats `addRider` returned true, true, false, and with 3 seats (`seat_count` 3) up to 3 riders boarded `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). The rider limits are set by the per-seat `min_rider_count`/`max_rider_count`.
 - Seat activation depends on the rider count N. Only seats with `N >= min_rider_count` and `N <= max_rider_count` are used, and existing riders are reassigned. With seats s0 (min 0, max 1), s1 (min 2, max 2) and s2 (min 2, max 2), r1 first sat in s0 `(0,1,0)`, moved to s1 `(0,1,1)` when r2 joined, and r2 took s2 `(0,1,-1)`. The third `addRider` returned false `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13).
+
+import Sidecars from '@site/src/examples/Sidecars.mdx';
+
+### Restoring dummy passengers after reopening a world
+
+**An empty [`getRiders()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable) in [`entityLoad`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityloadafterevent?view=minecraft-bedrock-stable) is too early to justify spawning replacements.** Saved riders can reconnect later with their original IDs. Store each side's ID on the other entity. Later, look up the same passenger with [`world.getEntity(id)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable) and check the reverse link through [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable).
+
+`{measured}` Windows release 1.26.71.1, local, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0. We saved two worlds with twelve carts each and two passenger lamps per cart, then reopened each from the main menu. All eleven returning carts in each world reported zero passengers in their load callbacks. Two carts straddling a chunk boundary had one passenger after one tick and both after five in the first world. Those same layouts had both passengers after one tick in the other world.
+
+| Before saving | Observed after reopening |
+| --- | --- |
+| Standard pair, `persistent` omitted, rider physics disabled, chunk boundary, [`addrider`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable) pair, seats in a group | In the first world, all six carts had both original IDs by tick 5 without intervention. |
+| [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable) on riders only | Both IDs disappeared. Even the `addrider` cart stayed empty. |
+| `transient` on the cart only | The cart disappeared and both saved lamps remained on the ground. |
+| Second lamp dismounted before saving | One rider stayed aboard without repair. A check at tick 40 reattached the original lamp on the other cart. Both original IDs were present at tick 41. |
+| Both seats refilled inside the load callback | Two new IDs occupied the seats. The original two remained on the ground. |
+
+| Four overlapping lamps look like two | After moving only the cart three blocks |
+| --- | --- |
+| ![Only the orange and green lights on top are visible.](/img/design/addon-runtime/sidecars/early-seat.png) | ![The original pair remains on the cyan floor at left while the new pair rides away on the right.](/img/design/addon-runtime/sidecars/early-split.png) |
+
+In the demo, summon one each with `/summon aw:sc_patch -2.5 64 0.5 0 0` and `/summon aw:sc_renew 3.5 64 0.5 0 0`. Adjust Y to the level floor. Dismount the first cart's green lamp with `/ride @e[type=aw:sc_cap] stop_riding`, save and reopen. Both carts regain two lamps. `patch` reattaches only the original detached lamp assigned to it within four blocks. `renew` recreates disposable `transient` lights after loading.
+
+<Sidecars />
+
+The example checks once, 40 ticks after the cart loads. If a saved rider's chunk may still be unavailable, leave that seat alone and check again when the chunk loads. Multiple passengers of the same type, player passengers and remote servers remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sidecars) · [Before and after IDs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sidecars.json) · [Native link reader](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sidecars.md)
 
 ### Picking a seat without a menu
 
