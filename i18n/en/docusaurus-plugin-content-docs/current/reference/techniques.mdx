@@ -1226,6 +1226,55 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed** A single join took 17,629.5 ms before reducing the packs and 11,407.1 ms afterwards.
 - **Open question** Does the difference persist across runs with equal cache state?
 
+### Chunk packet serialization and validation limits<RuleAnchor id="tech-chunk-packet-limits" />
+
+[Read the guide](../server/protocol-basics.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** All 18 BDS chunk-related packets return a 10 MiB (0xa00000) max size; LevelChunkPacket (58), SubChunkPacket (174), and SubChunkRequestPacket (175) are CerealOnly (mode 5), and the other 15 use Dual mode.
+- **Code review · Windows BDS · 1.26.71.1** BDS LevelChunkPacket::isValid() rejects dimension==3, requires subChunksCount==0 in request mode, and requires blobIds.size() &#62;= subChunksCount + 1 when cacheEnabled is set (empty otherwise).
+- **Code review · Windows BDS · 1.26.71.1** BDS SubChunkPacket::isValid() steps at 0x248 (584 B), allows main heightmap types 0..3 and render heightmap types 0..4, and checks SuccessAllAir (6) and empty Success (1) invariants.
+- **Code review · Windows BDS · 1.26.71.1** The "Client Request SubChunk Limit" Cereal field (hash 0x4e59e625) is registered in both BDS and Windows client 1.26.71.1.
+- **Code review · Windows BDS · 1.26.71.1** BDS SubChunk::deserialize and LevelChunk::deserialize3DBiomes palette jump tables accept only &#123;0, 1, 2, 3, 4, 5, 6, 8, 16&#125;.
+- **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 rejects NetworkChunkPublisherUpdatePacket when savedChunks exceeds 9,216 (0x2400) entries.
+
+### Client blob cache validation and backpressure<RuleAnchor id="tech-blob-cache-limits" />
+
+[Read the guide](../server/protocol-basics.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** Both BDS and Windows client 1.26.71.1 ClientCacheBlobStatusPacket::isValid() require missing&#60;=4095, found&#60;=4095, and missing+found&#60;4096.
+- **Code review · Windows · 1.26.71.1** The Windows client builder stops adding hashes when missing+found&#62;4094 and prunes tracked entries older than 300 s (0x45D964B800 ns).
+- **Code review · Windows · 1.26.71.1** The client ClientCacheMissResponsePacket handler verifies payloads with XXH64(data, len, 0) and calls vtable+0x40 with code 0x31 (49) on unexpected hashes or mismatches.
+- **Code review · Windows BDS · 1.26.71.1** BDS ClientBlobCache uses XXH64(data, len, 0) and caps pending transfers via tier table (200, 100, 40; fallback 20), returning null from startTransfer to pause that tick's sends when exceeded.
+- **Open question** What are the live client blob cache hit ratio, disk/memory caps, and cross-chunk/cross-server coordinate-free lookup behavior?
+
+### BDS chunk send budget, compression, and spawn gate<RuleAnchor id="tech-bds-chunk-budget-and-compression" />
+
+[Read the guide](../server/performance.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** BDS per-tick chunk send budget is 20 for fewer than 4 worker threads and 40 for 4 or more, using client tier table (40, 20, 8) and per-player floor max(1, totalBudget/activePlayers).
+- **Code review · Windows BDS · 1.26.71.1** BDS packet compression calls zlib 1.3.1 raw deflate at fixed level=7 (windowBits=-15, memLevel=8, strategy=0) or snappy; unknown algorithm values fall back silently to ZLib.
+- **Code review · Windows BDS · 1.26.71.1** client-throttle-enabled is absent from the BDS 1.26.71.1 parser and binary strings, while transport-recovery-profile (default=0, fast=1, balanced=2) maps to NetworkSettingsPacket "SCTP Recovery Profile".
+- **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 sends SetLocalPlayerAsInitializedPacket (0x71) only after ECS components 0x48F5D1E7==0x10 and 0x9557C713==0, a sent-once guard, and a virtual predicate all pass.
+- **Open question** What are the repeated join times (C·19) under equal cache state via run-nel-client-trial.mjs, and what are the symbol names of the two EnTT components?
+
+### Resource pack pipelining, modal thresholds, and CDN fallback<RuleAnchor id="tech-pack-pipeline-and-limits" />
+
+[Read the guide](../server/resource-pack-delivery.mdx)
+
+- **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 rejects unsafe pack paths and starts downloads with min(mChunkCount, 100) concurrent ResourcePackChunkRequest packets refilled via a sliding window.
+- **Code review · Windows · 1.26.71.1** The confirmation modal builder chooses 50 MiB or 100 MiB via service 0x153980CF8 (+0x60) when byte&#91;rsi+0xF1A&#93;==1 and auto-accepts total sizes below the threshold.
+- **Code review · Windows BDS · 1.26.71.1** BDS constructs cdn&#95;config.json via SSO immediates, clears CDN URLs for playstation&#95;4&#95;pro and playstation&#95;5&#95;emu, and reverts to legacy world pack downloading on count mismatch.
+- **Open question** What controls the 50 MiB/100 MiB service gate, and how does texturepack-required affect the live confirmation modal and global packs (A·5)?
+
+### BDS config clamps, signaling, and packetlimitconfig<RuleAnchor id="tech-bds-config-and-packet-limits" />
+
+[Read the guide](../server/server-software.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 clamps view-distance&#62;=5, tick-distance to &#91;4, 12&#93;, and server-build-radius-ratio to &#91;0.0, 1.0&#93;, and overrides ctor default client-side-chunk-generation-enabled=false to true in shipped properties.
+- **Code review · Windows BDS · 1.26.71.1** Shipped packetlimitconfig.json defines 5 groups excluding chunk packets (58, 69, 135, 174, 175); the validator allows drainRatePerSec in &#91;0.0, 10000.0&#93; and maxBucketSize in &#91;1, 10000&#93;.
+- **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1, reloading &#91;175, 69&#93; (20/40) succeeded while all 4 out-of-range inputs (-1, 10001, 0, 10001) were rejected with truncated output &#91;ERROR&#93; Failed to load packet limit config: s.
+- **Observed · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 bound &#91;::&#93;:19532 and signed in to signaling even with online-mode=false, echoing un-clamped server.properties values with 0 warnings across 9/9 clean boots (exitCode=0).
+
 ## World generation and dimensions
 
 ### Adjust biome water colors<RuleAnchor id="tech-water" />

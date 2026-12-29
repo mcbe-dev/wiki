@@ -18,6 +18,14 @@ A server **sends resource packs down to the client** during join. The client cac
 - **Cache key**: joining while changing the same UUID through 1.0.0 A → 1.0.0 B (contents only) → 1.0.1 B → 1.0.0 C (version lowered) → 1.0.0 D (+50 KiB) showed A, A, B, A, A. The client does not redownload even when the size the server announces changes, and each version keeps its own cache, so **lowering the version shows what was first downloaded for that version**. Raise the version for hotfixes and never reuse a version number.
 - **Transfer time (local)**: from `ResourcePackDataInfo` to having everything, 10 MiB took 0.6 s, 50 MiB 2.8 s, and 150 MiB 17.8 s (slower than proportional). Chunks are fixed at 102,400 bytes and the client sends several chunk requests ahead. At 150 MiB a "download resource packs?" confirmation appeared (not at 50 MiB or below). Real networks and CDNs were not measured.
 
+### Windows client 1.26.71.1 download pipeline and confirmation modal
+
+Download flow and thresholds verified by static analysis of Windows client `1.26.71.1` (`native-notes/server-join-and-chunks-client-1-26-71.md`). `{code}`
+
+- **Parallel chunk request pipelining**: `ResourcePackFileDownloaderManager::tryStartDownloadingFile` rejects empty filenames, `.`, `..`, or paths containing `/`, `\`, `:`, or `\0` (status `6`). When starting a download, it sends `min(mChunkCount, 100)` concurrent `ResourcePackChunkRequest` packets, and `chunkReceived` sorts out-of-order chunks and slides the window forward by 1 request each time contiguous indices drain. `{code}`
+- **Download confirmation modal thresholds**: The modal builder (`0x1468371A0`), when `byte[rsi+0xF1A] == 1`, chooses **`50 MiB` (`0x3200000`)** or **`100 MiB` (`0x6400000`)** based on the boolean returned by a runtime service (`0x153980CF8` vtable `+0x60`), and auto-accepts without showing the modal if total pack size (`r15`) is below the threshold. `{code}` The 1.26.65 observation above (no modal at 50 MiB or below, modal at 150 MiB) aligns with this range, while the exact condition behind service `0x153980CF8` `+0x60`, how `texturepack-required` maps onto `byte[rbx+0x80]` vs `byte[rsi+0xF1A]`, and live modal behavior (`A · 5`) remain `{needs measurement}`.
+- **Fixed chunk size and `texturepack-required` refusal branch**: Any hardcoded `ResourcePackChunkData` size (`102,400` B) and the BDS `texturepack-required` refusal branch were not located in this static pass. `{needs measurement}`
+
 ## gophertunnel delivery settings (MIT)
 
 The gophertunnel `Listener` splits pack data into chunks and sends them. (Source: gophertunnel, minecraft/resource_pack_delivery.go)
@@ -176,3 +184,5 @@ The evidence that an encrypted pack was trusted in Ore UI file lookup up to 26.6
 ```
 
 The detailed requirements (list every non-vanilla RP with its exact version, a direct link, a correct `Content-Length`) are in [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx).
+
+`cdn_config.json` behavior verified by static analysis of Windows BDS `1.26.71.1` (`native-notes/bds-1-26-71-join-and-network.md`): the filename is constructed via SSO-inlined immediates rather than a `.rdata` string. `ServerNetworkHandler::_onClientAuthenticated` clears and skips CDN entries for `"playstation_4_pro"` and `"playstation_5_emu"`, and when `cdnEntries.size() != packInfos.size()` it logs a mismatch (`"Reverting to legacy world pack downloading."`) and clears the CDN list so clients fall back to direct server delivery. `{code}` Live client GUI re-measurement for `A · 5` is pending via `trials/server-join-and-chunks/run-nel-client-trial.mjs`. `{needs measurement}`

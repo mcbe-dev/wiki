@@ -68,6 +68,8 @@
 | 파일 | 짝이 되는 사이트 페이지 |
 | --- | --- |
 | [block-item-definition-nbt.md](./block-item-definition-nbt.md) | `docs/server/custom-items-and-blocks.mdx` "블록·아이템 정의 NBT에서 실측한 것" |
+| [bds-1-26-71-chunks-and-limits.md](./bds-1-26-71-chunks-and-limits.md) | Windows BDS 1.26.71.1 — `docs/server/protocol-basics.mdx`, `docs/server/fake-blocks-and-chunks.mdx`, `docs/server/performance.mdx`, `docs/server/server-software.mdx` (청크 패킷 18종 상한·`CerealOnly`, `isValid()`, 팔레트 비트 폭, 틱당 전송 예산, `ClientBlobCache`, `packetlimitconfig.json`) |
+| [bds-1-26-71-join-and-network.md](./bds-1-26-71-join-and-network.md) | Windows BDS 1.26.71.1 — `docs/server/performance.mdx`, `docs/server/resource-pack-delivery.mdx`, `docs/server/server-software.mdx`, `docs/server/protocol-basics.mdx` (`server.properties` 파서 기본값·클램프, `zlib 1.3.1` `level=7`/`snappy`, `cdn_config.json` SSO 리터럴·폴백, `NetworkSettingsPacket`) |
 
 ## 빌드별 클라이언트 분석
 
@@ -76,6 +78,7 @@
 | [client-1-26-65-findings.md](./client-1-26-65-findings.md) | Windows 1.26.65.1 — `docs/json-ui/files-and-definitions.mdx` 1.11절, `docs/ore-ui/overview.mdx`, `docs/scripting/versions-and-beta.mdx`, `docs/basics/manifest.mdx`, `docs/content/functions-and-commands.mdx` 7절, `docs/rendering/` 머티리얼과 Molang 절 |
 | [client-1-26-70-findings.md](./client-1-26-70-findings.md) | Windows 1.26.70.3 — `docs/content/entities.mdx` 기본값 차이 표·커스텀 블록 위 스폰·엔더 드래곤·`damage_sensor`·`trail`, `docs/json-ui/input-buttons-toggles.mdx` 상자 칸과 폼 슬라이더, `docs/rendering/attachables-and-items.mdx` 장비 칸과 지도, `docs/rendering/sounds.mdx` 볼륨 채널, `docs/server/server-software.mdx` |
 | [client-1-26-71-findings.md](./client-1-26-71-findings.md) | Windows 1.26.71.1 — `docs/design/invui/player-inventory-slot-count.mdx` 등 정적 판독 (파티클 수명·충돌 이벤트, 슬롯 수 확인) |
+| [server-join-and-chunks-client-1-26-71.md](./server-join-and-chunks-client-1-26-71.md) | Windows 1.26.71.1 — `docs/server/protocol-basics.mdx`, `docs/server/performance.mdx`, `docs/server/resource-pack-delivery.mdx`, `docs/server/fake-blocks-and-chunks.mdx` (리소스팩 병렬 다운로드·확인 창 임계값, `SetLocalPlayerAsInitializedPacket` 게이트, `ClientCacheBlobStatusPacket`, `savedChunks` 상한) |
 
 ## 실측 기록과 시험 키트
 

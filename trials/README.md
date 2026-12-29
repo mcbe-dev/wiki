@@ -13,6 +13,7 @@
 | [r161-190/](./r161-190/README.md) | R161–R190 Vibrant Visuals 화면 필터 연구 키트 (결과는 `native-notes/runtime-trials-1-26-71/`) |
 | [render-layers/](./render-layers/README.md) | Layer Lab 렌더 레이어 대조용 팩 생성기 (`generate.py`, `spin.py`, Windows 1.26.71.1) |
 | [render-masks/](./render-masks/README.md) | 엔티티 마스크·스텐실 프로브 생성기 (`native-notes/render-masks/findings.md` 대응, Windows 1.26.71.1) |
+| [server-join-and-chunks/](./server-join-and-chunks/README.md) | Windows BDS 1.26.71.1 패킷 제한·`server.properties` 클램프 실측 키트와 NEL MCP 클라이언트 실행기(`A·5`, `C·19` 대기) |
 
 ## 실측 로그 자동 대조
 

@@ -20,7 +20,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 **완료 기준**  동일 기기에서 캐시 상태를 고정하고 접속 순서를 교차한다. 다운로드 완료·월드 전송·초기화 시각과 표본 분포를 분리한다.
 
-[performance.mdx L83](../../docs/server/performance.mdx#L83) · [resource-pack-delivery.mdx L19](../../docs/server/resource-pack-delivery.mdx#L19)
+[performance.mdx L91](../../docs/server/performance.mdx#L91) · [resource-pack-delivery.mdx L19](../../docs/server/resource-pack-delivery.mdx#L19)
 
 ## 주제 보강 후보
 
@@ -33,19 +33,19 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 83 |
-| 네이티브 참조 | 22 |
+| 실측 표기 | 85 |
+| 네이티브 참조 | 32 |
 | 두 신호가 같은 행 | 7 |
-| 코드 표기 | 64 |
+| 코드 표기 | 80 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 8 |
 | 커뮤니티 언급 | 30 |
 | 추론 표기 | 5 |
-| 실측과 버전 언급 | 25 |
-| 실측과 환경 언급 | 21 |
-| 재현 자료 경로 | 11 |
-| 추가 확인 후보 | 27 |
+| 실측과 버전 언급 | 27 |
+| 실측과 환경 언급 | 23 |
+| 재현 자료 경로 | 16 |
+| 추가 확인 후보 | 34 |
 | 충돌 표시 후보 | 1 |
 
 ## 본문별 대조
@@ -57,12 +57,12 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [server/crafting-data](../../docs/server/crafting-data.mdx) | 0 | 0 | 0 | 1 | 0 | 0 |
 | [server/custom-items-and-blocks](../../docs/server/custom-items-and-blocks.mdx) | 1 | 13 | 8 | 1 | 0 | 1 |
 | [server/dragonfly-notes](../../docs/server/dragonfly-notes.mdx) | 0 | 4 | 0 | 0 | 0 | 0 |
-| [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 0 | 2 | 0 | 0 |
+| [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 1 | 2 | 0 | 2 |
 | [server/implementation-matrix](../../docs/server/implementation-matrix.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
-| [server/performance](../../docs/server/performance.mdx) | 1 | 6 | 0 | 4 | 0 | 0 |
-| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 5 | 0 | 6 | 0 | 0 |
-| [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 3 | 0 | 2 | 0 | 0 |
-| [server/server-software](../../docs/server/server-software.mdx) | 2 | 7 | 0 | 7 | 0 | 1 |
+| [server/performance](../../docs/server/performance.mdx) | 1 | 6 | 2 | 6 | 0 | 3 |
+| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 6 | 4 | 8 | 0 | 3 |
+| [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 3 | 2 | 5 | 0 | 2 |
+| [server/server-software](../../docs/server/server-software.mdx) | 2 | 8 | 1 | 7 | 0 | 3 |
 
 ## 원문에서 다시 읽을 위치
 
@@ -72,7 +72,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 - server/crafting-data ([32](../../docs/server/crafting-data.mdx#L32))
 - server/custom-items-and-blocks ([151](../../docs/server/custom-items-and-blocks.mdx#L151))
 - server/fake-blocks-and-chunks ([27](../../docs/server/fake-blocks-and-chunks.mdx#L27), [69](../../docs/server/fake-blocks-and-chunks.mdx#L69))
-- server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [89](../../docs/server/performance.mdx#L89))
-- server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [99](../../docs/server/protocol-basics.mdx#L99), [196](../../docs/server/protocol-basics.mdx#L196), [223](../../docs/server/protocol-basics.mdx#L223), [305](../../docs/server/protocol-basics.mdx#L305), [349](../../docs/server/protocol-basics.mdx#L349))
-- server/resource-pack-delivery ([19](../../docs/server/resource-pack-delivery.mdx#L19), [160](../../docs/server/resource-pack-delivery.mdx#L160))
-- server/server-software ([71](../../docs/server/server-software.mdx#L71), [89](../../docs/server/server-software.mdx#L89), [133](../../docs/server/server-software.mdx#L133), [164](../../docs/server/server-software.mdx#L164), [180](../../docs/server/server-software.mdx#L180), [218](../../docs/server/server-software.mdx#L218), [233](../../docs/server/server-software.mdx#L233))
+- server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [65](../../docs/server/performance.mdx#L65), [93](../../docs/server/performance.mdx#L93), [99](../../docs/server/performance.mdx#L99))
+- server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [100](../../docs/server/protocol-basics.mdx#L100), [197](../../docs/server/protocol-basics.mdx#L197), [224](../../docs/server/protocol-basics.mdx#L224), [316](../../docs/server/protocol-basics.mdx#L316), [357](../../docs/server/protocol-basics.mdx#L357), [369](../../docs/server/protocol-basics.mdx#L369), [406](../../docs/server/protocol-basics.mdx#L406))
+- server/resource-pack-delivery ([19](../../docs/server/resource-pack-delivery.mdx#L19), [26](../../docs/server/resource-pack-delivery.mdx#L26), [27](../../docs/server/resource-pack-delivery.mdx#L27), [168](../../docs/server/resource-pack-delivery.mdx#L168), [188](../../docs/server/resource-pack-delivery.mdx#L188))
+- server/server-software ([71](../../docs/server/server-software.mdx#L71), [89](../../docs/server/server-software.mdx#L89), [133](../../docs/server/server-software.mdx#L133), [182](../../docs/server/server-software.mdx#L182), [198](../../docs/server/server-software.mdx#L198), [236](../../docs/server/server-software.mdx#L236), [251](../../docs/server/server-software.mdx#L251))

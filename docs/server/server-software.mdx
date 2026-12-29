@@ -102,7 +102,7 @@ server-authoritative-block-breaking=false
   - 스크립트 커스텀 명령은 `prefix:`가 필요하고 `/test`와 `/prefix:test`가 둘 다 보이며, 하나를 숨기는 옵션은 없다.
 - **`op-permission-level=4`**: 게임 안에서 `/reload`, `/stop`, `/listd`가 보인다. Windows 1.26.65.1 클라이언트 코드는 `listd`를 권한 3, 플래그 `0x6`으로 등록한다 `{코드}`. 로컬 크리에이티브 월드에서는 `/listd`가 서버가 보낸 명령 목록에 있었고 실행하면 `commands.generic.error.permissions`였다 `{실측}`. 거부 원인은 권한 수준이 아니라 플래그 `0x6`의 플레이어 출처 차단 비트이고, 치트를 끈 단일 플레이어 월드에서는 목록에 없었다 `{코드, 실측}`([클라이언트에 등록된 명령](../content/functions-and-commands.mdx)).
 - **allowlist**: `allowlist.json` 항목에는 `name`, `xuid`, `ignoresPlayerLimit`가 있다. 1.26.10의 allow-list 무시 버그(MCPE-237527)는 1.26.12 핫픽스(2026-04-01경)에서 고쳐졌다.
-- **`packetratelimitconfig`**: rate-limit 유형을 하나만 지원한다. 어느 패킷 ID에 걸리는지는 리버스 엔지니어링으로 알아냈다. 명령 패킷 크래시는 완화하지만, 스크립트에서 이벤트로 받을 수는 없다(로더가 프로세스 출력을 읽어 scriptevent로 넘겨야 한다).
+- **`packetlimitconfig.json`**: rate-limit 유형을 하나만 지원한다. 어느 패킷 ID에 걸리는지는 리버스 엔지니어링으로 알아냈다. 명령 패킷 크래시는 완화하지만, 스크립트에서 이벤트로 받을 수는 없다(로더가 프로세스 출력을 읽어 scriptevent로 넘겨야 한다). BDS `1.26.71.1`의 기본 그룹과 `reloadpacketlimitconfig` 검증 결과는 아래 14.4에 정리했다.
 - **기타 속성**
   - `msa-gamertags-only=true`: `Player.name`이 Xbox gamertag가 된다.
   - `script-watchdog-memory-limit=0`: 스크립트 메모리 watchdog을 끈다(Realms에서는 바꿀 수 없다).
@@ -131,6 +131,24 @@ server-authoritative-block-breaking=false
 - 복사본은 동적 속성과 블록이 서로 맞는 상태로 열리지만, 그 상태는 hold 시점이 아니라 **마지막 정상 저장(종료) 시점**이었다. 저장 이력이 없는 새 월드는 그 세션의 변경이 하나도 없었다.
 - `save query` 목록은 `db/*`, `level.dat`, `level.dat_old`, `levelname.txt`뿐이다. `world_behavior_packs.json`, `world_resource_packs.json`은 따로 복사해야 팩이 붙는다.
 - 자동 저장 주기가 지난 뒤의 hold는 재지 않았다.
+
+### 14.4 BDS 1.26.71.1 설정 검증과 패킷 제한
+
+Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network.md`, `native-notes/bds-1-26-71-chunks-and-limits.md`)과 일회용 라이브 BDS 실행 결과(`trials/server-join-and-chunks/bds-1-26-71-results.json`)다.
+
+- **`server.properties` 기본값과 파서 클램프** `{코드}`:
+  - `view-distance`: 기본 `32`, 파서 하한 `>= 5`(상한 없음).
+  - `tick-distance`: 기본 `4`, 파서 범위 `[4, 12]`.
+  - `server-build-radius-ratio`: 기본 `Disabled`(빈 `optional`), 숫자 입력 시 `[0.0, 1.0]`으로 클램프.
+  - `client-side-chunk-generation-enabled`: 생성자 기본값 `false`, 배포 `server.properties` 기본값 `true`.
+  - `max-threads`: 기본 `8`, 파서 클램프 없음(청크 전송 예산은 `<4` → `20`, `>=4` → `40`으로 분기).
+  - `transport-recovery-profile`: `default=0`, `fast=1`, `balanced=2`를 `NetworkSettingsPacket` `"SCTP Recovery Profile"`로 전달.
+  - `server-portv6`, `client-throttle-enabled`, `transport` 키는 배포 `server.properties`에 없고, `server-portv6`와 `client-throttle-enabled`는 실행 파일 문자열에도 없다.
+- **`packetlimitconfig.json` 기본 그룹과 `reloadpacketlimitconfig`** `{코드}`: 배포 파일의 기본 5개 그룹(`BucketPacketLimitAlgorithm`)은 `[193, 4]`(`drainRatePerSec: 0.0013`, `maxBucketSize: 1`), `[9, 97]`(`10`, `50`), `[93]`(`10`, `50`), `[154]`(`20`, `60`), `[356]`(`1`, `5`)이며 청크 패킷(`58, 69, 135, 174, 175`)은 포함되지 않는다. 검증 범위는 `drainRatePerSec` `[0.0, 10000.0]`, `maxBucketSize` `[1, 10000]`이다.
+- **라이브 BDS `1.26.71.1` 실측** `{실측}`:
+  - 9회 부팅 모두 `Server started.`에 도달해 `stop`으로 정상 종료(`exitCode=0`)했다. `online-mode=false`에서도 `Signed in to signaling service successfully`가 찍혔고 소켓은 `[::]:19532`에 바인딩됐다(`Accepting clients on [::]:19532`).
+  - `view-distance=2`, `tick-distance=2`, `tick-distance=20`, `compression-algorithm=snappy`+`512`, `zlib`+`0`/`1`, `max-threads=2`/`8` 모두 경고 없이 부팅됐고, 시작 로그의 `Contents of server.properties`에는 클램프 전 원본 값이 그대로 출력됐다(콘솔 WARN/INFO 0건).
+  - `reloadpacketlimitconfig`: `[175, 69]`를 `drainRatePerSec: 20, maxBucketSize: 40`으로 추가하면 `[INFO] Packet limit config updated`가 출력됐고, 범위 밖 4건(`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`)은 모두 거부됐지만 콘솔 오류가 `[ERROR] Failed to load packet limit config: s`로 잘려 출력됐다.
 
 ## 호스팅과 배포
 
