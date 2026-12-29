@@ -190,6 +190,39 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 꺼짐, `@minecraft/server` 2.
 
 [두 월드의 색과 로그](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [식 평가와 액터 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
 
+import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
+
+### 모델 없이 앞뒤가 구분되는 입자 고리 만들기
+
+**카메라를 향하는 점의 위치를 세 축으로 나눠 배치한다.** 원 하나를 72등분하고, 같은 원을 Z축으로 1.6블록 떨어뜨려 두 번 그린다. 정면에서는 원근 때문에 크기가 달라지고 옆에서는 두 고리가 분리된다. 각 점은 여전히 `lookat_xyz` 평면이다.
+
+아래는 `aw:gate_halo`의 `components` 전체다. `particles_alpha` 재질과 16×16 흰 텍스처를 썼다. `v.i`는 -1에서 시작해 X 식에서 한 번만 올린다. 0~71과 72~143이 같은 각도를 공유하며 Z는 각각 -0.8과 +0.8이다. Y나 Z 식에서도 번호를 올리면 한 점의 좌표가 서로 다른 순번을 쓰게 된다.
+
+<OrbitalGate />
+
+![측면에서 분리된 두 청록색 고리](/img/design/addon-runtime/arcgate-halo-side.png)
+
+**깊이 확인**에는 같은 X·Y에 여덟 점을 요청했다. Windows 정식판 1.26.71.1 로컬 평지, 실험 끔, 입자 형식 1.10.0, 1100×592 화면에서 중심까지 거리를 7블록으로 유지했다. 스크립트 호출과 리소스 팩만 있는 별도 월드의 `/particle` 명령을 대조했다.
+
+| Z 설정 | 정면 색 영역 | 측면 색 영역 | 측면 가로 위치(px) |
+| --- | ---: | ---: | --- |
+| 모두 0 | 4 | 4 | 550 한 줄 |
+| -1.5와 +1.5 | 8 | 8 | 약 410, 460, 641, 690 |
+
+![평면 대조군은 측면에서 한 줄로 겹친다](/img/design/addon-runtime/arcgate-flat-side.png)
+
+![깊이를 둔 점은 측면에서도 좌우로 분리된다](/img/design/addon-runtime/arcgate-deep-side.png)
+
+두 고리의 청록색 영역은 정면 144개에서 측면 90개로 줄었다. 점들이 겹치므로 화면에서 센 영역 수로 내부 입자 수를 알 수 없다. 고정된 방출기에서 `particle_motion_parametric.relative_position`의 세 축을 시간에 따라 바꾸면 `emitter_local_space.position`을 생략해도, 켜도 금색 점이 이동했다. 약 1·3·5·7초의 네 화면에서 두 구성의 중심 차이는 2px 이내였다. 움직이는 액터를 추적하는 시험은 아니다.
+
+**장식으로 조합하기**. [예제 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/gate-effects.mjs)의 `arcpack` 구성에는 `aw:gate_compact`와 `aw:gate_ornament`가 있다. 새 월드에서 리소스 팩만 적용하고 +Z를 보며 `/particle aw:gate_compact ~ ~1.5 ~7`을 실행한다. 18초 뒤 이름을 `aw:gate_ornament`로 바꿔 비교한다.
+
+![간소형 정면의 금색과 청록색 꽃무늬](/img/design/addon-runtime/arcgate-compact-front.png)
+
+![장식형의 금색 앞 고리와 푸른 뒤 고리를 잇는 곡선](/img/design/addon-runtime/arcgate-ornament-angle.png)
+
+간소형은 부모 포함 5개 방출기에서 총 169개, 장식형은 9개에서 974개를 **요청**한다. 한 모델의 면을 렌더링하거나 통과 기능을 구현한 예제는 아니다. 원본의 편집 파일, 다른 기기의 표시 한도와 프레임 비용은 확인하지 않았다. [좌표와 전체 화면](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arcgate) · [위치와 이동 식](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/arcgate.md).
+
 ## 시계는 넷이다 (Particle Jester 정리)
 
 (출처: particle-jester, MIT. 저장소는 게임 실측을 하지 않았다.)

@@ -190,6 +190,39 @@ In a separate world without the `q.is_alive` checks, row 5 was gold on both side
 
 [Colors and logs for both worlds](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [Expression evaluation and actor checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
 
+import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
+
+### Build particle rings with depth and no model
+
+**Give each camera-facing point a position on all three axes.** Divide a circle into 72 steps and draw it twice, 1.6 blocks apart along Z. Perspective changes their apparent sizes from the front. The two rings separate from the side. Each point remains a `lookat_xyz` billboard.
+
+These are all the `components` of `aw:gate_halo`. It uses `particles_alpha` with a white 16×16 texture. Start `v.i` at -1 and increment it once in the X expression. Indices 0–71 and 72–143 share angles at Z values of -0.8 and +0.8. Incrementing again in Y or Z would mix indices within a point.
+
+<OrbitalGate />
+
+![Two separate cyan rings viewed from the side](/img/design/addon-runtime/arcgate-halo-side.png)
+
+**Test for depth** by requesting eight points with the same X and Y layout in both cases. Windows stable 1.26.71.1, local flat worlds, experiments off, particle format 1.10.0, 1100×592 frames. The camera stayed seven blocks from the center. We compared script calls with `/particle` in a separate world using only the resource pack.
+
+| Z setting | Front regions | Side regions | Horizontal position from the side (px) |
+| --- | ---: | ---: | --- |
+| All zero | 4 | 4 | One column at 550 |
+| -1.5 and +1.5 | 8 | 8 | About 410, 460, 641 and 690 |
+
+![The flat control projects onto a single vertical line](/img/design/addon-runtime/arcgate-flat-side.png)
+
+![Points with depth separate horizontally even from the side](/img/design/addon-runtime/arcgate-deep-side.png)
+
+Cyan regions on the two rings fell from 144 in front to 90 from the side. Points overlap, so counting regions cannot determine the number of live particles. With a stationary emitter we animated all three axes in `particle_motion_parametric.relative_position`. A gold point moved both with `emitter_local_space.position` omitted and with it enabled. Their centers were within two pixels at approximately 1, 3, 5 and 7 seconds. This does not test tracking a moving actor.
+
+**Combine layers for decoration.** The `arcpack` variant of the [example generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/gate-effects.mjs) includes `aw:gate_compact` and `aw:gate_ornament`. Enable just the resource pack in a fresh world, face +Z and run `/particle aw:gate_compact ~ ~1.5 ~7`. After 18 seconds try `aw:gate_ornament` instead.
+
+![Gold and cyan petals in the compact effect from the front](/img/design/addon-runtime/arcgate-compact-front.png)
+
+![Curved ribs connect a gold front ring and a blue rear ring in the detailed effect](/img/design/addon-runtime/arcgate-ornament-angle.png)
+
+Including the parent, five emitters **request** 169 particles in the compact effect and nine request 974 in the detailed effect. These are decorative points. The example has no mesh faces or teleport behavior. The original editor project, display limits on other devices and frame costs remain unverified. [Coordinates and frames](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arcgate) · [Position and motion expressions](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/arcgate.md).
+
 ## There are four clocks (Particle Jester summary)
 
 (Source: particle-jester, MIT. The repository did not measure in the game.)

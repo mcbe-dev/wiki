@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gateEffects } from './gate-effects.mjs';
 import { relayEffects, relayEntities } from './relay-effects.mjs';
 import { trailEffects, trailEntities } from './trail-effects.mjs';
 import { nozzleEffects } from './nozzle-effects.mjs';
@@ -190,6 +191,24 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const arcgateRp = uuid('arcgate/rp');
+  for (const variant of ['arcgate', 'arcpack']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/arcgate');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial arcgate', description: 'Particle controls', uuid: arcgateRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('arcgate/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_arcgate.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(gateEffects(variant === 'arcpack'))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    if (variant === 'arcpack') return [];
+    return [pack(root, 'arcgate', 'arcgate', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: arcgateRp, version }]);
   const relaydotRp = uuid('relaydot/rp');
   for (const variant of ['relaydot', 'relayguard']) scenario(variant, root => {
     const safe = variant === 'relayguard';

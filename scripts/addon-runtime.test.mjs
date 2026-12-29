@@ -4269,3 +4269,42 @@ test('relaydot separates capture, live evaluation and missing actors', async () 
     assert.equal(d.other, 0);
   }
 });
+
+test('arcgate separates projection, emission requests and moving marks', async () => {
+  const { gateEffects } = await import('../trials/addon-runtime/gate-effects.mjs');
+  const all = gateEffects(true), rows = result('arcgate');
+  const shape = name => all['gate_' + name].particle_effect.components['minecraft:emitter_shape_point'];
+  assert.deepEqual(shape('flat').offset.slice(0, 2), shape('deep').offset.slice(0, 2));
+  assert.equal(shape('flat').offset[2], 0);
+  assert.equal(Object.keys(gateEffects()).length, 14);
+  assert.equal(Object.keys(all).length, 18);
+  function count(name) {
+    const obj = all[name].particle_effect;
+    const n = obj.components['minecraft:emitter_rate_instant'].num_particles;
+    return (obj.events?.open.sequence ?? []).reduce((r, k) => {
+      const [c, m] = count(k.particle_effect.effect.slice(3));
+      return [r[0] + c, r[1] + m];
+    }, [1, n]);
+  }
+  assert.deepEqual(count('gate_compact'), [5, 169]);
+  assert.deepEqual(count('gate_ornament'), [9, 974]);
+  assert.deepEqual(count('gate_halo'), [1, 144]);
+  const sample = png => rows.find(r => r.png === 'arcgate-' + png + '.png');
+  for (const [k, regions] of [['flat', 4], ['deep', 8], ['halo', 144]]) {
+    for (const view of ['front', 'side']) {
+      const r = sample(k + '-' + view);
+      assert.equal(r.aqua, sample('js-' + k + view).aqua);
+      assert.equal(r.aqua, k === 'halo' && view === 'side' ? 90 : regions);
+    }
+  }
+  assert.ok(sample('flat-side').aquaXY.every(([x]) => x === 550));
+  const deep = sample('deep-side').aquaXY;
+  assert.equal(deep.filter(([x]) => x < 500).length, 4);
+  assert.equal(deep.filter(([x]) => x > 600).length, 4);
+  for (const t of [1, 3, 5, 7]) {
+    const [a, b] = ['motion', 'local'].map(m => sample(m + '-' + t));
+    assert.ok([a, b].every(v => v.comparable && v.gold === 1 && Math.abs(v.ms[0] - t * 1000) < 80));
+    assert.ok(Math.hypot(a.goldXY[0][0] - b.goldXY[0][0], a.goldXY[0][1] - b.goldXY[0][1]) < 2);
+    assert.equal(sample('js-motion' + t).comparable, false);
+  }
+});

@@ -1222,3 +1222,13 @@ node --input-type=module -e "import {summarizeTrail} from './trials/addon-runtim
 3. [결과](results/relaydot.json)에는 `props`와 `count`, 표시 색, 제거 전후 오류 수를 함께 남겼다. `live`·`update`는 오류 수의 부분합이다. 원본 대조는 별도 로컬 월드 `relaydot`에서 한다. 로그가 반복되므로 확인 뒤 월드를 나간다. 오류 건수는 시간당 발생률이 아니다.
 
 `python trials/addon-runtime/relay-read.py <PNG 경로들>`로 1120×603 화면의 두 열을 재판독한다(opencv-python). `pairs`의 원소는 위부터 직접 변수, 키의 변수 복사, 키의 속성 복사, 색 식, 방출기 생성, 방출기 갱신, 상수, 맵이다. 왼쪽부터 G=금색(0), C=청록색(1), P=분홍색(-1). `sliderDx`는 흰색 슬라이더 머리의 열 중심 대비 픽셀 편차다. [시작](../../static/img/design/addon-runtime/relaydot-start.png) · [반전](../../static/img/design/addon-runtime/relaydot-swap.png) · [복원](results/relaydot-restore.png) · [제거](../../static/img/design/addon-runtime/relaydot-clear.png). 오류 대조는 `results/relaydot-raw-*.png`. [정적 판독](../../native-notes/addon-runtime/relaydot.md).
+
+## arcgate
+
+두 고리와 입체 문양을 만드는 독립 예제. 원본 편집 파일은 사용하지 않았다. Windows 정식판 1.26.71.1 로컬 평지, 실험 끔, 입자 형식 1.10.0. [효과](gate-effects.mjs) · [스크립트](arcgate.js) · [전체 좌표·촬영 구간](results/arcgate.json) · [정적 판독](../../native-notes/addon-runtime/arcgate.md).
+
+- `arcpack`은 리소스 팩 전용이다. `arcgate`는 `@minecraft/server` 2.12.0을 포함한 대조군으로 compact와 그 전용 자식 셋이 빠진다. 둘은 UUID가 같으므로 따로 설치한다.
+- 빈 공간에서 `/particle aw:gate_flat 0.5 -52.5 7.5`로 시작한다. 마지막 이름을 `deep`, `halo`, `ornament`, `compact`, `motion`, `local`로 바꾼다. flat, deep, motion, local은 13초, 나머지는 18초 동안 유지되므로 이전 것이 사라진 뒤 실행한다. 중심에서 거리 7, 뒤쪽과 왼쪽에 검은 콘크리트 벽을 뒀다. `/camera @s set minecraft:free pos` 다음에 결과의 `cameras` 값을 붙인다. 완료 후 `/camera @s clear`.
+- 스크립트 월드의 대조는 플레이어 위치 `0.5 -54 0.5`에서 `/scriptevent aw:gate deep`처럼 실행한다. 첫 flat 호출은 명령 응답 형식을 확인하다 화면을 놓쳐 예비로 기록했다. 만료 후 다시 실행했다. RP 전용 월드는 저장한 팩 목록과 화면으로 판정했다. 별도 콘텐츠 로그가 없어 무오류 여부는 판정하지 않았다.
+- `python trials/addon-runtime/particle-spots.py <PNG 경로들>`로 원본 1100×592 화면을 읽는다. `aquaXY`와 `goldXY`는 색 영역의 무게중심 x, y와 픽셀 수다. `ms`는 명령 제출에 대한 응답 뒤 캡처를 요청하고 수신한 시점의 범위다. RP 전용 이동 대조는 명령 호출 직전을 기준으로 한다. 틱이나 말단 지연을 뺀 입자 나이는 아니다. 스크립트의 motion은 첫 촬영 요청이 6.8초까지 늦었고 일부 빈 화면이 있었다. 해당 시계열은 `comparable: false`로 남기고 정시 촬영 쌍에서 제외했다.
+- [평면 측면](../../static/img/design/addon-runtime/arcgate-flat-side.png) · [입체 측면](../../static/img/design/addon-runtime/arcgate-deep-side.png) · [고리 측면](../../static/img/design/addon-runtime/arcgate-halo-side.png) · [간소형](../../static/img/design/addon-runtime/arcgate-compact-front.png) · [장식형](../../static/img/design/addon-runtime/arcgate-ornament-angle.png). 나머지는 `results/arcgate-*.png`. 각 문양의 요청 수는 생성 이벤트의 자식까지 합산했다. 색 영역과 호출 수를 혼동하지 않는다.

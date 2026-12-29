@@ -196,3 +196,7 @@
 ## relaydot
 
 [입자와 액터 간 값 전달 및 액터 제거 후 속성 읽기](relaydot.md)
+
+## arcgate
+
+[점 방출기의 세 축 배치와 입자 이동 식](arcgate.md)
