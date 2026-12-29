@@ -192,3 +192,7 @@
 ## vapour
 
 [트레일 자식의 필수 상한과 두 수명 경로](vapour.md)
+
+## relaydot
+
+[입자와 액터 간 값 전달 및 액터 제거 후 속성 읽기](relaydot.md)

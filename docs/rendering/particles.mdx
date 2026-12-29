@@ -155,6 +155,41 @@ Windows 정식판 1.26.71.1, 로컬 평지, 실험 꺼짐, 파티클 1.10.0. 액
 
 루프 부모를 반복한 조건은 두 번 모두 실행 중에 메모리가 늘었지만, 제거 후 증가폭은 순서에 따라 달랐다. 입자를 꺼도 전용 메모리는 변했다. 스크립트로 센 남은 액터 수는 매번 0이었다. 이 결과만으로 **장기 누수나 방출기 회수 시점을 판정할 수 없다**. 원래 제보의 팩, 장시간 플레이, FPS와 모바일은 확인하지 않았다. [시간별 전용 메모리와 작업 집합](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#vapour) · [필수 키와 수명 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vapour.md).
 
+import ParticleSignal from '@site/src/examples/ParticleSignal.mdx';
+
+### 입자 색을 발사 때 고정하거나 계속 바꾸기
+
+**발사 시점의 팀 색**은 애니메이션 키의 `pre_effect_script`에서 복사한다. **지금의 충전량**을 따라가려면 입자의 색 식에서 속성을 직접 조회하거나 `per_update_expression`에서 값을 갱신한다. 액터가 먼저 사라질 수 있으므로 실시간 식에는 `q.is_alive` 검사를 둔다. 대체값 `-1`을 투명도 0에 연결하면 남은 점을 숨기는 용도로도 설계할 수 있다. 여기서는 확인을 위해 분홍색을 썼다.
+
+아래 두 코드는 각각 애니메이션의 `particle_effects` 시각 키에 넣는 값과 별도 입자 효과의 `components` 안에 넣는 예다. `property`는 클라이언트 엔티티에 등록한 효과 별칭이다. BP 커스텀 엔티티에 0~1 정수 `aw:power`를 `client_sync: true`로 선언했다. 두 방식 모두 색 식에서 `v.relay_mark`를 읽는다.
+
+<ParticleSignal />
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 꺼짐, `@minecraft/server` 2.12.0, 입자 형식 1.10.0. 좌우 속성을 0·1에서 1·0으로 뒤집고 되돌린 뒤 두 액터를 제거했다. 각 효과는 90초짜리 입자 하나를 한 번만 만들었다. **금색 0, 청록색 1, 분홍색 대체값**이다. 흰 손잡이는 액터의 `v.actor_flag = 1 - q.property('aw:power')`로 움직였다.
+
+| 위에서부터 | 처음 왼쪽·오른쪽 | 반전 | 복원 후 제거 |
+| --- | --- | --- | --- |
+| 1 입자에서 `v.actor_flag` | 분홍·분홍 | 그대로 | 그대로 |
+| 2 키에서 위 변수를 복사 | 분홍·분홍 | 그대로 | 그대로 |
+| 3 키에서 속성을 복사 | 금·청록 | 그대로 | 그대로 |
+| 4 색 식에서 속성 조회 | 금·청록 | 청록·금 | 분홍·분홍 |
+| 5 방출기 `creation_expression` | 분홍·분홍 | 그대로 | 그대로 |
+| 6 방출기 `per_update_expression` | 금·청록 | 청록·금 | 분홍·분홍 |
+| 7 키에서 상수 1 지정 | 청록·청록 | 그대로 | 그대로 |
+| 8 스크립트 `MolangVariableMap` | 금·청록 | 그대로 | 그대로 |
+
+![처음 두 열의 3·4·6·8행은 금색과 청록색](/img/design/addon-runtime/relaydot-start.png)
+
+![흰 손잡이가 움직이고 4행과 6행만 좌우가 뒤집힘](/img/design/addon-runtime/relaydot-swap.png)
+
+![액터를 제거하자 4행과 6행이 분홍색으로 바뀌고 3행은 유지](/img/design/addon-runtime/relaydot-clear.png)
+
+액터의 일반 변수는 같은 이름으로 읽거나 키에서 복사해도 대체값이 됐다. 8행은 `setFloat('variable.relay_mark', value)`로 설정한 맵을 `Dimension.spawnParticle`에 넘겼다. 호출 직후 맵을 반대로 고쳐도 이미 보이는 입자는 바뀌지 않았다.
+
+`q.is_alive` 검사를 뺀 별도 월드에서 5행은 양쪽 모두 금색이었지만 생성 중 `query.property does not have an actor`가 두 번 기록됐다. **그 금색은 정상적인 속성 0의 증거가 아니다.** 제거 후에는 4·6행에서 같은 오류가 900건 더 났다. 검사한 월드의 같은 절차에서는 0건이었다. 오류 수는 관찰 길이와 식의 평가 횟수에 좌우된다. 살아 있어도 해당 속성을 선언하지 않은 액터, 원격 동기화 지연과 다른 기기에서는 검증하지 않았다.
+
+[두 월드의 색과 로그](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [식 평가와 액터 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
+
 ## 시계는 넷이다 (Particle Jester 정리)
 
 (출처: particle-jester, MIT. 저장소는 게임 실측을 하지 않았다.)
@@ -219,7 +254,7 @@ Windows 1.26.70.3에서 `expire_on_contact: true`를 켠 입자는 벽에 닿을
 첫 블록은 클라이언트 엔티티, 둘째 블록은 애니메이션 파일의 키프레임이다(출처: bedrock-wiki `visuals/animation-effects`와 private-research). 루프 플래그가 계속 방출하게 한다. 엔티티를 따라가되 복제되지 않게 하려면 파티클에 `emitter_local_space`의 `position`과 `rotation`을 true로 준다. 이미터는 엔티티의 애니메이션에서 생성돼야 한다. 계속 도는 효과는 컨트롤러 상태가 맡게 하고, 반복 애니메이션에 무한 루프 방출기를 걸면 방출기가 쌓인다 `{문서, 미검증}`(저장소의 주장). 사슬 전체는 BP 트리거, 클라이언트 애니메이션 별칭 또는 컨트롤러, 상태·애니메이션, 파티클 키프레임, `particle_effects` 별칭, 식별자, 텍스처 순이다.
 
 - 1인칭·페이퍼돌 중복: 애니메이션·컨트롤러에 `!q.is_in_ui && !v.is_paperdoll`(또는 `!(v.is_paper_doll || q.is_in_ui)`) 조건을 준다. VV에서는 플레이어 그림자에서도 파티클이 재생될 수 있다. `q.is_first_person`, `v.is_first_person`으로 1인칭에서 파티클을 숨기는 것은 동작하지 않는다는 보고(모든 카메라에서 1.0)가 있고, 반대로 파티클 Molang에서는 `c.is_first_person`과 `v.is_first_person`을 쓸 수 없어 폐기 예정인 `q.is_first_person`만이 1인칭 상태를 얻는 방법이었다는 보고도 있다 `{충돌}`. 또 페이퍼돌을 켜면 1인칭과 3인칭 파티클이 둘 다 생긴다. 이미터 생성식도 중복 이미터를 만들었다. 대안은 스크립트로 설정한 BP property를 리소스 팩에서 읽는 것이다.
-- 변수 전달: 파티클은 플레이어·엔티티의 사용자 변수를 읽을 수 없다. 엔티티에서 파티클로 Molang 변수를 넘길 수 없게 됐고 `q.self`와 `q.get_nearby_entities`가 제거됐다. 파티클은 주로 서버 측 쿼리(`q.property`, `q.position`, `q.variant`)는 읽지만 클라이언트 전용은 못 읽는다. 엔티티 `pre_animation`에서 둔 `v.ev`를 그 엔티티 애니메이션이 방출한 파티클에서 읽자 `unhandled request for unknown variable 'variable.ev'`가 났고, 같은 방출 키프레임의 `"pre_effect_script": "v.pe = 1;"`로 넣은 값은 파티클에 닿았다([실측 기록](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). 커스텀 엔티티 property를 파티클에서 조회한다(BP `player.json` 필요). 플레이어에 붙은 파티클은 액터 property(엔티티당 32개, 각 float 하나)를 조회할 수 있고, 로컬 위치를 끄고 parametric motion을 월드 좌표로 쓰면 자유롭게 움직이며 1인칭에서도 렌더링된다.
+- 변수 전달은 [액터 변수, 속성, 맵의 대조](#freeze-a-particle-color-at-launch-or-update-it-in-flight)를 참고한다. 액터 변수가 입자에 자동으로 복사된다고 가정하지 않는다. `q.self`와 `q.get_nearby_entities`는 제거됐다. 엔티티 `pre_animation`에서 둔 `v.ev`를 그 엔티티 애니메이션이 방출한 파티클에서 읽자 `unhandled request for unknown variable 'variable.ev'`가 났고, 같은 방출 키프레임의 `"pre_effect_script": "v.pe = 1;"`로 넣은 값은 파티클에 닿았다([실측 기록](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). 속성은 방출하는 엔티티의 BP에 선언한다. 커스텀 엔티티 예제는 `player.json`을 바꾸지 않는다. 플레이어에 붙은 파티클은 액터 property(엔티티당 32개, 각 float 하나)를 조회할 수 있고, 로컬 위치를 끄고 parametric motion을 월드 좌표로 쓰면 자유롭게 움직이며 1인칭에서도 렌더링된다.
 - 발밑 블록 텍스처로 파티클 그리기(워든의 `warden_dig` 방식): 블록 정보 쿼리는 엔티티가 있어야 하므로, 클라이언트 엔티티 애니메이션의 파티클 키프레임에서 `pre_effect_script`로 `q.surface_particle_texture_coordinate`와 `q.surface_particle_texture_size`를 파티클의 `variable`에 복사한다(엔티티 아래로 최대 10블록 안의 가장 가까운 블록). 파티클은 `basic_render_parameters`의 텍스처를 `atlas.terrain`으로 두고, `uv`의 `texture_width`, `texture_height`를 1로 한 다음 u, v와 `uv_size`를 넘겨받은 좌표와 크기로 계산한다. 예제는 크기의 1/4 조각을 무작위 위치에서 잘라 쓴다 (출처: bedrock-notebook) `{문서}`. 텍스처 전체를 쓰는 파티클 여섯 장으로 반투명한 블록을 만드는 예는 [다른 블록을 반투명하거나 물들여 그리기](./block-ghosts.mdx#particles-on-the-terrain-atlas)에 있다.
 - 위치·로케이터 쿼리: 파티클 자신의 위치는 알 수 없다(`q.position`은 0). `query.bone_orientation_trs`는 클라이언트 엔티티에 `queryable_geometry`가 필요하고, `query.get_locator_offset`과 `get_root_locator_offset`은 있지만 로케이터 쪽은 불안정하다. 파티클 `pre_effect_script`에서 `query.bone_orientation_trs('leftarm')`은 첫 등장 때 "called without an animation component set"을 낸다. `query.bone_orientation_trs('x').rotation.z`는 "found multiple operations without a combining operation"을 내니 변수에 저장한 뒤 `.r.z`를 읽는다. 두 엔티티 로케이터 사이의 선은 월드 공간 수식이 필요하다. 파티클에서는 스텐실, TRS 쿼리, 카메라 쿼리를 쓸 수 없다.
 - 엔티티에 붙인 parametric: 엔티티에 붙은 이미터의 `particle_motion_parametric`은 월드 좌표를 써서 원점에 생기니 상대 위치를 켜거나 `q.position`을 쓴다. 파티클은 월드보다 1프레임 늦게 렌더링되므로(한 프레임에 평가, 다음 프레임에 렌더) 빠른 엔티티·카메라를 늦게 따라간다.

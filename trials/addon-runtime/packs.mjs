@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { relayEffects, relayEntities } from './relay-effects.mjs';
 import { trailEffects, trailEntities } from './trail-effects.mjs';
 import { nozzleEffects } from './nozzle-effects.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -189,6 +190,31 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const relaydotRp = uuid('relaydot/rp');
+  for (const variant of ['relaydot', 'relayguard']) scenario(variant, root => {
+    const safe = variant === 'relayguard';
+    const rp = join(root, 'resource_packs/relaydot');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial relaydot', description: 'Particle controls', uuid: relaydotRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('relaydot/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_relaydot.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(relayEffects(safe))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'relaydot', 'relaydot', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = relayEntities();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/relaydot/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: relaydotRp, version }]);
   const vapourRp = uuid('vapour/rp');
   for (const variant of ['vapour', 'vapourbad']) scenario(variant, root => {
     const includeInvalid = variant === 'vapourbad';

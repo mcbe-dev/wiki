@@ -4236,3 +4236,36 @@ test('vapour separates required fields, particle life, emission windows and the 
   assert.throws(() => summarizeTrail([]), /Missing samples/);
   assert.throws(() => summarizeTrail([[1, 2, 3, 4], [1, 2, 3, 4]]), /Invalid/);
 });
+
+test('relaydot separates capture, live evaluation and missing actors', async () => {
+  const { relayEffects, relayEntities } = await import('../trials/addon-runtime/relay-effects.mjs');
+  const { bp, rp } = relayEntities();
+  assert.equal(bp['marker.json']['minecraft:entity'].description.properties['aw:power'].client_sync, true);
+  const anim = rp['animations/relay.animation.json'].animations['animation.aw.relay'];
+  assert.equal(anim.loop, false);
+  assert.equal(Object.values(anim.particle_effects).length, 7);
+  const rows = result('relaydot');
+  for (const variant of ['relaydot', 'relayguard']) {
+    const guarded = variant === 'relayguard';
+    const effects = relayEffects(guarded);
+    assert.equal(Object.keys(effects).length, 8);
+    for (const [k, v] of Object.entries(effects)) {
+      assert.equal(JSON.stringify(v).includes('q.is_alive'), guarded && ['relay_live', 'relay_init', 'relay_update'].includes(k));
+      assert.equal(v.particle_effect.components['minecraft:emitter_rate_instant'].num_particles, 1);
+    }
+    const run = rows.filter(r => r.variant === variant);
+    assert.deepEqual(run.map(r => r.mode), ['start', 'swap', 'restore', 'clear']);
+    assert.deepEqual(run.map(r => r.count), [2, 2, 2, 0]);
+    assert.deepEqual(run.slice(0, 3).map(r => r.props), [[0, 1], [1, 0], [0, 1]]);
+    assert.deepEqual(run.map(r => r.sliderDx.map(Math.sign)), [[-1, 1], [1, -1], [-1, 1], [0, 0]]);
+    for (const [i, r] of run.entries()) {
+      const live = ['GC', 'CG', 'GC', guarded ? 'PP' : 'GG'][i];
+      assert.deepEqual(r.pairs, ['PP', 'PP', 'GC', live, guarded ? 'PP' : 'GG', live, 'CC', 'GC']);
+    }
+    const d = rows.find(r => r.diagnostics === variant);
+    assert.equal(d.beforeClear, guarded ? 0 : 2);
+    assert.equal(d.afterClear, d.live + d.update);
+    assert.equal(d.afterClear > 0, !guarded);
+    assert.equal(d.other, 0);
+  }
+});

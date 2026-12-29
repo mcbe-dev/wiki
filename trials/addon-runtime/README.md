@@ -1212,3 +1212,13 @@ Windows 정식판 1.26.71.1, 로컬 평지, 실험 꺼짐, `@minecraft/server` 2
 ```sh
 node --input-type=module -e "import {summarizeTrail} from './trials/addon-runtime/trail-summary.mjs'; import fs from 'node:fs'; for (const r of JSON.parse(fs.readFileSync('trials/addon-runtime/results/vapour.json'))) if (r.samples && r.measured) console.log(r.round, r.mode, summarizeTrail(r.samples))"
 ```
+
+## relaydot
+
+애니메이션 방출 키와 입자, 스크립트 맵 간 값 전달. Windows 정식판 1.26.71.1 로컬 평지 두 곳, 실험 끔, `@minecraft/server` 2.12.0. `relaydot`은 생성 시점과 제거 후의 오류를 의도적으로 재현한다. 먼저 `relayguard` 한 쌍만 적용한 새 월드에서 시험한다. 두 조건은 같은 UUID를 쓰므로 함께 설치하지 않는다.
+
+1. [효과와 마커](relay-effects.mjs), [명령 처리](relaydot.js). 크리에이티브로 빈 공간에 떠서 +Z를 본다. 촬영은 `0.5 -54 0.5`, 자유 카메라 `0.5 -52.5 0.5 rot 0 0`, 검은 콘크리트 벽 z=12. `/scriptevent aw:signal start`로 두 마커를 만든 뒤 플레이어를 카메라 뒤로 옮긴다.
+2. 3초 이상 기다려 여덟 줄을 확인한다. 같은 명령의 마지막 단어를 `swap`, `restore`, `clear` 순으로 바꾸고 각 단계 약 1.35초 이후에 기록한다. 90초 안에 끝낸다. `clear`는 마커만 지우며 잔상은 각자 만료된다. 다시 시작하기 전에 잔상이 사라져야 한다.
+3. [결과](results/relaydot.json)에는 `props`와 `count`, 표시 색, 제거 전후 오류 수를 함께 남겼다. `live`·`update`는 오류 수의 부분합이다. 원본 대조는 별도 로컬 월드 `relaydot`에서 한다. 로그가 반복되므로 확인 뒤 월드를 나간다. 오류 건수는 시간당 발생률이 아니다.
+
+`python trials/addon-runtime/relay-read.py <PNG 경로들>`로 1120×603 화면의 두 열을 재판독한다(opencv-python). `pairs`의 원소는 위부터 직접 변수, 키의 변수 복사, 키의 속성 복사, 색 식, 방출기 생성, 방출기 갱신, 상수, 맵이다. 왼쪽부터 G=금색(0), C=청록색(1), P=분홍색(-1). `sliderDx`는 흰색 슬라이더 머리의 열 중심 대비 픽셀 편차다. [시작](../../static/img/design/addon-runtime/relaydot-start.png) · [반전](../../static/img/design/addon-runtime/relaydot-swap.png) · [복원](results/relaydot-restore.png) · [제거](../../static/img/design/addon-runtime/relaydot-clear.png). 오류 대조는 `results/relaydot-raw-*.png`. [정적 판독](../../native-notes/addon-runtime/relaydot.md).

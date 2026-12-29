@@ -19,7 +19,7 @@
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 19 |
-| 네이티브 참조 | 2 |
+| 네이티브 참조 | 3 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 6 |
 | 바닐라 표기 | 0 |
@@ -29,8 +29,8 @@
 | 추론 표기 | 1 |
 | 실측과 버전 언급 | 12 |
 | 실측과 환경 언급 | 12 |
-| 재현 자료 경로 | 41 |
-| 추가 확인 후보 | 17 |
+| 재현 자료 경로 | 45 |
+| 추가 확인 후보 | 18 |
 | 충돌 표시 후보 | 2 |
 
 ## 본문별 대조
@@ -38,11 +38,11 @@
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
 | [design/particle-contact](../../docs/design/particle-contact.mdx) | 0 | 4 | 0 | 2 | 0 | 0 |
-| [rendering/particles](../../docs/rendering/particles.mdx) | 2 | 15 | 2 | 15 | 0 | 0 |
+| [rendering/particles](../../docs/rendering/particles.mdx) | 2 | 15 | 3 | 16 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
 - design/particle-contact ([49](../../docs/design/particle-contact.mdx#L49), [86](../../docs/design/particle-contact.mdx#L86))
-- rendering/particles ([81](../../docs/rendering/particles.mdx#L81), [127](../../docs/rendering/particles.mdx#L127), [156](../../docs/rendering/particles.mdx#L156), [189](../../docs/rendering/particles.mdx#L189), [196](../../docs/rendering/particles.mdx#L196), [197](../../docs/rendering/particles.mdx#L197), [203](../../docs/rendering/particles.mdx#L203), [219](../../docs/rendering/particles.mdx#L219), [221](../../docs/rendering/particles.mdx#L221), [253](../../docs/rendering/particles.mdx#L253), [254](../../docs/rendering/particles.mdx#L254), [257](../../docs/rendering/particles.mdx#L257), [293](../../docs/rendering/particles.mdx#L293), [294](../../docs/rendering/particles.mdx#L294), [510](../../docs/rendering/particles.mdx#L510), [530](../../docs/rendering/particles.mdx#L530), [552](../../docs/rendering/particles.mdx#L552))
+- rendering/particles ([81](../../docs/rendering/particles.mdx#L81), [127](../../docs/rendering/particles.mdx#L127), [156](../../docs/rendering/particles.mdx#L156), [189](../../docs/rendering/particles.mdx#L189), [224](../../docs/rendering/particles.mdx#L224), [231](../../docs/rendering/particles.mdx#L231), [232](../../docs/rendering/particles.mdx#L232), [238](../../docs/rendering/particles.mdx#L238), [254](../../docs/rendering/particles.mdx#L254), [256](../../docs/rendering/particles.mdx#L256), [288](../../docs/rendering/particles.mdx#L288), [289](../../docs/rendering/particles.mdx#L289), [292](../../docs/rendering/particles.mdx#L292), [328](../../docs/rendering/particles.mdx#L328), [329](../../docs/rendering/particles.mdx#L329), [545](../../docs/rendering/particles.mdx#L545), [565](../../docs/rendering/particles.mdx#L565), [587](../../docs/rendering/particles.mdx#L587))

@@ -155,6 +155,41 @@ Windows stable 1.26.71.1, local flat world, experiments off, particle format 1.1
 
 Repeatedly starting a looping parent increased private bytes during both passes. The deltas after removal differed by pass. Private bytes changed with effects off as well. The script counted zero remaining actors after each run. **This does not establish a long-term leak or the timing of emitter reclamation.** The originally reported pack, extended play, frame rate and mobile were not tested. [Private bytes and working set over time](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#vapour) · [Required field and lifetime handling](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vapour.md).
 
+import ParticleSignal from '@site/src/examples/ParticleSignal.mdx';
+
+### Freeze a particle color at launch or update it in flight
+
+**Capture a team color** in the animation key's `pre_effect_script`. For **current charge**, read the property in the tint expression or update a variable in `per_update_expression`. Check `q.is_alive` before a live read because the particle can outlive the actor. You could use the fallback `-1` to select zero opacity. Here it renders pink for diagnosis.
+
+The first example is the value at a time key under `particle_effects`. The second goes under `components` in a separate particle effect. The client entity maps the alias `property` to an effect. The custom BP entity declares an integer `aw:power` from 0 to 1 with `client_sync: true`. Both examples read `v.relay_mark` in the tint.
+
+<ParticleSignal />
+
+Windows stable 1.26.71.1, local flat world, experiments off, `@minecraft/server` 2.12.0 and particle format 1.10.0. Left and right started at 0 and 1. We swapped the values, restored them and removed both actors. Each effect emitted a single 90-second particle once. **Gold means 0, cyan 1 and pink the fallback**. White sliders tracked the actor variable `v.actor_flag = 1 - q.property('aw:power')`.
+
+| From the top | Initial left / right | Swapped | Restored then removed |
+| --- | --- | --- | --- |
+| 1 Read `v.actor_flag` in the particle | pink / pink | unchanged | unchanged |
+| 2 Copy that variable at the key | pink / pink | unchanged | unchanged |
+| 3 Copy the property at the key | gold / cyan | unchanged | unchanged |
+| 4 Read the property in tint | gold / cyan | cyan / gold | pink / pink |
+| 5 Emitter `creation_expression` | pink / pink | unchanged | unchanged |
+| 6 Emitter `per_update_expression` | gold / cyan | cyan / gold | pink / pink |
+| 7 Set a constant 1 at the key | cyan / cyan | unchanged | unchanged |
+| 8 Script `MolangVariableMap` | gold / cyan | unchanged | unchanged |
+
+![Rows 3, 4, 6 and 8 start gold and cyan](/img/design/addon-runtime/relaydot-start.png)
+
+![The white sliders move while only rows 4 and 6 swap colors](/img/design/addon-runtime/relaydot-swap.png)
+
+![After actor removal rows 4 and 6 turn pink and row 3 retains its colors](/img/design/addon-runtime/relaydot-clear.png)
+
+Using the same variable name or copying it at the key yielded the fallback. For row 8 we called `setFloat('variable.relay_mark', value)` and passed the map to `Dimension.spawnParticle`. Changing the map immediately after the call had no visible effect on that particle.
+
+In a separate world without the `q.is_alive` checks, row 5 was gold on both sides and logged `query.property does not have an actor` twice during creation. **Gold here cannot establish a valid property of 0.** After removal rows 4 and 6 logged 900 more instances. With the checks the same procedure logged zero. Counts depend on observation time and expression evaluations. We did not test living actors lacking the property, remote synchronization delays or other devices.
+
+[Colors and logs for both worlds](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [Expression evaluation and actor checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
+
 ## There are four clocks (Particle Jester summary)
 
 (Source: particle-jester, MIT. The repository did not measure in the game.)
@@ -219,7 +254,7 @@ On Windows 1.26.70.3, the particle with `expire_on_contact: true` disappeared on
 The first block is the client entity and the second is a keyframe in the animation file (Source: bedrock-wiki `visuals/animation-effects` and private-research). The loop flag makes it keep emitting. To follow the entity without being duplicated, give the particle `position` and `rotation` of `emitter_local_space` as true. The emitter must be created from the entity's animation. Let a controller state handle continuously running effects, and attaching an infinite-loop emitter to a repeating animation piles up emitters `{docs, unverified}` (the repository's claim). The whole chain is BP trigger, client animation alias or controller, state or animation, particle keyframe, `particle_effects` alias, identifier, texture.
 
 - First-person and paper doll duplicates: Give animations and controllers the condition `!q.is_in_ui && !v.is_paperdoll` (or `!(v.is_paper_doll || q.is_in_ui)`). Under VV, particles may also play from the player shadow. There is a report that hiding particles in first person with `q.is_first_person` and `v.is_first_person` does not work (1.0 in all cameras), while another report says `c.is_first_person` and `v.is_first_person` are not available in particle Molang, so the deprecated `q.is_first_person` was the only way to read first-person state there `{conflict}`. Also, turning on the paper doll creates both first-person and third-person particles. An emitter creation expression also made duplicate emitters. An alternative is to read in the resource pack a BP property set by script.
-- Passing variables: Particles cannot read user variables of players and entities. Passing Molang variables from an entity to a particle is no longer possible, and `q.self` and `q.get_nearby_entities` were removed. Particles mostly read server-side queries (`q.property`, `q.position`, `q.variant`) but not client-only ones. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Look up a custom entity property from the particle (BP `player.json` is needed). A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
+- See the [comparison of actor variables, properties and maps](#freeze-a-particle-color-at-launch-or-update-it-in-flight). Do not assume a particle inherits the actor’s variables. `q.self` and `q.get_nearby_entities` were removed. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Declare the property on the emitting BP entity. The custom entity example leaves `player.json` alone. A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
 - Drawing particles with the texture of the block underneath (the warden's `warden_dig` approach): block information queries need an entity, so a particle keyframe in a client entity animation uses `pre_effect_script` to copy `q.surface_particle_texture_coordinate` and `q.surface_particle_texture_size` into the particle's `variable`s (the nearest block within 10 blocks below the entity). The particle sets its `basic_render_parameters` texture to `atlas.terrain`, sets `texture_width` and `texture_height` in `uv` to 1, and computes u, v and `uv_size` from the passed coordinate and size. The example cuts a quarter-size piece from a random spot (source: bedrock-notebook) `{docs}`. [Drawing another block translucent or tinted](./block-ghosts.mdx#particles-on-the-terrain-atlas) builds a translucent block from six particles that use the whole texture.
 - Position and locator queries: A particle cannot know its own position (`q.position` is 0). `query.bone_orientation_trs` needs `queryable_geometry` on the client entity, and `query.get_locator_offset` and `get_root_locator_offset` exist but the locator side is unstable. In a particle `pre_effect_script`, `query.bone_orientation_trs('leftarm')` gives "called without an animation component set" on first appearance. `query.bone_orientation_trs('x').rotation.z` gives "found multiple operations without a combining operation", so store it in a variable and read `.r.z`. A line between two entity locators needs a world-space expression. Particles cannot use stencil, TRS queries or camera queries.
 - parametric on an entity: `particle_motion_parametric` of an emitter attached to an entity uses world coordinates and appears at the origin, so turn on relative position or use `q.position`. Particles render one frame later than the world (evaluated in one frame, rendered in the next), so they follow fast entities and cameras late.
