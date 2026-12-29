@@ -13,6 +13,8 @@ import { alphaChest } from './alpha-chest.mjs';
 import { valleyChest, positionProbe } from './valley-chest.mjs';
 import { valleyTextures } from './valley-textures.mjs';
 import { presentUi, pocketPresent } from './present-ui.mjs';
+import { mergePlayer } from './player-merge.mjs';
+import { playerLayers, serverPlayer, clientPlayer, layerModel } from './weave-layers.mjs';
 import { foldedChest, foldedPocket } from './folded-chest.mjs';
 
 function uuid(label) {
@@ -185,6 +187,57 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const ab = ['plumes', 'crest'], ba = [...ab].reverse(), both = ['together'];
+  for (const [name, server, client] of [
+    ['weaveab', ab, ab], ['weaveba', ba, ba], ['weaveclient', both, ab], ['weavereverse', both, ba],
+    ['weavealt', ['plumes', 'othername'], ['plumes', 'othername']], ['weaveboth', both, both]
+  ]) {
+    const id = (kind, key) => uuid('weave/' + kind + '/' + key);
+    scenario(name, root => {
+      const probe = pack(root, 'weave', 'weave', { name }, undefined, version, '2.12.0', [], [1, 26, 70]);
+      for (const [type, list] of [['data', server], ['resources', client]]) {
+        for (const key of list) {
+          const layers = playerLayers[key], behavior = type === 'data';
+          const build = behavior ? serverPlayer : clientPlayer;
+          const player = key === 'together' ? mergePlayer(build([]), build(['wing']), build(['crown'])) : build(layers);
+          const dir = join(root, behavior ? 'behavior_packs' : 'resource_packs', key);
+          mkdirSync(dir, { recursive: true });
+          json(join(dir, 'manifest.json'), {
+            format_version: 2,
+            header: { name: 'Wiki player ' + key, description: 'Disposable test world only',
+              uuid: id(type, key), version, min_engine_version: [1, 26, 70] },
+            modules: [{ type, uuid: id(type + '/module', key), version }]
+          });
+          if (behavior) {
+            mkdirSync(join(dir, 'entities'));
+            json(join(dir, 'entities', key === 'othername' ? 'other.json' : 'player.json'), player);
+            continue;
+          }
+          for (const sub of ['entity', 'models/entity', 'render_controllers', 'animations']) {
+            mkdirSync(join(dir, sub), { recursive: true });
+          }
+          json(join(dir, 'entity', key === 'othername' ? 'other.entity.json' : 'player.entity.json'),
+            player);
+          for (const layer of layers) {
+            const alias = 'aw_' + layer;
+            json(join(dir, 'models/entity', layer + '.geo.json'), layerModel(layer));
+            json(join(dir, 'render_controllers', layer + '.json'), {
+              format_version: '1.10.0', render_controllers: {
+                ['controller.render.' + alias]: { geometry: 'Geometry.' + alias,
+                  materials: [{ '*': 'Material.default' }], textures: ['Texture.' + alias] }
+              }
+            });
+            if (layer === 'wing') json(join(dir, 'animations/wing.json'), {
+              format_version: '1.8.0', animations: {
+                'animation.aw_wing': { loop: true, bones: { rightArm: { rotation: [-65, 0, 0] } } }
+              }
+            });
+          }
+        }
+      }
+      return [probe, ...server.map(key => ({ pack_id: id('data', key), version }))];
+    }, client.map(key => ({ pack_id: id('resources', key), version })));
+  }
   for (const name of ['allyhit', 'allypair']) scenario(name, root => {
     const sim = name === 'allypair';
     const bp = pack(root, name, sim ? 'allypair' : 'allyhit', {}, undefined, version, '2.12.0',

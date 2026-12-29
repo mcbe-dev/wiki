@@ -1131,3 +1131,15 @@ Windows 정식판 1.26.71.1에서 `rolecmd` BP만 사용하고 실험 기능을 
 1. Windows `allyhit`만 켜고 실험 꺼짐, 서바이벌, 자연 회복 꺼짐. `/scriptevent aw:ally allow`는 소를 스크립트 피해의 원인으로 넣는다. 처음 실행에서 반환값이 false여서 난이도를 보통·평화로움·보통으로 바꿔 반복했다. 평화로움에서는 이벤트가 없었고 보통에서는 4가 들어왔다. `run` 4~6은 보통에서 [allow](results/allyhit-allow.png), [cancel](../../static/img/design/addon-runtime/allyhit-cancel.png), [zero](results/allyhit-zero.png)다. 각 요청 후 13틱 동안 관측했다. `self`와 `ground`로 자신과 낙하 원인도 비교했다. 자신의 체력을 20으로 바꾸는 시험이므로 실제 플레이 월드에서 실행하지 않는다.
 2. BDS `allypair`만 켜고 Beta APIs와 `@minecraft/server-gametest` 1.0.0-beta를 사용했다. 평화로움, 자연 회복 꺼짐, 일반 접속자 없음. 콘솔에서 `scriptevent aw:allypair run`을 쓴다. [진행 코드](allypair.js)가 원점 근처에 19×19 바닥과 빈 공간을 만든다. 모의 플레이어 둘이 2칸 거리에서 철검을 휘두르거나 6칸 거리에서 활을 26틱 당겨 놓는다. 첫 플레이어는 빨강, 두 번째는 상대·같은 팀·미지정으로 바꾼다. `zero` 계열에서는 팀과 무관하게 피해만 0으로 바꾼다.
 3. `run` 1의 15조건을 `run` 2에서 반복하고 체력 10의 `survive`를 추가했다. 공통 조건 중 활을 제외한 121행이 일치했다. 화살 피해는 매번 달랐다. `lethalAlly`는 체력 3에서 같은 팀의 철검 공격을 취소한다. `cancelThenLive`, `zeroThenLive`, `liveTwice`는 검을 쓰지 않고 4씩 2틱 간격으로 두 번 요청했다. `zeroTwice`는 두 번 모두 0으로 바꾼 대조군이다. 반환값, 각 이벤트와 최종 체력을 따로 비교한다.
+
+## weave
+
+Windows 정식판 1.26.71.1에서 여섯 개의 새 로컬 평지 월드를 열었다. 실험 꺼짐, 안정 `@minecraft/server` 2.12.0, 최소 엔진 1.26.70, 플레이어 BP 형식 1.26.70, RP 형식 1.26.0이다. [정의 생성기](weave-layers.mjs)는 저장소의 `rider-link-kit`에서 탑승자 전용 속성과 연결을 걷어내고 A(`plumes`)와 B(`crest`)를 같은 원본에서 만든다. [기록](results/weave.json)의 `bp`는 공통 스크립트 `weave` 다음의 플레이어 팩, `rp`는 리소스 팩이다. 각 월드를 닫고 두 팩 배열을 매니페스트 UUID에 대조했다.
+
+- `weaveab`와 `weaveba`는 두 배열을 함께 바꾼다. [A부터](results/weave-ab.png)와 [B부터](results/weave-ba.png)를 비교한다. `weavealt`는 B의 파일명을 `other.json`과 `other.entity.json`으로 바꿨지만 [A만 남았다](results/weave-alt.png).
+- `weaveclient`와 `weavereverse`는 통합한 행동 정의 하나를 고정하고 RP만 바꿨다. 속성 두 개가 켜져도 [날개와 자세만](results/weave-client.png) 또는 [왕관만](results/weave-reverse.png) 나타났다.
+- `weaveboth`는 통합한 두 정의를 쓴다. `/scriptevent aw:wearset none`의 마지막 인수를 [none](results/weave-none.png), [wing](results/weave-wing.png), [crown](results/weave-crown.png), [both](../../static/img/design/addon-runtime/weave-both.png)로 바꾼다. `start`는 초기값만 읽는다.
+
+카메라 대조는 `/tp @s 0.5 -60 0.5 0 0` 뒤 `/camera @s set minecraft:free pos -0.8 -58.5 3.9 facing 0.5 -58.9 0.5`를 사용했다. [스크립트](weave.js)가 이벤트 6틱 뒤 속성을 읽었다. `visible`은 사진에서 판독한 외형이다. 마치면 `/camera @s clear`로 되돌린다.
+
+[병합 CLI](merge-player.mjs)에 각 종류별 공통 원본과 두 수정본을 주면 새 경로에만 쓴다. `serverPlayer([])`와 `clientPlayer([])`를 원본으로 쓰고 `weaveab`의 대응 파일들을 넣어 [병합한 결과](player-merge.mjs)가 `weaveboth`에서 시험한 파일과 양쪽 모두 바이트 단위로 일치했다. `scripts.animate`와 `render_controllers`는 원본 뒤에 붙인 부분만 병합하며 같은 이름에 다른 값을 넣으면 중단한다. 외부 파일·UUID·동시 제어의 의미를 자동으로 해결하지 않는다.

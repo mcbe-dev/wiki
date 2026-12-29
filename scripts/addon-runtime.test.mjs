@@ -9,6 +9,8 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { mergePlayer, parsePlayer } from '../trials/addon-runtime/player-merge.mjs';
+import { clientPlayer, serverPlayer } from '../trials/addon-runtime/weave-layers.mjs';
 import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
 import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
 import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
@@ -4003,4 +4005,35 @@ test('allyhit keeps self and environmental damage outside the team rule and meas
   assert.equal(server(2).find(x => x.trial === 'survive' && x.event === 'before').health, 3);
   const normal = rows.filter(r => r.host === 'Windows' && [4, 5, 6].includes(r.run) && r.step === 'now');
   assert.deepEqual(normal.map(x => [x.request, x.hp]), [[true, 16], [true, 20], [true, 20]]);
+});
+
+test('weave merges matching player baselines and rejects collisions or incompatible definitions', () => {
+  for (const build of [serverPlayer, clientPlayer]) {
+    const base = build([]), left = build(['wing']), right = build(['crown']);
+    assert.equal(JSON.stringify(mergePlayer(base, left, right)), JSON.stringify(build(['wing', 'crown'])));
+    assert.deepEqual(mergePlayer(base, left, left), left);
+    assert.deepEqual(base, build([]));
+    assert.throws(() => mergePlayer(base, left, { ...right, format_version: '1.0.0' }), /format_version/);
+  }
+  const player = serverPlayer([]), a = serverPlayer(['wing']), b = serverPlayer(['wing']);
+  b['minecraft:entity'].description.properties['aw:wing'].default = false;
+  assert.throws(() => mergePlayer(player, a, b), /properties\/aw:wing/);
+  assert.throws(() => mergePlayer(player, a, clientPlayer([])), /minecraft:player/);
+  const right = clientPlayer(['wing']);
+  right['minecraft:client_entity'].description.scripts.animate.at(-1).aw_wing = '0';
+  assert.throws(() => mergePlayer(clientPlayer([]), clientPlayer(['wing']), right), /animate\/aw_wing/);
+  assert.throws(() => parsePlayer('{"a":0,"\\u0061":1}'), /duplicate key/);
+  assert.throws(() => parsePlayer('{"a":1e309}'), /number/);
+  assert.deepEqual(parsePlayer('\uFEFF{"a":[{"a":1},{"a":2}]}'), { a: [{ a: 1 }, { a: 2 }] });
+  const rows = result('weave').filter(x => x.png);
+  assert.equal(rows.length, 9);
+  const at = file => rows.find(r => r.png === 'weave-' + file + '.png');
+  assert.deepEqual(at('ab').after, [true, null]);
+  assert.deepEqual(at('ba').after, [null, true]);
+  assert.deepEqual(at('alt').after, at('ab').after);
+  for (const k of ['client', 'reverse', 'both']) assert.deepEqual(at(k).after, [true, true]);
+  assert.deepEqual(at('client').visible, at('wing').visible);
+  assert.deepEqual(at('reverse').visible, at('crown').visible);
+  assert.deepEqual(at('none').visible, []);
+  assert.deepEqual(at('both').visible, [...at('wing').visible, ...at('crown').visible]);
 });
