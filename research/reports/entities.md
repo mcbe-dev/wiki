@@ -18,7 +18,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 87 |
+| 실측 표기 | 88 |
 | 네이티브 참조 | 10 |
 | 두 신호가 같은 행 | 2 |
 | 코드 표기 | 48 |
@@ -27,9 +27,9 @@
 | 문서 표기 | 5 |
 | 커뮤니티 언급 | 60 |
 | 추론 표기 | 2 |
-| 실측과 버전 언급 | 55 |
-| 실측과 환경 언급 | 43 |
-| 재현 자료 경로 | 25 |
+| 실측과 버전 언급 | 56 |
+| 실측과 환경 언급 | 44 |
+| 재현 자료 경로 | 26 |
 | 추가 확인 후보 | 31 |
 | 충돌 표시 후보 | 11 |
 
@@ -38,7 +38,7 @@
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
 | [content/entities-items-appendix](../../docs/content/entities-items-appendix.mdx) | 2 | 9 | 0 | 4 | 0 | 0 |
-| [content/entities](../../docs/content/entities.mdx) | 3 | 66 | 10 | 24 | 0 | 4 |
+| [content/entities](../../docs/content/entities.mdx) | 3 | 67 | 10 | 24 | 0 | 4 |
 | [content/entity-death-and-hurt](../../docs/content/entity-death-and-hurt.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/custom-entity](../../docs/guides/custom-entity.mdx) | 2 | 11 | 0 | 2 | 0 | 0 |
 

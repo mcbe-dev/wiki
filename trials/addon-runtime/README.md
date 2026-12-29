@@ -1809,3 +1809,37 @@ node --test scripts/switchyard.test.mjs
 [Build the signal and moving board](vane/README.md) with `node trials/addon-runtime/vane/build.mjs bench vane-out`. In a fresh Creative world summon `vane:signal`, then run `/event entity @e[type=vane:signal,c=1] vane:on`. No script or experiments. The `turn` variant offsets the emitter. Keep `legacy` and `flags` in separate disposable worlds because they deliberately provoke controller errors.
 
 On Windows retail 1.26.71.1, omitting `bind_to_actor` attached the emitter. Explicit true was rejected. A moving actor or bone left visible old spots without local space. With local position the same dots appeared only at the new location. Existing long-lived particles could remain after state exit. [Screen positions](results/vane.json) · [Local space and rate](../../native-notes/addon-runtime/vane.md) · `node --test scripts/vane.test.mjs`.
+
+## loft-box
+
+[생성기](loft-box.mjs) · [보관함 부착](loft-box.js) · [시험장](loft-box-lab.js) · [좌표·수량과 55회 화면 관찰](results/loft-box.json) · [네이티브 대조](../../native-notes/addon-runtime/loft-box.md)
+
+**축약 예제.** `node trials/addon-runtime/loft-box.mjs LoftBox.mcaddon --demo`로 만든다. BP와 RP를 둘 다 적용한 빈 평지 월드에서 아래 세 줄을 실행한다. Y 64에 설 수 있는 바닥을 기준으로 모두 같은 높이에 의자가 보인다. [배치](../../static/img/design/addon-runtime/loft-box/demo-all.png) 왼쪽부터 원래 좌석, 기준점을 높인 모델, 보관함을 태운 모델이다. 하차할 때 떨어질 수 있어 시험은 피해를 막을 수 있는 곳에서 한다.
+
+```mcfunction
+summon aw:loft_fixed -4.5 64 0.5 0 0
+summon aw:loft_raised 0.5 67 0.5 0 0
+summon aw:loft_lift 5.5 64 0.5 0 0
+```
+
+예를 들어 가운데에 사과 일곱 개를 넣고 올라탄다. 인벤토리 키로 창을 열고, 닫은 다음 웅크려 내린다. 아래 두 줄에서 `loft_raised`를 `loft_fixed` 또는 `loft_pod`로 바꾸면 다른 두 방식과 비교할 수 있다. `loft_lift`에 붙은 주황 보관함이 `loft_pod`다. 새 월드에 각 한 대만 놓는 조건이다. 첫 번째 칸에 기존 물건이 있으면 덮어쓰는 명령이다.
+
+```mcfunction
+replaceitem entity @e[type=aw:loft_raised,c=1] slot.inventory 0 apple 7
+ride @s start_riding @e[type=aw:loft_raised,c=1] teleport_rider
+```
+
+**실측.** Windows 정식판 1.26.71.1, 로컬 생존, 키보드·마우스, `@minecraft/server` 2.12.0, BP·RP 한 쌍, 실험 기능 꺼짐. `node trials/addon-runtime/loft-box.mjs loft-lab`으로 생성한 시험장은 바닥·벽을 원점 주변에 설치하고 플레이어 위치·HUD·카메라·게임 모드·피해 저항·게임 규칙을 바꾼다. 시험 엔티티와 넣어 둔 아이템도 제거하므로 폐기 월드 전용이다. `/scriptevent aw:loft start`를 보낸 뒤 같은 앞부분에 아래 인자를 붙인다. 생성 후 12틱 이상 기다리고 직접 인벤토리 키를 누른다. 1초 이상 뒤 열린 화면이 `small_chest_screen`인지 `hud_screen`인지 확인한다. 유지된 창은 직접 닫는다.
+
+| 인자 | 조건과 관찰 |
+| --- | --- |
+| `slot zero`, `tower fixed`, `tower big` | 원점은 유지. 높은 좌석은 닫힌다. 폭 6, 높이 8로 늘려도 닫힌다. `tower boat`, `tower mine`, `tower horse`도 키 입력 후 HUD였다. 해당 세 형식의 초기 창과 수납 기능은 구분하지 않았다. |
+| `tower raised`, `tower lift` | 전자는 모델·좌석을 내려 놓고 원점만 3블록 높였다. 후자는 원래 좌석에 별도 보관함을 태웠다. 첫 칸 사과를 빠른 이동하고 닫은 뒤 `check moved7`, `check moved14`로 수량을 확인했다. 보관함은 각각 0, 플레이어는 7 → 14였다. `view`와 `reset`으로 외부와 탑승 시점을 바꾼다. |
+| `slot x558`, `slot x559` | X 5.58 유지, 5.59 닫힘. Z도 같다. `y457`과 `y458`은 발 높이 기준이다. 좌석 Y는 각각 4.97, 4.98이다. `d449`와 `d450`은 Z를 2.3으로 고정해 좌석 Y만 바꾼다. `r476`과 `r477`은 발 기준 거리의 60%를 X, 80%를 Y에 쓴다. 각 쌍에서 앞의 창만 유지됐다. |
+| `slot x558` 뒤 `/tp @e[type=aw:loft_seat,c=1] 0.9 64 0.5` | 같은 자리 수치에서 닫힘으로 뒤집혔다. `x559` 뒤 X 0.1이면 유지, `y457` 뒤 원점 `0.5 64.8 0.5`면 닫힘으로 뒤집혔다. 각각 `check`를 보내 좌표를 읽는다. |
+
+자세한 화면 확인 시간은 입력·호출 지연을 포함한다. HUD만 남았다는 사실로 모든 사례에서 같은 패킷이 오갔다고 결론내리지는 않았다. `tower fixed` 한 번은 같은 창의 첫 열기와 닫기 사이가 약 0.56초였고 닫는 키를 누르지 않았다. 터치·실물 패드, 움직이는 차체의 경계, 서버 멀티플레이와 물품 보존 처리는 미측정이다.
+
+**입력 전환.** 추가 시험에서 `slot x549`에 탄 채 마우스를 움직여 키보드로 열고 닫았다. 가상 패드의 RB·LB를 눌러 단축바 위치를 바꿨다가 되돌리고 Y로 열었다. HUD로 돌아오면 마우스를 다시 움직여 키보드 인벤토리 키를 눌렀다. 키보드만 유지됐고, `slot x548`에서는 둘 다 유지됐다. 마우스를 같은 좌표로 옮겨 입력을 되돌리려던 이전 시험의 `x558` 한 건은 키보드로 눌러도 닫혔다. 실제 모드 전환 시점은 확정하지 못했다.
+
+두 팩의 내부 파일을 그대로 활성화한 별도 월드에서도 명령으로 소환·탑승하고 [7개](../../static/img/design/addon-runtime/loft-box/demo-seven.png)와 [14개](../../static/img/design/addon-runtime/loft-box/demo-fourteen.png)를 확인했다. 원래 배치는 HUD로 돌아왔다. 초기 축약본의 제목이 ‘알 수 없음’이어서 빈 이름에 `Loft`를 넣고 두 대안에서 모두 다시 확인했다. 최종 월드의 콘텐츠 로그에는 오류가 없었다. 운영체제의 파일 가져오기 화면은 거치지 않았다.
