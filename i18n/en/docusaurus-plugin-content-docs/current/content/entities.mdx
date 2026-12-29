@@ -742,7 +742,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
 - A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
 - Effect of runtime_identifier:
   - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
-  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. Even when `damagingEntity` was the projectile, `projectileHitEntity.source` returned the shooter. There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
+  - `minecraft:snowball` reportedly fixed block placement interference and trajectory problems but broke other components. The claim that only snowball lets a mob retaliate against the shooter conflicts with [tests of two launch methods](#who-the-target-fights-back-against). `{conflict}`
   - Copying a vanilla fireball copies fireball.json including `"runtime_identifier":"arrow"` and the client entity. A custom dragon fireball that exploded the moment it spawned was fixed with `"runtime_identifier": "minecraft:dragon_fireball"`.
   - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
@@ -769,10 +769,37 @@ proj.owner = player;
 proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 ```
 
-- Compute the direction from `player.getHeadLocation()`/`getViewDirection()`. If the owner is set, the shooter is not hit and mobs have aggro toward the owner. Use `shoot` rather than `applyImpulse`. If a transformed projectile loses momentum, store the velocity and `projectile.shoot()`.
+- Compute the direction from `player.getHeadLocation()`/`getViewDirection()`. Set `owner` to avoid hitting the shooter. [Retaliation](#who-the-target-fights-back-against) also varied by launch method and runtime ID. Use `shoot` to launch. If a transformed projectile loses momentum, store the velocity and call `projectile.shoot()`.
 - A custom projectile created with `dimension.spawnEntity` and fired with `shoot(vector)` flew upward or dropped even with `gravity: 0.0` and `has_gravity: false`, and setting the entity's `runtime_identifier` to snowball made it fly straight. Spawning it at `getHeadLocation()` without a view-direction offset was enough `{single report}`.
 - The `iconcrack` hit particle of a custom projectile shows the wrong atlas texture (not resolved).
 - For spear-like projectiles (javelins), the snowball runtime ID does not persist like a trident and the trident runtime ID breaks other behavior. Work around it with a timer that kills and respawns it about every 30 seconds while it is stuck in the ground.
+
+import Retaliation from '@site/src/examples/Retaliation.mdx';
+
+### Who the target fights back against
+
+**Choose how to launch a custom projectile before choosing a runtime ID for retaliation.** With [`minecraft:shooter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_shooter?view=minecraft-bedrock-stable) and [`ranged_attack`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_ranged_attack?view=minecraft-bedrock-stable), the sentry attacked the shooter for both the snowball and arrow runtime IDs. For a scripted shot, the arrow runtime ID with an explicit [`owner`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityprojectilecomponent?view=minecraft-bedrock-stable) worked. The same script with the snowball runtime ID drew no counterattack.
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off, entity format 1.26.70, recording with `@minecraft/server` 2.12.0. A cyan shooter stood seven blocks from a red sentry with [`hurt_by_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hurt_by_target?view=minecraft-bedrock-stable) and melee attack. The sentry had no other goal to find enemies. Each custom shot below dealt 3 damage with knockback off and `destroy_on_hit: false`. The script called `spawnEntity`, set `owner` to the shooter and called `shoot`.
+
+| Runtime ID of custom shot | Sentry attacked after automatic fire | Sentry attacked after scripted fire |
+| --- | --- | --- |
+| None | Projectile | Projectile |
+| `minecraft:snowball` | Shooter | No target acquired or melee hit within 100 ticks |
+| `minecraft:arrow` | Shooter | Shooter |
+| `minecraft:fireball` | Shooter | Shooter. Also caused fire damage |
+
+| Snowball runtime ID, scripted | Same projectile, automatic |
+| --- | --- |
+| ![The red sentry stays on its starting mark on the right.](/img/design/addon-runtime/retaliation/snow-manual.png) | ![The red sentry has run to the cyan shooter on the left.](/img/design/addon-runtime/retaliation/snow-native.png) |
+
+**`projectileHitEntity.source` alone cannot tell you whom a mob will attack.** Immediately after automatic launch, an `entitySpawn` handler reassigned `owner` to a green bystander. At contact the [hit event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) reported green as `source` and the current `owner` was green for all three shots. [`damageSource.damagingEntity`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitydamagesource?view=minecraft-bedrock-stable) agreed with the eventual melee victim. The plain projectile took the hit itself, the snowball runtime led back to the original shooter, and the arrow runtime led to green. `damagingProjectile` was the shot in all three. Moving the plain projectile sideways and stopping it after impact made the sentry follow and deal 2 damage to it. Removing a plain projectile on impact did not redirect the sentry to the shooter.
+
+**The script-free demo** removes shots on impact. On level ground run `/summon aw:ret_sentry 3.5 64 0.5 90 0` followed by `/summon aw:ret_gun_flake -3.5 64 0.5 -90 0`. Set both Y coordinates to the height of the top surface of the floor. Try one pair at a time. The sentry charged `gun_flake` and `gun_tip` and stayed put for `gun_dart`. Below are the `aw:aim` entry in the shooter's `component_groups` and the complete snowball projectile. The demo adds the group on spawn and removes it on a 1.9-second timer after acquiring a target. For the scripted alternative, disable automatic fire and launch the separate arrow projectile `aw:ret_tip`.
+
+<Retaliation />
+
+When this shooter fired an actual vanilla `minecraft:fireball` on level ground, it hit the floor. Raising the shooter one block yielded an initial hit of 6 credited to the shooter, then blast damage credited to the shot. In an extended run the sentry struck the shooter at tick 119. Keep this case separate from a custom projectile using the same runtime ID. Other mobs' priorities and faction filters, remote servers and other builds remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [Logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 

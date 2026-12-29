@@ -2018,3 +2018,22 @@ Windows 정식판 1.26.71.1 x64의 로컬 평지 생존, 클래식 UI와 키보�
 초기 관측판에서 `plain`과 `slot`을 적용하고 기본 격자로 다시 열었다. [잠금 표식](../../static/img/design/addon-runtime/sun-kiln-lock.jpg)이 [커서](../../static/img/design/addon-runtime/sun-kiln-cursor.jpg)로 온 뒤 [플레이어 10번](../../static/img/design/addon-runtime/sun-kiln-locked-cell.jpg)으로 옮겨졌다. [다시 눌러도](../../static/img/design/addon-runtime/sun-kiln-locked-again.jpg) 거기 남았다. 이 실험은 버려도 되는 빈 월드에서만 한다. 배포 예제에서는 눈금을 잠그지 않고 플레이어 소지품을 쓰지 않는다. 표식에 교환 가치도 없다. 화면만으로는 지급 권한과 완료 여부를 알 수 없다. 서버가 실제 진행, 작업 소유자, 수령 여부를 확인해야 한다. 터치·포켓 UI, 컨트롤러, 조합 팩, 원격 서버나 여러 사용자는 시험하지 않았다.
 
 `node --test scripts/sun-kiln.test.mjs`로 연습판의 파일 구성, 표시 코드, 모의 인벤토리 분기, 패킷·화면 기록을 확인한다.
+
+## retaliation
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 한 BP·RP 쌍, 엔티티 1.26.70. 관찰자 한 명이 크리에이티브에서 키보드와 마우스를 썼다. 사수와 경비병은 팩의 독립 몹이다.
+
+```sh
+node trials/addon-runtime/retaliation.mjs retaliation-lab
+node trials/addon-runtime/retaliation.mjs Retaliation.mcaddon --demo
+node --test scripts/retaliation.test.mjs
+```
+
+실험판은 안정 `@minecraft/server` 2.12.0을 쓴다. **버릴 수 있는 새 로컬 월드**에 실험판 한 쌍만 적용한다. 원점에 가까운 곳에서 실행한다. X·Z −16~16 안에 바닥과 벽을 만들고, 관찰자 게임 모드·카메라·HUD, 시간과 날씨, 스폰·불·몹 파괴 등의 규칙을 바꾼다. 끝나면 `/camera @s clear`와 `/hud @s reset`으로 관찰을 해제하고 월드를 폐기한다.
+
+1. `/scriptevent aw:ret start` 후 `/scriptevent aw:ret suite`를 실행한다. 34회가 끝나면 `[ret]`의 `done`을 확인한다. `results/retaliation.json`의 `events`는 이 묶음과 촬영용 재실행을 담았다.
+2. 새로 시작한 실험판에서 `start` 후 `/scriptevent aw:ret routes`로 24회와 `done`을 확인한다. 두 묶음은 별개 월드라 틱과 시행 번호가 겹친다. `routes`의 8~10은 자동 사격 직후 `owner`를 연두색으로 바꾼 세 발이다. 명중 출처는 같지만 눈덩이 런타임이면 청록색 사수, 일반 탄이면 탄 자체, 화살 런타임이면 연두색이 반격 피해를 받았다.
+3. 한 장면은 `/scriptevent aw:ret put snow blue park`와 `/scriptevent aw:ret put snow ai park`로 비교한다. `put snow swap`, `put plain swap park`, `put arrow swap`은 소유자 교체를 재현한다. `park`는 경비병에 명중한 후 살아 있는 탄만 주황색 쪽에 멈춘다. 실제 바닐라 화염구는 `put fire ai step`으로 발사하고 120틱 넘게 관찰한다. `/scriptevent aw:ret check`는 현재 상태를 기록하고 `/scriptevent aw:ret stop`은 시험 개체를 지운다.
+4. `contact`는 명중 출처, `hurt`는 피해 원인과 두 귀속 필드, `acquired`는 대상 획득 때 저장한 값, `melee`는 빨간 경비병의 실제 근접 공격이다. 이후의 `entityAttack` 피해도 함께 읽는다. 일반 탄만 제거해도 사수에게 반격하지 않았다. `aw:focus`는 계속 유효한 대상인지 알려 주지 않는다.
+
+시연판은 스크립트가 없다. `Retaliation.mcaddon` 안의 BP와 RP를 그대로 새 월드에 적용하고 평지에서 `/summon aw:ret_sentry 3.5 64 0.5 90 0` 뒤 `/summon aw:ret_gun_flake -3.5 64 0.5 -90 0`으로 시험했다. 바닥에 맞춰 두 Y를 조정한다. `gun_flake`를 `gun_dart` 또는 `gun_tip`으로 바꿔 한 쌍씩 관찰한다. 셋 다 빨간 경비병이 피해를 받았고 `gun_flake`·`gun_tip`에서만 사수에게 접근해 반격했다. OS의 파일 가져오기 경로는 확인하지 않았다. [정적 판독](../../native-notes/addon-runtime/retaliation.md) · [기록](results/retaliation.json) · [촬영](../../static/img/design/addon-runtime/retaliation)

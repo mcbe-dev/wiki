@@ -340,3 +340,7 @@
 ## sun-kiln
 
 [열린 엔티티 상자에 실시간 진행 막대 넣기](sun-kiln.md)
+
+## retaliation
+
+[피격 몹이 실제로 반격하는 상대](retaliation.md)
