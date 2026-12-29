@@ -284,7 +284,7 @@ Windows 1.26.70.3에서 `expire_on_contact: true`를 켠 입자는 벽에 닿을
 "particle_effects": { "0.0": { "effect": "tank_particle", "locator": "muzzle" } }
 ```
 
-첫 블록은 클라이언트 엔티티, 둘째 블록은 애니메이션 파일의 키프레임이다(출처: bedrock-wiki `visuals/animation-effects`와 private-research). 루프 플래그가 계속 방출하게 한다. 엔티티를 따라가되 복제되지 않게 하려면 파티클에 `emitter_local_space`의 `position`과 `rotation`을 true로 준다. 이미터는 엔티티의 애니메이션에서 생성돼야 한다. 계속 도는 효과는 컨트롤러 상태가 맡게 하고, 반복 애니메이션에 무한 루프 방출기를 걸면 방출기가 쌓인다 `{문서, 미검증}`(저장소의 주장). 사슬 전체는 BP 트리거, 클라이언트 애니메이션 별칭 또는 컨트롤러, 상태·애니메이션, 파티클 키프레임, `particle_effects` 별칭, 식별자, 텍스처 순이다.
+첫 블록은 클라이언트 엔티티, 둘째 블록은 애니메이션 파일의 키프레임이다(출처: bedrock-wiki `visuals/animation-effects`와 private-research). 반복 애니메이션은 같은 시각 키를 다시 지난다. 매번 무한 루프 방출기를 새로 만들면 방출기가 쌓일 수 있다는 보고가 있다 `{문서, 미검증}`. 아래에서는 컨트롤러 상태에서 효과를 켜고 입자 파일에서 주기를 정한다.
 
 - 1인칭·페이퍼돌 중복: 애니메이션·컨트롤러에 `!q.is_in_ui && !v.is_paperdoll`(또는 `!(v.is_paper_doll || q.is_in_ui)`) 조건을 준다. VV에서는 플레이어 그림자에서도 파티클이 재생될 수 있다. `q.is_first_person`, `v.is_first_person`으로 1인칭에서 파티클을 숨기는 것은 동작하지 않는다는 보고(모든 카메라에서 1.0)가 있고, 반대로 파티클 Molang에서는 `c.is_first_person`과 `v.is_first_person`을 쓸 수 없어 폐기 예정인 `q.is_first_person`만이 1인칭 상태를 얻는 방법이었다는 보고도 있다 `{충돌}`. 또 페이퍼돌을 켜면 1인칭과 3인칭 파티클이 둘 다 생긴다. 이미터 생성식도 중복 이미터를 만들었다. 대안은 스크립트로 설정한 BP property를 리소스 팩에서 읽는 것이다.
 - 변수 전달은 [액터 변수, 속성, 맵의 대조](#freeze-a-particle-color-at-launch-or-update-it-in-flight)를 참고한다. 액터 변수가 입자에 자동으로 복사된다고 가정하지 않는다. `q.self`와 `q.get_nearby_entities`는 제거됐다. 엔티티 `pre_animation`에서 둔 `v.ev`를 그 엔티티 애니메이션이 방출한 파티클에서 읽자 `unhandled request for unknown variable 'variable.ev'`가 났고, 같은 방출 키프레임의 `"pre_effect_script": "v.pe = 1;"`로 넣은 값은 파티클에 닿았다([실측 기록](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). 속성은 방출하는 엔티티의 BP에 선언한다. 커스텀 엔티티 예제는 `player.json`을 바꾸지 않는다. 플레이어에 붙은 파티클은 액터 property(엔티티당 32개, 각 float 하나)를 조회할 수 있고, 로컬 위치를 끄고 parametric motion을 월드 좌표로 쓰면 자유롭게 움직이며 1인칭에서도 렌더링된다.
@@ -292,6 +292,58 @@ Windows 1.26.70.3에서 `expire_on_contact: true`를 켠 입자는 벽에 닿을
 - 위치·로케이터 쿼리: 파티클 자신의 위치는 알 수 없다(`q.position`은 0). `query.bone_orientation_trs`는 클라이언트 엔티티에 `queryable_geometry`가 필요하고, `query.get_locator_offset`과 `get_root_locator_offset`은 있지만 로케이터 쪽은 불안정하다. 파티클 `pre_effect_script`에서 `query.bone_orientation_trs('leftarm')`은 첫 등장 때 "called without an animation component set"을 낸다. `query.bone_orientation_trs('x').rotation.z`는 "found multiple operations without a combining operation"을 내니 변수에 저장한 뒤 `.r.z`를 읽는다. 두 엔티티 로케이터 사이의 선은 월드 공간 수식이 필요하다. 파티클에서는 스텐실, TRS 쿼리, 카메라 쿼리를 쓸 수 없다.
 - 엔티티에 붙인 parametric: 엔티티에 붙은 이미터의 `particle_motion_parametric`은 월드 좌표를 써서 원점에 생기니 상대 위치를 켜거나 `q.position`을 쓴다. 파티클은 월드보다 1프레임 늦게 렌더링되므로(한 프레임에 평가, 다음 프레임에 렌더) 빠른 엔티티·카메라를 늦게 따라간다.
 - 두 엔티티 연결 불가: 리드·가디언 빔처럼 두 엔티티에 붙일 수는 없고 스크립팅으로 근접할 뿐이다. 승객 엔티티에 붙은 파티클은 1인칭에서 렌더링되지 않는다. 플레이어에 탑승하는 커스텀 엔티티는 `parrot_tame` 패밀리로(앵무새 자리를 차지) 가능하다.
+
+### 움직이는 로케이터에서 반복 방출하기
+
+import VaneHook from '@site/src/examples/VaneHook.mdx';
+import VaneStates from '@site/src/examples/VaneStates.mdx';
+import VaneEmitter from '@site/src/examples/VaneEmitter.mdx';
+
+**켜 둔 동안 계속 나오는 효과는 RP 컨트롤러에서 시작하고, 반복 주기는 입자 파일에 둔다.** 다음은 표지등 끝을 따라가는 분홍 마름모다. Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 월드에서 확인했다. 스크립트 없이 BP의 `client_sync` 불리언 속성 `vane:active`를 이벤트로 바꾼다.
+
+![표지등 끝에 떠 있는 분홍 마름모](/img/rendering/vane/signal.png)
+
+1. 움직일 뼈의 지오메트리에 `"locators": { "tip_spin": [0, 16, 0] }`을 둔다. 예제의 뼈는 `rail`이다. 클라이언트 엔티티의 `description`에 다음 필드를 넣어 효과와 컨트롤러의 짧은 이름을 등록한다.
+
+<VaneHook />
+
+2. RP의 `animation_controllers`에서 `controller.animation.vane.signal`의 값으로 다음 두 상태를 쓴다. `effect`에는 별칭 `spin`을 넣는다. **`bind_to_actor`는 생략한다.** `lit`에 들어가면 방출기가 시작된다.
+
+<VaneStates />
+
+3. `vane:spin`의 `particle_effect.components`에 다음 항목을 둔다. [전체 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane)에는 빌보드, 색, 텍스처가 포함된다. 초당 4개, 입자 수명 3초, 초기 속도 0으로 설정했다. 8초는 반복하는 방출기의 활성 구간이다.
+
+<VaneEmitter />
+
+**흔적을 남길지, 이미 나온 점도 따라가게 할지**는 `emitter_local_space`로 정한다. 아래 판은 같은 몹을 화면 오른쪽에서 왼쪽으로 네 칸 옮긴 직후다. 흰 막대는 움직인 표식이다. 같은 위치에 입자 여러 개가 겹칠 수 있어 점 수로 입자 수를 세지 않았다. `{실측}`
+
+| 행 | 입자 파일 | 이동 뒤 보인 위치 |
+| --- | --- | --- |
+| B | 0.75초마다 한 번씩 방출, 로컬 공간 생략 | 이동 전, 중간, 이동 후 |
+| C | 초당 4개, 로컬 공간 생략 | 이동 전과 이동 후 |
+| D | C와 같고 `position: true` | 이동 후에만 |
+| E·F | C와 같고 `position`, `rotation` 모두 켬 | 이동 후에만 |
+| G | 두 옵션을 켠 수명 60초 입자 한 개 | 이동 후에만 |
+
+![B는 세 자리, C는 두 자리, D부터 G는 새 자리 한 곳에서만 보인다](/img/rendering/vane/jump.png)
+
+몹을 그대로 두고 [뼈만 옮겨도](/img/rendering/vane/slide.png) C는 양쪽, D와 E는 새 위치에 보였다. [1.25칸 옆에서 시작해](/img/rendering/vane/before-turn.png) [뼈를 180도 돌리자](/img/rendering/vane/after-turn.png) D와 E 모두 반대편으로 옮겨갔다. 이 정지한 점에서는 두 설정의 차이를 구별하지 못했다. 방향이 있는 빔이나 속도 상속은 별도로 시험해야 한다.
+
+**상태를 끈 뒤에도 수명이 긴 입자는 보일 수 있다.** [상태 종료 후](/img/rendering/vane/exit.png) B~F가 사라진 화면에서도 G는 남았고 [몹을 다시 옮기자](/img/rendering/vane/drift.png) 따라왔다. 빠르게 꺼지는 표시라면 입자 수명을 짧게 하고 켜진 동안 자주 보충한다.
+
+#### 바인딩 키를 적을 때 생기는 차이
+
+[공식 형식 표](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/actor_animation_controller.v1.10.0?view=minecraft-bedrock-stable)는 `bind_to_actor`를 불리언으로 적는다. 이 게임에서는 아래처럼 달랐다. 첫 두 줄의 컨트롤러 형식은 1.10.0, 다음 두 줄은 1.26.70이다. 각 쌍의 첫 줄은 로케이터, 다음 줄은 엔티티 원점을 썼다.
+
+| 키 생략 · 왼쪽 | `true` · 가운데 | `false` · 오른쪽 |
+| --- | --- | --- |
+| 네 줄 모두 표시되고 몹을 따라감 | 네 컨트롤러가 `Value 'true' not allowed`로 거부됨 | 처음에는 보임. 다시 켜서 몹을 움직여도 점은 이전 위치에 남음 |
+
+![왼쪽과 오른쪽 열만 켜지고 가운데는 비어 있다. 로케이터가 없는 줄은 기둥 아래쪽에 점이 생긴다](/img/rendering/vane/flags.png)
+
+[오른쪽 첫째·셋째 줄을 다시 켠 뒤](/img/rendering/vane/flags-again.png) [첫째 줄 기둥만 옮겼다](/img/rendering/vane/flags-moved.png). [나중 화면](/img/rendering/vane/flags-late.png)에서는 움직이지 않은 셋째 줄의 점도 사라졌다. `false`를 계속 붙어 있는 표시로 쓰지 않는다. 이 검사는 컨트롤러 **상태**에 한정했다. 애니메이션 시각 키, 1인칭, 모바일, 멀티플레이는 같은 결과로 보지 않는다.
+
+[표지등 팩과 재현 명령](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) · [화면 좌표와 오류 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vane.json) · [형식과 로컬 좌표 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vane.md) · [공식 엔티티 연결 안내](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particleentityintegration?view=minecraft-bedrock-stable)
 
 ## Script API로 파티클 띄우기
 

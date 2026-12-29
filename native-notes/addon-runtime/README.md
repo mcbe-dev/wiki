@@ -300,3 +300,7 @@
 ## switchyard
 
 [맞은 뒤 반격 목표를 다시 고르는 조건](switchyard.md)
+
+## vane
+
+[움직이는 로케이터에서 입자 반복 방출하기](vane.md)

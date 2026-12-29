@@ -48,8 +48,8 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1919 | 196 | 34 | 14 | 107 | 14 |
-| [애니메이션](reports/animation.md) | 9 | 9 | 329 | 28 | 2 | 0 | 11 | 0 |
-| [파티클](reports/particles.md) | 2 | 2 | 265 | 19 | 4 | 0 | 19 | 2 |
+| [애니메이션](reports/animation.md) | 9 | 9 | 330 | 28 | 2 | 0 | 11 | 0 |
+| [파티클](reports/particles.md) | 2 | 2 | 289 | 20 | 5 | 0 | 19 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
 | [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 617 | 26 | 1 | 0 | 29 | 4 |
 | [도구와 AI](reports/tools.md) | 11 | 10 | 1156 | 3 | 5 | 0 | 17 | 2 |

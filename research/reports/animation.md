@@ -58,4 +58,4 @@
 - guides/motion-kart ([32](../../docs/guides/motion-kart.mdx#L32), [86](../../docs/guides/motion-kart.mdx#L86), [88](../../docs/guides/motion-kart.mdx#L88))
 - guides/motion-monster ([31](../../docs/guides/motion-monster.mdx#L31))
 - guides/rider-animation ([12](../../docs/guides/rider-animation.mdx#L12), [53](../../docs/guides/rider-animation.mdx#L53), [99](../../docs/guides/rider-animation.mdx#L99))
-- rendering/animations-and-controllers ([178](../../docs/rendering/animations-and-controllers.mdx#L178), [208](../../docs/rendering/animations-and-controllers.mdx#L208), [243](../../docs/rendering/animations-and-controllers.mdx#L243), [259](../../docs/rendering/animations-and-controllers.mdx#L259))
+- rendering/animations-and-controllers ([180](../../docs/rendering/animations-and-controllers.mdx#L180), [210](../../docs/rendering/animations-and-controllers.mdx#L210), [245](../../docs/rendering/animations-and-controllers.mdx#L245), [261](../../docs/rendering/animations-and-controllers.mdx#L261))

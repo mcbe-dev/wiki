@@ -284,7 +284,7 @@ On Windows 1.26.70.3, the particle with `expire_on_contact: true` disappeared on
 "particle_effects": { "0.0": { "effect": "tank_particle", "locator": "muzzle" } }
 ```
 
-The first block is the client entity and the second is a keyframe in the animation file (Source: bedrock-wiki `visuals/animation-effects` and private-research). The loop flag makes it keep emitting. To follow the entity without being duplicated, give the particle `position` and `rotation` of `emitter_local_space` as true. The emitter must be created from the entity's animation. Let a controller state handle continuously running effects, and attaching an infinite-loop emitter to a repeating animation piles up emitters `{docs, unverified}` (the repository's claim). The whole chain is BP trigger, client animation alias or controller, state or animation, particle keyframe, `particle_effects` alias, identifier, texture.
+The first block is the client entity and the second is a keyframe in the animation file (Source: bedrock-wiki `visuals/animation-effects` and private-research). A looping animation reaches that same key again. Repeatedly creating an infinite emitter there may accumulate emitters `{docs, unverified}`. The example below starts an effect from a controller state and controls its rate in the particle file.
 
 - First-person and paper doll duplicates: Give animations and controllers the condition `!q.is_in_ui && !v.is_paperdoll` (or `!(v.is_paper_doll || q.is_in_ui)`). Under VV, particles may also play from the player shadow. There is a report that hiding particles in first person with `q.is_first_person` and `v.is_first_person` does not work (1.0 in all cameras), while another report says `c.is_first_person` and `v.is_first_person` are not available in particle Molang, so the deprecated `q.is_first_person` was the only way to read first-person state there `{conflict}`. Also, turning on the paper doll creates both first-person and third-person particles. An emitter creation expression also made duplicate emitters. An alternative is to read in the resource pack a BP property set by script.
 - See the [comparison of actor variables, properties and maps](#freeze-a-particle-color-at-launch-or-update-it-in-flight). Do not assume a particle inherits the actor’s variables. `q.self` and `q.get_nearby_entities` were removed. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Declare the property on the emitting BP entity. The custom entity example leaves `player.json` alone. A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
@@ -292,6 +292,58 @@ The first block is the client entity and the second is a keyframe in the animati
 - Position and locator queries: A particle cannot know its own position (`q.position` is 0). `query.bone_orientation_trs` needs `queryable_geometry` on the client entity, and `query.get_locator_offset` and `get_root_locator_offset` exist but the locator side is unstable. In a particle `pre_effect_script`, `query.bone_orientation_trs('leftarm')` gives "called without an animation component set" on first appearance. `query.bone_orientation_trs('x').rotation.z` gives "found multiple operations without a combining operation", so store it in a variable and read `.r.z`. A line between two entity locators needs a world-space expression. Particles cannot use stencil, TRS queries or camera queries.
 - parametric on an entity: `particle_motion_parametric` of an emitter attached to an entity uses world coordinates and appears at the origin, so turn on relative position or use `q.position`. Particles render one frame later than the world (evaluated in one frame, rendered in the next), so they follow fast entities and cameras late.
 - Cannot connect two entities: Like the lead and guardian beam, you cannot attach to two entities, and scripting only approximates it. A particle attached to a passenger entity is not rendered in first person. A custom entity that rides a player is possible with the `parrot_tame` family (taking the parrot's spot).
+
+### Repeating particles on a moving locator
+
+import VaneHook from '@site/src/examples/VaneHook.mdx';
+import VaneStates from '@site/src/examples/VaneStates.mdx';
+import VaneEmitter from '@site/src/examples/VaneEmitter.mdx';
+
+**Start the effect from an RP controller state and set its repeat rate in the particle file.** This pink diamond follows the tip of a signal post. The example ran in a local world on Windows retail 1.26.71.1 with experiments off. BP events change a `client_sync` Boolean property called `vane:active`. No scripts are needed.
+
+![Pink diamond above the signal post](/img/rendering/vane/signal.png)
+
+1. Add `"locators": { "tip_spin": [0, 16, 0] }` to the moving bone in the geometry. The sample bone is `rail`. Register the effect and the controller under short names with these fields in the client entity's `description`.
+
+<VaneHook />
+
+2. Use the following states as the value of `controller.animation.vane.signal` under `animation_controllers` in the RP. The `effect` field takes the alias `spin`. **Omit `bind_to_actor`.** The emitter starts on entry to `lit`.
+
+<VaneStates />
+
+3. Add these entries to `particle_effect.components` in `vane:spin`. The [full pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) includes the billboard, tint and texture. This emits four particles per second at zero initial speed. Each lasts three seconds. The eight seconds set the active interval of the repeating emitter.
+
+<VaneEmitter />
+
+**Choose whether existing particles should follow the locator or form a trail** with `emitter_local_space`. The board shows a mob after a four-block move from screen right to left. The white marks moved with it. Multiple particles can overlap at the same spot, so the visible spots do not give the particle count. `{measured}`
+
+| Row | Particle settings | Visible positions after the move |
+| --- | --- | --- |
+| B | One burst every 0.75 seconds, local space omitted | Old, intermediate and new |
+| C | Four per second, local space omitted | Old and new |
+| D | As C with `position: true` | New only |
+| E and F | As C with `position` and `rotation` enabled | New only |
+| G | Both enabled, one particle lasting 60 seconds | New only |
+
+![B has three spots and C has two. D through G show only the new location](/img/rendering/vane/jump.png)
+
+[Moving just the bone](/img/rendering/vane/slide.png) also left C on both sides while D and E appeared only at the new position. With [a 1.25-block offset](/img/rendering/vane/before-turn.png), [turning the bone 180 degrees](/img/rendering/vane/after-turn.png) took both D and E to the other side. This zero-speed dot did not distinguish the two settings. Directional beams and inherited velocity need separate tests.
+
+**Long-lived particles can remain visible after leaving the state.** After [B through F disappeared](/img/rendering/vane/exit.png), G remained and [followed another move](/img/rendering/vane/drift.png). For a marker that needs to switch off quickly, use short particle lifetimes and replenish particles while the state is active.
+
+#### What happens when you set the binding flag
+
+The [official format table](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/actor_animation_controller.v1.10.0?view=minecraft-bedrock-stable) lists `bind_to_actor` as a Boolean. This build distinguished explicit values from omission. The first two rows used controller format 1.10.0, the next two 1.26.70. The first row of each pair used a locator and the second used the entity origin.
+
+| Omitted on the left | `true` in the middle | `false` on the right |
+| --- | --- | --- |
+| All four showed the effect and followed the mob | All four controllers rejected the value with `Value 'true' not allowed` | Visible at first. After restarting and moving the mob, the dot stayed at its old position |
+
+![Only the outer columns show effects. Without a locator the dot appears at the base of the post](/img/rendering/vane/flags.png)
+
+[Restarting the first and third posts on the right](/img/rendering/vane/flags-again.png) and [moving only the first](/img/rendering/vane/flags-moved.png) left the dots where they started. [Later](/img/rendering/vane/flags-late.png), the dot on the stationary third post had also disappeared. Avoid `false` for a continuously attached marker. This test covers controller **states**. Animation timeline keys, first person, mobile and multiplayer were not tested.
+
+[Build the signal and reproduce the board](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) · [Screen positions and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vane.json) · [Format and local-space checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vane.md) · [Official entity integration guide](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particleentityintegration?view=minecraft-bedrock-stable)
 
 ## Spawning particles from the Script API
 

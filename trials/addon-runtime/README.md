@@ -1803,3 +1803,9 @@ node --test scripts/switchyard.test.mjs
 - A와 B는 인공지능이 없는 표적이다. `applyDamage`에 근접 공격 원인 `entityAttack`과 실제 공격자 객체를 준다. `hit`은 호출 반환값, `hurt`는 경비병이 입은 피해, `contact`는 경비병이 반격해 입힌 피해다. 두 번째 `hit`이 있어도 `hurt`가 한 건이면 목표 전환에 실패한 시험으로 세지 않는다.
 - `early`는 첫 피해 15틱 전에 근접 행동을 추가한다. 다른 숫자는 마지막 요청 이후에 근접 행동을 추가하기까지의 틱 수다. `signals`의 `found`와 `lost`는 획득과 이탈만 나타낸다. 실험 스크립트에서 `aw:sense`로 요청한 목표의 태그와 시선, 몸 각도는 피격자를 식별하는 근거로 쓰지 않았다.
 - 수동 시험은 `/scriptevent aw:switchyard set inline` 뒤에 같은 접두어로 `go`, `b`, `a`, `off`를 차례로 보낸다. `plain`도 비교한다. 수동 입력 61~64회차는 60회 자동 통계와 분리했다. 63회차에는 첫 상대를 잃고 나서 다음 입력이 들어왔으므로 두 상대가 살아 있는 대조로 쓸 수 없다.
+
+## vane
+
+[Build the signal and moving board](vane/README.md) with `node trials/addon-runtime/vane/build.mjs bench vane-out`. In a fresh Creative world summon `vane:signal`, then run `/event entity @e[type=vane:signal,c=1] vane:on`. No script or experiments. The `turn` variant offsets the emitter. Keep `legacy` and `flags` in separate disposable worlds because they deliberately provoke controller errors.
+
+On Windows retail 1.26.71.1, omitting `bind_to_actor` attached the emitter. Explicit true was rejected. A moving actor or bone left visible old spots without local space. With local position the same dots appeared only at the new location. Existing long-lived particles could remain after state exit. [Screen positions](results/vane.json) · [Local space and rate](../../native-notes/addon-runtime/vane.md) · `node --test scripts/vane.test.mjs`.
