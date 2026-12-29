@@ -1536,3 +1536,30 @@ node --test scripts/menu-icons.test.mjs
 2. `checks`는 문 위쪽 텍스처, 광석 윗면, 돌의 0번 텍스처를 보인다. 오른쪽 렌더러에 사과 초기값을 놓고 이름을 바인딩한다. 그 렌더러의 속성을 읽은 왼쪽 ID와 실제 그림을 비교한다. 세 번째 행을 눌렀다. [대조 화면](../../static/img/server-ui/menu-icons-checks.jpg)
 3. `table`은 원래 파일 경로와 고정 이름, 빈 이름에 바인딩한 그림을 비교한다. 매번 열어 0부터 세어 4, 0, 1, 2, 3, 5, 6, 7행을 선택했다. `reverse`는 같은 폼의 입력만 뒤집고 2행을 눌렀다. `plain`은 일반 액션 폼에서 2행과 스크롤 후 5행을 선택했다. [정순](../../static/img/server-ui/menu-icons-table.jpg) · [역순](results/screens/menu-icons-reverse.jpg) · [일반](results/screens/menu-icons-plain.jpg) · [스크롤](results/screens/menu-icons-plain-end.jpg)
 4. 종료 후 `AW menu-icons`와 UI 오류를 대조했다. A에서는 표 제목이 `Quarry / Icons`, B에서는 `quarry_icons`였다. 둘 다 라우터의 `('#' + #title_text)`와 대응하는 키를 썼다. UI 오류는 각각 11회에 11건, 3회에 3건이었다. C에서 키와 식의 접두어만 `#menu_`로 바꾸자 같은 3회에 오류가 없었다. D는 대조표를 더한 현재 팩으로 12회 모두 오류가 없었다. 테이블의 스크린샷, UI 트리 좌표와 전체 응답은 D 기준이다. ZIP 포장 수정을 거친 배포본은 실험에 사용한 19개 파일과 해시가 일치했다. 파일 가져오기는 확인하지 않았다.
+
+## graphics-switch
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플레이 끔, 키보드·마우스, 매니페스트 2, 엔진 하한 1.26.70. [버튼 생성기](graphics-switch.mjs) · [표지판 생성기](graphics-meter.mjs) · [실행 중 옵션과 화면 기록](results/graphics-switch.json) · [정적 판독](../../native-notes/addon-runtime/graphics-switch.md) · [기록 검사](../../scripts/graphics-switch.test.mjs)
+
+그래픽 변경은 모두 기본 비디오 설정 화면에서 했다. 시험 전 원래 모드와 ‘게임 내 그래픽 모드 전환’ 값을 기록하고, 전환할 수 없는 기기에서는 강제로 바꾸지 않는다. 이 실험은 독립된 설정으로 진행해 세 차례 모두 종료 후 비교한 125개 필드가 처음과 일치했다. 게임에 들어가기 전에 메인 메뉴의 설정 → 비디오에서 전환을 허용할 수 있는지 본다. [허용 전 월드](../../static/img/design/addon-runtime/graphics-disabled.jpg)와 [메인 메뉴 스위치를 켠 화면](../../static/img/design/addon-runtime/graphics-allow.jpg)을 비교한다. 허용한 뒤에도 월드 안에서는 이 스위치 자체는 비활성이었다.
+
+### 내 화면에서 확인하기
+
+`node trials/addon-runtime/graphics-meter.mjs "$out/signs"`를 새 경로에 실행하면 **ModeMeter.mcaddon**이 생긴다. 이 팩은 버튼을 추가하지 않는다. 새 월드에서 두 팩과 명령을 켜고 비어 있는 평지에서 `/tp @s ~ ~ ~ 0 0`, `/summon aw:mode_meter ~ ~ ~4 0 0` 순으로 실행한다. 단순·화려하게·선명한 비주얼은 각각 `SIMPLE`, `FANCY`, `VIBRANT`다. 이 셋 외에는 `OTHER`를 그리도록 작성했으나 레이 트레이싱은 시험하지 않았다. 실제로는 같은 파일을 월드에 포함해 실행했다. 가져오기 화면은 미검증이다.
+
+각 단계에서 표지판과 기본 비디오 설정을 따로 확인한다. 예를 들어 메인 메뉴에서 선명한 비주얼을 선택했을 때 [meter](../../static/img/design/addon-runtime/graphics-meter-pack.jpg)에는 `VIBRANT`, [meterbare](../../static/img/design/addon-runtime/graphics-meter-bare.jpg)에는 `FANCY`가 보였다. 두 월드 모두 프로그램에서 읽은 `graphics_mode`와 저장된 값이 2였다. 두 렌더 컨트롤러는 같고 두 번째 RP에는 `pbr` 선언이 없다. 별도 `bare`에서도 [화려하게가 초록색이고 선명한 비주얼은 비활성](../../static/img/design/addon-runtime/graphics-bare.jpg)이었다.
+
+### 입력과 화면 구분하기
+
+`node trials/addon-runtime/graphics-switch.mjs "$out/buttons"`도 새 경로에 실행한다. 위의 `world.mjs` 절차로 조건별 새 월드를 만든다. `plain`은 추가 팩 없이, `pbr`과 `bare`는 각각 `pbr` 선언이 있는 RP와 없는 RP 하나씩, `meter`·`meterbare`·`meterpad`는 BP와 RP 하나씩이다. `pbr`, `bare`, `meterpad`는 HUD 숫자 키를 바꾸므로 시험 월드에서만 쓴다. 다른 팩과 섞지 않는다.
+
+1. `plain`에서 전환 허용을 끈 상태와 켠 상태로 각각 단순에서 세미콜론 키(`vk:0xBA`)를 누른다. 허용한 상태에서 비디오 설정에서 선명한 비주얼을 고르고 닫은 뒤 다시 누른다. 모드는 유지됐다. 같은 키로 [채팅 입력란에 문자를 입력](../../static/img/design/addon-runtime/graphics-key.jpg)하고 전송하지 않고 닫았다.
+2. `pbr`에서 1 → 2 → 3 → 5 → 4, 일시정지 화면에서 왼쪽 세 버튼 → Settings 순으로 누른다. 밑줄은 각 ID의 `play_event`가 발생했다는 표시다. [허용 전](../../static/img/design/addon-runtime/graphics-hud-off.jpg), [허용 후](../../static/img/design/addon-runtime/graphics-hud-vv.jpg), [일시정지 버튼](../../static/img/design/addon-runtime/graphics-pause-row.jpg)을 대조한다. 숫자 5로 8번 칸이 선택됐다. Settings는 일시정지 화면에서만 설정을 열었다. 임의로 지은 앞의 세 ID는 그래픽 모드를 바꾸지 않았다.
+3. 메인 메뉴에서 선명한 비주얼과 전환 허용을 켜고 `meterpad`를 연다. 처음 일시정지를 열 때 두 항목이 동시에 켜질 수 있어 닫고 다시 연다. 직접 만든 토글과 `settings_common.radio_with_label` 상속 토글에서 [단순 하나씩만 선택](../../static/img/design/addon-runtime/graphics-clean-simple.jpg)한 뒤 돌아오면 [VIBRANT](../../static/img/design/addon-runtime/graphics-meter-simple-probe.jpg)다. [기본 비디오 설정에서 단순을 고르고](../../static/img/design/addon-runtime/graphics-clean-video.jpg) 닫아야 [SIMPLE](../../static/img/design/addon-runtime/graphics-meter-video-probe.jpg)로 바뀌었다. [두 줄에서 역방향으로 선택](../../static/img/design/addon-runtime/graphics-clean-deferred.jpg)한 뒤에도 같은 `SIMPLE` 화면이었다. 기본 설정에서 선택하고 나오자 [VIBRANT](../../static/img/design/addon-runtime/graphics-meter-vv-probe.jpg)로 돌아왔다.
+
+### 관측 순서와 한계
+
+`results/graphics-switch.json`의 `rows`는 순서대로 모은 137개 표본이다. `mode`와 `allow`는 실행 중 옵션, `savedMode`와 `savedAllow`는 같은 단계에서 도구가 읽은 저장 파일 값이다. `screen`은 도구의 화면 분류이고 `feed`는 마우스 전달 가능 여부다. 이 둘로 설정 탭의 입력 포커스를 판정하지 않는다. `green`은 화면에서 선택된 항목, `checked`와 `inherited`는 UI 트리의 상태, `word`는 실제 표시 글자다. `capture`의 두 `meter-video-probe` 화면은 JPEG 바이트가 같아 하나만 보관했다. `active`는 저장하고 나온 월드에서 확인한 BP·RP ID 순이다.
+
+- `pbr-vv-pick`에서는 누른 뒤에도 선택은 단순이었다. 닫고 다시 열어 같은 선택을 시도한 `pbr-vv-again`의 초록색은 선명한 비주얼이었다. `third-off-pick`에서 스위치가 바뀌지 않아 같은 좌표를 누른 `third-off-same`에서 바뀌었다. 고정된 클릭 횟수를 가정하지 말고 선택 표시와 창을 닫은 뒤의 실제 화면까지 확인한다.
+- 첫 실행의 일시정지 도구 설명이 패널 일부를 덮어 위치를 바꿨다. 두 번째 실행 `meterpad`의 상속 토글에 `$option_enabled_binding_name`이 없어 경고 두 건이 나왔다. 세 번째 실행은 단순의 해당 값을 빈 문자열로 지정하고 글자 뒤에 배경을 뒀다. 같은 양방향 대조를 다시 했고 종료 후 새 콘텐츠 로그 파일은 확인되지 않았다. 경고가 전혀 없었다는 뜻으로 쓰지 않는다. 옛 JSON UI 설정의 표식은 관찰되지 않았고 일부 방문에서만 Ore UI 트리가 비디오 요소를 보여 줬다. 다른 입력 방식, 기기, 모든 설정 화면 구현은 미검증이다.

@@ -24,7 +24,54 @@ On top of the color texture, PBR gives maps with per-pixel metalness, emission, 
 }
 ```
 
-`capabilities` must be at the top level, alongside `format_version`, `header` and `modules`, not inside `header`. MS Learn (Vibrant Visuals Resource Packs) says to set `min_engine_version` to `[1, 21, 120]` or higher, and since RTX assets are a subset of VV assets, a pack with the `"raytraced"` capability also activates VV, but it recommends using `"pbr"` for VV packs (VV is cross-platform). The new capability is not backward compatible with the RTX pipeline. The manifest `format_version` seems to work as both 1 (the example in that document) and 2 (community reports) `{needs measurement}`.
+`capabilities` must be at the top level, alongside `format_version`, `header` and `modules`, not inside `header`. MS Learn (Vibrant Visuals Resource Packs) says to set `min_engine_version` to `[1, 21, 120]` or higher, and since RTX assets are a subset of VV assets, a pack with the `"raytraced"` capability also activates VV, but it recommends using `"pbr"` for VV packs (VV is cross-platform). The new capability is not backward compatible with the RTX pipeline. The tested manifest below uses `format_version` 2. We did not test version 1 from the document example.
+
+import GraphicsMode from '@site/src/examples/GraphicsMode.mdx';
+
+## Switch between Simple and Vibrant Visuals with one button
+
+**The resource pack buttons we tested did not switch modes.** A `button.menu_settings` button on the pause screen did open Settings. To change modes, select one in Video settings and close Settings.
+
+`{measured}` Windows release 1.26.71.1, local Creative, experiments off, mouse and keyboard. All graphics changes went through the vanilla settings screen. These steps worked on the test device.
+
+1. Save and quit the world. Open **Settings → Video** on the main menu. Turn on **In-game graphics mode switching** if available. This switch was disabled inside the world.
+2. In the world, pause and go to Settings → Video. Under **Mode**, select Simple or Vibrant Visuals. Unsupported options can stay gray even with switching enabled.
+3. Close Settings and resume play. While only the selection color on the Video tab had changed, the old mode remained active. The live value updated on closing Settings. In some samples the saved file changed later.
+
+| Enable switching on the main menu | Enter the world with switching off |
+| --- | --- |
+| ![The in-game switching option enabled on the main menu](/img/design/addon-runtime/graphics-allow.jpg) | ![Inside the world, the switch and all four mode choices are disabled](/img/design/addon-runtime/graphics-disabled.jpg) |
+
+[Official help](https://help.minecraft.net/hc/en-us/articles/37415428023821) recommends leaving the world and selecting the mode on the launch screen when the option is unavailable. On this build, enabling switching allowed in-game selection in a world with no packs and in our `pbr` test world. Other devices and mobile touch remain untested.
+
+### What happens when you reuse the control on another screen?
+
+`{measured}` We added toggles bound to `#graphics_mode_radio_simple` and `#graphics_mode_radio_deferred` to the pause screen. A second row reused the [vanilla settings radio controls](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/settings_sections/general_section.json#L10999-L11026). Both sets showed selection changes. On first opening, both choices could appear selected at once. For the first comparison below, we closed and reopened the pause screen and selected only Simple in each set.
+
+| Selection | Mode sign in the same world after closing |
+| --- | --- |
+| ![Both sets on the pause screen show Simple alone selected](/img/design/addon-runtime/graphics-clean-simple.jpg) | ![VIBRANT remains active](/img/design/addon-runtime/graphics-meter-simple-probe.jpg) |
+| ![Simple selected in vanilla Video settings](/img/design/addon-runtime/graphics-clean-video.jpg) | ![The sign now reads SIMPLE](/img/design/addon-runtime/graphics-meter-video-probe.jpg) |
+
+In reverse, [selecting Vibrant Visuals in both sets on the pause screen](/img/design/addon-runtime/graphics-clean-deferred.jpg) left the sign at `SIMPLE`. Choosing it in vanilla Video settings and closing returned the sign to [`VIBRANT`](/img/design/addon-runtime/graphics-meter-vv-probe.jpg). We retried clicks that hovered without changing the selection. The settings page showed Ore UI elements. A marker added to the legacy JSON UI settings page did not appear.
+
+We also tried `button.graphics_mode`, `button.graphics_mode_switch` and `button.toggle_renderer` using number keys on the HUD and mouse buttons on the pause screen. These three experimental IDs only lit the [UI event indicators](/img/design/addon-runtime/graphics-pause-row.jpg). The same HUD could [select hotbar slot 8](/img/design/addon-runtime/graphics-hud-off.jpg). The semicolon key produced a character in the [chat input](/img/design/addon-runtime/graphics-key.jpg) but left the graphics mode unchanged with switching both off and on.
+
+### Read the active graphics mode in a pack
+
+[`q.graphics_mode_is_any`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_graphics_mode_is_any?view=minecraft-bedrock-stable) **reads** the active mode in a client resource pack. This render controller picks a texture from the matching name. The example defines its own array order, with other at 0, Simple at 1, Fancy at 2 and Vibrant Visuals at 3.
+
+<GraphicsMode />
+
+**Try it.** Install the wiki dependencies and run `node trials/addon-runtime/graphics-meter.mjs mode-demo`. Open `mode-demo/ModeMeter.mcaddon` and enable both Mode Meter packs in a new world. In a clear spot on flat ground, face the sign position with `/tp @s ~ ~ ~ 0 0`, then run `/summon aw:mode_meter ~ ~ ~4 0 0`. This adds the sign and leaves the HUD and keys alone.
+
+`{measured}` We set Vibrant Visuals on the main menu. In the UI test pack without `pbr`, [Video settings showed Fancy](/img/design/addon-runtime/graphics-bare.jpg). In a separate test with `pbr` removed from the sign pack, both the live option and the file still showed `graphics_mode` 2, while the sign read `FANCY`. **Use the query to adapt your visuals to the active mode.**
+
+| Sign pack with `pbr` | Separate test pack without it |
+| --- | --- |
+| ![The sign reads VIBRANT](/img/design/addon-runtime/graphics-meter-pack.jpg) | ![At the same saved value the sign reads FANCY](/img/design/addon-runtime/graphics-meter-bare.jpg) |
+
+[Steps and observations](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#graphics-switch) · [Settings bindings and the mode query](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/graphics-switch.md)
 
 ## Per-player screen color and lighting
 
@@ -75,7 +122,7 @@ function grayscale(player) {
 - **Stacking several packs**: "Defined PBR" family packs do not add PBR; they override the settings of earlier packs such as PBR and fog. So stacking several fog/PBR packs is meaningless.
 - **Mode switching glitches**: Changing from Fancy to VV inside a world breaks water into a milky gray. Turn on VV first at the main menu. Switching modes inside a world leaves VV glitches or RTX black skins. Turning off reflections or reloading the world in the Nether/End breaks reflections, so do it in the Overworld. The education toggle also breaks VV.
 - **"Adjust Brightness" fix**: If the world got darker overall after an update, turn on VV, apply Adjust Brightness (for example 100%), and then turn VV off.
-- **Hardware**: A PC needs a DirectX 12 class GPU. Mali-G76 (Exynos S10+), Pixel 10 (PowerVR) and Snapdragon 695 class were reported unsupported, and Mali-G68/G77 and above are said to be supported. The iPhone XR (3 GB RAM) runs it. On unsupported devices the VV option is grayed out. Other single reports: an integrated GPU showed VV broken even at minimum settings, and a Snapdragon 8s Gen 4 phone gave about 30 fps. On PS5, a VV-incompatible pack hid textures (fixed by turning VV off), and in split screen some models vanished even with VV off. The key to switch graphics mode is `;`. `{single report}`
+- **Hardware**: A PC needs a DirectX 12 class GPU. Mali-G76 (Exynos S10+), Pixel 10 (PowerVR) and Snapdragon 695 class were reported unsupported, and Mali-G68/G77 and above are said to be supported. The iPhone XR (3 GB RAM) runs it. On unsupported devices the VV option is grayed out. Other single reports: an integrated GPU showed VV broken even at minimum settings, and a Snapdragon 8s Gen 4 phone gave about 30 fps. On PS5, a VV-incompatible pack hid textures (fixed by turning VV off), and in split screen some models vanished even with VV off. `{single report}` The reported semicolon shortcut [did not reproduce on 1.26.71.1](#switch-between-simple-and-vibrant-visuals-with-one-button).
 - **VV packs are not shaders**: A VV "graphics pack" only changes settings files (tone mapping, atmosphere, color grading) and cannot add effects. Existing packs that change the sky (custom End/Overworld sky subpacks) break under VV, so they must be rebuilt with VV atmosphere and fog settings.
 - **Editor mode**: Editor mode is the only place you can edit VV settings in real time (tone mapper switching and per-biome VV settings since the 2026-01-14 Preview). "toggle biomes by location" shows only the current biome. The Editor does not preview fog or water. An in-game settings UI can be made with DDUI and scripting, but DDUI is server-side so it needs a behavior pack and cannot change manifest pack settings or subpacks.
 - **Pack settings**: Pack settings such as subpacks and Molang cannot control VV settings. One subpack is needed per combination of tone mapper and shadow type.

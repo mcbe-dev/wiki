@@ -248,3 +248,7 @@
 ## menu-icons
 
 [고정된 이름과 바인딩된 아이템 렌더러의 적용 시점](menu-icons.md)
+
+## graphics-switch
+
+[그래픽 설정과 실제 적용 모드의 경계](graphics-switch.md)
