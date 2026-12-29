@@ -77,13 +77,13 @@ export function hitTrial(g,u,hit,i,rand) {
 function wear(g,u,z) {
   const effect=u.t("wear."+z);
   if(g.records[z]<3) { u.note=u.t("needset",effect); return "deny"; }
-  if(g.worn===z) { u.note=u.t("worn",u.t(relics[z]),effect); return "menu"; }
+  if(g.worn===z) { u.note=u.t("worn",effect); return "menu"; }
   if(u.trial) { u.note=u.t("finishtrial"); return "deny"; }
   const cost=g.worn<0 ? 0 : swapPrice;
   if(g.chips<cost) { u.note=u.t("needchips",cost-g.chips); return "deny"; }
   g.chips-=cost;
   g.worn=z;
-  u.note=u.t("worn",u.t(relics[z]),effect);
+  u.note=u.t("worn",effect);
   return "buy";
 }
 export function explore(g,u,i,now,rate,rand) {

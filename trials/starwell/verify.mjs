@@ -6,6 +6,7 @@ import {dictionary,locales} from "./languages.mjs";
 import {consoleBox} from "./scripts/controls.js";
 import {cells,palettes,sheets} from "./planet.mjs";
 import {crossingMs,flightRange,lanes} from "./scripts/game.js";
+import {routes,routeZone} from "./scripts/progress.js";
 import {inputs,startSlot,virtualIndex} from "./scripts/layout.js";
 const get=ext=>readFileSync(new URL("./build/Starwell."+ext,import.meta.url));
 const addon=unzipSync(get("mcaddon")),beta=unzipSync(get("mcworld"));
@@ -136,6 +137,10 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
       assert.ok(Math.abs(y+item.offset[1])+item.size[1]/2+flightRange<=55,"comet overlaps the title or status");
     }
   }
+}
+for(let i=0;i<4;i++) for(let k=0;k<routes.length;k++) for(const letter of "ocu") {
+  const token=letter+(k+(letter==="u" ? 3 : 2)),shown=JSON.stringify(ui["sector"+i]).includes("(#all - '"+token+"')");
+  assert.equal(shown,i>=routeZone && !(letter==="u" && routes[k]==="chips"),token);
 }
 assert.ok(!JSON.stringify(ui).includes("textures/starwell/tail"));
 assert.deepEqual(indexes,new Set(virtualIndex.values()));

@@ -1,12 +1,12 @@
 import {world,system,ItemStack,HudElement,HudVisibility,InputPermissionCategory,ScriptEventSource} from "@minecraft/server";
-import {MARK,TAG,eventIn,eventOut,frame,changes,startID,decodeEvent,factoryKeys,refreshTicks,refreshMark} from "./layout.js";
+import {MARK,TAG,eventIn,eventOut,frame,changes,startID,decodeEvent,slotReaders,refreshTicks,refreshMark} from "./layout.js";
 import {controls,spot} from "./controls.js";
 import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,digChips,duration,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
-import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,depthMax,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
-import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowPrice} from "./game.js";
+import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,depthMax,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,routed,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,cometChance,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowPrice} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -38,7 +38,7 @@ function requestScreen(s) {
   s.open=false;
   s.deadline=s.age+12;
   s.u.menu=3;
-  s.last=frame([],3,0);
+  s.last=frame([],3,0,s.g.zone);
   showTitle(s,"ready");
   send(s,"open");
 }
@@ -88,7 +88,7 @@ function render(s,now) {
     const text=String(t);
     if(cache[i]===text) return;
     cache[i]=text;
-    if(factoryKeys.includes(i)) s.refresh=refreshTicks;
+    if(slotReaders.includes(i)) s.refresh=refreshTicks;
   };
   settle(g,u,now);
   const n=combo(u,now), last=g.zone===sectors.length-1;
@@ -104,9 +104,9 @@ function render(s,now) {
   set(20,ended ? 0 : funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
   set(21,ended ? fmt(g.dust) : funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
   set(22,!relic ? t("find") : last ? t(ended?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
-  set(23,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
+  set(23,g.offer ? t("chooseroute") : u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
     boosted ? t("bursting",Math.ceil((u.burst-now)/1000)) :
-    prismAt(u,now)>=0 ? t("prism",fmt(prismValue(g,n))) :
+    prismAt(u,now)>=0 ? t(routed(g,"violet") ? "prismkeep" : "prism",fmt(prismValue(g,n))) :
     n ? t("streak",n,5-n%5) : "0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
   set(24,t("stars",g.stars,g.stars+1));
   set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/comboMs(g)*100) : 100);
@@ -129,13 +129,13 @@ function render(s,now) {
   const swap=u.turn ? t("turnpaid",turnPrice*u.turn) : g.chips<turnPrice ? t("turnshort",g.chips,turnPrice) : t("turnask",turnPrice);
   set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+swap);
   set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
-    t("vowcost",Math.round((1-vowPrice[u.pick])*100))+"   ·   "+
-    t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1])));
+    t("vowcost",Math.round((1-vowPrice[u.pick])*100),t(tools[u.pick-1]))+" · "+
+    t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain"));
   set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
-  const direction=s.open ? comet(u,now,Math.random,cometMs(g)) : -1;
+  const direction=s.open && !g.offer ? comet(u,now,Math.random,cometMs(g),cometChance(g)) : -1;
   set(63,u.flightHeight);
   set(47,direction<0 ? 0 : direction+(u.rare ? 5 : 1));
   set(48,now<u.accentUntil ? u.accent : "idle");
@@ -187,9 +187,12 @@ function render(s,now) {
   }
   for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; lit["i"+j]=g.records[j]===3 && g.worn!==j; lit["v"+j]=u.pick===j; lit["s"+j]=j>0 && (earned>>(j-1)&1)===1; }
   for(let j=1;j<=5;j++) lit["n"+j]=pips>=j;
-  set(85,[0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join("")+Object.keys(lit).filter(k=>lit[k]).join(""));
+  // Routes count from 2 in the offer cards (o left, c right) and from 3 in the badge.
+  if(g.offer) lit.u2=lit["o"+(g.offer[0]+2)]=lit["c"+(g.offer[1]+2)]=true;
+  if(g.site>=0 && !routed(g,"chips")) lit["u"+(g.site+3)]=true;
+  set(85,(g.offer ? "" : [0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join(""))+Object.keys(lit).filter(k=>lit[k]).join(""));
   set(13,g.zone); set(59,u.tab); set(12,u.menu);
-  const next=frame(cache,u.menu,u.tab),diff=changes(next,s.last);
+  const next=frame(cache,u.menu,u.tab,g.zone),diff=changes(next,s.last);
   if(s.mode==="virtual") {
     if(diff.length) send(s,"render",diff);
   } else {
@@ -278,6 +281,7 @@ function update(s) {
     if(s.age===35 || s.age%1000===0) showTitle(s);
     return;
   }
+  if(s.age===s.cover) showTitle(s,"cover");
   if(s.age%20===0 && !bag(p)?.emptySlotsCount) {
     return finish(p.id,u.t("rejoin"));
   }
@@ -302,6 +306,7 @@ function update(s) {
       u.trial=null;
       u.combo=0;
       u.burst=0;
+      u.held=0;
       u.waiting=0;
       u.note=u.t("resumed");
       clearEffects(u);
@@ -354,6 +359,7 @@ function enterGame(s) {
   }
   welcomeBack(s,now);
   s.heard=null;
+  s.cover=s.age+20;
   // Keep the opaque HUD behind the chest during the client's opening animation.
   s.refresh=refreshTicks*2;
   render(s,now);
@@ -399,6 +405,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
     s.mode="pending";
     s.open=false;
     s.deadline=s.age+420;
+    if(s.title==="cover") showTitle(s,"ready");
   } else if(kind==="visible") {
     s.mode="virtual";
     s.open=true;

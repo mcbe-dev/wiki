@@ -25,11 +25,12 @@ export function decodeEvent(message) {
   return [];
 }
 export const startID=90;
-export function frame(cache,menu,tab) {
+export function frame(cache,menu,tab,zone=0) {
   // Numbers denote action markers, strings are display values.
   const result=Array(54).fill(null);
   if(menu===3) {
     result[virtualIndex.get(12)]="3";
+    result[virtualIndex.get(13)]=String(zone);
     result[virtualIndex.get(9)]=9;
     result[startSlot]=startID;
     return result;
@@ -45,6 +46,8 @@ export const refreshTicks=8;
 export const refreshMark=left=> left%2 ? "§r" : "";
 // Send data before switching the factory that consumes it.
 export const factoryKeys=[13,40,47,48,59,12];
+// Only these factories create controls that read a slot.
+export const slotReaders=[12,13,47,59];
 const selectors=factoryKeys.map(id=>virtualIndex.get(id));
 const writeOrder=[...Array.from({length:54},(_,i)=>i).filter(i=>!selectors.includes(i)),...selectors];
 export function changes(next,previous=[]) {

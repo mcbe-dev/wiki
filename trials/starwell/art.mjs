@@ -138,15 +138,31 @@ paint("redsun",24,24,(c,b)=>{
     else if(r<11.8 && bayer(x,y)>(r-7.5)/4.6) b("#ff5a4a99",x,y);
   }
 });
-paint("aurora",90,26,(c,b)=>{
-  for(let x=0;x<90;x++) {
-    const top=7+4*Math.sin(x*.09)+2*Math.sin(x*.23+1),height=11+4*Math.sin(x*.31+2);
-    const side=Math.min(1,x/14,(89-x)/14);
-    for(let y=0;y<26;y++) {
-      const t=(y-top)/height;
-      if(t<0 || t>1 || bayer(x,y)>(1-t)*side*(.75+.25*Math.sin(x*.8))) continue;
-      b(t<.18?"#e8fff4":t<.55?"#62f5d1":"#a98bff",x,y);
+paint("aurora",90,48,(c,b)=>{
+  for(const [base,swing,phase,strength] of [[25,5,2.4,.55],[37,6,0,1]]) for(let x=0;x<90;x++) {
+    const hem=base+swing*Math.sin(x*.075+phase)+2*Math.sin(x*.19+phase);
+    const ray=.55+.3*Math.sin(x*.42+2*Math.sin(x*.11)+phase)+.15*Math.sin(x*1.3+phase);
+    const height=15+15*ray,side=Math.min(1,(x+1)/20,(90-x)/20);
+    for(let y=0;y<48;y++) {
+      const t=(hem-y)/height;
+      if(t<-.06 || t>1) continue;
+      const n=Math.floor((t<0?.45:(1-t)**1.3)*side*strength*(.45+.55*ray)*6+bayer(x,y)*.9);
+      if(n>0) b((t<.12?"#b9ffe6":t<.5?"#62f5d1":"#a98bff")+["1e","3c","5e","84","b0"][Math.min(4,n-1)],x,y);
     }
+  }
+});
+paint("far",96,96,(c,b)=>{
+  for(let y=0;y<96;y++) for(let x=0;x<96;x++) {
+    const u=(x-47.5)/48,v=(y-47.5)/48;
+    if(Math.hypot(u,v)>1) continue;
+    const lit=-.75*u-.6*v+(bayer(x,y)-.5)*.22+.1*Math.sin(16*v+3*u);
+    b(lit<-.25?"#3a3a3a":lit<.15?"#5c5c5c":lit<.55?"#8a8a8a":"#c4c4c4",x,y);
+  }
+});
+paint("sunglow",36,36,(c,b)=>{
+  for(let y=0;y<36;y++) for(let x=0;x<36;x++) {
+    const n=Math.floor((1-Math.hypot(x-17.5,y-17.5)/18)*5+bayer(x,y)*.9-.45);
+    if(n>0) b("#ffffff"+["26","48","70","98"][Math.min(3,n-1)],x,y);
   }
 });
 paint("sun",24,24,(c,b)=>{

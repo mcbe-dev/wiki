@@ -44,15 +44,28 @@ export const natures=["calm","storm","comet","streak"];
 export const turnPrice=20;
 const natured=(g,name)=>g.stars>0 && natures[g.nature]===name;
 export const nextNature=(g,turn)=>(g.nature+1+turn)%natures.length;
+// Reaching the third planet offers two routes. The chosen one lasts until the next star.
+export const routes=["auto","bolt","comet","violet","fare","chips"];
+export const routeStars=3, routeZone=2, routeChips=20;
+export const routed=(g,name)=>routes[g.site]===name;
+export function survey(g,rand,researched) {
+  if(g.stars<routeStars || g.zone!==routeZone) return;
+  const n=routes.length-(researched ? 1 : 0),a=Math.floor(rand()*n);
+  g.offer=[a,(a+1+Math.floor(rand()*(n-1)))%n];
+}
 export const chargeFull=100;
 export const swapPrice=10;
 export const depthMax=15;
 export const allSeals=7;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
-export const freshProgress=()=>({goal:0,talents:talents.map(()=>0),comets:0,bursts:0,charge:0});
-export const freshDepth=()=>({worn:-1,depth:[0,0,0,0],vow:0,seals:0,deal:null,nature:0});
+export const freshProgress=()=>({goal:0,order:1,talents:talents.map(()=>0),comets:0,bursts:0,charge:0});
+export const freshRoute=()=>({site:-1,offer:null});
+export const freshDepth=()=>({worn:-1,depth:[0,0,0,0],vow:0,seals:0,deal:null,nature:0,...freshRoute()});
+const checkRoute=g=>Number.isSafeInteger(g.site) && g.site>=-1 && g.site<routes.length &&
+  (g.offer===null || (g.site===-1 && g.stars>=routeStars && g.zone>=routeZone && Array.isArray(g.offer) && g.offer.length===2 &&
+    g.offer.every(n=>inRange(n,routes.length-1)) && g.offer[0]!==g.offer[1]));
 export function checkProgress(g) {
-  return inRange(g.goal,goals.length) && inRange(g.comets,1e10) && inRange(g.bursts,1e10) && inRange(g.charge,chargeFull) &&
+  return checkRoute(g) && inRange(g.goal,goals.length) && inRange(g.comets,1e10) && inRange(g.bursts,1e10) && inRange(g.charge,chargeFull) &&
     Array.isArray(g.talents) && g.talents.length===talents.length && g.talents.every(n=>inRange(n,talentMax)) && starPoints(g)>=0 &&
     (g.worn===-1 || (inRange(g.worn,3) && g.records[g.worn]===3)) && inRange(g.vow,3) && inRange(g.seals,allSeals) && inRange(g.nature,natures.length-1) &&
     Array.isArray(g.depth) && g.depth.length===4 && g.depth.every(n=>inRange(n,depthMax)) &&
@@ -66,15 +79,15 @@ export const surgeRate=g=>(10+4*g.talents[0]+(g.worn===3 ? 25 : 0))*(natured(g,"
 export const goldRate=g=>2+g.talents[1];
 export const cometMs=g=>24000-4000*Math.min(3,g.talents[2])-2000*Math.max(0,g.talents[2]-3);
 export const cometSeconds=g=>(g.worn===2 ? 120 : 30)*(natured(g,"comet") ? 2 : 1);
-export const autoRate=g=>(g.worn===0 ? 2 : 1)*(natured(g,"calm") ? 1.5 : 1);
+export const autoRate=g=>(g.worn===0 ? 2 : 1)*(natured(g,"calm") ? 1.5 : 1)*(routed(g,"auto") ? 1.5 : 1);
 export const burstMs=g=>8000+2000*g.talents[3];
 export const headStart=g=>3*g.talents[4];
-export const voyageRate=g=>1-.05*g.talents[4];
+export const voyageRate=g=>(1-.05*g.talents[4])*(routed(g,"fare") ? .75 : 1);
 export const awayHours=g=>8+4*g.talents[5];
 export const cargoSeconds=g=>45+30*g.talents[5];
-export const burstRate=g=>(g.worn===1 ? 4 : 3)*(natured(g,"storm") ? 2 : 1);
+export const burstRate=g=>((g.worn===1 ? 4 : 3)+(routed(g,"bolt") ? 1 : 0))*(natured(g,"storm") ? 2 : 1);
 export const bursting=(u,now)=>now<u.burst;
-export function addCharge(g,n) { g.charge=Math.min(chargeFull,g.charge+n*(g.worn===1 ? 2 : 1)); }
+export function addCharge(g,n) { g.charge=Math.min(chargeFull,g.charge+n*(g.worn===1 ? 2 : 1)*(routed(g,"bolt") ? 2 : 1)); }
 export function deal(g,k) { g.deal={k,from:g[contracts[k].count]}; }
 // A finished long goal is shown first, otherwise the contract in progress.
 export function goalState(g) {

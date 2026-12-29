@@ -1,9 +1,9 @@
-import {correct,digChips,doubleTapMs,trialChips,trialGoal,expire,duration} from "./scripts/exploration.js";
+import {correct,digChips,doubleTapMs,moduleMax,trialChips,trialGoal,expire,duration} from "./scripts/exploration.js";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
-import {fresh,read,start as newSession,tick,act,automate,combo,comet,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
-import {allSeals,awayHours,burstMs,burstRate,chargeFull,cometMs,cometSeconds,comboMs,contracts,contractsFrom,depthMax,goals,goalState,learnable,natures,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents,turnPrice,vowChoices} from "./scripts/progress.js";
+import {fresh,read,start as newSession,tick,act,automate,combo,comet,cometChance,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+import {addCharge,allSeals,awayHours,burstMs,burstRate,chargeFull,cometMs,cometSeconds,comboMs,contracts,contractsFrom,depthMax,goals,goalState,learnable,natures,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents,turnPrice,vowChoices} from "./scripts/progress.js";
 
 import {dictionary} from "./languages.mjs";
 import {translator} from "./scripts/translate.js";
@@ -26,6 +26,7 @@ test("the 54-cell host has a unique position for every simultaneously visible fi
   const title=frame([],3,0);
   assert.equal(title[startSlot],startID);
   assert.deepEqual(title.filter(v=>typeof v==="number"),[9,90]);
+  assert.equal(frame([],3,0,2)[virtualIndex.get(13)],"2");
   let old=title;
   for(const [menu,tab] of [[0,0],[0,1],[0,2],[0,3],[1,2],[2,0],[0,0]]) {
     const logical=[...common,...pages[pageIndex(menu,tab)]];
@@ -851,6 +852,110 @@ test("a version 3 save keeps its progress and gains the later fields",()=>{
   const {worn,depth,vow,seals,deal,nature,...old}=fresh(0);
   const g=read(JSON.stringify({...old,v:3,goal:24,stars:12,dust:7}),0);
   assert.deepEqual({...fresh(0),goal:24,stars:12,dust:7,deal:{k:0,from:0}},g);
+});
+test("a save without the goal order returns to the first star goal",()=>{
+  const load=(goal,extra={})=>{
+    const {order,...old}=fresh(0);
+    return read(JSON.stringify({...old,stars:5,goal,...extra}),0);
+  };
+  for(const [goal,kept] of [[13,13],[14,14],[15,14],[16,14],[17,14],[18,18]]) assert.deepEqual([load(goal).goal,load(goal).order],[kept,1]);
+  assert.equal(load(16,{order:1}).goal,16);
+});
+const offered=(stars=3,rolls=[0,0],props={})=>{
+  const g={...fresh(0),stars,zone:1,records:[1,1,1,1],...props},s=start(g);
+  g.dust=price(g);
+  assert.equal(act(g,s,8,0,()=>rolls.shift()??0),"travel");
+  return [g,s];
+};
+const routeAt=(site,props={})=>({...fresh(0),stars:3,zone:2,site,...props});
+test("routes are offered only on the third planet from the third star",()=>{
+  assert.equal(offered(2)[0].offer,null);
+  assert.deepEqual(offered()[0].offer,[0,1]);
+  assert.deepEqual(offered(3,[.99,.99])[0].offer,[5,4]);
+  for(let a=0;a<1;a+=.09) for(let b=0;b<1;b+=.09) {
+    const [left,right]=offered(3,[a,b],{modules:[moduleMax,moduleMax,moduleMax]})[0].offer;
+    assert.ok(left!==right && left<5 && right<5);
+  }
+});
+test("the left and right cards pick their own route after the guard",()=>{
+  for(const [button,site] of [[1,0],[2,1]]) {
+    const [g,s]=offered(),before=[g.hits,g.dust];
+    assert.equal(act(g,s,button,doubleTapMs-1),"");
+    for(const i of [0,3,4]) assert.equal(act(g,s,i,doubleTapMs),"");
+    assert.deepEqual([g.hits,g.site],[before[0],-1]);
+    assert.equal(act(g,s,button,doubleTapMs),"travel");
+    assert.deepEqual([g.site,g.offer,g.hits],[site,null,before[0]]);
+  }
+});
+test("an open offer blocks trials and overcharge and holds the running burst",()=>{
+  const g={...fresh(0),stars:3,zone:1,records:[1,1,1,1],charge:chargeFull},s=start(g);
+  act(g,s,93,0);
+  g.dust=price(g);
+  act(g,s,8,1000,()=>0);
+  g.charge=chargeFull;
+  act(g,s,50,2000);
+  assert.deepEqual([act(g,s,52,2000),act(g,s,93,2000),s.trial],["deny","deny",null]);
+  act(g,s,1,9000);
+  assert.equal(s.burst,9000+burstMs(g)-1000);
+});
+test("a route lasts through the fourth planet and ends with the star",()=>{
+  const [g,s]=offered();
+  act(g,s,1,1000);
+  g.dust=price(g);
+  act(g,s,8,2000);
+  assert.deepEqual([g.zone,g.site,g.offer],[3,0,null]);
+  g.dust=price(g);
+  act(g,s,8,3000);
+  act(g,s,11,4000);
+  assert.deepEqual([g.stars,g.site,g.offer],[4,-1,null]);
+});
+test("each route changes only its own numbers",()=>{
+  const numbers=g=>{
+    const charged={...g};
+    addCharge(charged,5);
+    return [rate(g),charged.charge,burstRate(g),cometChance(g),prismValue(g,20),price(g)];
+  };
+  const base=numbers(routeAt(-1)),ratio=site=>numbers(routeAt(site)).map((n,i)=>Math.round(n/base[i]*100)/100);
+  assert.deepEqual([0,1,2,3,4,5].map(ratio),[
+    [1.5,1,1,1,1,1],[1,2,1.33,1,1,1],[1,1,1,2.67,1,1],[1,1,1,1,6,1],[1,1,1,1,1,.75],[1,1,1,1,1,1]]);
+});
+test("the violet route keeps the streak and the fossil route pays once",()=>{
+  const g=routeAt(3),s=start(g);
+  Object.assign(s,{combo:12,end:1000,prism:{at:2,end:1000}});
+  assert.equal(act(g,s,2,500),"bank");
+  assert.deepEqual([combo(s,900),s.end],[12,500+comboMs(g)]);
+  const [h,u]=offered(3,[.99,0]);
+  act(h,u,1,1000);
+  assert.deepEqual([h.site,h.chips],[5,20]);
+});
+test("offers and routes survive a save and broken ones are rejected",()=>{
+  const [g]=offered(),load=props=>read(JSON.stringify({...g,...props}),0);
+  assert.deepEqual(load().offer,[0,1]);
+  const {site,offer,...old}=g;
+  const plain=read(JSON.stringify(old),0);
+  assert.deepEqual([plain.site,plain.offer],[-1,null]);
+  for(const props of [{site:6,offer:null},{site:1},{offer:[1,1]},{offer:[0,6]},{offer:[0]},{stars:2},{zone:1}]) assert.throws(()=>load(props));
+});
+test("the longest lines stay inside their labels",()=>{
+  const glyphs={" ":4,i:2,l:3,t:4,I:4,f:5,k:5,".":2,",":2,":":2,"!":2,"·":5,"[":4,"]":4,"(":5,")":5,"'":3};
+  const width=text=>[...text].reduce((n,c)=>n+(glyphs[c]??(/[가-힣]/.test(c) ? 7 : 6)),0);
+  const longest=(t,keys)=>keys.map(key=>t(key)).sort((a,b)=>width(b)-width(a))[0];
+  for(const t of [ko,en]) {
+    const tool=longest(t,["tool.0","tool.1","tool.2"]),each=(name,n,f)=>Array.from({length:n},(_,k)=>f(name+"."+k));
+    const wear=longest(t,each("wear",4,k=>k)),natureLines=[0,1,2,3].map(k=>t("nature",t("nature."+k),t("gift."+k)));
+    const lines=[
+      ...natureLines.flatMap(line=>[[line+"   ·   "+t("seals",3),260,.9],...[1,2,3].map(k=>[line+"   ·   "+t("vow."+k),260,.9])]),
+      [t("worn",wear),178,.95],[t("needset",wear),178,.95],[t("vowwon",tool),178,.95],
+      ...[0,1,2,3].map(k=>[t("reborn",t("nature."+k),t("gift."+k)),178,.95]),
+      [t("milestone",tool,"Lv. 60",11.39),178,.95],[t("deeper",15,20,60),178,.95],[t("charging",95),178,.95],
+      [t("depthup",14,20,60,15),150,.85],[t("depth",15,20,60),150,.85],[t("prism","999.9M"),156,1.12],[t("prismkeep","999.9M"),156,1.12],
+      ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",85,tool)+" · "+t(key),272,.92]),
+      [t("vowfree"),272,.92],[t("keeplist"),272,.92],[t("tip"),272,.88],[t("chooseroute"),156,1.12],
+      ...each("route",6,k=>k).flatMap(k=>[[t(k),70,.9],[t(k+".a"),70,.76],[t(k+".b"),70,.76],[t("landed",t(k)),178,.95]]),
+      ...each("vowpick",4,k=>[t(k),55,.8]),...each("effect",6,k=>[t(k),78,.8])
+    ];
+    for(const [line,room,scale] of lines) assert.ok(width(line)*scale<=room,line+" "+width(line)*scale+"/"+room);
+  }
 });
 test("first research upgrade works at level one including saved transport",()=>{
   const g=fresh(0),u=start(g);g.chips=2;
