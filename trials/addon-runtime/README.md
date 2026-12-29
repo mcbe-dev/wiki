@@ -1757,3 +1757,9 @@ Windows 정식판 1.26.71.1, 명령 허용 로컬 평지, 실험·멀티플레�
 | 저장과 제거 | `pair` → `aim 0 2` → 우클릭 → `guest 1 1` → `all` → `count` → 저장·게임 재시작 → `return` → `all` → `count` → `remove 0` → `count` | 재실행 직후 의자 여섯 개와 연결이 남았다. 플레이어가 탄 차량을 없애자 플레이어가 내리고 의자 세 개가 남았다. |
 
 각 명령은 10틱 뒤 상태를 기록하므로 간격을 둔다. `count`의 목록에는 `seat_guest`도 있다. [그림](../../static/img/design/addon-runtime/seat-choice/)과 `[seat]` 기록에서 우클릭 대상, 직속 탈것과 그 위 차체를 구별한다. 두 사람이 동시에 누르거나 플레이어가 운전하는 경우, 부분 언로드와 의자만 파괴한 경우는 측정하지 않았다. 최종 시험과 축약본 모두 콘텐츠 오류는 없었다.
+
+## roe
+
+Use [the egg placement trial](roe/README.md) with `node trials/addon-runtime/roe/build.mjs swim tide-out`. A fresh flat Creative test world with commands enabled and empty space overhead is required. `/scriptevent roe:test start` builds nine permanent pools, records `AW roe` for 240 ticks and moves the camera. Restore it with `/camera @s clear`.
+
+On Windows retail 1.26.71.1, water above sand admitted waterlogged turtle eggs at both tested depths. Dry sand still qualified when only clay and water were listed. The five native stages and the separate scripted placement stage have [54 results](results/roe.json). [Default lists and comparisons](../../native-notes/addon-runtime/roe.md) · `node --test scripts/roe.test.mjs`.

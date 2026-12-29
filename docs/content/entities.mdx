@@ -617,11 +617,42 @@ import Ricochet from '@site/src/examples/Ricochet.mdx';
 - 아기 확인은 `entity.hasComponent("minecraft:is_baby")`다. 아기가 자랐는데 번식 상태에 들어가지 않으면 성장 이벤트의 모든 `randomize` 항목 안에 어른 그룹 추가와 아기 그룹 제거를 넣고 offspring 컴포넌트도 어른 그룹에 둔다.
 - 번식 아이템은 `"breed_items": ["storm:item"]` 문자열도 된다. `breeds_with`는 바닐라 wolf에서 몹 ID를 키로 하는 객체(`"minecraft:wolf": {}`)이거나 `mate_type`/`baby_type`/`breed_event`를 가진 배열이다. 더 높은 우선순위의 회피 goal이 번식을 막을 수 있으니 breed priority를 0으로 둔다.
 - 새끼 여럿은 `spawn_entity`와 번식 이벤트로 정하고, 스크립트로 아기를 스폰할 때는 `dimension.spawnEntity(typeId, loc, { spawnEvent: "minecraft:entity_born" })`를 쓴다. 부모 몹에 스폰 알을 쓰려면 `minecraft:spawn_egg_interaction` + `offspring`(bedrock-samples cow.json)이고 사랑 모드에는 `breeds_with`가 필요하다.
-- 알 낳기: 아이템 알(닭)은 `minecraft:spawn_entity`, 블록 알(거북/개구리)은 `minecraft:behavior.lay_egg`다. `target_materials_above_block`이 물을 인식하지 않아 물속에서 알을 낳지 못하는 버그가 있다.
+- 닭처럼 아이템 알을 낳을 때는 `minecraft:spawn_entity`, 거북이나 개구리처럼 블록 알을 놓을 때는 `minecraft:behavior.lay_egg`를 쓴다. 물속에서 산란하지 못했다는 기존 보고는 아래에서 바닥과 그 위의 액체를 나눠 비교했다.
 - 아기 변형의 전리품은 `minecraft:ageable`이 있으면 아기용 전리품 표가 적용되지 않을 수 있으니 그룹 안에 loot 컴포넌트를 둔다. 커스텀 늑대 갑옷식 아이템은 피해 때마다 int 속성을 줄이고 0이 되면 부서지게 한 구현이 동작했다.
 - 먹이면 아이템을 뱉는 몹은 `minecraft:interact`에 `on_interact.filters`(`is_family` player, `has_equipment` hand), `use_item`, `swing`, [`play_sounds`](../rendering/sounds.mdx#when-an-entity-responds-without-a-sound), `interact_text`, `spawn_items.table`(전리품 표 경로)를 쓴다. `minecraft:interact`가 있어야 커스텀 엔티티에서 `playerInteractWithEntity` after event가 발생한다. 웅크림 필터는 `is_sneaking`이다.
 - 리드: `minecraft:leashable`의 `on_leash`/`on_unleash`. 리드가 끊어질 때 `on_unleash`가 발동하려면 `on_unleash_interact_only: false`여야 한다. 이 값의 기본값은 true다(관련 버그 MCPE-228197, MCPE-166369). 끌려가지 않는 리드는 만들 수 없고 거래 중에는 리드를 걸 수 없다. 리드 매듭으로 이동을 감지하는 트릭은 더 동작하지 않는다.
 - 바닐라 번식은 새끼를 하나만 낳는다. 열대어식 두 번째 색은 커스텀 몹에서 지원되지 않는다. 주인만 여는 인벤토리 엔티티는 다이나믹 프로퍼티에 주인 ID를 저장하고 다른 플레이어의 상호작용을 스크립트로 취소한다.
+
+### 물속과 수면에 알 놓기
+
+import RoeGoal from '@site/src/examples/RoeGoal.mdx';
+
+**물속에 거북 알을 놓으려면 바닥을 목표 블록으로 잡고 그 위 재질에 `water`를 넣는다.** 다음은 BP 엔티티 `component_groups`의 항목이다. 번식이 끝나면 이벤트로 `roe:one`을 추가하고 `roe:laid`에서 같은 그룹을 제거한다. 실험에서는 번식 단계를 건너뛰고 그룹을 직접 켰다.
+
+<RoeGoal />
+
+Windows 정식판 1.26.71.1의 실험 기능을 끈 로컬 월드에서 커스텀 몹을 모래 옆 물에 넣었다. 깊이 1칸과 2칸에서 `allow_laying_from_below`를 각각 끄고 켠 네 경우 모두 12틱에 `on_lay`가 실행됐다. 모래 바로 위가 `minecraft:turtle_egg`로 바뀌었고 240틱에도 `isWaterlogged`가 참이었다. 같은 깊이 1칸에서 `air`만 지정하면 물이 그대로였다. 물속 산란이 항상 실패한다는 기존 보고는 이 조건에서 재현되지 않았다. `{실측}`
+
+![깊이 한 칸의 물 아래 모래 위에 놓인 거북 알 두 개](/img/content/roe/submerged.png)
+
+**`["water"]`로 물에만 놓도록 제한할 수는 없다.** 아래는 알의 생존 조건을 배제하기 위해 `egg_type`을 금 블록으로 바꾼 결과다. 줄은 모래 위의 실제 블록, 열은 `target_materials_above_block` 값이다. 금 블록이 없는 칸은 240틱 동안 이벤트와 블록 변화가 모두 없었다.
+
+| 실제 블록 | `["air"]` | `["water"]` | `["lava"]` |
+| --- | --- | --- | --- |
+| 공기 | 금 | 금 | 금 |
+| 물 원천 | 변화 없음 | 금 | 변화 없음 |
+| 방해석 | 변화 없음 | 변화 없음 | 변화 없음 |
+
+![위에서부터 공기, 물, 방해석을 둔 수조. 첫 줄 전체와 가운데 한 칸에만 금 블록이 놓였다](/img/content/roe/matrix.jpg)
+
+`target_blocks`에 점토만 지정해도 모래가 통과했다. `["minecraft:clay", "minecraft:calcite"]`와 `["air", "water"]`를 같이 주면 두 바닥 모두 물 아래에서 통과했다. 이 빌드는 모래와 공기를 먼저 넣고 각 목록에 팩의 값을 추가한다. 같은 순번끼리 짝을 짓는 조건으로 쓰면 안 된다. `{코드}` `{실측}`
+
+- **물에 잠긴 알만 허용할 때** [스크립트 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roe/nest.js)는 산란 목표를 빼고 지정한 한 칸이 물 원천인지, 아래가 모래인지, 몹이 가까이 물에 들어와 있는지 확인한 뒤 알을 놓는다. `guard` 실험에서 물가에 선 몹, 마른 모래, 물 아래 점토는 모두 거부했다. 이 경로는 스크립트가 직접 `roe:laid`를 호출한다.
+- **수면에 개구리 알을 놓을 때** 목표를 `minecraft:water`, 위 재질을 `air`, 결과를 `minecraft:frog_spawn`으로 바꾼다. `allow_laying_from_below: true`로 나란한 원천 두 칸 중 한쪽에 몹을 넣자 12틱에 다른 한 칸 위에 알이 생겼다. 한 칸짜리 수조에서는 몹을 물에 넣거나 가장자리에 세워도 240틱 동안 놓이지 않았다. 모든 지형에서 두 칸이 최소라는 뜻은 아니다.
+
+![나란한 물 원천 두 칸 중 한쪽 수면에만 개구리 알이 있다](/img/content/roe/surface.png)
+
+[팩 만들기와 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roe) · [54개 조건의 초기 상태와 결과](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roe.json) · [목표와 재질을 비교하는 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roe.md). BP 엔티티 형식은 1.26.70, 관측 스크립트는 `@minecraft/server` 2.12.0이다. 자연 번식, 부화, BDS, 모바일과 멀티플레이는 확인하지 않았다.
 
 ## 10. 스폰 규칙, 디스폰, 지속성
 

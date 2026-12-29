@@ -617,11 +617,42 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - Check for a baby with `entity.hasComponent("minecraft:is_baby")`. If a baby grew up but does not enter the breeding state, put adult group adding and baby group removal inside every `randomize` item of the grow event and put the offspring component in the adult group too.
 - Breeding items can also be the string `"breed_items": ["storm:item"]`. `breeds_with` is either an object keyed by mob ID as in the vanilla wolf (`"minecraft:wolf": {}`) or an array with `mate_type`/`baby_type`/`breed_event`. A higher-priority avoid goal can block breeding, so set the breed priority to 0.
 - Several offspring are decided with `spawn_entity` and the breeding event, and when spawning a baby with scripts use `dimension.spawnEntity(typeId, loc, { spawnEvent: "minecraft:entity_born" })`. To use a spawn egg on a parent mob, use `minecraft:spawn_egg_interaction` + `offspring` (bedrock-samples cow.json), and love mode needs `breeds_with`.
-- Laying eggs: an item egg (chicken) is `minecraft:spawn_entity`, and a block egg (turtle/frog) is `minecraft:behavior.lay_egg`. There is a bug where `target_materials_above_block` does not recognize water so eggs cannot be laid in water.
+- For chicken-style egg items use `minecraft:spawn_entity`. For egg blocks such as turtle eggs and frogspawn use `minecraft:behavior.lay_egg`. An earlier report described underwater failures. The next comparison separates the floor from the liquid above it.
 - For loot of baby variants, if `minecraft:ageable` is present the baby loot table may not apply, so put the loot component inside the group. For a custom wolf armor style item, an implementation that decreased an int property on each damage and broke it at 0 worked.
 - A mob that spits out an item when fed uses `on_interact.filters` (`is_family` player, `has_equipment` hand), `use_item`, `swing`, [`play_sounds`](../rendering/sounds.mdx#when-an-entity-responds-without-a-sound), `interact_text` and `spawn_items.table` (loot table path) in `minecraft:interact`. The `playerInteractWithEntity` after event fires on custom entities only if `minecraft:interact` exists. The sneaking filter is `is_sneaking`.
 - Leash: `on_leash`/`on_unleash` of `minecraft:leashable`. For `on_unleash` to fire when the leash breaks, `on_unleash_interact_only: false` is needed. The default of this value is true (related bugs MCPE-228197, MCPE-166369). A leash that does not drag cannot be made, and a leash cannot be attached during a trade. The trick of detecting movement with a leash knot no longer works.
 - Vanilla breeding produces only one baby. A second color like tropical fish is not supported on custom mobs. An inventory entity that only the owner can open stores the owner ID in dynamic properties and cancels other players' interaction with scripts.
+
+### Laying eggs underwater and on the surface
+
+import RoeGoal from '@site/src/examples/RoeGoal.mdx';
+
+**For submerged turtle eggs, target the floor and include `water` as a material above it.** This entry goes in the BP entity's `component_groups`. Add `roe:one` after breeding and remove it in `roe:laid`. The trial enabled the group directly to isolate laying from breeding.
+
+<RoeGoal />
+
+On Windows retail 1.26.71.1, in a local world with experiments off, a custom mob started in water next to sand. Both depths (one and two blocks) and both values of `allow_laying_from_below` produced `on_lay` at tick 12. The block immediately above the sand became `minecraft:turtle_egg` and still reported `isWaterlogged` at tick 240. With only `air` specified in the one-deep pool, the water stayed put. The earlier report of underwater laying always failing did not reproduce here. `{measured}`
+
+![Two turtle eggs on sand under one block of water](/img/content/roe/submerged.png)
+
+**`["water"]` still allows dry sites.** To exclude survival rules specific to eggs, the next comparison used a gold block as `egg_type`. Rows give the actual block over sand. Columns give `target_materials_above_block`. Unchanged cells had neither an event nor a block change through tick 240.
+
+| Actual block | `["air"]` | `["water"]` | `["lava"]` |
+| --- | --- | --- | --- |
+| Air | Gold | Gold | Gold |
+| Water source | Unchanged | Gold | Unchanged |
+| Calcite | Unchanged | Unchanged | Unchanged |
+
+![Air, water and calcite from top to bottom. Only the first row and the center cell contain gold](/img/content/roe/matrix.jpg)
+
+Sand still qualified when `target_blocks` specified only clay. With `["minecraft:clay", "minecraft:calcite"]` and `["air", "water"]`, both floors qualified under water. This build starts with sand and air and appends pack entries to each list. Do not rely on index-by-index pairing. `{code}` `{measured}`
+
+- **To require submerged eggs**, the [script example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roe/nest.js) omits the laying goal. It checks a chosen cell for a water source over sand and requires a nearby mob in water before placing the egg. The `guard` run rejected a mob on the rim, dry sand and submerged clay. The script calls `roe:laid` itself.
+- **For frogspawn on the surface**, use `minecraft:water` as the target, `air` above it and `minecraft:frog_spawn` as the result. With `allow_laying_from_below: true` and the mob in one of two adjacent sources, spawn appeared over the other at tick 12. A single source showed no placement through tick 240 with the mob in it or on the rim. This does not establish a universal minimum size.
+
+![Frogspawn floats over just one of two adjacent water sources](/img/content/roe/surface.png)
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roe) · [Initial states and results for 54 cases](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roe.json) · [Target and material checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roe.md). The BP entity used format 1.26.70. Observations used `@minecraft/server` 2.12.0. Natural breeding, hatching, BDS, mobile and multiplayer remain untested.
 
 ## 10. Spawn rules, despawn, persistence
 
