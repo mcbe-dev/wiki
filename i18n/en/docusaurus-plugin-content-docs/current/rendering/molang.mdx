@@ -642,6 +642,7 @@ return 70.0 * (corner(x0,y0,g0) + corner(x1,y1,g1) + corner(x2,y2,g2))
 ```
 
 - **Sample values and range**: Both BDS and Client return `(0, 0) -> 0.0`, `(1, 0) -> 0.420802`, `(0.5, 0.5) -> -0.614313`, `(1, 1) -> -0.880535`, `(1.5625, 3.125) -> -0.537835`, `(10.5, 3.25) -> 0.019277`, `(-45.217976, 183.782024) -> -0.997889`. Because the algorithm, constants, and seed-`2345` permutation are identical to `1.26.52.3`, the prior numerical bound (`|q.noise(x, z)| <= ~0.99789`) and lattice period vectors (`(+201.90, -54.10)`, `(-54.10, +201.90)`, `(+147.80, +147.80)`) carry over unchanged.
+- **No range/NaN guard and `float32` precision loss (`0x6beedb0..0x6beee1c`)**: `s = (x + z) * F2` and `x + s` run in `float32`, then **`cvttps2dq xmm3, xmm0`** (`0x6beede9`) converts directly to `int32` with **zero range/NaN guard** (overflowing to `0x80000000` for `|coord + s| >= 2^31` or NaN/Inf). Because `float32` has only 24 significand bits, cell fractional offsets `x0 = x - (i - t)` degrade rapidly above `~2^20` and quantize to `1.0`-block steps in `2^23..2^24` and **`2.0`-block steps** in `2^24..2^25` (inside the `|pos| < 2^25` world border enforced by `MovePlayerPacket::isValid`). Source: `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
 
 | Role (RVA relative to `ImageBase=0x140000000`) | BDS `1.26.71.1` | Client `1.26.71.1` |
 | --- | --- | --- |

@@ -24,7 +24,7 @@ sources: [repo-guide, private-research]
 
 [설정과 근거](../basics/pack-delivery-and-encryption.mdx)
 
-- **실측 · Windows · 1.26.71.1** 월드 팩에 두 사본을 두면 ui/hud&#95;screen.json보다 ui.brarchive 안의 사본을 읽었다.
+- **실측 · Windows · 1.26.71.1** 월드 팩에 두 사본을 두면 ui/hud&#95;screen.json보다 ui.brarchive 안의 사본을 읽었다. (1.26.71.1 기준 .brarchive는 JSON 전용이 아니며 format&#95;version: 2에도 pack&#95;optimization&#95;version 0.1.0이 동작한다.)
 - **남은 질문** 다른 폴더에도 같은 우선순위가 적용되는가?
 
 ### 서브팩으로 리소스 교체<RuleAnchor id="tech-subpack" />
@@ -978,6 +978,7 @@ sources: [repo-guide, private-research]
 [설정과 근거](../rendering/molang.mdx)
 
 - **코드 확인 · Windows · 1.26.71.1** Windows 1.26.71.1 BDS(0x6beedb0)와 클라이언트(0x4c794a0)의 query.noise(x, z)는 고정 시드 2345(0x929), octaves=1, 동일 12×vec3 그래디언트 테이블을 쓰며 31,576/31,576 비트 완전 일치한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** q.noise(0x6beedb0..0x6beee1c)에는 범위/NaN 가드가 없어 &#124;coord + s&#124; &#62;= 2^31에서 cvttps2dq가 오버플로하고, float32 입력이 2^24..2^25 구간에서 2.0블록 단위로 양자화된다.
 
 ## 렌더링과 사운드
 
@@ -1084,6 +1085,7 @@ sources: [repo-guide, private-research]
 [설정과 근거](../rendering/materials-and-shaders.mdx)
 
 - **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1 변환기 0x48d33c0은 7바이트 &#123;enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA&#125;를 직접 쓰며 alphaSrc/alphaDst를 전혀 읽지 않는다(JSON 13,122/13,122, 바이트 쌍 65,536/65,536 일치).
+- **코드 확인 · Windows · 1.26.71.1** 클라이언트 1.26.71.1에서 DisableDepthTest(0x0001)는 depthWriteEnabled=0을 강제하고(0x48d35f7), Actor/MERS는 writeMask &#38; 0xf7로 알파를 제거하며 ForwardPBR은 writeMask = 0xf로 RGBA를 강제한다.
 
 ## 애니메이션
 
@@ -1275,7 +1277,7 @@ sources: [repo-guide, private-research]
 
 - **코드 확인 · Windows · 1.26.71.1** Windows 클라이언트 1.26.71.1은 위험 경로를 거부하고 시작 시 min(mChunkCount, 100)개의 ResourcePackChunkRequest를 동시 전송해 슬라이딩 윈도우로 보충한다.
 - **코드 확인 · Windows · 1.26.71.1** 다운로드 확인 창 빌더는 byte&#91;rsi+0xF1A&#93;==1일 때 서비스 0x153980CF8(+0x60) 반환값에 따라 50 MiB 또는 100 MiB를 임계값으로 고르며, 미만이면 창 없이 자동 수락한다.
-- **코드 확인 · Windows BDS · 1.26.71.1** BDS는 cdn&#95;config.json을 SSO 인라인 상수로 만들고, playstation&#95;4&#95;pro·playstation&#95;5&#95;emu에서는 CDN 목록을 비우며, 팩 수 불일치 시 서버 직접 전송으로 되돌아간다.
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS는 cdn&#95;config.json을 기동 시 읽지 않고 reloadconfig(권한 레벨 4)에서만 읽으며, playstation&#95;4·playstation&#95;4&#95;pro·playstation&#95;5&#95;emu에서는 CDN 목록을 비우고 불일치 시 서버 직접 전송으로 되돌아간다.
 - **남은 질문** 50 MiB/100 MiB 선택 서비스(0x153980CF8)의 구체 클래스명과 texturepack-required에 따른 실제 확인 창·글로벌 팩 적용(A·5) 결과는 무엇인가?
 
 ### BDS 설정 클램프·시그널링·packetlimitconfig<RuleAnchor id="tech-bds-config-and-packet-limits" />
@@ -1295,7 +1297,7 @@ sources: [repo-guide, private-research]
 - **코드 확인 · Windows BDS · 1.26.71.1** 기본 넉백 프리셋(0xe089378)과 추가 넉백 계산(0x465cd40)은 enchanted&#95;book을 제외한 밀치기 마법부여(0x0c × 1.15f)와 달리기(+1.0f)를 합산한다.
 - **코드 확인 · Windows BDS · 1.26.71.1** ImpactDamageSubcomponent·Explosion::explode(0xd9ceb0..0xd9f76f)·Player::knockback→SetActorMotionPacket 경로가 BDS 1.26.71.1 정적 분석으로 확인됐다.
 - **코드 확인 · Windows BDS · 1.26.71.1** 무적 프레임(invulnerableTime=10)과 동일 틱 투사체 플래그(+0x391), 치명타 9개 조건·이벤트 0x239(×1.5f), minecraft:mace 태그(0xe008010)가 확인됐다.
-- **남은 질문** trials/bds-physics-and-combat/의 probe-script.js 라이브 실측과 미탐색 항목(Snowball/Egg·FishingHook·WindCharge·방패 반동·attack&#95;reach)은 아직 확인되지 않았다.
+- **남은 질문** trials/bds-physics-and-combat/의 probe-script.js 라이브 실측과 미탐색 항목(WindBurst doPostAttack·ThrownTrident C++ 오버라이드·attack&#95;reach 레이캐스트)은 아직 확인되지 않았다. (방패 차단·반동·100틱 도끼 무력화는 해소됨.)
 
 ### 이동·점프·마찰·낙하·겉날개·폭죽 물리<RuleAnchor id="tech-movement-and-elytra-physics" />
 
@@ -1311,7 +1313,7 @@ sources: [repo-guide, private-research]
 
 - **코드 확인 · Windows BDS · 1.26.71.1** SwimTriggerSystem(0x071354a0)·SwimControlSystem·CurrentSwimAmountSystem, Depth Strider(수직 항력 0.8f 고정), DolphinBoostSystem(2.0f/1.0f, 60틱 스캔)이 확인됐다.
 - **코드 확인 · Windows BDS · 1.26.71.1** 유체 밀림(물 0.014f, 용암 0.0035f) 및 getFlow, 영혼 모래·마그마 거품 기둥, BreathableSystem(0x0a078960), 급류 발사 수식이 BDS 1.26.71.1에서 확인됐다.
-- **남은 질문** 수영 AABB·눈높이(1.62→0.4) 전환 위치, 용암 0.5f 항력, Aqua Affinity 배율, 산소 300/-20 생성자 기본값과 인게임 실측이 남아 있다.
+- **남은 질문** 수영 AABB·눈높이(1.62→0.4) 전환 위치, 기본 0.02f C++ 생성자 저장, 산소 300/-20 생성자 기본값과 인게임 실측이 남아 있다. (용암 0.5f 항력과 Aqua Affinity 배율은 해소됨.)
 
 ### 서버 권위 이동 임계값·ReplayStatePolicy·픽 사거리<RuleAnchor id="tech-server-auth-movement-thresholds" />
 
@@ -1338,7 +1340,8 @@ sources: [repo-guide, private-research]
 - **코드 확인 · Windows BDS · 1.26.71.1** 패킷 제한 오류 빌더 4곳이 printf 형식 문자열을 fmt::vformat(v11)에 전달하는 불일치 버그를 가진다.
 - **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1에서 범위 밖 reloadpacketlimitconfig 4건 모두 &#91;ERROR&#93; Failed to load packet limit config: s로 잘려 거부됐다.
 - **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1(enable-packet-rate-limiter=true, NetherNet Suite E)에서 ID 356(30회), 9(90회), 97(90회) 버스트 모두 PacketViolationWarning(156) 3개(type=0, sev=0/1/2, "Packet limit reached")를 전송하고 로그 3줄 후 즉시 연결을 종료했다.
-- **남은 질문** 유효 속도 제한 패킷이 경고 3개를 보내는 실제 코드 경로와 gophertunnel sev=0/1/2 대 내부 1/2/3 열거형 매핑 차이, 종료 시 클라이언트 disconnect&#95;reason은 미실측 상태다.
+- **코드 확인 · Windows BDS · 1.26.71.1** PacketViolationWarningPacketPayload 생성자(0x429f110)는 dec r8d로 내부 심각도 1/2/3을 와이어 0/1/2로 내리고 type=0을 하드코딩하며, CompressedNetworkPeer(+0x60) 압축 해제 상한은 10 MiB가 아닌 64 MiB(0x4000000)다.
+- **남은 질문** Suite E 즉시 종료 시 gophertunnel 프로브에 disconnect&#95;reason이 null로 남는 전송 계층 단절 순서는 미실측 상태다. (PacketViolationWarning(156) 송신 합류 경로와 dec r8d/type=0 매핑은 해소됨.)
 
 ### 접속 로딩 병목: 체크섬·퍼뮤테이션·팩·텍스처 아틀라스<RuleAnchor id="tech-join-loading-bottlenecks" />
 
@@ -1369,6 +1372,40 @@ sources: [repo-guide, private-research]
 
 - **코드 확인 · Windows BDS · 1.26.71.1** ItemUseSlowdownSystem(0xb329460) 기본 감속 배율은 Java의 0.2f가 아닌 0.35f(0x3eb33333)이고, LevitateSystem(0x6e56390)은 vy = vy &#42; 0.8f + (amp + 1) &#42; 0.01f를 적용하며, ReplayStatePolicy +0x20..+0x33은 PlayerMovementSettingsComponent +0x04..+0x17에서 복사된다.
 - **코드 확인 · Windows BDS · 1.26.71.1** FishingHook::pullInEntity(0x28b0e40)는 이중 sqrtss 양력으로 속도를 덮어쓰고, Player::isBlocking(0x17476f0)은 5틱 방패 올리기 지연을 두며, Explosion::getSeenPercent(0x1ba78f0)는 3D 격자 레이캐스트를 수행한다.
+
+### brarchive·MCB·brpak(BRPAK/1)·PackOptimizerConfigPath 및 선택적 비암호화 불가<RuleAnchor id="tech-brarchive-brpak-packopt" />
+
+[설정과 근거](../server/join-loading-optimization.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** 1.26.71.1 brarchive(매직 0x267052a0b125277d)는 JSON 전용이 아니며 format&#95;version: 2에도 pack&#95;optimization&#95;version 0.1.0이 동작한다. 공식 Windows BDS의 brpak은 콜론 없는 7바이트 ZIP 주석 "BRPAK/1"과 &#95;&#95;brpak&#95;index.bin 부재를 사용하고, contents.json은 항목별 선택적 비암호화를 지원하지 않는다.
+- **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1 PackOptimizerConfigPath 실측에서 brarchive 직접 전송(216,104 B, 3청크, 132.71 ms)이 brpak(407,718 B, 4청크, 166.33 ms)보다 작고, 웜 기동은 brpak(3,671.50 ms)이 가장 빨랐다. AES-256-CFB8 암호화는 pretty&#95;loose RP를 3.200×, brarchive BP를 5.451× 팽창시켰다.
+
+### cdn&#95;config.json reloadconfig 필수 및 server-build-radius-ratio 강제 비활성<RuleAnchor id="tech-cdn-reloadconfig-live" />
+
+[설정과 근거](../server/resource-pack-delivery.mdx)
+
+- **실측 · Windows BDS · 1.26.71.1** BDS 1.26.71.1은 기동 시 cdn&#95;config.json을 읽지 않으며, 권한 레벨 4 reloadconfig 실행 후에만 texturepack-required=true/false 양쪽 모두에서 ResourcePacksInfo.DownloadURL을 송출한다.
+- **실측 · Windows BDS · 1.26.71.1** 0x123714f..0x1237160이 server-build-radius-ratio.has&#95;value()를 검사해 Disabled 외 어떤 숫자든 ClientSideGeneration=false로 강제하며, 라이브 스윕에서 초기 청크가 65개(44,571 B)에서 545개(1,100,381 B, 8.38×/24.69×)로 증가했다.
+
+### ResourceLoadManager 36노드 DAG·에셋 탐색·FMOD·스택 리로드 스킵 게이트<RuleAnchor id="tech-resource-load-dag-assets" />
+
+[설정과 근거](../server/join-loading-optimization.mdx)
+
+- **코드 확인 · Windows · 1.26.71.1** 클라이언트 1.26.71.1 ResourceLoadManager 36+2노드 DAG에서 textures/textures&#95;list.json이 비어 있지 않으면 전체 디렉터리 스캔(0x1b7b0a0)을 건너뛰고, FMOD createSound(0x96890e0)는 0x08000A01(FMOD&#95;CREATECOMPRESSEDSAMPLE &#124; FMOD&#95;OPENMEMORY &#124; FMOD&#95;LOWMEM)을 사용한다.
+- **코드 확인 · Windows · 1.26.71.1** ResourcePackStackPacket(0x07)은 0x79f269e..0x79f2741의 4조건(초기화 완료, dirty==0, 해시 memcmp 일치, 비호환 실패 없음)을 모두 충족하면 36노드 재로딩(0x1a08aa0)을 생략한다.
+
+### 전투 인과 체인 정정: Player::&#95;hurt·i-frame 고피해 넉백·방패 100틱 무력화<RuleAnchor id="tech-causal-combat-shield-iframes" />
+
+[설정과 근거](../server/knockback-and-combat.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1 실제 Player::&#95;hurt는 0x1750d30이며(0x2ac6840은 HealthAttributeDelegate::change), 고피해 교체는 타이머=10과 함께 damage=delta로 넉백을 재호출한다. 방패는 cause 5/29 외 0피해 넉백을 유지하고 도끼 타격 시 100틱(5.0 s, 0x193f300) 무력화된다.
+
+### 물리·채굴·낙하 인과 체인: Soul Speed op=0·Weaving·수중 채굴 0.04×·물 낙하 초기화<RuleAnchor id="tech-causal-physics-mining-fall" />
+
+[설정과 근거](../server/movement-and-fluid-physics.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1에서 Soul Speed는 op=0(Addition)·operand=2(Current)로 정정됐고, Weaving(33) 거미줄 감속은 (0.5f, 0.25f, 0.5f), 용암 항력은 3축 모두 0.5f, 물 진입(0xb1aeabc)은 fallDistance=0.0f로 초기화한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** 수중×공중 채굴 속도는 0.2f × 0.2f = 0.04×(0x29f7d70)이며 친수성(8)이 수중 페널티를 우회한다. minecraft:turtle&#95;helmet은 비수몰 동안 수중 호흡(13)을 200틱 부여한다.
 
 ## 월드 생성과 차원
 
@@ -1404,6 +1441,7 @@ sources: [repo-guide, private-research]
 
 - **코드 확인 · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 CoordinateRange 단일 축 평가기(0x2fde390)는 분포 0..6과 좌표 평가 순서 0..5에서 격리된 네이티브 검증 90,000/90,000 완전 일치한다.
 - **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1 후처리 청크 뷰(0x1c54660..0x1c56bd9)는 dim=(3, 1, 3), area=9(원점 기준 포함 범위 -16..+31)와 3×3 이웃 준비 상태 검사를 유지한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** early&#95;out과 early&#95;out&#95;scheme은 minecraft:scatter&#95;feature(ScatterParams)에 속하지 않으며 루프(0x3ad5900..0x3ad59d8)는 항상 iterations-1..0 전체를 실행한다.
 
 ## 도구와 AI
 

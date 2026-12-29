@@ -23,6 +23,7 @@
 | [bds-1-26-71-logs.txt](./bds-1-26-71-logs.txt) | 기동/리로드 전체 STDOUT/STDERR 캡처 로그 (368줄) |
 | [run-wire-probe.go](./run-wire-probe.go) | Go(`gophertunnel@v1.64.0` + `go-nethernet`) NetherNet 루프백 와이어 프로브 (`ping`/`single`/`concurrent`, 버스트 전송, 타임라인 캡처) |
 | [bds-1-26-71-wire-results.json](./bds-1-26-71-wire-results.json) | Suites A–F 라이브 와이어 실측 결과 원본 (`{실측}`) |
+| [bds-1-26-71-packopt-results.json](./bds-1-26-71-packopt-results.json) | `PackOptimizerConfigPath`·AES-256-CFB8 압축 팽창·와이어 전송·`server-build-radius-ratio` 스윕·`cdn_config.json` 라이브 증명 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -161,13 +162,59 @@ Go `1.26.1` + `github.com/sandertv/gophertunnel@v1.64.0` + `github.com/df-mc/go-
 
 - `10`명 동시 접속 시 `snappy`는 `zlib` 대비 `spawn` p50이 **`785 ms` (`8.6%`) 빠르지만**, 총 와이어 수신량은 **`1.64×`** (`7.66 MB` vs `4.67 MB`), BDS WorkingSet 증분은 **`+28.8 MB`** 더 컸다.
 
+## 실측 완료 (3) — PackOptimizer·암호화 팽창·반경 비율 스윕·CDN 라이브 증명 (`bds-1-26-71-packopt-results.json`)
+
+### 1. 공식 Windows BDS `1.26.71.1` `PackOptimizerConfigPath` 및 라이브 와이어 전송
+
+`1.26.65.1` 정식판과 달리 **Windows BDS `1.26.71.1`은 `PackOptimizerConfigPath`를 정상 활성화**하고 `brarchive`/`brpak`/`unpacked` 3모드 모두 `exitCode: 0`(`Quit correctly`)으로 완료했다. 합성 애드온(RP `248`파일 `982,740 B`, BP `144`파일 `90,602 B`, `200+` 주석·들여쓰기 JSON + PNG + `.lang`)으로 측정했다.
+
+| 팩 변형 (`synth_rp_fv2`) | 파일 수 | 원본/폴더 바이트 | `pack_optimization_version` | 평문 Deflate `.mcpack` | AES-256-CFB8 암호화 `.mcpack` (배율) | BDS 기동 (ms) | 와이어 `ResourcePackChunkData` 수신 (`chunks`, `tx`) | 총 `wire_bytes_in` (1회차) |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| `pretty_loose` | `248` | `982,740 B` | 없음 | `323,979 B` | `1,036,810 B` (`3.200×`) | `11,529.96`* | `328,939 B` (`4`, `158.65 ms`) | `686,929 B` |
+| `minified_loose` | `248` | `374,805 B` | 없음 | `289,527 B` | `429,000 B` (`1.482×`) | `4,743.75` | `294,487 B` (`3`, `131.87 ms`) | `701,017 B` |
+| `brarchive` | **`17`** | `439,313 B` | `"0.1.0"` | `215,764 B` | `443,105 B` (`2.054×`) | `4,394.72` | **`216,104 B`** (`3`, `132.71 ms`) | **`607,606 B`** |
+| `brpak` (ZIP STORE) | **`1`** | `407,718 B` | `"1.0.0"` | `210,807 B`† | `408,194 B` (`1.936×`) | **`3,671.50`** | **`407,718 B`** (`4`, `166.33 ms`) | `822,758 B` |
+| `unpacked` (minify) | `248` | `374,841 B` | `"0.1.0"` | `289,549 B` | `429,022 B` (`1.482×`) | `6,557.28` | `294,509 B` (`3`, `117.28 ms`) | `697,404 B` |
+
+- `*` `pretty_loose` 기동(`11,529.96 ms`)은 신규 월드 최초 생성 포함, 나머지 4종은 동일 월드 웜 재기동 값이다.
+- `†` `brpak`을 외부 Deflate ZIP으로 다시 묶었을 때의 크기(`210,807 B`). 실제 BDS `1.26.71.1`은 `.brpak`(**ZIP STORE**, `compress_types: [0]`)을 그대로 `ResourcePackChunkData`로 전송하므로 **`brarchive`(`216,104 B`)가 와이어에서 가장 작고**, `brpak`은 **`407,718 B`(`1.89×`)** 가 된다. 반면 웜 기동 속도는 `brpak`(`3,671.50 ms`)이 가장 빨랐다.
+- `synth_bp_fv2` (`144`파일 `90,602 B` → pretty Deflate `62,461 B`, minified `48,548 B`, `brarchive` `16,720 B` / 암호화 `91,141 B` = **`5.451×`**, `brpak` `63,360 B` → 외부 Deflate `13,408 B`).
+- **공식 `1.26.71.1` vs `1.27.0.20` 프리뷰 차이**: `1.26.71.1`의 `.brpak`은 ZIP 코멘트가 **`BRPAK/1`**(콜론 없음)이고 **`__brpak_index.bin` 항목이 없다**. `brarchive` 헤더는 `magic=0x267052a0b125277d`, `version=1`, `256 B` 엔트리(`1B name_len + 247B name + u32 offset + u32 size`)이며 `format_version: 2`와 `3` 모두 `"pack_optimization_version": "0.1.0"`을 받았다. `textures/blocks.brarchive`·`textures/items.brarchive`가 PNG까지 묶었고, `texts.brarchive` 안의 `en_US.lang`은 `0 B` 자리표시자다.
+- `brpak → brarchive` 재변환은 `skip already optimized pack` 로그와 함께 `248`개 풀린 파일로 출력되었으며(`has_brarchive: false`), `brpak → unpacked`는 `248`개 풀린 파일, `brpak → brpak`은 `1`개 `.brpak`으로 완료되었다.
+- 주의: 합성 BP의 `recipes/recipe_*.json`은 1.20+ `unlock` 필드가 빠져 모든 5변형에서 동일한 레시피 오류가 출력되었으나, 이는 오히려 5변형 모두 동일한 BP 파싱 경로를 탔음을 확인해 준다.
+
+### 2. `server-build-radius-ratio` 전체 스윕 (`view-distance=12`, `client-side-chunk-generation-enabled=true`, 각 3회)
+
+| `server-build-radius-ratio` | `ClientSideGeneration` (와이어) | 초기 청크 수 (중앙값) | 청크 비압축 합계 (중앙값) | `spawn` 중앙값 (ms) | `wire_bytes_in` (중앙값) | BDS 종료 코드 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| **`Disabled`** | **`true`** | **`65`** | **`44,571 B`** | **`3,107.37`** | **`343,629 B`** | `0` |
+| `0.0` | **`false`** | `545` | `1,100,381 B` | `7,445.65` | `524,349 B` | `0` |
+| `0.1` | **`false`** | `545` | `1,100,381 B` | `7,079.61` | `526,869 B` | `0` |
+| `0.2` | **`false`** | `545` | `1,100,381 B` | `7,736.74` | `528,468 B` | `0` |
+| `0.5` | **`false`** | `545` | `1,100,381 B` | `7,546.43` | `524,318 B` | `0` |
+| `1.0` | **`false`** | `545` | `1,100,381 B` | `7,686.79` | `524,166 B` | `0` |
+
+- 숫자 값(`0.0`, `0.1`, `0.2`, `0.5`, `1.0`)을 넣는 순간 **값과 무관하게** `StartGame.ClientSideGeneration`이 `false`로 내려가고 초기 청크 수가 **`65` → `545`개 (`8.38×`)**, 비압축 합계가 **`44,571 B` → `1,100,381 B` (`24.69×`)**, 스폰 시간이 **`3.11 s` → `7.08–7.74 s`** 로 증가했다(정적 분석 `0x123714f..0x1237160`의 `has_value()` 분기와 일치).
+
+### 3. `cdn_config.json` 라이브 와이어 증명 (`reloadconfig` 트리거)
+
+`cdn_config.json`(BDS 루트 `server.properties` 옆, 평면 맵 `{"<uuid>_<semver>": "https://..."}`)은 **기동 시 읽지 않고 콘솔/op 명령 `reloadconfig`를 실행해야 로드**된다.
+
+| 케이스 | `reloadconfig` 이전 `DownloadURL` | `reloadconfig` 콘솔 로그 | `reloadconfig` 이후 와이어 `DownloadURL` |
+| --- | --- | --- | --- |
+| 파일 없음 | `""` | `INFO] No CDN config file found at: cdn_config.json for dedicated server` | `""` |
+| 잘못된 JSON | — | `ERROR] Failed to parse CDN config` | `""` |
+| UUID/버전 불일치 | — | `Pack configurations have been reloaded` (접속 시 `ERROR] Mismatch detected between CDN config and required resource packs.` → `Reverting to legacy world pack downloading.`) | `""` |
+| 정상 1:1 (`texturepack-required=true`) | **`""`** | `INFO] Pack configurations have been reloaded from disk from 'config'` | **`https://cdn.example.invalid/synth_rp_1.0.0.mcpack`** |
+| 정상 1:1 (`texturepack-required=false`) | — | `INFO] Pack configurations have been reloaded from disk from 'config'` | **`https://cdn.example.invalid/synth_rp_1.0.0.mcpack`** |
+
+- 이전 Suite C(`bds-1-26-71-wire-results.json`)에서 `DownloadURL`이 빈 문자열이고 로그도 없었던 원인은 **`reloadconfig` 미실행**이었음이 라이브로 입증되었다.
+
 ## 보류 항목 (PENDING)
 
 1. **실제 클라이언트 NEL MCP 실측 (`A·5`, `C·19`, 클라이언트 블롭 캐시 적중률, GPU 아틀라스/퍼뮤테이션 로딩 시간)**
    - 원인: 현재 부팅 환경에서 `Microsoft.MinecraftUWP_8wekyb3d8bbwe`가 등록되어 있지 않아 클라이언트를 기동할 수 없다.
    - `run-nel-client-trial.mjs`는 `--dry-run` 검증만 완료했다.
-2. **`cdn_config.json` 비어 있지 않은 `DownloadURL` 라이브 재현**
-   - 루트 `cdn_config.json`의 평면 맵과 배열 스키마 모두 `ResourcePacksInfo.DownloadURL`이 빈 문자열로 돌아왔다. 유효한 CDN 매칭을 유발하는 정확한 스키마/조건(예: `system_resource_packs` 등록 등)은 추가 확인이 필요하다.
 
 ## 재실행 방법
 

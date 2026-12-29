@@ -135,6 +135,13 @@ Windows 클라이언트 `1.26.71.1`(`Minecraft.Windows.exe`)의 머티리얼 JSO
 
 - `SourceAlpha`/`OneMinusSrcAlpha` 행은 **`srcA = 1 (ONE)`을 강제**한다. `srcA`/`dstA`에 기록된 색 계수(`5`, `3`, `4`, `2`)는 하류 D3D 계수 테이블(`0x1072fa80`, `0xcb75056` / `0xcb9668a` 경유)에서 알파 대응 계수(`INV_DEST_ALPHA`, `INV_SRC_ALPHA`, `DEST_ALPHA`, `SRC_ALPHA`)로 매핑된다.
 - **검증 및 호출부**: 격리된 기계어 실행에서 JSON 계수 조합 `9^4 × 2 = 13,122 / 13,122`, `Blending=1` 원시 바이트 쌍 `256^2 = 65,536 / 65,536`이 완전 일치(`0`건 불일치)했고, **81개 `(blendSrc, blendDst)` 쌍 전부에서 `alphaSrc`/`alphaDst` 변경이 출력을 바꾸지 않았다(`0`건 변경)**. `0x48d33c0`은 8개 함수의 9곳(액터/엔티티 `0x48f10a0`×2, `0x48f90c0`; 블록/오버레이 `0x4912250`; PBR/풀스크린 `0x490b9e0`, `0x490d8a0`, `0x4908570`; `PrevBones`/`PrevWorld` `0x48d36e0`; 기타 `0x4904490`)에서 호출된다. 렌더러 `setState`는 `0xcc1a600..0xcc1a7f1`, D3D 블렌드 상태 검사는 `0xcb74fff`다.
+- **`states` 비트마스크·깊이 결합·호출부 `writeMask` 덮어쓰기 (`1.26.71.1`)**: 근거: `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
+  - **`states` JSON → `word [mat+0xa8]` (`0x3d5fe17..0x3d60100`) → 머티리얼 필드 (`0x4b94a00..0x4b94b28`)**: 비트 `0` `0x0001` `DisableDepthTest`(`[mat+0x188] = !bit0`), 비트 `1` `0x0002` `Blending`(`[mat+0x185] = bit1`), 비트 `3` `0x0008` `DisableColorWrite`(`[mat+0x184]`의 RGB 비트 `0x07` 제거), 비트 `4` `0x0010` `DisableAlphaWrite`(`[mat+0x184]`의 Alpha 비트 `0x08` 제거), 비트 `5` `0x0020` `DisableDepthWrite`(`[mat+0x193] = !bit5`), 비트 `8` `0x0100` `EnableStencilTest`(`[mat+0x189] = bit8`). 비트 `0x0004`, `0x0040`, `0x0080`은 해당 패스에서 문자열 길이/접미사(`0xe`, `0xc` `"*rite"`, `0xd`)만 확인되었고 이름을 단정하지 않는다.
+  - **깊이·마스크 결합 (`0x48d35d8..0x48d35fa`)**: `[desc+0x07] = [mat+0x184]`(기본 `0x0f`), `[desc+0x0c] = [mat+0x188]`(`depthTestEnabled`), **`[desc+0x0d] = [mat+0x193] && [mat+0x188]`**(`depthWriteEnabled`, `0x48d35f7: and r10b, cl`)다. 따라서 **`DisableDepthTest`를 켜면 `DisableDepthWrite`를 생략해도 `depthWriteEnabled`가 `0`으로 강제된다.**
+  - **호출부 `writeMask` 덮어쓰기와 `ALPHA_TEST` 분기**:
+    - **Actor/Entity 경로 (`0x48f293f..0x48f2945`, `MERSTexture`/`ActorFPEpsilon`/`GlintColor` 참조)**: `0x48d33c0` 반환 직후 `and byte ptr [rbp + 0x667], 0xf7`을 실행해 `DisableAlphaWrite` 설정과 무관하게 **Alpha 쓰기(`0x08`)를 무조건 제거**한다.
+    - **ForwardPBR 메시/표지판 경로 (`0x490c138..0x490c13e`, `GlowInkSignForwardPBR`/`MeshFallbackForwardPBR`/`MERSUniforms` 참조)**: 반환 직후 `mov byte ptr [rbp + 0x8f], 0xf`를 실행해 `DisableColorWrite`/`DisableAlphaWrite` 설정과 무관하게 **전체 RGBA 쓰기(`0x0f`)를 무조건 강제**한다.
+    - **Fullscreen / `SingleBlockForwardPBR` 경로 (`0x49085cd..0x4908635`)**: `0x48d33c0` 호출 후 `[desc+0x00]`(`blend.enabled`)과 별개로 `"ALPHA_TEST"` define 맵(`[rdi+0x98]`)과 `"fullscreen_cube_overlay"` 이름 검사(`0x49086a0`)를 수행한다.
 - **범위 한계**: `0x58`바이트 구조체의 `0..7` 코드에서 `0xcb74fff`의 패킹된 bgfx 비트필드로 가는 중간 변환과 `0x48d33c0`을 우회하는 특수 렌더 경로(하늘/별, 포털, UI 인벤토리 글린트 등)는 이번 패스에서 추적하지 않았다.
 
 ### 팩 병합과 defines 적용 `{코드(바이너리)}`(Windows 1.26.65, 1.26.70.3)

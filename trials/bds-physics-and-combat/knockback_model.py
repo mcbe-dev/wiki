@@ -118,9 +118,33 @@ ENCHANT_FLAME = 0x15      # 21
 
 # Damage causes
 CAUSE_NONE = 0x00
+CAUSE_CUSTOM = 0x01
+CAUSE_ENTITY_ATTACK = 0x02
+CAUSE_PROJECTILE = 0x03
+CAUSE_FALL = 0x05
 CAUSE_BLOCK_EXPLOSION = 0x0A
 CAUSE_ENTITY_EXPLOSION = 0x0B
 CAUSE_VOID_OR_BYPASS = 0x0D  # 13
+CAUSE_STALAGMITE = 0x1D      # 29
+CAUSE_MAGIC_OR_BYPASS_EPF = 0x1F  # 31
+
+# BDS 1.26.71.1 causal-chain constants (bds-1-26-71-causal-chains-combat.md)
+ARMOR_BYPASS_MASK = 0x8821F291
+HELMET_REDUCTION_MASK = 0x100A0000
+HELMET_REDUCTION_MULT = f32(0.75)
+RESISTANCE_BYPASS_CAUSES = frozenset({0, 12, 13, 16})
+RESISTANCE_STEP = f32(-0.2)           # 0xb7fb468
+EPF_STOP_THRESHOLD = 26               # 0x1a
+EPF_MAX_CAP = 20                      # 0x14
+EPF_STEP = f32(-0.04)                 # 0xb9235d8
+SHIELD_BLOCKABLE_CAUSE_MASK = 0x840C0C
+SHIELD_CUSTOM_ID = 0x236C
+SHIELD_DISABLE_TICKS = 100            # ShieldItem vt+0x338 (0x193f300): mov eax, 0x64
+SHIELD_RECOIL_POWER = f32(0.6)        # 0xb950d20
+SHIELD_DURABILITY = 336               # 0x150
+SHIELD_MAX_USE_TICKS = 72000          # 0x11940
+ENCHANT_BREACH = 0x28                 # 40
+EFFECT_RESISTANCE = 0x0B              # 11
 
 # extra_knockback_approach enum
 EXTRA_REAPPLY_DEFAULT = 0
@@ -791,3 +815,127 @@ def explosion_get_seen_percent(
 def player_is_blocking(*, flag_blocking: bool, has_shield: bool, use_ticks_elapsed: int) -> bool:
     """Player::isBlocking (0x17476f0..0x17477b5): >= 5-tick shield raise delay."""
     return bool(flag_blocking and has_shield and int(use_ticks_elapsed) >= SHIELD_RAISE_DELAY_TICKS)
+
+
+def shield_recoil_params() -> KnockbackParameters:
+    """Mob::blockedByShield (0x28d95b0) KnockbackParameters from 0xb950d20."""
+    return KnockbackParameters(
+        power_x=SHIELD_RECOIL_POWER,
+        power_y=SHIELD_RECOIL_POWER,
+        vertical_velocity_cap=DEFAULT_POWER,
+        slowdown_scale=HALF_F,
+        scale_with_damage=False,
+        slow_down_attacker=False,
+        check_legacy_pre_nether_update_knockback=False,
+        extra_knockback_power=0.0,
+        extra_knockback_approach=EXTRA_REAPPLY_DEFAULT,
+    )
+
+
+def can_block_damage_source(
+    *,
+    is_blocking: bool,
+    cause: int,
+    dot_2d: float,
+    custom_id: int = 0,
+    piercing_level: int = 0,
+) -> bool:
+    """Player::canBlockDamageSource (0x1747920) + Piercing bypass (0x17516cb)."""
+    if not is_blocking:
+        return False
+    cause_ok = (0 <= cause <= 0x17 and bool(SHIELD_BLOCKABLE_CAUSE_MASK & (1 << cause))) or (
+        cause == CAUSE_CUSTOM and custom_id == SHIELD_CUSTOM_ID
+    )
+    if not cause_ok:
+        return False
+    if f32(dot_2d) <= 0.0:
+        return False
+    if cause == CAUSE_PROJECTILE and piercing_level > 0:
+        return False
+    return True
+
+
+def shield_disable_ticks(*, cause: int, attacker_has_axe: bool) -> int:
+    """ShieldItem::getCooldownTime (vt+0x338 = 0x193f300): 100 ticks (5.0 s) on melee axe hit."""
+    if cause == CAUSE_ENTITY_ATTACK and attacker_has_axe:
+        return SHIELD_DISABLE_TICKS
+    return 0
+
+
+def shield_durability_loss(damage: float) -> int:
+    """Player::_hurt (0x1751196..0x17511b4): int(floorf(damage) + 1.0f)."""
+    return int(f32(f32(math.floor(f32(damage))) + ONE_F))
+
+
+def resistance_damage_multiplier(amplifier: int, *, cause: int = CAUSE_ENTITY_ATTACK) -> float:
+    """HealthAttributeDelegate::calculateChange (0x2ac8425..0x2ac847b): Resistance (11).
+
+    Bypasses causes {0, 12, 13, 16}. amp > 3 (Resistance V+) returns 0.0f.
+    """
+    if cause in RESISTANCE_BYPASS_CAUSES:
+        return ONE_F
+    if amplifier > 3:
+        return f32(0.0)
+    if amplifier < 0:
+        return ONE_F
+    return f32(ONE_F + f32(f32(float(amplifier + 1)) * RESISTANCE_STEP))
+
+
+def armor_damage_multiplier(
+    damage: float,
+    armor: float,
+    toughness: float = 0.0,
+    *,
+    cause: int = CAUSE_ENTITY_ATTACK,
+    has_helmet: bool = False,
+) -> float:
+    """Mob::getDamageAfterArmorAbsorb (0x28d4420) returning remaining damage after helmet+armor."""
+    dmg = f32(-abs(f32(damage)))  # internal negative HP delta convention
+    if 0 <= cause <= 31 and (ARMOR_BYPASS_MASK & (1 << cause)):
+        return f32(-dmg)
+    if cause in (CAUSE_FALL, CAUSE_STALAGMITE):
+        return f32(-dmg)
+    if has_helmet and 0 <= cause <= 31 and (HELMET_REDUCTION_MASK & (1 << cause)):
+        dmg = f32(dmg * HELMET_REDUCTION_MULT)
+    arm = f32(armor)
+    tgh = f32(toughness)
+    denom = f32(f32(2.0) + f32(tgh * f32(0.25)))
+    defense = f32(arm + f32(dmg / denom))
+    if defense > f32(20.0):
+        red = f32(0.8)
+    else:
+        floor_arm = f32(arm * f32(0.2))
+        eff = defense if defense > floor_arm else floor_arm
+        red = f32(eff / f32(25.0))
+    return f32(-(f32(dmg * f32(ONE_F - red))))
+
+
+def hurt_effects_skips_zero_damage(cause: int) -> bool:
+    """ActorDamageSource::vtable[+0x48] (0xa10260): skips hurtEffects/KB on dmg<=0 ONLY for 5 or 29."""
+    return cause in (CAUSE_FALL, CAUSE_STALAGMITE)
+
+
+def apply_hurt_with_knockback(
+    target: ActorState,
+    source: Optional[ActorState],
+    incoming_damage: float,
+    xd: float,
+    zd: float,
+    *,
+    cause: int = CAUSE_ENTITY_ATTACK,
+    params: Optional[KnockbackParameters] = None,
+    store_last_hurt: bool = True,
+) -> Tuple[HurtOutcome, bool]:
+    """Full i-frame -> hurtEffects -> Mob::knockback causal chain (0x28cd8a0 -> 0x28ce300 -> 0x28cecc0).
+
+    Higher-damage hits during hurtTime > 0 reset both timers to 10, accumulate lastHurt,
+    and re-invoke Mob::knockback with damage = delta.
+    """
+    outcome = apply_hurt(target, incoming_damage, cause=cause, store_last_hurt=store_last_hurt)
+    if not outcome.accepted:
+        return (outcome, False)
+    if outcome.applied_damage <= 0.0 and hurt_effects_skips_zero_damage(cause):
+        return (outcome, False)
+    kb_params = default_knockback_parameters() if params is None else params
+    kb_applied = mob_knockback(target, source, outcome.applied_damage, xd, zd, kb_params)
+    return (outcome, kb_applied)

@@ -7,7 +7,9 @@ sources:
 ---
 
 :::note[Verification basis]
-This guide summarizes read-only PE64 static analysis notes (`native-notes/bds-1-26-71-knockback-and-combat.md`, `native-notes/bds-1-26-71-physics-combat-gaps.md`) for Windows BDS `1.26.71.1` and Windows client `1.26.71.1`. Formulas and constants from static analysis are marked `{code}`; items still requiring in-game or further reverse-engineering verification are marked `{needs measurement}`.
+This guide summarizes read-only PE64 static analysis notes (`native-notes/bds-1-26-71-knockback-and-combat.md`, `native-notes/bds-1-26-71-physics-combat-gaps.md`, `native-notes/bds-1-26-71-causal-chains-combat.md`) for Windows BDS `1.26.71.1` and Windows client `1.26.71.1`. Formulas and constants from static analysis are marked `{code}`; items still requiring in-game or further reverse-engineering verification are marked `{needs measurement}`.
+
+> **Baseline correction**: RVA `0x2ac6840` (previously labeled `Player::_hurt`) is actually **`HealthAttributeDelegate::change`** (vtable `0xb95ff30`, paired with `HealthAttributeDelegate::calculateChange` at `0x2ac82f0` / `0xb95ff38`). The real **`Player::_hurt`** is **`0x1750d30`** (slot `+0x448` in `Player` vtable `0xb8f70b0` -> `0xb8f74f8` and `ServerPlayer` vtables `0xb8fde90` / `0xb8fe6c0` -> `0xb8fe2d8` / `0xb8feb08`) `{code}`.
 :::
 
 ## Verification scope and prerequisites
@@ -137,7 +139,14 @@ void Mob::knockback(Mob* this, Actor* source, float damage, float xd, float zd,
 ```
 
 Key subtleties `{code}`:
-- **No `onGround` branch**: Airborne and grounded targets use the exact same vertical path — damp existing `motion.y` by `slowdown`, add `V * 1.2f`, and clamp at `vertical_velocity_cap`.
+- **No `onGround` branch (airborne `old_vy` damping & cap clamp)**: Airborne and grounded targets use the exact same vertical path — damp existing `motion.y` by `slowdown`, add `V * 1.2f`, and clamp at `vertical_velocity_cap` (`0.4f`) (`0x28cf021..0x28cf0d7`).
+  - Falling (`old_vy < 0`): negative `old_vy * 0.5f` partially cancels `V * 1.2f` (e.g., `old_vy = -0.5f, V = 0.4f, r = 0` -> `min(-0.25 + 0.48, 0.4) = 0.23f`).
+  - Rising (`old_vy > 0`): positive `old_vy * 0.5f + V * 1.2f` is clamped with `minss`, so hitting a rising target at `old_vy = +0.8f` (e.g., Wind Charge / Mace bounce) **clamps `vy` down to `0.4f`**.
+- **Full `knockback_resistance` scope**: `getScaledKnockbackForce` (`0x465caa0`) is called **twice** — at `0x28cefa4` (**H**) and `0x28cefb8` (**V**). Unlike Java's horizontal-only resistance, BDS scales **both horizontal and vertical** knockback by `max(1.0f - kb_res, 0.0f)`.
+  - Caveat: `V * 1.2f` and `vertical_velocity_cap` (`0.4f`) run **after** resistance scaling. For default `V = 0.4f`, `r <= 1/6 ≈ 0.1667` (1 piece of Netherite) does not lower stationary vertical knockback below `0.4f`; reduction appears from `r >= 0.2` (2+ pieces).
+  - Sprint and Knockback enchant bonuses are also scaled by resistance in both `MultiplyReduced` (step 4→6) and `ReapplyDefault` (recursive call).
+  - At `kb_res >= 1.0f`, both base and extra knockback are canceled — **but step 1's attacker slowdown (`source->motion.x/z *= 0.6f`) still executes before the resistance check**.
+  - Shield attacker recoil (`0x28d95b0`) and 3D explosion pushes (`0xd9ceb0`) are also scaled by each target's `knockback_resistance`.
 - **Zero-vector fallback (`len < 0.0001f`)**: Horizontal direction becomes `(-0.0f, -0.0f)` via an SSE mask (zero horizontal impulse), while **vertical knockback still runs**.
 - **Horizontal clamp**: Both `motion.x` and `motion.z` are clamped to `[-128.0f, 128.0f]`.
 - **`hurtEffects` preprocessing**: Before invoking `vtable+0x468`, computes `hurtDir = atan2(dz, dx) * 57.2957764f - victim.yaw` (`[rsi+0x3e8]`) and overwrites `params.extra_knockback_power` from `HurtParameters+0x14`.
@@ -163,10 +172,11 @@ All three callsites in BDS `1.26.71.1` share identical math `{code}`.
 | `getExtraKnockbackPower` | `0x465cd40..0x465cebf` | `float(level) * 1.15f` | `+= 1.0f` (ECS `0xc67426f3` bit `3`) |
 
 - Enchant `0x0c` is skipped when the main-hand item is empty or matches `minecraft:enchanted_book` (`0xe00b8c0`) `{code}`.
-- Under default `ReapplyDefault` (`mode == 0`), the recursive call uses `H = 0.4f * extra`, `V = 0.1f * extra`, `cap = 0.4f`, `slowdown = 0.5f` `{code}`. Applied on top of damped post-base velocity (`old * 0.5f`), the recursive `(H, V * 1.2f)` terms are:
-  - **Sprint only** (`extra = 1.0f`): recursive `(H, V * 1.2f) = (0.4f, 0.12f)`.
+- **No sprint reset on hit (BDS vs Java)**: Exhaustive scans of `setActorFlag` (`0x146b11a80`) across `Player::attack` (`0x1752930..0x17536b0`), `Mob::hurtEffects` (`0x28ce300..0x28cec45`), `Mob::knockback` (`0x28cecc0..0x28cf378`), `Mob::doHurtTarget` (`0x28d98c0..0x28d9c00`), `GameMode::attack` (`0x2b1e6d0..0x2b1e8f0`), and all `Player` methods (`0x1740000..0x1860000`) found **zero** calls clearing actor flag `3` (`SPRINTING`) `{code}`. The only attacker velocity penalty is **`source->motion.x/z *= 0.6f`** inside `Mob::knockback` (`0x28ced1b..0x28ced49`), which can also fire during the recursive `ReapplyDefault` call (`0x28cf1de..0x28cf290`) when `!hasEcs(source, 0xf95d258f)`.
+- Under default `ReapplyDefault` (`mode == 0`), the recursive call uses `H = 0.4f * extra`, `V = 0.1f * extra`, `cap = 0.4f`, `slowdown = 0.5f` `{code}`. Applied on top of damped post-base velocity (`old * 0.5f`), the recursive `(H, V * 1.2f)` terms (and stationary `r = 0` same-direction totals) are:
+  - **Sprint only** (`extra = 1.0f`): recursive `(H, V * 1.2f) = (0.4f, 0.12f)` → final `(0.60f, 0.32f)`.
   - **Knockback I only** (`extra = 1.15f`): recursive `(H, V * 1.2f) = (0.46f, 0.138f)`.
-  - **Knockback II + sprint** (`extra = 3.30f`): recursive `(H, V * 1.2f) = (1.32f, 0.396f)`.
+  - **Knockback II + sprint** (`extra = 3.30f`): recursive `(H, V * 1.2f) = (1.32f, 0.396f)` → final `(1.52f, 0.40f)`.
 - (Note: secondary non-melee paths such as `0x6bbc320` add `getScaledKnockbackForce(target, 0.4f)` directly to `target->motion.y` without going through `Mob::knockback` `{code}`.)
 
 ### Go implementation example for custom servers (Dragonfly/PMMP/Endstone)
@@ -458,13 +468,58 @@ return float(visible) / float(total);
 
 ### Invulnerability ticks (invulnerableTime) and lastHurt delta overwrite
 
-Verified across `Mob::_hurt` (`0x28cd8a0..0x28ce294`), `Mob::hurt` (`0x2867470`, `vtable+0x448`), `Player::_hurt` (`0x2ac6840..0x2ac77d4`), and `hurtEffects` (`0x28ce300`) `{code}`:
-- `hurtEffects` sets **`invulnerableTime` (`[mob + 0x1c4]`) = `10` (`0.5 s` at `20 TPS`)** and **`hurtTime` (`[mob + 0x460] -> [+0x0]`) = `10`**.
-- `lastHurt` (`[mob + 0x37c]`): adds `dmg` when `invulnerableTime > 0`, otherwise stores `dmg` (stores `0.0f` when `[HurtParameters+2] == 0`).
+End-to-end call chain verified across `Mob::_hurt` (`0x28cd8a0..0x28ce294`), `Mob::hurt` (`0x2867470`, `vtable+0x448`), `Player::_hurt` (`0x1750d30`), `HealthAttributeDelegate::calculateChange` (`0x2ac82f0`), `HealthAttributeDelegate::change` (`0x2ac6840..0x2ac77d4`), and `hurtEffects` (`0x28ce300`) `{code}`:
+
+```text
+Caller (Player::attack 0x1752930 / Mob::doHurtTarget 0x28d98c0 / ImpactDamageSubcomponent 0x21b3000)
+  -> target->vtable[+0x448]  (Player::_hurt 0x1750d30 OR Mob::hurt 0x2867470)
+       -> Mob::_hurt (0x28cd8a0)
+            -> DamageSensorComponent::recordDamage (0x212f5d0 -> 0x212f410)
+            -> i-frame gate (0x28cdf9a..0x28ce095)
+            -> item-block check (0x6b1e360 -> 0x6b1e620)
+            -> AttributeInstance::addBuff on minecraft:health (0x2ac3720)
+                 -> HealthAttributeDelegate::calculateChange (0x2ac82f0)
+                 -> HealthAttributeDelegate::change (0x2ac6840)
+                      -> target->vtable[+0x488] (hurtEffects 0x28ce300)
+                           -> selectKnockbackParameters (0x465ced0)
+                           -> target->vtable[+0x468] (Mob::knockback 0x28cecc0 / Player::knockback 0x185ca00)
+```
+
+- `hurtEffects` resets **both** timers: **`invulnerableTime` (`[mob + 0x1c4]`) = `10` (`0.5 s` at `20 TPS`)** and **`hurtTime` (`[mob + 0x460] -> [+0x0]`) = `10`** `{code}`.
+- `lastHurt` (`[mob + 0x37c]`): when `HurtParameters+2 != 0` and `invulnerableTime > 0`, accumulates `lastHurt = lastHurt + delta` (total = higher incoming); when `HurtParameters+2 == 0`, writes `0.0f` `{code}`.
 - In `Mob::_hurt`, when `invulnerableTime > 0` and `source.cause != 0` and `source.cause != 0x0d`:
   - Rejects the hit if `incoming_damage <= lastHurt`.
-  - Otherwise computes `diff = incoming_damage - lastHurt` and applies the delta only if **`diff > 1e-5f`**, or if **`invulnerableTime == 10 && [target + 0x391] != 0`** (same-tick projectile exception).
-- `Player::_hurt` enforces the same `invulnerableTime == 10 && [player + 0x391] != 0` rule and shares the shield / `DamageSensorComponent` block dispatcher (`0x212f5d0 -> 0x212f410`, stride `0x98`, `ActorFilterGroup` `0x2934960`, skips sound `0x26c`, return code `3` branch in `Mob::_hurt`).
+  - Otherwise computes `delta = incoming_damage - lastHurt` and allows it only if **`delta > 1e-5f`**, or if **`invulnerableTime == 10 && [target + 0x391] != 0`** (same-tick projectile bypass written at `0x21b4419`).
+- **Higher-damage replacement re-invokes knockback**: a higher-damage hit during `hurtTime > 0` does **not** apply delta damage only — it resets both timers to `10`, updates `lastHurt`, subtracts `delta`, and **re-invokes `Mob::knockback` (`vtable+0x468`) with `damage = delta`** (matters when `scale_with_damage == 1`) `{code}`.
+  - Exception 1: `Mob::_hurt` return code `3` (`0x28cdce6..0x28cdd63`) invokes `hurtEffects` with `HurtParameters = {+0=1,+1=0,+2=0}` (applies knockback and resets timers, sets `lastHurt = 0.0f`, skips HP subtraction).
+  - Exception 2: `Mob::vtable+0x90` (`0x17a9c20`, checked at `0x28ce3d2`) skips knockback and jumps to `0x28ce615`.
+- Even if the pre-health item-block check (`0x28ce032 -> 0x6b1e360`, shuffles slots `{0..4}`, component `0xdf5fe20`) blocks HP loss, `hurtEffects` still runs with `delta` and `{+0=1,+1=0,+2=1}` `{code}`.
+- `HealthAttributeDelegate::change` (`0x2ac6c5e..0x2ac6cba`) enforces the same `invulnerableTime == 10 && [target + 0x391] != 0` bypass (`-1e-5f` epsilon `0xb88f184`) `{code}`.
+
+### Full damage mitigation pipeline and 0-damage knockback gate
+
+Inside `HealthAttributeDelegate::calculateChange` (`0x2ac82f0`), damage is represented as a **negative float** (HP delta) `{code}`.
+
+| Step | Stage | Function / RVA | Formula / gate |
+|---:|---|---|---|
+| 1 | Base / attack damage | `0x28cd310` (`Player::attack` / `Mob::doHurtTarget`) | Base + `minecraft:attack_damage` (`0xe032a18`) + weapon/enchant (`0x20f3cc0`) + Strength `5` (`*1.3f + 1.0f`/lv) + Weakness `0x12` (`*0.8f - 0.5f`/lv). Crit `1.5f` at `0x175367c` `{code}` |
+| 2 | Difficulty & shield block | `Player::_hurt` `0x1750d30` | Shield check (`0x1750db5..0x175184a`), difficulty (`0x175198a..0x1751a0d`: Peaceful `0`, Easy `>2 -> dmg*0.5+1`, Hard `dmg*1.5`) `{code}` |
+| 3 | **Armor, toughness, helmet `0.75×`, Breach (`0x28`)** | `Mob::getDamageAfterArmorAbsorb` `0x28d4420` | Guarded by `source->vtable[+0x38]()` (`0xa10200`, bypass mask **`0x8821f291`**: causes `{0,4,7,9,12,13,14,15,16,21,27,31}` + `isFallOrStalagmite()`). Helmet (`slot 0`) + `vtable[+0x40]()` (`0xa10240`, mask `0x100a0000`, causes `{17,19,28}`): **`dmg *= 0.75f`**. `def = armor + dmg / (2.0f + toughness * 0.25f)`, `red = (def > 20.0f) ? 0.8f : max(def, armor * 0.2f) / 25.0f`, Breach (`0x28`) via `0x20f3960`, final `dmg *= (1.0f - red)` `{code}` |
+| 4 | **Protection EPF (cap `20`)** | `Mob::getDamageAfterMagicAbsorb` `0x28d43d0` -> `0x20f3570` | Guarded by `source->vtable[+0x30]()` (`0xa101f0`, bypass only `cause == 31`). Loop stops at `epf >= 26`, capped at **`20`**: **`dmg *= 1.0f + min(epf, 20) * -0.04f`** (max 80% reduction) `{code}` |
+| 5 | **Resistance (`0xb` / `11`)** | `0x2ac8425..0x2ac847b` | Guarded by `source->vtable[+0x28]()` (`0xa101d0`, allowed mask `0xcffe` for `<17`, or `>=17`; bypasses **`{0,12,13,16}`**). **`amp > 3` (Resistance V+) => `dmg = 0.0f`**, else `dmg *= 1.0f + (amp + 1) * -0.2f` `{code}` |
+| 6 | `DamageSensor` modifier | `0x28d46c0` -> `0x212eed0` | Unless bypassed by `0xe0325f0`/`0xe0325d8`, `min(0, dmg - entry+0x48) * entry+0x44` capped at `<= -1.0f` `{code}` |
+| 7 | i-frame `lastHurt` delta | `0x2ac84c1..0x2ac84ff` | `invulnerableTime > 0 && cause != 0 && cause != 13`: if `abs(dmg) <= lastHurt` returns `0.0f`, else `min(dmg + lastHurt, 0.0f)` `{code}` |
+| 8 | Low-health rounding | `0x2ac8544..0x2ac858a` | If `dmg < -1.0f && health > -dmg`, adjusts to integer float `{code}` |
+| 9 | `DamageSensor` post-delta | `0x2ac6f3b..0x2ac6f75` | Re-runs `0x28d46c0` on delta damage `{code}` |
+| 10 | Absorption (`minecraft:absorption`) | `0x2ac6f7d..0x2ac7137` (`0xe032968`) | If `dmg > 0 && cause != 13`: removes `absorbed = max(0.0f, min(absAttr, dmg))`, remaining `-(dmg - absorbed)` `{code}` |
+| 11 | Totem of Undying | `0x2ac713f..0x2ac71bb` -> `0x28cbd10` | `remainingHealth <= 0.0f`, cause not `12`/`13`: HP `1.0f`, Regen (`0x0a`, `900`t), Absorption (`0x16`, `100`t) `{code}` |
+| 12 | `hurtEffects` & `Mob::knockback` | `0x2ac7392..0x2ac73e6` -> `0x28ce300` | Updates `lastHurt`, resets `invulnerableTime = hurtTime = 10`, invokes `Mob::knockback` `{code}` |
+| 13 | `Mob::hurtArmor` | `0x2ac7673` -> `0x28d5250` | Damages armor slots (`vtable+0x4e0` `0x28d55d0`) `{code}` |
+
+**0-damage knockback and `hurtTime` gate** (3 gates) `{code}`:
+1. `Player::_hurt` (`0x1751a3e..0x1751a4e`): skips `Mob::_hurt` **only when `dmg == 0.0f && HurtParameters+0 == 0`** (`Player::attack`, `Mob::doHurtTarget`, and `knockback: true` projectiles pass `+0 = 1`).
+2. `HealthAttributeDelegate::change` (`0x2ac7392..0x2ac73e6`): still invokes `hurtEffects` even when Absorption or Resistance V reduces remaining damage to `0.0f`.
+3. `hurtEffects` (`0x28ce33a..0x28ce354`) -> `ActorDamageSource::vtable[+0x48]` (`0xa10260`): returns early on `dmg <= 0.0f` **only for `cause == 5` (`Fall`) or `cause == 29` (`0x1d`, `Stalagmite`)**. For all other causes (0-damage Snowball/Egg, full Absorption, Resistance V), **`hurtTime = 10` and `Mob::knockback` still fire** (`+0x1b` only gates `lastHurtByMob`).
 
 ### Nine-gate critical hits and Mace smash thresholds
 
@@ -487,14 +542,35 @@ Additional verified Mace (`minecraft:mace`, `0xe008010`) and high-damage thresho
 - **`damage >= 18.0f`**: emits event `0x1e` (`30`).
 - **`damage >= 100.0f` with Mace**: emits event `0x70` (`112`).
 
-### Shield raise activation delay (Player::isBlocking)
+### Shield blocking full causal chain (raise delay, recoil, axe disable, piercing)
 
-`Player::isBlocking` (`0x17476f0..0x17477b5`, virtual method in `.rdata` vtables `0xb8f7210`, `0xb8fdff0`, `0xb8fe820`) requires all three gates `{code}`:
-1. Actor flag `0x48` (`72`) is set.
-2. Active-hand item matches `minecraft:shield` (global `0xe00b888`).
-3. Elapsed item-use ticks (`0x16eeb50`) **`>= 5`** (`cmp eax, 5; setge al`, a **`0.25 s`** raise delay at `20 TPS`).
+Full blocking chain for `minecraft:shield` (global `0xe00b888`, vtable **`0xb95a8f0`**, durability **`336`**, max use **`72,000` ticks**) inside `Player::_hurt` (`0x1750d30`) `{code}`:
 
-*(Note: packed `{0.6f, 0.6f}` @ `0xb950d20` used at `0x28d96a1` is a `KnockbackParameters {H=0.6f, V=0.6f}` pair passed to `Mob::knockback` `vtable+0x468`, not a swim AABB `{code}`.)*
+1. **Raise delay (`Player::isBlocking`, `0x17476f0..0x17477b5`)**: actor flag `0x48` (`72`) set, active shield hand (`0x1747800`: `0`=mainhand, `1`=offhand, `2`=none), and elapsed item-use ticks (`0x16eeb50`) **`>= 5` (`0.25 s`)**.
+2. **Blockable causes and facing cone (`Player::canBlockDamageSource`, `0x1747920..0x1747acd`, `vtable+0x168`)**:
+   - `source.cause <= 0x17` with bit set in **`0x840c0c`** (`{2, 3, 10, 11, 18, 23}`), or `cause == 1 && customId == 0x236c` (`cause == 11` uses `getEntity()`).
+   - 2D horizontal dot product `(attacker.xz - player.xz) · player.lookVec.xz` **`> 0.0f`** (forward **180° hemisphere**).
+3. **Attacker recoil (`Mob::blockedByShield`, `0x28d95b0`, `vtable+0x98`, callsite `0x1750f0b`)**:
+   - On `source.cause == 2` (`EntityAttack`), invokes `attacker->vtable[+0x468]` with **`0xb950d20` preset `{H=0.6f, V=0.6f, cap=0.4f, slowdown=0.5f}`** (stationary `kb_res=0` attacker gets `0.6f` H, `min(0.6*1.2, 0.4) = 0.4f` V).
+4. **Axe shield disable `100` ticks (`5.0 s`) (`0x1750f12..0x175100c`)**:
+   - `attacker->vtable[+0xa0]()` (`0x17b9b90`) checks main-hand item tags for **`minecraft:is_axe` (`0xdfd92d8`, FNV-1a `0xcb1d9dcfc8fa19cd`)**.
+   - On `cause == 2` with an axe, plays sound/event `5` and calls `Player::startItemCooldown(shield, true)` (`0x1747ad0 -> 0x1762800`).
+   - `ShieldItem` vtable `0xb95a8f0` provides `getCooldownCategory` (`+0x330` = `0x2a20c10` → **`"shield"`**) and **`getCooldownTime` (`+0x338` = `0x193f300` → `mov eax, 0x64; ret` = `100` ticks / `5.0 s`)**.
+5. **Durability & animation (`0x175100d..0x17511ce`)**: sets actor flag `0x4a` (`74`), subtracts **`int(floorf(damage) + 1.0f)`** (`0x1751196..0x17511b4`), and sets flag `0x4b` (`75`) on break (skipped if item component `0x68b75d48` indicates bypass).
+6. **Piercing bypass & knockback cancel (`0x17516cb..0x175184a`)**: `cause == 3` projectiles with `Piercing` (`ProjectileComponent+0x1e0 > 0`) bypass the shield into normal hurt + knockback. Otherwise `Player::_hurt` returns `{0,0,0,1}` (canceling base knockback), while supplementary projectile knockback still pushes when **`apply_knockback_to_blocking_targets` (`+0x1d`)** is `1`.
+
+*(Note: `Player::attack` at `0x1753454..0x175349c` also triggers `Player::startItemCooldown(weapon, true)` whenever `vtable[+0x340]() == 1`.)*
+
+### Post-knockback travel and slowdowns (DragSystem / stuckInBlock)
+
+After `Mob::knockback` writes `StateVector.delta`, observed knockback distance depends on four downstream stages `{code}`:
+1. **Client sync**: `ServerPlayer` `Player::knockback` (`0x185ca00`) -> `0x29f8e40` (`SetActorMotionPacket`), reconciled via `PlayerAuthInputPacket` and `ReplayStatePolicy` (`0x26d7de0`).
+2. **`DragSystem` (`0x6e43630`)**: airborne **`0.91f`** vs ground **`blockFriction * 0.91f`** (default `0.546000063f`, ice `0.8918f`, blue ice `0.89999f`, slime/honey `0.728f`), `|v| <= FLT_EPSILON` zero-snap. Because `vy = 0.4f` launches grounded targets into the air on tick 1, airborne `0.91f` drag applies until landing.
+3. **Water drag (`0x6e39f00`)**: horizontal drag lerps from `0.8f` (sprint `0.9f`) toward `0.546000063f` via Depth Strider; vertical drag is always `0.8f`.
+4. **`stuckInBlock` (`BlockMovementSlowdownMultiplierSystem::applySlowdownOnMove`, `0xa074490`, registered `0x9170fcd`)**: multiplies move delta `(dx, dy, dz)` component-wise and then **zeros both velocity and multiplier**, killing knockback in a single tick.
+   - `minecraft:web` (cobweb): **`(0.25f, 0.05f, 0.25f)`** (`0x2f7e6c0`)
+   - `minecraft:powder_snow`: **`(0.9f, 1.5f, 0.9f)`** (`0x2f7e590`)
+   - `minecraft:sweet_berry_bush`: **`(0.8f, 0.75f, 0.8f)`** (`0xb1c8870`, component-wise `min`)
 
 ## Windows client 1.26.71.1 parity cross-check
 
@@ -516,7 +592,6 @@ Read-only comparison against `Minecraft.Windows.exe` `1.26.71.1` confirms matchi
 The following items remain unlocated or unverified in `1.26.71.1` static analysis and need further analysis or in-game testing `{needs measurement}`:
 - **`WindBurst` enchant `doPostAttack` callsite**: particle `"wind_burst"` (`0x21503d0`, `0xe1e`), `WindBurstOnHitSubcomponent` (`0x21bbd30`), and identifier `"WindBurst"` (`0x86634af`) were verified, but no `"wind_burst"` entry exists in enchant registry `0x20f8af0` and the `doPostAttack` callsite remains unlocated.
 - **`ThrownTrident` melee/loyalty C++ overrides**: vanilla throw JSON (`gravity=0.1`, `power=4`, `liquid_inertia=0.99`, `damage=8`) and `Impaling` `+2.5f * level` were verified; C++ melee and loyalty overrides were not disassembled.
-- **Shield attacker recoil and axe-disable (`100`-tick) duration**: the `5`-tick raise delay in `Player::isBlocking` (`0x17477a5`) and `DamageSensorComponent` block dispatcher were verified, but no `100`-tick (`0x64`) disable timer or attacker recoil velocity constant was found in `Player::attack`, `Mob::_hurt`, `Player::_hurt`, or shield helpers (`0x20ecae0`, `0x20ed730`).
 - **`attack_reach` / hitbox inflate raycast constants**: three `.text` xrefs to `"attack_reach"` (`0x2933c11`, `0x776fb81`, `0x87548b1`) were located, not disassembled (`0.1f` AABB inflate unlocated).
 - **Original C++ names for ECS hashes**: stripped hashes such as `0xe0f57b82`, `0xf95d258f`, `0x823739d8`, `0xc29078a0`, `0x78e89f39`, and `0xce6b34f6` have roles inferred from usage.
 - **Client `Mob::knockback` body**: confirmed via caller `hurtEffects` (`0x37a5dac -> vtable+0x468`) and matching helpers, but not individually dumped.

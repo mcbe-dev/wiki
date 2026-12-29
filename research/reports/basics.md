@@ -22,19 +22,19 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 49 |
-| 네이티브 참조 | 5 |
-| 두 신호가 같은 행 | 3 |
-| 코드 표기 | 30 |
+| 실측 표기 | 52 |
+| 네이티브 참조 | 6 |
+| 두 신호가 같은 행 | 4 |
+| 코드 표기 | 37 |
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 1 |
 | 문서 표기 | 18 |
 | 커뮤니티 언급 | 46 |
 | 추론 표기 | 20 |
-| 실측과 버전 언급 | 31 |
-| 실측과 환경 언급 | 30 |
-| 재현 자료 경로 | 14 |
-| 추가 확인 후보 | 44 |
+| 실측과 버전 언급 | 35 |
+| 실측과 환경 언급 | 34 |
+| 재현 자료 경로 | 17 |
+| 추가 확인 후보 | 43 |
 | 충돌 표시 후보 | 11 |
 
 ## 본문별 대조
@@ -46,7 +46,7 @@
 | [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [basics/loading-and-debugging](../../docs/basics/loading-and-debugging.mdx) | 1 | 1 | 1 | 2 | 0 | 0 |
 | [basics/manifest](../../docs/basics/manifest.mdx) | 1 | 9 | 0 | 3 | 0 | 1 |
-| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 8 | 0 | 9 | 0 | 1 |
+| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 11 | 1 | 8 | 0 | 2 |
 | [basics/pack-structure](../../docs/basics/pack-structure.mdx) | 1 | 2 | 0 | 1 | 0 | 0 |
 | [basics/preview-26-70](../../docs/basics/preview-26-70.mdx) | 3 | 7 | 2 | 1 | 0 | 0 |
 | [basics/release-26-70](../../docs/basics/release-26-70.mdx) | 2 | 7 | 0 | 3 | 0 | 0 |
@@ -65,7 +65,7 @@
 - basics/glossary ([19](../../docs/basics/glossary.mdx#L19))
 - basics/loading-and-debugging ([41](../../docs/basics/loading-and-debugging.mdx#L41), [67](../../docs/basics/loading-and-debugging.mdx#L67))
 - basics/manifest ([36](../../docs/basics/manifest.mdx#L36), [167](../../docs/basics/manifest.mdx#L167), [172](../../docs/basics/manifest.mdx#L172), [223](../../docs/basics/manifest.mdx#L223))
-- basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [129](../../docs/basics/pack-delivery-and-encryption.mdx#L129), [188](../../docs/basics/pack-delivery-and-encryption.mdx#L188), [206](../../docs/basics/pack-delivery-and-encryption.mdx#L206), [208](../../docs/basics/pack-delivery-and-encryption.mdx#L208), [211](../../docs/basics/pack-delivery-and-encryption.mdx#L211), [216](../../docs/basics/pack-delivery-and-encryption.mdx#L216))
+- basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [189](../../docs/basics/pack-delivery-and-encryption.mdx#L189), [207](../../docs/basics/pack-delivery-and-encryption.mdx#L207), [209](../../docs/basics/pack-delivery-and-encryption.mdx#L209), [212](../../docs/basics/pack-delivery-and-encryption.mdx#L212), [217](../../docs/basics/pack-delivery-and-encryption.mdx#L217))
 - basics/pack-structure ([92](../../docs/basics/pack-structure.mdx#L92))
 - basics/preview-26-70 ([87](../../docs/basics/preview-26-70.mdx#L87))
 - basics/release-26-70 ([16](../../docs/basics/release-26-70.mdx#L16), [129](../../docs/basics/release-26-70.mdx#L129), [140](../../docs/basics/release-26-70.mdx#L140))

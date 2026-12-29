@@ -24,17 +24,17 @@ Windows 클라이언트 `1.26.71.1` 정적 분석(`native-notes/server-join-and-
 
 - **병렬 청크 요청 파이프라이닝**: `ResourcePackFileDownloaderManager::tryStartDownloadingFile`은 빈 파일 이름, `.`, `..`, 또는 `/`, `\`, `:`, `\0`이 든 경로를 거부한다(상태 `6`). 다운로드를 시작할 때 `min(mChunkCount, 100)`개의 `ResourcePackChunkRequest` 패킷을 동시에 보내고, `chunkReceived`가 순서 없이 도착한 청크를 정렬해 연속 인덱스를 비워 낼 때마다 슬라이딩 윈도우로 다음 요청을 1개씩 보충한다. `{코드}`
 - **다운로드 확인 창 임계값**: 확인 창 빌더(`0x1468371A0`)는 `byte[rsi+0xF1A] == 1`일 때 런타임 서비스(`0x153980CF8` vtable `+0x60`, `.text` 내 유일한 쓰기 위치 `0xb3ea2c` / `0xb3db00`) 반환값에 따라 **`50 MiB` (`0x3200000`)** 또는 **`100 MiB` (`0x6400000`)**를 임계값으로 택하며, 전체 팩 크기 합(`r15`)이 임계값 미만이면 창을 띄우지 않고 자동 수락한다. `{코드}` 위 1.26.65 관찰(50 MiB 이하 창 없음, 150 MiB 창 표시)은 이 범위와 맞는다. 다만 `0x153980CF8`의 구체 클래스명, `texturepack-required`와 `byte[rbx+0x80]`·`byte[rsi+0xF1A]`의 대응, 실제 확인 창 동작(`A · 5`)은 `{실측 필요}`다.
-- **지연 `contents.json`·`BRPAK/1`·스택 재사용(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`)**:
-  - `contents.json` 로더(`0x2d6e4d0`, vtable `0x10391f18`/`0x10392bc8`/`0x103ed718`)는 마운트 시 `"path"`와 `"version"==1`만 **지연 인덱싱**하며 마운트 시점 AES 복호화를 수행하지 않는다. 개별 파일 읽기 시 `0x298d3d0`이 `EVP_DecryptUpdate`(`0x63090`)·`EVP_DecryptFinal_ex`(`0x637d0`)를 호출한다. 항목별 `"key"` 생략 시 복호화 면제 여부는 정적 미확인이다. `{코드}`
-  - `content.zipe`/`brpak` 로더(`0x2d6dc10`, `0x2d834b0`, `0x4ebf690`)는 `"brpak streamable entry"`를 지원한다. `{코드}`
-  - `ResourcePackStackPacket`(`0x79f1ac0`, `ClientNetworkHandler` `0x104840f0+0x7f8`)은 `!mMustAccept`(`byte[r12+0x68]`)를 `[r14+0x18a]`에 저장해 변경 시에만 dirty(`[r14+0x189]`)로 표시하고, `mMustAccept==1`이면 현재 스택 개수(`stride 0x120`)와 수신 스택 개수(`stride 0x50`)를 비교해 불일치할 때만 복사 루프(`0x79f1df5`)로 진입한다(`mMustAccept==0`이면 항목별 `byte[+0x11c]` vs `byte[info+0x38]` 비교). `{코드}`
+- **지연 `contents.json`·`BRPAK/1`·스택 재사용(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`)**:
+  - `contents.json` 로더(`0x2d6e4d0`, vtable `0x10391f18`/`0x10392bc8`/`0x103ed718`)는 마운트 시 `"path"`와 `"version"==1`만 **지연 인덱싱**하며 마운트 시점 AES 복호화를 수행하지 않는다. 항목별 평문 우회(선택적 암호화)는 지원되지 않는다: `"key"`를 생략하거나 비문자열로 두면 `0x2ee10ca..0x2ee10e5`가 항목을 **완전히 건너뛰고**, 복호화 경로(`0x2d70e13` → `0x2d72590` → `0x2d764b0` → `0x1def6e0`)는 기본값 `""`를 평문 우회 없이 그대로 `AES-256-CFB8` 래퍼(`0x1039b990`)에 넘긴다. 대용량 비민감 에셋은 비암호화 동반 RP로 분리해야 한다. `{코드}`, `{추론}`
+  - `content.zipe`/`brpak` 로더(`0x2d6dc10`, `0x2d834b0`, `0x4ebf690`)는 콜론 없는 정확한 **7바이트 ZIP 코멘트 `"BRPAK/1"`**, **`__brpak_index.bin` 없음**, **`ZIP_CM_STORE` (`0`) 전용**, 엔트리 `1..500,000`개(최대 `256 MiB`/항목)를 검증한다. `{코드}`
+  - `ResourcePackStackPacket`(`0x79f1ac0`, `ClientNetworkHandler` `0x104840f0+0x7f8`)은 `0x79f269e..0x79f2741` 4조건 게이트(`byte[r14+0x18b]!=0`, dirty `byte[r14+0x189]==0`, `[packet+0x70..+0x88]` `memcmp` 일치, 비호환 팩 실패 없음)를 모두 만족하면 `0x1a08aa0` 전체 리소스로딩을 **생략**한다. `{코드}`
 
 ### BDS 1.26.71.1 팩 응답·청크·BRPAK 및 라이브 실측
 
 BDS `1.26.71.1` 정적 분석(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`)과 NetherNet 루프백 와이어 실측(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C, 프로토콜 `2259`) 결과다.
 
 - **`ResourcePackClientResponsePacket` 핸들러(`0x1ee5250`, 점프 테이블 `0xb918480`)**: 유효성 검사 실패 시 이유 `0x31`(`49`)로 연결을 끊는다. 상태 `0..3` 분기: `0`(`Cancel`/`Refused`) → `0x121fa80` 연결 종료 **`0x36` (`54`)**, `1`(`SendPacks`) → `0x121f540` → `0x121f780` → `0x1c23e40`, `2`(`HaveAllPacks`) → `0x121f010`(`ResourcePackStackPacket` 전송), `3`(`Completed`) → `0x121fb80`+`0x1225c00`. `{코드}`
-- **`ResourcePackChunkRequestPacket` 핸들러(`0x1204630`) 및 `BRPAK/1`**: 서브클라이언트 오류 시 `0x38`(`56`), 팩 미일치 시 `0x5a`(`90`)로 끊고, `FileUploadManager::_uploadChunk`(`0x2273e10`)와 업로더 vtable `0xb90cb60`(`DataInfo` `0x1c2b3e0`, `ChunkData` `0x1c2be00`)을 통해 전송한다. BDS는 `0x1c23ffb`에서 `"BRPAK/1"` 매직을 네이티브로 판별한다. `{코드}`
+- **`ResourcePackChunkRequestPacket` 핸들러(`0x1204630`) 및 `BRPAK/1`**: 서브클라이언트 오류 시 `0x38`(`56`), 팩 미일치 시 `0x5a`(`90`)로 끊고, `FileUploadManager::_uploadChunk`(`0x2273e10`)와 업로더 vtable `0xb90cb60`(`DataInfo` `0x1c2b3e0`, `ChunkData` `0x1c2be00`)을 통해 전송한다. BDS 작성기(`0x18f34db`, `r8w=7`)·판독기(`0x14be0ec`, `0x1c23fed`)는 **콜론 없는 정확한 7바이트 `"BRPAK/1"`** ZIP 코멘트를 검사해 외부 재압축 없이 `0x1c2439a` 업로드 경로로 보낸다. `{코드}`
 
 | 팩 페이로드 | `DataChunkSize` | 청크 수 | 실제 전송 바이트 | 마지막 청크 | 전송 시간 | 처리율 | `texturepack-required=true` 거절 코드 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -42,6 +42,18 @@ BDS `1.26.71.1` 정적 분석(`native-notes/client-bds-1-26-71-join-packs-net-de
 | `5 MiB` (`5,242,880 B`) | **`102,400 B`** (`100 KiB`) | `52` | `5,244,991 B` | `22,591 B` | `2,007.4 ms` | `2.49 MiB/s` | **`54`** (`MissingClient`) |
 
 정적 분석에서 찾지 못했던 `ResourcePackChunkData` 기본 청크 크기는 라이브 와이어에서 **`102,400 B` (`0x19000` = `100 KiB`)**로 확인됐고, `texturepack-required=true`에서 `PackResponseRefused` 응답 시 즉시 `Disconnect(Reason=54, Message="")`로 종료됐다. `{실측}`
+
+**공식 Windows BDS `1.26.71.1` `PackOptimizerConfigPath` 와이어 전송 비교**(`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`, 합성 RP `synth_rp_fv2` `248`파일 `982,740 B` 원본, `format_version: 2`, 세부 해석은 [join-loading-optimization.mdx](join-loading-optimization.mdx)): `{실측}`
+
+| 변형 | 파일 수 | `pack_optimization_version` | 평문 Deflate `.mcpack` | `AES-256-CFB8` 암호화 (배율) | BDS 기동 (ms) | 와이어 `ResourcePackChunkData` (`chunks`, `tx`) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `pretty_loose` | `248` | 없음 | `323,979 B` | `1,036,810 B` (`3.200×`) | `11,529.96`* | `328,939 B` (`4`, `158.65 ms`) |
+| `minified_loose` | `248` | 없음 | `289,527 B` | `429,000 B` (`1.482×`) | `4,743.75` | `294,487 B` (`3`, `131.87 ms`) |
+| **`brarchive`** | `17` | `"0.1.0"` | `215,764 B` | `443,105 B` (`2.054×`) | `4,394.72` | **`216,104 B`** (`3`, `132.71 ms`) |
+| **`brpak` (`BRPAK/1`, STORE)** | `1` | `"1.0.0"` | `210,807 B`† | `408,194 B` (`1.936×`) | **`3,671.50`** | `407,718 B` (`4`, `166.33 ms`) |
+| `unpacked` (minify) | `248` | `"0.1.0"` | `289,549 B` | `429,022 B` (`1.482×`) | `6,557.28` | `294,509 B` (`3`, `117.28 ms`) |
+
+- `*` `pretty_loose`는 신규 월드 최초 생성 포함(나머지는 웜 재기동). `†` `.brpak`을 외부 Deflate ZIP으로 다시 묶었을 때의 크기다. BDS 직접 전송에서는 **`brarchive`(`216,104 B`, `3`청크, `132.71 ms`)**가 `brpak`(`407,718 B`, `4`청크, `166.33 ms`)보다 `1.89×` 작고, 웜 기동은 **`brpak`(`3,671.50 ms`)**이 가장 빨랐다. 합성 BP(`synth_bp_fv2`, `144`파일 `90,602 B`)는 `brarchive` 평문 `16,720 B` vs 암호화 `91,141 B`(`5.451×`)였다. `{실측}`
 
 ## gophertunnel의 전달 설정 (MIT)
 
@@ -202,4 +214,14 @@ Dragonfly v0.11.7-0.20261107232451-0f9a3a573626과 gophertunnel v1.63.0에 대�
 
 세부 요구(모든 비바닐라 RP를 정확한 버전으로 나열, 직접 링크, 올바른 `Content-Length`)는 [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx)에 있다.
 
-Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network.md`)에서 확인한 `cdn_config.json` 동작: 파일명은 `.rdata` 문자열이 아닌 SSO 인라인 상수로 구성된다. `ServerNetworkHandler::_onClientAuthenticated`는 클라이언트 플랫폼이 `"playstation_4_pro"` 또는 `"playstation_5_emu"`이면 CDN 목록을 비우고 건너뛰며, `cdnEntries.size() != packInfos.size()`이면 불일치 로그(`"Reverting to legacy world pack downloading."`)를 남기고 CDN 목록을 비워 서버 직접 전송(legacy world pack downloading)으로 되돌아간다. `{코드}` 다만 라이브 루프백 시험(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C)에서 루트 디렉터리 `cdn_config.json`에 평면 맵(`{"<uuid>_<ver>": "https://..."}`)과 배열 스키마(`[{"packId","version","cdnUrl"}]`)를 각각 배치하고 `texturepack-required=true` 및 `content-log-level=verbose`로 실행했을 때, 두 경우 모두 `ResourcePacksInfo.DownloadURL`은 빈 문자열(`""`)로 남았고 stdout에도 CDN 오류/불일치 로그가 출력되지 않았다. `{실측}` 비어 있지 않은 `DownloadURL`을 유발하는 정확한 스키마/등록 조건과 `A · 5` 클라이언트 GUI 재측정(`trials/server-join-and-chunks/run-nel-client-trial.mjs`)은 대기 중이다. `{실측 필요}`
+Windows BDS `1.26.71.1` 정적 분석(`native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`)과 라이브 와이어 증명(`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`)으로 `cdn_config.json`의 정확한 동작이 확정됐다. **`DedicatedServer` 생성자(`0x7e13d5..0x7e1468`)는 루트 상대 경로 `"cdn_config.json"`을 보관할 뿐 기동 시 읽지 않으며, 유일한 판독 함수 `CDNConfigAnon::_readConfigFile`(`0xd75980`)은 콘솔/op 명령 `reloadconfig`(권한 레벨 `4`, `0x80216b..0x803630` → `0x8696e0` → `0x876ff0`)에만 연결돼 있다.** `{코드}` 이전 Suite C 시험에서 `DownloadURL=""`이고 로그도 없었던 원인은 `reloadconfig` 미실행이었다. 키 형식은 평면 JSON 객체 `{"<uuid>_<semver>": "https://..."}`(`0x15b6240`: 36자 하이픈 또는 32자 16진수 UUID + SemVersion 문자열)이고, `"playstation_4"`·`"playstation_4_pro"`·`"playstation_5_emu"` 클라이언트는 CDN 목록을 조용히 우회한다(`0x1217aa8..0x1217b50`). `{코드}`
+
+| `cdn_config.json` 케이스 | `reloadconfig` 이전 `DownloadURL` | `reloadconfig` / 접속 콘솔 로그 | `reloadconfig` 이후 `DownloadURL` |
+| --- | --- | --- | --- |
+| 파일 없음 | `""` | `INFO] No CDN config file found at: cdn_config.json for dedicated server` | `""` |
+| 잘못된 JSON | — | `ERROR] Failed to parse CDN config` | `""` |
+| UUID/버전 불일치 | — | `ERROR] Mismatch detected between CDN config and required resource packs.` → `Reverting to legacy world pack downloading.` | `""` |
+| 정상 1:1 (`texturepack-required=true`) | **`""`** | `INFO] Pack configurations have been reloaded from disk from 'config'` | **`https://cdn.example.invalid/synth_rp_1.0.0.mcpack`** |
+| 정상 1:1 (`texturepack-required=false`) | — | `INFO] Pack configurations have been reloaded from disk from 'config'` | **`https://cdn.example.invalid/synth_rp_1.0.0.mcpack`** |
+
+`reloadconfig` 실행 직후 `texturepack-required=true`와 `false` **양쪽 모두**에서 `ResourcePacksInfo.DownloadURL`이 라이브로 송출됨이 확인됐다. `{실측}` 실제 클라이언트 GUI 재측정(`A · 5`, `trials/server-join-and-chunks/run-nel-client-trial.mjs`)은 대기 중이다. `{실측 필요}`

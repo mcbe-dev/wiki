@@ -216,10 +216,31 @@ BUBBLE_MAGMA_SUBMERGED_CAP = f32(-0.3)    # 0x0b8f83d0
 ENCHANT_RESPIRATION = 6
 ENCHANT_DEPTH_STRIDER = 7
 ENCHANT_AQUA_AFFINITY = 8
+EFFECT_HASTE = 3
+EFFECT_MINING_FATIGUE = 4
 EFFECT_WATER_BREATHING = 13
 EFFECT_LEVITATION = 24
 EFFECT_CONDUIT_POWER = 26
+EFFECT_WEAVING = 33
 DROWNING_DAMAGE = f32(2.0)                # 0x0b790358
+TURTLE_HELMET_WATER_BREATHING_TICKS = 200 # 0x1759bf3 (10.0 s while not submerged)
+LAVA_DRAG_FACTOR = f32(0.5)               # 0x6e3ba70 (0xb7fb480 / 0xb78ff70)
+POST_IMPULSE_MIN_DELTA_Y = f32(7.0)       # 0x2f5ad11 (0xb88f180)
+SOUL_SPEED_BASE_ADD = f32(0.03)           # 0x28d3f42 (0xb950d10)
+SOUL_SPEED_PER_LEVEL_FACTOR = f32(0.35)   # 0x28d3f42 (0xb927fa0)
+SOUL_SPEED_OP = 0                         # Addition (AttributeModifier ctor 0x2ac5cc0)
+SOUL_SPEED_OPERAND = 2                    # Current
+STUCK_WEB_MULT: Tuple[float, float, float] = (f32(0.25), f32(0.05), f32(0.25))      # 0x2f7e6c0
+STUCK_WEAVING_WEB_MULT: Tuple[float, float, float] = (f32(0.5), f32(0.25), f32(0.5))  # 0xa074430
+STUCK_POWDER_SNOW_MULT: Tuple[float, float, float] = (f32(0.9), f32(1.5), f32(0.9)) # 0x2f7e590
+STUCK_BERRY_BUSH_MULT: Tuple[float, float, float] = (f32(0.8), f32(0.75), f32(0.8)) # 0xb1c8870
+MINING_SPEED_PENALTY_DIV = f32(5.0)       # 0x29f8073 / 0x29f808d (0xb78fb58)
+MINING_FATIGUE_BASE = 0.30000001192092896 # 0xb957c20 (double)0.3f
+GLIDE_CRASH_SCALE = f32(10.0)             # 0x9eac210 (0xb7778b4)
+GLIDE_CRASH_OFFSET = f32(3.0)             # 0x9eac210 (0xb8f7078 = -3.0f)
+GLIDE_CRASH_CAUSE_THRESHOLD = f32(4.0)    # 0x9ecbcbc (0xb7eebb0)
+GLIDE_CRASH_CAUSE_HIGH = 24               # 0x18 (> 4.0f)
+GLIDE_CRASH_CAUSE_LOW = 25                # 0x19 (<= 4.0f)
 RIPTIDE_OUTER_SCALE = f32(3.0)            # 0x0b7f9890
 RIPTIDE_INNER_SCALE = f32(0.25)           # 0x0b7f98d4
 RIPTIDE_DRY_VY_ADD = f32(0.08)            # 0x0b8b95d0
@@ -1001,3 +1022,80 @@ def riptide_launch_velocity(
             dv_y = f32(f32(dv_y / RIPTIDE_WET_DIV) * RIPTIDE_WET_MULT)
 
     return RiptideLaunch(dv_x, dv_y, dv_z, spin_timer=0, actor_flag_bit=RIPTIDE_ACTOR_FLAG_BIT)
+
+
+# ---- BDS 1.26.71.1 causal-chain additions (bds-1-26-71-causal-chains-physics.md) ----
+
+def soul_speed_modifier(level: int) -> Tuple[float, int, int]:
+    """Soul Speed attribute modifier (0x28d3f42..0x28d3fbf): (amount, op=0 Addition, operand=2 Current)."""
+    if level <= 0:
+        return (f32(0.0), SOUL_SPEED_OP, SOUL_SPEED_OPERAND)
+    amount = f32(SOUL_SPEED_BASE_ADD * f32(f32(1.0) + f32(SOUL_SPEED_PER_LEVEL_FACTOR * f32(float(level)))))
+    return (amount, SOUL_SPEED_OP, SOUL_SPEED_OPERAND)
+
+
+def stuck_in_block_multiplier(block_name: str, *, has_weaving: bool = False) -> Tuple[float, float, float]:
+    """BlockMovementSlowdownMultiplierSystem per-block Vec3 multipliers."""
+    if block_name == "web":
+        return STUCK_WEAVING_WEB_MULT if has_weaving else STUCK_WEB_MULT
+    if block_name == "powder_snow":
+        return STUCK_POWDER_SNOW_MULT
+    if block_name == "sweet_berry_bush":
+        return STUCK_BERRY_BUSH_MULT
+    return (f32(1.0), f32(1.0), f32(1.0))
+
+
+def lava_drag_step(
+    vx: float,
+    vy: float,
+    vz: float,
+    *,
+    has_lava_walk_nav: bool = False,
+) -> Tuple[float, float, float]:
+    """Lava drag (0x6e3ba70..0x6e3bb05): 0.5f on all 3 axes unless nav.flags & 0x80."""
+    if has_lava_walk_nav:
+        return (f32(vx), f32(vy), f32(vz))
+    return (
+        f32(f32(vx) * LAVA_DRAG_FACTOR),
+        f32(f32(vy) * LAVA_DRAG_FACTOR),
+        f32(f32(vz) * LAVA_DRAG_FACTOR),
+    )
+
+
+def mining_speed(
+    base_speed: float,
+    *,
+    haste_amp: Optional[int] = None,
+    conduit_amp: Optional[int] = None,
+    fatigue_amp: Optional[int] = None,
+    is_riding: bool = False,
+    on_ground: bool = True,
+    has_ground_bypass: bool = False,
+    is_underwater: bool = False,
+    has_aqua_affinity: bool = False,
+) -> float:
+    """Block destroy speed (0x29f7d70..0x29f80a9) with Aqua Affinity (8) context (0x174a190)."""
+    speed = f32(base_speed)
+    eff = 0
+    if haste_amp is not None and haste_amp >= 0:
+        eff = haste_amp + 1
+    if conduit_amp is not None and conduit_amp >= 0:
+        eff = max(eff, conduit_amp + 1)
+    if eff > 0:
+        speed = f32(speed * f32(f32(1.0) + f32(f32(0.2) * f32(float(eff)))))
+    if fatigue_amp is not None and fatigue_amp >= 0:
+        speed = f32(float(speed) * math.pow(MINING_FATIGUE_BASE, float(fatigue_amp + 1)))
+    if is_riding or (not on_ground and not has_ground_bypass):
+        speed = f32(speed / MINING_SPEED_PENALTY_DIV)
+    if is_underwater and not has_aqua_affinity:
+        speed = f32(speed / MINING_SPEED_PENALTY_DIV)
+    return speed
+
+
+def elytra_wall_crash_damage(old_horiz_speed: float, new_horiz_speed: float) -> Tuple[float, Optional[int]]:
+    """GlidingCollisionDamageCalculateSystem (0x9eac210) + HurtSystem (0x9ecbc50)."""
+    dmg = f32(f32(f32(f32(old_horiz_speed) - f32(new_horiz_speed)) * GLIDE_CRASH_SCALE) - GLIDE_CRASH_OFFSET)
+    if dmg <= 0.0:
+        return (f32(0.0), None)
+    cause = GLIDE_CRASH_CAUSE_HIGH if dmg > GLIDE_CRASH_CAUSE_THRESHOLD else GLIDE_CRASH_CAUSE_LOW
+    return (dmg, cause)

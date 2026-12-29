@@ -6,31 +6,39 @@ sources:
   - private-research
 ---
 
-This guide explains **why many custom blocks/permutations and large add-ons or resource packs slow down server joins**, and **how to optimize or work around those bottlenecks across vanilla BDS, pack packaging, CDN edge, and custom servers/proxies**. It combines static analysis of Windows Client `1.26.71.1` and BDS `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`, `native-notes/client-1-26-71-join-blocks-and-atlas.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/bds-1-26-71-packet-lifecycle.md`), **live NetherNet loopback wire benchmarks (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`)**, and existing measurements in [performance.mdx](performance.mdx).
+This guide explains **why many custom blocks/permutations and large add-ons or resource packs slow down server joins**, and **how to optimize or work around those bottlenecks across vanilla BDS, pack packaging, CDN edge, and custom servers/proxies**. It combines static analysis of Windows Client `1.26.71.1` and BDS `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`, `native-notes/client-1-26-71-join-blocks-and-atlas.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/bds-1-26-71-packet-lifecycle.md`), **live NetherNet loopback wire and PackOptimizer benchmarks (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`)**, and existing measurements in [performance.mdx](performance.mdx).
 
 Evidence tags appear inline at the end of verified claims: binary-verified facts carry the code tag, live loopback or on-device benchmarks carry the measured tag, design deductions carry the inferred tag, and unmeasured runtime items carry the needs-measurement tag.
 
 ## 1. End-to-End Join Loading Timeline
 
-From server connection to the playable state (`SetLocalPlayerAsInitializedPacket`), client and server traverse six stages. `{code}`
+From server connection (`NetworkSettingsPacket`) to the playable state (`PlayStatus(PlayerSpawn)` / `SetLocalPlayerAsInitializedPacket`), client and server traverse a **10-stage causal chain**. `{code}`, `{inferred}`
 
 ```mermaid
 flowchart LR
-  S1["1. Login & Compression<br/>(NetworkSettings / SCTP)"] --> S2["2. Pack Negotiation & Download<br/>(100 KiB chunks / 100 window)"]
-  S2 --> S3["3. Pack Parse & DAG<br/>(Lazy contents / Atlas / JSON)"]
-  S3 --> S4["4. StartGame Checksum<br/>(Sync O(B log B + P))"]
-  S4 --> S5["5. Spawn Burst & Chunks<br/>(47 packets / 5 ms BlobCache)"]
-  S5 --> S6["6. Spawn Gate Complete<br/>(LoadingState=0x10, Dim=0)"]
+  S1["1. NetworkSettings<br/>(Compression / SCTP)"] --> S2["2. ResourcePacksInfo<br/>(CDN / 100 KiB chunks)"]
+  S2 --> S3["3. Mount & Archive I/O<br/>(contents / brarchive / brpak)"]
+  S3 --> S4["4. ResourcePackStack<br/>(4-way reload-skip)"]
+  S4 --> S5["5. Texture Discovery<br/>(textures_list.json)"]
+  S5 --> S6["6. Asset Decode<br/>(TGA / PNG / FMOD / UI / Geo)"]
+  S6 --> S7["7. Atlas Build<br/>(Serial Terrain / Item)"]
+  S7 --> S8["8. Dependent Fan-In<br/>(0x0e / 0x17 / FinalizeLoad)"]
+  S8 --> S9["9. StartGame<br/>(O(B log B + P) checksum)"]
+  S9 --> S10["10. Spawn Gate<br/>(BlobCache / ECS complete)"]
 ```
 
-| Stage | Key Packets / Functions | Execution & Threading (`1.26.71.1`) | Primary Scaling Factor |
-| --- | --- | --- | --- |
-| 1. Login & compression | `NetworkSettingsPacket` (`0x8F`), `_onClientAuthenticated` (`0x1217090`) | Server sends algorithm, threshold, and `SCTP Recovery Profile` | Hardcoded `zlib level=7`, `threshold=0` trap, `SCTP` recovery timers (`{code}`) |
-| 2. Pack negotiation & download | `ResourcePacksInfo` (`0x06`), `ResourcePackDataInfo` (`0x52`), `ResourcePackChunkData` (`0x53`) | **`102,400 B`** (`100 KiB`) chunks, client keeps up to `min(mChunkCount, 100)` requests in flight (`0x1431a4be9`) | Total pack bytes, CDN miss/console skip, `50/100 MiB` modal (`{code}`, `{measured}`) |
-| 3. Pack parse & DAG | `ResourcePackStack` (`0x07`), `contents.json` (`0x2d6e4d0`), `ResourceLoadManager` (`0x1b73600`), `TextureAtlas` (`0x33098c0`) | Lazy `contents.json` index, serial `TerrainAtlas` build closure (`0x3350940`) | `AES-256-CFB8` streaming decrypt, mips & tiles, permutation & Molang count (`{code}`) |
-| 4. `StartGame` checksum | `ClientNetworkHandler::handle(StartGamePacket)` (`0x3f0a740`) → `0x4d524d0` | Zero `TaskGroup` calls (**synchronous** on packet-handling thread) | Total blocks `B` and **total permutations `P`** (`O(B log B + P)`) (`{code}`) |
-| 5. Spawn burst & chunks | `22 + 7` init burst, `ClientCacheBlobStatusPacket` (`0x87`) | `5 ms` send throttle (`0x3f1d405`), per-tick chunk budget (`20`/`40`), `10 MiB` packet cap | `CraftingData`/`AvailableCommands`/`BiomeDefinitionList`, `csgen=false` chunk surge (`{code}`, `{measured}`) |
-| 6. Spawn completion gate | `PlayStatus(PlayerSpawn)`, `SetLocalPlayerAsInitializedPacket` (`0x71`) | `LoadingStateComponent == 0x10` (`0x48F5D1E7`) and `DimensionStateComponent == 0` (`0x9557C713`, `30 s` timeout) | Waiting on prior stages (`{code}`) |
+| Stage | Subsystem / Entrypoint | Verified Constraint / Bottleneck (`1.26.71.1`) | Primary Optimization Lever |
+| ---: | --- | --- | --- |
+| 1 | `NetworkSettingsPacket` (`0x8F`) | BDS locks `zlib level=7`; client accepts `ZLib`/`Snappy`/`None` (`0x3f082f0`) and applies `SCTP` profile (`{code}`) | Use `compression-algorithm=snappy` on CPU/burst-bound joins and `transport-recovery-profile=fast` on lossy links (`{inferred}`) |
+| 2 | `ResourcePacksInfoPacket` (`0x06`, `0x79ef640`) | CDN (requires `reloadconfig`) vs chunk fallback (`102,400 B`, `100` in-flight window `0x1431a4be9`), `50`/`100 MiB` modal (`0x1468373a8`) (`{code}`, `{measured}`) | Run `reloadconfig` to enable `cdn_config.json`; keep fallback `< 50 MiB` (`{inferred}`) |
+| 3 | Pack Mount & Archive I/O | Lazy `contents.json` (`0x2d6e4d0`), `brarchive` (`0x4ed8830`), `brpak` (`0x4ebf690`), `AES-256-CFB8` (`0x2d764b0`) (`{code}`) | Use `.brarchive` for direct BDS wire, `.brpak` for local/HTTP CDN; minify JSON before encrypting (`{measured}`, `{inferred}`) |
+| 4 | **`ResourcePackStackPacket` (`0x07`, `0x79f1ac0`)** | **4-way skip gate at `0x79f269e..0x79f2741`** (init flag, `+0x189` dirty, `memcmp` on `packet+0x70`) (`{code}`) | Match UUID+version+order+subpacks+experiments across `TransferPacket` servers to skip `0x1a08aa0` (`{inferred}`) |
+| 5 | Texture Discovery (`0x1a032a0`) | Missing/empty `textures/textures_list.json` triggers full `0x1b7b0a0("textures")` dir scan; probes `.texture_set.json`→`.tga`→`.png`→… (no `.dds`) (`{code}`) | Maintain a lean, accurate `textures/textures_list.json` (plus subpack lists) (`{inferred}`) |
+| 6 | Asset Decode (`0x01`/`0x02`/`0x0f`/`0x05`) | `.tga` probed before `.png` (`libpng`); PBR adds up to `3×` decodes; audio `0x08000A01` keeps compressed samples; `ui/_ui_defs.json` parsed eagerly (`{code}`) | Use `.fsb`/`.ogg` + `stream: true` for long audio, trim unused UI JSONs, use uniform PBR constants (`{inferred}`) |
+| 7 | Atlas Build (`0x06`/`0x07`) | `num_mip_levels: 0`→`1` clamp (`0x3309972`, `0x4a298d8`), cap `min(deviceMax/2, 16384)`, oversized tiles halve (`0x330bd70`), serial closure (`0x3350940`) (`{code}`) | Set `num_mip_levels: 1` explicitly on non-mip atlases; dedup paths & downscale oversized tiles (`{inferred}`) |
+| 8 | Dependent Fan-In (`0x0a`/`0x0b`/`0x0e`/`0x17`/`0x26`) | `TerrainAtlas (0x06)` gates **9 nodes**; `ActorResourceDefinition (0x0e)` joins **7 nodes**; `FinalizeLoad (0x1e)` expands `0x2b` → **42 edges** (`{code}`) | Keep `TerrainAtlas` lean and move optional HD/PBR visuals into subpacks (`{inferred}`) |
+| 9 | `StartGamePacket` (`0x0B`, `0x3f0a740`) | Synchronous `BlockTypeRegistry` `XXH64` checksum (`0x4d524d0`, **`O(B log B + P)`**), `> 65,536` permutation warning (`0x4d508ce`) (`{code}`) | Collapse state Cartesian products with `bone_visibility`; move decorative variants to entities (`{inferred}`) |
+| 10 | Spawn Gate (`0x35ce990`, `SetLocalPlayerAsInitialized`) | `LoadingStateComponent (0x48F5D1E7)==0x10` & `DimensionStateComponent (0x9557C713)==0` (`30 s`), `BlobCache` (`XXH64`, `5 ms`, `4,095` hashes) (`{code}`) | Keep `ClientBlobCache` enabled and `server-build-radius-ratio=Disabled` to prevent chunk spikes (`{measured}`, `{inferred}`) |
 
 ### 1.1 Live 47-Packet Join Burst Anatomy (NetherNet Measured)
 
@@ -157,6 +165,80 @@ flowchart LR
   - **`16,384` px cap & oversized-tile halving loop (`0x330b963`, `0x330bc1d..0x330bd8a`)**: `maxTileDim = max(16, min(deviceMax/2, 16384) - 2 * mipAlign)`. Any `0x68`-B tile group exceeding `maxTileDim` is **NOT split or errored** — both width and height loop `shr ecx, 1; shr eax, 1` until both fit, then sort (`0x3372650`/`0x3372b00`) before packing. `{code}`
   - **Two-phase closures**: `0x33098c0` returns a **serial CPU build closure `0x3350940`** (vtable `0x1040d210`, zero internal `TaskGroup` dispatches, calls `0x4a2e290`/`0x4a2aab0` SIMD filter/`0x3355700`) and a **GPU upload closure `0x3355cc0`** (vtable `0x1040d228`, `_createBuildAtlasCallbacks` → `0x4b9af70`). `{code}`
 
+#### 3.1.1 Complete 36-Node DAG Table (+2 Server Nodes) and Critical Path
+
+`0x1b73600..0x1b75345` initializes the **`"Main Thread"`** (`0x1b736dd`) and **`"resource dispatch"`** (`0x1b73991`) queues and registers **36** client nodes when `byte[args+0x28] == 1` (the integrated server caller `0x20a31f0` sets `[args+0x28]=0` and registers only `0x29`/`0x2a`, totaling **38** callers of `0x1b75e10`). Sentinel **`0x2b` (`All`)** expands to every ID `0x00..0x2a` except self (**42 wait edges** for `FinalizeLoad`, `0x1b75e60..0x1b75f88`). `{code}`
+
+| Queue Helper RVA | Callers | `0x0f02d70` Flag | Representative `ResourceLoadType` IDs |
+| --- | ---: | --- | --- |
+| `0x1b76b90` (`0x1b73140`) | `8` | `taskGroup->vtable[+0x48]()` | `0x05` `Geometry`, `0x10` `UIDefinitionReferences`, `0x13` `ActorAnimation`, `0x14` `ActorAnimationController`, `0x16` `RenderController`, `0x1f` `ParticleEffect`, `0x23` `BlockCulling` |
+| `0x1b76d80` (`0x1b733c0`) | `17` | `0` (fixed queue arg) | `0x06`/`0x07`/`0x08` atlases, `0x0a` `BlockGraphics`, `0x0d` `Seasons`, `0x12` `UIDefinitionResults`, `0x18`–`0x1e` |
+| `0x1b76900` | `30` | Node's `[node+0x10]` | `0x02` `Sound`, `0x06`, `0x07`, `0x17` `ClientInstanceLoadResources`, `0x1e` `FinalizeLoad` |
+
+| ID | Node Name | Explicit Dependencies (`.rdata` verified) | ID | Node Name | Explicit Dependencies (`.rdata` verified) |
+| --- | --- | --- | --- | --- | --- |
+| `0x01` | `Texture` | `[]` | `0x15` | `MaterialDescription` | `[]` |
+| `0x02` | `Sound` | `[]` | `0x16` | `RenderController` | **`[0x05, 0x01, 0x13, 0x14, 0x0c]`** (`0x10391db8`) |
+| `0x03` | `MusicDefinition` | `[]` | `0x17` | `ClientInstanceLoadResources` | **`[0x0e, 0x01, 0x05, 0x06]`** (`0x10391d80`) |
+| `0x04` | `Localization` | `[]` | `0x18` | `ItemRenderer` | `[0x07, 0x06]` |
+| `0x05` | `Geometry` | `[]` | `0x19` | `DynamicTextures` | `[0x06, 0x07]` |
+| `0x06` | `TerrainAtlas` | `[0x01]` | `0x1a` | `LevelRenderer` | `[0x05, 0x06]` |
+| `0x07` | `ItemAtlas` | `[0x01]` | `0x1b` | `ParticleStaticResources` | `[0x06, 0x07]` |
+| `0x08` | `AnimatedAtlas` | `[0x01]` | `0x1c` | `FoliageColors` | `[0x01]` |
+| `0x09` | `FontGlyph` | `[]` | `0x1d` | `ClearAndResetFontData` | `[0x01, 0x09]` |
+| `0x0a` | `BlockGraphics` | `[0x06]` | `0x1e` | `FinalizeLoad` | **`[0x2b]`** (`All` barrier → 42 edges) |
+| `0x0b` | `Tessellator` | `[0x0a, 0x06]` | `0x1f` | `ParticleEffect` | `[]` |
+| `0x0c` | `Material` | `[]` | `0x20` | `Lighting` | `[]` |
+| `0x0d` | `Seasons` | `[0x01, 0x19]` | `0x23` | `BlockCulling` | `[]` |
+| `0x0e` | `ActorResourceDefinition` | **`[0x05, 0x01, 0x13, 0x14, 0x16, 0x0c, 0x1f]`** (`0x10391dcc`) | `0x26` | `BlockThumbnailAtlas` | **`[0x06, 0x07, 0x0a, 0x18]`** (`0x10391d90`) |
+| `0x0f` | `UIDefinitions` | `[]` | `0x27` | `TextureShift` | `[0x06]` |
+| `0x10` | `UIDefinitionReferences` | `[0x0f]` | `0x28` | `OfflineMusicPacks` | `[]` |
+| `0x11` | `UIDefinitionReports` | `[]` | `0x29` | `ServerLevelLoad` | `[]` *(server mgr `0x20a31f0`)* |
+| `0x12` | `UIDefinitionResults` | `[0x11]` | `0x2a` | `ServerLevelAssignResults` | `[0x29]` *(server mgr `0x20a31f0`)* |
+| `0x13` | `ActorAnimation` | `[]` | — | Unused enum IDs | `0x00`, `0x21`, `0x22`, `0x24`, `0x25` |
+| `0x14` | `ActorAnimationController` | `[0x13, 0x05]` | — | Central batch dispatcher | `0x124dbe0` (`0x06`–`0x08`, `0x0a`, `0x0d`, `0x18`–`0x1e`) |
+
+- **Longest critical path**: `Texture (0x01)` → `TerrainAtlas (0x06)` (**directly gates 9 nodes**: `0x0a`, `0x0b`, `0x17`, `0x18`, `0x19`, `0x1a`, `0x1b`, `0x26`, `0x27`) → `BlockGraphics (0x0a)` → `BlockThumbnailAtlas (0x26)` / `Tessellator (0x0b)` → `FinalizeLoad (0x1e)`. In parallel, `Geometry (0x05)`/`ActorAnimation (0x13)` → `ActorAnimationController (0x14)` → `RenderController (0x16)` → `ActorResourceDefinition (0x0e)` (**7-way fan-in**) → `ClientInstanceLoadResources (0x17)` forms a 5-deep chain. `{code}`
+
+#### 3.1.2 Asset Decode Pipeline Corrections (Textures, Audio, Fonts, UI)
+
+Static analysis of Windows Client `1.26.71.1` (`native-notes/client-1-26-71-join-dag-and-assets.md`) busts several common community myths:
+
+- **`textures/textures_list.json` skips full directory scanning (`0x1a0351e..0x1a03595`)**: Parser `0x1b7f090` loads the list (merging the active subpack) as a manifest index, not direct GPU upload. When non-empty (`Json::Value::empty() == false`), execution jumps to `0x1a03970` and **skips the full recursive `0x1b7b0a0("textures")` directory scan**. `{code}`
+- **Resource-pack extension probe order (`0x100ec10`, BSS `0x139d4dc0..0x139d4e30`)**:
+  - Table `4` (default textures): **`[".texture_set.json", ".tga", ".png", ".jpg", ".jpeg", ".hdr", ".ktx"]`** (Table `0`: `[".tga", ".png", ".jpg", ".jpeg", ".hdr", ".ktx"]`).
+  - **`.tga` is probed BEFORE `.png`**, and **`.dds` is ABSENT from pack probe tables** (it exists only inside the `bimg` container dispatcher `0xc6a00` → `0xc5630`). PNG uses linked **`libpng`** (no `stb_image`); KTX has both `bimg` (`0xc5fd0`) and a dedicated `"KTX 11"` loader (`0x4a25e50`). `{code}`
+- **PBR `*.texture_set.json` & `flipbook_textures.json`**: `minecraft:texture_set` (`0x70503b0`) file layers (`color`, `heightmap`/normal, `metalness_emissive_roughness`/`_subsurface`) turn 1 image decode into **up to 3** decodes and VRAM maps (avoidable with uniform constant values). `{code}`, `{inferred}` `textures/flipbook_textures.json` (`0x62066f0`) feeds `AnimatedAtlas (0x08)`, while `"flipbook-blit-throttle"` (`0x108f9789`) has `0` `.text` xrefs. `{code}`
+- **Audio probe order & the truth about `stream: false` (`sounds/sound_definitions.json`, `0x1a947e0`)**:
+  - Audio probe (Table `2`): **`[".fsb", ".ogg", ".wav"]`**.
+  - **`"load_on_low_memory"` does NOT exist in `1.26.71.1` `.rdata`** (legacy/no-op key). `{code}`
+  - **Sole `FMOD::System::createSound` caller `0x96890e0` (`0x9689110`) passes `0x08000A01`**: **`FMOD_LOOP_OFF (0x01) | FMOD_CREATECOMPRESSEDSAMPLE (0x200) | FMOD_OPENMEMORY (0x800) | FMOD_LOWMEM (0x08000000)`**. Default `stream: false` does **NOT** eagerly decode to uncompressed PCM (`FMOD_CREATESAMPLE 0x100`) — it keeps the compressed sample in RAM (unless `.wav` or overridden via callback `[arg+0x38]`). `stream: true` (`createStream`: `0x283d8c0`/`0x283fcd0`/`0x96998b0`) still wins for long music/ambience. `{code}`, `{inferred}`
+- **Fonts (`font/font_metadata.json`, `0x25a0030`) & JSON UI (`ui/_ui_defs.json`)**:
+  - `"generate_pages_on_start"` defaults to **`true`** (`0x25a036f..0x25a0382`); `"lowPerformanceCompatible"` defaults `true` (supports `ttf`/`bitmap`/`msdf`/`ttfmsdf`). `{code}`
+  - `ui/_ui_defs.json` (`0xdbdf20`) is parsed **eagerly** via `UIDefinitions (0x0f)` → `UIDefinitionReferences (0x10)` and `UIDefinitionReports (0x11)` → `UIDefinitionResults (0x12)` under **`FinalizeLoad (0x1e)` barrier `0x2b`** — not deferred purely until screen open. `{code}`, `{inferred}`
+
+#### 3.1.3 brarchive, MCB, brpak, PackOptimizerConfigPath, and No Selective Encryption
+
+Official Windows BDS `1.26.71.1` **ships with `PackOptimizerConfigPath` enabled** (`exitCode: 0`, `"Quit correctly"`). Static analysis (`native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`) and live measurements (`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`) establish the exact format details and tradeoffs:
+
+- **`brarchive` binary layout (`BDS 0x1916630`/`0x1916fa0`/`0x1917270`, `Client 0x4ed8830`)**: uint64 LE magic **`0x267052a0b125277d`** (`7d 27 25 b1 a0 52 70 26`), `u32 entryCount`, `u32 version=1`, fixed **`256 B` (`0x100`) entry table** (`1 B nameLen <= 0xf6` + `247 B name` + `u32 relOffset` + `u32 size`), followed by raw concatenated payloads (NO internal compression). Inside an outer Deflate `.mcpack`, repetitive JSON files share a single **32 KiB LZ77 sliding dictionary**. `{code}`, `{inferred}`
+- **No JSON-only dir limit, `format_version: 2` works, and `MCB`**: Shipped `1.26.71.1` corpora (BDS BP `672` archives / `9,437` entries, BDS RP `7` / `329`, Client RP `1,335` / `25,358`) store `.png`, `.tga`, `.fsb`, `.ogg`, `.fontdata`, `.material`, `.js`, `.nbt`, `.mcstructure`, and `0 B` `.lang` placeholders. All `76` shipped BDS vanilla BP manifests use `format_version: 2` with `"pack_optimization_version": "0.1.0"`. `MCB` magic is **`\x7fMCB` (`0x42434d7f`)** (`BDS 0x18d57f0`, `Client 0x4ebf360`); `PackOptimizerConfigPath` help (`0xbe75b92`) explicitly states: `"Binary optimization is always disabled during optimization; JSON minification is always enabled."` `{code}`
+- **`brpak` (`"BRPAK/1"`)**: Unlike the `1.27.0.20` preview, official `1.26.71.1` BDS writer (`0x18f34bf..0x18f34ea`) and Client/BDS readers (`0x4ebf690`, `0x14be0ec`, `0x1c23fed`) enforce the exact **7-byte ZIP comment `"BRPAK/1"` (NO colon)**, **NO `__brpak_index.bin`**, strict **`ZIP_CM_STORE` (`0`)**, and `"pack_optimization_version": "1.0.0"` (Client validator: `1..500,000` entries, max `256 MiB` entry, no traversal/`\`/duplicates, in-memory RB-tree). `{code}`, `{measured}`
+
+**Live synthetic RP benchmark (`synth_rp_fv2`, `248` files, `982,740 B` raw; `bds-1-26-71-packopt-results.json`)**: `{measured}`
+
+| Variant | Files | `pack_optimization_version` | Plain Deflate `.mcpack` | `AES-256-CFB8` Encrypted (Ratio) | BDS Start (ms) | Wire `ResourcePackChunkData` (`chunks`, `tx`) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `pretty_loose` | `248` | none | `323,979 B` | `1,036,810 B` (`3.200×`) | `11,529.96`* | `328,939 B` (`4`, `158.65 ms`) |
+| `minified_loose` | `248` | none | `289,527 B` | `429,000 B` (`1.482×`) | `4,743.75` | `294,487 B` (`3`, `131.87 ms`) |
+| **`brarchive`** | `17` | `"0.1.0"` | `215,764 B` | `443,105 B` (`2.054×`) | `4,394.72` | **`216,104 B`** (`3`, `132.71 ms`) |
+| **`brpak` (ZIP STORE)** | `1` | `"1.0.0"` | `210,807 B`† | `408,194 B` (`1.936×`) | **`3,671.50`** | `407,718 B` (`4`, `166.33 ms`) |
+| `unpacked` (minify) | `248` | `"0.1.0"` | `289,549 B` | `429,022 B` (`1.482×`) | `6,557.28` | `294,509 B` (`3`, `117.28 ms`) |
+
+- `*` `pretty_loose` was the first boot creating the fresh world; the remaining four are warm restarts on the same world. `†` Re-zipped outer Deflate size of `.brpak`. For synthetic BP (`synth_bp_fv2`, `144` files `90,602 B`), `brarchive` Deflate `16,720 B` vs encrypted `91,141 B` (**`5.451×` bloat**). `{measured}`
+- **Core tradeoff**: Because BDS streams `.brpak` (`STORE`) directly without outer Deflate, **`.brarchive` (`216,104 B`, `3` chunks, `132.71 ms`) beats `brpak` (`407,718 B`, `4` chunks, `166.33 ms`, `1.89×` larger!) for server-sent wire delivery**. Conversely, **`brpak` (`3,671.50 ms`) wins warm local/server mount** over `brarchive` (`4,394.72 ms`) and `unpacked` (`6,557.28 ms`). Use `.brarchive` for direct BDS transfers and `.brpak` for local bundles or HTTP CDNs with transport compression (`br`/`gzip`). `{measured}`, `{inferred}`
+- **NO selective unencrypted `contents.json` key bypass**: In Client `1.26.71.1`, omitting `"key"` (or non-string `"key"`) causes `0x2ee10ca..0x2ee10e5` to **skip the entry completely**. In `0x2d70e13` → `0x2d72590` → `0x2d764b0` → `0x1def6e0`, `"key"` defaults to `""` and is passed straight into `AES-256-CFB8` (`0x1039b990`) with **no `key.empty()` plaintext bypass**. Split large non-sensitive assets (PNG/OGG) into a **separate unencrypted companion RP** stacked alongside the encrypted pack. `{code}`, `{inferred}`
+
 ### 3.2 Transport Layer: `compression-threshold=0` Trap, `SCTP` Profiles, Throttle Bug, and Chunk Radius
 
 - **Hardcoded `zlib level=7` & `compression-threshold=0` trap**: Dispatcher `0x1343250` skips compression when `threshold == 0` or `size < threshold`, and `zlib` (or any unknown value) silently uses **`zlib 1.3.1` `level=7`** (`128 KiB` scratch buffer). `{code}` **Live Suite B compression matrix** (`zlib`/`snappy` × `threshold=0/1/256/1024`, 5 runs each, `vd=12`): `{measured}`
@@ -186,22 +268,23 @@ flowchart LR
 
 - **Vanilla BDS `client-throttle-*` copy bug**: `PropertiesSettings` ctor (`0x7ec1ff`) zeroes `word [+0x1f4]`; `0x818825` writes `client-throttle-threshold` to **`+0x1f5`** and `0x818853` writes `client-throttle-scalar` to `+0x1f8`, while `0x816fb0` **never writes `+0x1f4`**. At `0x7f4f41..0x7f4f6c`, BDS copies **`dl = byte [+0x1f4]` (`0`) into both `clientThrottleEnabled` (`+0x14c0`) and `clientThrottleThreshold` (`+0x14c1`)**, ignoring `+0x1f5` (read only by logger `0x806c6d`). Client `0x3f0849d` checks `enabled == 1`, so vanilla BDS `server.properties` throttle knobs have **zero wire effect** — only a custom server/proxy sending `enabled=1` activates client throttling. `{code}`
 
-- **Server chunk tuning surprise (live Suite E, 3 runs each)**: `{measured}`
+- **Solved `server-build-radius-ratio × ClientSideGeneration` causal gate and full sweep (`bds-1-26-71-packopt-results.json`, `vd=12`, `csgen=true`, 3 runs each)**:
+  - **Smoking gun (`BDS 0x123714f..0x1237160`)**: Whenever `byte[0xdfd34a0]` (`server-build-radius-ratio.has_value()`) is non-zero (ANY numeric value, not `"Disabled"`), BDS **unconditionally skips** calling `0x133cbc0` (`"CompatibleWithClientSideChunkGen"`) and skips writing `ServerPlayer + 0xe38`, leaving `ClientSideGeneration=false`. `0x18656f0` (`0x1865727`) then forces build ratio `1.0f` (full server radius). `{code}`
 
-| Case | `SCTPRecoveryProfile` (wire) | `ClientSideGeneration` (wire) | Initial Chunks (median) | Raw Chunk Bytes | Median Spawn (ms) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `vd6_default` (`ratio=Disabled`) | `0` (`default`) | `true` | `153` | `436,911 B` | `3,721.0` |
-| **`vd12_default` (`ratio=Disabled`)** | `0` (`default`) | **`true`** | **`71`** | **`206,251 B`** | **`2,873.1`** |
-| `vd12_ratio_1.0` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,012.1` |
-| `vd12_ratio_0.2` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,876.9` |
-| `vd12_csgen_false` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,579.8` |
-| `vd12_sctp_fast` (`ratio=Disabled`) | **`1` (`fast`)** | `true` | `71` | `206,251 B` | `2,816.6` |
+| `server-build-radius-ratio` | `ClientSideGeneration` (wire) | Initial Chunks (median) | Raw Chunk Bytes | Median Spawn (ms) | `wire_bytes_in` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **`Disabled`** | **`true`** | **`65`** | **`44,571 B`** | **`3,107.37`** | **`343,629 B`** |
+| `0.0` | `false` | `545` | `1,100,381 B` | `7,445.65` | `524,349 B` |
+| `0.1` | `false` | `545` | `1,100,381 B` | `7,079.61` | `526,869 B` |
+| `0.2` | `false` | `545` | `1,100,381 B` | `7,736.74` | `528,468 B` |
+| `0.5` | `false` | `545` | `1,100,381 B` | `7,546.43` | `524,318 B` |
+| `1.0` | `false` | `545` | `1,100,381 B` | `7,686.79` | `524,166 B` |
 
-  Setting `server-build-radius-ratio` to any numeric value tested (`0.2` or `1.0`) flipped `StartGame.ClientSideGeneration` to **`false`**, spiking initial chunks from **`71` → `529` (`7.45×`)**, raw chunk bytes from **`206,251 B` → `1,417,669 B` (`6.87×`)**, and median spawn from **`2.87 s` → `7.01–7.88 s` (`2.4–2.7×`)**. `{measured}`
+  Every numeric value (`0.0` through `1.0`) inflated initial chunks **`65` → `545` (`8.38×` count / `24.69×` raw bytes: `44,571 B` → `1,100,381 B`)** and median spawn to **`7,079.61–7,736.74 ms`**. `{measured}`
 
-- **Pack chunk size, modal, and `cdn_config.json`**:
+- **Pack chunk size, modal, and solved `cdn_config.json` `reloadconfig` requirement**:
   - Live BDS `1.26.71.1` `ResourcePackDataInfo.DataChunkSize` and `ResourcePackChunkData` are **`102,400 B` (`100 KiB` = `0x19000`)** (`1 MiB`: `437.9 ms`; `5 MiB`: `2,007.4 ms`). `{measured}` The client keeps up to `100` (`0x64`) chunk requests in flight and selects a `50 MiB` or `100 MiB` modal threshold via `0x153980CF8` `+0x60` (single `.text` writer `0xb3ea2c`). `{code}`
-  - Statically, BDS reads SSO-inlined `cdn_config.json` (`0x7e13d5`), skips CDN for `"playstation_4_pro"`/`"playstation_5_emu"` (`0x1217ae6`), and falls back on mismatch (`0x121da80`). `{code}` Live testing with root `cdn_config.json` in both flat-map and array schemas under `content-log-level=verbose` left `DownloadURL=""` with no CDN stdout logs — the live trigger condition remains pending. `{measured}`
+  - **Solved `cdn_config.json` startup silence**: `DedicatedServer` ctor (`0x7e13d5..0x7e1468`) only stores bare relative path `"cdn_config.json"` and **never reads it at startup**. Its sole reader `CDNConfigAnon::_readConfigFile` (`0xd75980`) is wired solely into **`reloadconfig`** (permission level `4`, `0x80216b..0x803630` → `0x8696e0` → `0x876ff0`). `{code}` Live wire confirmed `DownloadURL=""` before `reloadconfig`, and **`DownloadURL="https://cdn.example.invalid/synth_rp_1.0.0.mcpack"`** immediately after `reloadconfig` for **both `texturepack-required=true` and `false`** (`"playstation_4"`, `"playstation_4_pro"`, `"playstation_5_emu"` silently bypass CDN; mismatches log `"Reverting to legacy world pack downloading."`). `{measured}`, `{code}`
   - Single-packet size ceiling across all checked packets is **`0xA00000` (`10 MiB`)**. `{code}`
 
 ### 3.3 Join-Burst Registry Packets, `5 ms` `BlobCache`, and Spawn-Gate ECS
@@ -210,7 +293,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 
 | Packet (ID) | vtable Offset / Handler RVA | Size | Key Behavior & Optimization Clue (`{code}`) |
 | --- | --- | ---: | --- |
-| `ResourcePackStackPacket` (`0x07`) | `+0x7f8` / `0x79f1ac0` | `0x22fd` B | Stores `!mMustAccept` at `[r14+0x18a]`, marks dirty only if changed; when `mMustAccept==1` compares stack counts (`0x120` vs `0x50` stride) before copying (`0x79f1df5`) |
+| `ResourcePackStackPacket` (`0x07`) | `+0x7f8` / `0x79f1ac0` | `0x22fd` B | **4-way reload-skip gate (`0x79f269e..0x79f2741`)**: skips `0x1a08aa0` (36-node reload) when `byte[r14+0x18b]!=0`, dirty `byte[r14+0x189]==0`, `[packet+0x70..+0x88]` `memcmp` matches (`0x79f2700`), and no incompatible-pack failure (`0x79f1c03`) |
 | `ResourcePacksInfoPacket` (`0x06`) | `+0x800` / `0x79f15c0` | `0x41c` B | `[rdi+0x33]` vibrant visuals flag, `[rdi+0x38]` template |
 | `StartGamePacket` (`0x0B`) | `+0x7c0` / `0x3f0a740` | `0x4f11` B | Synchronous, `0x4d524d0` `O(B log B + P)` `XXH64` checksum |
 | `CraftingDataPacket` (`0x34`) | `+0x638` / `0x7a02f40` | `0x4700` B (`18,176 B`) | **Sync**; clears existing recipes (`0x87f2ca0`) only when `byte[pkt+0x138] == 1` (`clearRecipes`) → `0` allows incremental post-spawn pushes |
@@ -222,6 +305,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | `SubChunkPacket` (`0xAE`) / `LevelChunkPacket` (`0x3A`) | `+0x608` `0x7a14030` / `+0x610` `0x3f1d4c0` | `0xfc6` / `0xd13` B | Chunk deserialization entrypoints |
 | `ClientCacheMissResponsePacket` (`0x88`) | `+0x5f0` / `0x3f1e6d0` | `0x60a` B | `XXH64(seed=0)` validation |
 
+- **`TransferPacket` (`0x55`) fast-reconnect lever**: While the concrete client receive slot for `TransferPacket` remains unlocated (schema `0x60ac430`), gate `0x79f269e..0x79f2741` guarantees that multi-server transfers preserving (1) identical ordered pack UUID+version+subpacks, (2) identical `packet+0x68` flags, and (3) byte-identical experiments/metadata (`packet+0x70`) **skip `0x1a08aa0` full resource reload**. `{code}`, `{inferred}`
 - **`5 ms` `ClientCacheBlobStatusPacket` throttle**: Builder `0x3f1cc00` enforces `add rdi, 0x4c4b40` (**`5,000,000 ns = 5 ms`**) at `0x3f1d405`, max `4,095` hashes per packet, `300 s` prune window, and `XXH64(seed=0)` validation. `{code}`
 - **Spawn-gate ECS components identified**: `0x35cea39..0x35cec9d` emits `SetLocalPlayerAsInitializedPacket` (`0x71`) once **`0x48F5D1E7` = `LoadingStateComponent`** (`0x35f5800`, written `0x10` in `0x35dbcc0`) == `0x10`, **`0x9557C713` = `DimensionStateComponent`** (`0x33c8bd0`, **`30 s`** = `0x6fc23ac00 ns` timeout in `0x35d39b0`) == `0`, and sent-once guard `byte[rsi+0xF83] == 0`. `{code}`
 
@@ -233,11 +317,11 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | --- | --- | --- |
 | **Never set `compression-threshold=0`** | `threshold=0` disables compression (`0xff`, **`7.57×`** bloat: `2.49 MB` vs `328.7 KB`) (`{measured}`) | Keep `>= 1` (typically `512–2048`) `{inferred}` |
 | `compression-algorithm=snappy` | Vs hardcoded `zlib level=7`: **`785 ms` (`8.6%`) faster p50** at `n=10`, `1.64×` wire bytes (`{measured}`) | Use `snappy` when CPU/burst latency dominates; `zlib` when bandwidth-bound `{inferred}` |
-| **Keep `server-build-radius-ratio=Disabled`** | `0.2`/`1.0` flips `ClientSideGeneration=false` → **`71` → `529` chunks (`7.45×`)**, **`2.4–2.7×`** slower spawn (`{measured}`) | Leave `Disabled` with `client-side-chunk-generation-enabled=true` on vanilla terrain `{inferred}` |
+| **Keep `server-build-radius-ratio=Disabled`** | Any numeric `0.0`–`1.0` hits `0x123714f` forcing `ClientSideGeneration=false` → **`65` → `545` chunks (`8.38×`, `24.69×` bytes)**, spawn **`7.08–7.74 s`** (`{code}`, `{measured}`) | Leave `Disabled` with `client-side-chunk-generation-enabled=true` on vanilla terrain `{inferred}` |
 | `transport-recovery-profile=fast` | Wire `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` (`{code}`, `{measured}`) | Enable `fast` (or `balanced`: `(200, 220, 100, 3000)`) for lossy mobile/Wi-Fi cohorts `{inferred}` |
 | `max-threads >= 4` | Per-tick chunk send budget jumps `20` (`<4`) → `40` (`>=4`) (`{code}`) | Do not cap below `4` on multiplayer lobbies `{inferred}` |
 | `block-network-ids-are-hashes=true` | `false` does NOT skip startup FNV-1a-32 (`{code}`), saves only `-7.8 KB` wire (`{measured}`) | Keep `true` for reorder-stable runtime IDs `{inferred}` |
-| `cdn_config.json` hygiene | Static `0x7e13d5`/`0x121da80`, PS skip `0x1217ae6` (`{code}`); live trigger unconfirmed (`{needs measurement}`) | Keep fallback `< 50 MiB` until non-empty live `DownloadURL` is confirmed `{inferred}` |
+| `cdn_config.json` + **run `reloadconfig`** | Not read at boot; perm `4` `reloadconfig` populates live `DownloadURL` (`{code}`, `{measured}`) | Always run `reloadconfig` after boot/pack updates; keep fallback `< 50 MiB` for PS consoles `{inferred}` |
 
 ### 4.2 Add-on and Resource Pack Packaging
 
@@ -246,8 +330,9 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | Permutation collapse + `bone_visibility` | `0x4d524d0` `O(P)` sync checksum, `65,536` warning (`0x4d508ce`), boolean-only `0x710a660` | Collapse states onto one geometry + `bone_visibility`; offload high-variant props to entities/attachables `{inferred}` |
 | `num_mip_levels: 1` (never `0`), `padding: 0` | `0x3309972`/`0x4a298d8` clamp `0 → 1`; `4` costs `~1.33×` pyramid work | Explicitly set `1` on UI/item atlases that do not need mipmaps `{inferred}` |
 | Texture dedup & right-sizing | Serial `TerrainAtlas (0x06)` build (`0x3350940`) blocks `BlockGraphics`/`FinalizeLoad`; oversized tiles halve via `shr 1` (`0x330bd70`) | Reuse PNG paths, downscale oversized `128–512 px` tiles, trim `flipbook_textures.json` frames `{inferred}` |
-| `BRPAK/1` (`content.zipe`) | BDS magic check (`0x1c23ffb`), Client `"brpak streamable entry"` | Benchmark `brpak` streaming format for large packs `{needs measurement}` |
-| Lazy `contents.json` + Store-mode ZIP | No mount-time decrypt (`0x2d6e4d0`); read-time `AES-256-CFB8` (`0x63090`) + `zlib` inflate | Benchmark ZIP `STORE` for encrypted packs to skip deflate overhead `{needs measurement}` |
+| `brarchive` vs `brpak` (`"BRPAK/1"`) | Direct BDS wire: `brarchive` `216,104 B` vs `brpak` `407,718 B` (`1.89×`); warm boot: `brpak` `3,671.50 ms` vs `brarchive` `4,394.72 ms` (`{measured}`) | Use `brarchive` for direct BDS transfers; use `brpak` for local bundles or HTTP CDNs with transport compression `{inferred}` |
+| Minify before encrypting + companion RP | `AES-256-CFB8` bloat (`pretty` `3.200×`, BP `brarchive` `5.451×`); no selective `contents.json` key bypass (`0x2ee10ca`, `0x2d764b0`) (`{code}`, `{measured}`) | Minify JSON pre-encryption (`1,036,810 B` → `429,000 B`); split large non-sensitive PNG/OGG assets into an unencrypted companion RP `{inferred}` |
+| `textures/textures_list.json` & `.fsb`/`.ogg` | Non-empty list skips `0x1b7b0a0("textures")` dir scan (`0x1a0351e`); `.tga`→`.png` (no `.dds`); `0x08000A01` compressed samples, no `load_on_low_memory` (`{code}`) | Ship accurate `textures_list.json`, use `stream: true` for long audio, drop dead `load_on_low_memory` keys `{inferred}` |
 | Pack consolidation & subpacks | `~9.3 MB` RAM per empty script pack (`1.26.65.1` `{measured}`), extra stack lookups | Consolidate tiny packs; move optional HD PBR to subpacks/non-required packs `{inferred}` |
 | `UUID+version` pinning & shared stack | `0x79f1ac0` compares stacks before copying/reloading | Bump versions only on byte changes; share identical required stack across hub/game transfers `{inferred}` |
 
@@ -278,12 +363,11 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
   - Total-atlas-area overflow across many small tiles exceeding `16,384 × 16,384` (per-tile-group halving is verified).
   - PNG decode threading inside `ResourceLoadType::Texture (0x01)` and exact dispatch thread running `0x3350940`.
   - Concrete class identity of `0x153980CF8` (`50 MiB` vs `100 MiB` modal selector).
-  - Exact `ClientNetworkHandler` slot indices for `AvailableActorIdentifiersPacket` and `CreativeContentPacket`.
-  - Whether omitting `"key"` on individual `contents.json` entries bypasses `AES-256-CFB8`.
+  - Exact `ClientNetworkHandler` slot indices for `AvailableActorIdentifiersPacket` and `CreativeContentPacket`, plus concrete receive slot for `TransferPacket` (`0x55`).
+  - Exact intermediate branch mapping `SoundDefinition + 0x5c` (`stream`) to `createSound` (`0x96890e0`) vs `createStream` (`0x9689370`), and usage of `"flipbook-blit-throttle"` (`0x108f9789`, `0` xrefs).
   - BDS `max-threads` (`+0xc0`) downstream worker-pool sizing formula and internal `HttpClient` retry/timeout numeric defaults.
 - **Pending runtime trials (`trials/server-join-and-chunks/`)**:
-  - Real-client NEL MCP runs (`A·5` pack modal, `C·19` repeated join matrix, GPU `TextureAtlas`/permutation ms profiling, `BRPAK/1`, and `Store` vs `Deflate` encrypted packs) remain blocked until `Microsoft.MinecraftUWP_8wekyb3d8bbwe` is registered on the active OS boot. `{needs measurement}`
-  - Exact live trigger/schema producing a non-empty `ResourcePacksInfo.DownloadURL` from `cdn_config.json`. `{needs measurement}`
+  - Real-client NEL MCP runs (`A·5` pack modal, `C·19` repeated join matrix, GPU `TextureAtlas`/permutation ms profiling, `.tga` vs `.png` decode timings, `textures_list.json` dir-scan savings, and `0x79f269e` transfer reload-skip timing) remain blocked until `Microsoft.MinecraftUWP_8wekyb3d8bbwe` is registered on the active OS boot. `{needs measurement}`
 
 ## 6. Repeatable Static Locators and Reference Notes
 
@@ -299,15 +383,24 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | `ResourcePackStack` / `CraftingData` / `BiomeDefList` | Client | `0x79f1ac0` (`+0x7f8`), `0x7a02f40` (`+0x638`, `clearRecipes` `+0x138`), `0x7a19e80` (`+0x2f0`, cap `0x752f`) |
 | `NetworkSettings` & `SCTP` tables | Client / BDS | Client `0x3f082f0` → `0x0e36b80` (`0x103e4500`/`0x103e4540`/`0x103e4580`); BDS `0x121d400` |
 | `client-throttle-*` `+0x1f4` copy bug | BDS | `0x7ec1ff`, `0x818825` (`+0x1f5`), `0x7f4f41..0x7f4f6c` (`+0x1f4→+0x14c0/+0x14c1`) |
+| `brarchive` / `MCB` / `brpak` / `PackOptimizer` | BDS / Client | `brarchive` `0x1916630`/`0x4ed8830` (`0x267052a0b125277d`); `MCB` `0x18d57f0`/`0x4ebf360`; `brpak` `0x18f34bf`/`0x4ebf690` (`"BRPAK/1"`) |
+| `contents.json` `"key"` skip / decrypt | Client | `0x2ee10ca..0x2ee10e5` (skip on omit), `0x2d70e13`→`0x2d72590`→`0x2d764b0`→`0x1def6e0` (no bypass) |
+| `textures_list.json` / probe / FMOD | Client | `0x1a0351e..0x1a03595` (`0x1b7b0a0`), `0x100ec10`, `0x1a947e0`, `0x9689110` (`0x08000A01`) |
+| `ResourcePackStack` 4-way skip gate | Client | `0x79f1ac0` (`+0x7f8`), skip gate `0x79f269e..0x79f2741` → `0x1a08aa0` |
+| `cdn_config.json` `reloadconfig` trigger | BDS | `0x7e13d5` → `0xd75980` ← `0x8696e0` ← `reloadconfig` (`0x80216b..0x803630`, perm `4`) |
+| `server-build-radius-ratio` forced-off | BDS | `0x123714f..0x1237160` (`0xdfd34a0`, `0x133cbc0`), `0x18656f0` (`0x1865727`) |
 | `ClientCacheBlobStatus` `5 ms` throttle | Client | `0x3f1d405` (`add rdi, 0x4c4b40`) inside `0x3f1cc00` |
 | Spawn-gate ECS components | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 Reference notes and data:
+- `native-notes/client-1-26-71-join-dag-and-assets.md`
+- `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`
 - `native-notes/client-1-26-71-join-blocks-and-atlas.md`
 - `native-notes/client-bds-1-26-71-join-packs-net-deep.md`
 - `native-notes/client-1-26-71-join-loading-bottlenecks.md`
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
 - `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`
 - `trials/server-join-and-chunks/README.md`

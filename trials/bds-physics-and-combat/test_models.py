@@ -1130,6 +1130,184 @@ class TestParametricConsistency(unittest.TestCase):
         self.assertEqual(kb.INVULN_DURATION_TICKS, 10)
 
 
+class TestCausalChainsCombat(unittest.TestCase):
+    """Tests for BDS 1.26.71.1 combat causal chains (bds-1-26-71-causal-chains-combat.md)."""
+
+    def test_higher_damage_iframe_reinvokes_knockback_with_delta(self) -> None:
+        t = kb.ActorState()
+        p = kb.KnockbackParameters(
+            power_x=0.4, power_y=0.4, vertical_velocity_cap=5.0,
+            slowdown_scale=0.5, scale_with_damage=True,
+        )
+        # First hit: 4 dmg -> sqrt(4) = 2 -> H = 0.8 -> vx = -0.8
+        out1, kb1 = kb.apply_hurt_with_knockback(t, None, 4.0, 1.0, 0.0, params=p)
+        self.assertTrue(out1.accepted)
+        self.assertTrue(kb1)
+        self.assertAlmostEqual(out1.applied_damage, 4.0, places=5)
+        self.assertAlmostEqual(t.motion.x, -0.8, places=5)
+        self.assertEqual(t.invulnerable_time, 10)
+        self.assertEqual(t.hurt_time, 10)
+
+        # Advance 3 ticks so timers drop to 7
+        for _ in range(3):
+            kb.tick_invulnerability(t)
+        self.assertEqual(t.invulnerable_time, 7)
+
+        # Higher hit: 13 dmg -> delta = 9 -> sqrt(9) = 3 -> H = 1.2; old vx -0.8*0.5 = -0.4 -> -1.6
+        out2, kb2 = kb.apply_hurt_with_knockback(t, None, 13.0, 1.0, 0.0, params=p)
+        self.assertTrue(out2.accepted)
+        self.assertTrue(kb2)
+        self.assertAlmostEqual(out2.applied_damage, 9.0, places=5)
+        self.assertAlmostEqual(t.last_hurt, 13.0, places=5)
+        self.assertEqual(t.invulnerable_time, 10)
+        self.assertEqual(t.hurt_time, 10)
+        self.assertAlmostEqual(t.motion.x, -1.6, places=5)
+
+    def test_zero_damage_kb_gate_skips_only_fall_and_stalagmite(self) -> None:
+        self.assertTrue(kb.hurt_effects_skips_zero_damage(kb.CAUSE_FALL))
+        self.assertTrue(kb.hurt_effects_skips_zero_damage(kb.CAUSE_STALAGMITE))
+        self.assertFalse(kb.hurt_effects_skips_zero_damage(kb.CAUSE_ENTITY_ATTACK))
+        self.assertFalse(kb.hurt_effects_skips_zero_damage(kb.CAUSE_PROJECTILE))
+
+        t_fall = kb.ActorState()
+        _, kb_fall = kb.apply_hurt_with_knockback(t_fall, None, 0.0, 1.0, 0.0, cause=kb.CAUSE_FALL)
+        self.assertFalse(kb_fall)
+        self.assertEqual(t_fall.motion.as_tuple(), (0.0, 0.0, 0.0))
+
+        t_proj = kb.ActorState()
+        _, kb_proj = kb.apply_hurt_with_knockback(t_proj, None, 0.0, 1.0, 0.0, cause=kb.CAUSE_PROJECTILE)
+        self.assertTrue(kb_proj)
+        self.assertAlmostEqual(t_proj.motion.x, -0.4, places=5)
+
+    def test_knockback_resistance_vertical_cap_and_rising_clamp(self) -> None:
+        # 1 piece Netherite (r=0.1): 0.4 * 0.9 * 1.2 = 0.432 -> still capped at 0.4f
+        t1 = kb.ActorState(knockback_resistance=0.1)
+        kb.mob_knockback(t1, None, 0.0, 1.0, 0.0, kb.default_knockback_parameters())
+        self.assertAlmostEqual(t1.motion.x, -0.36, places=5)
+        self.assertAlmostEqual(t1.motion.y, 0.4, places=5)
+
+        # 2 pieces Netherite (r=0.25): 0.4 * 0.75 * 1.2 = 0.36 < 0.4f
+        t2 = kb.ActorState(knockback_resistance=0.25)
+        kb.mob_knockback(t2, None, 0.0, 1.0, 0.0, kb.default_knockback_parameters())
+        self.assertAlmostEqual(t2.motion.x, -0.30, places=5)
+        self.assertAlmostEqual(t2.motion.y, 0.36, places=5)
+
+        # Rising airborne target old_vy = +0.8 clamped DOWN to 0.4f
+        t_rise = kb.ActorState(motion=kb.Vec3(0.0, 0.8, 0.0))
+        kb.mob_knockback(t_rise, None, 0.0, 1.0, 0.0, kb.default_knockback_parameters())
+        self.assertAlmostEqual(t_rise.motion.y, 0.4, places=5)
+
+        # Falling airborne target old_vy = -0.5: -0.25 + 0.48 = 0.23f
+        t_fall = kb.ActorState(motion=kb.Vec3(0.0, -0.5, 0.0))
+        kb.mob_knockback(t_fall, None, 0.0, 1.0, 0.0, kb.default_knockback_parameters())
+        self.assertAlmostEqual(t_fall.motion.y, 0.23, places=5)
+
+    def test_resistance_effect_11_levels_and_bypasses(self) -> None:
+        self.assertAlmostEqual(kb.resistance_damage_multiplier(0), 0.8, places=6)
+        self.assertAlmostEqual(kb.resistance_damage_multiplier(1), 0.6, places=6)
+        self.assertAlmostEqual(kb.resistance_damage_multiplier(2), 0.4, places=6)
+        self.assertAlmostEqual(kb.resistance_damage_multiplier(3), 0.2, places=6)
+        self.assertEqual(kb.resistance_damage_multiplier(4), 0.0)
+        self.assertEqual(kb.resistance_damage_multiplier(5), 0.0)
+        for bypass in (0, 12, 13, 16):
+            self.assertEqual(kb.resistance_damage_multiplier(4, cause=bypass), 1.0)
+
+    def test_armor_damage_reduction_and_helmet_075(self) -> None:
+        # 20 armor, 10 dmg, 0 toughness: def = 20 - 10/2 = 15 -> red = 15/25 = 0.6 -> 4 dmg
+        self.assertAlmostEqual(kb.armor_damage_multiplier(10.0, 20.0, 0.0), 4.0, places=5)
+        # Falling anvil (cause 17) with helmet applies 0.75x before armor
+        self.assertAlmostEqual(
+            kb.armor_damage_multiplier(10.0, 0.0, 0.0, cause=17, has_helmet=True), 7.5, places=5
+        )
+        # Fall damage bypasses armor
+        self.assertAlmostEqual(
+            kb.armor_damage_multiplier(10.0, 20.0, 12.0, cause=kb.CAUSE_FALL), 10.0, places=5
+        )
+
+    def test_shield_full_chain_100t_disable_recoil_durability_piercing(self) -> None:
+        self.assertEqual(kb.SHIELD_DISABLE_TICKS, 100)
+        self.assertEqual(kb.shield_disable_ticks(cause=kb.CAUSE_ENTITY_ATTACK, attacker_has_axe=True), 100)
+        self.assertEqual(kb.shield_disable_ticks(cause=kb.CAUSE_ENTITY_ATTACK, attacker_has_axe=False), 0)
+        self.assertEqual(kb.shield_disable_ticks(cause=kb.CAUSE_PROJECTILE, attacker_has_axe=True), 0)
+
+        self.assertEqual(kb.shield_durability_loss(0.5), 1)
+        self.assertEqual(kb.shield_durability_loss(3.0), 4)
+        self.assertEqual(kb.shield_durability_loss(7.9), 8)
+
+        # Blockable causes {2,3,10,11,18,23} & dot > 0 & Piercing bypass
+        self.assertTrue(kb.can_block_damage_source(is_blocking=True, cause=2, dot_2d=0.1))
+        self.assertFalse(kb.can_block_damage_source(is_blocking=True, cause=2, dot_2d=0.0))
+        self.assertFalse(kb.can_block_damage_source(is_blocking=True, cause=5, dot_2d=1.0))
+        self.assertTrue(kb.can_block_damage_source(is_blocking=True, cause=11, dot_2d=0.5))
+        self.assertFalse(kb.can_block_damage_source(is_blocking=True, cause=3, dot_2d=1.0, piercing_level=1))
+        self.assertTrue(kb.can_block_damage_source(is_blocking=True, cause=1, dot_2d=1.0, custom_id=0x236C))
+
+        # Attacker recoil {0.6, 0.6, 0.4, 0.5}
+        attacker = kb.ActorState()
+        rp = kb.shield_recoil_params()
+        self.assertEqual((rp.power_x, rp.power_y, rp.vertical_velocity_cap, rp.slowdown_scale), (kb.f32(0.6), kb.f32(0.6), kb.f32(0.4), kb.f32(0.5)))
+        kb.mob_knockback(attacker, None, 0.0, 1.0, 0.0, rp)
+        self.assertAlmostEqual(attacker.motion.x, -0.6, places=5)
+        self.assertAlmostEqual(attacker.motion.y, 0.4, places=5)
+
+
+class TestCausalChainsPhysics(unittest.TestCase):
+    """Tests for BDS 1.26.71.1 physics causal chains (bds-1-26-71-causal-chains-physics.md)."""
+
+    def test_soul_speed_op0_addition_operand2_current(self) -> None:
+        for lvl in (1, 2, 3):
+            amt, op, operand = mv.soul_speed_modifier(lvl)
+            self.assertEqual(op, 0)
+            self.assertEqual(operand, 2)
+            self.assertAlmostEqual(amt, 0.03 * (1.0 + 0.35 * lvl), places=6)
+        self.assertEqual(mv.soul_speed_modifier(0), (0.0, 0, 2))
+
+    def test_weaving_33_cobweb_override_and_stuck_in_block(self) -> None:
+        self.assertEqual(mv.EFFECT_WEAVING, 33)
+        self.assertEqual(mv.stuck_in_block_multiplier("web", has_weaving=False), (mv.f32(0.25), mv.f32(0.05), mv.f32(0.25)))
+        self.assertEqual(mv.stuck_in_block_multiplier("web", has_weaving=True), (mv.f32(0.5), mv.f32(0.25), mv.f32(0.5)))
+        self.assertEqual(mv.stuck_in_block_multiplier("powder_snow"), (mv.f32(0.9), mv.f32(1.5), mv.f32(0.9)))
+        self.assertEqual(mv.stuck_in_block_multiplier("sweet_berry_bush"), (mv.f32(0.8), mv.f32(0.75), mv.f32(0.8)))
+
+    def test_lava_drag_05_all_three_axes(self) -> None:
+        self.assertEqual(mv.lava_drag_step(1.0, -0.4, 2.0), (mv.f32(0.5), mv.f32(-0.2), mv.f32(1.0)))
+        self.assertEqual(mv.lava_drag_step(1.0, -0.4, 2.0, has_lava_walk_nav=True), (mv.f32(1.0), mv.f32(-0.4), mv.f32(2.0)))
+
+    def test_underwater_airborne_mining_speed_and_aqua_affinity_bypass(self) -> None:
+        # Normal ground dry
+        self.assertAlmostEqual(mv.mining_speed(1.0), 1.0, places=6)
+        # Underwater only (no Aqua Affinity): 0.2x
+        self.assertAlmostEqual(mv.mining_speed(1.0, is_underwater=True, has_aqua_affinity=False), 0.2, places=6)
+        # Airborne only: 0.2x
+        self.assertAlmostEqual(mv.mining_speed(1.0, on_ground=False), 0.2, places=6)
+        # Underwater AND airborne (no Aqua Affinity): 0.2 * 0.2 = 0.04x
+        self.assertAlmostEqual(mv.mining_speed(1.0, on_ground=False, is_underwater=True, has_aqua_affinity=False), 0.04, places=6)
+        # Underwater AND airborne WITH Aqua Affinity (8): bypasses underwater /5 -> 0.2x
+        self.assertAlmostEqual(mv.mining_speed(1.0, on_ground=False, is_underwater=True, has_aqua_affinity=True), 0.2, places=6)
+        # Underwater grounded WITH Aqua Affinity: 1.0x
+        self.assertAlmostEqual(mv.mining_speed(1.0, on_ground=True, is_underwater=True, has_aqua_affinity=True), 1.0, places=6)
+        # Haste II (amp=1) vs Conduit I (amp=0) -> max = 2 -> 1.4x
+        self.assertAlmostEqual(mv.mining_speed(1.0, haste_amp=1, conduit_amp=0), 1.4, places=6)
+        # Mining Fatigue I (amp=0) -> 0.3x; II (amp=1) -> 0.09x
+        self.assertAlmostEqual(mv.mining_speed(1.0, fatigue_amp=0), 0.3, places=6)
+        self.assertAlmostEqual(mv.mining_speed(1.0, fatigue_amp=1), 0.09, places=6)
+
+    def test_elytra_wall_crash_damage_and_cause_threshold(self) -> None:
+        self.assertEqual(mv.elytra_wall_crash_damage(0.3, 0.1), (0.0, None))
+        # (1.0 - 0.3) * 10 - 3 = 4.0 -> cause 25 (not > 4.0)
+        d_eq, c_eq = mv.elytra_wall_crash_damage(1.0, 0.3)
+        self.assertAlmostEqual(d_eq, 4.0, places=5)
+        self.assertEqual(c_eq, 25)
+        # (1.0 - 0.2) * 10 - 3 = 5.0 -> cause 24 (> 4.0)
+        d_hi, c_hi = mv.elytra_wall_crash_damage(1.0, 0.2)
+        self.assertAlmostEqual(d_hi, 5.0, places=5)
+        self.assertEqual(c_hi, 24)
+
+    def test_turtle_helmet_and_post_impulse_constants(self) -> None:
+        self.assertEqual(mv.TURTLE_HELMET_WATER_BREATHING_TICKS, 200)
+        self.assertAlmostEqual(mv.POST_IMPULSE_MIN_DELTA_Y, 7.0, places=6)
+
+
 if __name__ == "__main__":
     # Add programmatic matrix tests to exceed 120 explicit test methods cleanly.
     def _make_pitch_test(p_deg: int):
