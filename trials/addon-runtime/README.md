@@ -1367,3 +1367,24 @@ node trials/addon-runtime/chest-kit.mjs /path/to/Chest-UI /new/path
 - `pickdemo` 실행 5·6은 `/scriptevent aw:pick twice`로 한 틱에 두 번 요청했다. 6은 잠금으로 막히고 5는 10 → 15 → [16 재선택](results/picktwo-back.png) → 11 순으로 16만 확정했다. 7·8은 종료 49와 장식 1, 9·10은 확인창과 목록에서 Esc로 닫았다.
 - 11·12는 [인벤토리](results/picktwo-busy.png)를 연 채 플레이어 명령을 직접 보냈다. 11은 네 번 모두 `UserBusy`였고 12는 첫 점유 응답 뒤 인벤토리를 닫아 두 번째 호출에서 49를 골랐다. 13·16·17은 10틱 사이에 인벤토리 키 입력을 시도했으나 27칸 폼이 열려 Esc로 닫았다. 14는 선택창의 11번이 눌린 오입력이다. **확인창에서** `UserBusy`가 오는 경우는 단위 시험으로만 확인했다.
 - 15는 서바이벌에서 [다이아몬드 검 사용](../../static/img/design/addon-runtime/picktwo-sword.png)으로 열었다. 같은 좌표를 누를 때 검 툴팁만 남아 포인터를 밖으로 뺐다가 14번을 다시 가리켰다. [27칸 확인](results/picktwo-verify.png) 뒤 14번이 한 번 기록됐다. 아이템을 지급하거나 재화를 차감하지 않는다.
+
+## fluid-lanes
+
+2026-12-29 Windows 정식판 1.26.71.1. `@minecraft/server` 2.12.0, 엔진 하한 1.26.70. [복사기](fluid-lanes.mjs) · [실험 코드](fluid-lanes.js) · [두 조건 118행](results/fluid-lanes.json) · [물의 처리 순서](../../native-notes/addon-runtime/fluid-lanes.md) · [검사](../../scripts/fluid-lanes.test.mjs)
+
+별도 빈 폴더에 아래 두 시나리오를 만든다. `$lab`은 위 준비 절과 같은 닫힌 평지 크리에이티브 월드다. 각 월드에는 시험용 BP와 RP 한 쌍만 활성화한다. `--above`는 [공유 예제](../../src/examples/FluidRenewal.mdx)로 원천 판정 한 곳을 바꾼다. 두 조건의 팩 UUID는 원본 및 서로 간에 겹치지 않는다.
+
+```powershell
+node trials/addon-runtime/fluid-lanes.mjs "$out\lanes"
+node trials/addon-runtime/fluid-lanes.mjs "$out\lanes-above" --above
+node trials/addon-runtime/world.mjs "$out\lanes" $lab "$out\lanes.mcworld"
+node trials/addon-runtime/world.mjs "$out\lanes-above" $lab "$out\lanes-above.mcworld"
+node --test scripts/fluid-lanes.test.mjs
+```
+
+각 새 월드에서 플레이어가 `/scriptevent aw:lanes run`을 한 번 입력한다. 원점 근처로 이동해 시설을 만들고 무작위 틱과 몹 생성, 시간·날씨 변화를 끈다. `AW lanes` 뒤 JSON을 `done`까지 받은 후 저장하고 나간다. 두 월드 모두 수신 59행과 종료 후 콘텐츠 로그 59행이 일치했다. 초기에 폭포의 위치 표식이 수조와 겹친 실행은 오류에서 중단했고 기록에 넣지 않았다.
+
+- `seed`부터 `afterRest`까지 2×2 수조를 북서·북동·남서·남동 순으로 읽는다. `top` 배열은 원천 하나, 같은 줄 두 개, 대각선 두 개, 대각선과 빈 두 자리 아래 구멍, 그 구멍을 원천으로 채운 경우다. `below`는 마지막 두 수조의 구멍 두 칸이다. `S` 원천, `~` 흐름, `v` 낙하, `.` 공기다. 100틱 뒤 세 번째 수조의 북서 한 칸을 비운다. 80틱 뒤 북쪽 한 줄, 다시 80틱 뒤 남쪽 한 줄을 비워 100틱 뒤 읽는다.
+- `fed`와 `stopped`는 옆만, 위만, 옆과 바로 위, 옆과 두 칸 위, 옆과 바로 위에 바닥 구멍을 더한 경우다. 각 문자열은 서쪽·바로 위·가운데·바로 아래 순이며 `-`는 측정 대상 밖이다. 120틱 공급하고 두 공급원을 같이 지워 160틱 후 판독한다. 세 번째 조합에서 산성액은 원본 `008-` → `...-`, 보완판 `000-` → `1.0-`였다. 보완판과 물은 이 조합에서만 새 원천이 남았다.
+- 좌우 낙차까지의 거리는 `legend.dropsWestEast` 순서이며 0은 낙차 없음이다. `first`는 처음 20틱 동안 한 틱 간격으로 읽은 첫 도달 시점과 좌우 두 칸이다. `top` 8개 문자열은 원천 좌우 일곱 칸과 가운데를 서쪽부터 읽은 값이다. `below`는 좌우 낙차 아래다. `distance`가 붙은 행은 윗단의 수평 거리 1 또는 7, 낙하 세 칸, 바닥 옆 여덟 칸이다. 단계는 16진수 한 자리로 기록해 `f`는 15다. 물은 실제 `liquid_depth`, 커스텀 액체는 배치된 블록의 역할과 대조한 스크립트 수위다.
+- `spread`는 160틱 후, `empty`는 위 원천을 지운 뒤 240틱 후, `repeat`는 다시 부은 뒤 160틱 후다. [수로](../../static/img/content/custom-fluid/lanes.jpg)와 [폭포](../../static/img/content/custom-fluid/falls.jpg)는 원본 재주입 뒤의 화면이다. 입장한 두 월드의 시작 틱을 각각 빼면 59행 중 산성액의 `fed`와 `stopped`만 다르다. 이 배치에서는 양동이, BDS, 모바일, 멀티플레이를 시험하지 않았다.
