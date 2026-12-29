@@ -5,8 +5,8 @@ import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,digChips,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
-import {burstMs,bursting,chargeFull,cometMs,comboMs,goalState,sealed,starPoints,talentMax,talents,vowed} from "./progress.js";
-import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,start,tick,tools} from "./game.js";
+import {burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,doubleStar,earnedSeals,goalState,mastered,nextStars,sealed,starPoints,talentMax,talents,vowed} from "./progress.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,start,tick,tools,vowPrice} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -101,12 +101,12 @@ function render(s,now) {
   set(94,boosted ? 100-Math.ceil((u.burst-now)/burstMs(g)*100) : chargeFull-g.charge);
   set(19,message(g,u));
   const funded=g.dust>=price(g),relic=g.records[g.zone]>0,ended=last && finished(g);
-  set(20,funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
-  set(21,funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
+  set(20,ended ? 0 : funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
+  set(21,ended ? fmt(g.dust) : funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
   set(22,!relic ? t("find") : last ? t(ended?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
   set(23,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
     boosted ? t("bursting",Math.ceil((u.burst-now)/1000)) :
-    prismAt(u,now)>=0 ? t("prism",n,fmt(prismValue(g,n))) :
+    prismAt(u,now)>=0 ? t("prism",fmt(prismValue(g,n))) :
     n ? t("streak",n,5-n%5) : "0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
   set(24,t("stars",g.stars,g.stars+1));
   set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/comboMs(g)*100) : 100);
@@ -121,12 +121,12 @@ function render(s,now) {
   }
   set(33,affordable);
   set(97,t("bulk."+u.bulk));
-  set(36,t("stats",fmt(g.hits),g.best));
-  set(37,t("total",fmt(g.total)));
-  set(38,g.stars===maxStars ? t("sealrun") : t("boost",g.stars+1,g.stars+2));
-  set(115,t("vow."+u.pick));
-  set(116,t(!u.pick ? "vowfree" : sealed(g,u.pick-1) ? "vowowned" : "vowgain",u.pick ? t(tools[u.pick-1]) : ""));
-  set(117,t("feats",g.comets,g.bursts,g.missions));
+  const counts={36:g.hits,124:g.best,37:g.total,117:g.comets,119:g.bursts,128:g.missions};
+  for(const id of Object.keys(counts)) set(Number(id),fmt(counts[id]));
+  const born=nextStars(g,maxStars),earned=earnedSeals(g);
+  set(38,g.stars===maxStars ? t("sealrun") : t(mastered(g) ? "boost" : "boostpoint",g.stars+1,born+1,born-g.stars));
+  set(116,!g.stars ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
+    t(doubleStar(earned,u.pick) ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1]),Math.round(vowPrice[u.pick]*100)));
   set(118,g.vow ? t("vownow",t("vow."+g.vow)) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
@@ -153,19 +153,20 @@ function render(s,now) {
   }
   set(81,g.records[z]===3 ? t("depth",g.depth[z],trialChips(g)) : t("goal",t(relics[z]),g.records[z]));
   set(86,g.records[z]===3 ? t("scan",digChips(g,z)) : t("dig"));
+  set(87,t("cargo",cargoSeconds(g)));
   set(82,t(flight && now>=flight.end ? "return" : "explore"));
   set(83,g.worn<0 && g.records.includes(3) ? t("wearhint") : t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
   set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
     flight && g.records[flight.zone]===3 ? t("fullreward",digChips(g,flight.zone)) : t("relicreward"));
   for(let k=0;k<talents.length;k++) set(106+k,g.talents[k]+" / "+talentMax);
-  set(112,t("points",starPoints(g)));
+  set(112,mastered(g) ? t("mastered") : t("points",starPoints(g)));
   set(113,t("stars",g.stars,g.stars+1));
   const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
   const lit={d1:g.levels[0]>0,o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,
-    t1:starPoints(g)>0 && g.talents.some(v=>v<talentMax),x1:!!u.trial,f1:!!flight && now>=flight.end,
+    t1:starPoints(g)>0 && !mastered(g),y0:!g.stars,y1:g.stars>0,x1:!!u.trial,f1:!!flight && now>=flight.end,
     m9:research.some(Boolean)};
   for(const j of [0,1,2]) lit["m"+j]=research[j];
-  for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; }
+  for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; lit["v"+j]=u.pick===j; lit["s"+j]=j>0 && (earned>>(j-1)&1)===1; }
   for(let j=1;j<=5;j++) lit["n"+j]=pips>=j;
   set(85,[0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join("")+Object.keys(lit).filter(k=>lit[k]).join(""));
   set(13,g.zone); set(59,u.tab); set(12,u.menu);

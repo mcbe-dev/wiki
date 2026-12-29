@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
 import {fresh,read,start as newSession,tick,act,automate,combo,comet,crystal,finished,levelText,message,order,preview as previewText,prismAt,prismMs,prismValue,rate,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
-import {allSeals,awayHours,burstMs,chargeFull,cometMs,cometSeconds,comboMs,contracts,depthMax,goals,goalState,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents} from "./scripts/progress.js";
+import {allSeals,awayHours,burstMs,chargeFull,cometMs,cometSeconds,comboMs,contracts,contractsFrom,depthMax,goals,goalState,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents} from "./scripts/progress.js";
 
 import {dictionary} from "./languages.mjs";
 import {translator} from "./scripts/translate.js";
@@ -22,7 +22,7 @@ test("virtual bridge ignores malformed messages and preserves typed slot updates
 test("the 54-cell host has a unique position for every simultaneously visible field",()=>{
   assert.equal(virtualIndex.size,new Set([...common,...pages.flat(),63]).size);
   assert.ok(inputs.every(id=>virtualIndex.has(id)));
-  const cache=Array.from({length:124},(_,i)=>"value"+i);
+  const cache=Array.from({length:129},(_,i)=>"value"+i);
   const title=frame([],3,0);
   assert.equal(title[startSlot],startID);
   assert.deepEqual(title.filter(v=>typeof v==="number"),[9,90]);
@@ -350,7 +350,8 @@ test("expedition persists, cannot be replaced, grants its origin relic once, and
   act(g,u,54,55000);
   assert.equal(g.flight.reward,45);
   g.zone=1;g.modules[2]++;
-  assert.ok(duration(g,1)<30);
+  assert.equal(duration(g,1),30);
+  assert.equal(duration(g,0),64);
   act(g,u,55,85000);
   assert.equal(g.chips,3);
   assert.equal(g.missions,2);
@@ -532,9 +533,9 @@ test("only a complete relic can be worn, the first is free and a swap costs chip
   g.chips=swapPrice*3;
   act(g,u,122,0);
   assert.equal(rate(g),base[0]);
-  assert.equal(cometSeconds(g),base[1]*3);
+  assert.equal(cometSeconds(g),base[1]*4);
   act(g,u,123,0);
-  assert.equal(surgeRate(g),base[2]+5);
+  assert.equal(surgeRate(g),base[2]+15);
   act(g,u,121,0);
   assert.equal(g.chips,0);
   act(g,u,u.target,0);
@@ -568,10 +569,35 @@ test("a dig pays more chips once its planet has no relic left",()=>{
   }
   assert.equal(digChips(g,0),4);
 });
+test("an unfinished goal opens its panel and says how, except during a trial",()=>{
+  const g=fresh(0),u=start(g);
+  g.goal=goals.findIndex(goal=>goal.how==="relic");
+  act(g,u,91,0);
+  assert.equal(u.tab,1);
+  assert.equal(u.note,ko("how.relic"));
+  g.goal=goals.findIndex(goal=>goal.how==="research");
+  act(g,u,52,0);act(g,u,91,0);
+  assert.equal(u.tab,1);
+  for(const lang of Object.values(dictionary)) for(const goal of goals) assert.ok(lang["how."+goal.how]);
+});
+test("contracts fill the card between long goals and survive claiming one",()=>{
+  const g=fresh(0),u=start(g);
+  g.goal=contractsFrom-1;g.best=30;
+  act(g,u,91,0);
+  assert.equal(goalState(g).key,"contract.0");
+  g.hits+=contracts[0].need;act(g,u,91,0);
+  assert.equal(g.deal.k,1);
+  g.stars=5;
+  assert.equal(goalState(g).key,"goal."+contractsFrom);
+  act(g,u,91,0);
+  assert.deepEqual([g.goal,g.deal.k],[contractsFrom+1,1]);
+  assert.deepEqual(read(JSON.stringify(g),0),g);
+  assert.deepEqual(read(JSON.stringify({...g,deal:null}),0).deal,{k:0,from:g.hits});
+});
 test("contracts repeat after the last goal and count from the moment they are dealt",()=>{
   const g=fresh(0),u=start(g);
-  g.goal=goals.length-1;g.stars=maxStars;g.hits=1000;
-  act(g,u,91,0);
+  g.goal=goals.length;g.hits=1000;
+  g.deal={k:0,from:1000};
   assert.equal(goalState(g).value,0);
   assert.deepEqual(read(JSON.stringify(g),0),g);
   g.hits+=contracts[0].need;
@@ -580,11 +606,12 @@ test("contracts repeat after the last goal and count from the moment they are de
   assert.equal(g.chips-before,contracts[0].chips);
   assert.equal(g.deal.k,1);
   act(g,u,91,1);
+  assert.equal(act(g,u,91,doubleTapMs),"");
   assert.equal(g.deal.k,1);
   g.chips=skipPrice-1;
-  assert.equal(act(g,u,91,2),"deny");
+  assert.equal(act(g,u,91,doubleTapMs+1),"deny");
   g.chips=skipPrice;
-  act(g,u,91,3);
+  act(g,u,91,doubleTapMs+2);
   assert.equal(g.deal.k,2);
   assert.equal(g.chips,0);
   for(const lang of Object.values(dictionary)) for(const k of contracts.keys()) assert.ok(lang["contract."+k]);
@@ -595,7 +622,7 @@ test("a vow locks one tool for a star and finishing that star seals it",()=>{
     Object.assign(g,{zone:3,records:[1,1,1,1]});
     g.dust=price(g);
     act(g,u,49,0);act(g,u,8,0);
-    while(u.pick!==vow) act(g,u,114,0);
+    assert.equal(act(g,u,[114,125,126,127][vow],0),"menu");
     act(g,u,11,0);
   };
   g.stars=3;g.talents[4]=3;
@@ -615,6 +642,32 @@ test("a vow locks one tool for a star and finishing that star seals it",()=>{
   finish(0);
   assert.equal(g.seals,allSeals);
   assert.equal(finished(g),true);
+  g.stars=10;
+  finish(3);finish(0);
+  assert.equal(g.stars,13);
+});
+test("vows stay closed until the first new star",()=>{
+  const g=fresh(0),u=start(g);
+  Object.assign(g,{zone:3,records:[1,1,1,1],dust:1e12});
+  act(g,u,8,0);
+  assert.equal(act(g,u,125,0),"deny");
+  act(g,u,11,0);
+  assert.deepEqual([g.stars,g.vow],[1,0]);
+});
+test("automatic buying never drops a funded voyage below its price",()=>{
+  const g=fresh(0),u=start(g);
+  Object.assign(g,{zone:3,stars:3,seals:allSeals,levels:[15,20,20]});
+  g.dust=price(g)*1.005;
+  automate(g,u,0);
+  assert.ok(g.dust>=price(g));
+});
+test("a refused order follows the price after the tool buys itself",()=>{
+  const g=fresh(0),u=start(g);
+  g.seals=1;g.levels[0]=3;g.dust=5000;u.bulk=1;
+  act(g,u,5,0);
+  automate(g,u,0);
+  g.dust=order(g,0,10).total-1;
+  assert.equal(message(g,u),ko("need",1));
 });
 test("a sealed tool buys one level a second while it costs at most a tenth of the balance",()=>{
   const g=fresh(0),u=start(g);
@@ -641,7 +694,7 @@ test("an excavation survives rebirth while cargo blocks it",()=>{
 test("a version 3 save keeps its progress and gains the later fields",()=>{
   const {worn,depth,vow,seals,deal,...old}=fresh(0);
   const g=read(JSON.stringify({...old,v:3,goal:24,stars:12,dust:7}),0);
-  assert.deepEqual({...fresh(0),goal:24,stars:12,dust:7},g);
+  assert.deepEqual({...fresh(0),goal:24,stars:12,dust:7,deal:{k:0,from:0}},g);
 });
 test("first research upgrade works at level one including saved transport",()=>{
   const g=fresh(0),u=start(g);g.chips=2;

@@ -53,7 +53,8 @@ paint("shock",36,36,(c,b)=>{
   }
 });
 for(const [tint,colors] of Object.entries({
-  gold:["#af4919","#ff922c","#ffe359"],blue:["#205abe","#29cafa","#abffff"],lava:["#a61b44","#ff4125","#ffaf46"]
+  gold:["#af4919","#ff922c","#ffe359"],blue:["#205abe","#29cafa","#abffff"],lava:["#a61b44","#ff4125","#ffaf46"],
+  viol:["#7328d9","#cf78ff","#ffe9ff"]
 })) paint("chip_"+tint,5,6,(c,b)=>{
   ["  23 "," 3221","32221","22210","1210 "," 10  "].forEach((row,y)=>{
     for(let x=0;x<5;x++) if(row[x]!==" ") b(row[x]==="3"?white:colors[+row[x]],x,y);

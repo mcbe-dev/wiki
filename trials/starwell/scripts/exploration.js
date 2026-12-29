@@ -1,10 +1,10 @@
 // Archive and field trials. Time arguments are milliseconds in the same clock as the save.
-import {depthMax,swapPrice} from "./progress.js";
+import {cargoSeconds,depthMax,swapPrice} from "./progress.js";
 export const relics=["relic.0","relic.1","relic.2","relic.3"];
 export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"];
 export const tips=["hint.0","hint.1","hint.2","hint.3"];
 export const implants=["auto","manual","speed"];
-export const moduleMax=12;
+export const moduleMax=20;
 export const doubleTapMs=600;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
 export function archive() {
@@ -21,7 +21,7 @@ export function checkArchive(g) {
 }
 export function modulePrice(g,k) { return 2+g.modules[k]*2; }
 export function duration(g,kind) {
-  return Math.ceil((kind ? 30 : [55,80,115,150][g.zone])/(1+.25*g.modules[2]));
+  return kind ? 30 : Math.ceil([55,80,115,150][g.zone]/(1+.25*g.modules[2]));
 }
 export function trialGoal(g) { return [5,6,6,8][g.zone]+Math.min(2,g.records[g.zone])*2+g.depth[g.zone]; }
 export const trialChips=g=>3+Math.floor(g.depth[g.zone]/3);
@@ -99,7 +99,7 @@ export function explore(g,u,i,now,rate,rand) {
     }
     if((i===53 || i===54) && !g.flight) {
       const kind=i-53,ms=duration(g,kind)*1000;
-      g.flight={kind,zone:g.zone,duration:ms,end:now+ms,reward:kind ? rate*45 : 0};
+      g.flight={kind,zone:g.zone,duration:ms,end:now+ms,reward:kind ? rate*cargoSeconds(g) : 0};
       u.note=u.t(kind?"cargostart":"digstart");
       return "buy";
     }

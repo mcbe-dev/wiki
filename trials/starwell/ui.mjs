@@ -174,7 +174,7 @@ function card(j) {
     ...surface(t?c:edge,t===2?"28405d":t?"203350":panel,162,29),
     plate(ink,-65,0,25,23,3,.7),img(["drone","lens","core"][j],-65,0,20,20,4)
   ]),
-  live(27+j,x-9,y-6,92,white,1,16),live(44+j,x-9,y+6,92,blue,.88,16),
+  live(27+j,x-9,y-4,92,white,1,16),live(44+j,x-9,y+8,92,blue,.88,16),
   affordable(j,x+57,y,42,19,[plate(c,0,0,42,19,1,.34)],13),
   live(30+j,x+57,y+2,42,white,1,16)];
 }
@@ -191,7 +191,8 @@ const chipMotion=Array.from({length:12},(_,i)=>{
     motion("fizzle"+i,"alpha",1,0,time*.54,"in_quad",time*.46)
   ];
 });
-for(const tint of ["blue","gold","lava"]) {
+const tints=["blue","gold","lava","viol"];
+for(const tint of tints) {
   sw["burst_"+tint]=group(0,0,1,1,[
     animate(img("shock",0,0,12,12),shockSize,shockFade),
     animate(group(0,0,1,1,[box(white,0,0,4,27),box(white,0,0,29,4)]),shockFade),
@@ -220,7 +221,7 @@ for(const [j,lane] of [...lanes].entries()) {
     bindings:[{...bind("#amount","#text"),source_control_name:reader}]};
   templates.add(amount);
   sw[amount]=animate(group(0,0,60,12,[number],8),rise,fade);
-  for(const tint of ["blue","gold","lava"]) points.forEach(([x,y],i)=>{
+  for(const tint of tints) points.forEach(([x,y],i)=>{
     const id="gain_"+lane+tint+i;
     const impact=group(x,y,1,1,[]);
     impact.controls=[{["chips@starwell.burst_"+tint]:{}},{["value@starwell."+amount]:{}}];
@@ -239,6 +240,9 @@ flashes.C0=flashes.C1="catchLight";
 sw.ignite=group(0,0,380,210,[group(-94,-2,1,1,[animate(img("wave",0,0,20,20),
   motion("igniteSize","size",[20,20],[164,164],.45),motion("igniteFade","alpha",1,0,.45,"in_quad"))])]);
 flashes.B0=flashes.B1="ignite";
+sw.cashIn=group(0,0,380,210,[0,.12].map((delay,k)=>group(-94,-2,1,1,[animate({...img("wave",0,0,20,20),color:rgb(violet)},
+  motion("cashSize"+k,"size",[20,20],[150,150],.38,"out_cubic",delay),motion("cashFade"+k,"alpha",1,0,.38,"in_quad",delay))])));
+flashes.V0=flashes.V1="cashIn";
 const slotX=j=>40+40*j,talentAt=k=>[k%2?141:59,-14+43*Math.floor(k/2)],researchY=j=>28+j*26;
 const refused=motion("refused","alpha",.45,0,.45,"in_quad");
 const highlights={
@@ -256,8 +260,8 @@ sw.bannerIn.next=motion("bannerOut","alpha",1,0,.4,"in_quad",.8);
 for(let z=1;z<4;z++) {
   sw["arrival"+z]=group(0,0,380,210,[
     group(-94,-2,1,1,[animate({...img("wave",0,0,20,20),color:rgb(palettes[z][4])},"@starwell.igniteSize","@starwell.igniteFade")]),
-    animate(group(-94,-48,180,28,[plate(ink,0,0,180,28,1,.85),box(gold,0,-14,168,1,2),box(gold,0,14,168,1,2),
-      label("starwell.zone."+z,0,1,176,gold,1.5)]),bannerIn)
+    animate(group(-94,-70,180,21,[plate(ink,0,0,180,21),box(gold,0,-10,168,1,2),box(gold,0,10,168,1,2),
+      label("starwell.zone."+z,0,2,176,gold,1.4)]),bannerIn)
   ]);
   for(let k=0;k<2;k++) flashes["Z"+z+k]="arrival"+z;
 }
@@ -303,7 +307,7 @@ function constellation() {
   const icons=["clock","ore","comet","core","drone","rocket"];
   return [
     group(100,-46,162,19,surface(edge,panel,162,19),1),
-    has("t1",62,-46,86,15,[{...plate(gold,0,0,86,15),anims:["@starwell.claimUp"]}],7),
+    has("t1",62,-46,86,15,[{...plate(gold,0,0,86,15),anims:["@starwell.claimUp"]}],6),
     live(112,62,-44,84,gold,.95,8),live(113,143,-44,72,blue,.88,8),
     plate(ink,100,99,162,13,1,.6),
     ...icons.flatMap((icon,k)=>{
@@ -323,7 +327,7 @@ function expedition() {
     live(61,113,-29,136,blue,.87),
     live(81,100,-15,150,gold,.85),
     tile(52,100,4,150,22,teal),live(62,100,6,150,teal,.92,16),
-    has("x1",100,4,150,22,[plate(red,0,0,150,22,1,.35)],15),
+    has("x1",100,4,150,22,[plate(red,0,0,150,22,1,.35)],13),
     box(ink,100,27,162,18,1,.64),
     label("starwell.expedition",53,29,75,white,.97),live(70,143,29,86,gold,.87),
     when(64,0,100,66,162,62,[
@@ -331,7 +335,7 @@ function expedition() {
         tile(53+j,x,0,78,60,j?gold:teal),
         img(j?"crate":"arrow",x,-13,21,21,15),
         live(65+j,x,5,78,white,.9,16),
-        j?label("starwell.cargo",x,19,78,gold,.76,16):live(86,x,19,78,teal,.76,16)
+        live(86+j,x,19,78,j?gold:teal,.76,16)
       ];})
     ]),
     when(64,1,100,66,162,62,[
@@ -358,7 +362,7 @@ function archive() {
     ...[0,1,2].flatMap(j=>{
       const y=researchY(j);
       return [tile(56+j,100,y,162,23,edge),img(["drone","lens","clock"][j],34,y,17,17,16),
-        has("m"+j,157,y,42,17,[plate(gold,0,0,42,17,1,.3)],16),
+        has("m"+j,157,y,42,17,[plate(gold,0,0,42,17,1,.3)],14),
         live(75+j,91,y+2,97,white,.89,17),live(78+j,157,y+2,44,gold,.92,17)];
     }),
     live(83,100,99,164,blue,.83)
@@ -375,9 +379,9 @@ for(let i=0;i<4;i++) {
   sw["sector"+i]=group(0,0,380,210,[drift,desktop(planetEntry("desktop",i)),touch(planetEntry("touch",i))]);
 }
 const launch=[
-  button(8,100,81,162,40,t=>[...surface(t?teal:edge,t?"1c4652":"132e42",162,40),img("rocket",-62,-3,22,22,4)]),
-  affordable(3,100,81,162,40,[plate(teal,0,0,162,40,1,.3)],13),
-  live(22,112,72,122,white,1.05,16),live(21,112,84,117,teal,.9,16),
+  button(8,100,81,162,40,t=>[...surface(t?teal:edge,t?"1c4652":"132e42",162,40)]),
+  affordable(3,100,81,162,40,[plate(teal,0,0,162,40,1,.3)],13),img("rocket",38,78,22,22,16),
+  live(22,112,74,122,white,1.05,16),live(21,112,86,117,teal,.9,16),
   box(edge,100,94,146,3,15),{...progress(20,100,94,146,3,teal),layer:16}
 ];
 const bulk=[
@@ -396,8 +400,8 @@ sw.waveSize={anim_type:"size",from:[90,90],to:[126,126],duration:.8,easing:"out_
 sw.waveFade={anim_type:"alpha",from:.8,to:0,duration:.8,easing:"linear",next:"@starwell.waveFade"};
 sw.pulseUp={anim_type:"alpha",from:.35,to:1,duration:.34,easing:"in_out_sine",next:"@starwell.pulseDown"};
 sw.pulseDown={anim_type:"alpha",from:1,to:.35,duration:.34,easing:"in_out_sine",next:"@starwell.pulseUp"};
-sw.claimUp={...sw.pulseUp,from:.18,to:.5,duration:.6,next:"@starwell.claimDown"};
-sw.claimDown={...sw.pulseDown,from:.5,to:.18,duration:.6,next:"@starwell.claimUp"};
+sw.claimUp={...sw.pulseUp,from:.12,to:.3,duration:.6,next:"@starwell.claimDown"};
+sw.claimDown={...sw.pulseDown,from:.3,to:.12,duration:.6,next:"@starwell.claimUp"};
 const surge=has("o1",-94,-2,186,144,[
   {...img("aura",0,0,150,144),color:rgb(gold),anims:["@starwell.pulseUp"]},
   {...img("wave",0,0,90,90,2),color:rgb(gold),anims:["@starwell.waveSize","@starwell.waveFade"]}
@@ -407,7 +411,8 @@ const reactor=[
   button(93,-17,38,34,34,t=>surface(t?gold:edge,t===2?"28405d":panel,34,34)),
   {...progress(94,-17,38,30,30,"c98a2b","down"),layer:13},
   img("bolt",-17,38,18,22,17),
-  has("c1",-22,15,62,13,[label("starwell.overcharge",0,0,62,gold,.85)],17)
+  plate(ink,-17,14,44,9,16,.85),label("starwell.overcharge",-17,16,46,blue,.72,17),
+  has("c1",-17,14,46,13,[plate(ink,0,0,44,9),label("starwell.overcharge",0,2,46,gold,.72,2)],18)
 ];
 const mission=[
   button(91,-94,90,178,25,t=>[...surface(t?gold:edge,t?"203350":panel,178,25)]),
@@ -423,8 +428,8 @@ sw.playView=group(0,0,380,210,[
   has("d1",-166,40,24,20,[bob("drone",0,0,24,20)],7),
   surge,arrive("reactor",reactor,0,14,.1,.24,3),
   arrive("heading",[
-    box(ink,0,-94,376,23,1,.62),plate(ink,-94,-70,160,15,1,.62),
-    live(23,-94,-70,156,white,1.12),
+    box(ink,0,-94,376,23,1,.85),plate(ink,-94,-70,160,15,1,.9),
+    live(23,-94,-68,156,white,1.12),
     ...[1,2,3,4,5].flatMap(k=>[plate(dim,-124+10*k,-58,8,4,2),has("n"+k,-124+10*k,-58,8,4,[plate(k===5?white:gold,0,0,8,4)],4)]),
     img("word",-145,-96,78,14,5),live(24,-76,-94,64,blue,.82),live(17,-14,-94,58,white,.95),
     img("ore",22,-96,14,14,6),live(15,67,-95,72,gold,1.32),live(16,117,-94,68,teal,.95),
@@ -446,17 +451,27 @@ function menu(confirm,virtual=false) {
   const item=(i,x,text,c)=>button(i,x,69,112,25,t=>[
     plate(t?white:c,0,0,112,25),label(text,0,2,112,ink)
   ],i===9?keys:[]);
-  const options=button(14,0,40,234,22,t=>[plate(t?white:gold,0,0,234,22),label("starwell.touchoptions",0,2,232,ink)]);
-  const vows=button(114,0,18,234,24,t=>surface(t?white:violet,t?"3a2b66":"2a2150",234,24));
-  const stats=[36,37,117,118].map((id,k)=>live(id,0,-28+14*k,260,[teal,gold,blue,violet][k],.95));
+  const options=button(14,0,42,234,20,t=>[...surface(t?white:edge,t?"294367":panel,234,20),label("starwell.touchoptions",0,2,232,white)]);
+  const chips=["rocket","drone","lens","core"].flatMap((icon,k)=>{
+    const x=-88.5+59*k;
+    return [button([114,125,126,127][k],x,18,57,28,t=>surface(t?white:edge,t?"294367":panel,57,28)),
+      has("v"+k,x,18,57,28,[plate(violet,0,0,57,28),plate("3a2b66",0,0,55,26,2)],12),
+      img(icon,x,12,14,14,17),label(k?"starwell.tool."+(k-1):"starwell.vow.0",x,27,55,white,.8,17),
+      has("s"+k,x+22,9,4,4,[box(teal,0,0,4,4)],17)];
+  });
+  const vows=[has("y0",0,18,234,28,[plate("3a2b66",0,0,234,28),label("starwell.keep",0,2,230,white,1,3)]),
+    has("y1",0,0,380,210,chips)];
+  const stats=[[36,"shard"],[124,"prism"],[37,"ore"],[117,"comet"],[119,"bolt"],[128,"rocket"]].flatMap(([id,icon],k)=>{
+    const x=-90+90*(k%3),y=-37+26*Math.floor(k/3);
+    return [group(x,y,86,24,surface(edge,panel,86,24)),img(icon,x-31,y,icon==="bolt"?11:14,14,5),
+      live(id,x+9,y-2,62,white,.95,5),label("starwell.log."+k,x+9,y+8,62,blue,.76,5)];
+  });
   return [...surface(edge,panel,286,190),
-    img("word",0,-76,94,16,4),
-    label(confirm?"starwell.confirm":"starwell.log",0,-50,232,white,1.3),
-    ...(confirm?[live(38,0,-26,264,teal),label("starwell.reset",0,-11,270,blue,.95),vows,
-      live(115,0,20,230,white,1.05,16),live(116,0,41,268,violet,.92)]:
-    [...stats,...(virtual?[options]:[desktop(label("starwell.tip",0,33,270,white,.94)),
-     desktop(label("starwell.quithelp",0,47,268,blue,.9)),
-     touch(options)])]),
+    img("word",0,confirm?-76:-81,94,16,4),
+    label(confirm?"starwell.confirm":"starwell.log",0,confirm?-50:-60,232,white,1.3),
+    ...(confirm?[live(38,0,-26,264,teal),label("starwell.reset",0,-11,270,blue,.95),...vows,live(116,0,43,272,violet,.92)]:
+    [...stats,live(118,0,12,260,violet,.9),label("starwell.tip",0,25,272,white,.88),
+     ...(virtual?[options]:[desktop(label("starwell.quithelp",0,43,268,blue,.9)),touch(options)])]),
     item(9,-61,confirm?"starwell.cancel":"starwell.resume",teal),item(confirm?11:10,61,confirm?"starwell.create":"starwell.back",confirm?gold:blue)];
 }
 const mouse={type:"input_panel",ignored:"$touch",size:[1,1],always_handle_pointer:true,follows_cursor:true,
