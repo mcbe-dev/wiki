@@ -2105,3 +2105,32 @@ Windows 정식판 1.26.71.1 x64, 키보드·마우스, 클래식 UI, 로컬 명�
 On Windows retail 1.26.71.1 a single weighted list with three `atlas_tile_variant` entries under the same `atlas_tile` animated all three colors. A single strip with the variant omitted animated every position with the same image. Advancing `atlas_index` gave errors at 1 and 2. The two walls kept the same colors through same-place rebuilding and rejoining. Player-chosen states survived a rejoin too but rerolled on replacement.
 
 [Results](results/reel.json) · [27 captures](../../static/img/rendering/reel/) · [Native notes](../../native-notes/addon-runtime/reel.md) · `node --test scripts/reel.test.mjs`
+
+## quiver
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, BP·RP 한 쌍씩, 엔티티 형식 1.26.70. 마우스와 키보드로 조작했다. 실험판 관찰자는 크리에이티브, 두 시연판에서는 생존 플레이어다.
+
+```sh
+node trials/addon-runtime/quiver.mjs quiver-lab
+node trials/addon-runtime/quiver.mjs Quiver.mcaddon --demo
+node trials/addon-runtime/quiver.mjs QuiverFilter.mcaddon --filter
+node --test scripts/quiver.test.mjs
+```
+
+### 생존에서 보관함 열기
+
+두 시연 팩에는 같은 과녁 ID가 있다. **각각 다른 월드에 한 팩만** 적용한다. 평지에 맞게 아래 두 Y 좌표를 바꾼다. 이 시험은 두 압축 파일 안의 BP와 RP를 그대로 각각의 새 월드에서 활성화했다. OS 가져오기 과정은 시험하지 않았다.
+
+1. `Quiver.mcaddon`에서 `/summon aw:q_meter "Quiver" -3.5 64 0.5`로 포탑을 놓는다. `/give @s stick 7`과 `/give @s arrow 3`을 입력한다. 포탑을 우클릭해 막대기는 첫 칸에, 화살은 마지막 칸에 넣는다.
+2. `/summon aw:q_mark 3.5 64 0.5 90 0`으로 과녁을 만든다. 포탑은 과녁 가족만 공격한다. 사격이 멈추면 막대기만 남았다. `/give @s arrow 7` 후 화살을 6번째 칸에 넣고 창을 그대로 둔다. 일곱 발 중 다섯 발, 네 발, 빈칸으로 바뀐 장면을 기록했다. [스크립트](quiver.js)는 안정 `@minecraft/server` 2.12.0으로 새 화살의 `owner`가 이 포탑인 경우에만 한 발을 뺀다.
+3. 별도 월드의 `QuiverFilter.mcaddon`은 스크립트가 없다. `/summon aw:q_list "Filter" -3.5 64 0.5`로 바꾸고 마지막 칸에는 일반 화살 한 발만 넣는다. 같은 과녁을 두고 연속 사격 뒤에도 그 화살을 다시 꺼낼 수 있었다. 조건은 유무만 본다.
+
+### 발사 시점과 수량을 함께 기록하기
+
+실험판은 안정 `@minecraft/server` 2.12.0을 쓴다. 버릴 수 있는 새 월드에서만 원점 근처에서 실행한다. X·Z −16~16 안에 바닥과 벽을 만들고 게임 모드, 시간, 날씨, 스폰, 명령 피드백과 카메라·HUD를 바꾼다. 두 시연 팩에는 이 로직이 없다.
+
+1. `/scriptevent aw:mag start` 뒤 `/scriptevent aw:mag suite`. `[mag]`의 `done`까지 기다린다. 7종을 360틱씩 관찰한다. 12번 칸에는 막대기 일곱 개를 두고 56틱에 26번 칸에 화살 한 발, 138틱에 26번 칸 비우기, 198틱에 0번 칸에 두 발, 285틱에 5번 칸에 한 발 순으로 조작한다. `edit`의 수량 변동과 `spawn` 때의 실제 차감을 구분한다.
+2. `/scriptevent aw:mag edges`는 14회, 각 150틱이다. 빈 칸, 마지막 칸만, 중간과 마지막 칸 혼합, 과녁 없음, 가림벽 제거, 도중 회수, 포탑 두 개를 대조한다. 위치·수량은 `at`, 발사와 명중 수는 `doneCase`를 본다. 단일 포탑에 세 발을 넣으면 5번 칸 두 발부터 쓰고 26번 칸 한 발을 썼다. `owner`를 기준으로 한 포탑은 세 발, 다른 포탑은 한 발을 각각 썼다.
+3. 직접 조작은 `/scriptevent aw:mag put meter manual` 뒤 `/scriptevent aw:mag load 26 1`로 한 발 장전한다. `put fire last`나 `put meter last` 직후 `load 26 0`을 넣어 마지막 화살을 회수한다. 입력과 사격 틱은 달라질 수 있다. `put meter block`이면 60틱에 벽을 치운다. `/scriptevent aw:mag check`와 `/scriptevent aw:mag stop`으로 기록·종료한다. `/camera @s clear`와 `/hud @s reset` 뒤 월드를 폐기한다.
+
+[생성기](quiver.mjs) · [관찰 코드](quiver-lab.js) · [781행 기록](results/quiver.json) · [네이티브 판독](../../native-notes/addon-runtime/quiver.md) · [촬영](../../static/img/design/addon-runtime/quiver)

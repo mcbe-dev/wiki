@@ -924,6 +924,38 @@ Windows 정식판 1.26.71.1의 실험 기능을 끈 로컬 월드에서 커스�
 - 사망 시 인벤토리 드롭은 스크립트로 막을 수 없다(die beforeEvent에서 컨테이너를 쓸 수 없음).
 - 엔티티 인벤토리 제목은 **이름을 설정하는 경로도 함께 확인한다**. Windows 1.26.70.3의 이름표 시험(2026-12-10)에서는 `minecraft:nameable`과 이름표가 모두 있을 때만 이름이 표시됐다 `{실측}`. 나머지는 `알 수 없음`이었다. 같은 lang 파일의 아이템 이름은 보였지만 `entity.<id>.name`은 제목에 쓰이지 않았다. Windows 1.26.71.1 로컬 월드에서 `/summon`으로 지정한 이름은 `nameable`을 추가해야 제목과 이름 선택자에 반영됐다. 반면 스크립트로 `Entity.nameTag`를 설정한 상자는 이 구성 요소 없이도 제목이 보였다. [선물 상자 UI](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [두 방식 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
 
+import Quiver from '@site/src/examples/Quiver.mdx';
+
+### 화살을 한 발씩 쓰는 포탑
+
+**빈 포탑을 멈추려면** [`minecraft:shooter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_shooter?view=minecraft-bedrock-stable)의 `projectiles` 목록 안에서만 `def`를 지정한다. [`has_equipment`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable)에 `subject: "self"`와 `domain: "inventory"`를 주면 포탑의 보관함에서 화살을 찾는다. `shooter` 바로 아래에도 `def`를 두면 조건을 통과한 항목이 없을 때 그 탄종을 쏜다.
+
+**한 발씩 소비하려면** 아래 스크립트까지 적용한다. 조준·시야 확인·발사는 기본 AI에 맡긴다. 새 화살이 생기면 [`owner`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityprojectilecomponent?view=minecraft-bedrock-stable)로 포탑을 확인하고 [`container`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable)에서 앞쪽 화살 칸부터 한 발 뺀다. 한 발 남은 [슬롯](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/containerslot?view=minecraft-bedrock-stable)은 `setItem()`으로 비운다. 새 화살을 추가로 만들지 않는다. 이 예제는 빗나가도 한 발을 쓴다.
+
+<Quiver />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 엔티티 형식 1.26.70, 기록·차감용 안정 `@minecraft/server` 2.12.0. 7블록 앞에 과녁을 두고 각 포탑을 360틱씩 관찰했다. 보관함에는 막대기 7개를 두었다. 56틱에 26번 칸에 화살 한 발을 넣고 138틱에 그 칸을 비웠다. 198틱에 0번 칸에 두 발, 285틱에 5번 칸에 한 발을 넣었다. 칸 번호는 0부터 센다.
+
+| 방식 | 전체 발사 수 | 마지막 화살 재고 |
+| --- | ---: | ---: |
+| 기본 `def`만 화살 | 16 | 3 |
+| 화살 조건과 기본 `def`가 모두 화살 | 16 | 3 |
+| 조건에 맞으면 화살, 기본 `def`는 눈덩이 | 화살 11, 눈덩이 5 | 3 |
+| 조건부 목록만 | 11 | 3 |
+| [`fire_at_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_fire_at_target?view=minecraft-bedrock-stable)의 `filters` | 12 | 3 |
+| [환경 센서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_environment_sensor?view=minecraft-bedrock-stable)로 공격 그룹 교체 | 10 | 3 |
+| 조건부 목록과 차감 스크립트 | 4 | 0 |
+
+조건부 목록만 쓰면 한 발로 70·91·112·133틱에 쐈다. 화살을 꺼낸 뒤 멈췄고 다시 넣자 217틱에 재개했다. 차감 스크립트는 68·215·236·299틱에 각각 한 발씩 썼고 두 발이 과녁을 맞혔다. 다른 시험에서는 과녁이 없을 때 세 발을 보존했고, 60틱에 벽을 치우자 82·103·124틱에 발사했다. 포탑 두 개가 같은 과녁을 쏠 때도 각자 가진 세 발과 한 발만 소비했다.
+
+| 생존에서 마지막 칸에 세 발 장전 | 발사 후 첫 칸의 막대기만 남음 |
+| --- | --- |
+| ![Quiver 보관함의 첫 칸에 막대기 7개, 마지막 칸에 화살 3개.](/img/design/addon-runtime/quiver/loaded.png) | ![Quiver의 마지막 칸이 비고 막대기 7개가 남았다.](/img/design/addon-runtime/quiver/spent.png) |
+
+**생존 시연**에서는 평지 위에서 `/summon aw:q_meter "Quiver" -3.5 64 0.5`로 포탑을 놓고 우클릭해 일반 화살을 넣는다. `/summon aw:q_mark 3.5 64 0.5 90 0`으로 과녁을 둔다. 두 Y를 바닥 높이에 맞춘다. 포탑은 `aw_q_mark` 가족만 조준한다. 기존 과녁 앞에서 다시 일곱 발을 넣으면 보관함을 열어 둔 채 수량이 줄었다. 별도 월드에 스크립트 없는 비교 팩만 적용하고 `/summon aw:q_list "Filter" -3.5 64 0.5`로 바꾸면 연속 발사 후에도 마지막 화살을 다시 꺼낼 수 있다.
+
+[생성 후 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityspawnafterevent?view=minecraft-bedrock-stable)에서 재고가 없으면 화살을 제거한다. 같은 틱의 명중까지 취소된다는 보장은 없다. `fire_at_target` 대조군에서 마지막 화살을 꺼낸 틱에 탄 생성도 기록된 적이 있다. 특수 화살의 효과 이전, 다른 팩이 같은 포탑을 사수로 지정한 경우, 원격 동시 조작은 확인하지 않았다. [생성기와 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quiver) · [781행 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quiver.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quiver.md)
+
 ### 장비
 
 - 장비 장착은 `minecraft:equipment`(piglin 참고)를 쓴다. 인챈트/트림 방어구는 `/loot replace entity @s slot.armor.chest 0 loot "equipment/trial_chamber_diamond"`, `queue_command`의 `replaceitem entity @s slot.armor.feet 1 id`로 준다.

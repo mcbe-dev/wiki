@@ -924,6 +924,38 @@ Sand still qualified when `target_blocks` specified only clay. With `["minecraft
 - Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
 - For entity inventory titles, **check how the name was set**. The name tag test on Windows 1.26.70.3 (2026-12-10) showed the name only with both `minecraft:nameable` and a name tag `{measured}`. Other cases showed `Unknown`. Item names in the same lang file appeared but `entity.<id>.name` did not supply a title. In a local Windows 1.26.71.1 world, names passed to `/summon` matched the title and name selector only after adding `nameable`. Setting `Entity.nameTag` in script produced a visible title even without that component. [Gift box layout](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [Compare both methods](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
 
+import Quiver from '@site/src/examples/Quiver.mdx';
+
+### A turret that spends one arrow per shot
+
+**To stop when empty**, put `def` only inside the `projectiles` list of [`minecraft:shooter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_shooter?view=minecraft-bedrock-stable). Set [`has_equipment`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable) to `subject: "self"` and `domain: "inventory"` to look for an arrow in the turret's container. A `def` directly under `shooter` supplies a fallback projectile when no entry matches.
+
+**To spend one arrow per shot**, add the script below. The built-in AI handles aiming, line of sight and firing. On a new arrow, identify its turret by [`owner`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityprojectilecomponent?view=minecraft-bedrock-stable) and deduct one from the first arrow stack in its [`container`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable). Clear the [slot](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/containerslot?view=minecraft-bedrock-stable) with `setItem()` when one remains. The script creates no additional projectile. Misses cost an arrow too.
+
+<Quiver />
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0 for recording and spending arrows. Each turret faced a target seven blocks away for 360 ticks. Seven sticks stayed in the container. Put one arrow in slot 26 at tick 56 and clear that slot at tick 138. Put two arrows in slot 0 at tick 198 and one in slot 5 at tick 285. Slots are zero-based.
+
+| Configuration | Projectiles fired | Arrows left |
+| --- | ---: | ---: |
+| Default arrow `def` only | 16 | 3 |
+| Conditional arrow and default arrow `def` | 16 | 3 |
+| Conditional arrow, snowball as default `def` | 11 arrows, 5 snowballs | 3 |
+| Conditional list only | 11 | 3 |
+| [`fire_at_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_fire_at_target?view=minecraft-bedrock-stable) with `filters` | 12 | 3 |
+| [Environment sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_environment_sensor?view=minecraft-bedrock-stable) toggling an attack group | 10 | 3 |
+| Conditional list and debit script | 4 | 0 |
+
+The list alone allowed four shots at ticks 70, 91, 112 and 133 on a single arrow. Removing it stopped firing. After a refill, firing resumed at tick 217. The script spent one each at ticks 68, 215, 236 and 299 with two hits. In separate trials the turret kept all three arrows without a target, and fired at ticks 82, 103 and 124 after a wall came down at tick 60. Two turrets sharing a target spent their own reserves of three and one.
+
+| Three arrows loaded in Survival | Only sticks remain after firing |
+| --- | --- |
+| ![Seven sticks in the first slot of Quiver and three arrows in the last.](/img/design/addon-runtime/quiver/loaded.png) | ![The last slot is empty and all seven sticks remain.](/img/design/addon-runtime/quiver/spent.png) |
+
+**Try the demo** on level ground. Run `/summon aw:q_meter "Quiver" -3.5 64 0.5`, right-click the turret and load regular arrows. Set up a target with `/summon aw:q_mark 3.5 64 0.5 90 0`. Adjust both Y coordinates to the floor surface. Only the `aw_q_mark` family attracts fire. Reloading seven more arrows with the target in place let us watch the count fall while the container stayed open. In a separate world with only the script-free comparison pack, use `/summon aw:q_list "Filter" -3.5 64 0.5` instead. We could take back the last arrow after repeated shots.
+
+The [after-spawn handler](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityspawnafterevent?view=minecraft-bedrock-stable) removes the arrow if it finds no stock. This cannot guarantee cancellation of a hit in the same tick. In one `fire_at_target` control run the last withdrawal and a spawn shared a tick. We have not tested tipped arrow effects, other packs assigning the turret as owner or concurrent remote access. [Generator and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quiver) · [781 log entries](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quiver.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quiver.md)
+
 ### Equipment
 
 - Equipment is given with `minecraft:equipment` (see piglin). Enchanted/trimmed armor is given with `/loot replace entity @s slot.armor.chest 0 loot "equipment/trial_chamber_diamond"` or `replaceitem entity @s slot.armor.feet 1 id` in `queue_command`.

@@ -1,0 +1,58 @@
+```json title="entities/meter.json · components"
+{
+  "minecraft:inventory": {
+    "container_type": "container",
+    "inventory_size": 27,
+    "private": false,
+    "can_be_siphoned_from": false
+  },
+  "minecraft:shooter": {
+    "power": 1.5,
+    "projectiles": [
+      {
+        "def": "minecraft:arrow",
+        "filters": {
+          "test": "has_equipment",
+          "subject": "self",
+          "domain": "inventory",
+          "value": "minecraft:arrow"
+        }
+      }
+    ]
+  },
+  "minecraft:behavior.ranged_attack": {
+    "priority": 2,
+    "attack_range": { "min": 0, "max": 12 },
+    "attack_interval": { "min": 1, "max": 1 }
+  }
+}
+```
+
+```js title="scripts/quiver.js"
+import { EntityInitializationCause, world } from '@minecraft/server';
+
+export function spendArrow(box) {
+  if (!box?.isValid) return false;
+  for (let i = 0; i < box.size; i++) {
+    const slot = box.getSlot(i);
+    if (!slot.hasItem() || slot.typeId !== 'minecraft:arrow') continue;
+    if (slot.amount === 1) slot.setItem();
+    else slot.amount -= 1;
+    return true;
+  }
+  return false;
+}
+
+world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
+  if (cause === EntityInitializationCause.Loaded || !entity.isValid) return;
+  if (entity.typeId !== 'minecraft:arrow') return;
+  const turret = entity.getComponent('minecraft:projectile')?.owner;
+  if (turret?.typeId !== 'aw:q_meter') return;
+  try {
+    if (spendArrow(turret.getComponent('minecraft:inventory')?.container)) return;
+  } catch (error) {
+    console.warn('[quiver] Could not debit the turret. ' + error);
+  }
+  if (entity.isValid) entity.remove();
+});
+```
