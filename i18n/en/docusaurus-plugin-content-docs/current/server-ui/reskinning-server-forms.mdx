@@ -6,6 +6,7 @@ sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wi
 ---
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
+import FirstInk from '@site/src/examples/FirstInk.mdx';
 
 The text and buttons of a server form are decided by the server, but the shape is decided by the client's `server_form.json`. If the server sends a resource pack along and edits this file, the same form data can draw completely different screens (chest, table, advancement tree, shop). This page organizes the method in the order of concept, structure example, rules and measurements. The vanilla form structure is in section 8 of [Server form API and form types](./modal-forms.mdx).
 
@@ -429,6 +430,41 @@ The proceed button is a button that has `$pressed_button_name: "button.form_butt
 - **Text that holds only a number** `{record}`: Values that read as numbers (`" 219"`, `"1,532/4,096"`) did not show in a label. Send them as text that starts with a color code, or make them a string with `'§r' + value` inside a variable expression (EXP-15). A one-digit numeric flag also becomes a number and breaks text comparison, so write flags as letters (`a` to `k`). Chest-UI uses the unknown format code `§z` as a prefix to keep the result a string: `(('§z') + (('%.8s' * T) - ('%.6s' * T)))` (TXT-18).
 - **Expressions in the variables block** `{record}`: A count expression only evaluated when placed in the label's own `variables` block. Expressions in the parent panel's `variables` or `('§r' + $variable)` inside `text` were not evaluated. Using an expression from a variables block inside another expression was also not evaluated.
 - **Input form text** `{record}`: The text of the vanilla input field is white, so it is invisible on a light card.
+
+### First Ink
+
+**To type as soon as a form opens**, first try a plain form with a single `textField` in the first row. When the [first field had a white border](/img/design/addon-runtime/first-ink-pilot-stock-before.jpg), we could [type `Ink` without moving the mouse](/img/design/addon-runtime/first-ink-pilot-stock-typed.jpg). [Moving the pointer outside before typing `Blue`](/img/design/addon-runtime/first-ink-pilot-stock-away-typed.jpg) produced an empty response string.
+
+For [click-free typing](/img/design/addon-runtime/first-ink-pilot-chat.jpg) like the [stock chat field](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chat_screen.json#L360), set `always_listening: true` on **the edit box itself**. This example places it in the initial layout. The table shows the single field's response after typing and then clicking the standard submit button.
+
+| How the first field was added | Type `Ink` on opening | Move outside the form and type `Blue` |
+| --- | --- | --- |
+| Row created by a factory with `always_listening` | [Empty](/img/design/addon-runtime/first-ink-pilot-listen-typed.jpg) | Empty |
+| Directly in the initial layout | `Ink` | [Empty](/img/design/addon-runtime/first-ink-static-no-away-typed.jpg) |
+| In the initial layout with `always_listening` | `Ink` | [`Blue`](/img/design/addon-runtime/first-ink-static-away-typed.jpg) |
+
+For this factory row, [priority 1 alone](/img/design/addon-runtime/first-ink-pilot-rank-typed.jpg) and [both options together](/img/design/addon-runtime/first-ink-pilot-both-typed.jpg) also produced empty strings. The [unmodified row](/img/design/addon-runtime/first-ink-pilot-blank-typed.jpg) accepted text after [a click](/img/design/addon-runtime/first-ink-pilot-click-typed.jpg) or [pressing Up](/img/design/addon-runtime/first-ink-pilot-blank-down-typed.jpg). In the initial layout with `always_listening` off, [hovering the field](/img/design/addon-runtime/first-ink-static-no-over-typed.jpg) also worked. Check the [white border](/img/design/addon-runtime/first-ink-static-before.jpg), blinking caret and submitted text separately.
+
+**Keep the stock form working**
+
+1. Connect `custom_input` to `#custom_input_text` as in the [stock input row](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/server_form.json#L586). Put `@common.text_edit_box` in the first row of a `custom_form` stack. Place the setting on that control.
+2. Show the custom row only when both the title and submit caption match. Hiding just the parent panel still let the [same row on a different form](/img/design/addon-runtime/first-ink-static-stock-away-typed.jpg) receive text after moving the mouse outside. The example binds both `#enabled` and `#visible` on the edit box itself, with `visible` as the binding condition for the text and placeholder.
+3. Use `insert_after` to add the row **after** `generated_form` in `custom_form_scrolling_content`. Inserting it before the list [removed initial focus](/img/design/addon-runtime/first-ink-guarded-stock-before.jpg) from the stock form. Moving it after the list restored the [original border](/img/design/addon-runtime/first-ink-ordered-stock-before.jpg) and [first keystrokes](/img/design/addon-runtime/first-ink-ordered-stock-typed.jpg). After moving outside, the [stock form stayed empty](/img/design/addon-runtime/first-ink-ordered-stock-away-typed.jpg) and the [custom form accepted `Blue`](/img/design/addon-runtime/first-ink-ordered-away-typed.jpg).
+
+This is the first edit box from the [full UI](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/first-ink.mjs). Place the object in the stack's `controls` array. The source form must have a row at position 0. Higher fixed indices can [extend another form's response](../guides/reskin-server-form.mdx#twin-signals).
+
+<FirstInk />
+
+**Try the example**
+
+1. Install the repository dependencies and run `node trials/addon-runtime/first-ink.mjs ink-demo` in the root. Import `FirstInk.mcaddon` from the new folder. Enable both packs in a practice world with commands on. No experiments are required.
+2. Enter `/scriptevent aw:ink open`. [Open the form](/img/design/addon-runtime/first-ink-release-away-before.jpg), move the pointer outside it and [type `Blue`](/img/design/addon-runtime/first-ink-release-away-typed.jpg) without clicking a field. Press `Check ink` for the result. The [diagnostic world](/img/design/addon-runtime/first-ink-stable-away-typed.jpg) also returned `Blue`. The behavior pack alone returned `Ink` with [no prior movement](/img/design/addon-runtime/first-ink-plain-open-typed.jpg) and an empty string [after moving outside](/img/design/addon-runtime/first-ink-plain-away-typed.jpg).
+3. Enter `/scriptevent aw:ink pair` to [open two fields](/img/design/addon-runtime/first-ink-stable-pair-before.jpg). Move outside and [type `Blue`](/img/design/addon-runtime/first-ink-stable-pair-first.jpg). [Click the second field and type `Red`](/img/design/addon-runtime/first-ink-stable-pair-second.jpg). Submit to see [two distinct values](/img/design/addon-runtime/first-ink-stable-pair-receipt.jpg). The [shipped build](/img/design/addon-runtime/first-ink-release-pair-typed.jpg) also kept `Ink` and `Red` separate. The second field is created only for this form. Only the first has `always_listening`.
+4. On `open`, [after entering `Mint`](/img/design/addon-runtime/first-ink-stable-cancel.jpg), the form remained on screen after one Esc and [canceled on the second](/img/design/addon-runtime/first-ink-stable-cancel-receipt.jpg). Replace the final argument with `same` to try a [matching title with a different submit button](/img/design/addon-runtime/first-ink-stable-same-away-typed.jpg). It ignored characters typed with the pointer outside. The [switch-only form](/img/design/addon-runtime/first-ink-stable-toggle-typed.jpg) opened by `toggle` returned `[false]`.
+
+The [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/first-ink.js) accepts up to 12 ASCII letters per line in this exercise and discards the values. Another form using both captions selects the same layout. Validate the row count and types for each form.
+
+Tested on Windows release 1.26.71.1, Classic UI, local Creative with `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. The trials used Latin text. Touch keyboard activation, controllers, IME composition and remote servers remain untested. [Trial data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/first-ink.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/first-ink.md)
 
 ## 8. Screen host `{measured}`
 

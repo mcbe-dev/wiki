@@ -2321,3 +2321,18 @@ Windows 1.26.71.1 정식, 로컬 평지, 실험 기능·멀티플레이 끔. BP�
 - `node trials/addon-runtime/cirrus/build.mjs sky cirrus-out`으로 만든 예제 팩에서 `/summon cirrus:lantern ~ ~ ~4 0 0`을 실행한다. `/event entity @e[type=cirrus:lantern,c=1] cirrus:start` 후 60초 안에 시각과 뼈 위치를 바꾼다. 해와 구름은 같은 로컬 오프셋을 쓰고 구름만 시간 커브로 물들인다.
 - 비교용 `anchor`에서 부모는 로컬 위치를 끄고 두 칸 옮겼다. 일반·수동 자식은 부모 위치, `emitter_bound`는 로케이터에 생겼다. 바인딩 자식에도 같은 오프셋을 주면 둘이 겹쳤다. 움직임은 위치 플래그를 양쪽에서 켜 비교했다.
 - `transfer`에서 로컬 부모의 즉시 일반·수동 자식이 원점에 겹쳤다. 타임라인 2.0초는 로케이터에 생겼다. 임시 변수를 읽기만 하는 행도 같은 이름을 앞서 쓴 다른 효과의 값을 받았다. `node --test scripts/cirrus.test.mjs`는 팩과 캡처를 함께 확인한다.
+
+## first-ink
+
+[한국어](../../docs/server-ui/reskinning-server-forms.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/reskinning-server-forms.mdx) · [스크립트 옵션](../../docs/server-ui/modal-forms.mdx) · [생성기](first-ink.mjs) · [스크립트](first-ink.js) · [응답 46쌍](results/first-ink.json) · [네이티브](../../native-notes/addon-runtime/first-ink.md) · [검사](../../scripts/first-ink.test.mjs)
+
+Windows 정식 1.26.71.1, 클래식 UI, 키보드와 마우스, 로컬 크리에이티브 평지에서 확인했다. 명령 허용, 실험과 멀티플레이 꺼짐, `@minecraft/server` 2.12.0, `@minecraft/server-ui` 2.4.0이다. 키보드 문자 입력과 포인터 이동, 실제 폼 응답을 비교했다. 입력 도중에는 채팅 메시지를 전송하지 않았다.
+
+1. 저장소 루트에서 의존성을 설치한 뒤 `node trials/addon-runtime/first-ink.mjs ink-demo`를 실행한다. 새 경로에 생긴 `FirstInk.mcaddon`을 가져와 명령을 켠 연습 월드에서 행동 팩과 리소스 팩을 적용한다.
+2. `/scriptevent aw:ink open`으로 연다. 포인터를 창 밖으로 옮기고 클릭 없이 `Blue`를 쓴다. [화면에 글자가 나타난 뒤](../../static/img/design/addon-runtime/first-ink-release-away-typed.jpg) `Check ink`를 눌러 응답을 확인한다. 기본 폼은 같은 동작에 빈칸이 돌아왔지만 마우스를 가만히 두면 바로 입력됐다.
+3. `/scriptevent aw:ink pair`에서 [첫 칸에 Blue](../../static/img/design/addon-runtime/first-ink-stable-pair-first.jpg)를 쓰고 두 번째 칸을 클릭해 Red를 넣는다. [응답은 두 문자열](../../static/img/design/addon-runtime/first-ink-stable-pair-receipt.jpg)이다. 한 줄에 영문자 12개까지 받는다. 값은 저장하지 않는다. `open`에서 글자를 쓴 뒤 Esc를 한 번 누르자 폼이 남았고 두 번째에 취소됐다.
+4. 마지막 인수를 `same`이나 `stock`으로 바꿔 한 문구만 같은 일반 입력칸도 시험한다. `toggle`은 스위치 하나만 열고 [기본 상태](../../static/img/design/addon-runtime/first-ink-stable-toggle-typed.jpg)로 제출하면 `[false]`다. 두 문구가 모두 같은 폼은 같은 모양을 쓴다.
+
+첫 `edit_box`를 `generated_form` 바로 뒤에 두고 `always_listening`을 켰다. 부모만 감추면 다른 폼의 응답도 달라졌다. 입력칸에 직접 `#visible`과 `#enabled`를 연결했고 두 번째 칸은 필요한 폼에서만 생성한다. 주요 대조군은 기록의 `variants`를 본다.
+
+출력 폴더의 `ink`는 배포본, `trace`는 진단용, `stock`은 행동 팩 대조군이다. 월드용 폴더를 따로 쓸 때는 각각 다른 새 월드에 적용한다. 진단용에는 예제 단어만 쓴다. `node --test scripts/first-ink.test.mjs`로 구조, 기록과 파일을 검사한다. 터치 키보드, 패드, 한글 조합 입력, 원격 서버는 미측정이다.

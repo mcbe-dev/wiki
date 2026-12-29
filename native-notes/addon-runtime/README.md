@@ -404,3 +404,7 @@
 ## cirrus
 
 [부모 입자의 이벤트 위치와 자식의 시간](cirrus.md)
+
+## first-ink
+
+[모달 폼을 열고 클릭하기 전에 문자 받기](first-ink.md)
