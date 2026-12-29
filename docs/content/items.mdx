@@ -583,7 +583,62 @@ Windows 정식판 1.26.71.1 한국어 로컬 평지, 실험 기능 끔. 계측�
 | 제작대 염색 없음(Java 기능) | `minecraft:dyeable`은 가마솥, 색이 고정된 변형은 색마다 레시피 |
 | 번들 `storage_weight_modifier` 무시 | 스크립트 컨테이너(중첩은 렉) |
 | 커스텀 인챈트 불가 | 오프핸드 책 같은 아이템 + 스크립트, `minecraft:glint` |
-| 아이템 컴포넌트를 묻는 Molang 쿼리 없음 | 아이템에 `minecraft:tags`(예: `custom:comp`)를 주고 `query.equipped_item_any_tag('slot.weapon.mainhand', 'custom:comp')` |
+| 손에 든 아이템의 기능을 구분하고 싶음 | [Molang 태그·ID, BP 필터, 스크립트 비교](#checking-components-on-held-items) |
+
+### 손에 든 아이템의 컴포넌트 확인하기
+
+import HandLensQueries from '@site/src/examples/HandLensQueries.mdx';
+import HandLensFilter from '@site/src/examples/HandLensFilter.mdx';
+import HandLensRead from '@site/src/examples/HandLensRead.mdx';
+
+**화면에서 아이템 종류를 구분**하려면 Molang으로 ID나 직접 붙인 태그를 읽는다. **상호작용 조건**에는 BP의 `has_item_with_component`를 쓸 수 있다. **실제 값**이 필요하면 스크립트에서 해당 컴포넌트가 노출되는지 먼저 확인한다. 세 방법은 같은 아이템에서도 결과가 다를 수 있다.
+
+#### RP에서 태그와 ID 구분하기
+
+예제의 `lens:field`와 `lens:mark`는 모두 아이템 `components`에 `"minecraft:tags": {"tags":["lens:marked"]}`를 둔다. 렌더 컨트롤러에서 다음 세 본을 켜면 주손의 그룹, 주손의 정확한 아이템, 보조 손의 그룹을 따로 볼 수 있다.
+
+<HandLensQueries />
+
+`lens:mark`에는 내구도가 없다. `lens:tool`에는 내구도가 있지만 태그가 없다. 태그로 기능을 구분하려면 해당 기능이 있는 아이템에만 일관되게 붙인다. [Molang 쿼리 목록](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions?view=minecraft-bedrock-stable)과 이 빌드의 등록부에서 임의의 아이템 컴포넌트 이름을 받는 범용 쿼리는 찾지 못했다. 클라이언트 엔티티 `scripts.initialize`에 넣은 `q.has_item_with_component`, `q.item_has_component`, `q.equipped_item_has_component`, `q.has_component`는 모두 해석 오류가 났다.
+
+![손에 든 아이템에 따라 Molang, 엔티티 필터, 스크립트의 판정을 표시한 비교판](/img/content/hand-lens/board.png)
+
+비교판에서 청록색은 위의 세 식이다. 노란색은 BP 필터의 `subject: self`, 보라색은 `ItemStack.getComponent`로 객체를 읽은 경우다. 두 묶음 모두 DUR은 `minecraft:durability`, DMG는 `minecraft:damage`, MOD는 등록한 V2 컴포넌트 `lens:imprint`다. `+`는 일치, 짧은 선은 불일치다. `{실측}`
+
+| 주손 | BP 필터 | 스크립트에서 확인한 값 |
+| --- | --- | --- |
+| TOOL | 내구도 | 최대 23 |
+| BLADE | 공격력 | `minecraft:damage` 조회 결과 `undefined` |
+| SEAL | 없음 | `lens:imprint`의 `rank` 3 |
+| FIELD | 내구도, 공격력 | 최대 내구도 23, `rank` 3 |
+| SWORD, 바닐라 철 검 | 두 기본 컴포넌트 모두 불일치 | 최대 내구도 250 |
+| APPLE, 바닐라 사과 | 별도로 검사한 `minecraft:food` 일치 | `minecraft:food` 객체도 있음 |
+
+#### 스크립트 없이 플레이어가 든 물건에 반응하기
+
+표시등 엔티티의 `minecraft:interact.interactions`에 아래 항목을 둔다. `other`는 상호작용하는 플레이어, 이벤트의 `self`는 표시등이다. [전체 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hand-lens/gate.mjs)는 반대 조건에 `!=`를 쓴다. 두 이벤트가 `client_sync` 정수 속성 `latch:result`를 바꾸면 RP에서 `q.property('latch:result')`로 그림을 고른다.
+
+<HandLensFilter />
+
+![보라색 아이템이 보조 손에만 있을 때 빨간 X를 표시한 표시등](/img/content/hand-lens/offhand.png)
+
+![보라색 아이템을 주손으로 옮긴 뒤 초록색 체크를 표시한 표시등](/img/content/hand-lens/mainhand.png)
+
+보라색 `latch:blade`에만 `minecraft:damage` 7이 있다. 주손에 들고 표시등을 사용하면 초록색 체크가 떴다. 보조 손에만 들거나 주손의 노란 표식과 위치를 바꾸면 빨간 X가 떴다. 철 검도 X였다. **모든 무기**를 구분할 목적이라면 필요한 ID나 태그를 직접 정한다. 이 사례의 필터로 보조 손까지 검사한다고 가정하지 않는다. `{실측}`
+
+[공식 필터 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_item_with_component?view=minecraft-bedrock-stable)는 형식 1.21.130 이상을 안내한다. 예제는 이 형식을 쓴다. 비교판의 BP 엔티티 형식만 1.21.120으로 내렸을 때도 같은 결과가 나왔다. 두 경우 모두 최소 엔진은 1.26.70, 실행한 게임은 1.26.71.1이었다. 이전 게임 버전에서의 지원 범위는 확인하지 않았다.
+
+#### 스크립트에서 양손과 실제 값 읽기
+
+비교판 팩은 시작할 때 `lens:imprint`를 등록한다. 아래 함수의 기본값은 주손이다. `readHand(player, EquipmentSlot.Offhand)`로 보조 손을 따로 확인한다. [ItemStack 문서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstack?view=minecraft-bedrock-stable)
+
+<HandLensRead />
+
+`lens:blade`에는 공격력을 명시했는데도 `hasComponent('minecraft:damage')`가 거짓이었고 `getComponents()`에도 없었다. 스크립트에서 직접 만든 아이템의 수치가 꼭 필요하면 별도 설정이나 등록한 커스텀 컴포넌트 매개변수에 값을 둔다. 예제의 `rank`는 팩에서 직접 넣은 값이다.
+
+Windows 정식판 1.26.71.1의 로컬 평지 월드에서 실험 기능을 끄고 BP·RP 한 쌍씩 썼다. 표시등에는 스크립트가 없다. 비교판은 `@minecraft/server` 2.12.0을 썼다. 판의 커스텀 엔티티는 스크립트에서 `minecraft:equippable`을 얻을 수 없어 `replaceitem`과 슬롯별 `hasitem`으로 장비를 확인했다. 보라색 열은 같은 ID로 만든 새 스택을 읽었고 실제 플레이어 장비도 따로 읽어 대조했다. 모바일, BDS, 다른 플레이어 화면은 시험하지 않았다.
+
+[두 팩 만들기와 재현 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/hand-lens) · [손과 항목별 결과](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hand-lens.json) · [필터와 쿼리의 등록 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hand-lens.md)
 
 ## 15. 버전별 변화
 

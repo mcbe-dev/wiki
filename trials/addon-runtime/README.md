@@ -1674,3 +1674,21 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플
 2. `clocks` 후 `hold` → `hide` → `show`. 왼쪽의 서버 단계와 가운데 `pre_animation`에서 별도 누적한 `v.walk`만 같은 위치로 돌아왔다. 다시 `clocks`로 새로 소환해 `hold`, `check`를 하고 저장·종료 후 같은 월드에서 `return`으로 카메라를 맞춘다. 왼쪽의 서버 단계 30만 복원됐다. `resume`하면 세 모델 모두 걷는다. 정지 후 `seek 37`처럼 왼쪽 모델의 0~79단계를 직접 지정할 수도 있다. 프로세스를 종료했다가 다시 열어도 37단계였다. 별도 `hold`·`resume`을 반복해 11·30·48단계일 때 각 두 장을 읽었다. 오른쪽 모델에서 분홍 표식과 두 신발의 X 중심은 매 쌍 0.1픽셀 단위까지 같았고 노란 표시등 Y가 변했다. 서버 단계는 왼쪽 모델 값이며 세 모델이 동일 프레임에 맞춰진다는 뜻은 아니다.
 3. `move clock` 후 `go`로 막대기를 들어 걷게 한다. `hold`와 `resume`의 기록 사이 X는 -1.281에서 -0.267로 변했다. `stop`으로 막대기를 치운다. `move speed`와 `move distance`에 각각 `go` → 약 8초 뒤 `stop`을 반복한다. 둘 다 시각은 `q.modified_distance_moved * 0.8`이다. 전자는 속도 0.01 이하에서 빈 상태로 돌아가 다리가 내려갔고 후자는 계속 평가해 멈춘 보폭이 남았다. 각각의 종점은 다르다.
 4. `python trials/addon-runtime/stride-hold-read.py static/img/design/addon-runtime/stride-hold`에 NumPy와 Pillow가 필요하다. 출력과 결과 파일의 `pixels`를 비교한다. `node --test scripts/stride-hold.test.mjs`는 두 팩·문서 코드·단계 갱신·캡처와 로그를 검사한다. 네트워크 동기화 비용, 다수 개체, 다른 관전자 화면은 미측정이다.
+
+## hand-lens
+
+[손에 든 아이템 판정](../../docs/content/items.mdx#checking-components-on-held-items) · [예제 두 개](hand-lens/README.md) · [11행 비교](results/hand-lens.json) · [등록과 검사 경로](../../native-notes/addon-runtime/hand-lens.md)
+
+Windows 정식판 1.26.71.1 로컬 평지, 명령 허용, 실험 기능 끔, BP·RP 한 쌍. 최소 엔진 1.26.70. `$stage`는 `gate`, `demo`, `invalid`, `older` 중 하나이며 서로 다른 새 월드에 넣는다. `$lab`은 종료한 일회용 평지 월드다.
+
+```powershell
+node trials/addon-runtime/hand-lens/build.mjs $stage "$out\hand-$stage"
+node trials/addon-runtime/world.mjs "$out\hand-$stage" $lab "$out\hand-$stage.mcworld"
+node --test scripts/hand-lens.test.mjs
+python -B trials/addon-runtime/hand-lens/measure.py
+```
+
+1. 스크립트가 없는 `gate`에서는 `/summon latch:lamp ~ ~ ~3 0 0`으로 표시등을 부른다. `latch:blade`, `latch:mark`를 주손과 보조 손에 번갈아 들고 사용한다. `subject: other`의 `has_item_with_component`에 `minecraft:damage`를 준 조건이다. [주손의 보라색 아이템](../../static/img/content/hand-lens/mainhand.png)은 초록 체크, [보조 손으로 옮겼을 때](../../static/img/content/hand-lens/offhand.png)는 X였다. `/event entity @e[type=latch:lamp,c=1] latch:reset`으로 매번 초기화한다.
+2. `demo`는 서버 모듈 2.12.0이다. 앞쪽 +Z와 위쪽에 10블록을 비워 두고 `/scriptevent lens:board show`로 판을 만든다. 청록은 Molang, 노랑은 BP의 자기 장비 검사, 보라는 새 스택에서 반환된 스크립트 객체다. [원본 PNG](../../static/img/content/hand-lens/board.png)에서 99개 표시를 읽는 마지막 명령은 Pillow가 필요하다. 판을 치울 때 `/scriptevent lens:board clear`를 실행한다.
+3. 플레이어가 결과표의 11가지 장비 조합을 직접 들고 `/scriptevent lens:board read`로 양손을 확인한다. 커스텀 엔티티의 스크립트 장비 컴포넌트가 없어 판에는 `replaceitem`과 `hasitem`을 사용했다. 아이템마다 같은 타입의 새 스택으로 읽은 내용과 실제 플레이어가 든 스택을 별도로 대조했다.
+4. `invalid`는 RP `scripts.initialize`에서 후보 쿼리 4개를 거부하는 로그를 확인한다. `older`는 BP 엔티티 형식만 1.21.120으로 바꾼다. 마지막 두 단계는 배포본을 만들지 않는다. 각 로그는 종료 후 확인했다.

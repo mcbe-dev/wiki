@@ -583,7 +583,62 @@ Windows release 1.26.71.1, Korean UI, local flat worlds, experiments off. We ran
 | No crafting table dyeing (a Java feature) | `minecraft:dyeable` uses the cauldron; fixed color variants need one recipe per color |
 | Bundle `storage_weight_modifier` ignored | Script container (nesting lags) |
 | No custom enchantments | An item such as an offhand book + scripts, `minecraft:glint` |
-| No Molang query for item components | Give the item `minecraft:tags` (for example `custom:comp`) and use `query.equipped_item_any_tag('slot.weapon.mainhand', 'custom:comp')` |
+| Distinguish held items by feature | [Compare Molang tags and IDs, BP filters and scripting](#checking-components-on-held-items) |
+
+### Checking components on held items
+
+import HandLensQueries from '@site/src/examples/HandLensQueries.mdx';
+import HandLensFilter from '@site/src/examples/HandLensFilter.mdx';
+import HandLensRead from '@site/src/examples/HandLensRead.mdx';
+
+To **choose a visual**, use Molang to check an item ID or a tag you control. For **interaction conditions**, try the BP filter `has_item_with_component`. To **read a value**, check whether the Script API exposes that component. These checks can give different results on the same item.
+
+#### Checking tags and IDs in an RP
+
+In this example, both `lens:field` and `lens:mark` include `"minecraft:tags": {"tags":["lens:marked"]}` in their item `components`. These render controller entries toggle three bones to show a main-hand group, an exact main-hand item and an offhand group.
+
+<HandLensQueries />
+
+`lens:mark` has no durability. `lens:tool` has durability and no tag. If a tag represents a feature, apply it consistently to the items that offer it. The [Molang query list](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions?view=minecraft-bedrock-stable) and the registration code we inspected contained no general query taking an arbitrary item component name. In client entity `scripts.initialize`, `q.has_item_with_component`, `q.item_has_component`, `q.equipped_item_has_component` and `q.has_component` all failed to resolve.
+
+![An equipment board comparing Molang queries, entity filters and scripting components](/img/content/hand-lens/board.png)
+
+Teal shows the three expressions above. Gold shows BP filters with `subject: self`. Purple shows which objects `ItemStack.getComponent` returned. In both groups DUR is `minecraft:durability`, DMG is `minecraft:damage`, and MOD is the registered V2 component `lens:imprint`. A plus means a match and a dash means no match. `{measured}`
+
+| Main hand | BP filter matches | Values available to script |
+| --- | --- | --- |
+| TOOL | Durability | Maximum 23 |
+| BLADE | Damage | `undefined` for `minecraft:damage` |
+| SEAL | None | `rank` 3 from `lens:imprint` |
+| FIELD | Durability and damage | Maximum durability 23 and `rank` 3 |
+| SWORD, vanilla iron sword | Neither built-in component | Maximum durability 250 |
+| APPLE, vanilla apple | `minecraft:food` in a separate check | A `minecraft:food` object |
+
+#### Reacting to a player's item without scripts
+
+Put the following entry in the lamp entity's `minecraft:interact.interactions`. The interacting player is `other`, and the event targets the lamp itself. The [complete example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hand-lens/gate.mjs) uses `!=` for the opposite condition. The events change a `client_sync` integer, `latch:result`, which the RP reads with `q.property('latch:result')` to choose the texture.
+
+<HandLensFilter />
+
+![The lamp displays a red X with the purple item in the offhand](/img/content/hand-lens/offhand.png)
+
+![The lamp displays a green check after moving the purple item to the main hand](/img/content/hand-lens/mainhand.png)
+
+Only the purple `latch:blade` declares `minecraft:damage` 7. Using the lamp with it in the main hand produced a green check. Holding it only in the offhand, with either an empty main hand or the yellow marker, produced a red X. The iron sword also produced an X. To recognize **all weapons** in your pack, choose an explicit set of IDs or tags. Do not assume this filter checks both hands. `{measured}`
+
+The [official filter reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_item_with_component?view=minecraft-bedrock-stable) specifies format 1.21.130 or later. The examples use 1.21.130. Changing only the board's BP entity format to 1.21.120 gave the same results. Both tests used minimum engine 1.26.70 on game 1.26.71.1. Earlier game releases were not tested.
+
+#### Reading both hands and component values in script
+
+The board pack registers `lens:imprint` at startup. The function below defaults to the main hand. Call `readHand(player, EquipmentSlot.Offhand)` to check the other hand separately. [ItemStack reference](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstack?view=minecraft-bedrock-stable)
+
+<HandLensRead />
+
+Although `lens:blade` explicitly defines its attack damage, `hasComponent('minecraft:damage')` returned false and `getComponents()` omitted it. If your script needs a number for an item you own, keep it in shared configuration or in parameters of a registered custom component. The sample sets `rank` explicitly.
+
+Tests ran on Windows retail 1.26.71.1 in local flat worlds with experiments off and one BP/RP pair each. The lamp is script-free. The board uses `@minecraft/server` 2.12.0. Its custom actors returned no script `minecraft:equippable` wrapper, so we set equipment with `replaceitem` and checked each occupied slot with `hasitem`. The purple columns used fresh stacks of the same IDs. We also inspected actual player equipment separately. Mobile, BDS and other players' views were not tested.
+
+[Build both packs and reproduce the comparison](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/hand-lens) · [Results by hand and item](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hand-lens.json) · [Filter and query registrations](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hand-lens.md)
 
 ## 15. Changes by version
 
