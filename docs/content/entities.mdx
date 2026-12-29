@@ -468,6 +468,46 @@ import PushLimits from '@site/src/examples/PushLimits.mdx';
 
 셜커 상자, 피스톤 수축, 공격 넉백, 대각선 배치, 실제 원격 플레이어는 확인하지 않았다.
 
+### 플레이어가 통과하지 못하는 검문소
+
+**정해진 자리에서 발길을 막으려면 출입구에 충돌이 있는 블록을 둔다.** 경비원은 옆에서 움직이게 할 수 있다. 경비원이 밀리지 않아도 플레이어는 몸을 통과할 수 있다.
+
+아래 기둥 12종에는 `minecraft:is_collidable`을 넣지 않았다. 엔티티 한 개로 막으려면 [고체 기둥 대조](#solid-riders-and-sliding-mounts)를 참고한다. 별도 평지에서 폭 1, 높이 2인 독립 기둥에 이 컴포넌트를 넣자 `push_through`가 1이어도 걸어오는 플레이어가 기둥 중심 0.8칸 앞에서 멈췄다. `{실측}`
+
+`{실측}` Windows 정식판 1.26.71.1 로컬에서 실험 기능을 끄고, 플레이어 정의는 그대로 두고 시험했다. 폭 1칸 통로에서 4칸 앞에 기둥을 세우고 전진 키를 눌렀다. 안정 `@minecraft/server` 2.12.0이 기록한 48개 위치에서 좌우 이동과 높이 변화는 모두 0이었다.
+
+| 기둥 | 크리에이티브와 서바이벌에서 플레이어가 간 거리 |
+| --- | --- |
+| 빈 통로 | 8.2칸, 끝 벽까지 |
+| 폭 1, 높이 2인 엔티티 12종 | 모두 엔티티를 지나 8.2칸 |
+| 같은 무늬의 블록 2개 | 3.2칸, 기둥 앞에서 정지 |
+
+두 화면 모두 크리에이티브에서 오른쪽을 출발점으로 삼았다. 노란 바닥이 기둥의 원래 자리다. 첫 화면은 `minecraft:physics`의 충돌과 중력을 켜고 `minecraft:push_through`의 `value`를 0으로 둔 엔티티다. `minecraft:pushable_by_entity`는 생략했다. 둘째 화면은 같은 자리에 블록을 쌓았다.
+
+![기둥 엔티티는 중앙에 그대로 있고 플레이어는 왼쪽 끝까지 지나갔다](/img/content/post/actor.png)
+![블록 두 개를 쌓자 플레이어가 기둥 오른쪽에서 멈췄다](/img/content/post/block.png)
+
+**밀리는 양을 조절할 때**는 두 설정을 함께 본다. 기둥에 `minecraft:pushable_by_entity`를 빈 객체로 넣고 0.5칸 앞에 움직이지 않는 같은 폭의 엔티티를 뒀다. 플레이어가 걷지 않는 이 대조에서 기둥이 처음 움직인 양을 쟀다.
+
+| `minecraft:push_through`의 `value` | 기둥 이동량 |
+| --- | --- |
+| 생략 또는 0 | 상대에게서 0.03536칸 멀어짐 |
+| 0.5 | 0.01768칸 멀어짐 |
+| 1 | 0칸 |
+| 2 | 상대에게 0.03536칸 가까워짐 |
+
+`{코드}` [기본 밀림 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/post.md)은 수평 벡터에 `1 - value`를 곱한다. [공식 항목](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_push_through?view=minecraft-bedrock-stable)에 적힌 블록 단위를 통과 허용 거리로 해석하면 이 결과와 맞지 않는다. 플레이어가 걸어올 때도 2를 준 기둥이 처음에는 플레이어 쪽으로 왔다. 최종 위치와 시점은 반복마다 달라졌다.
+
+`push_mode: "none"`으로 둬도, 기본 모드에서 자기 배율 0·상대 배율 1·강도 0.4로 올려도 플레이어는 통과했다. 멀티플레이, 움직이는 경비원, 달리기와 점프는 확인하지 않았다.
+
+import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
+
+[예제 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/post)의 `block` 옵션은 스크립트 없이 아래 블록과 `post_stop` 텍스처를 만든다. 시험 월드에서 같은 자리에 서서 두 명령을 차례로 실행한다. +Z로 4칸 떨어진 곳의 위아래 두 칸이 비어 있어야 한다. `keep`이 한쪽만 건너뛸 수도 있으므로 두 결과를 확인한다. 블록을 부술 수 있는 플레이어에 대한 출입 권한 검사는 별도로 구현한다.
+
+<CheckpointStop />
+
+[걷기 좌표와 두 엔티티 대조 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/post.json)
+
 ### 밀림, 물리
 
 - 설정이 없어도 발밑 블록을 따라간다는 보고가 있다. 위 실험에서 같은 결과가 나온 것은 피스톤 머리나 돌이 몸에 직접 닿는 경우였다. 위치를 복구하는 방법으로 `world.afterEvents.pistonActivate`와 `piston.getAttachedBlocksLocations()`를 확인하고 저장해 둔 위치로 순간이동하는 안이 제시됐다. 이 복구 방법은 시험하지 않았다. `{단일 보고}`

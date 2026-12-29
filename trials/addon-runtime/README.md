@@ -1975,3 +1975,9 @@ Windows 정식판 1.26.71.1 x64, 명령을 허용한 로컬 평지, 멀티플레
 | `put brace post 2 45` → `lane 1.7445` → W → `stop` | 대각선 기둥 Z 1.74451 앞의 Z 0.84451에서 멈췄다. 0도 배치에서는 `lane 0.5`와 `lane 2.26`으로 본체와 기둥을 따로 확인한다. |
 
 `watch`, `wide`로 촬영하고 `reset`으로 돌아온다. `lane`은 플레이어만 배치한다. 최종 시연은 축약 파일을 그대로 풀어 별도 월드에서 소환과 전진을 확인했다. 이 실행은 새 로그가 생성되지 않아 화면만 확인했다. 운영체제의 가져오기 절차, 움직이는 발판과 원격 월드는 미측정이다.
+
+## post
+
+[Build the walking trial](post/README.md) with `node trials/addon-runtime/post/build.mjs demo checkpoint-lab` in a fresh flat Creative test world. Run `/scriptevent post:build lane`, then `/scriptevent post:walk zero` and hold forward for three seconds. Repeat with `block` and compare the stopping positions. The lane and camera are for disposable worlds. Use the `block` build separately for the script-free block and texture.
+
+On Windows retail 1.26.71.1, walks in Creative and Survival passed all twelve actor variants but stopped 0.8 blocks before the stacked block centers. Fixed pairs showed half the first displacement at `push_through` 0.5, none at 1 and a reversed shift at 2. [Forty paths and twelve pairs](results/post.json) · [Native push calculation](../../native-notes/addon-runtime/post.md) · `node --test scripts/post.test.mjs`.

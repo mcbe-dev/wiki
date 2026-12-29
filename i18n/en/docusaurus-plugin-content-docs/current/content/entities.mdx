@@ -468,6 +468,46 @@ Direct stone contact displaced the actor to the side (+Z) in 4 of 34 runs per en
 
 Shulker boxes, piston retraction, attack knockback, diagonal placement and real remote players remain untested.
 
+### A checkpoint that stops a walking player
+
+**Put solid blocks in the doorway for a fixed stop.** An animated guard can stand beside it. Keeping the guard still by itself left the lane open.
+
+None of the twelve posts below used `minecraft:is_collidable`. For an entity-only barrier, see the [solid post control](#solid-riders-and-sliding-mounts). On a separate flat lane a one-block-wide, two-block-high post with this component stopped a walking player 0.8 blocks from its center even with `push_through` set to 1. `{measured}`
+
+`{measured}` In a local world on Windows retail 1.26.71.1 with experiments off, we kept the stock player definition. We placed the marker four blocks down a one-block-wide lane and held forward. Stable `@minecraft/server` 2.12.0 recorded 48 positions per walk. Lateral movement and change in height were both zero throughout.
+
+| Obstacle | Distance walked in Creative and Survival |
+| --- | --- |
+| Empty lane | 8.2 blocks to the end wall |
+| Twelve actor variants, each 1 wide and 2 tall | Past every actor, 8.2 blocks |
+| Two stacked blocks with the same pattern | 3.2 blocks, stopped at the marker |
+
+Both pictures show Creative walks starting on the right. The yellow strip marks the original position. The first marker had gravity and collision enabled in `minecraft:physics`, a `minecraft:push_through` value of 0 and no `minecraft:pushable_by_entity`. The second used two blocks at the same place.
+
+![Actor marker still on the yellow strip, walker at the far left](/img/content/post/actor.png)
+![Walker stopped on the right side of the stacked blocks](/img/content/post/block.png)
+
+**To tune how much an actor moves**, check both settings. We gave the probe an empty `minecraft:pushable_by_entity` object and put a stationary actor of the same width half a block ahead. We measured the probe's first displacement with no walking input.
+
+| `minecraft:push_through` value | Probe movement |
+| --- | --- |
+| Omitted or 0 | 0.03536 blocks away from the other actor |
+| 0.5 | 0.01768 blocks away |
+| 1 | No movement |
+| 2 | 0.03536 blocks toward the other actor |
+
+`{code}` The [default push calculation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/post.md) multiplies a horizontal vector by `1 - value`. Although the [official field description](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_push_through?view=minecraft-bedrock-stable) uses blocks, treating this as the distance a walker may penetrate the marker does not fit the measurements. At 2 the marker also moved toward the approaching player at first. Final positions and timings varied across walks.
+
+The walker also passed through with `push_mode: "none"`, and in default mode with self scale 0, other scale 1 and strength 0.4. We did not test multiplayer, a patrolling guard, sprinting or jumping.
+
+import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
+
+The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/post) in `block` mode supplies this block and the `post_stop` texture without scripts. Run both commands from the same spot in a test world. Leave two vertically adjacent cells clear four blocks along +Z. Check both results because `keep` can skip just one. If players can break the blocks, enforce access permissions separately.
+
+<CheckpointStop />
+
+[Walking paths and actor pair controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/post.json)
+
 ### Pushing, physics
 
 - One report says a passenger on top of a moving block followed it without a push component. In the test above only direct contact with the head or stone moved an unconfigured actor. A proposed recovery is to check `world.afterEvents.pistonActivate` and `piston.getAttachedBlocksLocations()` and teleport back to a saved position. We did not test that recovery. `{single report}`
