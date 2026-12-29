@@ -1,0 +1,28 @@
+```js
+import { system, world } from "@minecraft/server";
+import { snapshots } from "./snapshots.js";
+
+const store = snapshots(world, "profiles");
+
+// Call from a writable tick. Run one writer per prefix.
+export function saveCoins(key, amount) {
+  const current = store.read();
+  if (current.status === "damaged") throw new Error("Keep both slots for inspection");
+  if (current.status === "fallback") console.warn(JSON.stringify(current.issues));
+  const data = current.map ?? new Map();
+  data.set(key, { coins: amount });
+  const job = store.write(data);
+  return new Promise((resolve, reject) => {
+    function step() {
+      try {
+        const r = job.next();
+        if (r.done) resolve(r.value);
+        else system.run(step);
+      } catch (error) {
+        reject(error);
+      }
+    }
+    step();
+  });
+}
+```

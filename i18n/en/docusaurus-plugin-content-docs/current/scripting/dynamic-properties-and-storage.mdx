@@ -85,6 +85,42 @@ On a second pickaxe, replacing one 32,767-byte string with 32,768 bytes raised `
 
 `{code}` The length check precedes the per-key writes. This does not establish rollback on every error or simultaneous saving across targets. See `trials/addon-runtime/batch.js` and `results/batch.json`.
 
+import PagedMap from '@site/src/examples/PagedMap.mdx';
+
+### Recovering a snapshot split across properties
+
+When several profiles must load as a single `Map`, **keep the previous complete generation and publish the header of the new one last.** Consider the cost of rebuilding everything for small, frequently updated values.
+
+We tested 2,000 profiles containing Korean text and emoji on Windows local play and an unattended BDS, stable 1.26.71.1, experiments off, `@minecraft/server` 2.12.0. A single 107,780-byte JSON string raised a size error and left the key absent.
+
+| First save | Keys | `getDynamicPropertyTotalByteCount()` |
+| --- | ---: | ---: |
+| User ID as the key, one JSON profile per property | 2,000 | 99,779 |
+| JSON of key/value pairs split into five parts and one header | 6 | 107,922 |
+
+Grouping into six keys added 8,143 bytes to this counter. Keeping a second generation costs additional space. One world string counted as the UTF-8 sizes of the key and value plus two. Replacing the value of `one` with an empty string, `별🌋`, `true`, `23.5` and a three-component vector yielded 5, 12, 5, 12 and 16 bytes, respectively. Key `자료` with value `별🌋` counted as 15 bytes. This counter cannot predict disk size or save time.
+
+Copy the [storage module](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/snapshots.mjs) to `scripts/snapshots.js` in your behavior pack. Use string keys and plain JSON values. Wait for the previous call to finish before saving with the same prefix.
+
+<PagedMap />
+
+1. Read the newest valid slot, A or B. Invalidate the other header. Split at Unicode code point boundaries, write each part and read it back immediately.
+2. Clear leftover parts. Write the header last with the format version, generation, part count, UTF-8 length and checksum.
+3. On reopen, validate both slots. Distinguish damaged data from a new store.
+
+| Condition before a clean shutdown | Read in a fresh process |
+| --- | --- |
+| Stopped after B's first part | All 2,000 entries from A |
+| Both small control generations intact | Latest B |
+| One part missing in B, same-length substitution or broken header in separate trials | A in each of the three cases |
+| One part missing in each slot | `damaged`, refused to write |
+
+![After the first restart, three of the five small controls fell back to the older revision and one blocked writes.](/img/design/addon-runtime/journals-read.png)
+
+We then removed one key, updated another and added a 70,000-byte note. On a second restart, all 177,711 bytes reconstructed from eight parts matched the expected JSON. The example defaults to 24,000 bytes per part with a limit of 32 parts. Writes are staged, but serialization and validation each run synchronously. The checksum detects accidental changes.
+
+[Independent example and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#journals) · [Native accounting](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/journals.md). Power loss, concurrent writers and third-party library performance remain untested.
+
 ### Block property budget
 
 For chest locks or machine settings, enable `dynamic_properties` on `minecraft:block_entity` and use `get`, `set` and `totalByteCount()` on `block.getComponent("minecraft:dynamic_properties")`. We tested in a local Windows 1.26.71.1 release world with block format 1.26.50, `@minecraft/server` 2.12.0 and experiments off.

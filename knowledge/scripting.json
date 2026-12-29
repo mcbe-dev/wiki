@@ -3876,5 +3876,130 @@
         ]
       }
     ]
+  },
+  {
+    "id": "snapshot-pages",
+    "title": {
+      "ko": "프로필 2,000건 분할 저장과 이전 버전 복구",
+      "en": "Page 2,000 profiles and recover a previous snapshot"
+    },
+    "page": "scripting/dynamic-properties-and-storage",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "cost",
+        "text": {
+          "ko": "프로필 2,000건을 여섯 키로 묶었을 때 API 집계량은 99,779에서 107,922바이트로 증가했다.",
+          "en": "Packing 2,000 profiles into six keys increased the API counter from 99,779 to 107,922 bytes."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "6개로 묶자 집계량"
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"windows\",\"session\":1,\"label\":\"separate\""
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"bds\",\"session\":1,\"label\":\"packed\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "새 월드에서 aw:ledger run으로 개별 기록, 삭제, 묶음 기록 직후의 키 수와 총량을 비교한다.",
+            "en": "Run aw:ledger run in a fresh world and compare key counts and totals after separate writes, clearing and grouping."
+          }
+        }
+      },
+      {
+        "key": "fallback",
+        "text": {
+          "ko": "새 기록에서 첫 조각까지만 쓰거나 한 조각이 누락되거나 같은 길이로 변경되거나 헤더가 깨지면 이전 버전을 읽었다. 양쪽 손상은 쓰기를 거부했다.",
+          "en": "An interrupted first part, a missing part, a same-length edit or a malformed header fell back to the previous generation. Damage to both slots blocked writes."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "양쪽에서 한 조각씩 누락"
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"bds\",\"session\":2,\"phase\":\"reopen\",\"name\":\"big\""
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"windows\",\"session\":2,\"phase\":\"reopen\",\"name\":\"same\""
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"windows\",\"session\":2,\"refused\""
+          },
+          {
+            "file": "trials/addon-runtime/results/journals.json",
+            "find": "\"host\":\"windows\",\"session\":3,\"phase\":\"final\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "run 뒤 정상 재시작하고 aw:ledger read로 유효한 버전과 쓰기 거부를 확인한다. 다시 재시작한 뒤 aw:ledger verify로 원문을 대조한다.",
+            "en": "After run, restart normally and use aw:ledger read to check selected generations and refusal. Restart again and compare the expected data with aw:ledger verify."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "월드 동적 속성의 집계값은 팩별 조회를 거친다. 교체 시 기존 크기를 빼고 키와 새 값의 크기를 더한다.",
+          "en": "A per-pack lookup returns the world property byte counter. Replacing a value subtracts the old size and adds the key and new value cost."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/journals.md",
+            "find": "## 총량은 팩별로 조회한다"
+          },
+          {
+            "file": "native-notes/addon-runtime/journals.md",
+            "find": "## 교체할 때 이전 크기를 빼고 새 크기를 더한다"
+          },
+          {
+            "file": "native-notes/addon-runtime/journals.md",
+            "find": "## 복구의 범위"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "강제 종료나 동시 쓰기에서도 최신 버전을 복구할 수 있는가?",
+          "en": "Would the latest version survive power loss or concurrent writers?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/scripting/dynamic-properties-and-storage.mdx",
+            "find": "실제 전원 차단, 동시 쓰기"
+          }
+        ]
+      }
+    ]
   }
 ]

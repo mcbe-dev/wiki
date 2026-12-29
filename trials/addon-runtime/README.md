@@ -1152,3 +1152,13 @@ Windows 정식판 로컬과 무인 BDS 1.26.71.1, 실험 꺼짐, 최소 엔진 1
 2. 게임이나 BDS를 정상 종료하고 같은 월드를 새 프로세스에서 연다. 같은 위치로 이동한 뒤 `/scriptevent aw:archive read`. [실측](results/boxstore.json)에서 `session` 1·2의 `present`는 Memory, World 순이다. `disk`와 `again`은 별도 배치다. `brief`는 종류와 수량만 저장한 대조군이다. `Box`로 끝나는 행은 각각 위쪽 발사기로 다시 놓은 셜커다.
 3. Windows 화면 대조는 `read`가 끝난 뒤 `/scriptevent aw:archive preview`를 한 번 실행하고 (4,65,4)의 통을 연다. 첫 줄이 World, 세 번째 줄이 brief다. [게임 재시작](results/boxstore-read.png) · [곡괭이](results/boxstore-pick.png) · [서명 책](results/boxstore-book.png) · [꾸러미](results/boxstore-bundle.png) · [채운 셜커](../../static/img/design/addon-runtime/boxstore-filled.png) · [빈 셜커](results/boxstore-empty.png).
 4. 닫은 월드 사본은 [city와 같은 환경](#city)에서 `python trials/addon-runtime/boxstore-db.py <저장된월드경로>`로 검사한다. [보조 코드](boxstore-db.py)는 임시 사본에 한해 LevelDB를 연다. `db`는 키별 값의 길이와 문자열 출현 횟수다. 별도의 [정적 분석](../../native-notes/addon-runtime/boxstore.md)에서 저장 분기를 확인했다.
+
+## journals
+
+Windows 정식판 로컬과 무인 BDS 1.26.71.1, 새 평지, 실험 꺼짐, `journals` BP 하나, 최소 엔진 1.26.70, `@minecraft/server` 2.12.0. [독립 저장 예제](snapshots.mjs)와 [실행 스크립트](journals.js)를 사용한다. 이 팩이 쓰는 키 일부를 의도적으로 훼손하므로 새 시험 월드에서만 실행한다. 저장마다 `done`을 기다린다. 콘솔에서는 슬래시를 뺀다.
+
+1. `/scriptevent aw:ledger run`. `one` 키의 값을 교체하고 삭제한 뒤 한글 키도 비교한다. 프로필 2,000개를 100개씩 쓰고 지운 뒤 한 번에 24,000바이트까지 담은 버전을 만든다. [첫 화면](results/journals-packed.png)의 107,780은 JSON만 센 값이다. 첫 조각 직후 쓰기를 중단한 B와 작은 대조군 5개를 준비한다.
+2. 정상 종료하고 같은 월드를 새 프로세스에서 연다. `/scriptevent aw:ledger read`. [가운데 화면](../../static/img/design/addon-runtime/journals-read.png)의 차례는 정상, 조각 누락, 같은 길이 한 글자 교체, 헤더 파손, 양쪽 조각 누락이다. 작은 대조는 조각당 128바이트를 쓴다. `blocked 1`은 두 버전을 모두 읽을 수 없는 경우다. 큰 기록은 첫 버전에서 다시 시작해 변경 1건·삭제 1건·추가 1건을 저장한다.
+3. 정상 종료 후 다시 열고 `/scriptevent aw:ledger verify`. [최종 화면](results/journals-verify.png)과 [로그](results/journals.json)의 `exact`로 전체 항목의 JSON 일치를 확인한다. `repaired` 총량에는 소형 대조군과 이전 기록도 포함된다. 문서의 단독·묶음 비교에는 이를 포함하지 않는다.
+
+실제 비정상 종료나 다른 구현의 성능을 시험하지 않았다. [네이티브 집계 경로](../../native-notes/addon-runtime/journals.md)와 별개로 `node --test --test-name-pattern=journals scripts/addon-runtime.test.mjs`는 쓰기 중단, 같은 저장소 재사용 시 여분 조각 삭제, 세대 번호 오염과 양쪽 손상 시 보호를 검사한다.

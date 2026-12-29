@@ -11,6 +11,7 @@ import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-ru
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
 import { mergePlayer, parsePlayer } from '../trials/addon-runtime/player-merge.mjs';
 import { clientPlayer, serverPlayer } from '../trials/addon-runtime/weave-layers.mjs';
+import { partition, snapshots } from '../trials/addon-runtime/snapshots.mjs';
 import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
 import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
 import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
@@ -4073,4 +4074,89 @@ test('boxstore keeps the measured stacks after a clean restart and distinguishes
     assert.equal(db.disk[1]['pick-17'], 1);
     assert.equal(db.disk[1].Hidden, 1);
   }
+});
+
+function memoryOwner(data = new Map()) {
+  return {
+    getDynamicProperty: key => data.get(key),
+    setDynamicProperty: (key, value) => value === undefined ? data.delete(key) : data.set(key, value)
+  };
+}
+
+test('journals splits on UTF-8 boundaries, validates its limits and rejects non-JSON data before overwriting', () => {
+  const sample = '한글🌋abc⛏️"\n'.repeat(3);
+  for (const budget of [4, 5, 7, 13, 32767]) {
+    const { parts, bytes } = partition(sample, budget);
+    assert.equal(parts.join(''), sample);
+    assert.equal(bytes, Buffer.byteLength(sample));
+    for (const page of parts) {
+      assert.ok(Buffer.byteLength(page) <= budget);
+      assert.equal(Buffer.from(page).toString(), page);
+    }
+  }
+  assert.throws(() => partition('x', 32768), /page bytes/);
+  assert.throws(() => partition('🌋'.repeat(33), 4), /page count/);
+  assert.throws(() => partition('\udc00'), /surrogate/);
+  const data = new Map(), db = snapshots(memoryOwner(data), 'test', 32);
+  assert.equal(db.read().status, 'new');
+  for (const value of [undefined, Infinity, NaN, () => 0, new Set(), 1n]) {
+    assert.throws(() => [...db.write(new Map([['k', value]]))], /JSON data/);
+  }
+  assert.throws(() => [...db.write(new Map([[1, 'numeric']]))], /string keys/);
+  assert.equal(data.size, 0);
+});
+
+test('journals exposes only complete snapshots at every yield including reuse and cleanup', () => {
+  const data = new Map(), db = snapshots(memoryOwner(data), 'test', 32);
+  const maps = ['a'.repeat(211), '🌋'.repeat(40), 'z'].map(v => new Map([['__proto__', v]]));
+  for (let i = 0; i < maps.length; i++) {
+    const job = db.write(maps[i]);
+    for (const step of job) {
+      assert.ok(['invalidate', 'part', 'remove'].includes(step));
+      assert.throws(() => db.write(maps[i]).next(), /busy/);
+      const afterStop = snapshots(memoryOwner(new Map(data)), 'test', 32).read();
+      assert.deepEqual(afterStop.map, maps[i - 1]);
+    }
+    const current = db.read();
+    assert.deepEqual(current.map, maps[i]);
+    assert.equal(current.generation, i + 1);
+  }
+  assert.equal([...data.keys()].filter(k => k.startsWith('test:a:')).length, 2);
+  const header = JSON.parse(data.get('test:a:head'));
+  header[1] += 1;
+  data.set('test:a:head', JSON.stringify(header));
+  assert.deepEqual(db.read().map, maps[1]);
+  assert.deepEqual(db.read().issues, [['a', 'checksum']]);
+  data.delete('test:b:0');
+  assert.equal(db.read().status, 'damaged');
+  const before = new Map(data);
+  assert.throws(() => [...db.write(maps[0])], /no valid/);
+  assert.deepEqual(data, before);
+});
+
+test('journals compares measured sizes and checks controlled damage across two clean restarts', () => {
+  const byHost = host => result('journals').filter(r => r.host === host).map(({ host: _, ...r }) => r);
+  const rows = byHost('windows');
+  assert.deepEqual(rows, byHost('bds'));
+  assert.deepEqual(rows.filter(r => r.done).map(r => r.mode), ['run', 'read', 'verify']);
+  const total = label => rows.find(r => r.label === label).bytes;
+  assert.deepEqual(['blank', 'emoji', 'flag', 'numeric', 'vector', 'deleted', 'korean', 'reset'].map(total),
+    [5, 12, 5, 12, 16, 0, 15, 0]);
+  const accounts = new Map();
+  for (let i = 0; i < 2000; i++) accounts.set('u' + i, { xp: i * 10, label: '광부⛏️', team: i % 5 });
+  const separate = [...accounts].reduce((n, [k, v]) => n + Buffer.byteLength(k + JSON.stringify(v)) + 2, 0);
+  assert.equal(total('separate'), separate);
+  const data = new Map(), db = snapshots(memoryOwner(data), 'awjournal_big');
+  assert.equal([...db.write(accounts)].filter(s => s === 'part').length, 5);
+  assert.equal(data.size, 6);
+  assert.equal(total('packed'), [...data].reduce((n, [k, v]) => n + Buffer.byteLength(k + v) + 2, 0));
+  assert.equal(total('packed') - total('separate'), 8143);
+  const opened = rows.filter(r => r.phase === 'reopen');
+  assert.deepEqual(opened.map(r => [r.name, r.generation, r.issues[0]?.[1]]), [
+    ['big', 1, 'orphan'], ['ok', 2, undefined], ['missing', 1, 'missing'],
+    ['same', 1, 'checksum'], ['meta', 1, 'header'], ['both', undefined, 'missing']
+  ]);
+  assert.ok(rows.find(r => r.refused));
+  const last = rows.find(r => r.phase === 'final');
+  assert.deepEqual([last.pages, last.bytes, last.records, last.extra, last.removed, last.exact], [8, 177711, 2000, true, true, true]);
 });

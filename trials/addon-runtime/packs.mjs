@@ -187,6 +187,12 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  scenario('journals', root => {
+    const bp = pack(root, 'journals', 'journals', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', 'journals', 'scripts');
+    writeFileSync(join(dir, 'snapshots.js'), readFileSync(new URL('snapshots.mjs', import.meta.url)));
+    return [bp];
+  });
   scenario('boxstore', root => [pack(root, 'boxstore', 'boxstore', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
   const ab = ['plumes', 'crest'], ba = [...ab].reverse(), both = ['together'];
   for (const [name, server, client] of [

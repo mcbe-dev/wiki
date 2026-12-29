@@ -180,3 +180,7 @@
 ## boxstore
 
 [아이템의 동적 속성 인수와 통 구조물 저장 경로](boxstore.md)
+
+## journals
+
+[월드 동적 속성 총량이 바뀌는 위치와 분할 저장 대조](journals.md)
