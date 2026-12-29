@@ -149,9 +149,20 @@ paint("aurora",90,26,(c,b)=>{
     }
   }
 });
-paint("nova",48,48,(c,b)=>{
-  for(let y=0;y<48;y++) for(let x=0;x<48;x++) {
-    const u=Math.abs(x-23.5),v=Math.abs(y-23.5),long=Math.max(u,v),short=Math.min(u,v),near=Math.abs(u-v)/1.4,far=(u+v)/1.4;
+paint("sun",24,24,(c,b)=>{
+  for(let y=0;y<24;y++) for(let x=0;x<24;x++) {
+    const u=Math.abs(x-11.5),v=Math.abs(y-11.5),r=Math.hypot(u,v),long=Math.max(u,v),short=Math.min(u,v);
+    if(r<5.4) b(r<3?white2:"#dfe4ee",x,y);
+    else if((short<1 && long>6.5) || (u===v && r>7.5 && r<11)) b("#c4ccdc",x,y);
+  }
+});
+paint("frame",9,9,(c,b)=>{
+  ["  11111  "," 11   11 ","11     11","1       1","1       1","1       1","11     11"," 11   11 ","  11111  "]
+    .forEach((row,y)=>[...row].forEach((v,x)=>{ if(v==="1") b(white2,x,y); }));
+});
+paint("nova",96,96,(c,b)=>{
+  for(let y=0;y<96;y++) for(let x=0;x<96;x++) {
+    const u=Math.abs(x-47.5)/2,v=Math.abs(y-47.5)/2,long=Math.max(u,v),short=Math.min(u,v),near=Math.abs(u-v)/1.4,far=(u+v)/1.4;
     const ray=Math.max(1-long/24-short*.3,.72-far/22-near*.26,1-Math.hypot(u,v)/10);
     if(ray>.02) b(ray>.5?white:ray>.24?"#ffe359":"#ff922c",x,y);
   }

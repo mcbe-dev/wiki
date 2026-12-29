@@ -21,8 +21,8 @@ const kinds={
 // A save stores the index of its current goal, so new goals go to the end.
 export const goals=[
   ["mine",5,1],["drone",1,1],["streak",5,1],["relic",1,2],["planet",1,2],["burst",1,1],["research",1,2],["comet",1,2],
-  ["planet",2,4],["streak",10,3],["mission",3,3],["planet",3,5],["comet",5,3],["relic",5,4],["streak",20,4],["burst",10,5],
-  ["star",1,8],["talent",1,6],["relic",12,10],["research",12,10],["streak",30,12],
+  ["planet",2,4],["streak",10,3],["mission",3,3],["planet",3,5],["comet",5,3],["relic",5,4],
+  ["star",1,8],["talent",1,6],["streak",20,4],["burst",10,5],["relic",12,10],["research",12,10],["streak",30,12],
   ["star",5,12],["comet",50,15],["star",10,20],["star",15,25],["star",20,30],
   ["star",30,30],["depth",10,20],["streak",40,25],["star",40,35],["star",60,40],["star",80,45],["star",99,60],["depth",40,60]
 ].map(([kind,need,chips])=>({...kinds[kind],need,chips}));
@@ -62,13 +62,14 @@ export const starPoints=g=>g.stars-sum(g.talents.map(spent));
 export const mastered=g=>g.talents.every(n=>n===talentMax);
 export const learnable=g=>g.talents.some(n=>n<talentMax && talentPrice(n)<=starPoints(g));
 export const comboMs=g=>4000+1000*g.talents[0];
-export const surgeRate=g=>(10+4*g.talents[0]+(g.worn===3 ? 15 : 0))*(natured(g,"streak") ? 2.5 : 1);
+export const surgeRate=g=>(10+4*g.talents[0]+(g.worn===3 ? 25 : 0))*(natured(g,"streak") ? 2.5 : 1);
 export const goldRate=g=>2+g.talents[1];
 export const cometMs=g=>24000-4000*Math.min(3,g.talents[2])-2000*Math.max(0,g.talents[2]-3);
 export const cometSeconds=g=>(g.worn===2 ? 120 : 30)*(natured(g,"comet") ? 2 : 1);
 export const autoRate=g=>(g.worn===0 ? 2 : 1)*(natured(g,"calm") ? 1.5 : 1);
 export const burstMs=g=>8000+2000*g.talents[3];
 export const headStart=g=>3*g.talents[4];
+export const voyageRate=g=>1-.05*g.talents[4];
 export const awayHours=g=>8+4*g.talents[5];
 export const cargoSeconds=g=>45+30*g.talents[5];
 export const burstRate=g=>(g.worn===1 ? 4 : 3)*(natured(g,"storm") ? 2 : 1);

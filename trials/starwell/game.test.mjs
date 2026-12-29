@@ -289,36 +289,37 @@ test("save round trip, clock rollback, cap and fractional accumulation",()=>{
   assert.throws(()=>read('corrupt',0));
 });
 test("flight spends the displayed amount, upgrades affect both loops, rebirth has a separate confirmation",()=>{
-  const g=fresh(0),s=start(g);
+  const g=fresh(0),s=start(g),t=doubleTapMs;
   assert.equal(act(g,s,8,0),"menu");
   assert.equal(s.tab,1);
-  act(g,s,49,0);
+  act(g,s,49,t);
   g.records=[1,1,1,1];
-  assert.equal(act(g,s,8,0),"deny");
+  assert.equal(act(g,s,8,t),"deny");
   for(let i=0;i<3;i++) {
     const r=rate(g),p=power(g);
     g.dust=cost(g,i);
-    act(g,s,i+5,0);
+    act(g,s,i+5,t);
     assert.equal(g.dust,0);
     if(i!==1) assert.ok(rate(g)>r);
     if(i!==0) assert.ok(power(g)>p);
   }
   for(let i=0;i<sectors.length-1;i++) {
     g.dust=price(g);
-    assert.equal(act(g,s,8,0),"travel");
+    assert.equal(act(g,s,8,t),"travel");
     assert.equal(g.zone,i+1);
     assert.equal(g.dust,0);
   }
   g.dust=price(g);
-  assert.equal(act(g,s,11,0),"");
-  assert.equal(act(g,s,8,0),"menu");
-  assert.equal(act(g,s,9,0),"menu");
+  assert.equal(act(g,s,11,t),"");
+  assert.equal(act(g,s,8,t),"menu");
+  assert.equal(act(g,s,9,t),"menu");
   assert.equal(g.stars,0);
-  act(g,s,8,1);
-  assert.equal(act(g,s,11,doubleTapMs),"");
+  act(g,s,8,t*2);
+  assert.equal(act(g,s,11,t*3-1),"");
   g.dust=price(g);
-  assert.equal(act(g,s,11,doubleTapMs+1),"born");
-  assert.equal(act(g,s,100,doubleTapMs+1),"");
+  assert.equal(act(g,s,11,t*3),"born");
+  assert.equal(act(g,s,100,t*3),"");
+  assert.equal(act(g,s,8,t*3),"");
   assert.equal(g.zone,0);
   assert.equal(g.stars,1);
   assert.equal(rate(g),2);
@@ -384,18 +385,19 @@ test("expedition persists, cannot be replaced, grants its origin relic once, and
   act(g,u,50,0);
   assert.equal(act(g,u,53,0),"buy");
   assert.equal(act(g,u,54,0),"");
-  assert.equal(act(g,u,55,54999),"");
-  g=read(JSON.stringify(g),55000);
-  assert.equal(act(g,u,55,55000),"surge");
-  assert.equal(act(g,u,55,55000),"");
+  assert.equal(act(g,u,55,27999),"");
+  g=read(JSON.stringify(g),28000);
+  assert.equal(act(g,u,55,28000),"surge");
+  assert.equal(act(g,u,55,28000),"");
+  assert.equal(duration(g,0),55);
   assert.equal(g.records[0],1);
-  act(g,u,54,55001);
+  act(g,u,54,28001);
   assert.equal(g.flight,null);
-  act(g,u,54,55000+doubleTapMs);
+  act(g,u,54,28000+doubleTapMs);
   assert.equal(g.flight.reward,45);
   g.zone=1;g.modules[2]++;
   assert.equal(duration(g,1),30);
-  assert.equal(duration(g,0),64);
+  assert.equal(duration(g,0),32);
   act(g,u,55,90000);
   assert.equal(g.chips,3);
   assert.equal(g.missions,2);
@@ -425,7 +427,7 @@ test("an excavation returning mid-trial never moves the goalposts",()=>{
 });
 test("the goal order stays fixed because saves store an index",()=>{
   assert.equal(goals.map(goal=>goal.how+goal.need).join(" "),
-    "mine5 drone1 streak5 relic1 planet1 burst1 research1 comet1 planet2 streak10 mission3 planet3 comet5 relic5 streak20 burst10 star1 talent1 relic12 research12 streak30 star5 comet50 star10 star15 star20 "+
+    "mine5 drone1 streak5 relic1 planet1 burst1 research1 comet1 planet2 streak10 mission3 planet3 comet5 relic5 star1 talent1 streak20 burst10 relic12 research12 streak30 star5 comet50 star10 star15 star20 "+
     "star30 depth10 streak40 star40 star60 star80 star99 depth40");
 });
 test("goals pay once, in order, only when reached",()=>{
@@ -533,6 +535,40 @@ test("the drone and the lens gain half again at every tenth level",()=>{
   assert.ok(Math.abs(rate(g)/before-plain*milestoneRate)<1e-9);
   assert.equal(u.note,ko("milestone",ko("tool.0"),"Lv. 10",1.5));
 });
+test("the last levels hold one more milestone",()=>{
+  const g=fresh(0),u=start(g);
+  g.levels[0]=maxLevel-1;g.dust=cost(g,0);
+  assert.equal(nearMilestone(g,0),true);
+  assert.equal(act(g,u,5,0),"surge");
+  assert.equal(levelText(g,0),"Lv. 60");
+  assert.equal(nearMilestone(g,0),false);
+});
+test("a new star opens the star tab only when a talent is affordable",()=>{
+  for(const [stars,tab] of [[18,0],[20,3]]) {
+    const g=fresh(0),u=start(g);
+    Object.assign(g,{stars,zone:3,records:[1,1,1,1],talents:talents.map(()=>3)});
+    g.dust=price(g);
+    act(g,u,8,0);
+    assert.equal(act(g,u,11,doubleTapMs),"born");
+    assert.equal(u.tab,tab);
+    assert.equal(u.note,ko("reborn",ko("nature."+g.nature),ko("gift."+g.nature)));
+  }
+});
+test("the head start talent lowers every voyage price",()=>{
+  const g=fresh(0),full=price(g);
+  g.talents[4]=talentMax;
+  assert.equal(price(g),full*.75);
+});
+test("the third piece points to the archive while no relic is worn",()=>{
+  const g=fresh(0),u=start(g);
+  const dig=at=>{ act(g,u,50,at);act(g,u,53,at);act(g,u,55,at+55000); };
+  g.records=[2,3,0,0];
+  dig(0);
+  assert.equal(u.note,ko("foundset"));
+  g.records[0]=2;g.worn=1;
+  dig(60000);
+  assert.equal(u.note,ko("found",ko("relic.0"),3,1));
+});
 test("every star takes the next nature and chips turn it further",()=>{
   const g=fresh(0),u=start(g);
   const open=at=>{ Object.assign(g,{zone:3,records:[1,1,1,1]});g.dust=price(g);act(g,u,49,at);act(g,u,8,at); };
@@ -551,7 +587,7 @@ test("every star takes the next nature and chips turn it further",()=>{
   assert.equal(u.turn,0);
   act(g,u,129,5000);act(g,u,9,5000);
   assert.deepEqual([g.nature,g.chips],[1,turnPrice*2]);
-  act(g,u,8,5000);act(g,u,129,5000);act(g,u,11,6000);
+  act(g,u,8,5000+doubleTapMs);act(g,u,129,6000);act(g,u,11,7000);
   assert.deepEqual([natures[g.nature],g.chips],["streak",turnPrice]);
   assert.equal(surgeRate(g),25);
   const {nature,...old}=g;
@@ -641,7 +677,7 @@ test("only a complete relic can be worn, the first is free and a swap costs chip
   assert.equal(rate(g),base[0]);
   assert.equal(cometSeconds(g),base[1]*4);
   act(g,u,123,0);
-  assert.equal(surgeRate(g),base[2]+15);
+  assert.equal(surgeRate(g),base[2]+25);
   act(g,u,121,0);
   assert.equal(g.chips,0);
   act(g,u,u.target,0);
@@ -681,6 +717,10 @@ test("an unfinished goal opens its panel and says how, except during a trial",()
   act(g,u,91,0);
   assert.equal(u.tab,1);
   assert.equal(u.note,ko("how.relic"));
+  g.goal=goals.findLastIndex(goal=>goal.how==="relic");
+  g.records[0]=3;
+  act(g,u,91,0);
+  assert.equal(u.note,ko("how.relicfull"));
   g.goal=goals.findIndex(goal=>goal.how==="research");
   act(g,u,52,0);act(g,u,91,0);
   assert.equal(u.tab,1);

@@ -1,5 +1,5 @@
 import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial} from "./exploration.js";
-import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,earnedSeals,freshDepth,freshProgress,goalState,goldRate,headStart,mastered,natures,nextNature,nextStars,sealed,skipPrice,starPoints,surgeRate,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
+import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,earnedSeals,freshDepth,freshProgress,goalState,goldRate,headStart,learnable,natures,nextNature,nextStars,sealed,skipPrice,starPoints,surgeRate,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed,voyageRate} from "./progress.js";
 // Rates are per real second. Keep fractional production across saves.
 export const sectors = [
   {name:"zone.0", goal:2000, factor:1},
@@ -9,7 +9,7 @@ export const sectors = [
 ];
 export const tools = ["tool.0", "tool.1", "tool.2"];
 // Save zero-based purchase counts. The base ability is already active at Lv. 1.
-export const maxLevel = 48;
+export const maxLevel = 59;
 export const levelText = (g,i) => "Lv. "+(1+g.levels[i]);
 export const maxStars = 99;
 export const bulkModes = [1,10,maxLevel];
@@ -65,8 +65,8 @@ export function order(g,i,mode=1) {
 }
 export const priceGrowth=3.2;
 // Voyages cost less under a vow in proportion to how much the locked tool is missed.
-export const vowPrice=[1,1,.4,.15];
-export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowPrice[g.vow]); }
+export const vowPrice=[1,.7,.4,.15];
+export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowPrice[g.vow]*voyageRate(g)); }
 // The last star can be repeated only to win the seals that are still missing.
 export const finished=g=>g.stars===maxStars && g.seals===allSeals;
 // A sealed tool buys itself while one level costs at most a tenth of the balance and leaves a funded voyage funded.
@@ -114,7 +114,7 @@ export function settle(g,s,now) {
 }
 // Screens that replace a button under the pointer ignore the second press of a double press.
 const quiet=(s,now)=>{ s.quietUntil=now+doubleTapMs; };
-const guarded=i=>i===11 || i===53 || i===54 || (i>=100 && i<100+talents.length);
+const guarded=i=>i===8 || i===11 || i===53 || i===54 || (i>=100 && i<100+talents.length);
 export function impactFields(s,now) {
   let keys="",amounts="";
   for(let j=0;j<lanes.length;j++) {
@@ -193,7 +193,7 @@ function claim(g,s,now) {
     accent(s,"G",now);
   } else if(!goal.contract) {
     if(goal.tab!==undefined && !s.trial) s.tab=goal.tab;
-    s.note=s.t("how."+goal.how);
+    s.note=s.t(goal.how==="relic" && g.records[g.zone]===3 ? "how.relicfull" : "how."+goal.how);
     hold(s,now);
     return "menu";
   } else {
@@ -224,9 +224,8 @@ function rebirth(g,s,now) {
   const {v,time,dust,levels,zone,...kept}=g,seals=earnedSeals(g),won=seals!==g.seals;
   Object.assign(g,fresh(now),kept,{stars:nextStars(g,maxStars),seals,vow:s.pick,nature:nextNature(g,s.turn),chips:g.chips-turnPrice*s.turn});
   g.levels=[0,1,2].map(k=>k<2 && !vowed(g,k) ? headStart(g) : 0);
-  const choose=starPoints(g)>0 && !mastered(g);
-  Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:choose ? 3 : 0,
-    note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t(choose ? "reborn" : "rebornonly",g.stars+1)});
+  Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:learnable(g) ? 3 : 0,
+    note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t("reborn",s.t("nature."+g.nature),s.t("gift."+g.nature))});
   quiet(s,now);
   accent(s,"N",now,1500);
   return "born";

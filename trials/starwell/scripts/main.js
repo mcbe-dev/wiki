@@ -5,7 +5,7 @@ import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,digChips,duration,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
-import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
+import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,depthMax,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
 import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowPrice} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
@@ -126,9 +126,11 @@ function render(s,now) {
   const born=nextStars(g,maxStars),earned=earnedSeals(g),closed=g.stars<maxStars && vowChoices(g,maxStars).length===1;
   const nature=k=>t("nature",t("nature."+k),t("gift."+k)),natureLine=g.stars ? nature(g.nature) : "";
   set(38,g.stars===maxStars ? t("sealrun") : t(mastered(g) ? "boost" : "boostpoint",g.stars+1,born+1,born-g.stars));
-  set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+t(u.turn ? "turnpaid" : "turnask",turnPrice*(u.turn || 1)));
+  const swap=u.turn ? t("turnpaid",turnPrice*u.turn) : g.chips<turnPrice ? t("turnshort",g.chips,turnPrice) : t("turnask",turnPrice);
+  set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+swap);
   set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
-    t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1]),Math.round(vowPrice[u.pick]*100)));
+    t("vowcost",Math.round((1-vowPrice[u.pick])*100))+"   ·   "+
+    t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1])));
   set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
@@ -154,7 +156,8 @@ function render(s,now) {
     set(75+j,t(implants[j])+"  +"+g.modules[j]*25+"%");
     set(78+j,g.modules[j]===moduleMax?"MAX":t("cost",modulePrice(g,j)));
   }
-  set(81,g.records[z]===3 ? t("depth",g.depth[z],trialChips(g),totalDepth(g)) : t("goal",t(relics[z]),g.records[z]));
+  set(81,g.records[z]<3 ? t("goal",t(relics[z]),g.records[z]) :
+    t(g.depth[z]<depthMax ? "depthup" : "depth",g.depth[z],trialChips(g),totalDepth(g),g.depth[z]+1));
   set(86,g.records[z]===3 ? t("scan",digChips(g,z)) : t("dig"));
   set(87,t("cargo",cargoSeconds(g)));
   set(82,t(flight && now>=flight.end ? "return" : "explore"));
@@ -168,12 +171,19 @@ function render(s,now) {
   const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
   const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,u1:g.levels[1]>=9,
     t1:learnable(g),y0:closed,y1:!closed,x1:!!u.trial,f1:!!flight && now>=flight.end,
-    m9:research.some(Boolean)};
+    m9:research.some(Boolean) || (g.worn<0 && g.records.includes(3))};
+  // The sun in the sky and on the confirmation screen shows the nature of the star.
+  const shown=u.menu===2 ? nextNature(g,u.turn) : g.stars ? g.nature : -1;
+  if(shown>=0) lit["j"+shown]=true;
   [1,9,19,30].forEach((level,k)=>{ lit["d"+(k+1)]=g.levels[0]>=level; });
-  g.talents.forEach((level,k)=>{ lit["q"+k]=level<talentMax && talentPrice(level)>1; });
+  g.talents.forEach((level,k)=>{
+    lit["q"+k]=level<talentMax && talentPrice(level)>1;
+    lit["a"+k]=lit["q"+k] && starPoints(g)>=talentPrice(level);
+  });
   for(const j of [0,1,2]) {
     lit["m"+j]=research[j]; lit["h"+j]=nearMilestone(g,j) && !vowed(g,j);
     lit["w"+j]=vowed(g,j); lit["z"+j]=!vowed(g,j) && g.levels[j]===maxLevel;
+    lit["z"+(3+j)]=g.modules[j]===moduleMax;
   }
   for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; lit["i"+j]=g.records[j]===3 && g.worn!==j; lit["v"+j]=u.pick===j; lit["s"+j]=j>0 && (earned>>(j-1)&1)===1; }
   for(let j=1;j<=5;j++) lit["n"+j]=pips>=j;
@@ -240,6 +250,7 @@ const sound={mine:"random.orb",perfect:"random.orb",chain:"note.chime",bank:"not
 const pitches={chain:1.2,buy:1.2};
 // Report the dust earned while the clock ran without the play screen.
 function welcomeBack(s,now) {
+  settle(s.g,s.u,now);
   const {g,u}=s,gone=now-g.time,income=Math.floor(tick(g,now));
   if(gone<60000 || income<1) return;
   u.waiting=0;
