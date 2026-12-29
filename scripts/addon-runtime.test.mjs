@@ -9,6 +9,7 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
 import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
 import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
 import { findDoorMarker } from '../trials/addon-runtime/find-marker.mjs';
@@ -3962,4 +3963,44 @@ test('rolecmd keeps only the selected job and never removes unrelated tags or cl
   assert.deepEqual(cases('Windows', 'actionTyped').find(x => x.event).action, 'swap');
   assert.equal(cases('Windows', 'upperTyped').find(x => x.event).role, 'MAGE');
   assert.deepEqual(cases('Windows', 'end')[0].check, ['job.keep', 'job.mage', 'test.local']);
+});
+
+test('allyhit keeps self and environmental damage outside the team rule and measures separate side effects', () => {
+  const player = (id, tag) => ({ typeId: 'minecraft:player', id, hasTag: t => t === tag });
+  const victim = player('v', 'team.red'), other = player('a', 'team.red');
+  const check = (damagingEntity, cause = 'entityAttack') => friendlyHit(victim, { cause, damagingEntity });
+  assert.ok(check(other) && check(other, 'projectile'));
+  assert.ok(!check(victim) && !check(player('a', 'team.blue')) && !check(player('a')));
+  assert.ok(!check(undefined, 'fall') && !check(other, 'fire') && !check({ ...other, typeId: 'minecraft:cow' }));
+  const rows = result('allyhit');
+  const server = run => rows.filter(x => x.host === 'BDS' && x.run === run);
+  const common = run => server(run).filter(x => x.trial && x.trial !== 'survive' && !x.trial.startsWith('bow'))
+    .map(({ run: ignored, ...rest }) => rest);
+  assert.equal(common(2).length, 121);
+  assert.deepEqual(common(1), common(2));
+  for (const run of [1, 2]) {
+    const trial = key => server(run).filter(x => x.trial === key);
+    const end = key => trial(key).find(r => r.step === 'end');
+    for (const key of ['ally', 'armorAlly', 'bowAlly', 'lethalAlly']) {
+      const sample = trial(key);
+      assert.equal(sample[0].hp, end(key).hp);
+      assert.deepEqual(sample[0].at, end(key).at);
+      assert.equal(end(key).weapon, 1);
+      assert.ok(sample.some(x => x.friendly && x.cancel));
+      assert.equal(sample.some(x => x.event === 'after'), false);
+    }
+    assert.equal(end('armorAlly').armor, 0);
+    assert.equal(end('armorZero').armor, 1);
+    assert.equal(end('armorZero').hp, 20);
+    assert.equal(trial('armorZero').find(x => x.event === 'after').amount, 0);
+    assert.ok(end('armorZero').at[2] > 4);
+    assert.equal(trial('lethalAlly').find(x => x.event === 'before').health, -4);
+    for (const key of ['cancelThenLive', 'zeroThenLive', 'liveTwice']) {
+      assert.equal(trial(key).filter(x => x.event === 'before').length, key === 'liveTwice' ? 1 : 2);
+      assert.equal(end(key).hp, 16);
+    }
+  }
+  assert.equal(server(2).find(x => x.trial === 'survive' && x.event === 'before').health, 3);
+  const normal = rows.filter(r => r.host === 'Windows' && [4, 5, 6].includes(r.run) && r.step === 'now');
+  assert.deepEqual(normal.map(x => [x.request, x.hp]), [[true, 16], [true, 20], [true, 20]]);
 });

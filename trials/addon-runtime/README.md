@@ -1123,3 +1123,11 @@ Windows 정식판 1.26.71.1에서 `rolecmd` BP만 사용하고 실험 기능을 
 2. [기록](results/rolecmd.json)의 Windows `command` 행을 따라 유효하지 않은 값과 대상 없음을 비교한다. 각 입력 전에 `/scriptevent aw:rolecheck 이름`으로 구간과 현재 태그를 남긴다. `end`로 마지막 태그를 기록한다. 콜백을 호출한 입력은 `event`, 예약 후 개별 적용은 `applied`로 구분한다. `/aw:job @s mage`는 문법 오류로 콜백에 들어오지 않았다.
 3. 전용 서버 1.26.71.1은 별도 `rolepair` BP, Beta APIs 켜짐, `@minecraft/server-gametest` 1.0.0-beta로 같은 [명령 등록](job-command.js)과 [교체 함수](roles.mjs)를 사용했다. 연결된 이용자가 없는 시험 월드에서 콘솔로 `scriptevent aw:rolepair run`을 실행한다. [진행 코드](rolepair.js)는 권한 값 0인 모의 플레이어 두 명을 만들고 각 명령 5틱 뒤 두 사람의 태그를 기록한 뒤 퇴장시킨다. `@a`가 있으므로 다른 플레이어가 있는 월드에서 실행하지 않는다.
 4. `BDS-precheck`는 초기 시험 중 `badAction` 부분만 남겼다. `action !== 'set'` 검사를 넣기 전에는 `swap`이 두 명을 실제로 바꿨다. 현재 코드는 이를 거부한다. 정상 입력과 잘못된 입력 모두 `before`, `count`, `after`를 따로 본다. BDS의 `runCommand` 결과로 실제 일반 회원의 입력 권한을 판정하지 않는다.
+
+## allyhit
+
+`player.json`을 넣지 않은 두 행동 팩을 **서로 다른 새 평지**에서 실행했다. 모두 정식판 1.26.71.1, 최소 엔진 1.26.70, `@minecraft/server` 2.12.0이다. [공통 기록기](allyhit.js), [팀 조건](ally.mjs), [전체 기록](results/allyhit.json)에서 `before`는 값을 바꾸기 직전의 체력과 피해량, `cancel/output`은 수정 뒤의 설정, `hit`는 `entityHitEntity`, `after`는 `afterEvents.entityHurt`다. `armor/weapon`은 장비의 누적 소모량이다. `getEquipment`로 받은 스택을 변수에 보관한 채 내구도를 읽는다. 처음에 중간 스택을 보관하지 않은 연쇄 호출은 `Failed to get property 'damage'`로 중단되어 결과에서 제외했다.
+
+1. Windows `allyhit`만 켜고 실험 꺼짐, 서바이벌, 자연 회복 꺼짐. `/scriptevent aw:ally allow`는 소를 스크립트 피해의 원인으로 넣는다. 처음 실행에서 반환값이 false여서 난이도를 보통·평화로움·보통으로 바꿔 반복했다. 평화로움에서는 이벤트가 없었고 보통에서는 4가 들어왔다. `run` 4~6은 보통에서 [allow](results/allyhit-allow.png), [cancel](../../static/img/design/addon-runtime/allyhit-cancel.png), [zero](results/allyhit-zero.png)다. 각 요청 후 13틱 동안 관측했다. `self`와 `ground`로 자신과 낙하 원인도 비교했다. 자신의 체력을 20으로 바꾸는 시험이므로 실제 플레이 월드에서 실행하지 않는다.
+2. BDS `allypair`만 켜고 Beta APIs와 `@minecraft/server-gametest` 1.0.0-beta를 사용했다. 평화로움, 자연 회복 꺼짐, 일반 접속자 없음. 콘솔에서 `scriptevent aw:allypair run`을 쓴다. [진행 코드](allypair.js)가 원점 근처에 19×19 바닥과 빈 공간을 만든다. 모의 플레이어 둘이 2칸 거리에서 철검을 휘두르거나 6칸 거리에서 활을 26틱 당겨 놓는다. 첫 플레이어는 빨강, 두 번째는 상대·같은 팀·미지정으로 바꾼다. `zero` 계열에서는 팀과 무관하게 피해만 0으로 바꾼다.
+3. `run` 1의 15조건을 `run` 2에서 반복하고 체력 10의 `survive`를 추가했다. 공통 조건 중 활을 제외한 121행이 일치했다. 화살 피해는 매번 달랐다. `lethalAlly`는 체력 3에서 같은 팀의 철검 공격을 취소한다. `cancelThenLive`, `zeroThenLive`, `liveTwice`는 검을 쓰지 않고 4씩 2틱 간격으로 두 번 요청했다. `zeroTwice`는 두 번 모두 0으로 바꾼 대조군이다. 반환값, 각 이벤트와 최종 체력을 따로 비교한다.

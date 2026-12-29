@@ -185,6 +185,15 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  for (const name of ['allyhit', 'allypair']) scenario(name, root => {
+    const sim = name === 'allypair';
+    const bp = pack(root, name, sim ? 'allypair' : 'allyhit', {}, undefined, version, '2.12.0',
+      sim ? [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }] : [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    writeFileSync(join(dir, 'ally.js'), readFileSync(new URL('ally.mjs', import.meta.url)));
+    if (sim) writeFileSync(join(dir, 'allyhit.js'), readFileSync(new URL('allyhit.js', import.meta.url)));
+    return [bp];
+  });
   for (const name of ['rolecmd', 'rolepair']) scenario(name, root => {
     const sim = name === 'rolepair';
     const bp = pack(root, name, sim ? 'rolepair' : 'rolecmd', {}, undefined, version, '2.12.0',

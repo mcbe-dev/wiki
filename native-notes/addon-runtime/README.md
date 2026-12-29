@@ -168,3 +168,7 @@
 ## rolecmd
 
 [직업 명령의 열거형 등록과 태그 변경 경로](rolecmd.md)
+
+## allyhit
+
+[아군 피격에서 취소와 피해 0을 구분하는 두 쓰기](allyhit.md)
