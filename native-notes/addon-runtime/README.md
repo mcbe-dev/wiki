@@ -256,3 +256,7 @@
 ## sightline
 
 [승객을 정렬하는 회전값과 머리 본의 목표 각도](sightline.md)
+
+## disc-label
+
+[음반의 아이템 ID, 그림 키와 공통 이름](disc-label.md)

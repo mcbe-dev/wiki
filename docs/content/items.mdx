@@ -483,6 +483,51 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - 공식 스키마에서 `minecraft:swing_sounds.attack_miss`는 빗나간 공격과 무적 때문에 피해를 주지 못한 공격에 해당한다. 이 컴포넌트는 아이템 형식 1.21.130부터 지원되며, 문서상 각 필드에는 바닐라 이벤트를 포함해 `sound_definitions.json`에 정의한 이벤트 이름을 지정할 수 있다. 형식 1.26.70에서는 커스텀 소리 이름이 동작했고, `attack_miss`는 허공을 칠 때만 나고 블록을 칠 때는 나지 않았다. 형식 1.21.130은 커스텀 이름을 거부했다 `{실측}`(Windows 1.26.71.1, 2026-12-16). 무적 때문에 피해가 없는 공격은 재지 않았다. [공식 스윙 사운드 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_sounds?view=minecraft-bedrock-stable)
 - 대안은 바닐라 음반을 RP로 교체(모노 .ogg를 `sounds/music/game/records`에 넣고 lang 항목 추가)하거나 커뮤니티 스크립트 샘플을 쓰는 것이다. 커스텀 음반 스크립트(API 1.19.0..2.1.0)는 `record` 아이템 컴포넌트를 빼면 생존 모드에서 동작한다(그 컴포넌트가 주크박스에 자동으로 넣음). 생존에서 `itemStack`이 실패하면 `beforeItemStack`을 쓴다. 소리 카테고리 `ui`면 거리와 상관없이 볼륨이 일정하다.
 
+### 용암 닭 음반의 아이콘과 설명
+
+import DiscLabel from '@site/src/examples/DiscLabel.mdx';
+
+**특정 음반 하나만 꾸미려면** RP에서 아틀라스 키와 곡 설명을 바꾼다. 음반 13과 Cat을 함께 주고 확인했다. 아래 [생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/disc-label)의 `release`는 직접 그린 레이블과 한영 번역을 담은 RP 하나를 만든다. 음원과 BP는 들어 있지 않다.
+
+![바뀐 용암 닭 음반의 주황색 아이콘, 노란 제목, 금색 곡 설명](/img/content/disc-label/release.jpg)
+![왼쪽부터 용암 닭, 13, Cat이다. 13과 Cat은 원래 그림이고 Cat의 설명도 유지됐다.](/img/content/disc-label/release-row.jpg)
+
+| 용도 | 용암 닭에서 쓸 값 |
+| --- | --- |
+| 명령과 스크립트 | `/give @s minecraft:music_disc_lava_chicken`, `stack.typeId === "minecraft:music_disc_lava_chicken"` |
+| `RP/textures/item_texture.json`의 키 | `record_lava_chicken` |
+| 같은 경로에 PNG를 덮어쓸 때 | `RP/textures/items/music_disc_lava_chicken.png` |
+| `RP/texts/ko_KR.lang`에서 이 곡의 설명 | `item.record_lava_chicken.desc=§6불씨 레이블§r` |
+| 세 음반의 공통 첫 줄 | `item.record.name` |
+
+[아틀라스 원본](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/item_texture.json)에서 키를 찾는다. 예제는 자체 PNG를 `RP/textures/items/press_ember.png`에 두고 다음처럼 연결한다. 기존 아틀라스에 추가할 때는 `texture_data` 안의 항목만 합친다.
+
+<DiscLabel />
+
+ID의 뒷부분인 `music_disc_lava_chicken`을 아틀라스 키로 쓰면 원래 그림이 남았다. 반대로 파일을 직접 덮어쓸 때는 그 이름이 맞았다. `item.record.name`을 바꾸자 13의 제목까지 바뀌었다. 각 곡의 설명은 그대로였다. `{실측}`
+
+![PNG 경로를 덮어쓰고 공통 제목을 바꾼 용암 닭 음반](/img/content/disc-label/file.jpg)
+![13도 같은 제목으로 바뀌었지만 아이콘과 곡 설명은 원래대로다.](/img/content/disc-label/shared.jpg)
+
+기존 자료의 `minecraft:record_lava_chicken`을 받았다면 `ItemTypes.get(oldId)`의 반환값이 있는지 확인하고 그 객체를 `new ItemStack(type)`에 넘긴다. 용암 닭과 13은 이 경로로 현재 ID의 스택이 생겼다. 두 옛 문자열을 직접 넘기면 예외가 났고 `/give`도 거부했다. 세 음반의 `stack.localizationKey`는 같아 곡 구별에는 `stack.typeId`를 쓴다.
+
+**희귀도와 이름색도 바뀌나?** [공식 희귀도 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_rarity?view=minecraft-bedrock-stable)는 아이템 형식 1.21.30 이상을 안내한다. 이 숫자를 RP의 `items` 파일에 적용한 결과는 다음과 같다.
+
+| 용암 닭을 지정한 RP 아이템 파일 | 실제 표시와 콘텐츠 로그 |
+| --- | --- |
+| 1.10의 `minecraft:rarity`에 `rare` 또는 `epic`, 1.16.0에 `epic` | 제목은 계속 노란색. 아이템 오류 없음 |
+| 1.10의 `minecraft:icon`에 자체 그림 키 지정 | 현재 ID와 옛 ID 모두 원래 그림 |
+| 1.16.100과 1.21.30에서 `epic` 지정, 1.21.30에서 아이콘 지정 | 세 실행 모두 RP에서는 형식 1.16.100 이상을 불러올 수 없다는 오류 |
+
+![음반에 rare를 넣어도 노란색으로 표시됐다.](/img/content/disc-label/rare.jpg)
+![같은 월드에서 자체 아이템의 rare는 하늘색이다.](/img/content/disc-label/rare-control.jpg)
+
+별도 대조로 1.10 형식의 자체 아이템과 용암 닭 음반 양쪽에 동일한 RP 아이콘과 `epic`을 넣었다. 자체 아이템은 보라색 그림과 자홍색 이름이 됐다. 음반은 원래 그림과 노란색 이름을 유지했다. 아래의 `item.press:purple.name`은 번역을 비워 둔 대조 아이템이다.
+
+![왼쪽부터 음반 세 개, 자체 대조 두 개. 다섯 번째 아이템에만 보라색 그림과 자홍색 이름이 보인다.](/img/content/disc-label/pair-row.jpg)
+
+Windows 정식판 1.26.71.1 한국어 로컬 평지, 실험 기능 끔. 계측용 BP·RP 각 한 개와 서버 모듈 2.12.0으로 새 월드 13개를 시험했다. 배포용 RP만 적용한 월드도 별도로 확인했다. 이름색은 인벤토리 표시로 판단했다. 재생, 영문 화면, 모바일, BDS와 멀티플레이는 시험하지 않았다. [비교 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/disc-label.json) · [아이템 등록과 버전 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/disc-label.md) `{실측}` `{코드(바이너리)}`
+
 ### 번들
 
 - 커스텀 번들은 `minecraft:bundle_interaction`(`num_viewable_slots`), `minecraft:storage_item`(`max_slots`, `allow_nested_storage_items`, `allowed_items`), `minecraft:storage_weight_limit`(`max_weight_limit`)을 쓴다. format 1.21.60 번들이 항상 가득 찬 것으로 보인 보고가 있다(`allowed_items`를 빼고 시험하라는 제안, 해결 안 됨). `storage_weight_limit`이 의도대로 동작하지 않는다는 보고도 있다. 우클릭으로 첫 칸을 쏟는 동작은 onUse를 끄지 않으면 막을 수 없다. `minecraft:storage_weight_modifier`는 번들 안 크기를 정한다. `minecraft:allow_off_hand`는 아이템 컴포넌트다. 스크립트에서 `minecraft:storage_item` setItem undefined가 ContainerRules 위반을 낸 사례가 있다.
@@ -499,9 +544,9 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 
 ## 13. 바닐라 아이템 오버라이드와 aux ID
 
-- 바닐라 아이템은 대부분 수정할 수 없다. 전체 바닐라 행동 팩에는 데이터 기반 아이템 약 77개만 있고 나머지는 JSON이 없다. 데이터 기반인 것(창 쿨다운)은 되고 아닌 것(네더라이트 넉백)은 안 된다. 데이터 기반이 아닌 바닐라 식별자(예: 철퇴)를 다시 정의하면 게임이 오류를 낸다. 바닐라 아이템을 교체하지 않고 이름/텍스처만 바꾸는 방법은 답이 없었다.
+- 바닐라 아이템은 대부분 수정할 수 없다. 전체 바닐라 행동 팩에는 데이터 기반 아이템 약 77개만 있고 나머지는 JSON이 없다. 데이터 기반인 것(창 쿨다운)은 되고 아닌 것(네더라이트 넉백)은 안 된다. 데이터 기반이 아닌 바닐라 식별자(예: 철퇴)를 다시 정의하면 게임이 오류를 낸다. [용암 닭 음반](#lava-chicken-disc-icons-and-labels)은 RP의 아틀라스와 번역만으로 개별 그림과 설명을 바꿀 수 있었다.
 - aux 값은 give 명령의 `data` 값과 같다. 아이템 aux 값은 여전히 동작하지만 블록 aux 값은 블록 상태로 대체됐다.
-- 오래된 format으로 덮어쓰기: format `1.10` 파일은 거의 모든 바닐라 아이템의 옛 형식 컴포넌트(예: `minecraft:max_durability`, 엔더 진주에 내구도를 준 사례)를 덮어쓸 수 있다. format `>1.16.100`은 몇 가지만 덮어쓴다. 1.10에 없던 컴포넌트는 덮어쓰지 못하고 1.10에서는 커스텀 컴포넌트를 쓸 수 없다. 한 시험에서는 1.10 내구도 변경이 시각적으로 초기화됐다. `minecraft:explodable`은 제거됐다. 바닐라 1.10 파일에만 나오고 레퍼런스에 없는 `minecraft:foil`(반짝임), `minecraft:max_damage`(`durability` 컴포넌트가 생김), `minecraft:block`(손에 든 모양이 그 블록), `minecraft:camera`(우클릭으로 삼각대 카메라를 놓음)는 바닐라 아이템을 1.10으로 덮어쓸 때 동작했고, 커스텀 아이템에서는 효과가 없었다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). 바닐라 아이템 아이콘 덮어쓰기 예:
+- 오래된 format으로 덮어쓰기: format `1.10` 파일은 거의 모든 바닐라 아이템의 옛 형식 컴포넌트(예: `minecraft:max_durability`, 엔더 진주에 내구도를 준 사례)를 덮어쓸 수 있다. 이 방식은 팩 종류와 대상에 따라 결과가 달라진다. 위 음반의 RP 아이템 파일은 1.16.100부터 로드 오류가 났다. 1.10에 없던 컴포넌트는 덮어쓰지 못하고 1.10에서는 커스텀 컴포넌트를 쓸 수 없다. 한 시험에서는 1.10 내구도 변경이 시각적으로 초기화됐다. `minecraft:explodable`은 제거됐다. 바닐라 1.10 파일에만 나오고 레퍼런스에 없는 `minecraft:foil`(반짝임), `minecraft:max_damage`(`durability` 컴포넌트가 생김), `minecraft:block`(손에 든 모양이 그 블록), `minecraft:camera`(우클릭으로 삼각대 카메라를 놓음)는 바닐라 아이템을 1.10으로 덮어쓸 때 동작했고, 커스텀 아이템에서는 효과가 없었다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). 바닐라 아이템 아이콘 덮어쓰기 예:
 
 ```json
 {

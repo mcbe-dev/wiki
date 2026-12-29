@@ -483,6 +483,51 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - The documented `minecraft:swing_sounds.attack_miss` trigger includes misses and hits that deal no damage due to invulnerability. The component requires item format 1.21.130 or later. The documented fields accept event names defined in `sound_definitions.json`, including vanilla events. With format 1.26.70 custom sound names work, and `attack_miss` plays only when hitting air, not when hitting a block. Format 1.21.130 rejects custom names `{measured}`(Windows 1.26.71.1, 2026-12-16). An attack that deals no damage because of invulnerability was not measured. [Official swing sounds reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_sounds?view=minecraft-bedrock-stable)
 - Alternatives are to replace the vanilla disc with an RP (put a mono .ogg in `sounds/music/game/records` and add a lang entry) or to use community script samples. The custom disc script (API 1.19.0..2.1.0) works in survival if you drop the `record` item component (that component automatically puts it into the jukebox). If `itemStack` fails in survival, use `beforeItemStack`. With the sound category `ui`, the volume is constant regardless of distance.
 
+### Lava Chicken disc icons and labels
+
+import DiscLabel from '@site/src/examples/DiscLabel.mdx';
+
+**To customize one disc**, change its atlas entry and track description in the RP. We checked Lava Chicken alongside 13 and Cat. The `release` option in the [generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/disc-label) creates a single RP with original label art and Korean and English text. It contains no audio or BP.
+
+![Lava Chicken with an orange icon, yellow title and gold track description](/img/content/disc-label/release.jpg)
+![Lava Chicken, 13 and Cat from left to right. 13 and Cat retain their icons and the Cat tooltip still has its original description.](/img/content/disc-label/release-row.jpg)
+
+| Use | Value for Lava Chicken |
+| --- | --- |
+| Commands and scripts | `/give @s minecraft:music_disc_lava_chicken`, `stack.typeId === "minecraft:music_disc_lava_chicken"` |
+| Key in `RP/textures/item_texture.json` | `record_lava_chicken` |
+| Direct PNG replacement | `RP/textures/items/music_disc_lava_chicken.png` |
+| Track description in `RP/texts/ko_KR.lang` | `item.record_lava_chicken.desc=§6불씨 레이블§r` |
+| First line shared by all three discs | `item.record.name` |
+
+Find the key in the [sample atlas](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/item_texture.json). This example maps it to original art at `RP/textures/items/press_ember.png`. If the pack already has an atlas, merge the entry inside `texture_data`. For English set `item.record_lava_chicken.desc=§6Ember Label§r` in `RP/texts/en_US.lang`.
+
+<DiscLabel />
+
+Using the ID suffix `music_disc_lava_chicken` as the atlas key left the original picture in place. That same name worked for direct PNG replacement. Changing `item.record.name` also changed the title on 13. Each track retained its own description. `{measured}`
+
+![Lava Chicken with a direct PNG override and a new shared title](/img/content/disc-label/file.jpg)
+![13 shows the same new title and retains its original icon and description.](/img/content/disc-label/shared.jpg)
+
+If you receive an old ID such as `minecraft:record_lava_chicken`, check that `ItemTypes.get(oldId)` returns a type and pass that object to `new ItemStack(type)`. This created stacks with the current IDs for both Lava Chicken and 13. Passing the old strings directly threw an exception. The `/give` command rejected them too. Use `stack.typeId` to tell the tracks apart because all three returned the same `stack.localizationKey`.
+
+**What about rarity and name color?** The [official rarity reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_rarity?view=minecraft-bedrock-stable) specifies item format 1.21.30 or later. We tried these versions in the RP's `items` folder.
+
+| RP item definition targeting Lava Chicken | Inventory and content log |
+| --- | --- |
+| `minecraft:rarity` set to `rare` or `epic` in 1.10, or `epic` in 1.16.0 | Title stayed yellow. No item errors |
+| Custom `minecraft:icon` key in 1.10 | Original icon with either the current or the old ID |
+| `epic` in 1.16.100 and 1.21.30, or an icon in 1.21.30 | All three runs logged a rejection of item files at format 1.16.100 or later in resource packs |
+
+![The disc title stayed yellow with rare.](/img/content/disc-label/rare.jpg)
+![The custom rare control in the same world has a cyan title.](/img/content/disc-label/rare-control.jpg)
+
+We also gave a custom 1.10 item and Lava Chicken identical RP icon and `epic` settings. The custom item showed a purple picture and magenta name. The disc kept its original picture and yellow name. The control shows `item.press:purple.name` because we left its translation undefined.
+
+![Three discs followed by two custom controls. Only the fifth slot has a purple icon and magenta title.](/img/content/disc-label/pair-row.jpg)
+
+Windows release 1.26.71.1, Korean UI, local flat worlds, experiments off. We ran 13 new worlds with one BP/RP pair and server module 2.12.0, then checked the standalone RP in a separate world. We judged name color in inventory. Playback, English UI, mobile, BDS and multiplayer remain untested. [Comparison data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/disc-label.json) · [Item registration and version checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/disc-label.md) `{measured}` `{code (binary)}`
+
 ### Bundles
 
 - A custom bundle uses `minecraft:bundle_interaction` (`num_viewable_slots`), `minecraft:storage_item` (`max_slots`, `allow_nested_storage_items`, `allowed_items`) and `minecraft:storage_weight_limit` (`max_weight_limit`). There is a report that a format 1.21.60 bundle looked always full (a suggestion to test without `allowed_items`, not resolved). There is also a report that `storage_weight_limit` does not work as intended. The right-click action that spills the first slot cannot be blocked unless onUse is turned off. `minecraft:storage_weight_modifier` decides the size inside the bundle. `minecraft:allow_off_hand` is an item component. There is a case where `minecraft:storage_item` setItem undefined in scripts gave a ContainerRules violation.
@@ -499,9 +544,9 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ## 13. Vanilla item overrides and aux IDs
 
-- Most vanilla items cannot be modified. The full vanilla behavior pack has only about 77 data-driven items and the rest have no JSON. What is data-driven (spear cooldown) works and what is not (netherite knockback) does not. Redefining a non-data-driven vanilla identifier (for example the mace) gives a game error. There was no answer on how to change only the name/texture of a vanilla item without replacing it.
+- Most vanilla items cannot be modified. The full vanilla behavior pack has only about 77 data-driven items and the rest have no JSON. What is data-driven (spear cooldown) works and what is not (netherite knockback) does not. Redefining a non-data-driven vanilla identifier (for example the mace) gives a game error. For [Lava Chicken](#lava-chicken-disc-icons-and-labels), an RP atlas entry and a translation changed the individual icon and description.
 - The aux value is the same as the `data` value of the give command. Item aux values still work, but block aux values were replaced by block states.
-- Overriding with an old format: a format `1.10` file can override old-format components of almost every vanilla item (for example `minecraft:max_durability`, a case that gave durability to an ender pearl). Format `>1.16.100` overrides only a few. Components that did not exist in 1.10 cannot be overridden, and custom components cannot be used in 1.10. In one test the 1.10 durability change was visually reset. `minecraft:explodable` was removed. `minecraft:foil` (glint), `minecraft:max_damage` (adds a `durability` component), `minecraft:block` (the held model becomes that block) and `minecraft:camera` (right-click places a tripod camera) appear only in vanilla 1.10 files and not in the reference; they worked when overriding a vanilla item with 1.10 and had no effect on custom items `{measured}` ([record](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). Vanilla item icon override example:
+- Overriding with an old format: a format `1.10` file can override old-format components of almost every vanilla item (for example `minecraft:max_durability`, a case that gave durability to an ender pearl). The pack type and target matter. The RP item files tested above produced load errors starting at 1.16.100. Components that did not exist in 1.10 cannot be overridden, and custom components cannot be used in 1.10. In one test the 1.10 durability change was visually reset. `minecraft:explodable` was removed. `minecraft:foil` (glint), `minecraft:max_damage` (adds a `durability` component), `minecraft:block` (the held model becomes that block) and `minecraft:camera` (right-click places a tripod camera) appear only in vanilla 1.10 files and not in the reference; they worked when overriding a vanilla item with 1.10 and had no effect on custom items `{measured}` ([record](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). Vanilla item icon override example:
 
 ```json
 {

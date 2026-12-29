@@ -1580,3 +1580,23 @@ Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, BP·RP 한 쌍, 정의 `
 6. `python trials/addon-runtime/sightline-read.py static/img/design/addon-runtime/sightline/top`으로 각도표를 다시 만든다. Pillow와 NumPy를 사용한다. `wide` 카메라는 위치 (0.5, 72.2, 0.5), 회전 (90, 0)이다. 1930×1067 화면의 (485, 53)에서 960×960을 480×480으로 줄였다. 흰 중심에서 청록·주황·연두·빨강 순의 색 중심을 향하는 각도이며 투영과 픽셀 경계에 따른 오차가 있다. `node --test scripts/sightline.test.mjs`로 시점별 조건과 예제 구성을 확인한다.
 
 초기 대조에서 `look_at_target`에 `turn_speed_horizontal`과 `turn_speed_vertical`을 각각 360으로 추가하자 `this member was found in the input, but is not present in the Schema`가 두 필드에 뜨고 엔티티 정의가 로드되지 않았다. 둘을 뺀 뒤에는 로드됐다. 별도로 `nearest_attackable_target`의 `scan_interval: 4`에 성능 경고가 나서 최종 시험은 10으로 고정했다. 원격 관찰자, 다른 버전, 여러 목표의 우선순위와 피해 판정은 미측정이다.
+
+## disc-label
+
+[용암 닭 음반](../../docs/content/items.mdx) · [생성기](disc-label/README.md) · [게임 기록](results/disc-label.json) · [등록·그림·버전 검사](../../native-notes/addon-runtime/disc-label.md)
+
+Windows 정식 1.26.71.1, 한국어 UI, 로컬 평지 새 월드 14개, 실험 기능 끔, 명령 사용. `$lab`은 종료한 실험용 평지 월드다. 계측 스크립트는 게임 모드와 인벤토리, 시간, 몹 생성 규칙을 바꾼다. 새 일회용 월드만 쓴다. 압축 배포본은 `release`에만 있으며 음원과 바닐라 그림은 포함하지 않는다.
+
+```powershell
+node trials/addon-runtime/disc-label/build.mjs $stage "$out\disc-$stage"
+node trials/addon-runtime/world.mjs "$out\disc-$stage" $lab "$out\disc-$stage.mcworld"
+node --test scripts/disc-label.test.mjs
+```
+
+1. 아래 이름을 하나씩 `$stage`로 지정한다. `release` 이외에는 BP·RP 한 쌍과 `@minecraft/server` 2.12.0이 있다. `/scriptevent aw:disc fill` 후 1~3번 슬롯의 용암 닭·13·Cat과 4~7번의 자체 common·rare·epic·uncommon을 확인한다. 인벤토리에서 첫 두 슬롯에 커서를 올려 툴팁을 기록한다. `pair`는 아래 두 아이템 대조를 추가한다.
+2. `base`와 `atlas`는 1~3번 키로 선택한 뒤 상태가 반영되면 `/scriptevent aw:disc read`를 실행한다. `base`에서는 `/give @s minecraft:record_lava_chicken`과 `/give @s minecraft:music_disc_lava_chicken`을 비교하고 13도 반복했다. `ItemTypes.get`에 옛 이름을 주면 변환됐지만 ItemStack 생성자와 give에 옛 문자열을 직접 주면 실패했다.
+3. `rare`, `epic`은 1.10 RP 아이템에 희귀도 값을 넣었다. `early`, `edge`, `modern`은 epic을 유지하고 형식을 1.16.0, 1.16.100, 1.21.30으로 각각 바꿨다. `legacy-icon`, `alias-icon`, `modern-icon`은 자체 보라색 아이콘을 현재 이름과 옛 이름, 새 형식으로 비교했다. [rare](../../static/img/content/disc-label/rare.jpg) · [경계](results/screens/disc-label/edge.jpg)
+4. `pair`에서는 `/scriptevent aw:pair go`로 4~5번 슬롯에 1.10 형식의 자체 BP·RP 아이템을 놓았다. [용암 닭](results/screens/disc-label/pair.jpg)과 [자체 아이템](../../static/img/content/disc-label/pair-row.jpg)에 똑같은 아이콘과 epic을 지정했다. 두 자체 아이템은 색을 읽기 위해 번역 키가 그대로 보인다.
+5. `key`는 ID의 뒷부분을 아틀라스와 설명 키에 사용한 대조다. `atlas`는 record_lava_chicken과 개별 설명, `file`은 실제 PNG 경로와 공통 이름을 바꿨다. `release`는 BP 없이 RP만 넣고 서바이벌에서 `/give @s minecraft:music_disc_lava_chicken`, `/give @s minecraft:music_disc_13`, `/give @s minecraft:music_disc_cat`을 실행했다. [적용 결과](../../static/img/content/disc-label/release.jpg) · [세 음반](../../static/img/content/disc-label/release-row.jpg)
+
+종료 뒤 활성 목록과 파일 해시 200개를 대조했다. `AW disc-label` 139행이 게임 내 메시지와 일치했다. `edge`, `modern`, `modern-icon`에서 각각 Item 오류 한 건이 기록됐다. 준비 단계에서 별도 예비 월드를 사용했고, 키 선택 직후 너무 빨리 읽어 앞 슬롯이 남은 값은 본 실험에 합치지 않았다. 재생, 영문 화면과 압축 파일 가져오기는 시험하지 않았다.
