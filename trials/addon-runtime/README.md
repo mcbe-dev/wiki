@@ -2045,3 +2045,27 @@ node --test scripts/retaliation.test.mjs
 On Windows retail 1.26.71.1 a matching texture set with MER emission 255 made all four tested materials bright in a closed VV room. A misnamed set or a loose MER image without the set left them dim. Without the RP's `pbr` declaration, the sign showed Fancy despite the game option still reading 2. All 48 center colors matched the Fancy run. A single sprite produced bloom while sampled block light stayed zero. Adding a light block changed the first three levels to 15, 14 and 13.
 
 [Measurements](results/lumen.json) · [Native notes](../../native-notes/addon-runtime/lumen.md) · [26 captures](../../static/img/rendering/lumen/) · `node --test scripts/lumen.test.mjs`
+
+## lasso
+
+Windows retail 1.26.71.1 x64, keyboard and mouse, experiments off, one behavior and resource pack pair per local flat world. Commands enabled, stable `@minecraft/server` 2.12.0. Item and behavior entity format 1.26.70, client entity format 1.10.0. [Tick logs](results/lasso.json) · [Native observations](../../native-notes/addon-runtime/lasso.md) · [Input handler](lasso-pull.js)
+
+```sh
+node trials/addon-runtime/lasso.mjs rope.mcaddon
+node trials/addon-runtime/lasso.mjs rope-guard guard
+node trials/addon-runtime/lasso.mjs rope-item item
+node trials/addon-runtime/lasso.mjs rope-lab lab
+node --test scripts/lasso.test.mjs
+```
+
+Use a new output path each time. The variants share pack IDs. Test one per world. Directory outputs contain both pack folders and the world pack lists. The standalone archive contains only the two packs. The game tests used world folders. The operating system import dialog was not tested.
+
+**Play the standalone example.** In Survival on level ground, face a clear stretch with `/tp @s ~ ~ ~ 0 5`, use `/give @s aw:lasso` and `/summon aw:bobbin ~ ~ ~5 0 0`. Select the lasso. Right-click once, wait over a second, and repeat without walking. The first cast brings the teal target into interaction range. Repeat from the same range with `aw:spool` (orange, resistance 0.5) and `aw:bollard` (dark, 1) in separate lanes. Compare each target's feet to the starting line. The action bar reports the call, including casts on resistant mobs. The item intercepts ordinary mob interaction while held. It can pull living mobs, so test away from pets.
+
+**Instrumented worlds.** Use empty, disposable flat worlds with floor blocks at Y −61, air above, and no other players. The lab teleports the player, overwrites hotbar slot zero on `set`, creates and removes test actors, and uses the empty column X 0, Z 3 at Y −60 through −58 for glass. Do not build there during a run. Log lines begin with `[lasso]`. Wait for `done` before starting another series and `ready` before a manual press. Input indices start at zero.
+
+1. A (`guard`). Run `/scriptevent aw:lasso run ray 2`, then `/scriptevent aw:lasso run force 2`, then `/scriptevent aw:lasso run stock 3`. This bypasses clicks and makes 38 ray, 40 force and nine livestock trials. Save positions at gaps 1, 2, 4, 8, 12 and 20. In five later manual scenes an early return on a positive timer preceded the component observer. Three after events and no observed pulls are insufficient to infer when the callback began. B removes this early return and adds before-event readings.
+2. B (`item`). In Survival, `/scriptevent aw:lasso set ray 4` places the five-block target. Click it again after the cooldown without resetting it. For rapid pairs place a fresh target and press twice four to six ticks apart. Compare `set ray 1` (close stop), `set ray 10` (glass), `set ray 11` (two actors), `set ray 13` (resistance 1) and the five-block scene in Creative. A mob can leave the ray between `ready` and a press.
+3. C (`lab`). Repeat with immediate interaction cancellation and deferred slot, target and cooldown checks. The double presses in C5, C7 and C11 use `set ray 2` in Survival, `set ray 4` in Creative, and `set ray 4` in Survival. Use `/scriptevent aw:lasso clean` to remove remaining test actors and the test column. Compare C3's two successful uses with B1. The separate D run used the default pack with no logging or test commands.
+
+The JSON keeps the original round numbers within each run. The first position sample after the second call of C3 has a new time origin. The [screenshots](../../static/img/design/addon-runtime/lasso/) come from D. Touch, controllers, BDS, concurrent interaction handlers and remote multiplayer remain open.

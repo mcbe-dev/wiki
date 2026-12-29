@@ -373,6 +373,40 @@ Check the route before starting and again each tick, moving one point at a time 
 
 [Movement code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [Route checks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [Build the example and reproduce the trial](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
 
+## Pulling a mob with an item
+
+**Connect the component in the item JSON. Aim and apply force in the behavior pack script.** `player.getEntitiesFromViewDirection({maxDistance: 6})` gives a list of hits. Sort by distance and take the first entry's `entity`. Subtract `mob.location` from `player.location`, normalize the XZ direction and multiply it by the desired force. Supply lift separately as [the second argument of `applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback).
+
+The local flat worlds used Windows retail 1.26.71.1, experiments off, one BP and RP pair and stable `@minecraft/server` 2.12.0. The item format was 1.26.70. The `components` of `aw:lasso` include `"aw:cast": {}`, `"minecraft:interact_button": true` and `"minecraft:cooldown": {"category": "aw_lasso", "duration": 1}`. Here is the script for this item. If you put it in a separate module, call `register()` once from the entry point.
+
+import Lasso from '@site/src/examples/Lasso.mdx';
+
+<Lasso />
+
+**The same right click produced different events at different ranges.** In Survival a target five blocks away moved from Z 5.50 to 3.08 after 20 ticks. The player stayed at Z 0.50. After the cooldown expired, another click on the same target delivered `playerInteractWithEntity`. Its Z reached 2.29 after another 20 ticks. A control pack with only `onUse` missed the second pull. Creative delivered an entity interaction even at five blocks. Handle both events instead of predicting them by a fixed distance.
+
+- On the item path the timer read zero in `beforeEvents.itemUse` and **already read 19 ticks on entry to `onUse`**. Returning on a positive cooldown here can skip even the first use. In each of five rapid pairs the control logged two `afterEvents.itemUse` events and one `onUse`. Applying the force from both would duplicate it.
+- On the interaction path cancel the original action immediately only for the lasso on a mob. In `system.run`, check the target, held item and remaining time again and start a 20-tick cooldown manually. The scheduled work sometimes ran in the same tick. Each of two rapid pairs produced one pull. This example also prevents ordinary interactions such as feeding while using the lasso and spends the cooldown on misses and close stops.
+- With the actor center 6.25 blocks away, the [hit distance](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityraycasthit?view=minecraft-bedrock-stable) was 5.77 and the ray hit. It missed at 6.5. Only the diagnostic `ignoreBlockCollision: true` query saw the actor behind glass. In a line of two, only the nearer target moved. If the first hit is a player or lacks the `mob` family, this sample stops there.
+
+![Three targets on the yellow line before use](/img/design/addon-runtime/lasso/lassod-row-before.png)
+![Only the teal target moved toward the white line](/img/design/addon-runtime/lasso/lassod-row.png)
+
+**Separate force from travel distance.** A resting target received horizontal `{x: 0, z: -0.8}` and vertical 0.2. Immediate velocity still read zero, so the comparison uses the position change on the next tick.
+
+| Input in one tick | Resistance | Next-tick Z change |
+| --- | ---: | ---: |
+| One knockback | 0 | −0.32 |
+| Two in the same direction | 0 | −0.48 |
+| Reverse only the second knockback | 0 | +0.16 |
+| One knockback | 0.5 / 1 | −0.16 / 0 |
+| One `applyImpulse` | 0 / 0.5 / 1 | −0.80 in all three |
+| Two `applyImpulse` calls in the same direction | 0 | −1.60 |
+
+At zero resistance these results fit **half the previous horizontal velocity plus 0.4 times the new input**. Lift changed the time spent in the air and the total travel even with an identical first step. The 1.6-block cutoff and 1.5 force cap are choices to reduce overshoot. `Cast` means the script applied force. The dark target with resistance 1 stayed in place. Moving animals sometimes left the ray before the click.
+
+[Reproduce and build the sample](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [Horizontal force and resistance](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). Touch, controllers, remote multiplayer and cancellation by another pack remain untested.
+
 ## Community notes
 
 Below are details and pitfalls of event and combat behavior gathered from the community research.
@@ -442,7 +476,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Holding**: Start a `runInterval` in `itemStartUse` (keyed by `source.id` in a Map) and `clearRun` in `itemStopUse`. For performance the best is to store the start tick and compute the difference on stop. If it does not stop within ~2 ticks, judge it as a "hold". Tricks for continuously used items: `minecraft:use_modifiers` (a large `use_duration`, `movement_modifier` 1) + `minecraft:throwable` (a long draw duration) + `minecraft:projectile` (format 1.21.90), or `minecraft:food` + `use_modifiers` (format 1.26.30). Continuously changing the lore/DP of an item in use drops `itemStopUse`. An item with only `use_modifiers` `use_duration` 3600 and `use_animation` also gave `itemStartUse` on press and `itemReleaseUse` and `itemStopUse` on release, and the difference in `useDuration` between start and stop was the number of ticks held `{measured}` ([measurement record](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **Canceling charging**: `world.beforeEvents.itemUse` can cancel bow firing, `afterEvents.itemStartUse` cannot. A bug where merely registering an empty `world.beforeEvents.itemUse` listener breaks bundle drop/right click (MCPE-222669; reported again in 2026-08 and 2026-10). One report says the bundle component's right-click interaction cannot be canceled by any other means than this bug `{single report}`. There is no API to cancel eating (slot switch/equipment removal tricks risk desync and deletion).
 - **Crossbow**: No dedicated event, and the loaded state (`minecraft:charged_item`) is not exposed. Record "loaded" on complete use and treat the next use as a shot (item DPs persist only if written back to the slot). The shooter/throwable components are not exposed to script.
-- **The custom item component `onUse` stops when aiming at an entity** (after 26.20, when `minecraft:interact_button` is present). Fix: remove that component.
+- **Missing `onUse` when aiming at an entity** was reported after 26.20 for items with `minecraft:interact_button`. One suggestion was to remove that component. On 1.26.71.1 the [two-event approach](#pulling-a-mob-with-an-item) kept the button. The event delivered for the same target varied with distance and game mode.
 - **Offhand (26.70 experiment)**: `player.selectedSlotIndex` still returns 0-8, and the offhand is an equipment slot (`EquipmentSlot.Offhand` through equippable), not a container slot. Item use events, item custom components and `playerSwing` have no property that says which hand was used. A script that assumes the used item is in the mainhand and writes it back through the mainhand or the `selectedSlotIndex` slot can duplicate the item when it is in the offhand. The beta (2.14.0-beta) of the 27.0.20 Preview added `getItemInHandSlot(handSlot: HandSlot): ItemStack | undefined`, `setItemInHandSlot(handSlot: HandSlot, itemStack?: ItemStack): void` and the enum `HandSlot` (`Mainhand`, `Offhand`) to Entity. A `handSlot: HandSlot` property is on `ItemComponentUseEvent`, `ItemComponentUseOnEvent`, `ItemStartUseAfterEvent`, `ItemStopUseAfterEvent`, `ItemCompleteUseAfterEvent`, `ItemReleaseUseAfterEvent`, `BlockComponentPlayerInteractEvent` and `BlockComponentPlayerPlaceBeforeEvent` `{code}` (Source: npm-minecraft-server type definitions). In 26.70 stable, `world.beforeEvents.itemUse` fires for the mainhand item, so canceling it after checking `getEquipmentSlot(EquipmentSlot.Offhand)` cancels mainhand use too. One answer says that in the 27.0.20 Preview, checking `e.handSlot == HandSlot.Offhand` together with the item id in the `itemUse` before event cancels only offhand use (for example a bundle) `{single report}`. `getItemInHandSlot` reportedly needs a one-tick delay and cannot be used inside before events; use `event.handSlot` there `{single report}`.
 
 #### Input and click detection
@@ -563,9 +597,9 @@ In a local Windows world with experiments off, we requested 4 damage with a cow 
 
 #### Knockback and speed
 
-- **`applyKnockback`**: From 2.0, `entity.applyKnockback({x, z}, verticalStrength)` (put in a VectorXZ multiplied by the horizontal strength). The old 4-argument `(dirX, dirZ, horizontal, vertical)` gives "Incorrect number of arguments ... Expected 2, received 4"/no effect (the form before 1.21.60). It overwrites the current knockback (does not accumulate), and for knockback of an aerial hit it is better than `applyImpulse`. It is affected by knockback resistance, so for movement such as dashes `applyImpulse` is right. An entity that is pathfinding turns its direction back, so remove the path component group briefly.
+- **`applyKnockback`** takes `entity.applyKnockback({x, z}, verticalStrength)` since 2.0. Scale the `VectorXZ` by the desired horizontal force. The old four arguments `(dirX, dirZ, horizontal, vertical)` can cause an argument count error. [Two calls in one tick](#pulling-a-mob-with-an-item) retained part of the first horizontal contribution. Choose between this method and `applyImpulse` based on whether resistance should matter. A pathfinding mob can turn again.
 - **`applyImpulse(Vector3)`**: Adds to velocity (accumulates), and also works on players in stable. On the ground, a y component can make it bounce. For non-hosts in worlds/Realms it stutters because of server position correction (BDS relaxes the server-authoritative movement setting). `clearVelocity()` removes velocity, `getVelocity()` (replaces `player.velocity`). The velocity unit of `applyImpulse`/`shoot` is blocks/tick.
-- **Removing/replacing knockback**: Overwrite with 0 knockback, store velocity, `clearVelocity`, then reapply, `clearVelocity` on the next tick, teleport in place after being hit (awkward), opposite knockback in entityHitEntity. A knockback multiplier was added to player.json.
+- **Removing or replacing knockback.** Suggestions include saving velocity and reapplying it after `clearVelocity`, calling `clearVelocity` on the next tick, teleporting in place after a hit or applying an opposing force on `entityHitEntity`. One equally strong opposing call need not stop the target. A knockback multiplier was added to `player.json`.
 - **Movement speed**: `getComponent("minecraft:movement").setCurrentValue(v)` (default ~0.1, an absolute value, and sprint and effects reset it so reapply every tick), `resetToDefaultValue()`, attribute components such as `underwater_movement`. Speed/slowness effects change the FOV (no clean way to slow without camera zoom). Documentation: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **Fixing in the air/flying**: Teleport every tick (cheapest), opposite velocity impulse (stutters), riding an invisible weightless entity + disabling input permissions. Flight system: tag gate + `applyKnockback`/`applyImpulse` in the look direction + slow fall. Elytra-style flight is possible (affects anti-cheat in multiplayer). There is no `mayfly` API (the `ability` command is Education only). Gravity cannot be changed (`minecraft:gravitation_force` is an AI hallucination).
 - **Fall physics** `{code}`: next tick vertical speed = (speed - 0.08) * 0.98, terminal velocity about 3.92 blocks/tick. Better-pm-AC's physics constants (gravity 0.08, drag 0.98 applied after gravity) agree (source: better-pm-ac).
