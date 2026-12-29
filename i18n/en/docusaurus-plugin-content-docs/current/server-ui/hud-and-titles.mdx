@@ -613,6 +613,46 @@ The title holds only one at a time, so if you load a feature that uses the title
 - The touch screen (`$touch`) draws chat at the top left and the jump and sneak buttons at the middle right, so draw the top-left lines at the top right (right aligned) and put the quest window under them. The experience bar is vanilla as is.
 - While a form is open, the HUD is not drawn, so to show the same frame behind the form, draw it in the form background too (section 8 of [Reskinning](./reskinning-server-forms.mdx)).
 
+import HarborLight from '@site/src/examples/HarborLight.mdx';
+
+### Harbor Light
+
+**To keep titles and the action bar available, publish a shared value to one scoreboard row when the sidebar is free.** The script owns the value. The stock sidebar shows the number. The resource pack adds one bar underneath it. Keep private or player-specific data off this shared display.
+
+![A score and bar at right while a title and action bar are on screen](/img/design/addon-runtime/harbor-light-light-active.jpg)
+
+**Try it in a practice world**
+
+1. After installing the repository dependencies, run `node trials/addon-runtime/harbor-light.mjs lamp-demo` at the root. Import `HarborLight.mcaddon` from the new folder. Activate both packs in a new world. No experiments are required. Enter the commands as an operator in a world with commands enabled.
+2. Run `/scriptevent aw:lamp demo`. The stock sidebar shows `Harbor Light` and `Charge`. Every 50 ticks the value moves through 0 → 25 → 50 → 75 → 100 → 37 → 0. A `busy` message means another objective is displayed. Keep that display in place and try an empty practice world.
+3. Stop the demo at 50 with `/scriptevent aw:lamp 50`. Then run `/scriptevent aw:lamp store 87` followed by `/scriptevent aw:lamp read`. [The chat reports 87 while the score stays at 50](/img/design/addon-runtime/harbor-light-test-store.jpg). Run `/scriptevent aw:lamp sync` to [bring the bar up to 87](/img/design/addon-runtime/harbor-light-test-sync.jpg).
+4. `/scriptevent aw:lamp off` clears the sidebar only if the example is using it. The objective and stored value remain. Show it again with `/scriptevent aw:lamp show`. In a game, call `setCharge(n)` in [the script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/harbor-light.js) when the value changes. Use an integer from 0 to 100.
+
+**From storage to pixels**
+
+- The [world dynamic property](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable) `aw_lamp_value` stores the value. A test label bound to `#aw_lamp_value` stayed at its fallback `none`. [Even after rejoining, the stored value was 93 while the displayed score was 41](/img/design/addon-runtime/harbor-light-next-rejoin.jpg). Use `sync` to refresh it.
+- Inspect the [display objective](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/scoreboard?view=minecraft-bedrock-stable). Update the [score](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/scoreboardobjective?view=minecraft-bedrock-stable) only on the pack's `aw_lamp` objective with a single fake participant named `Charge`. Repeating the same value skips the second write. To avoid sending a stale number first, refresh a hidden score before displaying it again.
+- Read names from `scoreboard_players` and scores from `scoreboard_scores` on the [stock sidebar](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/scoreboards.json#L41). The [example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/harbor-light.mjs) appends a `collection_panel` to `scoreboard_sidebar/main`. It uses the score at index 0 only if the heading, row count and first name match. Subtract zero to turn the score string into a number. Multiply by `.01` and subtract the result from one for the fraction to clip.
+
+The first excerpt publishes the stored value. The second is a direct child of the inner `scoreboard_scores` panel. See the full example for the outer panel and visibility checks.
+
+<HarborLight />
+
+**Where the displays interact**
+
+| Test | Windows release 1.26.71.1 observation |
+| --- | --- |
+| No resource pack | [The number 37 appeared on its own](/img/design/addon-runtime/harbor-light-raw-open.jpg). It needed no title or action bar. |
+| Another objective took the slot | [Its score of 17](/img/design/addon-runtime/harbor-light-next-interrupt.jpg) stayed put. The demo stopped at the next step. With [two rows](/img/design/addon-runtime/harbor-light-next-row.jpg) the script neither overwrote nor cleared them. |
+| Hidden panel width | The first version widened a [104-pixel sidebar](/img/design/addon-runtime/harbor-light-raw-small.jpg) to [288 pixels](/img/design/addon-runtime/harbor-light-watch-small.jpg). A `[0, 0]` outer panel with its child anchored at the right [restored 104 pixels](/img/design/addon-runtime/harbor-light-light-small.jpg). |
+| Another objective used the exact heading and row name | [Its score of 19 gained the bar](/img/design/addon-runtime/harbor-light-mirror-check.jpg). The script checked the objective ID and refused to write. A visual marker alone cannot establish ownership. |
+
+A pre-existing objective with the same ID and labels lacked the creation flag. The script returned `reserved` and left [its 66 points](/img/design/addon-runtime/harbor-light-foreign-read.jpg) intact. If someone later deletes the pack's objective and recreates it identically, the old flag cannot distinguish the replacement. Coordinate unique IDs and labels with other packs.
+
+**For the actual health of a nearby mob**, compare the [boss display](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_boss?view=minecraft-bedrock-stable). The test buoy used `hud_range: 12`. The [stock boss panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3120) supplied `#progress_percentage` from `boss_bars` directly to `#clip_ratio`. Changing health from [75](/img/design/addon-runtime/harbor-light-buoy-high.jpg) to [25](/img/design/addon-runtime/harbor-light-buoy-low.jpg) shortened both bars. They vanished [22 blocks away](/img/design/addon-runtime/harbor-light-buoy-away.jpg) and returned at four blocks. The [four displays together](/img/design/addon-runtime/harbor-light-combined.jpg) show a separate sidebar update. This route depends on a real entity and its range. The distributed add-on omits the buoy and diagnostic labels.
+
+Tested locally with `@minecraft/server` 2.12.0 on Windows Classic UI. Touch, other UI scales, independent multiplayer accounts and multiple UI pack orders remain untested. [Trial data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/harbor-light.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/harbor-light.md)
+
 ## 7. Touch pocket layout `{record}`
 
 On a touch screen, when the UI profile is pocket, the vanilla HUD draws hearts at the top left and hunger at the top right with `not_centered_gui_elements`. If those places overlap the server's lines, redefine that version in `hud_screen.json` and place hearts, armor, hunger, air bubbles and mount hearts above the hotbar (the classic touch layout, the same place as vanilla `centered_gui_elements_at_bottom_middle_touch`). The hotbar is drawn separately by the pocket layout, so it is not put in, and only the paper doll is left at the top left (Source: private research).

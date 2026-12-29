@@ -376,3 +376,7 @@
 ## sidecars
 
 [월드를 다시 열 때 더미 승객 복구](sidecars.md)
+
+## harbor-light
+
+[저장값과 사이드바, 보스 표시를 분리하기](harbor-light.md)
