@@ -434,7 +434,7 @@ import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
 - `spawn_category` 컴포넌트는 쓰이지 않는다(철 골렘은 family `monster`로 노린다). (speculative)
 - 약탈 몹 순찰은 스폰 규칙(대장 다음 추종자)이다. 커스텀 순찰은 `minecraft:patrol_follower` 그룹, `behavior.follow_target_captain`(priority 5, speed_multiplier 0.6, within_radius 64, follow_distance 5), components의 `minecraft:is_illager_captain`으로 만든다. 스폰은 `summon custom:mob ~~~ minecraft:promote_to_illager_captain`과 `minecraft:spawn_as_patrol_follower`다. 습격은 `minecraft:can_join_raid` 컴포넌트가 있고 스폰 규칙에 `mobevent_filter`가 있다. 습격 웨이브 구성은 편집할 수 없고 스폰 그룹도 데이터 드리븐이 아니어서, 약탈자를 더하려면 `minecraft:spawn_entity`로 추가 몹을 낳게 하는 우회를 쓴다 `{단일 보고}`.
 - 소환 몹의 타깃 공유: 옛 `vex_copy_target`은 폐기됐다. 땅파기(sniffer식)는 `behavior.random_search_and_dig`(`target_blocks`, `item_table`, `on_*` 이벤트)다.
-- 주민 직업 `{충돌}`: 직업은 하드코딩이라 새 직업을 추가할 수 없다는 보고와, 작업대 지정은 주민 BP에 있다는 2026-11 답이 있다. 주민 번식 음식은 하드코딩이고 커스텀 `behavior.sleep`은 바닐라 침대를 무시한다. 거래 무작위성은 wandering trader 파일을 참고한다.
+- 주민 직업 `{충돌}`: 직업은 하드코딩이라 새 직업을 추가할 수 없다는 보고와, 작업대 지정은 주민 BP에 있다는 2026-11 답이 있다. 주민 번식 음식은 하드코딩이다. `minecraft:shareables`에 다른 아이템을 넣으면 줍기는 하지만 그 아이템으로 번식하지 않았고, 빵을 주자 바로 번식했다는 보고가 있다 `{단일 보고}`. 커스텀 `behavior.sleep`은 바닐라 침대를 무시한다. 거래 무작위성은 wandering trader 파일을 참고한다.
 - 커스텀 주민 직업 블록은 네이티브 방법이 없다. `move_to_block` + 직업 그룹 이벤트를 쓰고 블록 위치는 스크립트로 저장한다. 거래표를 갱신하려면 디스폰 후 재스폰해야 한다. `minecraft:dweller`로 주민이 침대와 작업대를 차지한다. 거래표는 쉼표 하나만 빠져도 파일 전체가 깨진다(`Failed to load trade table`). 지도 거래는 `exploration_map` 함수의 `destination`(예: `village_taiga`)을 쓴다.
 - mob griefing이 꺼지면 몹이 아이템을 줍지 않는다(1.21.44에서 동작 변경).
 - 박쥐처럼 천장에 매달려 쉬는 동작을 runtime identifier 없이 만드는 방법: 개구리의 `minecraft:behavior.croak`을 필터와 함께 재사용한다(예: `duration` 4.5초, `interval` 10~20초, `filters`의 `all_of`에 `in_water` false와 `is_underground` true). BP 애니메이션이나 애니메이션 컨트롤러가 `query.is_croaking`을 보고 명령(예: levitation)으로 몹을 제자리에 붙잡고 쉬는 애니메이션을 재생한다. 천장에서는 동작하고, 벽 중간에서 쉬게 하려면 스크립트 레이캐스트가 필요하다. `{단일 보고}`
@@ -616,7 +616,7 @@ import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
 - 좀비 기수: `/ride ... start_riding ... teleport_rider`는 어른 좀비에게 실패하고 아기 좀비만 된다. 아기 피글린만 호글린을 탄다. Camel husk(1.21.130)는 `/summon minecraft:camel_husk ~ ~ ~ ~ ~ minecraft:spawn_with_rider`로 소환한다.
 - 말 체력 바 숨기기는 `/hud @s hide horse_health`(되돌리기 `/hud @s reset horse_health`) 또는 체력 value=max=min=1이다. 바닐라 말/낙타/돼지 좌석 위치는 행동 파일에서만 바뀐다. 리드 위치는 모델에 `lead` 로케이터를 추가한다.
 - 배/광산 수레가 엔티티를 태우지 않게 하려면 warden 런타임 ID를 쓰거나 폭을 1.375보다 크게 한다.
-- 광산 수레식 탈것은 `runtime_identifier: minecraft:minecart` + `minecraft:rail_movement`다. 곡선에서는 애니메이션으로 `q.body_y_rotation`(+90/180/270 오프셋)에 맞춰 루트 뼈를 돌린다. 큰 기차는 스크립트 + 베지어 스플라인을 권한다.
+- 광산 수레식 탈것은 `runtime_identifier: minecraft:minecart` + `minecraft:rail_movement`다. 곡선에서는 애니메이션으로 `q.body_y_rotation`(+90/180/270 오프셋)에 맞춰 루트 뼈를 돌린다. 큰 기차는 스크립트 + 베지어 스플라인을 권한다. 바닐라 광산 수레의 리소스 팩 애니메이션에서는 바닥에서 밀 때도 레일 위를 달릴 때도 `q.modified_distance_moved`와 `q.is_moving`이 반응하지 않았다는 보고가 있고, 해결법은 나오지 않았다 `{단일 보고}`.
 - 비행 탈것 WASD 조종은 `minecraft:free_camera_controlled` + 애니메이션 쿼리(해결 안 됨), 탑승자 시선을 따라 시각적으로 돌리기는 `q.rider_head_x_rotation(0)`(좌석 인덱스 인자)을 쓴다. 조종 가능한 거미 탈것의 오르기는 불가능하다. 2026-11에 공유된 비행 탈것 패턴은 탄 동안 땅 이동 모드로 두고 시선 pitch에 따라 levitation이나 slow falling 효과를 주는 것이다.
 - `can_power_jump` `{충돌}`: 점프할 때 하차를 일으켰다는 보고와 이것으로 만든 탱크가 동작했다는 보고가 있다.
 - 커스텀 안장 아이템 표시는 재접속하면 사라지고 `minecraft:saddle`만 유지된다. 안장이 보이지 않으면 BP의 `minecraft:is_saddled`를 확인한다.
@@ -896,6 +896,7 @@ import Ricochet from '@site/src/examples/Ricochet.mdx';
 - `minecraft:trusting`은 몹이 도망을 멈추는 것(ocelot, fox)이고 `minecraft:tameable`은 플레이어가 주인이 되는 것(horse, wolf)이다. `sittable`이 테이밍 엔티티의 인벤토리 상호작용을 막는 것 같다(답 없음).
 - 변신(`minecraft:transformation`)을 거치면 테이밍 상태와 속성이 사라지고 새 엔티티가 체력을 가득 채운다. 체력은 그룹/이벤트로 변신할 때만 유지되고 장비는 유지된다. 우회법은 이벤트를 발동해 `dataDrivenEntityTriggerEvent`(afterEvent)에서 속성을 읽고 직접 제거 후 스폰해 속성을 다시 적용하는 것이다. `into: "ns:bull<minecraft:entity_born>"`로 이벤트를 붙일 수 있다.
 - 아기 확인은 `entity.hasComponent("minecraft:is_baby")`다. 아기가 자랐는데 번식 상태에 들어가지 않으면 성장 이벤트의 모든 `randomize` 항목 안에 어른 그룹 추가와 아기 그룹 제거를 넣고 offspring 컴포넌트도 어른 그룹에 둔다.
+- 리소스 팩만으로 성장 단계를 그리려면 `minecraft:ageable`의 진행도를 읽는 Molang 쿼리가 없다는 점이 걸린다. 올챙이의 `q.life_span`은 0이어서 나이를 알려 주지 않았다. `q.life_time`으로 600틱 뒤 뒷다리가 자라게 한 애니메이션은 동작했지만 엔티티가 언로드됐다가 돌아오면 처음부터 다시 시작했다. 행동 팩을 쓸 수 있으면 성장 단계를 엔티티 속성에 저장하고 `q.property`로 읽는다. `{단일 보고}`
 - 번식 아이템은 `"breed_items": ["storm:item"]` 문자열도 된다. `breeds_with`는 바닐라 wolf에서 몹 ID를 키로 하는 객체(`"minecraft:wolf": {}`)이거나 `mate_type`/`baby_type`/`breed_event`를 가진 배열이다. 더 높은 우선순위의 회피 goal이 번식을 막을 수 있으니 breed priority를 0으로 둔다.
 - 새끼 여럿은 `spawn_entity`와 번식 이벤트로 정하고, 스크립트로 아기를 스폰할 때는 `dimension.spawnEntity(typeId, loc, { spawnEvent: "minecraft:entity_born" })`를 쓴다. 부모 몹에 스폰 알을 쓰려면 `minecraft:spawn_egg_interaction` + `offspring`(bedrock-samples cow.json)이고 사랑 모드에는 `breeds_with`가 필요하다.
 - 닭처럼 아이템 알을 낳을 때는 `minecraft:spawn_entity`, 거북이나 개구리처럼 블록 알을 놓을 때는 `minecraft:behavior.lay_egg`를 쓴다. 물속에서 산란하지 못했다는 기존 보고는 아래에서 바닥과 그 위의 액체를 나눠 비교했다.
