@@ -1740,3 +1740,20 @@ Windows 정식판 1.26.71.1, 명령 허용 로컬 평지, 실험·멀티플레�
 `initial`은 도입 중단 때만 공백 제목을 보냈다. `blank`는 폼 충돌과 오류에도 한 틱 공백을 보냈다. 이때 이후 일반 제목도 너무 빨리 사라졌다. 최종 `reset`은 종료 때 `title @s reset`을 추가해 기본 시간으로 돌아간다. 다른 제목의 맞춤 시간까지 보존할 수는 없다.
 
 `packets`의 `blankLab`, `blankStarter`, `resetStarter`는 해당 조건에서 수신한 `UpdateClientInputLocks.Locks`다. 세 번째 배포용 조건은 등대 → 웅크리기 → 인벤토리 → 항구 순이었다. `resetTitles`는 이 네 대화와 중간의 일반 제목에 해당하는 `SetTitle`의 동작 번호, 텍스트, 세 시간 값이다. `images`는 `static/img/design/addon-runtime/night-ferry-<img>.jpg`와 연결한다. `cabin`은 1920×1034 클라이언트에서 캡처 직후 별도로 읽은 패널의 X·Y·너비·높이다. 화면과 좌표 조회는 같은 프레임이 아니다.
+
+## seat-choice
+
+[생성기](seat-choice.mjs) · [부착·정리](seat-choice.js) · [시험장](seat-choice-lab.js) · [77행과 재시작 9행](results/seat-choice.json) · [네이티브 대조](../../native-notes/addon-runtime/seat-choice.md)
+
+**축약 예제.** `node trials/addon-runtime/seat-choice.mjs SeatChoice.mcaddon --demo`로 만든다. 빈 월드에 BP와 RP를 적용하고 평평한 바닥 위에서 `/summon aw:shuttle ~ ~ ~3 0 0`을 실행한다. 맨손으로 의자 하나를 조준해 우클릭한다. 웅크려 내린 뒤 다른 곳을 누른다. 별도 월드에 두 팩의 내부 파일을 그대로 넣고 [분홍](../../static/img/design/addon-runtime/seat-choice/demo-rose.png) → [청록](../../static/img/design/addon-runtime/seat-choice/demo-aqua.png) → [주황](../../static/img/design/addon-runtime/seat-choice/demo-gold.png) 순으로 탔다. 이 팩에는 운전 기능과 시험용 조작이 없다. 운영체제 가져오기는 미측정이다.
+
+**실측.** Windows 정식판 1.26.71.1 로컬 생존, `@minecraft/server` 2.12.0, BP·RP 한 쌍, 실험 기능 꺼짐. `node trials/addon-runtime/seat-choice.mjs seat-lab`으로 만든 시험장 팩은 원점 근처의 바닥과 벽, 모드·카메라·HUD·플레이어 위치·게임 규칙과 시험 엔티티를 변경한다. 폐기용 월드에서만 `/scriptevent aw:seat start`로 시작한다. 이어서 같은 명령의 `start` 부분을 아래 인자로 바꾼다. `aim`은 조준만 한다. 맨손으로 우클릭하고 하차할 때는 웅크리기를 직접 누른다. 차량은 왼쪽 0, 오른쪽 1이고 의자는 청록 0, 주황 1, 분홍 2다.
+
+| 비교 | 재현 | 관측 |
+| --- | --- | --- |
+| 단일 차체 | `bench` → `aim 0 2` → 우클릭 → `view 0`. 하차 후 `guest 0 0`으로 몹을 태우고 반복 | 분홍을 눌러도 청록에 앉았다. 먼저 청록에 탄 몹은 가운데로 옮겨졌다. |
+| 나눈 의자 | `pair` → `guest 0 0` → `aim 0 0` → 우클릭 → `view 0`. 이어 `aim 0 1` → 우클릭 → `view 0` → `drop 0` | 찬 의자는 거절됐다. 주황을 눌러 앉은 플레이어는 몹이 사라져도 자리를 유지했다. |
+| 나란한 두 대 | `pair` → `aim 1 0` → 우클릭 → `guest 0 1` → `all` → `turn 1 -60` → `shift 1 2` → `remove 0` → `count` | 오른쪽의 청록 의자와 승객은 차체를 따라갔다. 왼쪽의 의자 세 개만 사라지고 몹은 내렸다. |
+| 저장과 제거 | `pair` → `aim 0 2` → 우클릭 → `guest 1 1` → `all` → `count` → 저장·게임 재시작 → `return` → `all` → `count` → `remove 0` → `count` | 재실행 직후 의자 여섯 개와 연결이 남았다. 플레이어가 탄 차량을 없애자 플레이어가 내리고 의자 세 개가 남았다. |
+
+각 명령은 10틱 뒤 상태를 기록하므로 간격을 둔다. `count`의 목록에는 `seat_guest`도 있다. [그림](../../static/img/design/addon-runtime/seat-choice/)과 `[seat]` 기록에서 우클릭 대상, 직속 탈것과 그 위 차체를 구별한다. 두 사람이 동시에 누르거나 플레이어가 운전하는 경우, 부분 언로드와 의자만 파괴한 경우는 측정하지 않았다. 최종 시험과 축약본 모두 콘텐츠 오류는 없었다.

@@ -288,3 +288,7 @@
 ## night-ferry
 
 [대화가 잠근 입력만 돌려주기](night-ferry.md)
+
+## seat-choice
+
+[메뉴 없이 누른 좌석 고르기](seat-choice.md)

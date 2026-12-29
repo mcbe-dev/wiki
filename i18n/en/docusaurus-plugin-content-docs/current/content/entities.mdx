@@ -436,6 +436,33 @@ Shulker boxes, piston retraction, attack knockback, diagonal placement and real 
 - The default rider capacity equals the seat count. With `seat_count` 2 and 2 seats `addRider` returned true, true, false, and with 3 seats (`seat_count` 3) up to 3 riders boarded `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). The rider limits are set by the per-seat `min_rider_count`/`max_rider_count`.
 - Seat activation depends on the rider count N. Only seats with `N >= min_rider_count` and `N <= max_rider_count` are used, and existing riders are reassigned. With seats s0 (min 0, max 1), s1 (min 2, max 2) and s2 (min 2, max 2), r1 first sat in s0 `(0,1,0)`, moved to s1 `(0,1,1)` when r2 joined, and r2 took s2 `(0,1,-1)`. The third `addRider` returned false `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13).
 
+### Picking a seat without a menu
+
+Make **each chair a one-seat mount riding the vehicle**. The player boards the chair. [`addRider(rider)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable) takes no seat index. We right-clicked with an empty hand in local Survival on Windows release 1.26.71.1 with one BP/RP pair, `@minecraft/server` 2.12.0 and experiments off. `{measured}`
+
+| Aim | Actual target | Result |
+| --- | --- | --- |
+| [Rose cushion on a single body](/img/design/addon-runtime/seat-choice/bench-aim.png) | Three-seat bench | [First aqua seat](/img/design/addon-runtime/seat-choice/bench.png). A test mob already there moved to the middle. |
+| [Separate rose chair](/img/design/addon-runtime/seat-choice/rose-aim.png) | `aw:seat_rose` | [Rose seat](/img/design/addon-runtime/seat-choice/rose.png). The first two seats can stay empty. |
+| Aqua chair occupied by a mob | `aw:seat_aqua` | [No boarding](/img/design/addon-runtime/seat-choice/busy.png). The player boarded the [orange chair](/img/design/addon-runtime/seat-choice/gold.png) and [stayed there](/img/design/addon-runtime/seat-choice/gold-alone.png) when the mob left. |
+
+1. Give the body's [`minecraft:rideable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rideable?view=minecraft-bedrock-stable) `family_types: ["aw_chair"]` and three seats. Here X is -1.6, 0 and 1.6, Y is 0.375 and Z is 0. A low body collision box, 0.8 wide and 0.35 high, keeps the chairs easy to target.
+2. Each of the three chair types belongs to `aw_chair`, has a box 1.12 wide and 1.02 high and seats one at `[0, 0.475, 0]`. The allowed families are `player` and the test family `aw_guest`. Give the chairs `minecraft:rotation_locked_to_vehicle` so they turn with the body. `Dimension.spawnEntity` required `is_summonable: true` on the chairs.
+3. Attach all three chairs directly to the body received in the spawn event. This needs no click handler or per-tick nearest-vehicle search. Before removal, record the chairs riding that body. On the next run, if the body is gone, eject their occupants and remove just those chairs.
+
+import SeatChoice from '@site/src/examples/SeatChoice.mdx';
+
+<details>
+<summary>Script for assembling and removing the vehicle</summary>
+
+<SeatChoice />
+
+</details>
+
+With [two vehicles side by side](/img/design/addon-runtime/seat-choice/before-turn.png), we turned only the right body by -60° and moved it two blocks along Z. [The aqua chair and player followed](/img/design/addon-runtime/seat-choice/after-turn.png). [Removing the left body](/img/design/addon-runtime/seat-choice/removed.png) left the right seats intact. In a separate setup, [saving](/img/design/addon-runtime/seat-choice/saved.png) and [restarting the game](/img/design/addon-runtime/seat-choice/returned.png) preserved all six chairs and the two occupants' links.
+
+The direct riders on the body are chairs. This example covers passenger selection. Driver input, concurrent clicks by two players, partial chunk unloads and recovery from a destroyed chair are untested. [Generator and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#seat-choice) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/seat-choice.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/seat-choice.md)
+
 ### Making riders follow a vehicle animation
 
 [Download the kit and test in third person](../guides/rider-animation.mdx). Remote observers and Persona skins remain untested.

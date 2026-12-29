@@ -436,6 +436,33 @@ import PushLimits from '@site/src/examples/PushLimits.mdx';
 - 기본 탑승 정원은 좌석 수와 같다. `seat_count` 2에 좌석 2개면 `addRider`가 true, true, false였고 좌석 3개(`seat_count` 3)면 3명까지 탔다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13). 인원 한도는 좌석별 `min_rider_count`/`max_rider_count`로 정한다.
 - 좌석 활성화는 탑승자 수 N 기준이다. N이 `min_rider_count` 이상 `max_rider_count` 이하인 좌석만 쓰이고 기존 탑승자는 다시 배정된다. 좌석 s0(min 0, max 1), s1(min 2, max 2), s2(min 2, max 2)에서 r1은 처음 s0 `(0,1,0)`에 앉았다가 r2가 타자 s1 `(0,1,1)`로 옮겨졌고 r2는 s2 `(0,1,-1)`에 앉았다. 세 번째 `addRider`는 false였다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13).
 
+### 메뉴 없이 누른 좌석에 앉기
+
+세 좌석 중 원하는 자리를 누르게 하려면 **각 의자를 1인승 탈것으로 만들고 차체에 태운다**. 플레이어는 의자에 탄다. [`addRider(rider)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable)에는 좌석 번호 인자가 없다. 아래 결과는 Windows 정식판 1.26.71.1 로컬 생존에서 맨손으로 우클릭해 확인했다. 실험 기능은 껐고 BP·RP 한 쌍과 `@minecraft/server` 2.12.0을 썼다. `{실측}`
+
+| 누른 곳 | 실제로 잡힌 대상 | 탑승 결과 |
+| --- | --- | --- |
+| [한 몸체의 분홍 자리](/img/design/addon-runtime/seat-choice/bench-aim.png) | 3인승 벤치 | [첫 청록 자리](/img/design/addon-runtime/seat-choice/bench.png). 먼저 탄 시험용 몹이 있으면 가운데로 옮겨졌다. |
+| [분리한 분홍 의자](/img/design/addon-runtime/seat-choice/rose-aim.png) | `aw:seat_rose` | [분홍 자리](/img/design/addon-runtime/seat-choice/rose.png). 앞의 두 자리를 비워 둘 수 있다. |
+| 몹이 앉은 청록 의자 | `aw:seat_aqua` | [탑승하지 않음](/img/design/addon-runtime/seat-choice/busy.png). 옆의 [주황 의자](/img/design/addon-runtime/seat-choice/gold.png)에 탄 뒤 몹이 내려도 [그 자리였다](/img/design/addon-runtime/seat-choice/gold-alone.png). |
+
+1. 차체의 [`minecraft:rideable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rideable?view=minecraft-bedrock-stable)에 `family_types: ["aw_chair"]`와 세 좌석을 둔다. 이 예제의 위치는 X가 -1.6, 0, 1.6이고 Y가 0.375, Z가 0이다. 본체 충돌 상자를 폭 0.8, 높이 0.35로 낮춰 의자를 가리지 않았다.
+2. 의자 세 종은 `aw_chair` 패밀리다. 각각 폭 1.12, 높이 1.02의 상자와 `[0, 0.475, 0]` 한 자리를 둔다. 탑승 허용 목록은 `player`와 시험용 `aw_guest`다. `minecraft:rotation_locked_to_vehicle`를 의자에 넣어 차체와 함께 회전시킨다. `Dimension.spawnEntity`로 만들 의자는 `is_summonable: true`가 필요했다.
+3. 차체를 생성할 때 받은 엔티티에 직접 의자 세 개를 붙인다. 클릭을 가로채거나 매 틱 가까운 차체를 찾을 필요가 없다. 제거 직전에 그 차체에 탄 의자를 기록해 두고, 다음 실행에서 차체가 사라졌으면 승객을 내리고 해당 의자만 지운다.
+
+import SeatChoice from '@site/src/examples/SeatChoice.mdx';
+
+<details>
+<summary>차체를 생성하고 제거할 때 쓰는 스크립트</summary>
+
+<SeatChoice />
+
+</details>
+
+[두 대를 나란히 놓고](/img/design/addon-runtime/seat-choice/before-turn.png) 오른쪽 차체만 -60° 돌린 뒤 Z 방향으로 2블록 옮겼다. [청록 의자와 플레이어가 함께 움직였다](/img/design/addon-runtime/seat-choice/after-turn.png). [왼쪽 차체를 제거해도](/img/design/addon-runtime/seat-choice/removed.png) 오른쪽의 좌석은 유지됐다. 다른 배치로 [저장](/img/design/addon-runtime/seat-choice/saved.png)하고 [게임을 재시작](/img/design/addon-runtime/seat-choice/returned.png)해도 두 차량의 의자 여섯 개와 승객 연결이 남았다.
+
+차체가 직접 태운 것은 의자다. 이 예제는 승객석 선택용이다. 운전 입력 전달, 두 플레이어의 동시 클릭, 부분 청크 언로드와 의자만 파괴했을 때의 복구는 확인하지 않았다. [전체 생성기와 재현 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#seat-choice) · [입력·좌표 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/seat-choice.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/seat-choice.md)
+
 ### 탑승자를 탈것 애니메이션에 맞추기
 
 [예제 팩을 내려받아 3인칭에서 확인한다](../guides/rider-animation.mdx). 다른 플레이어 시점과 페르소나 스킨은 미확인이다.
