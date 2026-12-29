@@ -2237,3 +2237,23 @@ Use a new path. Load each version alone. The lab and demo share the same pack ID
 - The input plan distinguishes the requested key or gamepad path from the last input mode reported by the game. A mouse movement before 54 returned that label to KeyboardAndMouse. The earlier pilot started sampling at setup and lost late inputs. The retained pass uses a rolling six-frame lead and samples until the next setup or tick +72.
 
 The side view in the screenshots uses `/camera @s set minecraft:free pos 7.6 -58 2.5 facing 0.5 -58 2.5` and a marked floor built in a separate demo world. Use `/camera @s clear` to return. These are illustrative frames. The table is computed from the lab's recorded samples. Remote simulation, physical controllers, touch, gliding, mounts, jump effects, ceilings and fluid transitions were not tested.
+
+## waycar
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 마우스와 키보드. 월드당 BP와 RP 한 쌍, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. 엔티티 파일 형식은 1.26.70으로 두고 형식 전용 대조에서만 바꾼다. 실험판 두 종류는 블록과 규칙을 바꾼다. **다른 팩이 없는 서로 다른 폐기용 새 평지 월드에서만** 실행한다. 실험용 이동의 낮은 천장과 형식 전용 팩의 오류는 의도한 대조다.
+
+```sh
+node trials/addon-runtime/waycar.mjs waycar-lab
+node trials/addon-runtime/waycar-formats.mjs waycar-formats
+node trials/addon-runtime/waycar.mjs Waycar.mcaddon --demo
+node --test scripts/waycar.test.mjs
+```
+
+1. `world.mjs`로 `waycar-lab` 시나리오를 설치한다. 콘텐츠 로그 파일을 켜고 `/scriptevent aw:way start` 뒤 20틱 이상 기다린다. X −10…22, Z −8…13, Y 63…69에 바닥과 장애물을 놓는다. 크리에이티브 플레이어가 소포 옆에 타고 리모컨을 든다. `/scriptevent aw:way check`는 도착지 열 곳과 먼 청크 상태를 확인한다. `view all` 또는 `view home`으로 보고 `clean`으로 돌아온다. 이하 짧은 명령의 앞에는 모두 `/scriptevent aw:way `를 붙인다.
+2. 리모컨을 공중에 우클릭해 `10 64 0`을 제출한다. `view all`로 주황색 발판을 보고 `clean`, `reset`으로 돌아온다. `suite`는 운전자, 소포, 차량의 `teleport`, 차량의 `tp @s`, 차량의 `tryTeleport`, 출발 높이의 장애물, 낮은 천장을 순서대로 시험한다. 각 시험은 40틱이며 300틱 이상 기다린다.
+3. 같은 입력창에서 `10 64 7`은 천장, `0 64 7`은 다른 소포, `10 64`는 문법을 이유로 거절된다. `expire` 후 폼을 다시 열면 5틱 뒤 운전자만 내린다. 원래의 `10 64 0`을 제출해도 본체는 남는다. `reset` 후 `raw pilot`, `raw low`, `raw try`, `raw passenger`를 개별 재현할 수 있다. 매번 `reset` 뒤 10틱 이상 기다린다. 우측 상단 닫기를 누른 뒤 `-7 64 0`을 제출한다. `/fill -1 65 -5 1 65 -3 quartz_block`으로 별도 발판을 놓고 `0 66 -4`를 입력한다.
+4. [151행](results/waycar.json)의 `eventsLog`는 `[way]`를 떼고 보관한 측정이다. `plain`, `command`, `try`는 차량을 옮기는 세 방법이다. 모두 호출 직후 승객 연결을 유지했고 다음 틱에 승객 좌표도 바뀌었다. 운전자에게 직접 호출하면 운전자만 내렸다. `checkForBlocks`만 쓴 `low`는 차량 이동에 성공하고 머리가 천장에 겹쳤다. `view pilot`, `view low`로 각각 보고 `clean`으로 카메라와 HUD를 되돌린다.
+5. 별도 월드의 `waycar-formats` 시나리오는 `/scriptevent aw:seats run`으로 X −11…11, Z −9…10, Y 63에 바닥을 만든다. 10틱 뒤 `[seats]` 20행을 확인한다. [전체 화면](../../static/img/design/addon-runtime/waycar/formats.png) 위 두 줄은 `addrider.entity_type`, 아래 두 줄은 `addrider.riders`다. 각 두 줄은 왼쪽부터 1.21.120, 1.21.130, 1.26.0…70(10씩)이다. 1.21.120은 단일 표기만 소포가 탔다. 배열은 차량이 비고 오류 한 건이었다. 다른 9개 형식은 배열만 성공했고 단일 표기는 형식마다 폐기와 정의 거부 두 건씩 기록됐다. 이 월드의 의도한 콘텐츠 오류는 19건이다.
+6. 시연용 `Waycar.mcaddon`의 내부 팩을 변경 없이 별도 생존 월드에 활성화했다. 높이 64인 평지에서 `/summon aw:waycar 0.5 64 0.5 0 0`, `/give @s aw:waypad` 후 빈손 우클릭으로 탄다. 리모컨을 들고 공중 우클릭해 `10 64 0`, 이어서 `0 64 0`으로 왕복했다. 정상 실험판과 시연판 콘텐츠 오류는 각각 0건이다. 시연판에는 언어별 하차 안내와 입력 예시 표시를 더했다. OS 파일 연결 설치, 다른 차원과 여러 실제 플레이어는 미확인이다.
+
+[팩 생성기](waycar.mjs) · [리모컨 코드](waycar.js) · [측정 제어](waycar-lab.js) · [형식 대조](waycar-formats.mjs) · [화면 23장](../../static/img/design/addon-runtime/waycar) · [차량과 좌석 판독](../../native-notes/addon-runtime/waycar.md)

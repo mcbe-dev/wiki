@@ -71,6 +71,52 @@ The [roll, vault and climb](./events.mdx#roll-vault-and-climb) example uses this
 
 The example checks 0.38 blocks on either side of center. Along the travel axis the player must start within 0.1 blocks of the cell center. It rejects slabs, fences, liquids and all unlisted blocks. It does not check collisions with other entities. Remote servers, other builds and long moves across chunks remain untested. [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
 
+## Teleporting a vehicle with a coordinate form
+
+**Call [`tryTeleport`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#tryteleport) once on the occupied vehicle.** Calling it on the player dismounted just that player. Find the vehicle through [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable) and its passengers through [`getRiders()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable). Time can pass while [`ModalFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformdata?view=minecraft-bedrock-stable) is open. Recheck the remote, the vehicle ID and the passenger IDs after submission.
+
+`{measured}` Windows release 1.26.71.1, local, experiments off, stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. A player and a parcel entity rode a two-seat shuttle. Start (0.5, 64, 0.5), destination (10.5, 64, 0.5).
+
+| Target | Immediately after the call | Next tick |
+| --- | --- | --- |
+| Driver only | The driver dismounted and arrived alone | Shuttle and parcel stayed at the start |
+| Parcel only | The parcel dismounted and arrived alone | Shuttle and driver stayed at the start |
+| `teleport`, `tryTeleport` or `tp @s` on the shuttle | Shuttle X was 10.5, rider X values were −0.16 and 1.16. Both links remained intact | Rider X values updated to 9.84 and 11.16 |
+
+| Moving only the driver | Moving only the vehicle |
+| --- | --- |
+| ![The driver stands alone on orange while the shuttle and parcel stay on the left.](/img/design/addon-runtime/waycar/pilot-only.png) | ![The shuttle arrives at the right with the driver and parcel aboard.](/img/design/addon-runtime/waycar/car-only.png) |
+
+**[`checkForBlocks`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable) alone did not protect the driver's headroom.** A block at Y 64 stopped the shuttle. With a ceiling only at Y 66, the call returned `true` and the driver's head overlapped the ceiling. The example checks that the destination [chunks are loaded](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded), all nine floor blocks belong to the allowed list, three air blocks sit above each, and no entity is within three blocks of the destination.
+
+| Low ceiling with the vehicle check alone | Same destination through the form |
+| --- | --- |
+| ![The red ceiling overlaps the top of the driver's head.](/img/design/addon-runtime/waycar/roof.png) | ![The shuttle stays at the start and a message asks for three air blocks.](/img/design/addon-runtime/waycar/rejected.png) |
+
+On a new flat world with standing height 64, run `/summon aw:waycar 0.5 64 0.5 0 0` and `/give @s aw:waypad`. Right-click the shuttle empty-handed to board. Hold the remote and right-click in the air. Enter `10 64 0`. The form centers X and Z on the chosen block. Y is the air block at foot level. Try it over level grass or stone.
+
+![The coordinate field and move button opened from the driver's remote.](/img/design/addon-runtime/waycar/demo-open.png)
+
+import Waycar from '@site/src/examples/Waycar.mdx';
+
+These excerpts from the [remote script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/waycar.js) handle input and movement. `crew` checks the main hand and riders, `parse` requires three integers and `landing` checks range and terrain.
+
+<Waycar />
+
+The demo made the round trip in Survival. A separate Creative trial reached a negative coordinate and a quartz pad two blocks higher. Dismounting while the form was open, canceling it, omitting a number or choosing a pad occupied by another parcel left the shuttle in place. The demo limits travel to 48 blocks in the Overworld and admits a single driver and parcel passengers. Multiple human riders, dimension changes and remote servers remain untested.
+
+### Choosing the addrider format
+
+The [`minecraft:addrider` reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable) describes backward compatibility for the single-rider form. **Check the entity's `format_version`.** We held the game build and pack minimum constant and specified one identical parcel. The array entry was `{ "entity_type": "aw:parcel" }`.
+
+| Entity file format | `addrider.entity_type` | `addrider.riders` array |
+| --- | --- | --- |
+| 1.21.120 | Parcel aboard | Vehicle spawned but stayed empty at +10 ticks. Invalid `riders` child error |
+| 1.21.130 | Deprecated `entity_type` error. Vehicle definition rejected | Parcel aboard |
+| 1.26.0 through 1.26.70 in steps of ten | All eight definitions rejected | Parcel aboard in all eight |
+
+The demo uses format 1.26.70 with the array. A separate trial world runs the deliberately invalid controls. [Reproduction and pack build](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#waycar) · [Positions, form responses and twenty formats](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waycar.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waycar.md)
+
 ## ItemStack and containers
 
 With four items in a barrel slot, mutating the `ItemStack` returned by `getItem(0)` did not change the slot. A fresh read showed the original count and name until `setItem(0, item)` wrote back the new count (`2`) and name (Windows 1.26.70.3, `@minecraft/server` 2.6.0). [Container API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable).
