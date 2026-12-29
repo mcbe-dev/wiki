@@ -22,19 +22,19 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 196 |
-| 네이티브 참조 | 34 |
+| 실측 표기 | 200 |
+| 네이티브 참조 | 35 |
 | 두 신호가 같은 행 | 14 |
-| 코드 표기 | 76 |
+| 코드 표기 | 77 |
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 71 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 73 |
-| 실측과 환경 언급 | 63 |
-| 재현 자료 경로 | 120 |
-| 추가 확인 후보 | 107 |
+| 실측과 버전 언급 | 74 |
+| 실측과 환경 언급 | 64 |
+| 재현 자료 경로 | 135 |
+| 추가 확인 후보 | 108 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -50,12 +50,12 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
 | [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 17 | 2 | 6 | 0 | 0 |
 | [rendering/fog-and-sky](../../docs/rendering/fog-and-sky.mdx) | 2 | 4 | 1 | 3 | 0 | 0 |
-| [rendering/known-limits-and-history](../../docs/rendering/known-limits-and-history.mdx) | 2 | 1 | 0 | 3 | 0 | 0 |
+| [rendering/known-limits-and-history](../../docs/rendering/known-limits-and-history.mdx) | 2 | 2 | 0 | 3 | 0 | 0 |
 | [rendering/local-lighting](../../docs/rendering/local-lighting.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 14 | 3 | 11 | 0 | 1 |
+| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 15 | 3 | 11 | 0 | 1 |
 | [rendering/models-and-geometry](../../docs/rendering/models-and-geometry.mdx) | 1 | 14 | 2 | 7 | 0 | 0 |
 | [rendering/paper-doll-and-netease](../../docs/rendering/paper-doll-and-netease.mdx) | 1 | 0 | 4 | 2 | 0 | 0 |
-| [rendering/render-controllers](../../docs/rendering/render-controllers.mdx) | 1 | 15 | 0 | 8 | 0 | 1 |
+| [rendering/render-controllers](../../docs/rendering/render-controllers.mdx) | 1 | 17 | 1 | 9 | 0 | 1 |
 | [rendering/render-masks](../../docs/rendering/render-masks.mdx) | 0 | 6 | 0 | 2 | 1 | 2 |
 | [rendering/sounds](../../docs/rendering/sounds.mdx) | 2 | 25 | 1 | 8 | 0 | 1 |
 | [rendering/textures-and-atlases](../../docs/rendering/textures-and-atlases.mdx) | 1 | 7 | 1 | 6 | 0 | 0 |
@@ -77,10 +77,10 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - rendering/fog-and-sky ([69](../../docs/rendering/fog-and-sky.mdx#L69), [72](../../docs/rendering/fog-and-sky.mdx#L72), [73](../../docs/rendering/fog-and-sky.mdx#L73), [117](../../docs/rendering/fog-and-sky.mdx#L117))
 - rendering/known-limits-and-history ([42](../../docs/rendering/known-limits-and-history.mdx#L42), [82](../../docs/rendering/known-limits-and-history.mdx#L82), [200](../../docs/rendering/known-limits-and-history.mdx#L200))
 - rendering/local-lighting ([36](../../docs/rendering/local-lighting.mdx#L36))
-- rendering/materials-and-shaders ([125](../../docs/rendering/materials-and-shaders.mdx#L125), [147](../../docs/rendering/materials-and-shaders.mdx#L147), [153](../../docs/rendering/materials-and-shaders.mdx#L153), [157](../../docs/rendering/materials-and-shaders.mdx#L157), [178](../../docs/rendering/materials-and-shaders.mdx#L178), [184](../../docs/rendering/materials-and-shaders.mdx#L184), [190](../../docs/rendering/materials-and-shaders.mdx#L190), [193](../../docs/rendering/materials-and-shaders.mdx#L193), [233](../../docs/rendering/materials-and-shaders.mdx#L233), [255](../../docs/rendering/materials-and-shaders.mdx#L255), [276](../../docs/rendering/materials-and-shaders.mdx#L276), [286](../../docs/rendering/materials-and-shaders.mdx#L286), [289](../../docs/rendering/materials-and-shaders.mdx#L289), [290](../../docs/rendering/materials-and-shaders.mdx#L290), [293](../../docs/rendering/materials-and-shaders.mdx#L293), [295](../../docs/rendering/materials-and-shaders.mdx#L295), [309](../../docs/rendering/materials-and-shaders.mdx#L309))
+- rendering/materials-and-shaders ([125](../../docs/rendering/materials-and-shaders.mdx#L125), [147](../../docs/rendering/materials-and-shaders.mdx#L147), [153](../../docs/rendering/materials-and-shaders.mdx#L153), [158](../../docs/rendering/materials-and-shaders.mdx#L158), [179](../../docs/rendering/materials-and-shaders.mdx#L179), [185](../../docs/rendering/materials-and-shaders.mdx#L185), [191](../../docs/rendering/materials-and-shaders.mdx#L191), [194](../../docs/rendering/materials-and-shaders.mdx#L194), [234](../../docs/rendering/materials-and-shaders.mdx#L234), [256](../../docs/rendering/materials-and-shaders.mdx#L256), [277](../../docs/rendering/materials-and-shaders.mdx#L277), [287](../../docs/rendering/materials-and-shaders.mdx#L287), [290](../../docs/rendering/materials-and-shaders.mdx#L290), [291](../../docs/rendering/materials-and-shaders.mdx#L291), [294](../../docs/rendering/materials-and-shaders.mdx#L294), [296](../../docs/rendering/materials-and-shaders.mdx#L296), [310](../../docs/rendering/materials-and-shaders.mdx#L310))
 - rendering/models-and-geometry ([66](../../docs/rendering/models-and-geometry.mdx#L66), [82](../../docs/rendering/models-and-geometry.mdx#L82), [183](../../docs/rendering/models-and-geometry.mdx#L183), [205](../../docs/rendering/models-and-geometry.mdx#L205), [211](../../docs/rendering/models-and-geometry.mdx#L211), [212](../../docs/rendering/models-and-geometry.mdx#L212), [288](../../docs/rendering/models-and-geometry.mdx#L288))
 - rendering/paper-doll-and-netease ([58](../../docs/rendering/paper-doll-and-netease.mdx#L58), [62](../../docs/rendering/paper-doll-and-netease.mdx#L62))
-- rendering/render-controllers ([75](../../docs/rendering/render-controllers.mdx#L75), [76](../../docs/rendering/render-controllers.mdx#L76), [114](../../docs/rendering/render-controllers.mdx#L114), [193](../../docs/rendering/render-controllers.mdx#L193), [220](../../docs/rendering/render-controllers.mdx#L220), [236](../../docs/rendering/render-controllers.mdx#L236), [246](../../docs/rendering/render-controllers.mdx#L246), [256](../../docs/rendering/render-controllers.mdx#L256))
+- rendering/render-controllers ([75](../../docs/rendering/render-controllers.mdx#L75), [76](../../docs/rendering/render-controllers.mdx#L76), [114](../../docs/rendering/render-controllers.mdx#L114), [193](../../docs/rendering/render-controllers.mdx#L193), [220](../../docs/rendering/render-controllers.mdx#L220), [278](../../docs/rendering/render-controllers.mdx#L278), [289](../../docs/rendering/render-controllers.mdx#L289), [299](../../docs/rendering/render-controllers.mdx#L299), [309](../../docs/rendering/render-controllers.mdx#L309))
 - rendering/render-masks ([65](../../docs/rendering/render-masks.mdx#L65), [119](../../docs/rendering/render-masks.mdx#L119))
 - rendering/sounds ([106](../../docs/rendering/sounds.mdx#L106), [135](../../docs/rendering/sounds.mdx#L135), [195](../../docs/rendering/sounds.mdx#L195), [256](../../docs/rendering/sounds.mdx#L256), [297](../../docs/rendering/sounds.mdx#L297), [298](../../docs/rendering/sounds.mdx#L298), [312](../../docs/rendering/sounds.mdx#L312), [361](../../docs/rendering/sounds.mdx#L361))
 - rendering/textures-and-atlases ([36](../../docs/rendering/textures-and-atlases.mdx#L36), [76](../../docs/rendering/textures-and-atlases.mdx#L76), [90](../../docs/rendering/textures-and-atlases.mdx#L90), [93](../../docs/rendering/textures-and-atlases.mdx#L93), [126](../../docs/rendering/textures-and-atlases.mdx#L126), [140](../../docs/rendering/textures-and-atlases.mdx#L140))

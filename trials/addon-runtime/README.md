@@ -1927,3 +1927,29 @@ node --test scripts/pact.test.mjs
 | `spawn manual 170 -4` → `phase corner` → W+D 630ms → W만 520ms → 마우스 왼쪽 480카운트 → W만 840ms → 손을 떼고 `view end_corner` | W+D 입력 (−0.7071, 0.7071). 180도를 넘어 차체 −153.2304도, 플레이어 86.8445도로 끝났다. |
 
 최종 실행 665행은 입력·탑승·각도·위치가 그대로인 틱을 생략한다. 주행 거리와 각도는 실제 입력이 걸린 틱 수에 따라 달라진다. `old`만 차량 정의가 `1.21.100`이고 나머지는 `1.26.70`이다. 초기에 이전 이름 `minecraft:input_air_controlled`를 `1.26.70`에 적용한 차량은 스키마 오류로 로드되지 않았다. 이 실패를 재현하려면 별도 출력 폴더에 `--invalid-air`를 붙인 뒤 `spawn air`를 쓴다. 초기 실행에서 다른 차량 네 대의 결과만 `earlyCross`에 남겼다. 최종 시험장과 축약 팩에서는 콘텐츠 오류가 없었다. 단일 운전자, 평지, 정면 벽 한 곳에서 본 동작이며 원격 월드·경사·수면·게임패드·터치는 미측정이다.
+
+## band-finch
+
+Windows 정식판 1.26.71.1 x64, 명령을 허용한 로컬 평지, 멀티플레이와 실험 기능 끔. 키보드·마우스 입력을 시험 도구로 보냈다. 각 월드에 행동 팩과 리소스 팩 한 쌍만 적용했다. 매니페스트 2, 엔진 하한 `[1,26,70]`, 엔티티 형식 `1.26.0`, 클라이언트 엔티티 `1.10.0`, 렌더 컨트롤러 `1.8.0`. [생성기](band-finch.mjs) · [모델과 팔레트](band-finch-art.mjs) · [관찰 스크립트](band-finch-probe.js) · [측정값](results/band-finch.json) · [네이티브 분석](../../native-notes/addon-runtime/band-finch.md) · [검사](../../scripts/band-finch.test.mjs)
+
+### 세 월드 준비
+
+`node trials/addon-runtime/band-finch.mjs "$out/birds"`로 새 폴더를 만든다. `world.mjs`의 첫 인수로 `"$out/birds/finch"`, `"$out/birds/blank"`, `"$out/birds/dyes"`를 하나씩 주고 서로 다른 월드를 만든다. 실측 때는 저장된 팩 목록과 각 팩 파일을 생성본과 대조했다. 세 폴더가 같은 엔티티 ID를 쓰므로 한 월드에 합치지 않는다. 입장 후 `/gamemode survival @s`로 바꾼다.
+
+| 폴더 | 순서와 관찰점 |
+| --- | --- |
+| `finch` | 배포용 `BandFinch.mcaddon`에 들어가는 두 팩이다. 스크립트가 없다. `/summon aw:band_finch`와 `/summon aw:crest_finch`로 두 새를 서로 떨어뜨려 소환한다. 청록 염료, 분홍 염료, 밀 씨앗을 각각 3개씩 준비한다. 목띠새에 청록 2회, 야생 볏깃새에 분홍 1회, 씨앗 1회, 분홍 1회 순으로 우클릭한다. [입력 전](../../static/img/design/addon-runtime/band-finch-plain-red.jpg)과 [저장 후 재입장](../../static/img/design/addon-runtime/band-finch-plain-rejoin.jpg)을 비교하면 두 색이 바뀌고 세 품목은 2개씩 남았다. |
+| `blank` | 기본 염색 목띠 TGA 알파 0. `aw:dye_chart` 한 마리에 염료 16개를 한 색씩 쓴다. 색이 바뀔 때 수량은 3→2, 검정 반복은 2→2였다. 첫 `filter`는 염색 전 빨강 14다. 이후 16개의 `filter`는 엔티티의 `color`와 `is_color`로 바꾼 `observed`가 모두 0–15 순으로 일치했다. `aw:band_finch`는 기본색이 14→11이 돼도 [목띠](../../static/img/design/addon-runtime/band-finch-mask-zero-blue.jpg)가 거의 그대로였다. |
+| `dyes` | 기본 염색 목띠 TGA 알파 255. `aw:band_finch`에 파랑을 써서 [목띠](../../static/img/design/addon-runtime/band-finch-native-blue.jpg)가 바뀌고 [재입장](../../static/img/design/addon-runtime/band-finch-saved-blue.jpg)해도 남는지 본다. `aw:crest_finch`는 길들인 뒤 각 색을 따로 바꾸고 수량을 읽는다. `c-0`부터 `c-15`까지 각각 3→2였다. 크리에이티브에서는 옅은 회색(볏깃새)과 청록(목띠새) 모두 2→2였다. |
+
+### 관찰 명령과 대조군
+
+`blank`와 `dyes`만 안정 `@minecraft/server` 2.12.0을 쓴다. 새 연습 월드에서 플레이어가 다음 명령을 내린다. `AW-BAND` 콘텐츠 로그에서 `phase`별로 읽거나 `/scriptevent aw:finch peek`로 최근 여섯 행을 본다.
+
+1. `/tp @s 0.5 -60 0.5 0 13`에서 시작한다. `/scriptevent aw:finch band_finch`로 3블록 앞에 한 마리를 만든다. 끝 인수로 `dye_chart`, `crest_finch`, `mix_finch`도 된다. 같은 위치에 새를 더 만들려면 먼저 기존 새를 옆으로 옮긴다.
+2. 빠른 실행 칸을 비운 뒤 `/scriptevent aw:finch rack-a`로 0–7의 염료와 씨앗을 받는다. 8–15는 칸을 다시 비우고 `rack-b`를 쓴다. 각 칸에는 3개씩 들어간다. 테스트 월드 외에는 쓸 필요가 없다.
+3. 한 마리를 조준하고 염료를 선택한다. `/scriptevent aw:finch step-c-0` → 한 번 우클릭 → `/scriptevent aw:finch read` 순서다. 끝의 `c-0`을 바꿔 가며 색을 하나씩 비교한다. 관찰 스크립트는 염색을 대신하지 않는다. `interact`의 `before`와 `after`는 그 상호작용에서 사용한 아이템의 전후 수량이다. `before` 행은 단계 명령을 보냈을 때 들고 있던 물건이라 나중에 칸을 바꾸면 서로 다를 수 있다. `settled`는 3틱 뒤다. `c-15`의 `aw:band`는 이벤트 당시 14, 이때 15였다. `blank`의 빠른 연속 입력 `guard-a`와 `guard-b`에는 회색과 청록 성공 기록이 없었다. `dyes`에서 개별 입력으로 둘 다 재현했다.
+4. `aw:crest_finch`에 태그 없이 파랑을 쓰고 `/tag @s add aw.tailor`로 허용한 뒤 같은 색을 두 번 쓴다. `/tag @s remove aw.tailor`로 회수하고 초록을 시도한다. 밀 씨앗으로 길들인 뒤 초록을 두 번, 태그까지 다시 붙이고 보라를 한 번 쓴다. 권한이 없거나 같은 색이면 줄지 않았고 양쪽 권한을 가진 경우도 한 번만 줄었다. 태그를 빼고 검정으로 바꾼 뒤 저장하고 다시 들어왔다. 길들인 상태와 번호 15가 유지됐고 청록 9로 바꿀 수 있었다.
+5. 실패 대조군 `aw:mix_finch`에는 기본 염색과 별도 상호작용을 함께 넣었다. 태그 없는 야생에서 파랑을 쓰자 밀 씨앗 없이도 기본색이 바뀌었다. 태그를 주고 초록을 세 번 쓴 `first-green`, `second-green`, `third-green`의 기본색/자체 속성/수량은 각각 13/14/2, 13/13/1, 13/13/1이었다. 이 엔티티와 견본은 배포 팩에 없다.
+
+[16색 사진](../../static/img/design/addon-runtime/band-finch-palette.jpg)은 `/summon aw:crest_finch 0.5 -60 3.5 180 0 aw:paint_blue`처럼 소환 이벤트로 색을 지정한 별도의 배치다. 실제 우클릭과 구분한다. `pixels`와 `chart`는 각 JPEG의 왼쪽 위를 원점으로 표시 좌표 주변 7×7 픽셀의 평균 RGB를 반올림했다. [빨강](../../static/img/design/addon-runtime/band-finch-chart-red.jpg)과 [하늘색](../../static/img/design/addon-runtime/band-finch-chart-sky.jpg) 견본의 각 머티리얼과 알파값은 `chartLayout`에 있다. 다른 계정, 동시 입력, 전용 서버, 터치, 다른 그래픽 모드와 가져오기 화면은 미확인이다. `node --test scripts/band-finch.test.mjs`로 두 예제의 실제 파일과 관찰값, 사진을 확인한다.

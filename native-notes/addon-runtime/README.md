@@ -320,3 +320,7 @@
 ## rover-steer
 
 [시선을 돌려도 직진하는 차량](rover-steer.md)
+
+## band-finch
+
+[커스텀 몹의 목띠만 염색하기](band-finch.md)
