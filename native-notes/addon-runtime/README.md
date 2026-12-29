@@ -236,3 +236,7 @@
 ## heart-desk
 
 [하트 토큰 지급의 칸 검사와 현재 체력의 범위](heart-desk.md)
+
+## sightmark
+
+[시계판의 청크 경계와 카메라 상자, 벽 뒤의 표식](sightmark.md)

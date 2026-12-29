@@ -89,7 +89,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 5. `damage_sensor`의 `deals_damage` 값 형식은 버전마다 달라 보고가 엇갈린다. `/kill`을 막을 수 있는지도 엇갈린다(`minecraft:health`의 `min`, damage_sensor `cause: all` 보고가 있고 막을 수 없다는 답도 있다).
 6. 공격하는 몹에는 내비게이션, 이동, `follow_range`, 타기팅 goal, 공격 behavior, `minecraft:attack`이 모두 있어야 한다. 모든 `behavior.*`에는 `priority`가 필요하다(낮을수록 우선).
 7. 턱 오르기는 `minecraft:variable_max_auto_step`으로 한다. `can_climb`은 벽을 오르게 하지 않는다.
-8. 커스텀 엔티티는 약 64~70블록 밖에서 렌더링되지 않는다.
+8. 먼 커스텀 엔티티가 사라지면 [플레이어가 있는 청크와 카메라 위치](../rendering/far-entities.mdx#tracking-and-the-camera-box)를 따로 확인한다.
 9. 투사체는 `runtime_identifier`에 크게 의존한다. 스크립트로 쏠 때는 `projectile.owner = player` 후 `shoot()`을 쓴다. 2026-08 정식판부터 투사체 피해가 속도에 비례한다.
 10. `player.entity.json`을 덮어쓰려면 반드시 설치된 게임의 최신 바닐라 파일에서 시작한다. 여러 팩의 `player.json`은 합쳐지지 않고 하나만 적용된다.
 
@@ -628,7 +628,7 @@ import Ricochet from '@site/src/examples/Ricochet.mdx';
 - `minecraft:persistent`는 디스폰을 막는다(시뮬레이션 거리 밖에서도). 소환한 몹은 디스폰하지 않는다. 반대로 자연 스폰 몹에 거리 필터를 둔 despawn을 넣지 않으면 눈앞에서 사라질 수 있다.
 - `minecraft:tick_world`: 엔티티가 둘레 청크를 로드 상태로 유지한다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-10). 플레이어에서 3000블록 넘게 떨어진 곳에 임시 ticking area로 엔티티를 놓고 ticking area를 지운 뒤 약 100초를 지켜봤다. `minecraft:persistent`만 있는 엔티티는 바로 무효가 되고 `getEntities`에도 잡히지 않았다. `tick_world`가 있는 엔티티는 계속 유효했고 `getEntities`에 잡혔으며, 엔티티 청크에서 +x 방향으로 radius만큼의 청크가 로드돼 있었다(`{}`는 2청크, radius 4는 4청크, 6은 6청크). radius 범위는 2~6이고 1은 `the input is outside of the accepted range [2, 6]` 오류로 엔티티 정의 전체가 거부된다. 기본값은 2다. `/tickingarea`는 10개로 제한된다.
 - `minecraft:despawn`은 무작위로 디스폰할 수 있게 할 뿐이다. 즉시 제거는 `minecraft:instant_despawn`이다. 그룹을 통한 `despawn`이 어느 버전에서 동작을 멈췄다는 보고와 `/kill`로 디스폰하지 않는다는 보고가 있다.
-- 플레이어가 떠나면 사라지는 엔티티는 `minecraft:transient`(다시 불러오면 제거되며 persistent와 충돌)다. 넓은 구역용 엔티티는 약 70블록에서 사라지며 해결책이 없다.
+- 플레이어가 떠나면 사라지는 엔티티는 `minecraft:transient`(다시 불러오면 제거되며 persistent와 충돌)다. 먼 위치를 표시할 때는 [카메라 기준으로 축소한 표식](../rendering/far-entities.mdx#letting-walls-hide-a-distant-marker)을 쓸 수 있다.
 
 ## 11. 인벤토리, 장비, 이름, 보스바, 전리품
 
@@ -723,7 +723,7 @@ import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ## 13. 렌더 거리, 디더링, 그림자, 히트박스
 
-- 렌더 거리: 커스텀 엔티티는 약 64~72블록 밖에서 렌더링되지 않고 이 값은 늘릴 수 없다. 더 멀리 그리는 방법은 [먼 거리의 엔티티 그리기](../rendering/far-entities.mdx)에 있다. 렌더링은 히트박스가 시야에 있느냐에 묶여 있다. 뒤에 있으면 사라지는 큰 모델은 geometry description의 `visible_bounds_width/height/offset`을 키운다. ticking area와 `should_update_bones_and_effects_offscreen`은 도움이 되지 않는다. 2026-11에도 같은 답이 나왔다. 아주 큰 엔티티는 `visible_bounds`를 키워도 사라진다. `{커뮤니티 확인}`
+- 일반 커스텀 엔티티는 플레이어에 대한 전송 범위와 카메라의 축별 경계에 영향을 받는다. 더 멀리 그리는 방법은 [먼 거리의 엔티티 그리기](../rendering/far-entities.mdx)에 있다. 렌더링은 히트박스가 시야에 있느냐에 묶여 있다. 뒤에 있으면 사라지는 큰 모델은 geometry description의 `visible_bounds_width/height/offset`을 키운다. ticking area와 `should_update_bones_and_effects_offscreen`은 도움이 되지 않는다. 2026-11에도 같은 답이 나왔다. 아주 큰 엔티티는 `visible_bounds`를 키워도 사라진다. `{커뮤니티 확인}`
 - 먼 거리 장식 기법: 플레이어를 따라다니는 엔티티 하나가 여러 모델을 갖고, 애니메이션으로 각 모델을 월드 좌표에 놓되 플레이어 위치만큼 보정한다. 엔티티가 늘 플레이어 곁에 있으니 큰 장식이 엔티티 거리 컬링(약 4청크) 밖에서도 그려진다. 15주년 기념 맵이 쓴 방식으로 소개됐다. `{단일 보고}`
 - ender dragon 런타임 ID: `runtime_identifier`를 `minecraft:ender_dragon`으로 준 커스텀 엔티티도 멀리서 보이지 않는다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 같은 모델(scale 6)의 일반 엔티티와 나란히 두고 20블록씩 멀어지자 둘 다 60블록까지 보이고 80블록부터 함께 사라졌다. 엔더 드래곤 클래스는 거리 제한을 받지 않는 전역 액터지만 렌더용 표시는 식별자의 네임스페이스가 `minecraft`일 때만 붙는다 `{코드}`([이유](../rendering/far-entities.mdx#why-entities-vanish)). 반면 `minecraft:ender_dragon` 식별자 자체를 BP와 RP에서 다시 정의한 엔티티는 75블록과 약 115블록에서도 보였고, 같은 모델의 일반 엔티티는 75블록에서 보이지 않았다 `{실측}`(Windows 1.26.71.1, 2026-12-16). 다시 정의해도 주변 블록을 부수고 닿은 엔티티에 피해를 준다. 멀리 보이게 하는 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다.
 - 프록시 방식과 ender dragon 방식 비교 `{충돌}`: 프록시 엔티티 방식(마켓 맵의 열기구가 쓴 방식)을 권하는 쪽은 ender dragon 방식이 엔드의 실제 드래곤의 겉모습과 동작을 이상하게 만들고 드래곤이 가끔 사라진다고 한다. 반대쪽은 ender dragon 방식이 효과를 더 고르게 퍼뜨리고 수만 블록까지 닿는다고 한다. 렌더 거리 80청크에서 드래곤은 1,000블록까지 보이고 1,500블록에서 보이지 않았으며, 카메라 기준으로 줄여 그린 프록시는 29,000블록 위치도 보였다 `{실측}`(Windows 1.26.71.1, 2026-12-25)([비교](../rendering/far-entities.mdx)).
