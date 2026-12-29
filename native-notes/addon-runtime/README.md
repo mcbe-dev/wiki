@@ -164,3 +164,7 @@
 ## thinfoot
 
 [얇은 발판에서 두 종류의 발밑 조회가 고르는 깊이](thinfoot.md)
+
+## rolecmd
+
+[직업 명령의 열거형 등록과 태그 변경 경로](rolecmd.md)

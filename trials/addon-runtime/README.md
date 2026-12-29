@@ -1114,3 +1114,12 @@ Windows 정식판 1.26.71.1 로컬 서바이벌, 실험 꺼짐. `thinfoot` BP/RP
 3. `/scriptevent aw:feet jump`의 [3px](results/thinfoot-jump1.png)에서 두 번 [점프](results/thinfoot-jump3.png)하고 `/scriptevent aw:feet flat`의 [충돌 없는 장식](results/thinfoot-flat1.png)에서 [반복](results/thinfoot-flat3.png)한다. `/scriptevent aw:feet end`로 끝낸다.
 
 [측정기](thinfoot.js)는 매 틱 검사하고 [기록](results/thinfoot.json)에 결과가 바뀔 때와 이벤트가 발생할 때만 썼다. `one/thin/skip`은 단일 조회의 기본값/false/true, `all/thick`은 복수 조회의 false/true다. `entered`는 발밑 지지 블록 중 새로 밟은 판, `center`는 발 중심으로 새로 들어온 칸이다. 두 방식을 [같은 함수](new-steps.mjs)에 독립적으로 적용했다. 한 칸이 겹칠 때를 위한 중복 제거와 플레이어별 사용법은 [예제](../../src/examples/ThinFloor.mdx)에 있다.
+
+## rolecmd
+
+Windows 정식판 1.26.71.1에서 `rolecmd` BP만 사용하고 실험 기능을 껐다. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 새 시험 월드에서만 호출한다. 예제는 모든 플레이어가 본인의 직업 태그를 바꿀 수 있도록 한다. 기존 팩과 `job.*` 태그를 공유하지 않는다.
+
+1. 명령을 허용하고 `/scriptevent aw:rolecheck start`로 직업 두 개와 유지할 태그 두 개를 넣는다. `/aw:class set @s mage`를 [실행](../../static/img/design/addon-runtime/rolecmd-mage.png)한다. 이후 채팅창에서 `/aw:job ranger`를 [두 번](results/rolecmd-ranger.png), `/aw:class set @a[tag=test.local] guard`를 [한 번](results/rolecmd-guard.png) 실행한다.
+2. [기록](results/rolecmd.json)의 Windows `command` 행을 따라 유효하지 않은 값과 대상 없음을 비교한다. 각 입력 전에 `/scriptevent aw:rolecheck 이름`으로 구간과 현재 태그를 남긴다. `end`로 마지막 태그를 기록한다. 콜백을 호출한 입력은 `event`, 예약 후 개별 적용은 `applied`로 구분한다. `/aw:job @s mage`는 문법 오류로 콜백에 들어오지 않았다.
+3. 전용 서버 1.26.71.1은 별도 `rolepair` BP, Beta APIs 켜짐, `@minecraft/server-gametest` 1.0.0-beta로 같은 [명령 등록](job-command.js)과 [교체 함수](roles.mjs)를 사용했다. 연결된 이용자가 없는 시험 월드에서 콘솔로 `scriptevent aw:rolepair run`을 실행한다. [진행 코드](rolepair.js)는 권한 값 0인 모의 플레이어 두 명을 만들고 각 명령 5틱 뒤 두 사람의 태그를 기록한 뒤 퇴장시킨다. `@a`가 있으므로 다른 플레이어가 있는 월드에서 실행하지 않는다.
+4. `BDS-precheck`는 초기 시험 중 `badAction` 부분만 남겼다. `action !== 'set'` 검사를 넣기 전에는 `swap`이 두 명을 실제로 바꿨다. 현재 코드는 이를 거부한다. 정상 입력과 잘못된 입력 모두 `before`, `count`, `after`를 따로 본다. BDS의 `runCommand` 결과로 실제 일반 회원의 입력 권한을 판정하지 않는다.

@@ -101,6 +101,31 @@ system.beforeEvents.startup.subscribe((init) => {
 });
 ```
 
+import ClassTarget from '@site/src/examples/ClassTarget.mdx';
+
+## 직업 명령에서 대상과 태그 바꾸기
+
+관리자가 `/aw:class set @a[tag=party] mage`를 쓰면 `party` 태그가 있는 플레이어들이 대상이다. 자기가 직접 직업을 고르는 명령은 `/aw:job ranger`로 분리했다. 자신만 바꾸는 명령에는 대상을 입력할 자리가 없다. 자유 선택을 허용하지 않는 게임은 `aw:job` 등록을 빼거나 변경 조건을 따로 확인한다.
+
+1. `set`과 직업 목록을 먼저 열거형으로 등록한다. **입력값을 콜백에서도 검사한다.** Windows 채팅창에서 `swap`, `druid`, `MAGE`를 직접 입력해도 그대로 전달됐다. BDS에서도 `swap`을 검사하기 전에는 두 명이 의도치 않게 `guard`로 바뀌었다.
+2. `PlayerSelector`는 한 명을 지정해도 배열이다. 빈 배열은 거절한다. `origin.sourceEntity`는 명령 주체다. 예를 들어 서버에서 `@a`를 대상으로 실행하면 주체 엔티티가 없어도 플레이어 배열이 온다.
+3. `system.run`으로 태그 쓰기를 미루고 대상이 아직 유효한지 확인한다. 원하는 태그가 있거나 추가에 성공했을 때만 목록의 나머지 직업을 지운다. 같은 접두사의 무관한 `job.keep`도 보존한다. 이미 있는 태그에 `addTag`를 반복할 필요가 없다.
+
+<ClassTarget />
+
+![관리자 명령으로 mage 하나를 남기고 job.keep과 test.local을 유지한 화면](/img/design/addon-runtime/rolecmd-mage.png)
+
+`{실측}` 정식판 1.26.71.1, `@minecraft/server` 2.12.0. Windows 로컬에서 실험을 끄고 `@s`로 `mage`를 지정한 뒤 본인 명령으로 `ranger`를 두 번 선택했다. 직업은 하나였고 나머지 태그는 유지됐다. BDS에서는 GameTest 모의 플레이어 둘로 대조했다.
+
+| BDS의 명령 | 결과 |
+| --- | --- |
+| `aw:class set @a[tag=test.left] mage` | 왼쪽만 바뀌고 다시 지정해도 그대로 |
+| `aw:class set @a guard` | `successCount`는 1, 쓰기 성공은 2명 |
+| `aw:class set @a[tag=test.none] ranger` | 빈 배열로 호출, 실패 반환, 변경 0명 |
+| `aw:class swap @a guard` | 검사 추가 후 실패 반환, 변경 0명 |
+
+`Queued`는 접수 수다. 실제 성공은 예약된 코드에서 대상별로 확인한다. 쓰기는 원자적이지 않다. 도중에 실패할 수 있으므로 결과를 확인한 뒤 보상을 지급한다. [단일·복수 대상 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rolecmd) · [등록부와 태그 함수](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/rolecmd.md). 별도 계정의 접속 종료와 실제 일반 회원의 채팅 권한은 시험하지 않았다.
+
 ## 내장 명령의 결과와 오류
 
 [`Dimension.runCommand()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension#runcommand)는 `Promise`가 아니라 `CommandResult`를 동기 반환한다. 성공 건수는 `successCount`로 읽는다. 실행 중 발생하는 예외는 호출을 `try…catch`로 감싸 처리하고, 반환값에는 `.catch()`를 붙이지 않는다.

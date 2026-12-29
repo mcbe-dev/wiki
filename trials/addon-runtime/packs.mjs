@@ -185,6 +185,17 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  for (const name of ['rolecmd', 'rolepair']) scenario(name, root => {
+    const sim = name === 'rolepair';
+    const bp = pack(root, name, sim ? 'rolepair' : 'rolecmd', {}, undefined, version, '2.12.0',
+      sim ? [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }] : [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    for (const file of ['roles.mjs', 'job-command.js']) {
+      writeFileSync(join(dir, file.replace('.mjs', '.js')), readFileSync(new URL(file, import.meta.url)));
+    }
+    if (sim) writeFileSync(join(dir, 'rolecmd.js'), readFileSync(new URL('rolecmd.js', import.meta.url)));
+    return [bp];
+  });
   const thinRp = uuid('thinfoot/rp');
   scenario('thinfoot', root => {
     const heights = [0, 1, 3, 3.125, 3.2, 3.25, 4, 8, 0.125, 0.25, 0.3125];

@@ -9,6 +9,7 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
 import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
 import { findDoorMarker } from '../trials/addon-runtime/find-marker.mjs';
 import { xyTitle } from '../trials/addon-runtime/title-pin.mjs';
@@ -3931,4 +3932,34 @@ test('thinfoot distinguishes support from center and remembers each cell only un
   assert.equal(probe(air.keys).entered.length, 2);
   dimension.id = 'nether';
   assert.equal(probe(first.keys).entered.length, 2);
+});
+
+test('rolecmd keeps only the selected job and never removes unrelated tags or clears on add failure', () => {
+  const tags = new Set(['job.guard', 'job.ranger', 'job.keep', 'test.left']);
+  const p = { isValid: true, hasTag: t => tags.has(t), removeTag: t => tags.delete(t),
+    addTag: t => !tags.has(t) && !!tags.add(t) };
+  assert.equal(setRole(p, 'druid'), false);
+  assert.equal(setRole({ ...p, addTag: () => false }, 'mage'), false);
+  assert.equal(setRole({ ...p, isValid: false }, 'mage'), false);
+  assert.equal(tags.size, 4);
+  for (const role of [...roles, 'guard']) {
+    assert.equal(setRole(p, role), true);
+    assert.deepEqual(tags, new Set(['job.keep', 'test.left', 'job.' + role]));
+  }
+  const rows = result('rolecmd');
+  const cases = (host, key) => rows.filter(r => r.host === host && r.case === key);
+  const pair = key => cases('BDS', key);
+  const after = key => pair(key).find(x => x.after).after;
+  assert.deepEqual(after('filter'), after('repeat'));
+  assert.equal(pair('both').find(x => x.command).count, 1);
+  assert.equal(pair('both').filter(x => x.ok).length, 2);
+  assert.deepEqual(pair('missing')[0].targets, []);
+  for (const key of ['missing', 'badRole', 'badAction', 'badTarget', 'wrongSelf', 'playerBadRole', 'wrongCase']) {
+    assert.deepEqual(after(key), after('as'));
+    assert.equal(pair(key).some(x => x.event === 'applied'), false);
+  }
+  assert.equal(cases('BDS-precheck', 'badAction').filter(x => x.ok).length, 2);
+  assert.deepEqual(cases('Windows', 'actionTyped').find(x => x.event).action, 'swap');
+  assert.equal(cases('Windows', 'upperTyped').find(x => x.event).role, 'MAGE');
+  assert.deepEqual(cases('Windows', 'end')[0].check, ['job.keep', 'job.mage', 'test.local']);
 });
