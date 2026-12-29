@@ -268,7 +268,7 @@ import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
 - 바닐라 파티클 id에는 네임스페이스가 필요하다(`minecraft:basic_smoke_particle`). 예: `minecraft:water_splash_particle_manual`, `water_evaporation_manual`, `magical_critical_hit_emitter`, `heart_particle`(번식 하트와 구분할 수 없음). 바닐라 파티클은 덮어쓸 수 있고 `num_particles` 0으로 끌 수 있다(폭발, 토템). 거품처럼 동작을 바꾸려면 같은 모양의 커스텀 파티클을 만든다.
 - 블록 파괴 파티클 템플릿: `emitter_rate_instant`에 `Math.random(15,30)`, `emitter_lifetime_once`, `particle_motion_dynamic`(가속 -9.8과 drag), `particle_motion_collision`, 16x16 안의 무작위 UV, `particle_appearance_lighting`.
 - 이벤트 타이밍: `minecraft:emitter_lifetime_events`의 `creation_event`가 불안정했고 `minecraft:particle_lifetime_events`의 `"timeline": {"0.0": "ring"}`으로 해결했다. 팩 설정 토글은 `"num_particles": "(1) * q.is_pack_setting_enabled('hooked:ding')"`와 manifest `settings`로 만든다. `sound_effect.event_name`은 individual_event_sounds에 있는 이름이어야 한다.
-- 주 파티클의 이벤트가 내보낸 하위 파티클에서는 `q.time_of_day`로 구동한 커브가 첫 노드에 머물렀고, 같은 커브가 주 파티클에서는 동작했다는 보고가 있다. 같은 제작자는 나중에 색이 시간에 맞게 바뀌게 했지만, 하위 파티클이 주 파티클이 아니라 플레이어 위치에 생겼고 이벤트 형식 `emitter_bound`를 원인으로 추정했다(위치 문제는 미해결) `{단일 보고}`.
+- `emitter_bound`에서 자식의 색은 시각을 따르는데 위치가 플레이어로 옮겨갔다는 사례가 있다 `{단일 보고}`. 커스텀 액터에서 [위치와 시각을 따로 시험했다](#keeping-a-child-particle-on-a-moving-locator).
 
 Windows 1.26.70.3에서 `expire_on_contact: true`를 켠 입자는 벽에 닿을 때 사라지고, `expiration_event`가 연결한 청록색 입자 이미터가 같은 쪽에 나타났다. 같은 설정에서 충돌 시 종료만 끈 대조군은 계속 보였고 자연 수명 종료 뒤에 표식이 나타났다. [RE12 재현 팩](https://github.com/mcbe-dev/wiki/tree/HEAD/addons/re12-probes)의 `particles` 항목으로 비교할 수 있다.
 
@@ -357,8 +357,8 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - 예제 BP는 `/scriptevent pm:vfx` 뒤에 `portal`, `blizzard`, `explosion`, `boss` 중 하나를 받아 시작 위치를 복사해 두고, 단계마다 `system.runTimeout`을 건 다음 실행 직전에 엔티티 유효성·차원·`isChunkLoaded`를 다시 확인한다. 플레이어가 나가거나 엔티티가 죽으면 남은 예약을 지운다. 이미 뿌린 입자는 자기 수명대로 사라진다.
 - 품질 입력 `variable.quality`(0.4~1.5)를 `setFloat`로 넘기고 파티클 JSON은 `rate * (variable.quality ?? 1)`로 받는다. `/particle`로 띄우면 값이 없어서 1이 된다. `??` 연산자는 Windows 1.26.65.1에서 동작했다(위 `creation_expression` 재대입 실측).
 - 비슷한 파티클을 많이 띄울 때는 `spawnParticle`을 여러 번 부르기보다 방출기 하나를 띄우고 Molang 변수로 값을 넘겨 그 방출기가 파티클을 모두 만들게 하는 쪽이 가장 효율적이라는 제안이 있다 `{단일 보고}`.
-- 이벤트로 변수 전달("temp leaking"): `event: { sequence: [ {expression: "t.a=v.some_var;"}, {particle_effect: {..., pre_effect_script: "v.some_var=t.a;"}} ] }`. 이것은 의도치 않은 버그라 깨질 수 있다. 반면 파티클 수 쿼리로 방출 후 파티클을 제어하는 것은 안정적이고 의도된 기능이다(veka). 파티클 수 쿼리는 데이터 사이드 채널로 쓸 수 있다.
-- 하위 이미터로 변수 넘기기: 부모의 expression 이벤트로 `variable`을 `temp`에 담고, 자식의 `pre_effect_expression`에서 `t.x`를 `v.x`로 옮긴다. `t.vec1.x` 같은 점 이름은 "temp variables only on their own" 오류를 내니 `t.vec1x`를 쓴다. 자식 변수도 자식 안에서 초기화하고, 변수는 이미터별 지역 변수다. `creation_event`로 띄운 자식의 `pre_effect_expression`에서 상수는 자식에 닿았고, 부모 이미터의 `v.mark`는 알 수 없는 변수로 읽혔다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1).
+- [입자 이벤트](#checking-for-shared-temporary-values)에서는 `pre_effect_expression`, RP 컨트롤러 항목에서는 `pre_effect_script`를 쓴다. 임시 변수에서는 다른 효과가 쓴 값이 읽힐 수 있다. 파티클 수 쿼리로 방출 후 파티클을 제어하는 것은 안정적이고 의도된 기능이다(veka). 파티클 수 쿼리는 데이터 사이드 채널로 쓸 수 있다.
+- `t.vec1.x` 같은 점 이름은 "temp variables only on their own" 오류를 내니 `t.vec1x`를 쓴다. 자식 변수도 자식 안에서 초기화하고, 변수는 이미터별 지역 변수다. `creation_event`로 띄운 자식의 `pre_effect_expression`에서 상수는 자식에 닿았고, 부모 이미터의 `v.mark`는 알 수 없는 변수로 읽혔다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1).
 - Molang JIT: 무거운 파티클은 처음 생성될 때 멈칫한다. temp 변수로 구조체를 만들 수 없어서 16항목 temp 변수 256개와 삼항식 이진 탐색으로 배열을 흉내 낸 사례가 있다. `{단일 보고}`
 - `t.`와 `v.`: 프레임을 넘어 유지돼야 하는 데이터에 `t.`를 쓰지 않는다. `t.last_offset_index`를 `v.`로 바꾸자 `spawnParticle`과 `MolangVariableMap`으로 그린 다중 파티클 블록 외곽선이 고쳐졌다.
 - 파티클별 값: 방출기 하나에서 파티클마다 다른 값(크기)은 파티클 수명에 데이터를 인코딩한다(veka 제안). 오프셋 트릭: `emitter_initialization.creation_expression "v.i = 0;"`과 `v.i`를 증가시키는 `emitter_shape_point.offset` 식. `creation_expression` 카운터나 `particle_initialization.per_render_expression`으로 `emitter_shape_point.offset`을 파티클별로 주는 것은 예상대로 되지 않았다는 보고가 있다. Windows 1.26.65.1(2026-11-19)에서는 카운터가 동작했다: `emitter_initialization`의 `creation_expression`에 `v.spawn_counter = 0;`, `per_update_expression`에 `v.size_counter = 0;`을 두고, `emitter_shape_point.offset` 식이 `v.spawn_counter`를, 빌보드 `size` 식이 `v.size_counter`를 1씩 올려 번호로 쓰자 즉시 방출한 8개가 0.6 간격으로 놓이고 크기가 차례로 커졌다. 2초 뒤에도 크기가 그대로였다([기록](../design/content-rendering-claims.mdx#4-particles)). `particle_initialization.per_render_expression`에서 이미터 카운터를 올려 번호로 쓰면 모든 파티클이 같은 값을 읽어 함께 커졌다. `max_lifetime` 식(`v.index = v.index + 1; return 2 + v.index * 2;`)은 파티클마다 한 번 평가되어 다섯 파티클이 서로 다른 수명을 받았고, 크기 식에서 `v.particle_lifetime`으로 다시 읽혔다. 수명은 32비트 실수로 읽혀 `1200100159`에 묶은 마지막 값 159가 96이 됐으므로, 묶은 정수는 16777216 아래로 둔다. 빌보드 크기 식은 JSON 순서와 관계없이 `particle_appearance_tinting` 색 식보다 먼저 계산되어, 색 식에서 바꾼 변수는 다음 프레임의 크기에 쓰인다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). 방출기 식 안의 `loop(5, {...})`와 `break`도 동작했다([실측 기록](../design/content-rendering-claims.mdx#4-particles)). 엔티티 애니메이션이 방출한 파티클 안의 `q.property('...')`와 `query.can_fly`는 방출한 엔티티의 값이었다: 속성 8이고 `can_fly`가 없는 엔티티는 큰 빨간 파티클, 속성 2이고 `minecraft:can_fly`가 있는 엔티티는 작은 파란 파티클을 냈다([기록](../design/content-rendering-claims.mdx#4-particles)).
@@ -677,7 +677,50 @@ import CloudTime from '@site/src/examples/CloudTime.mdx';
 
 <CloudTime />
 
-`{코드}` 시각 값은 자정 0, 일출 0.25, 정오 0.5, 일몰 0.75다. `{실측}` 위 자식은 정오에 흰색으로 보였고 자정에는 검은 콘크리트와 바다 랜턴 배경의 차이가 비쳤다. 부모와 자식의 위치까지 자동으로 일치하는지는 별개다. 로케이터나 이동 중 반복 방출은 확인하지 않았다. 재현 자료는 `trials/addon-runtime/README.md`의 `daylight`에 있다.
+`{코드}` 시각 값은 자정 0, 일출 0.25, 정오 0.5, 일몰 0.75다. `{실측}` 위 자식은 정오에 흰색으로 보였고 자정에는 검은 콘크리트와 바다 랜턴 배경의 차이가 비쳤다. 재현 자료는 `trials/addon-runtime/README.md`의 `daylight`에 있다. 아래 실험은 움직이는 로케이터에서 한 번 방출했다. 이동 중 반복 방출 때마다 두 입자가 겹치는지는 확인하지 않았다.
+
+import CirrusLantern from '@site/src/examples/CirrusLantern.mdx';
+
+## 움직이는 로케이터에 자식 파티클 맞추기
+
+**로케이터에서 떨어진 두 입자를 함께 움직이려면** 액터의 RP 컨트롤러에 부모를 등록하고 자식은 `emitter_bound`로 낸다. 부모와 자식의 `emitter_shape_point.offset`을 같게 하고 양쪽에 `emitter_local_space.position: true`를 둔다. 바인딩만으로 부모 입자의 변위가 자식에게 복사되지 않는다.
+
+[Cirrus 예제](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/cirrus)의 `sky`는 BP와 RP만 쓴다. 빈 공간에서 +Z를 보고 `/summon cirrus:lantern ~ ~ ~4 0 0`, `/event entity @e[type=cirrus:lantern,c=1] cirrus:start`를 차례로 실행한다. 60초 안에 `/time set 18000`으로 구름을 푸르게 바꾸고 `/event entity @e[type=cirrus:lantern,c=1] cirrus:move`로 뼈를 옮겨 본다. 한 번 방출하므로 다시 시작하려면 `cirrus:stop` 뒤에 `cirrus:start`를 보낸다. 겹치지 않게 앞 입자가 사라진 뒤에 한다.
+
+![기둥 옆에 떠 있는 해와 구름](/img/rendering/cirrus/sky-noon.png)
+
+다음은 부모인 해와 자식인 구름의 `particle_effect`에서 달라지는 부분이다. 나머지 방출 수, 수명, 텍스처와 빌보드는 생성한 파일을 참고한다. `cirrus:reach`는 BP가 클라이언트에 동기화한 정수이며 기본값은 2다. 부모 이벤트는 [입자가 생기는 순간](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponents/minecraftparticle_lifetime_events?view=minecraft-bedrock-stable)에 실행한다.
+
+<CirrusLantern />
+
+해와 구름은 같은 평면에 있다. 첫 버전에서는 중앙에 [정오의 해](/img/rendering/cirrus/lantern-noon.png)와 [자정의 구름](/img/rendering/cirrus/lantern-night.png)이 번갈아 보였다. 배포 예제는 해 텍스처에서 구름 실루엣을 비웠다. [자정](/img/rendering/cirrus/sky-night.png), [뼈 이동](/img/rendering/cirrus/sky-shift.png), [액터 이동](/img/rendering/cirrus/sky-follow.png)을 포함한 여섯 장에서 중앙과 구름만 있는 부분의 색이 일치했다.
+
+### 같은 위치에서 태어나도 다르게 움직이는 이유
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지. [정오 화면](/img/rendering/cirrus/anchor-noon.png)의 은색 받침은 로케이터, 두 칸 오른쪽의 금색 고리는 부모, 마름모는 자식이다. 이 비교판은 부모의 로컬 위치를 껐다. 자식 색의 빨강은 시간 커브, 초록은 원래 시각이다. 아래는 [일몰](/img/rendering/cirrus/anchor-sunset.png)과 [뼈를 왼쪽으로 1.5칸 옮긴 뒤](/img/rendering/cirrus/anchor-slide.png)의 차이다.
+
+| 줄 | 자식 [이벤트](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particleeffectevents?view=minecraft-bedrock-stable)와 [위치 설정](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponents/minecraftemitter_local_space?view=minecraft-bedrock-stable) | 첫 위치 | 일몰 빨강·초록 | 뼈 이동 뒤 |
+| --- | --- | --- | --- | --- |
+| A, B | `emitter`, 수동 `particle` | 부모 | 0, 0 | 고정 |
+| C, D | `emitter_bound`, D만 로컬 위치 | 로케이터 | 191, 191 | D만 이동 |
+| E, F | `emitter_bound`와 오프셋 −2, F만 로컬 위치 | 부모 | 191, 191 | F만 이동 |
+| G | `emitter_bound`, 속성에서 −2를 읽고 로컬 위치 사용 | 부모 | 191, 191 | 이동 |
+
+- [부모도 로컬 위치를 켜면](/img/rendering/cirrus/test-fixedMove.png) F와 G가 금색 고리 안에 남는다. [생성 후 속성만 변경](/img/rendering/cirrus/anchor-short.png)하면 G의 기존 마름모는 움직이지 않았다. 새 액터에 속성 1을 먼저 주고 [시작](/img/rendering/cirrus/anchor-restart.png)해야 G가 한 칸에 생겼다.
+- [위치식을 비교한 판](/img/rendering/cirrus/test-timingStart.png)에서는 `emitter_initialization.creation_expression`에서 읽은 속성과 시각만 오프셋이 0이었다(A, F). 속성 쪽은 액터가 없다는 오류가 났다. `offset`에서 직접 읽은 B와 G, 방출기 갱신 식 C, 컨트롤러의 `pre_effect_script` D와 상수 E는 모두 두 칸이었다.
+- [움직이는 부모](/img/rendering/cirrus/test-driftStart.png)가 사라질 때의 자리에만 점을 남기려면 부모의 로컬 위치를 끄고 `expiration_event`에서 A 또는 B를 쓴다. [3초 뒤](/img/rendering/cirrus/test-driftLate.png) 두 자식은 출발점에서 약 1.5칸 더 이동한 곳에 생겼다. E~G의 고정 오프셋은 이동분을 보상하지 않는다.
+
+### 생성 직후 원점에 생긴 자식
+
+**부모의 로컬 위치를 켠 채 일반 `emitter`나 수동 `particle`로 전환할 때는 월드 원점도 확인한다.** [생성 전](/img/rendering/cirrus/check-originEmpty.png)에는 비었던 원점을 [정면](/img/rendering/cirrus/check-originFront.png)과 [측면](/img/rendering/cirrus/check-originSide.png)에서 보니 민트색 고리와 분홍 마름모가 겹쳤다. [비교판](/img/rendering/cirrus/check-delayLast.png)의 A, C가 여기에 해당한다. B, D는 `creation_event` 대신 입자 `timeline`의 `2.0`에서 같은 효과를 내자 로케이터에 보였다. 부모 고리와는 두 칸 차이다. 필요한 최소 대기 시간은 재지 않았다.
+
+### 임시 변수로 보낸 오프셋 확인하기
+
+부모에 `v.span = -2;`를 두고 [자식에서 읽은 판](/img/rendering/cirrus/test-relay.png)의 B는 `v.drop = v.span;`에서 알 수 없는 변수 오류가 났다. C는 부모 이벤트 `sequence`의 `expression`에 `t.packet = v.span;`을 쓰고 다음 `particle_effect`의 `pre_effect_expression`에서 `v.drop = t.packet;`을 읽어 두 칸 이동했다. E는 `emitter`여서 이미 부모 위치에 생긴 뒤 같은 값을 다시 적용했다.
+
+**읽기만 하는 다른 효과도 같은 값을 받을 수 있다.** 일곱 줄 중 B는 −1, E는 −3을 썼다. 다른 줄은 읽기만 하고, D는 고유한 이름을 읽었다. [정순](/img/rendering/cirrus/check-relay.png)의 C는 한 칸, 컨트롤러의 `particle_effects`를 [역순으로 등록한 판](/img/rendering/cirrus/check-back.png)의 C는 세 칸이었다. D는 양쪽 모두 0이었다. 같은 정의의 [새 액터](/img/rendering/cirrus/check-again.png)에서는 첫 줄도 세 칸이었다. 임시 변수의 유효 기간에 기대지 말고 이 예제처럼 동기화 속성을 각자 읽거나 알려진 오프셋을 양쪽에 지정한다.
+
+[정적 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/cirrus.md)과 [화면 수치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/cirrus.json)를 함께 볼 수 있다. 플레이어 대체 팩, 원격 접속과 모바일은 시험하지 않았다.
 
 import SpawnCoords from '@site/src/examples/SpawnCoords.mdx';
 

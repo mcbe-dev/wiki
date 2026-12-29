@@ -2311,3 +2311,13 @@ node --test scripts/clamp.test.mjs
 ```
 
 [생성기](clamp.mjs) · [복귀 코드](clamp.js) · [표식 대조](clamp-lab.js) · [복귀 시점](clamp-timing.js) · [반복과 높이](clamp-cycle.js) · [화면 14장](../../static/img/design/addon-runtime/clamp) · [피스톤 판독](../../native-notes/addon-runtime/clamp.md)
+
+## cirrus
+
+[절차와 생성기](cirrus/README.md) · [59개 화면 판독](results/cirrus.json) · [정적 판독](../../native-notes/addon-runtime/cirrus.md)
+
+Windows 1.26.71.1 정식, 로컬 평지, 실험 기능·멀티플레이 끔. BP와 RP 한 쌍, 스크립트 없음. 이전 daylight의 방출기 생성 시각 비교에 이어 부모 **입자**의 생성·타임라인·소멸 이벤트를 시험했다.
+
+- `node trials/addon-runtime/cirrus/build.mjs sky cirrus-out`으로 만든 예제 팩에서 `/summon cirrus:lantern ~ ~ ~4 0 0`을 실행한다. `/event entity @e[type=cirrus:lantern,c=1] cirrus:start` 후 60초 안에 시각과 뼈 위치를 바꾼다. 해와 구름은 같은 로컬 오프셋을 쓰고 구름만 시간 커브로 물들인다.
+- 비교용 `anchor`에서 부모는 로컬 위치를 끄고 두 칸 옮겼다. 일반·수동 자식은 부모 위치, `emitter_bound`는 로케이터에 생겼다. 바인딩 자식에도 같은 오프셋을 주면 둘이 겹쳤다. 움직임은 위치 플래그를 양쪽에서 켜 비교했다.
+- `transfer`에서 로컬 부모의 즉시 일반·수동 자식이 원점에 겹쳤다. 타임라인 2.0초는 로케이터에 생겼다. 임시 변수를 읽기만 하는 행도 같은 이름을 앞서 쓴 다른 효과의 값을 받았다. `node --test scripts/cirrus.test.mjs`는 팩과 캡처를 함께 확인한다.
