@@ -3472,3 +3472,70 @@ test('title coordinates match the shipped control, anchor directions, scaling an
     }
   }
 });
+
+test('parent opacity separates border color, child input and visibility on a small chest', t => {
+  const root = scratch(t);
+  generate(root);
+  assert.deepEqual(read(root, 'alphatest', 'world_behavior_packs.json'), []);
+  const screen = read(root, 'alphatest', 'resource_packs/alphatest/ui/chest_screen.json');
+  const controls = screen.small_chest_panel.modifications[0].value[0].ap_board.controls;
+  const get = key => controls.find(c => key in c)[key];
+  const sample = readFileSync(new URL('../src/examples/ImageAlpha.mdx', import.meta.url), 'utf8');
+  const example = JSON.parse(sample.split('```json')[1].split('```')[0]);
+  const { bindings } = get('ap_outer_bound');
+  assert.deepEqual(example.bindings, bindings);
+  assert.equal(get('ap_outer_pass').propagate_alpha, true);
+  assert.equal(get('ap_outer_zero').alpha, 0);
+  assert.equal(get('ap_outer_zero').propagate_alpha, undefined);
+  for (const [id, target] of [['visible', '#visible'], ['camel', '#propagateAlpha'], ['snake', '#propagate_alpha']]) {
+    assert.equal(get('ap_outer_' + id).bindings[0].target_property_name, target);
+  }
+  const rows = result('alphatest');
+  assert.equal(rows.length, 153);
+  assert.equal(new Set(rows.map(r => r.png).filter(Boolean)).size, 10);
+  const hits = new Map(), misses = [];
+  const ids = ['base', 'zero', 'pass', 'visible', 'bound', 'sibling', 'camel', 'snake'];
+  for (const scale of [0, -1, -2]) {
+    for (let round = 0; round <= 6; round++) {
+      const batch = rows.filter(r => r.scale === scale && r.round === round);
+      assert.equal(batch.length, round === 0 ? 18 : round < 4 ? 7 : 4);
+      assert.deepEqual(batch[0].checked, []);
+      let master = false;
+      for (const [i, row] of batch.entries()) {
+        assert.equal(row.index, i);
+        const key = row.click;
+        if (key === 'master') master = !master;
+        assert.equal(row.master, master);
+        assert.deepEqual(row.keys, ids.filter(k => master || k !== 'visible'));
+        assert.deepEqual(row.outer, ids.filter(k => master || !['visible', 'sibling'].includes(k)));
+        for (const id of ids) {
+          const border = id === 'base' || (master && ['visible', 'sibling', 'bound'].includes(id));
+          const hidden = id === 'pass' || (id === 'visible' && !master) || (id === 'camel' && master);
+          const on = row.checked.includes(id);
+          assert.equal(row.colors[id], (border ? 'B' : '-') + (hidden ? '-' : on ? 'Y' : 'M') + (on ? 'Y' : '-'));
+        }
+        if (!i) continue;
+        const prev = batch[i - 1];
+        const changed = ids.filter(k => row.checked.includes(k) !== prev.checked.includes(k));
+        if (key === 'master') {
+          assert.deepEqual(changed, []);
+          continue;
+        }
+        if (changed.length) assert.deepEqual(changed, [key]);
+        const name = key + (master ? 'On' : '');
+        const pair = hits.get(name) ?? [0, 0];
+        hits.set(name, [pair[0] + changed.length, pair[1] + 1]);
+        if (Boolean(changed.length) !== prev.keys.includes(key)) misses.push([scale, round, i, key]);
+      }
+      if (round === 0) {
+        for (const n of [13, 14, 15]) assert.ok(batch[n].checked.includes('visible'));
+      }
+    }
+  }
+  assert.deepEqual(misses, [[-1, 0, 3, 'zero'], [-2, 0, 3, 'zero']]);
+  assert.deepEqual(hits.get('pass').map((n, i) => n + hits.get('passOn')[i]), [24, 24]);
+  assert.deepEqual(hits.get('visible'), [0, 24]);
+  assert.deepEqual(hits.get('visibleOn'), [6, 6]);
+  assert.deepEqual(hits.get('zero'), [31, 33]);
+  for (const id of ['bound', 'sibling']) assert.deepEqual(hits.get(id), [9, 9]);
+});

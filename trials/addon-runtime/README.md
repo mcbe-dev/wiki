@@ -999,3 +999,16 @@ Windows 정식판 1.26.71.1, 평지 월드 두 개, 실험 기능 꺼짐. 위의
 3. `pinlab` 20입력×4설정. 첫 줄은 상시 HUD, 타이틀 팩토리, 오른쪽 위 앵커, 고정 배열이다. 둘째 줄은 X 숫자와 원문을 각각 `#offset`에 넣기, 중앙 앵커, 기능 끄기다. 정상 범위 14입력과 `XY:072008`, `XY:-08024`, `XY:ABCD`를 대조했다. [범위 초과](results/pinlab-over.png)와 [지운 직후](results/pinlab-clear.png)의 상시 표식을 함께 본다. `NOTICE`는 일반 제목이다.
 4. `xyhud` 16입력×4설정. 8×8 표식이 128×64 안에 남도록 `xyTitle(x,y)`는 유한한 좌표를 반올림해 [0,120]과 [0,56]에 제한한다. 리소스 팩에 스크립트가 들어가지 않는다. `XY:112016`, [`XY:008048`](results/pinlab-hud-left.png), [`HELLO`](results/pinlab-news.png)를 비교한다. 설정마다 13개 좌표와 지우기 2회, 일반 제목 1회를 기록했다.
 5. 마지막 7행 `phase=lifetime`은 기본 설정에서의 별도 순서다. `commands`를 차례로 보내며 빈 배열은 추가 명령이 없다는 뜻이다. `sinceCommandReturnMs`는 마지막 채팅 호출과 약 420ms의 고정 대기를 마친 뒤부터 UI 조회를 요청하기 전까지의 경과 시간이다. 렌더 프레임이나 서버 틱 측정값이 아니다. 6틱 유지로 보낸 표식은 1,505ms와 7,854ms 관측에서 남아 있었고 명시적으로 지우자 사라졌다. `titleraw`로 보낸 (27,42)는 액션바를 쓴 뒤에도 남았고 일반 제목으로 교체하자 사라졌다. 마지막에 제목을 지우고 시간을 초기화했다.
+
+## alphatest
+
+Windows 정식판 1.26.71.1 로컬 평지 월드, 클래식 UI. 실험·멀티플레이·LAN 꺼짐. [부모 이미지와 입력 표시줄](alpha-chest.mjs) · [153개 관측](results/alphatest.json) · [코드 판독](../../native-notes/addon-runtime/alphatest.md).
+
+1. `alphatest` 리소스 팩만 설치한다. 작은 상자를 시험판으로 덮는 구성이다. 실제 아이템을 넣지 말고 빈 시험 월드에서 `/setblock 0 63 0 stone`, `/tp @s 0.5 64 0.5 0 3`, `/setblock 0 65 3 chest` 후 정면 상자를 연다. 색이 있는 칸의 가운데를 왼쪽 클릭한다. 오른쪽 위 Switch는 비교 조건을 전환한다.
+2. 기준 배율, −1, −2에서 각각 7번 상자를 새로 열었다. 1920×1034 클라이언트의 GUI는 480×259, 640×345, 960×518이었다. 매번 마스터와 8개 토글이 모두 꺼진 상태로 시작했다. 테스트 종료 후 배율을 복구했다. `point`는 마우스를 옮긴 클라이언트 픽셀, `board`는 UI 트리의 [왼쪽, 위, 너비, 높이]다. `preMs`와 `postMs`는 클릭 앞뒤에 추가한 대기값이다. `open`행에는 클릭이 없다.
+3. `round: 0`은 17회 클릭한다. [처음](results/alphatest-off.png) → [전파한 투명 버튼 클릭](../../static/img/design/addon-runtime/alphatest-hit.png) → [보임을 끈 위치 클릭](results/alphatest-hide.png) → [나머지 6칸](results/alphatest-active.png) → [마스터 켜기](results/alphatest-on.png) → [안 보이는 camel 클릭](results/alphatest-invisible.png). visible과 pass를 누른 뒤 마스터를 끈다. [숨은 visible 다시 누르기](results/alphatest-retain.png) → [마스터 켜기](results/alphatest-restore.png) → visible을 끄고 마스터를 끈다.
+4. `round: 1~3`은 각각 6회로, zero를 먼저 누르기, 포인터 이동 뒤 대기 늘리기, bound를 더 먼저 누르기를 비교했다. `round: 4~6`은 처음 세 클릭(pass, visible, zero)과 대기값을 그대로 반복했다. 작은 두 배율에서 첫 회차의 zero 클릭이 한 번씩 반영되지 않았다([배율 −1](results/alphatest-three.png), [배율 −2](results/alphatest-two.png)). 같은 순서를 반복한 9회에서는 모두 반응했다. 입력이 누락된 원인은 구별하지 못했다.
+
+`keys`와 `outer`는 숨은 항목을 제외한 UI 트리의 자식 토글과 부모 이미지다. sibling은 배경과 토글이 형제다. `checked`는 각 토글의 `#toggle_state`로 보임을 바꾸는 별도 표시줄을 읽었다. `colors`의 세 문자는 차례대로 테두리, 버튼 가운데, 상태 표시줄이다. 파랑 B, 민트 M, 주황 Y, 어두운 바탕 -로 기록했다. 각 칸 가운데에서 왼쪽 24, 가운데, 아래 22.5 GUI 단위 지점을 1024×551 캡처로 환산했다. 총 153장 중 10장을 수록했다.
+
+pass는 항상 전파, camel은 마스터가 켜진 동안만 `#propagateAlpha`로 전파하고 snake는 같은 조건에서 `#propagate_alpha`를 쓴다. bound는 숫자 `#alpha`에, visible은 부모의 `#visible`에 마스터 상태를 연결했다. alpha가 0이어도 버튼이 입력을 받는 사례와, 숨겨도 상태가 유지되는 사례를 구분한다. 바탕 자체가 사라지지 않는 다른 화면, 게임패드, 모바일은 확인하지 않았다.

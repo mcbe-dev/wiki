@@ -47,6 +47,32 @@ An info card attached to the top right of the screen. A title label and a body l
 
 The size `"100%c"` is the sum of visible children and `"100%sm"` matches the largest sibling (LAY-03, LAY-07). Giving the background a low `layer` guarantees front and back order (LAY-19).
 
+import ImageAlpha from '@site/src/examples/ImageAlpha.mdx';
+
+### Hide a border and keep its child button visible
+
+Set `"alpha": 0` on the border `image` and leave `propagate_alpha` at its default of `false`. The child keeps its position and color. If the layout permits, place the background and content side by side in the control tree under one panel. Bind `#visible` only on the background.
+
+To switch the border on and off, bind a separate toggle named `ap_master` to the parent image's `#alpha` as a number. This example replaces the child toggle in the [test screen](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/alpha-chest.mjs) with a short label. Define `ap_master` separately outside the image.
+
+<ImageAlpha />
+
+![The top row compares a normal button, a transparent border, inherited transparency and hidden visibility. A yellow indicator lights up below the third tile.](/img/design/addon-runtime/alphatest-hit.png)
+
+`{measured}` On the small chest screen in Windows stable 1.26.71.1, **a fully transparent button still accepted clicks**. Clicking the center of the third tile in the top row lit the separate yellow indicator below the invisible button. We counted changes to the toggle state at three GUI scales.
+
+| Parent image | Child visible | Changes / clicks |
+| --- | --- | --- |
+| `alpha: 0`, default propagation | Yes | 31 / 33 |
+| Zero bound to `#alpha` | Yes | 9 / 9 |
+| Hidden background as a sibling | Yes | 9 / 9 |
+| `alpha: 0` and `propagate_alpha: true` | No | 24 / 24 |
+| `#visible` set to false | No | 0 / 24 |
+
+Two clicks in the static `alpha: 0` case failed to change the state in the first run. All nine repetitions of the same sequence changed it. The cause remains unknown. To block input while hidden, **bind `#visible` on the parent**. A checked toggle was still checked when the parent reappeared.
+
+Use `propagate_alpha` as a static key and `#propagateAlpha` as a binding target. Binding to `#propagate_alpha` did not propagate opacity here (LAY-33, BND-15). The [procedure and captures](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#alphatest) cover Windows mouse input. Touch and gamepads remain untested.
+
 ### The Bedrock Wiki property table (with defaults)
 
 <Excerpt src="bedrock-wiki" title="JSON UI Documentation, Control and Layout properties" path="docs/json-ui/json-ui-documentation.md">

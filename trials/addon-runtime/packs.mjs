@@ -9,6 +9,7 @@ import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
 import { pinScreen, pinHud, xyHud, xyMap } from './title-pin.mjs';
+import { alphaChest } from './alpha-chest.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -1599,6 +1600,19 @@ export function generate(out) {
       return [];
     }, [{ pack_id: pins, version }]);
   }
+  const alphatest = uuid('alphatest/rp');
+  scenario('alphatest', root => {
+    const dir = join(root, 'resource_packs/alphatest');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial parent opacity', description: 'Image and child input', uuid: alphatest,
+        version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('alphatest/resources'), version }]
+    });
+    json(join(dir, 'ui/chest_screen.json'), alphaChest());
+    return [];
+  }, [{ pack_id: alphatest, version }]);
   const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
   for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {

@@ -140,3 +140,7 @@
 ## pinlab
 
 [타이틀 문자열과 이미지 좌표 바인딩](pinlab.md)
+
+## alphatest
+
+[부모 이미지의 투명도와 자식 토글의 입력](alphatest.md)
