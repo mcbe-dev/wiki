@@ -38,7 +38,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 86 |
+| 실측 표기 | 87 |
 | 네이티브 참조 | 105 |
 | 두 신호가 같은 행 | 6 |
 | 코드 표기 | 59 |
@@ -47,10 +47,10 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 문서 표기 | 14 |
 | 커뮤니티 언급 | 132 |
 | 추론 표기 | 30 |
-| 실측과 버전 언급 | 57 |
-| 실측과 환경 언급 | 57 |
-| 재현 자료 경로 | 132 |
-| 추가 확인 후보 | 127 |
+| 실측과 버전 언급 | 58 |
+| 실측과 환경 언급 | 58 |
+| 재현 자료 경로 | 136 |
+| 추가 확인 후보 | 128 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -88,7 +88,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/factory-synthesis](../../docs/json-ui/factory-synthesis.mdx) | 2 | 0 | 20 | 3 | 0 | 0 |
 | [json-ui/files-and-definitions](../../docs/json-ui/files-and-definitions.mdx) | 2 | 15 | 2 | 9 | 0 | 1 |
 | [json-ui/images-and-animation](../../docs/json-ui/images-and-animation.mdx) | 2 | 3 | 10 | 1 | 0 | 1 |
-| [json-ui/input-buttons-toggles](../../docs/json-ui/input-buttons-toggles.mdx) | 2 | 5 | 4 | 3 | 0 | 1 |
+| [json-ui/input-buttons-toggles](../../docs/json-ui/input-buttons-toggles.mdx) | 2 | 6 | 4 | 4 | 0 | 1 |
 | [json-ui/modifying-vanilla](../../docs/json-ui/modifying-vanilla.mdx) | 2 | 1 | 1 | 2 | 0 | 0 |
 | [json-ui/recipes-toast-and-widgets](../../docs/json-ui/recipes-toast-and-widgets.mdx) | 1 | 1 | 0 | 0 | 0 | 0 |
 | [json-ui/recipes](../../docs/json-ui/recipes.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
@@ -129,7 +129,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/factory-synthesis ([50](../../docs/json-ui/factory-synthesis.mdx#L50), [68](../../docs/json-ui/factory-synthesis.mdx#L68), [195](../../docs/json-ui/factory-synthesis.mdx#L195))
 - json-ui/files-and-definitions ([251](../../docs/json-ui/files-and-definitions.mdx#L251), [254](../../docs/json-ui/files-and-definitions.mdx#L254), [256](../../docs/json-ui/files-and-definitions.mdx#L256), [260](../../docs/json-ui/files-and-definitions.mdx#L260), [277](../../docs/json-ui/files-and-definitions.mdx#L277), [278](../../docs/json-ui/files-and-definitions.mdx#L278), [292](../../docs/json-ui/files-and-definitions.mdx#L292), [316](../../docs/json-ui/files-and-definitions.mdx#L316), [336](../../docs/json-ui/files-and-definitions.mdx#L336))
 - json-ui/images-and-animation ([52](../../docs/json-ui/images-and-animation.mdx#L52))
-- json-ui/input-buttons-toggles ([280](../../docs/json-ui/input-buttons-toggles.mdx#L280), [335](../../docs/json-ui/input-buttons-toggles.mdx#L335), [376](../../docs/json-ui/input-buttons-toggles.mdx#L376))
+- json-ui/input-buttons-toggles ([76](../../docs/json-ui/input-buttons-toggles.mdx#L76), [308](../../docs/json-ui/input-buttons-toggles.mdx#L308), [363](../../docs/json-ui/input-buttons-toggles.mdx#L363), [404](../../docs/json-ui/input-buttons-toggles.mdx#L404))
 - json-ui/modifying-vanilla ([276](../../docs/json-ui/modifying-vanilla.mdx#L276), [281](../../docs/json-ui/modifying-vanilla.mdx#L281))
 - json-ui/recipes ([429](../../docs/json-ui/recipes.mdx#L429))
 - json-ui/renderers/item ([48](../../docs/json-ui/renderers/item.mdx#L48))

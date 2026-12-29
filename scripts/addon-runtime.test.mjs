@@ -3539,3 +3539,120 @@ test('parent opacity separates border color, child input and visibility on a sma
   assert.deepEqual(hits.get('zero'), [31, 33]);
   for (const id of ['bound', 'sibling']) assert.deepEqual(hits.get(id), [9, 9]);
 });
+
+test('the small chest parallax grid centers its layers and handles clicks on the frame and tiles', t => {
+  const root = scratch(t);
+  generate(root);
+  const dir = join(root, 'skystrip', 'resource_packs', 'skystrip');
+  const pack = read(dir, 'manifest.json');
+  assert.deepEqual(pack.modules.map(m => m.type), ['resources']);
+  assert.deepEqual(pack.header.min_engine_version, [1, 26, 70]);
+  assert.equal(pack.dependencies, undefined);
+  const screen = read(dir, 'ui', 'chest_screen.json');
+  const values = Object.assign({}, ...screen.small_chest_panel.modifications[0].value);
+  const { pp_window: frame, pp_border: border, pp_shield: shield } = values;
+  assert.equal(frame.clips_children, true);
+  assert.deepEqual(frame.size, [112, 144]);
+  assert.equal(border.layer, 2);
+  assert.deepEqual(shield.offset, frame.offset);
+  assert.deepEqual(shield.size, border.size);
+  assert.equal(shield.type, 'input_panel');
+  assert.equal(shield.focus_enabled, false);
+  assert.deepEqual(shield.button_mappings, ['button.menu_select', 'button.menu_secondary_select'].map(id => ({
+    from_button_id: id, to_button_id: id, mapping_type: 'pressed', consume_event: true
+  })));
+  const example = readFileSync(new URL('../src/examples/CursorDepth.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(example.split('```json')[1].split('```')[0]), frame.controls[1]);
+  for (const name of ['sky', 'far', 'near']) {
+    const png = readFileSync(join(dir, 'textures', 'aw', 'valley_' + name + '.png'));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [144, 176]);
+  }
+  assert.equal(frame.controls.length, 64);
+  const check = (view, x, y) => {
+    assert.deepEqual(view.size, frame.size);
+    assert.deepEqual(view.offset, [x * 16, y * 16]);
+    for (const [i, [key, offset]] of [['sky', [0, 0]], ['far', [x, y]], ['near', [4 * x, 3 * y]]].entries()) {
+      const child = view.controls[i]['pp_' + key];
+      assert.equal(child.texture, 'textures/aw/valley_' + key);
+      assert.deepEqual(child.size, [144, 176]);
+      assert.equal(child.layer, i + 1);
+      assert.deepEqual(child.offset, offset);
+    }
+  };
+  check(frame.controls[0].pp_default, 0, 0);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 7; c++) {
+    const id = c + '_' + r;
+    const tile = frame.controls[1 + r * 7 + c]['pp_key_' + id];
+    assert.deepEqual(tile.size, [16, 16]);
+    assert.deepEqual(tile.offset, [(c - 3) * 16, (r - 4) * 16]);
+    assert.equal(tile.hover_control, 'pp_view_' + id);
+    assert.equal(tile.pressed_control, tile.hover_control);
+    assert.equal(tile.focus_enabled, false);
+    assert.deepEqual(tile.button_mappings, shield.button_mappings);
+    check(tile.controls[1][tile.hover_control], 3 - c, 4 - r);
+  }
+});
+
+test('cursor samples retain the missed center, layer order, item controls and gamepad focus', () => {
+  const rows = result('skystrip');
+  const misses = [];
+  const images = new Set();
+  for (const row of rows) {
+    if (row.png) {
+      assert.equal(images.has(row.png), false);
+      images.add(row.png);
+      const rel = row.png === 'skystrip-lowpanel.png' ? 'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+      const file = readFileSync(new URL('../' + rel + row.png, import.meta.url));
+      assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+    }
+    if (row.phase === 'check') continue;
+    const [x, y] = row.window;
+    if (row.follower) {
+      assert.equal(row.follower[0] + 12, row.point[0]);
+      assert.ok(Math.abs(row.follower[1] + 12 - row.point[1]) <= 2);
+    }
+    if (row.pack === 'skyprops') {
+      for (const key of ['global', 'panel', 'mouse', 'cursor']) assert.deepEqual(row[key].slice(0, 2), [x, y]);
+      assert.deepEqual(row.control.slice(0, 2), [x + 80, y + 48]);
+      continue;
+    }
+    if (row.pack === 'skytrace') {
+      assert.deepEqual(row.image, [1408, 433, 24, 24]);
+      assert.deepEqual(row.copy, [1408, 577, 24, 24]);
+    }
+    const scale = 4 + row.scale;
+    const [c, r] = row.cell ?? [3, 4];
+    if (['center', 'repeat', 'sweep-click'].includes(row.phase) && row.index !== undefined) {
+      const [col, line] = [row.index % 7, Math.floor(row.index / 7)];
+      const target = [line % 2 ? 6 - col : col, line];
+      assert.deepEqual(row.point, target.map((v, i) => row.window[i] + scale * (16 * v + 8)));
+      if (String(row.cell) !== String(target)) misses.push([row.variant, row.scale, row.index, row.cell]);
+    }
+    if (['gamepad', 'exit'].includes(row.phase)) assert.equal(row.cell, null);
+    for (const [key, dx, dy] of [['sky', 0, 0], ['far', 3 - c, 4 - r], ['near', 4 * (3 - c), 3 * (4 - r)]]) {
+      assert.deepEqual(row[key].slice(0, 2), [x + scale * (dx - 16), y + scale * (dy - 16)]);
+      assert.equal(row[key][2], scale * 144);
+      assert.ok(Math.abs(row[key][3] - scale * 176) <= 2);
+    }
+  }
+  assert.equal(images.size, 54);
+  assert.deepEqual(misses, [['low', -2, 57, [0, 8]]]);
+  for (const variant of ['low', 'guard', 'high']) for (const scale of [0, -1, -2]) {
+    const trial = rows.filter(r => r.variant === variant && r.scale === scale);
+    assert.equal(trial.filter(r => r.phase === 'center').length, 63);
+    assert.equal(trial.filter(r => r.phase === 'edge').length, 34);
+    if (variant === 'guard') assert.deepEqual(trial.find(r => r.phase === 'edge' && r.index === 81).cell, scale ? [3, 0] : [3, 1]);
+  }
+  assert.equal(rows.filter(r => r.phase === 'repeat').length, 126);
+  const held = rows.filter(r => r.phase === 'items' && r.cell);
+  assert.deepEqual(held.map(r => [r.variant, r.drawLayer, r.selected[4]]), [['high', 54, 43], ['low', 16, 43]]);
+  const trials = rows.filter(r => r.phase === 'stack-click' && r.step === 'click' && r.variant === 'guard');
+  assert.equal(trials.length, 8);
+  assert.equal(trials.filter(r => !r.cell).length, 4);
+  const clicks = rows.filter(r => r.phase === 'sweep-click' && r.index !== undefined);
+  assert.equal(clicks.length, 126);
+  for (let i = 0; i < 63; i++) assert.deepEqual(clicks.filter(r => r.index === i).map(r => r.action), ['left', 'right']);
+  assert.deepEqual(rows.filter(r => r.phase === 'check').map(r => r.title), ['FLOOR_ITEM', 'APPLE_3', 'ALL_3_SAFE']);
+  assert.equal(rows.filter(r => r.phase === 'gamepad' && r.variant === 'guard').length, 15);
+});

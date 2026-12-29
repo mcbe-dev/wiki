@@ -47,6 +47,34 @@ Input controls are the parts of a screen that receive the user's actions. This p
     "target_property_name": "#visible" } ] }
 ```
 
+import CursorDepth from '@site/src/examples/CursorDepth.mdx';
+
+### Move a parallax background with the mouse
+
+Keep the sky still. As the pointer moves toward the top left, move the mountains a little toward the bottom right and the lantern farther in the same direction. **Button hover states can select 63 distinct positions.** For a single marker that follows the cursor, put an image inside an `input_panel` with `follows_cursor` enabled (LAY-85).
+
+The [small chest example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-chest.mjs) fills a 112×144 panel with seven columns and nine rows of 16×16 buttons. Enable `clips_children` and put a centered set of layers behind the buttons. Point `hover_control` and `pressed_control` at the same child. **Undo the button offset on that child** to center the background. Only the layers inside it should shift between cells.
+
+Count columns and rows from zero. Set `dx = 3 - column` and `dy = 4 - row`. The child panel offset is `[16 × dx, 16 × dy]`. Each 144×176 image leaves a margin of 16 on all four sides.
+
+| Layer | Offset | Top left | Bottom right |
+| --- | --- | --- | --- |
+| Sky and moon | Fixed | 0, 0 | 0, 0 |
+| Mountains and tower | dx, dy | 3, 4 | −3, −4 |
+| Trees and lantern | 4 × dx, 3 × dy | 12, 12 | −12, −12 |
+
+Here is the top left button. The trial includes the [texture generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-textures.mjs) and the other buttons.
+
+<CursorDepth />
+
+![Three apples on the cursor over the lantern scene to the left of the chest. The stack draws above the background.](/img/design/addon-runtime/skystrip-lowpanel.png)
+
+`{measured}` In Classic UI on Windows release 1.26.71.1, **clicking inside the picture could drop the stack outside the chest** when the buttons had no mappings. With both `pressed` mappings above on every button and on an `input_panel` covering the full frame behind them, we picked up three apples and clicked both mouse buttons once in each of the 63 cells. All three apples remained. This only covers the picture and frame. Keep the picture low enough in the draw order to see the held item as well.
+
+The final pack showed the intended view at all 189 centers across three GUI scales. A pointer exactly on a boundary could select a different neighbor at another scale. One sample in an earlier version still showed the previous cell. The next 126 moves at that scale all matched. Markers reading `#on_screen_position_x` and `#on_screen_position_y` from a following panel or globally stayed still.
+
+[Top left](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [Bottom right](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [Stack and input comparisons](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). With gamepad directional input, focus moved between slots and the image stayed centered. Mobile touch and Pocket UI remain untested.
+
 ### The Bedrock Wiki explanation (Buttons and Toggles) and button_mappings
 
 Below is the original "Buttons and Toggles" of the Bedrock Wiki (`bedrock-wiki` 0930b39) (CC BY 4.0). It shows how to make toggles and buttons with vanilla templates, a content button that shows hover text, and playing an animation by button ID.

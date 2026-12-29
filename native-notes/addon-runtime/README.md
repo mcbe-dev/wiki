@@ -144,3 +144,7 @@
 ## alphatest
 
 [부모 이미지의 투명도와 자식 토글의 입력](alphatest.md)
+
+## skystrip
+
+[마우스 추종, 버튼의 호버 전환과 상자 밖 클릭](skystrip.md)

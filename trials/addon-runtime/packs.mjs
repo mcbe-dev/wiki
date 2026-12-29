@@ -10,6 +10,8 @@ import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
 import { pinScreen, pinHud, xyHud, xyMap } from './title-pin.mjs';
 import { alphaChest } from './alpha-chest.mjs';
+import { valleyChest, positionProbe } from './valley-chest.mjs';
+import { valleyTextures } from './valley-textures.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -1613,6 +1615,26 @@ export function generate(out) {
     json(join(dir, 'ui/chest_screen.json'), alphaChest());
     return [];
   }, [{ pack_id: alphatest, version }]);
+  const valley = valleyTextures();
+  for (const name of ['skytrace', 'skystrip', 'skyprops']) {
+    const id = uuid(name + '/rp');
+    scenario(name, root => {
+      const dir = join(root, 'resource_packs', name);
+      mkdirSync(join(dir, 'ui'), { recursive: true });
+      mkdirSync(join(dir, 'textures/aw'), { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: name === 'skystrip' ? 'Wiki trial valley' : 'Wiki trial cursor',
+          description: 'Chest side panel', uuid: id, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'ui/chest_screen.json'), name === 'skyprops' ? positionProbe() : valleyChest(name === 'skytrace'));
+      for (const [key, data] of Object.entries(name === 'skyprops' ? {} : valley)) {
+        writeFileSync(join(dir, 'textures/aw/valley_' + key + '.png'), data, { flag: 'wx' });
+      }
+      return [];
+    }, [{ pack_id: id, version }]);
+  }
   const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
   for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {
