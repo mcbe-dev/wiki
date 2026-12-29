@@ -22,19 +22,19 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 69 |
-| 네이티브 참조 | 11 |
+| 실측 표기 | 71 |
+| 네이티브 참조 | 12 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 34 |
 | 바닐라 표기 | 3 |
 | 작동팩 표기 | 1 |
-| 문서 표기 | 6 |
+| 문서 표기 | 7 |
 | 커뮤니티 언급 | 15 |
 | 추론 표기 | 30 |
-| 실측과 버전 언급 | 21 |
-| 실측과 환경 언급 | 28 |
-| 재현 자료 경로 | 132 |
-| 추가 확인 후보 | 96 |
+| 실측과 버전 언급 | 22 |
+| 실측과 환경 언급 | 29 |
+| 재현 자료 경로 | 138 |
+| 추가 확인 후보 | 98 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -65,7 +65,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 4 | 3 | 4 | 0 | 0 |
 | [server-ui/hud-and-titles](../../docs/server-ui/hud-and-titles.mdx) | 2 | 8 | 1 | 12 | 1 | 2 |
 | [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 22 | 0 | 5 | 0 | 0 |
-| [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 3 | 1 | 1 | 0 | 0 |
+| [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 5 | 2 | 3 | 0 | 0 |
 | [server-ui/multiselect](../../docs/server-ui/multiselect.mdx) | 2 | 7 | 0 | 4 | 0 | 0 |
 | [server-ui/reskinning-server-forms](../../docs/server-ui/reskinning-server-forms.mdx) | 1 | 0 | 0 | 5 | 0 | 0 |
 
@@ -94,6 +94,6 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - server-ui/chest-ui ([82](../../docs/server-ui/chest-ui.mdx#L82), [151](../../docs/server-ui/chest-ui.mdx#L151), [165](../../docs/server-ui/chest-ui.mdx#L165), [209](../../docs/server-ui/chest-ui.mdx#L209))
 - server-ui/hud-and-titles ([260](../../docs/server-ui/hud-and-titles.mdx#L260), [282](../../docs/server-ui/hud-and-titles.mdx#L282), [299](../../docs/server-ui/hud-and-titles.mdx#L299), [330](../../docs/server-ui/hud-and-titles.mdx#L330), [489](../../docs/server-ui/hud-and-titles.mdx#L489), [500](../../docs/server-ui/hud-and-titles.mdx#L500), [509](../../docs/server-ui/hud-and-titles.mdx#L509), [525](../../docs/server-ui/hud-and-titles.mdx#L525), [552](../../docs/server-ui/hud-and-titles.mdx#L552), [572](../../docs/server-ui/hud-and-titles.mdx#L572), [680](../../docs/server-ui/hud-and-titles.mdx#L680), [704](../../docs/server-ui/hud-and-titles.mdx#L704))
 - server-ui/inventory-menus ([203](../../docs/server-ui/inventory-menus.mdx#L203), [205](../../docs/server-ui/inventory-menus.mdx#L205), [280](../../docs/server-ui/inventory-menus.mdx#L280), [333](../../docs/server-ui/inventory-menus.mdx#L333), [376](../../docs/server-ui/inventory-menus.mdx#L376))
-- server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115))
+- server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115), [174](../../docs/server-ui/modal-forms.mdx#L174), [176](../../docs/server-ui/modal-forms.mdx#L176))
 - server-ui/multiselect ([75](../../docs/server-ui/multiselect.mdx#L75), [138](../../docs/server-ui/multiselect.mdx#L138), [145](../../docs/server-ui/multiselect.mdx#L145), [146](../../docs/server-ui/multiselect.mdx#L146))
 - server-ui/reskinning-server-forms ([132](../../docs/server-ui/reskinning-server-forms.mdx#L132), [199](../../docs/server-ui/reskinning-server-forms.mdx#L199), [237](../../docs/server-ui/reskinning-server-forms.mdx#L237), [286](../../docs/server-ui/reskinning-server-forms.mdx#L286), [389](../../docs/server-ui/reskinning-server-forms.mdx#L389), [504](../../docs/server-ui/reskinning-server-forms.mdx#L504))

@@ -1451,3 +1451,34 @@ node --test scripts/timber.test.mjs
 6. `place log down`을 한 번 더 실행하고 설치 전에도 `read`를 호출했다. 설치 후 철제 도끼를 650ms 눌러 손상도가 1인지 확인했다. `gallery` 실행 후 `/fill -25 64 14 25 83 14 gray_concrete`, `/camera @s set minecraft:free pos 0.5 73 -8 facing 0.5 66 0.5`로 촬영했다. `/camera @s clear`와 `/hud @s reset`으로 복구한다.
 
 `AW timber` 91행은 종료 뒤 콘텐츠 로그와 일치했고 오류는 없었다. 조준을 수정하기 전의 예비 월드는 집계에서 뺐다. 별도 출력 폴더에 `--lab`을 빼고 생성한 두 팩으로 또 하나의 월드를 만들었다. 돌 바닥 위 (0,65,0)에 `/setblock 0 65 0 grove:rosewood_log ["minecraft:block_face"="east"]`로 놓고 서바이벌에서 북쪽 면에 철제 도끼를 한 번 썼다. `/execute if block 0 65 0 grove:rosewood_stripped_log ["minecraft:block_face"="east"] run tellraw @s {"rawtext":[{"text":"rosewood_stripped_log east"}]}`는 성공하고 down 조건은 실패했다. 배포 압축 파일의 실제 가져오기와 영문 UI는 시험하지 않았다.
+
+## heart-desk
+
+Windows 정식판 1.26.71.1, 로컬 평지 1인, 실험·멀티플레이 끔, 안정 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. 엔진 하한 1.26.70, 아이템·조합법 형식 1.21.90. [팩 생성기](heart-desk.mjs) · [메뉴](heart-desk/desk.js) · [잔액과 지급](heart-desk/withdraw.js) · [계측](heart-desk/lab.js) · [측정값](results/heart-desk.json) · [네이티브 판독](../../native-notes/addon-runtime/heart-desk.md) · [기록 검사](../../scripts/heart-desk.test.mjs)
+
+### 책과 조합법
+
+`node trials/addon-runtime/heart-desk.mjs "$out/heart-desk"`를 새 경로에 실행한다. **HeartDesk.mcpack**은 실험 명령을 뺀 행동 팩이다. 새 월드에 이 팩만 켠다. 계측판과는 함께 쓰지 않는다. 두 팩은 같은 아이템 ID를 쓴다. 처음에는 배포 파일과 같은 내용을 포함한 `desk` 월드에서 실행했다. 가져오기 UI는 시험하지 않았다.
+
+1. 명령을 허용하고 `/gamemode survival @s`, `/give @s aw:heart_book`, `/give @s paper 1`을 차례로 쓴다. 책을 들고 허공에 사용한다. [메뉴](../../static/img/design/addon-runtime/heart-home.jpg)의 0은 인출, 1은 [조합법](../../static/img/design/addon-runtime/heart-recipe.jpg), 2는 닫기다. 조합법에서 0을 누르면 돌아간다.
+2. 메뉴의 0을 누르면 [확인 창](../../static/img/design/addon-runtime/heart-confirm.jpg)이 뜬다. 여기서 0은 돌아가기, 1은 토큰 한 개 지급이다. 받은 [하트 토큰](../../static/img/design/addon-runtime/heart-paid.jpg)과 [책을 다시 열었을 때의 잔액](../../static/img/design/addon-runtime/heart-starter.jpg)을 확인한다. 실제 조합에는 `aw:heart_token` 한 개와 종이 한 장이 필요하다.
+3. 최초 시험에서 메뉴 분류를 생략한 책은 `/give`로 받지 못했다. 책에 `menu_category`를 주고 체력 검사 예외를 잡도록 고친 뒤 새 월드에서 측정했다. 배포본과 계측본의 각 월드에 활성화된 BP 하나와 RP 없음, 저장된 행동 팩 파일 7개가 생성본과 같음을 확인했다. 그림 중 지급·잔액 두 장은 배포본 구성, 나머지 네 장은 계측본이다.
+
+### 실패와 중복 응답 대조
+
+별도 폐기용 월드에서만 `desklab`을 사용한다. 위 `world.mjs` 절차에 `"$out/heart-desk/desklab"`을 넣고 책과 종이 한 개를 준비한다. `naturalregeneration` 게임 규칙은 끈다. 아래 명령은 모두 `/scriptevent aw:desk ` 뒤에 붙인다. 폼을 띄운 중간에 보내는 명령은 Bedrock MCP의 채팅창을 열지 않는 명령 전송으로 보냈다. 명령 블록에서 재현할 때는 `execute as`로 시험할 플레이어가 실행 주체가 되도록 한다. `read`는 그때의 잔액과 가방을 기록하고 `dump`는 저장된 행을 채팅으로 보내고 비운다. 콘텐츠 로그에는 `AW-DESK` 뒤에 JSON이 찍힌다.
+
+| 명령과 조작 순서 | 결과 |
+| --- | --- |
+| `begin health` 후 `health` | 현재/최대가 20/20일 때 18을 쓰면 18/20, 28을 쓰면 `ArgumentOutOfBoundsError`와 18/20. 20으로 복원하고 `health_boost` I을 80틱 부여했다. 5틱 뒤 20/24, 100틱 뒤 20/20. |
+| `begin recipe` 후 책 → 1 → 0 → 2. `close-home`, `close-recipe`, `close-confirm`은 각각 첫 화면·조합법·확인에서 Esc. `back`은 0 → 0 → 2 | 세 Esc는 `UserClosed`였다. 잔액 2와 빈칸 34개, 토큰 0개 유지. 각 조건 앞에 `begin`을 붙인다. |
+| `begin blocked` 후 책 → 0 → `fill` → 1 → `read` → `free` | 남은 칸을 시험용 흙으로 채워 확인 시점 빈칸이 0이었다. 차감 없이 `full`. `free`가 시험용 흙만 지웠다. |
+| `begin badslot badslot` 후 책 → 0 → 1 | 의도한 칸 대신 `bag.size`번에 지급했다. `Error`가 났고 원래 칸이 비어서 잔액 속성을 지운 상태로 복구했다. |
+| `begin stale` 후 책 → 0 → `change` → 1 → `read` → `restore` | 확인 전 잔액을 1로 바꾸자 `stale`이 됐다. 값 1 유지, 지급 없음. 이후 `restore`로 실험 전 상태를 복원했다. |
+| `begin issue repeat` 후 책 → `open` → 0 → 1 | 중복 열기는 `busy`로 막혔다. 확인 처리 함수를 시험 코드가 한 번 더 호출했다. 첫 결과 `paid`, 두 번째 `duplicate`. 잔액 1, 토큰 1개. 패킷 재전송 시험은 아니다. |
+| `begin craft` 후 [2×2 제작](../../static/img/design/addon-runtime/heart-craft.jpg) → 결과를 가방으로 옮긴 뒤 `read` | 토큰 1, 종이 1, 이름 태그 0에서 각각 0, 0, 1이 됐다. 잔액 1 유지. |
+| `begin pending` 후 책 → 0 → 저장 종료 → 재입장 → `read` | 저장 종료로 넘어가며 `UserClosed`가 기록됐다. 다음 스폰에서 잔액과 아이템은 조합 직후와 같았다. |
+| `begin postwrite afterwrite` 후 책 → 0 → 0 → 0 → 1 | 첫 확인 시도는 실제 응답이 0이었다. 돌아온 메뉴에서 다시 확인하고 1을 선택했다. 정상 칸에 지급 직후 실험 코드에서 예외를 냈다. 읽어 보니 토큰이 있어 잔액 0 유지. |
+| `begin empty` 후 책 → 0, `begin zerorecipe` 후 책 → 1 → 0 → 2 | 잔액이 0이면 인출할 수 없었다. 조합법을 읽어도 잔액 0, 토큰 1, 이름 태그 1 유지. |
+
+종료 후 콘텐츠 로그 109행에서 접두사를 제거했다. `craft`와 `pending`은 채팅으로 보내기 전에 종료했다. 나머지 102행은 채팅 수신 기록과 일치했다. `stored: null`은 속성이 없는 상태다. `credits`는 이때 2를 쓴다. `tokens`, `paper`, `output`은 가방 수량이며 조합 칸에 든 아이템은 세지 않는다. 다른 아이템이 발견되거나 읽기에 실패하면 자동 재지급하지 않는다. 갑작스러운 종료·원격 멀티플레이·다른 팩과의 동시 변경·플레이어 정의 교체는 실측하지 않았다. 늦은 응답과 두 플레이어의 독립성은 Node 모의 시험이다.

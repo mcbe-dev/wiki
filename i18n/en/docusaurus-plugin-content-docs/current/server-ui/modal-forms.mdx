@@ -134,6 +134,49 @@ form.show(player).then((r) => {
 });
 ```
 
+import HeartDesk from '@site/src/examples/HeartDesk.mdx';
+
+### Withdraw a heart token or read the recipe
+
+**The recipe page only shows instructions. Only Confirm on the withdrawal page can issue a token.** This example uses three [`ActionFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable) forms. Each starts counting buttons at zero. Selection 1 means Recipe on the first page and Confirm on the withdrawal page.
+
+| Use the book | Choose Withdraw |
+| --- | --- |
+| ![Balance 2 and buttons for Withdraw, Recipe and Close](/img/design/addon-runtime/heart-home.jpg) | ![The proposed change from 2 to 1 with Back and Confirm buttons](/img/design/addon-runtime/heart-confirm.jpg) |
+
+1. Install the wiki dependencies and run `node trials/addon-runtime/heart-desk.mjs heart-demo`. Open `heart-demo/HeartDesk.mcpack` and activate just this behavior pack in a new world. Leave experiments off.
+2. With commands enabled, run `/give @s aw:heart_book` and `/give @s paper 1`. In Survival, hold the book and right-click the air. Choose **Recipe → Back**. The balance stays at 2.
+3. Free one inventory slot and choose **Withdraw → Confirm**. Check [the token in your inventory](/img/design/addon-runtime/heart-paid.jpg) and [the new balance of 1](/img/design/addon-runtime/heart-starter.jpg) when you reopen the book. Put the token and paper in separate crafting slots and take one name tag (`minecraft:name_tag`).
+
+| Read the recipe | Place the ingredients |
+| --- | --- |
+| ![A recipe for a name tag and a Back button](/img/design/addon-runtime/heart-recipe.jpg) | ![A token and paper in the top row with a name tag in the output slot](/img/design/addon-runtime/heart-craft.jpg) |
+
+Here **hearts are credits tracked by the server for each player**. Only a missing `aw:heart_balance` dynamic property gives the starting value of 2. A stored zero stays zero after both withdrawals. If your world uses a scoreboard, use the same score for the balance check, debit and refund. This example uses only the dynamic property. A [shapeless recipe](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/minecraftrecipe_shapeless?view=minecraft-bedrock-stable) in the behavior pack handles crafting.
+
+#### Prevent duplicate payouts and lost credits
+
+The [menu code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/heart-desk/desk.js) allows one open menu per player and ignores canceled responses and responses from expired sessions. Call `withdrawal` in `withdraw.js` **once before opening the confirmation page**. Call the returned function `ticket` only for selection 1 on that page. By default `put` calls `bag.setItem(slot, token)`.
+
+<HeartDesk />
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. The menu and payout ran in a world with the same files as the starter pack. A separate instrumented world produced the following results.
+
+| Case | Balance and items |
+| --- | --- |
+| Press Esc on each page, go Back from confirmation, or read the recipe | Balance 2, zero tokens. The recipe was also readable at zero credits. |
+| Fill the inventory or change the balance to 1 while confirmation is open | A full inventory left 2 credits. A changed balance stayed at 1. Neither issued a token. |
+| Deliver to an invalid slot | [`setItem`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable#setitem) threw. The intended slot was empty, so the code restored the previous property state. |
+| Invoke the same confirmation callback twice | Only the first call paid out. One credit and one token remained. |
+| Craft the name tag and save and quit with another confirmation open | A cancellation arrived. Rejoining showed one credit, one name tag and zero tokens. |
+| Raise a test error immediately after writing the token | The slot held one token. The balance stayed at zero. |
+
+If a different item appears or reading the slot fails, check the inventory and balance before any retry. The lab invoked the callback twice in code. Concurrent requests on a remote server and a crash immediately after the debit remain untested.
+
+**Can this change maximum health?** `{docs}` [`effectiveMax`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityattributecomponent?view=minecraft-bedrock-stable#effectivemax) is read-only in the stable API. `{measured}` At a maximum of 20, `setCurrentValue(18)` lowered current health to 18. Passing 28 raised `ArgumentOutOfBoundsError`. After restoring current health to 20 and applying `health_boost` I for 80 ticks, maximum health was 24 at tick 5 and 20 at tick 100. Neither operation produced a permanent change to maximum health. Replacing the player definition was outside the test.
+
+[Steps and recorded values](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#heart-desk) · [Current health write path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/heart-desk.md)
+
 ## 4. MessageFormData: two-button confirmation
 
 A form with a large body and two buttons. It is used for yes/no and confirm/cancel questions (Source: ms-learn, bedrock-wiki).
