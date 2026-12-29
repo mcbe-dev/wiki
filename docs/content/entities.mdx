@@ -293,8 +293,46 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - `target_distance` 필터는 타깃이 이미 있어야 평가되므로 `nearest_attackable_target`의 선택 범위를 줄이는 데 쓸 수 없다. 같은 종류는 자동으로 제외되지 않고, 빈 `filters`는 모든 것을 노리며, 공격만 준 주민끼리는 서로 싸운다. 약탈 몹이 아군을 노리지 않게 하려면 필터에서 제외한다.
 - 태그가 있는 플레이어를 무시하려면 `has_tag` + `"operator": "!="` 필터를 타기팅에 두고, 같은 필터를 `behavior.stop_attacking_if_target_invalid`(subject target)에도 둔다. `area_attack`도 같은 방식이다. 마스크를 써도 이미 노리던 몹은 계속 공격하고, 방어구에 따라 어그로 거리를 바꾸려 `entity_types` 항목을 두 개 둔 구성은 결과가 불안정했다.
 - 무리 분노를 자기 종류로 제한하려면 `"broadcast_targets": ["family"]`를 쓴다. `minecraft:angry`에도 priority와 필터가 필요하다.
-- `owner_hurt_target`에도 공격 컴포넌트가 필요하다. `hurt_by_target`은 첫 공격자에 고정된다. 투명/웅크린 플레이어를 무시하는 정도는 타기팅 컴포넌트의 multiplier가 정한다.
+- `owner_hurt_target`에도 공격 컴포넌트가 필요하다. 근접 공격 중인 `hurt_by_target`은 첫 공격자를 계속 쫓을 수 있다. [피격 시 반격 목표를 다시 고르는 방법](#retaliate-against-the-latest-attacker)을 참고한다. 투명/웅크린 플레이어를 무시하는 정도는 타기팅 컴포넌트의 multiplier가 정한다.
 - 명령으로 어그로 강제: `damage @s 0 entity_attack entity <target>`(근거리만). 플레이어 family를 커스텀 엔티티에 주면 낙타에 끌려가는 버그가 있다. 플레이어 어그로를 줄이려면(투명화처럼) `player.json`에서 플레이어 family를 바꾸거나 방어구 렌더 트릭을 쓴다.
+
+import Switchyard from '@site/src/examples/Switchyard.mdx';
+
+### 마지막으로 때린 상대에게 반격하기
+
+이미 A를 쫓는 몹이 B에게 맞으면 B로 돌아서게 하려면 **반격 목표만 별도 그룹에 둔다**. `minecraft:damage_sensor`에서 `entity_attack` 피해를 받을 때 그 그룹을 뺐다가 같은 이벤트의 다음 단계에서 다시 넣는다. 공격과 이동은 계속 켜 둔다. 전역 태그도 타이머도 필요 없다.
+
+아래는 `minecraft:entity`에 합칠 부분이다. 기존 `components`, `events`와 같은 키가 있으면 각각의 안쪽에 추가한다. 기존의 고정 `minecraft:behavior.hurt_by_target`은 그룹으로 옮긴다. 이동과 내비게이션, `minecraft:attack`, `minecraft:behavior.melee_attack`은 기존 몹에서 유지한다.
+
+<Switchyard />
+
+서로 다른 두 엔티티가 38틱 간격으로 각각 피해 1을 줬다. 처음부터 근접 추격을 켜 두고 두 공격자 모두 남겨 뒀다. 화살표나 시선 대신 **실제로 반격 피해를 받은 쪽**을 기록했다. `{실측}`
+
+| 두 번째 공격을 받은 뒤 | A → B | B → A |
+| --- | --- | --- |
+| 기본 반격 목표 | A | B |
+| 두 상대 모두 허용하고 `reevaluate_description: true` | A | B |
+| 반격 후보를 새 공격자 태그로 바꾸고 재평가 | 추가 타격 없음 | 추가 타격 없음 |
+| 위와 같이 반격 그룹을 다시 적용 | B | A |
+| 스크립트가 태그를 옮기고 `nearest_attackable_target`으로 검색 | B | A |
+
+[`reevaluate_description`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hurt_by_target?view=minecraft-bedrock-stable)은 기존 목표가 조건에 계속 맞는지 확인하는 설정이다. 태그를 옮겨 기존 목표가 무효가 되면 공격이 멈추기도 했다. 별도 검색 실험은 경비병 한 명만 두고 태그 하나를 공유했다. 여러 몹이 같은 태그로 서로의 목표를 덮어쓰지 않게 주의한다.
+
+같은 이벤트에서 그룹을 다시 넣은 시험 중 실제 피격이 두 번 이상인 14회 모두 마지막 피해를 준 상대를 공격했다. 마지막 피격 뒤 적중한 반격 50번이 모두 그쪽이었다. 같은 세기로 연달아 때리면 `applyDamage`가 `true`를 반환해도 피격 이벤트가 빠질 수 있다. 5·8·9틱 간격에서는 두 번째 피해가 없었고 10·11틱에서는 두 피해가 모두 잡혔다. 피해량이 다를 때까지 이 경계를 적용하지 않는다. `{실측}`
+
+**시험할 때 주의**할 점이 있다. 근접 행동을 두 번째 피격 후에 처음 추가하면 기본 설정도 새 상대를 칠 수 있다. 38틱 간격으로 때리고 59틱 뒤에 근접 행동을 붙이면 두 번째 상대, 60틱 뒤에 붙이면 첫 번째 상대를 쳤다. 이 값은 이 배치에서 행동을 뒤늦게 추가한 결과다. 일반적인 재탐색 주기로 쓰지 않는다. `{실측}`
+
+**플레이어가 먼저 때리면** 난이도도 맞춘다. 서바이벌에서 뒤를 유리벽으로 막고 저항 V를 받은 플레이어가 빈손으로 한 번 때린 뒤, 청록색 표적으로 한 번 더 피해를 줬다. 보통에서는 기본형의 다음 반격 6번이 모두 플레이어에게, 재적용형의 4번이 모두 청록색에게 갔다. 평화로움에서는 둘 다 플레이어를 치지 않았고 청록색만 때렸다. 저항이 있을 때 플레이어의 피격 신호로 체력 감소량을 알 수는 없다. `{실측}`
+
+아래는 스크립트 없는 예제에서 주황색 다음에 청록색이 공격한 직후다. 기본형은 주황색에 남고, 반격 목표를 다시 넣은 쪽은 청록색으로 이동했다. 순서를 뒤집어도 같은 규칙을 따랐다. `{실측}`
+
+| 기본형 | 피격 시 반격 목표 재적용 |
+| --- | --- |
+| ![처음 공격한 주황색 표적 곁에 있는 경비병](/img/design/addon-runtime/switchyard/swf-first-ab-2.png) | ![나중에 공격한 청록색 표적 곁으로 옮긴 경비병](/img/design/addon-runtime/switchyard/swf-last-ab-2.png) |
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP·RP 한 쌍, 엔티티 형식과 최소 엔진 1.26.70. 자동 시험은 `@minecraft/server` 2.12.0으로 60회 진행했다. 공격자 두 명은 커스텀 몹이다. 실제 플레이어 두 명, 투사체의 소유자 판정, 원격 서버는 확인하지 않았다.
+
+[스크립트 없는 예제와 시험 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#switchyard) · [회차별 반격 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/switchyard.json) · [목표 조건 등록](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/switchyard.md)
 
 ### 공격 모드와 특수 공격
 

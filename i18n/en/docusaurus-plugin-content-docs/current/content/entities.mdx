@@ -293,8 +293,46 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - The `target_distance` filter is evaluated only when a target already exists, so it cannot be used to narrow the selection range of `nearest_attackable_target`. The same kind is not excluded automatically, empty `filters` aim at everything, and villagers that were only given an attack fight each other. To keep raiders from targeting allies, exclude them in the filter.
 - To ignore a player with a tag, put a `has_tag` + `"operator": "!="` filter in targeting and the same filter in `behavior.stop_attacking_if_target_invalid` (subject target) too. `area_attack` works the same way. Even with a mask, mobs already aiming keep attacking, and a setup that used two `entity_types` entries to change aggro distance by armor gave unstable results.
 - To limit group anger to its own kind, use `"broadcast_targets": ["family"]`. `minecraft:angry` also needs a priority and filters.
-- `owner_hurt_target` also needs an attack component. `hurt_by_target` is fixed to the first attacker. How much invisible/sneaking players are ignored is decided by the multiplier of the targeting component.
+- `owner_hurt_target` also needs an attack component. With melee active, `hurt_by_target` can stay on the first attacker. See [how to reset retaliation on damage](#retaliate-against-the-latest-attacker). How much invisible/sneaking players are ignored is decided by the multiplier of the targeting component.
 - Forcing aggro with a command: `damage @s 0 entity_attack entity <target>` (melee only). Giving the player family to a custom entity has a bug where it gets dragged by camels. To reduce player aggro (like invisibility), change the player family in `player.json` or use an armor render trick.
+
+import Switchyard from '@site/src/examples/Switchyard.mdx';
+
+### Retaliate against the latest attacker
+
+To redirect a mob chasing A when B hits it, **put the retaliation goal in its own group**. On `entity_attack` damage, let `minecraft:damage_sensor` remove that group and add it back in the next step of the same event. Keep movement and melee active. This version needs neither a global tag nor a timer.
+
+Merge the following fields inside `minecraft:entity`. Add entries to your existing components, events and groups. Move any fixed `minecraft:behavior.hurt_by_target` into the group. Retain movement, navigation, `minecraft:attack` and `minecraft:behavior.melee_attack` on your mob.
+
+<Switchyard />
+
+Two different entities each dealt 1 point of damage 38 ticks apart. Melee was active before the first hit and both attackers remained alive. We recorded **which entity actually took retaliatory damage**. `{measured}`
+
+| After the second hit | A → B | B → A |
+| --- | --- | --- |
+| Basic retaliation | A | B |
+| Both eligible, `reevaluate_description: true` | A | B |
+| Reevaluate a tag moved to the latest attacker | No further hits | No further hits |
+| Reapply the retaliation group as above | B | A |
+| Script moves the tag, `nearest_attackable_target` scans | B | A |
+
+[`reevaluate_description`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hurt_by_target?view=minecraft-bedrock-stable) checks whether the current target still qualifies. Moving the tag could invalidate that target and stop retaliation. The separate scan used one sentry and a single shared tag. Multiple sentries sharing that tag can overwrite one another's choice.
+
+In all 14 same-event resets with two or more confirmed hits, the sentry struck the latest damaging entity. All 50 retaliatory hits after the last damage went to that attacker. With equal damage, `applyDamage` could return `true` without a second hurt event. We saw only one hurt at gaps of 5, 8 and 9 ticks and both at 10 and 11. Do not extrapolate this boundary to different damage amounts. `{measured}`
+
+**Watch the timing of the control.** Adding melee only after the second hit can redirect even the basic sentry. With hits 38 ticks apart, adding melee 59 ticks after the second hit resulted in retaliation against the second attacker. Waiting 60 ticks resulted in retaliation against the first. This describes the late addition of melee in this setup and does not establish a general scan period. `{measured}`
+
+**When the player hits first**, check the difficulty. A Survival player with Resistance V and a glass backstop punched once with an empty hand. The cyan target dealt the second hit. On Normal, the basic sentry directed all six subsequent attacks at the player, while the reset sentry directed all four at cyan. On Peaceful, both struck only cyan. A hurt signal does not tell us how much health the player lost under resistance. `{measured}`
+
+In this script-free example orange attacked first and cyan second. The basic sentry stayed at orange while resetting the goal redirected it to cyan. Reversing the attack order gave the same first-versus-last pattern. `{measured}`
+
+| Basic sentry | Reset on damage |
+| --- | --- |
+| ![Sentry beside orange, the first attacker](/img/design/addon-runtime/switchyard/swf-first-ab-2.png) | ![Sentry beside cyan, the last attacker](/img/design/addon-runtime/switchyard/swf-last-ab-2.png) |
+
+Windows retail 1.26.71.1 local flat world, experiments off, one BP/RP pair, entity format and minimum engine 1.26.70. The 60 automated rounds used `@minecraft/server` 2.12.0. Both attackers were custom mobs. Two real players, projectile attribution and remote servers remain untested.
+
+[Script-free demo and steps](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#switchyard) · [Per-round contact log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/switchyard.json) · [Goal filter registration](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/switchyard.md)
 
 ### Attack modes and special attacks
 

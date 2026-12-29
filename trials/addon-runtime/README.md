@@ -1763,3 +1763,43 @@ Windows 정식판 1.26.71.1, 명령 허용 로컬 평지, 실험·멀티플레�
 Use [the egg placement trial](roe/README.md) with `node trials/addon-runtime/roe/build.mjs swim tide-out`. A fresh flat Creative test world with commands enabled and empty space overhead is required. `/scriptevent roe:test start` builds nine permanent pools, records `AW roe` for 240 ticks and moves the camera. Restore it with `/camera @s clear`.
 
 On Windows retail 1.26.71.1, water above sand admitted waterlogged turtle eggs at both tested depths. Dry sand still qualified when only clay and water were listed. The five native stages and the separate scripted placement stage have [54 results](results/roe.json). [Default lists and comparisons](../../native-notes/addon-runtime/roe.md) · `node --test scripts/roe.test.mjs`.
+
+## switchyard
+
+[경비병과 공격자 생성기](switchyard.mjs) · [실험용 스크립트](switchyard-lab.js) · [회차 기록](results/switchyard.json) · [네이티브 판독](../../native-notes/addon-runtime/switchyard.md)
+
+```sh
+node trials/addon-runtime/switchyard.mjs SentryDrill.mcaddon
+node trials/addon-runtime/switchyard.mjs sentry-demo
+node trials/addon-runtime/switchyard.mjs sentry-lab lab
+node --test scripts/switchyard.test.mjs
+```
+
+2026-12-29 Windows 정식판 1.26.71.1, 명령을 허용한 로컬 평지, 실험 기능 끔, 월드마다 BP·RP 한 쌍. 배포용 팩과 계측용 팩은 별도 월드에 적용한다. 만들어지는 폴더에는 월드용 팩과 활성 목록이 있다.
+
+### 스크립트 없는 시연
+
+비어 있는 평지에서 크리에이티브로 진행한다. 소환은 체험자 발 위치를 기준으로 한다. 두 표적과 경비병을 동시에 보려면 +Z 앞과 좌우를 각각 12블록 이상 비우고 `/tp @s ~ ~ ~ 0 0`으로 시선을 맞춘다. 배치를 시작하거나 치울 때는 반경 24 안에 있는 예제 전용 `aw_drill` 패밀리를 정리한다. 같은 공간에 시험을 겹치지 않는다.
+
+1. `/function switchyard/first`로 기본 경비병을 놓고 `/function switchyard/orange`를 실행한다. 경비병이 주황색을 때릴 때까지 기다린다.
+2. `/function switchyard/cyan`으로 청록색이 경비병에게 피해를 주게 한다. 첫 경비병의 반격 상대를 확인한다.
+3. `/function switchyard/last`로 다시 놓고 같은 순서로 시험한다. 반격 그룹을 피격 시 다시 적용한다. 두 표적의 입력 순서도 바꿔 본다. `/function switchyard/clear`로 정리한다.
+
+### 플레이어가 먼저 때리는 대조
+
+깨끗한 시험용 평지에서만 진행한다. 표면 Y=-60에서 `/fill -1 -60 -3 1 -58 -2 glass`와 `/fill 0 -60 -2 0 -59 -2 air`로 뒤가 막힌 받침벽을 둔다. 플레이어를 향한 반격이 계속될 때 밀려나지 않게 한다.
+
+1. `/difficulty normal`, `/effect @s resistance 1600 4 true`, `/gamemode survival @s`를 적용한다.
+2. `/tp @s 0.5 -60 -5.5 0 0`에서 `/function switchyard/first`를 실행한다. `/tp @s 0.5 -60 -1.5 0 12` 후 빈손으로 경비병을 한 번 때린다. 플레이어에 대한 반격 여부를 먼저 확인한다.
+3. `/function switchyard/cyan`을 한 번 실행하고 어디로 향하는지 본다. `/function switchyard/clear`로 정리하고 2단계의 `first`를 `last`로 바꿔 반복한다. `/difficulty peaceful`에서도 각각 새로 배치해 시험한다. 끝나면 난이도와 모드를 복구하고 `/effect @s clear resistance`로 저항을 해제한다.
+
+`demo.runs`의 `AB`, `BA`는 두 색 표적, `PB`는 플레이어와 청록색이다. `sentryHurt`의 두 번째 순번 전후로 `contact`를 나눈다. 경비병의 공격 동작과 상대의 피격 신호가 이어진 쌍을 남겼다. 저항을 준 플레이어의 체력 감소량으로 해석하지 않는다. 수동 조작의 간격이 다르므로 적중 횟수로 공격 속도를 비교하지 않는다.
+
+### 자동 측정
+
+`@minecraft/server` 2.12.0을 사용하는 `lab` 팩을 적용한다. 플레이어는 `/tp @s 0.5 -60 -5.5 0 0`, 위에서 내려다보려면 `/camera @s set minecraft:free pos 0.5 -48.5 1.9 rot 90 180`을 실행한다. 끝나면 `/camera @s clear`로 되돌린다. 위치와 절대 좌표는 평지의 표면 Y=-60을 전제로 한다.
+
+- `/scriptevent aw:switchyard ` 뒤에 기록 파일의 `commands`를 한 묶음씩 붙여 보낸다. 각 묶음의 `off` 기록 후 다음 것을 시작한다. 한 시험은 `행동:공격순서:간격:근접시점`이다. 예를 들어 `/scriptevent aw:switchyard series plain:ab:38:early,inline:ab:38:early`로 기본형과 즉시 재적용을 비교한다.
+- A와 B는 인공지능이 없는 표적이다. `applyDamage`에 근접 공격 원인 `entityAttack`과 실제 공격자 객체를 준다. `hit`은 호출 반환값, `hurt`는 경비병이 입은 피해, `contact`는 경비병이 반격해 입힌 피해다. 두 번째 `hit`이 있어도 `hurt`가 한 건이면 목표 전환에 실패한 시험으로 세지 않는다.
+- `early`는 첫 피해 15틱 전에 근접 행동을 추가한다. 다른 숫자는 마지막 요청 이후에 근접 행동을 추가하기까지의 틱 수다. `signals`의 `found`와 `lost`는 획득과 이탈만 나타낸다. 실험 스크립트에서 `aw:sense`로 요청한 목표의 태그와 시선, 몸 각도는 피격자를 식별하는 근거로 쓰지 않았다.
+- 수동 시험은 `/scriptevent aw:switchyard set inline` 뒤에 같은 접두어로 `go`, `b`, `a`, `off`를 차례로 보낸다. `plain`도 비교한다. 수동 입력 61~64회차는 60회 자동 통계와 분리했다. 63회차에는 첫 상대를 잃고 나서 다음 입력이 들어왔으므로 두 상대가 살아 있는 대조로 쓸 수 없다.
