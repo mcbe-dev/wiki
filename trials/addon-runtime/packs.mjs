@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { ochreFiles, ochreVariants } from './ochre-files.mjs';
 import { gateEffects } from './gate-effects.mjs';
 import { relayEffects, relayEntities } from './relay-effects.mjs';
 import { trailEffects, trailEntities } from './trail-effects.mjs';
@@ -191,6 +192,37 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const ochreBp = uuid('ochre/bp'), ochreRp = uuid('ochre/rp');
+  for (const variant of [...ochreVariants, 'ochreinspect', 'ochrepack']) {
+    const inspect = variant === 'ochreinspect';
+    const { bp, rp } = ochreFiles(inspect || variant === 'ochrepack' ? 'ochre' : variant);
+    scenario(variant, root => {
+      const packs = [];
+      for (const [type, file, data, key] of [
+        ['data', 'ochre.biome.json', bp, ochreBp],
+        ['resources', 'ochre.client_biome.json', rp, ochreRp]
+      ]) {
+        if (!data) continue;
+        const dir = join(root, type === 'data' ? 'behavior_packs' : 'resource_packs', 'ochre');
+        mkdirSync(join(dir, 'biomes'), { recursive: true });
+        json(join(dir, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki ochre meadow ' + type, description: 'Plains in new chunks', uuid: key, version,
+            min_engine_version: [1, 26, 70] },
+          modules: [{ type, uuid: uuid('ochre/' + type + '/mod'), version }]
+        });
+        json(join(dir, 'biomes', file), data);
+        if (type === 'data') packs.push({ pack_id: key, version });
+      }
+      if (variant === 'ochrepack') return packs;
+      packs.push(pack(root, 'ochreprobe', 'ochre', { variant }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      if (inspect) packs.push(pack(root, 'ochrestamp', 'ochre-mark', { write: false }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      return packs;
+    }, rp ? [{ pack_id: ochreRp, version }] : []);
+  }
+  scenario('ochreseed', root => [
+    pack(root, 'ochrestamp', 'ochre-mark', { write: true }, undefined, version, '2.12.0', [], [1, 26, 70])
+  ]);
   const arcgateRp = uuid('arcgate/rp');
   for (const variant of ['arcgate', 'arcpack']) scenario(variant, root => {
     const rp = join(root, 'resource_packs/arcgate');

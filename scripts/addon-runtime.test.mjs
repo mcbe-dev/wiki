@@ -4308,3 +4308,63 @@ test('arcgate separates projection, emission requests and moving marks', async (
     assert.equal(sample('js-motion' + t).comparable, false);
   }
 });
+
+test('ochre replays each grid, separates the registry and checks saved chunks', async () => {
+  const { decodeMeadow, compareMeadow } = await import('../trials/addon-runtime/biome-grid.mjs');
+  const { ochreFiles, ochreVariants } = await import('../trials/addon-runtime/ochre-files.mjs');
+  const rows = result('ochre');
+  const survey = name => rows.filter(r => r.survey === name);
+  const check = name => {
+    const run = rows.find(r => r.run === name || r.saved === name);
+    const raw = survey(name);
+    assert.equal(raw.length, 36);
+    assert.equal(raw[0].before, 0);
+    assert.equal(raw.at(-1).after, 0);
+    assert.equal(raw.at(-1).done, true);
+    assert.equal(raw[0].custom, raw[0].listed ? 'aw:ochre_meadow' : null);
+    if (run.run) assert.equal(run.listed, raw[0].listed);
+    const count = compareMeadow(survey('BDS-ochrebase'), raw);
+    for (const k in count) assert.equal(count[k], run[k]);
+    assert.equal(count.plains, 464);
+    assert.equal(count.unchangedOther, 48);
+    return decodeMeadow(raw);
+  };
+  for (const tag of ochreVariants) assert.deepEqual(check('Windows-' + tag), check('BDS-' + tag));
+  const base = check('BDS-ochrebase'), full = check('Windows-ochre');
+  for (const [k, other] of [['ochrebp', full], ['ochreold', full], ['ochrereg', base], ['ochreres', base], ['ochreearly', base]]) {
+    assert.deepEqual(check('Windows-' + k), other);
+  }
+  assert.equal(ochreFiles('ochrebp').rp, undefined);
+  assert.equal(ochreFiles('ochreres').bp, undefined);
+  assert.equal(ochreFiles('ochrereg').bp['minecraft:biome'].components['minecraft:replace_biomes'], undefined);
+  assert.equal(rows.find(r => r.run === 'Windows-ochrereg').listed, true);
+  assert.equal(rows.find(r => r.run === 'BDS-ochrehalf').converted, 245);
+  assert.equal(rows.find(r => r.run === 'BDS-ochre').converted, 462);
+  assert.equal(rows.find(r => r.run === 'Windows-ochre').orange, 399);
+  for (const key of ['-748,56', '-748,60']) {
+    assert.equal(base.get(key).high, 'minecraft:plains');
+    assert.equal(full.get(key).high, 'minecraft:river');
+    assert.equal(check('Windows-ochrehalf').get(key).high, 'aw:ochre_meadow');
+    assert.equal(full.get(key).top, base.get(key).top);
+  }
+  for (const r of rows.filter(r => r.saved)) {
+    const grid = check(r.saved);
+    if (r.saved.endsWith('-marked')) for (const [key, cell] of grid) {
+      assert.deepEqual(cell, (+key.split(',')[1] < 0 ? base : full).get(key));
+    }
+  }
+  const marks = rows.filter(r => r.marks);
+  assert.equal(marks.length, 4);
+  for (const { records } of marks) {
+    assert.equal(records.at(-1).emerald, 16);
+    assert.equal(new Set(records.slice(0, -1).filter(r => r.type === 'minecraft:emerald_block')
+      .map(r => [Math.floor(r.x / 16), Math.floor(r.z / 16)].join(','))).size, 16);
+  }
+  const rgb = key => rows.find(r => r.sky === key + '-sky.png').rgbMedian;
+  assert.deepEqual(rgb('ochrebase'), rgb('ochrebp'));
+  assert.notDeepEqual(rgb('ochre'), rgb('ochrebp'));
+  assert.deepEqual(rows.find(r => r.command)?.feedback, ['aw:ochre_meadow', '-384', '63', '-384', '45']);
+  const sample = survey('BDS-ochre');
+  assert.throws(() => decodeMeadow(sample.slice(2)), /Incomplete/);
+  assert.throws(() => decodeMeadow([...sample, sample[1]]));
+});

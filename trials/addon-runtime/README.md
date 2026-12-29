@@ -1232,3 +1232,32 @@ node --input-type=module -e "import {summarizeTrail} from './trials/addon-runtim
 - 스크립트 월드의 대조는 플레이어 위치 `0.5 -54 0.5`에서 `/scriptevent aw:gate deep`처럼 실행한다. 첫 flat 호출은 명령 응답 형식을 확인하다 화면을 놓쳐 예비로 기록했다. 만료 후 다시 실행했다. RP 전용 월드는 저장한 팩 목록과 화면으로 판정했다. 별도 콘텐츠 로그가 없어 무오류 여부는 판정하지 않았다.
 - `python trials/addon-runtime/particle-spots.py <PNG 경로들>`로 원본 1100×592 화면을 읽는다. `aquaXY`와 `goldXY`는 색 영역의 무게중심 x, y와 픽셀 수다. `ms`는 명령 제출에 대한 응답 뒤 캡처를 요청하고 수신한 시점의 범위다. RP 전용 이동 대조는 명령 호출 직전을 기준으로 한다. 틱이나 말단 지연을 뺀 입자 나이는 아니다. 스크립트의 motion은 첫 촬영 요청이 6.8초까지 늦었고 일부 빈 화면이 있었다. 해당 시계열은 `comparable: false`로 남기고 정시 촬영 쌍에서 제외했다.
 - [평면 측면](../../static/img/design/addon-runtime/arcgate-flat-side.png) · [입체 측면](../../static/img/design/addon-runtime/arcgate-deep-side.png) · [고리 측면](../../static/img/design/addon-runtime/arcgate-halo-side.png) · [간소형](../../static/img/design/addon-runtime/arcgate-compact-front.png) · [장식형](../../static/img/design/addon-runtime/arcgate-ornament-angle.png). 나머지는 `results/arcgate-*.png`. 각 문양의 요청 수는 생성 이벤트의 자식까지 합산했다. 색 영역과 호출 수를 혼동하지 않는다.
+
+## ochre
+
+평원 대체, 행동 파일의 버전 판독, 클라이언트 색을 분리한다. Windows 로컬 및 Windows BDS 1.26.71.1, 새 일반 지형 `--terrain`, 시드 122871, 실험 끔. BDS는 빈 허용 목록, LAN 표시 끔, 콘솔에서 명령만 실행했다. [정의](ochre-files.mjs) · [조사 스크립트](ochre.js) · [격자 판독](biome-grid.mjs) · [수치](results/ochre.json) · [네이티브](../../native-notes/addon-runtime/ochre.md).
+
+### 새 월드
+
+`ochrepack`은 계측이 없는 BP·RP 쌍이다. 크리에이티브에서 `/tp @s -352 75 -352 0 0` 후 `/locate biome aw:ochre_meadow`로 [좌표를 확인](../../static/img/design/addon-runtime/ochre-locate.png)했다. 예상한 대로 [주황색 지표](results/ochre-pack-view.png)가 보였다. 다음 여덟 조건은 별도 월드마다 `@minecraft/server` 2.12.0 조사 팩을 넣었다. 같은 UUID의 버전을 겹쳐 설치하지 않는다.
+
+| 생성 폴더 | 차이 | 화면 |
+| --- | --- | --- |
+| `ochrebase` | 조사 팩만 | [지표](../../static/img/design/addon-runtime/ochrebase-view.png) · [하늘](results/ochrebase-sky.png) · [강](results/ochrebase-river.png) |
+| `ochre` | BP 1.26.30, RP 1.21.120, amount 1 | [지표](../../static/img/design/addon-runtime/ochre-view.png) · [하늘](../../static/img/design/addon-runtime/ochre-sky.png) · [강](results/ochre-river.png) |
+| `ochrehalf` | amount 0.5 | [지표](../../static/img/design/addon-runtime/ochrehalf-view.png) · [하늘](results/ochrehalf-sky.png) |
+| `ochrebp` | RP 제거 | [지표](results/ochrebp-view.png) · [하늘](../../static/img/design/addon-runtime/ochrebp-sky.png) · [강](results/ochrebp-river.png) |
+| `ochreres` | BP 바이옴 제거 | [하늘](results/ochreres-sky.png) |
+| `ochrereg` | 대체 컴포넌트 제거 | [화면](results/ochrereg-view.png) |
+| `ochreold` | BP 형식 1.21.110 | [화면](results/ochreold-view.png) |
+| `ochreearly` | BP 형식 1.21.100, 의도한 판독 오류 | [화면](results/ochreearly-view.png) |
+
+1. `/scriptevent aw:ochre run`으로 등록 목록과 512곳을 조사한다. BDS 콘솔에서는 맨 앞 슬래시를 뺀다. `BiomeTypes.get`과 `getAll`은 등록 여부, `getBiome`은 Y=74와 최상단 위치의 실제 ID다. `getTopmostBlock`의 Y와 블록, 바로 아래 블록도 읽는다. 표면에 보이는 물이나 식물 색과 구분한다. 임시 틱 영역의 청크 수는 조사 전후 모두 0이었다.
+2. (-384,-384)와 (-768,0)에서 각각 64×64블록을 4칸 간격으로 읽는다. `survey`별 행에 `[고정 높이 ID, 최상단 ID, 높이, 최상단 블록, 아래 블록]`을 저장했다. ID와 블록은 구역별 사전의 인덱스다. 예를 들어 `decodeMeadow(rows.filter(r => r.survey === 'Windows-ochre')).get('-748,56')`로 한 곳을 읽는다. `run`은 조건별 집계, `saved`는 기존 월드 집계다.
+3. 측정 뒤 플레이어를 해당 구역으로 옮기고 정오·맑음으로 고정한다. `/camera @s set minecraft:free pos` 뒤에 결과 파일의 `cameras` 항목을 붙인다. `python trials/addon-runtime/ochre-sky.py <하늘 PNG 경로들>`로 980픽셀 폭 화면의 x=32~131, y=40~79 영역에서 RGB 중앙값을 읽는다(opencv-python). 소스의 색 코드 자체나 생물군계 물색의 독립 검증은 아니다.
+
+### 저장된 청크
+
+- `ochreseed`는 **새 폐기용 월드 전용**이다. `/scriptevent aw:ochrestamp place`로 첫 구역에만 청크 16곳에 각각 [에메랄드 블록](results/ochre-before-mark.png)을 하나씩 놓는다. [코드](ochre-mark.js)는 4칸 표본 사이의 공기 위치 Y=180만 쓴다. 이 장면에 보이는 표식은 카메라 시야에 제한되므로 개수는 읽기 로그로 판정한다. 다른 구역에 가지 말고 저장·종료한다.
+- 종료한 월드의 복사본에 `ochreinspect`를 적용한다. Windows에서는 `world.mjs`의 `--copy-db`로 닫힌 실험 월드에서 생성했다. 별도 BDS에서는 닫힌 서버의 level.dat과 db를 새 폴더로 복사하고 팩 및 두 월드 팩 목록을 교체했다. `/scriptevent aw:ochrestamp read` 뒤 `/scriptevent aw:ochre run`을 실행한다. [상공](../../static/img/design/addon-runtime/ochre-after-mark.png) · [지표](results/ochre-after-view.png) · [하늘](results/ochre-after-sky.png) · [다른 구역](results/ochre-after-river.png).
+- 두 플랫폼 모두 표식 16개가 남았고 첫 구역의 새 ID는 0, 다른 구역은 206이었다. 별도 대조로 조사만 한 BDS 복사본은 417곳, 조사·촬영한 Windows 월드를 BDS에 복제한 경우는 385곳이 새 ID였다. 이 두 회차에는 청크별 저장 확인 표식이 없다. 방문이나 일시 로딩만으로 영구 저장 여부를 판정하지 않는다.
