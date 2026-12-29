@@ -1843,3 +1843,33 @@ ride @s start_riding @e[type=aw:loft_raised,c=1] teleport_rider
 **입력 전환.** 추가 시험에서 `slot x549`에 탄 채 마우스를 움직여 키보드로 열고 닫았다. 가상 패드의 RB·LB를 눌러 단축바 위치를 바꿨다가 되돌리고 Y로 열었다. HUD로 돌아오면 마우스를 다시 움직여 키보드 인벤토리 키를 눌렀다. 키보드만 유지됐고, `slot x548`에서는 둘 다 유지됐다. 마우스를 같은 좌표로 옮겨 입력을 되돌리려던 이전 시험의 `x558` 한 건은 키보드로 눌러도 닫혔다. 실제 모드 전환 시점은 확정하지 못했다.
 
 두 팩의 내부 파일을 그대로 활성화한 별도 월드에서도 명령으로 소환·탑승하고 [7개](../../static/img/design/addon-runtime/loft-box/demo-seven.png)와 [14개](../../static/img/design/addon-runtime/loft-box/demo-fourteen.png)를 확인했다. 원래 배치는 HUD로 돌아왔다. 초기 축약본의 제목이 ‘알 수 없음’이어서 빈 이름에 `Loft`를 넣고 두 대안에서 모두 다시 확인했다. 최종 월드의 콘텐츠 로그에는 오류가 없었다. 운영체제의 파일 가져오기 화면은 거치지 않았다.
+
+## trail-note
+
+Windows 정식판 1.26.71.1, 로컬 서바이벌 평지, 실험·멀티플레이 끔, 명령 허용. 키보드·마우스 경로를 시험 도구로 조작했다. 매니페스트 2, 엔진 하한 `[1,26,70]`, 안정 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. [생성기](trail-note.mjs) · [도구](trail-note.js) · [단일 카드](trail-marker.js) · [관측기](trail-note-probe.js) · [결과](results/trail-note.json) · [화면 플래그와 패킷](../../native-notes/addon-runtime/trail-note.md) · [검사](../../scripts/trail-note.test.mjs)
+
+### 세 가지 실행 예제
+
+`node trials/addon-runtime/trail-note.mjs "$out/trail"`을 새 경로에서 실행한다. 위 `world.mjs`에 `"$out/trail/guide"`처럼 하나씩 주고 각 월드에 그 팩만 넣었다. 세 압축 파일의 내부 팩 파일과 월드에 넣은 파일을 비교했다. 가져오기 화면은 시험하지 않았다.
+
+| 파일 · 폴더 | 순서와 확인점 |
+| --- | --- |
+| `TrailNote.mcpack` · `guide` | 행동 팩만 켠다. 시계를 들고 웅크리기를 한 번 눌렀다 놓으면 [좌표](../../static/img/design/addon-runtime/trail-note-clock.jpg)가 나온다. 나침반을 들고 반복하면 [일반 폼](../../static/img/design/addon-runtime/trail-note-compass.jpg)이 열린다. 둘째 항목에서 각도를 확인하고 다시 열어 Esc로 닫는다. |
+| `TrailMarker.mcaddon` · `pin` | 플레이어가 `/scriptevent aw:pin open`을 실행하고 [버튼](../../static/img/design/addon-runtime/trail-note-pin.jpg)이 뜬 뒤 W를 누른다. Tab을 누르면 [현재 좌표](../../static/img/design/addon-runtime/trail-note-pin-response.jpg)를 표시한다. 다시 열고 같은 명령을 반복해도 새 요청이 더 생기지 않았다. `/scriptevent aw:pin cancel`로 중단했다. |
+| `TrailOverlay.mcaddon` · `overlay` | 같은 열기 명령을 실행한 뒤 E로 [기본 인벤토리](../../static/img/design/addon-runtime/trail-note-overlay.jpg)를 연다. Tab을 누르고 바로 E로 닫으면 [좌표](../../static/img/design/addon-runtime/trail-note-overlay-tab.jpg)가 보인다. 다른 요청에서는 클릭 후 약 390ms 만에 E를 보냈을 때 응답이 없었다. 인벤토리를 다시 열고 포인터를 버튼 위로 옮긴 뒤 클릭을 따로 보내면 응답과 액션바 패킷이 왔다. |
+
+두 `.mcaddon`은 각자 **다른 폼이 없는 새 연습 월드**에만 쓴다. 행동 팩과 리소스 팩을 함께 켠다. 서버 폼 화면을 일괄 변경하고, 대기 중 취소 명령은 해당 플레이어의 다른 폼도 닫을 수 있다. Esc는 일시정지를 열 수 있다. 두 팩 모두 위치를 저장하지 않는다.
+
+### 관찰용 월드
+
+나머지 폴더는 실험용이다. `plain`은 행동 팩만 쓰고 나머지는 행동 팩과 리소스 팩 한 쌍씩이다. 바닐라 외 다른 팩은 없다. 명령은 플레이어가 보낸다. 관측에는 채팅창을 따로 열지 않고 플레이어 명령을 전달하는 시험 도구를 썼다. `/scriptevent aw:trail open`은 버튼 하나, `close`는 열린 폼 닫기다. `start-name`과 `stop` 사이의 이동 벡터·좌표·슬롯·응답을 `AW-TRAIL` 로그에서 비교한다. `peek`은 마지막 8행을 재표시한다. 직접 채팅창을 여는 방식으로는 인벤토리 위의 요청이나 키를 계속 누르는 순서를 그대로 재현할 수 없다.
+
+1. `/tp @s 0.5 -60 0.5 0 0`과 1번 칸에서 출발한다. W 약 0.7초, 시점 이동, 숫자 4를 폼 전후로 반복한다. `plain`과 `menu`에서는 Z 0.5, 회전 0도에 머물렀다. `walk`와 `grab`은 3.298 또는 3.314까지 이동하고 22.17도 회전했다. 네 경우 모두 폼에서 1번 칸을 유지했다. `menu`에서 Tab과 클릭·Enter는 모두 첫 행을 제출했다. `walk`와 `grab`에서 클릭은 제출되지 않았고 Tab은 제출됐다. `walk`의 `w-key`, `w-submit`, `w-open`은 W를 누른 채 일반 Tab, Tab으로 제출, 폼 열기를 각각 수행한 구간이다. 제출과 열기 뒤에는 W를 다시 눌러야 걸었다.
+2. `plain`과 `menu`에서 E로 인벤토리를 열고 폼을 요청하면 한 틱 뒤 `UserBusy`가 왔다. `walk`에서 폼을 먼저 열고 E → Tab → E → Tab 순으로 보내면 마지막 Tab이 제출됐다. 한 시도에서는 일시정지가 끼어들어 재개 후 다시 보냈다. `bag`은 인벤토리의 `is_showing_menu` 자체를 껐다. 폼이 올라오지만 E와 닫기 버튼으로 인벤토리를 닫지 못했다. 배포용으로 쓰지 않는다.
+3. `below`와 `both`는 기본 인벤토리에서 폼을 계속 그린다. 화면 설정의 차이는 `always_accepts_input` 하나다. `below`에서는 인벤토리에서 Tab을 눌러도 응답이 없었다. `both`에서는 [선택 0](../../static/img/design/addon-runtime/trail-note-both-after.jpg)이 왔다. 다음 요청에서 클릭 → [시계 이동](../../static/img/design/addon-runtime/trail-note-both-move.jpg) → Tab 순으로 보내니 폼 2에 대한 응답 패킷은 둘, 스크립트 선택은 하나였다. E로 돌아왔다. 세 번째 요청에서는 먼저 시계를 되돌리고 E를 누른 후 Tab을 보냈다. 두 번의 시계 이동에 쓰인 네 `ItemStackResponse`의 상태는 모두 0이었다.
+4. `badge`와 `dummy`에서는 실제 요청이 없는 버튼을 누른다. 메뉴 버튼 이름과 바인딩을 붙여도 폼 응답은 없었다. `badge`의 8번 칸과 `menu`의 인벤토리 닫기 같은 로컬 동작은 성공했다. `dummy`에서 실제 폼을 열고 Tab을 누르면 선택 0이 왔다. `bars`와 `quiet`은 폼의 로딩 막대를 끈 채 HUD의 `$use_loading_bars`만 바꾼다. 같은 폼을 열고 4초 이상 기다려 [막대 있음](../../static/img/design/addon-runtime/trail-note-bars.jpg)과 [없음](../../static/img/design/addon-runtime/trail-note-quiet.jpg)을 비교한다.
+5. `plain`에서 시계와 나침반을 준비한다. W를 누른 채 시계로 위치를 보고, 웅크리기 도중 칸을 바꾼 뒤 놓고, 나침반 메뉴에서 둘째 행을 고른다. 시계 사용 구간은 이동 벡터가 23틱 동안 0이 아니었다. 칸을 바꾼 경우 메뉴가 뜨지 않았다.
+
+### 수치 읽기
+
+결과의 `rows`는 스크립트 282행이다. `pairs`는 이 중 28개 요청과 선택·취소 기록, `starter`는 예제 팩의 6개 요청이다. 수신 요청 34개, 발신 응답 패킷 35개다. `packetGroups` 한 묶음 안에서만 패킷 순번을 비교한다. `bytes`는 캡처 도구가 보고한 길이다. 첫째는 요청, 나머지는 순서대로 응답이다. 길이로 선택 번호를 판정하지 않았다. 로그의 슬롯은 1부터, 아이템 패킷의 슬롯은 0부터 센다. `actionBars`와 `stack`은 두 번째와 세 번째 실행에서 필요한 필드만 골랐다. `observations`는 눈으로 확인한 화면과 입력 순서다. 한 월드 안에서도 명령이 전달되는 시점에 따라 응답이 구간 표시보다 먼저 들어올 수 있다. 단축키와 마우스가 다른 창에도 전달되는 범위, 운영체제 커서 포획, 물리 마우스 직접 입력, 터치, 게임패드, 원격 서버는 미검증이다.

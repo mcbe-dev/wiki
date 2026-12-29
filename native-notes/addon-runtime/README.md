@@ -308,3 +308,7 @@
 ## loft-box
 
 [높은 좌석의 보관함 유지하기](loft-box.md)
+
+## trail-note
+
+[PC에서 기본 인벤토리 위에 실제 폼 열기](trail-note.md)
