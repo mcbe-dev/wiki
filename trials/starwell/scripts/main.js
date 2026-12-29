@@ -4,9 +4,9 @@ import {controls,spot} from "./controls.js";
 import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
-import {budget,challenges,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialGoal} from "./exploration.js";
-import {burstMs,bursting,chargeFull,cometMs,comboMs,goalState,starPoints,talentMax,talents} from "./progress.js";
-import {act,bulkModes,clearEffects,combo,comet,crystal,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,rateText,read,sectors,start,tick,tools} from "./game.js";
+import {budget,challenges,digChips,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
+import {burstMs,bursting,chargeFull,cometMs,comboMs,goalState,sealed,starPoints,talentMax,talents,vowed} from "./progress.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,start,tick,tools} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -95,32 +95,39 @@ function render(s,now) {
   set(15,fmt(g.dust)+refreshMark(s.refresh));
   set(16,t("rate",rateText(g))); set(17,t("power",fmt(power(g))));
   const boosted=!u.trial && bursting(u,now),goal=goalState(g);
-  set(18,!goal ? t("goalsdone") : goal.done ? t("goalready",goal.chips) : t("goal."+g.goal)+"   "+goal.value+"/"+goal.need);
-  set(92,goal ? 100-Math.floor(goal.value/goal.need*100) : 100);
+  set(18,goal.done ? t("goalready",goal.chips) : t(goal.key)+"   "+goal.value+"/"+goal.need);
+  set(92,100-Math.floor(goal.value/goal.need*100));
+  set(98,"+"+goal.chips);
   set(94,boosted ? 100-Math.ceil((u.burst-now)/burstMs(g)*100) : chargeFull-g.charge);
   set(19,message(g,u));
-  set(20,Math.max(0,100-Math.floor(g.dust/price(g)*100)));
-  set(21,fmt(g.dust)+" / "+fmt(price(g)));
-  set(22,!g.records[g.zone] ? t("find") : last ? t(g.stars===maxStars?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
+  const funded=g.dust>=price(g),relic=g.records[g.zone]>0,ended=last && finished(g);
+  set(20,funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
+  set(21,funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
+  set(22,!relic ? t("find") : last ? t(ended?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
   set(23,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
     boosted ? t("bursting",Math.ceil((u.burst-now)/1000)) :
+    prismAt(u,now)>=0 ? t("prism",n,fmt(prismValue(g,n))) :
     n ? t("streak",n,5-n%5) : "0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
   set(24,t("stars",g.stars,g.stars+1));
   set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/comboMs(g)*100) : 100);
-  let affordable=g.dust>=price(g) && g.records[g.zone]>0 ? 8 : 0;
+  let affordable=funded && relic && !ended ? 8 : 0;
   for(let j=0;j<3;j++) {
     const max=g.levels[j]===maxLevel;
     set(27+j,t(tools[j])+"  "+levelText(g,j));
     const {count,total}=order(g,j,bulkModes[u.bulk]);
     set(44+j,preview(g,j,t,count));
-    set(30+j,max?"MAX":fmt(total));
-    if(!max && g.dust>=total) affordable+=1<<j;
+    set(30+j,vowed(g,j)?t("vowed"):max?"MAX":fmt(total));
+    if(!max && !vowed(g,j) && g.dust>=total) affordable+=1<<j;
   }
   set(33,affordable);
   set(97,t("bulk."+u.bulk));
   set(36,t("stats",fmt(g.hits),g.best));
   set(37,t("total",fmt(g.total)));
-  set(38,t("boost",g.stars+1,g.stars+2));
+  set(38,g.stars===maxStars ? t("sealrun") : t("boost",g.stars+1,g.stars+2));
+  set(115,t("vow."+u.pick));
+  set(116,t(!u.pick ? "vowfree" : sealed(g,u.pick-1) ? "vowowned" : "vowgain",u.pick ? t(tools[u.pick-1]) : ""));
+  set(117,t("feats",g.comets,g.bursts,g.missions));
+  set(118,g.vow ? t("vownow",t("vow."+g.vow)) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
@@ -144,16 +151,22 @@ function render(s,now) {
     set(75+j,t(implants[j])+"  +"+g.modules[j]*25+"%");
     set(78+j,g.modules[j]===moduleMax?"MAX":t("cost",modulePrice(g,j)));
   }
-  set(81,t("goal",t(relics[z]),g.records[z]));
+  set(81,g.records[z]===3 ? t("depth",g.depth[z],trialChips(g)) : t("goal",t(relics[z]),g.records[z]));
+  set(86,g.records[z]===3 ? t("scan",digChips(g,z)) : t("dig"));
   set(82,t(flight && now>=flight.end ? "return" : "explore"));
-  set(83,t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
+  set(83,g.worn<0 && g.records.includes(3) ? t("wearhint") : t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
   set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
-    t(flight && g.records[flight.zone]===3 ? "fullreward" : "relicreward"));
+    flight && g.records[flight.zone]===3 ? t("fullreward",digChips(g,flight.zone)) : t("relicreward"));
   for(let k=0;k<talents.length;k++) set(106+k,g.talents[k]+" / "+talentMax);
   set(112,t("points",starPoints(g)));
   set(113,t("stars",g.stars,g.stars+1));
-  const lit={d1:g.levels[0]>0,o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal?.done,
-    t1:starPoints(g)>0 && g.talents.some(v=>v<talentMax)};
+  const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
+  const lit={d1:g.levels[0]>0,o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,
+    t1:starPoints(g)>0 && g.talents.some(v=>v<talentMax),x1:!!u.trial,f1:!!flight && now>=flight.end,
+    m9:research.some(Boolean)};
+  for(const j of [0,1,2]) lit["m"+j]=research[j];
+  for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; }
+  for(let j=1;j<=5;j++) lit["n"+j]=pips>=j;
   set(85,[0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join("")+Object.keys(lit).filter(k=>lit[k]).join(""));
   set(13,g.zone); set(59,u.tab); set(12,u.menu);
   const next=frame(cache,u.menu,u.tab),diff=changes(next,s.last);
@@ -199,6 +212,8 @@ function connect(p) {
   let g;
   try { g=read(p.getDynamicProperty(KEY),now); }
   catch { lock.restore(p); p.sendMessage(t("invalid")); return; }
+  // The economy starts with the first press, not with the first visit to the title.
+  if(g.total===0 && !g.stars) g.time=now;
   const income=Math.floor(tick(g,now)), u=start(g,t);
   if(income>0) u.note=t("away",fmt(income));
   for(const old of p.dimension.getEntities({type:ID})) {
@@ -265,7 +280,7 @@ function update(s) {
   }
   if(u.menu===3) return;
   if(s.refresh>0) s.refresh--;
-  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); render(s,now); }
+  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); automate(g,u,now); render(s,now); }
   if(changed || s.age%100===0) save(s);
 }
 world.afterEvents.playerSpawn.subscribe(({player})=>{
@@ -301,6 +316,8 @@ function enterGame(s) {
 world.afterEvents.entityContainerClosed.subscribe(({entity,closeSource})=>{
   const p=closeSource.entity,s=p && sessions.get(p.id);
   if(!s || !entity.isValid || entity.id!==s.box?.id) return;
+  // Drop presses that arrived in the closing tick instead of replaying them on reopening.
+  taken(bag(entity),s.last);
   clearEffects(s.u);
   s.open=false;
   s.u.menu=0;

@@ -75,6 +75,35 @@ paint("bolt",9,11,(c,b)=>{
   each((v,x,y)=>b(ink,x,y,3,3));
   each((v,x,y)=>b(["#b3541c","#ffbe54","#fff9dd"][v-1],x+1,y+1));
 });
+paint("rocket",16,16,(c,b)=>{
+  const colors=["","#0b102b","#f3f7ff","#a4bfdb","#62f5d1","#ff5a4a","#ff922c","#ffe359"];
+  [
+    "           11111",
+    "         1122221",
+    "        12222231",
+    "       122244231",
+    "    11122244231 ",
+    "   155222244231 ",
+    "  1555222222331 ",
+    "  155122222331  ",
+    "  1111222223551 ",
+    "   16122233551  ",
+    "  1661133315551 ",
+    " 16776111 1551  ",
+    " 1677661  151   ",
+    "16766611  11    ",
+    "1666111         ",
+    "1111            "
+  ].forEach((row,y)=>[...row].forEach((v,x)=>{ if(v!==" ") b(colors[v],x,y); }));
+});
+paint("prism",16,16,(c,b)=>{
+  for(let y=0;y<16;y++) for(let x=0;x<16;x++) {
+    const dx=x-7.5,dy=y-7.5,r=Math.abs(dx)*1.2+Math.abs(dy);
+    if(r>8.2) continue;
+    const facet=r<3.4 ? "#ffe9ff" : ["#f3b0ff","#cf78ff","#a94dff","#7328d9"][(dy>0?2:0)+(dx>0?1:0)];
+    b(r>6.9 ? "#2a0d57" : dx<0 && dy<0 && r>4.6 && r<5.8 ? white2 : facet,x,y);
+  }
+});
 paint("mist",340,191,(c,b)=>{
   for(let y=0;y<191;y++) for(let x=0;x<340;x++) {
     const v=Math.sin(x*.021+y*.034)+.7*Math.sin(x*.047-y*.061+2)+.45*Math.sin(x*.09+y*.12+4)+.25*Math.sin(x*.19-y*.17);

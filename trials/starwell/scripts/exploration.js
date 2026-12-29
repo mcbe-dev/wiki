@@ -1,9 +1,11 @@
 // Archive and field trials. Time arguments are milliseconds in the same clock as the save.
+import {depthMax,swapPrice} from "./progress.js";
 export const relics=["relic.0","relic.1","relic.2","relic.3"];
 export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"];
 export const tips=["hint.0","hint.1","hint.2","hint.3"];
 export const implants=["auto","manual","speed"];
-export const moduleMax=8;
+export const moduleMax=12;
+export const doubleTapMs=600;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
 export function archive() {
   return {records:[0,0,0,0],chips:0,modules:[0,0,0],flight:null,missions:0};
@@ -21,7 +23,9 @@ export function modulePrice(g,k) { return 2+g.modules[k]*2; }
 export function duration(g,kind) {
   return Math.ceil((kind ? 30 : [55,80,115,150][g.zone])/(1+.25*g.modules[2]));
 }
-export function trialGoal(g) { return [5,6,6,8][g.zone]+Math.min(2,g.records[g.zone])*2; }
+export function trialGoal(g) { return [5,6,6,8][g.zone]+Math.min(2,g.records[g.zone])*2+g.depth[g.zone]; }
+export const trialChips=g=>3+Math.floor(g.depth[g.zone]/3);
+export const digChips=(g,z)=>g.records[z]===3 ? [4,6,8,12][z] : 1;
 export function budget(g) { return [16,16,21,25][g.zone]; }
 export function mirror(g,u) {
   return !!u.trial && (g.zone===2 || (g.zone===3 && u.trial.count%2===1));
@@ -30,6 +34,7 @@ export const correct=(g,u)=>mirror(g,u) ? 5-u.target : u.target;
 export function expire(g,u,now) {
   if(!u.trial || now<u.trial.end) return;
   u.trial=null;
+  u.waiting=0;
   u.note=u.t("timeout");
   u.combo=0;
 }
@@ -54,21 +59,40 @@ export function hitTrial(g,u,hit,i,rand) {
   t.count++;
   if(t.count>=t.goal) {
     u.trial=null;
-    award(g,u,g.zone,3);
+    const chips=trialChips(g);
+    award(g,u,g.zone,chips);
+    if(t.deep && g.depth[g.zone]<depthMax) {
+      g.depth[g.zone]++;
+      u.note=u.t("deeper",g.depth[g.zone],chips);
+    }
     u.target=(i+1+Math.floor(rand()*4))%5;
     return "travel";
   }
   relocate(g,u,rand);
   return "perfect";
 }
+function wear(g,u,z) {
+  const effect=u.t("wear."+z);
+  if(g.records[z]<3) { u.note=u.t("needset",effect); return "deny"; }
+  if(g.worn===z) { u.note=u.t("worn",u.t(relics[z]),effect); return "menu"; }
+  if(u.trial) { u.note=u.t("finishtrial"); return "deny"; }
+  const cost=g.worn<0 ? 0 : swapPrice;
+  if(g.chips<cost) { u.note=u.t("needchips",cost-g.chips); return "deny"; }
+  g.chips-=cost;
+  g.worn=z;
+  u.note=u.t("worn",u.t(relics[z]),effect);
+  return "buy";
+}
 export function explore(g,u,i,now,rate,rand) {
   if(i>=49 && i<=51) { u.tab=i-49; return "menu"; }
-  u.waiting=0;
   if(u.tab===1) {
     if(i===52) {
-      if(u.trial) { u.trial=null; u.note=u.t("abort"); return "menu"; }
+      if(u.trial) {
+        if(now-u.trial.began<doubleTapMs) return "";
+        u.trial=null; u.note=u.t("abort"); return "menu";
+      }
       u.combo=0;
-      u.trial={count:0,goal:trialGoal(g),danger:-1,end:now+budget(g)*1000};
+      u.trial={count:0,goal:trialGoal(g),danger:-1,began:now,end:now+budget(g)*1000,deep:g.records[g.zone]===3};
       relocate(g,u,rand);
       u.note=u.t(tips[g.zone]);
       return "menu";
@@ -86,10 +110,11 @@ export function explore(g,u,i,now,rate,rand) {
       if(kind) {
         g.dust+=reward;g.total+=reward;g.chips+=2;
         u.note=u.t("delivered");
-      } else award(g,u,zone,1);
+      } else award(g,u,zone,digChips(g,zone));
       return "surge";
     }
   }
+  if(u.tab===2 && i>=120 && i<=123) return wear(g,u,i-120);
   if(u.tab===2 && i>=56 && i<=58) {
     const k=i-56,cost=modulePrice(g,k);
     if(g.modules[k]===moduleMax) { u.note=u.t("maxresearch"); return "deny"; }

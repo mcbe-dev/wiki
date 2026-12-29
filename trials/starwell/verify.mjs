@@ -82,11 +82,11 @@ function walk(o) {
     assert.ok(o.localize && dictionary.en_US[o.text.slice(9)],o.text);
   }
   if(o.texture?.startsWith("textures/starwell/")) assert.ok(addon["rp/"+o.texture+".png"],o.texture);
-  const token=o.collection_index===virtualIndex.get(85) && o.bindings?.map(b=>b.source_property_name?.match(/^\(#all - '([bgl])(\d)'\)$/)).find(Boolean);
+  const token=o.collection_index===virtualIndex.get(85) && o.bindings?.map(b=>b.source_property_name?.match(/^\(#all - '([bglp])(\d)'\)$/)).find(Boolean);
   if(token) {
     const layers=(o.controls??[]).flatMap(Object.values);
     assert.ok(!layers.some(c=>c.texture==="textures/ui/White"),"Solid backdrop behind a crystal");
-    assert.ok(layers.some(c=>c.texture==="textures/starwell/"+{b:"shard",g:"ore",l:"alarm"}[token[1]]));
+    assert.ok(layers.some(c=>c.texture==="textures/starwell/"+{b:"shard",g:"ore",l:"alarm",p:"prism"}[token[1]]));
     deposits[token[2]].push(token[1]);
   }
   if(o.type==="button" && o.collection_index!==undefined) count.add(o.collection_index);
@@ -143,7 +143,7 @@ for(const key of ["ui/joystick_frame","ui/joystick_knob","ui/sprint","gui/contro
   const {data}=pngjs.PNG.sync.read(Buffer.from(addon["rp/textures/"+key+".png"]));
   assert.equal(data.some((v,i)=>i%4===3 && v>0),key.includes("large_button"),key);
 }
-for(const states of deposits) assert.deepEqual(states.sort(),["b","g","l"]);
+for(const states of deposits) assert.deepEqual(states.sort(),["b","g","l","p"]);
 const credits=Buffer.from(addon["rp/ICONS.md"]).toString();
 const sources=[...credits.matchAll(/^\| (\w+) \| \[main · [^\]]+\]\(https:\/\/github\.com\/PresentKim\/ai-generated-pixelart\/blob\/[a-f0-9]{40}\/[^)]+\.png\) \|$/gm)];
 const sprites=readdirSync(new URL("./assets",import.meta.url)).filter(s=>s.endsWith(".png")).sort();

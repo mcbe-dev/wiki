@@ -1,19 +1,19 @@
 // Both hosts use the same 54 cells. Share a cell only between views that are never visible together.
 // The common ids are always sent, the last cell starts play or sets comet height.
-export const common=[0,1,2,3,4,9,42,43,49,50,51,95,91,93,12,13,15,16,17,18,19,23,24,25,40,41,47,48,59,82,85,92,94];
+export const common=[0,1,2,3,4,9,42,43,49,50,51,95,91,93,12,13,15,16,17,18,19,23,24,25,40,41,47,48,59,82,85,92,94,98];
 export const pages=[
   [5,6,7,8,96,20,21,22,27,28,29,30,31,32,33,44,45,46,97],
-  [70,52,53,54,55,60,61,62,64,65,66,67,68,69,81,84],
-  [70,56,57,58,71,72,73,74,75,76,77,78,79,80,83],
+  [70,52,53,54,55,60,61,62,64,65,66,67,68,69,81,84,86],
+  [70,56,57,58,71,72,73,74,75,76,77,78,79,80,83,120,121,122,123],
   [100,101,102,103,104,105,106,107,108,109,110,111,112,113],
-  [10,11,14,36,37,38]
+  [10,11,14,36,37,38,114,115,116,117,118]
 ];
 export const virtualIndex=new Map(common.map((id,i)=>[id,i]));
 for(const page of pages) page.forEach((id,i)=>virtualIndex.set(id,common.length+i));
 export const startSlot=53;
 virtualIndex.set(63,startSlot);
 export const pageIndex=(menu,tab)=> menu?4:tab;
-export const inputs=[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58,91,93,95,96,100,101,102,103,104,105];
+export const inputs=[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58,91,93,95,96,100,101,102,103,104,105,114,120,121,122,123];
 export const MARK="starwell:input/v1",TAG="§b§w§3§a§9";
 export const eventIn="starwell:vc_request",eventOut="starwell:vc_reply";
 export function decodeEvent(message) {

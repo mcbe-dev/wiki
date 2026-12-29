@@ -1,5 +1,5 @@
 import {archive,checkArchive,correct,expire,explore,hitTrial} from "./exploration.js";
-import {addCharge,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,comboMs,freshProgress,goalState,goldRate,headStart,starPoints,talentMax,talents} from "./progress.js";
+import {addCharge,allSeals,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,deal,earnedSeals,freshDepth,freshProgress,goalState,goals,goldRate,headStart,sealed,skipPrice,starPoints,surgeRate,talentMax,talents,vowChoices,vowed} from "./progress.js";
 // Rates are per real second. Keep fractional production across saves.
 export const sectors = [
   {name:"zone.0", goal:2000, factor:1},
@@ -15,7 +15,7 @@ export const maxStars = 20;
 export const bulkModes = [1,10,maxLevel];
 const valid = (v,max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 export function fresh(now) {
-  return {v:3,...archive(),...freshProgress(), time:now, dust:0, levels:[0,0,0], zone:0, stars:0, hits:0, best:0, total:0};
+  return {v:4,...archive(),...freshProgress(),...freshDepth(), time:now, dust:0, levels:[0,0,0], zone:0, stars:0, hits:0, best:0, total:0};
 }
 export function read(data,now) {
   if (!data) return fresh(now);
@@ -25,14 +25,17 @@ export function read(data,now) {
     for(let i=0;i<g.zone;i++) g.records[i]=1;
   }
   if (g.v===2) Object.assign(g,freshProgress(),{v:3});
-  if (g.v!==3 || !checkArchive(g) || !Array.isArray(g.levels) || g.levels.length!==3 ||
+  if (g.v===3) Object.assign(g,freshDepth(),{v:4});
+  if (g.v!==4 || !checkArchive(g) || !Array.isArray(g.levels) || g.levels.length!==3 ||
       !g.levels.every(n=>valid(n,maxLevel)) || !valid(g.zone,sectors.length-1) ||
       !valid(g.stars,maxStars) || !checkProgress(g) || !valid(g.time,Number.MAX_SAFE_INTEGER) ||
       ![g.dust,g.total,g.best,g.hits].every(v=>Number.isFinite(v) && v>=0)) throw Error("Unknown save");
+  g.time=Math.min(g.time,now);
+  if(g.flight) g.flight.end=Math.min(g.flight.end,now+g.flight.duration);
   return g;
 }
 function mult(g) { return sectors[g.zone].factor * (1+g.stars) * (1+g.levels[2]*.5); }
-export function rate(g) { const d=g.levels[0]; return (1+d*(d+2))*mult(g)*(1+.25*g.modules[0]); }
+export function rate(g) { const d=g.levels[0]; return (1+d*(d+2))*mult(g)*(1+.25*g.modules[0])*(g.worn===0 ? 2 : 1); }
 export function rateText(g) {
   const r=rate(g);
   return r<100 ? String(r) : fmt(r);
@@ -52,7 +55,22 @@ export function order(g,i,mode=1) {
   }
   return {count,total};
 }
-export function price(g) { return sectors[g.zone].goal*(1+g.stars)**2; }
+export const priceGrowth=2.6;
+// Voyages cost less under a vow in proportion to how much the locked tool is missed.
+export const vowPrice=[1,1,.7,.25];
+export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowPrice[g.vow]); }
+// The last star can be repeated only to win the seals that are still missing.
+export const finished=g=>g.stars===maxStars && g.seals===allSeals;
+// A sealed tool buys itself while one level costs at most a tenth of the balance.
+export function automate(g,s,now) {
+  if(now<s.nextAuto) return;
+  s.nextAuto=now+1000;
+  for(let k=0;k<tools.length;k++) {
+    if(!sealed(g,k) || vowed(g,k) || g.levels[k]>=maxLevel || cost(g,k)*10>g.dust) continue;
+    g.dust-=cost(g,k);
+    g.levels[k]++;
+  }
+}
 function give(g,n) { g.dust+=n; g.total+=n; return n; }
 export function tick(g,now) {
   const elapsed=Math.max(0,Math.min(awayHours(g)*3600,(now-g.time)/1000));
@@ -72,7 +90,7 @@ export function preview(g,i,t,count=1) {
 // starts with + or - becomes an operator, so each value starts with P or _.
 export const lanes="ABCDE", impactWidth=8, amountWidth=9, idleImpact="_".repeat(impactWidth-1);
 export function start(g,t) { return {t,tab:0,trial:null,target:g.hits%5, combo:0, end:0, menu:0,
-  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0,
+  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0, prism:null, pick:0, nextAuto:0, skipUntil:0,
   accent:"idle", accentUntil:0, nextComet:0, cometEnd:0, direction:-1, flightHeight:16}; }
 export function impactFields(s,now) {
   let keys="",amounts="";
@@ -90,7 +108,33 @@ export function message(g,s) {
   return left>0 ? s.t("need",fmt(left)) : s.t("ready");
 }
 export function crystal(s,i,now) {
-  return s.trial?.danger===i ? "lava" : s.target===i || (!s.trial && bursting(s,now)) ? "gold" : "blue";
+  return s.trial?.danger===i ? "lava" : prismAt(s,now)===i ? "prism" : s.target===i || (!s.trial && bursting(s,now)) ? "gold" : "blue";
+}
+// Every tenth streak hit turns one plain crystal violet. Hitting it cashes the streak in and ends it.
+export const prismMs=5000, prismStep=10, prismCap=40;
+export const prismAt=(s,now)=>s.prism && !s.trial && !bursting(s,now) && now<s.prism.end && combo(s,now)>=prismStep ? s.prism.at : -1;
+export const prismValue=(g,streak)=>power(g)*goldRate(g)*Math.min(prismCap,streak)**2/40;
+function cashIn(g,s,i,now) {
+  const streak=combo(s,now),n=give(g,prismValue(g,streak));
+  g.hits++;
+  s.combo=0;
+  s.prism=null;
+  impact(s,i,"gold",n,now);
+  accent(s,"B",now);
+  s.note=s.t("banked",streak,fmt(n));
+  return "surge";
+}
+function impact(s,i,tint,n,now) {
+  const j=s.cursor, pulse=s.impacts[j]?.pulse===1 ? 0 : 1;
+  s.impacts[j]={key:"P"+i+tint+pulse,amount:"+"+fmt(n),pulse,until:now+580};
+  s.cursor=(j+1)%lanes.length;
+}
+function aim(s,i,now,rand) {
+  const free=[1,2,3,4].map(k=>(i+k)%5).filter(k=>k!==prismAt(s,now));
+  s.target=free[Math.floor(rand()*free.length)];
+  if(s.combo%prismStep || bursting(s,now)) return;
+  const plain=free.filter(k=>k!==s.target);
+  s.prism={at:plain[Math.floor(rand()*plain.length)],end:now+prismMs};
 }
 // Start the clock when the play view can actually create the moving button.
 export const crossingMs=3600, flightRange=16;
@@ -110,17 +154,27 @@ export function clearEffects(s) {
   s.impacts=[];
   s.accent="idle";
 }
-function accent(s,name,now) {
+function accent(s,name,now,ms=520) {
   s.accent=name+(s.accent===name+"0"?"1":"0");
-  s.accentUntil=now+520;
+  s.accentUntil=now+ms;
 }
-function claim(g,s) {
-  const goal=goalState(g);
-  if(!goal?.done) { s.note=s.t(goal?"goalpending":"goalsdone"); return "menu"; }
-  g.goal++;
-  g.chips+=goal.chips;
-  s.note=s.t("goalpaid",goal.chips,fmt(give(g,20*rate(g)+2*power(g))));
-  return "surge";
+function claim(g,s,now) {
+  const goal=goalState(g),repeat=g.deal;
+  if(!goal.done) {
+    if(!repeat) { s.note=s.t("goalpending"); return "menu"; }
+    if(now>=s.skipUntil) { s.skipUntil=now+3000; s.note=s.t("skipask",skipPrice); return "menu"; }
+    if(g.chips<skipPrice) { s.note=s.t("needchips",skipPrice-g.chips); return "deny"; }
+    g.chips-=skipPrice;
+    s.skipUntil=0;
+    s.note=s.t("skipped");
+  } else {
+    g.chips+=goal.chips;
+    s.note=s.t("goalpaid",goal.chips,fmt(give(g,20*rate(g)+2*power(g))));
+    accent(s,"G",now);
+  }
+  if(!repeat) g.goal++;
+  if(g.goal===goals.length) deal(g,repeat ? (repeat.k+1)%contracts.length : 0);
+  return goal.done ? "surge" : "menu";
 }
 function overcharge(g,s,now) {
   if(bursting(s,now)) return "";
@@ -128,74 +182,97 @@ function overcharge(g,s,now) {
   if(g.charge<chargeFull) { s.note=s.t("charging",g.charge); return "deny"; }
   g.charge=0;
   g.bursts++;
+  s.prism=null;
   s.burst=now+burstMs(g);
   s.note=s.t("overcharged",burstRate);
   accent(s,"B",now);
   return "travel";
 }
-function learn(g,s,k) {
+function rebirth(g,s,now) {
+  const {v,time,dust,levels,zone,...kept}=g,seals=earnedSeals(g),won=seals!==g.seals;
+  Object.assign(g,fresh(now),kept,{stars:Math.min(maxStars,g.stars+1),seals,vow:s.pick});
+  g.levels=[0,1,2].map(k=>k<2 && !vowed(g,k) ? headStart(g) : 0);
+  Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:3,note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t("reborn",g.stars+1)});
+  accent(s,"B",now);
+  return "travel";
+}
+const tabKeys=[49,50,51,95];
+function learn(g,s,k,now) {
   if(g.talents[k]===talentMax) { s.note=s.t("maxresearch"); return "deny"; }
   if(starPoints(g)<1) { s.note=s.t("needstars"); return "deny"; }
   g.talents[k]++;
   s.note=s.t("learned",s.t("talent."+k));
+  accent(s,"L"+k,now);
   return "buy";
 }
 export function act(g,s,i,now,rand=Math.random) {
+  const result=press(g,s,i,now,rand);
+  if(result==="deny") accent(s,"D",now);
+  return result;
+}
+function press(g,s,i,now,rand) {
   tick(g,now);
   expire(g,s,now);
   if (i===9) { clearEffects(s); s.menu=s.menu ? 0 : 1; return "menu"; }
   if (s.menu===1 && i===10) return "exit";
   if (s.menu===1 && i===14) return "options";
-  if (s.menu===2 && i===11 && g.zone===sectors.length-1 && g.dust>=price(g) && g.records[g.zone]>0 && !g.flight && g.stars<maxStars) {
-    const {stars,hits,total,best,records,chips,modules,missions,goal,talents,comets,bursts,charge}=g;
-    const lead=headStart(g);
-    Object.assign(g,fresh(now),{stars:stars+1,hits,total,best,records,chips,modules,missions,goal,talents,comets,bursts,charge,levels:[lead,lead,0]});
-    Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:3,note:s.t("reborn",g.stars+1)});
-    return "travel";
+  if (s.menu===2 && i===114) {
+    const choices=vowChoices(g,maxStars);
+    s.pick=choices[(choices.indexOf(s.pick)+1)%choices.length];
+    return "menu";
   }
+  if (s.menu===2 && i===11 && g.zone===sectors.length-1 && g.dust>=price(g) && g.records[g.zone]>0 && !g.flight?.kind && !finished(g))
+    return rebirth(g,s,now);
   if (s.menu) return "";
-  if (i===91) return claim(g,s);
+  if (!tabKeys.includes(i)) s.waiting=0;
+  if (i===91) return claim(g,s,now);
   if (i===93) return overcharge(g,s,now);
   if (i===95) { s.tab=3; return "menu"; }
   if (i===96 && s.tab===0) { s.bulk=(s.bulk+1)%bulkModes.length; return "menu"; }
-  if (i>=100 && i<100+talents.length && s.tab===3) return learn(g,s,i-100);
+  if (i>=100 && i<100+talents.length && s.tab===3) return learn(g,s,i-100,now);
   if (i>=49) {
-    if(i===52 && !s.trial) s.burst=0;
-    return explore(g,s,i,now,rate(g),rand);
+    if(i===52 && !s.trial) { s.burst=0; s.prism=null; }
+    const result=explore(g,s,i,now,rate(g),rand);
+    if(result==="surge") accent(s,"H",now);
+    if(result==="buy" && i>=120) accent(s,"K"+(i-120),now);
+    if(result==="buy" && i>=56 && i<=58) accent(s,"M"+(i-56),now);
+    return result;
   }
   if (i===42 || i===43) {
     if(now>=s.cometEnd || s.direction%2!==i-42) return "";
-    s.waiting=0;
     s.cometEnd=0;
     accent(s,"C",now);
     g.comets++;
     addCharge(g,25);
-    s.note=s.t("caught",fmt(give(g,12*rate(g))));
+    s.note=s.t("caught",fmt(give(g,cometSeconds(g)*rate(g))));
     return "surge";
   }
   if (i<0 || i>8) return "";
-  s.waiting=0;
   if (i<5) {
     const boosted=!s.trial && bursting(s,now);
     const tint=crystal(s,i,now);
+    if(tint==="prism") return cashIn(g,s,i,now);
     const hit=boosted || i===correct(g,s);
     s.combo=hit ? combo(s,now)+1 : 0;
     s.end=now+comboMs(g);
-    if (hit && !s.trial) s.target=(i+1+Math.floor(rand()*4))%5;
+    if (hit && !s.trial) aim(s,i,now,rand);
     const surge=hit && s.combo%5===0;
-    const n=give(g,power(g)*(hit ? surge ? 10 : goldRate(g) : 1)*(boosted?burstRate:1));
+    const n=give(g,power(g)*(hit ? surge ? surgeRate(g) : goldRate(g) : 1)*(boosted?burstRate:1));
     if(!boosted) addCharge(g,hit?5:1);
     g.best=Math.max(g.best,s.combo);
     g.hits++;
-    const j=s.cursor, pulse=s.impacts[j]?.pulse===1 ? 0 : 1;
-    s.impacts[j]={key:"P"+i+tint+pulse,amount:"+"+fmt(n),pulse,until:now+580};
-    s.cursor=(j+1)%lanes.length;
-    s.note=surge ? s.t("surge",fmt(n)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
-    if(s.trial) return hitTrial(g,s,hit,i,rand);
+    impact(s,i,tint,n,now);
+    s.note=surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
+    if(s.trial) {
+      const result=hitTrial(g,s,hit,i,rand);
+      if(result==="travel") accent(s,"B",now);
+      return result;
+    }
     return surge ? "surge" : hit ? "perfect" : "mine";
   }
   if(s.tab!==0) return "";
   const k=i-5;
+  if (i<8 && vowed(g,k)) { s.note=s.t("vowlocked"); return "deny"; }
   if (i<8 && g.levels[k]>=maxLevel) { s.note=s.t("max"); return "deny"; }
   if(i===8 && !g.records[g.zone]) {
     s.tab=1;
@@ -203,7 +280,7 @@ export function act(g,s,i,now,rand=Math.random) {
     return "menu";
   }
   if(i===8 && s.trial) { s.tab=1; s.note=s.t("finishtrial"); return "deny"; }
-  if(i===8 && g.zone===3 && g.flight) { s.tab=1; s.note=s.t("claimfirst"); return "deny"; }
+  if(i===8 && g.zone===3 && g.flight?.kind) { s.tab=1; s.note=s.t("claimfirst"); return "deny"; }
   const batch=i<8 ? order(g,k,bulkModes[s.bulk]) : null;
   const needed=batch ? batch.total : price(g);
   if (g.dust<needed) { s.waiting=needed; return "deny"; }
@@ -215,13 +292,15 @@ export function act(g,s,i,now,rand=Math.random) {
     return "buy";
   }
   if (g.zone===sectors.length-1) {
-    if (g.stars===maxStars) { s.note=s.t("complete"); return "deny"; }
+    if (finished(g)) { s.note=s.t("complete"); return "deny"; }
     clearEffects(s);
+    s.pick=vowChoices(g,maxStars)[0];
     s.menu=2;
     return "menu";
   }
   g.dust-=needed;
   g.zone++;
+  accent(s,"Z"+g.zone,now,1500);
   s.combo=0;
   s.note=s.t("arrive",s.t(sectors[g.zone].name));
   return "travel";
