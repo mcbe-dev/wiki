@@ -2,6 +2,7 @@ import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
 import {createCanvas} from "@napi-rs/canvas";
+import {aura,cells,clouds,globe,palettes,ring,sheets} from "./planet.mjs";
 const out="build/rp/textures/starwell/";
 if(fs.existsSync("build")) fs.rmSync("build",{recursive:true});
 fs.mkdirSync(out,{recursive:true});
@@ -21,12 +22,6 @@ function paint(name,w,h,fn) {
   fs.writeFileSync(out+name+".png",a.toBuffer("image/png"));
   return a;
 }
-const palettes=[
-  "141640 183677 16579a 1b83ac 22bbc7 51e6da 93fff1 225e75 249577 4fc980 9aea8c f7ffba",
-  "2e1745 5a2350 913c4b c34b37 f1783c ffb54e fff289 452552 703256 a15561 f58659 ffd89e",
-  "171443 392370 5d3ea7 8d67cd c293ff f6c6ff ffe7ff 283974 2b659b 51a9dc 93e6ff f0fffd",
-  "1d2148 293871 545eb1 8b9fdb ccdcff f7ffff ffffff 44537f 867ca9 d998bc ffd3d3 ffffef"
-];
 const stars=(b,w,h,n)=>{
   for(let i=0;i<n;i++) {
     const x=rand()*w,y=rand()*h;
@@ -44,46 +39,11 @@ paint("sky",480,270,(c,b,g)=>{
   }
   stars(b,480,270,870);
 });
-function planet(k,name) {
-  const p=palettes[k].split(" ").map(x=>"#"+x);
-  return paint(name,186,144,(c,b,g)=>{
-    const r=53;
-    g(91,70,72,p[4]+"9a");
-    function orbit(front) {
-      for(let j=0;j<2200;j++) {
-        const a=j*.00286;
-        if((Math.sin(a)>0)!==front) continue;
-        const R=81+rand()*7,x=R*Math.cos(a),y=.24*R*Math.sin(a)-.32*x;
-        if(!front || k===3 || Math.abs(x)>42) b(p[5]+(k===3?"95":"36"),93+x,72+y,2);
-      }
-    }
-    orbit(false);
-    for(let y=-r-2;y<=r+2;y++) for(let x=-r-2;x<=r+2;x++) {
-      const d=Math.sqrt(x*x+y*y)/r,z=Math.sqrt(Math.max(0,1-d*d));
-      if(d>1.035) continue;
-      const a=x/r,t=y/r;
-      const light=(-.49*a-.68*t+.54*z);
-      const u=Math.atan2(a,z)*27+k*200,v=Math.asin(Math.max(-1,Math.min(1,t)))*32;
-      const f=(x,y)=>Math.sin(x*.18+y*.22)+.84*Math.cos(x*.31-y*.19)+.68*Math.sin(y*.42+x*.13)+.35*Math.cos(x*.7+y*.9)+.22*Math.sin(x*2-y);
-      const island=f(u,v+.18*u)+.19*rand();
-      const bands=f(u*.55,v*2.6+.2*u);
-      let id=Math.max(0,Math.min(5,Math.floor(2.55+light*3.1+bands*.24)));
-      if(island>.42 && light>-.25) id=7+Math.min(4,Math.floor((light+.25)*2.8+island*.47));
-      if(bands>1.55 && light>.12 && k!==1) id=light>.52?11:6;
-      if(k===1 && Math.abs(island)<.15) id=5;
-      if(light<-.08 && island>1.5 && rand()>.84) id=5;
-      if(d>.955 && light>.05) id=6;
-      if(d>1) id=light>0?5:2;
-      b(p[id],x+93,y+72);
-    }
-    orbit(true);
-    for(let i=0;i<23;i++){
-      const a=rand()*6.28,x=Math.cos(a)*78,y=Math.sin(a)*17-.32*x;
-      if(Math.abs(x)>55) {b(p[2],x+92,y+72,4,3);b(p[5],x+92,y+71,3); }
-    }
-  });
-}
-const planets=palettes.map((_,i)=>planet(i,"world"+i));
+const save=(name,canvas)=>{ fs.writeFileSync(out+name+".png",canvas.toBuffer("image/png")); return canvas; };
+const globes=palettes.map((_,i)=>save("globe"+i,globe(i)));
+const layers={cloud:save("cloud",clouds()),ring:save("ring0",ring(false))};
+save("ring1",ring(true));
+save("aura",aura());
 // The distributed 16 px sprites are copied without resampling.
 for(const file of fs.readdirSync("assets")) if(file.endsWith(".png")) fs.copyFileSync("assets/"+file,out+file);
 paint("shock",36,36,(c,b)=>{
@@ -122,7 +82,14 @@ const word=["01111 11111 01110 11110 10001 11111 10000 10000",
 paint("word",47,8,(c,b)=>word.forEach((r,y)=>[...r].forEach((v,x)=>{
   if(v==="1"){b("#32648b",x,y+1);b(y<4?white:mint,x,y);}
 })));
-paint("icon",128,128,(c,b)=>{b(ink,0,0,128,128);stars(b,128,128,80);c.drawImage(planets[0],-25,-6,180,140);});
+paint("icon",128,128,(c,b,g)=>{
+  b(ink,0,0,128,128);stars(b,128,128,80);g(64,64,64,"#22bbc79a");
+  const layer=(image,name)=>{
+    const [w,h]=sheets[name].size;
+    c.drawImage(image,...cells(sheets[name])[0],w,h,64-w/2,64-h/2,w,h);
+  };
+  layer(layers.ring,"back");layer(globes[0],"globe");layer(layers.cloud,"cloud");layer(layers.ring,"front");
+});
 
 // The mobile Open action shares a HUD channel with the movement controls.
 // Keep native hit testing, paint only the actions the game can use.

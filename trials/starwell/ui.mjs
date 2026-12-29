@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 import {virtualIndex,startSlot,startID} from "./scripts/layout.js";
+import {cells,palettes,sheets} from "./planet.mjs";
 import {amountWidth,crossingMs,flightRange,idleImpact,impactWidth,lanes} from "./scripts/game.js";
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
 const path="build/rp/ui/",ns="starwell";
@@ -80,16 +81,40 @@ const desktop=node=>({...node,ignored:"$touch"});
 const head={binding_name:"#hud_title_text_string",binding_condition:"always"};
 const titleIs=id=>"(#hud_title_text_string = 'SW:"+id+"')";
 const titleMode=(id,items)=>({...group(0,0,...full,items,5),bindings:[head,bind(titleIs(id))]});
+// flip_book reads one row only, so a grid sheet needs one held uv step per cell.
+for(const [name,spec] of Object.entries(sheets)) {
+  const steps=cells(spec);
+  steps.forEach((at,i)=>sw[name+i]={anim_type:"uv",from:at,to:at,duration:spec.seconds/steps.length,
+    next:"@starwell."+name+(i+1)%steps.length});
+}
+sw.glowUp={anim_type:"alpha",from:.72,to:1,duration:2.1,easing:"in_out_sine",next:"@starwell.glowDown"};
+sw.glowDown={anim_type:"alpha",from:1,to:.72,duration:2.1,easing:"in_out_sine",next:"@starwell.glowUp"};
+const haze=[["ffffff",.92],["d9785a",.5],["ffe7ff",.4],["ffffff",.6]];
+// Percentages are cut below the exact ratio because images round their width up to a whole pixel.
+const share=(part,whole)=>Math.floor(part/whole*1e6)/1e4+"%";
+function planet(k,x,y,w,h,l) {
+  const layer=(id,[a,b],n,props)=>({...img(id,0,0,share(a,186),share(b,144),n),keep_ratio:false,...props});
+  const turning=(id,name,n,props)=>layer(id,sheets[name].size,n,
+    {uv:"@starwell."+name+"0",uv_size:sheets[name].size,disable_anim_fast_forward:true,...props});
+  const dust={color:rgb(palettes[k][5])},belt="ring"+(k===3?1:0);
+  return group(x,y,w,h,[
+    layer("aura",[150,144],1,{color:rgb(palettes[k][4]),anims:["@starwell.glowUp"]}),
+    turning(belt,"back",2,dust),
+    turning("globe"+k,"globe",3),
+    turning("cloud","cloud",4,{color:rgb(haze[k][0]),alpha:haze[k][1]}),
+    turning(belt,"front",5,dust)
+  ],l);
+}
 const planetStart={desktop:[-102,0,220,170],touch:[-86,-22,177,137]};
 const titleArt=[
-  img("world0",...planetStart.desktop,3),bob("ship",-151,40,32,28),
+  planet(0,...planetStart.desktop,3),bob("ship",-151,40,32,28,9),
   img("word",83,-39,141,24,4),label("starwell.title",83,-12,160,white,1.25),
   label("starwell.tagline",83,10,178,blue,.88)
 ];
 // The native Open control in the recorded mobile layout is centred at ~80% height.
 // Give it a clear lane. Neither the prompt nor its chevron handles input.
 const mobileArt=[
-  img("world0",...planetStart.touch,3),bob("ship",-128,9,26,23),
+  planet(0,...planetStart.touch,3),bob("ship",-128,9,26,23,9),
   img("word",72,-48,141,24,4),label("starwell.title",72,-22,163,white,1.21),
   label("starwell.tagline",72,-1,181,blue,.87)
 ];
@@ -280,7 +305,7 @@ function planetEntry(profile,i) {
   const [x,y,w,h]=planetStart[profile];
   const settle=motion(profile+"Settle","size",[w,h],[186,144],.38);
   const orbitIn=motion(profile+"Orbit","offset",[x,y],[-94,-2],.38);
-  return animate(img("world"+i,-94,-2,186,144),settle,orbitIn);
+  return animate(planet(i,-94,-2,186,144,1),settle,orbitIn);
 }
 for(let i=0;i<4;i++) {
   sw["sector"+i]=group(0,0,380,210,[desktop(planetEntry("desktop",i)),touch(planetEntry("touch",i))]);

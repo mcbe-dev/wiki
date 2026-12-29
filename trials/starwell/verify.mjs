@@ -4,6 +4,7 @@ import {unzipSync} from "fflate";
 import pngjs from "pngjs";
 import {dictionary,locales} from "./languages.mjs";
 import {consoleBox} from "./scripts/controls.js";
+import {cells,palettes,sheets} from "./planet.mjs";
 import {crossingMs,flightRange,lanes} from "./scripts/game.js";
 const get=ext=>readFileSync(new URL("./build/Starwell."+ext,import.meta.url));
 const addon=unzipSync(get("mcaddon")),beta=unzipSync(get("mcworld"));
@@ -164,5 +165,30 @@ for(const name of sprites) {
 assert.deepEqual([...count].sort((a,b)=>a-b),[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58]);
 assert.ok(JSON.stringify(ui.pause).includes("button.menu_quit"));
 assert.ok(addon["rp/ui/pause_screen.json"]);
-assert.ok(get("mcaddon").length<250000);
+const spun=new Map();
+(function collect(o) {
+  if(!o || typeof o!=="object") return;
+  if(typeof o.uv==="string") {
+    const chain=o.uv.slice(10).replace(/\d+$/,""),used=spun.get(o.texture);
+    spun.set(o.texture,(used??new Set()).add(chain));
+    assert.deepEqual(o.uv_size,sheets[chain].size,o.texture);
+  }
+  Object.values(o).forEach(collect);
+})(ui);
+assert.equal(spun.size,palettes.length+3);
+for(const [texture,chains] of spun) {
+  const {width,height}=pngjs.PNG.sync.read(Buffer.from(addon["rp/"+texture+".png"]));
+  assert.ok(Math.max(width,height)<=2048,texture);
+  for(const name of chains) {
+    const steps=cells(sheets[name]),seen=[];
+    for(let key=name+0;!seen.includes(key);key=ui[key].next.slice(10)) seen.push(key);
+    assert.deepEqual(seen,steps.map((_,i)=>name+i));
+    for(const [i,[x,y]] of steps.entries()) {
+      assert.deepEqual(ui[name+i].from,[x,y]);
+      assert.deepEqual(ui[name+i].to,[x,y]);
+      assert.ok(x+sheets[name].size[0]<=width && y+sheets[name].size[1]<=height,texture);
+    }
+  }
+}
+assert.ok(get("mcaddon").length<1000000);
 console.log("Pack dependencies, textures, touch title, 25 inputs, world and size OK");
