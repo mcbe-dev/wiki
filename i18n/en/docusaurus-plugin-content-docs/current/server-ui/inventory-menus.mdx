@@ -47,7 +47,7 @@ Servers that draw server form shapes to match the vanilla inventory use these va
 
 ### 2.1 Principle
 
-JSON UI cannot read a slot's item data (kind, count, durability). The only thing readable from the slot collection is `#hover_text` (the text shown in the hover box: name + description). So **put a marker that is invisible on screen inside the item name**, and the pack's binding looks for that marker.
+This badge example looks in `#hover_text` for **an invisible marker inside the item name**. The slot collection also supplies `#item_id_aux`, `#inventory_stack_count` and durability. The count is display text. Durability is numeric, as shown by the [progress bar in an open entity chest](#live-progress-in-an-open-entity-chest) `{measured}`.
 
 The way to make an invisible marker is to put `§r` right after `§k` (flickering text). `§k` is released at once by `§r`, so nothing remains on screen (Source: private research).
 
@@ -243,6 +243,50 @@ A custom block window with input, progress and output slots like a furnace. It u
 - Take-all and put-all use the method of section 5.3 of [Chest UI](./chest-ui.mdx). The block workstation window filters the slots to take out with an expression.
 - `collection_index` takes effect only on the direct children of an element that has `collection_name`. Using it on a `stack_panel` child inside a `collection_panel` gives an "Unknown property [collection_index]" error, so give `"collection_name": "container_items"` to the `stack_panel` itself.
 - Using a variable in a factory's `control_ids` gives a "UI control reference not found" error. For places like `grid_item_template` and an inherited `$scrolling_content`, also define a control separately instead of a variable.
+
+import SunKiln from '@site/src/examples/SunKiln.mdx';
+
+### Live progress in an open entity chest
+
+**Store progress on the entity and reserve one slot for the display.** Sun Kiln pairs a block with an entity that looks like a lid. Open its chest to see two rows of storage and a progress bar in the third row. A single fill texture covers every percentage.
+
+![Sun Kiln at 55 percent below two rows of storage](/img/design/addon-runtime/sun-kiln-workshop.jpg)
+
+**Try it**
+
+1. After installing dependencies, run `node trials/addon-runtime/sun-kiln.mjs kiln-demo` at the repository root. Import `SunKiln.mcaddon` from the new folder. Enable its behavior and resource packs together in a **new practice world**. Allow commands and use Classic UI on PC.
+2. Stand on level ground with clear space ahead and run `/scriptevent aw:kiln place`. The command places `aw:sun_kiln` and `aw:kiln_box` together three blocks ahead. Placing just the block by hand skips the lid.
+3. Run `/scriptevent aw:kiln demo`, then right-click the [lid](/img/design/addon-runtime/sun-kiln-station.jpg). The display starts at 0% for 100 ticks and then steps through 25 → 50 → 75 → 100 → 64 → 37 → 0% at 50-tick intervals.
+4. Close the screen. As the builder, stand within five blocks and use `/scriptevent aw:kiln 55` to stop the demo and set 55%. Check the saved value with `/scriptevent aw:kiln read`. In a working machine, call `publish(box, percent)` in the [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.js) whenever progress changes.
+
+The example omits crafting, payouts and dismantling. The block resists mining and explosions. Anyone can open the cargo slots, so leave valuables out.
+
+**From number to image**
+
+- Give the [entity inventory](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inventory?view=minecraft-bedrock-stable) 19 slots. Slots 0–17 store items. In slot 18 place one nonstackable display item with maximum durability 3107. **Add one to the percentage** to keep the remaining value above zero. At 37%, [damage](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemdurabilitycomponent?view=minecraft-bedrock-stable) is 3069 and remaining durability is 38.
+- In the resource pack, add a `collection_panel` with `collection_name: "container_items"` inside the [small chest](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chest_screen.json#L51) control `small_chest_panel_top_half`. Set `collection_index: 18` on its **direct child** `aw_kiln_frame`. Give that child `collection_details` and `collection` bindings for both durability values.
+- Show the frame only if `$container_title` passed through the `property_bag` is `Sun Kiln`, maximum durability is 3107 and the remaining amount is 1–101. Bind `small_chest_grid` to the inverse of the frame's `#visible` so that a mismatch restores the stock grid.
+- Inside the frame, `cargo` is a 9×2 grid of `chest.chest_grid_item` slots. In the `meter` image below it, subtract 1 from remaining durability and multiply by `.01`. The `#clip_ratio` is the fraction to hide, so use 0.63 to display 37%. With `clip_direction: "left"` the bar filled from the left.
+
+These excerpts show the [display item function](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.js) and the [fill image inside the meter](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.mjs). The script imports `ItemStack` and `ItemComponentTypes`, sets `gauge` to `aw:kiln_dial` and `stamp` to `aw:display`, and uses `caption` to name the item with the percentage.
+
+<SunKiln />
+
+**Fix a trailing ellipsis.** The same slot's `#hover_text` contains more than the name. Drawing the entire string on a narrow label added an [ellipsis](/img/design/addon-runtime/sun-kiln-ellipsis.jpg). An expression that trimmed the text left [only the percent sign](/img/design/addon-runtime/sun-kiln-percent-only.jpg). Align a 192×96 label to the top center of a 34×9 panel with `clips_children: true` to show just the first line.
+
+**Updates with the chest still open** `{measured}`
+
+| Input order | 0% | 37% | 50% | 100% | 68% | 1% | 0% | 82% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Filled pixels on a 400 px track | 0 | 148 | 200 | 400 | 272 | 4 | 0 | 328 |
+
+After closing the chest, leaving the world and rejoining, the bar still read [82%](/img/design/addon-runtime/sun-kiln-rejoin.jpg). With `aw:progress` saved at 61, changing only the dial to 99% made the [bar read 99%](/img/design/addon-runtime/sun-kiln-stale.jpg). Publishing 61 again [repaired it](/img/design/addon-runtime/sun-kiln-current.jpg). With a missing marker, paper or an unstamped fresh dial, `publish` refused the update and preserved both the slot and saved value. A different title and a normal chest also showed the stock grid.
+
+**Check permissions and payouts separately.** `{measured}` The bar has no slot 18 button. Left and right clicks, number 1 and Q over the bar produced no transfer requests for slot 18. Seven practice shards went out of the cargo grid and back. In an early control with the stock grid, a [slot-locked](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemlockmode?view=minecraft-bedrock-stable) dial moved onto the [cursor](/img/design/addon-runtime/sun-kiln-cursor.jpg) and into a [player slot](/img/design/addon-runtime/sun-kiln-locked-cell.jpg). Clicking again left it there.
+
+The example leaves the valueless dial unlocked and its script never writes to player inventory. Another chest with the same title and durability values can show the same panel. Before awarding anything, check the machine, access rights, completion and prior claims on the server. Never authorize a payout from the dial or the displayed 100%.
+
+Windows release 1.26.71.1, local flat Survival world, Classic UI, keyboard and mouse, `@minecraft/server` 2.12.0, one behavior/resource pack pair, experiments and multiplayer off. Pocket UI, touch, controllers, pack stacks, remote servers and simultaneous users remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sun-kiln) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sun-kiln.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sun-kiln.md)
 
 ## Reading stonecutter and crafter input
 

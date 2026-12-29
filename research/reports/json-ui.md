@@ -38,7 +38,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 89 |
+| 실측 표기 | 90 |
 | 네이티브 참조 | 105 |
 | 두 신호가 같은 행 | 6 |
 | 코드 표기 | 59 |
@@ -78,7 +78,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/checklist](../../docs/json-ui/checklist.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [json-ui/collections-and-factory](../../docs/json-ui/collections-and-factory.mdx) | 2 | 5 | 6 | 4 | 0 | 0 |
 | [json-ui/community-reports-hud-and-expressions](../../docs/json-ui/community-reports-hud-and-expressions.mdx) | 0 | 3 | 1 | 7 | 0 | 0 |
-| [json-ui/community-reports-screens](../../docs/json-ui/community-reports-screens.mdx) | 0 | 4 | 0 | 17 | 0 | 0 |
+| [json-ui/community-reports-screens](../../docs/json-ui/community-reports-screens.mdx) | 0 | 5 | 0 | 17 | 0 | 0 |
 | [json-ui/community-reports-versions-and-bugs](../../docs/json-ui/community-reports-versions-and-bugs.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
 | [json-ui/community-reports](../../docs/json-ui/community-reports.mdx) | 0 | 6 | 1 | 5 | 0 | 0 |
 | [json-ui/conflicts](../../docs/json-ui/conflicts.mdx) | 2 | 0 | 0 | 1 | 0 | 0 |

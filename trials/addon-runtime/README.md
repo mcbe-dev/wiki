@@ -1987,3 +1987,34 @@ On Windows retail 1.26.71.1, walks in Creative and Survival passed all twelve ac
 [Lookout](sight/README.md) separates player detection, sustained targeting and actual pursuit. Run `node trials/addon-runtime/sight/build.mjs sentry lookout-demo` for a script-free robot with a two-color indicator, or `node trials/addon-runtime/sight/build.mjs field lookout-lab` for the instrumented world packs. Use only one variant at a time in a fresh single-player flat test world. Start in Creative with commands on. The sentry attacks in Survival. The field script builds an elevated test lane and requests seven ticking chunks. Run `/scriptevent sight:test build`, follow the [stage sequence](sight/README.md#record-individual-stages) and finish with `/scriptevent sight:test finish`.
 
 On Windows retail 1.26.71.1 with experiments off, a standing Survival player 90 blocks away drew two full chases with `max_dist` and `follow_range` both set to 96. The first hits came 463 and 470 ticks after spawn. A shorter follow range or only `within_radius: 96` produced brief target signals without movement. Removing the melee goal kept the target but also left the sentry in place. The [results](results/sight.json) separate 42 final rows from an earlier interval-2 run, three-actor views, an unloaded-chunk control and the script-free check. [Native checks](../../native-notes/addon-runtime/sight.md) · `node --test scripts/sight.test.mjs`
+
+## sun-kiln
+
+Windows 정식판 1.26.71.1 x64의 로컬 평지 생존, 클래식 UI와 키보드·마우스, 명령 허용, 실험 기능과 멀티플레이 끔. 각 월드에 행동 팩과 리소스 팩 한 쌍. 매니페스트 2, 엔진 하한 `[1,26,70]`, 블록·엔티티·아이템 형식 `1.26.0`, 클라이언트 엔티티 `1.10.0`, 안정 `@minecraft/server` 2.12.0. [생성기](sun-kiln.mjs) · [모델과 그림](sun-kiln-art.mjs) · [실행 코드](sun-kiln.js) · [관측판](sun-kiln-probe.js) · [결과](results/sun-kiln.json) · [네이티브 분석](../../native-notes/addon-runtime/sun-kiln.md) · [검사](../../scripts/sun-kiln.test.mjs)
+
+### 시작과 반복
+
+1. 의존성을 설치한 저장소 루트에서 `node trials/addon-runtime/sun-kiln.mjs kiln-demo`를 실행한다. 경로는 새 폴더여야 한다. `SunKiln.mcaddon`은 `kiln` 한 쌍만 담았다. `burn`은 관측용이다. 새 연습 월드 두 개에 한 종류씩 적용한다. 실측에서는 월드별 팩을 직접 넣었다. 파일 가져오기 화면은 시험하지 않았다.
+2. 평지에서 앞 세 칸과 위를 비운다. `/scriptevent aw:kiln place`로 [가마와 뚜껑](../../static/img/design/addon-runtime/sun-kiln-station.jpg)을 함께 놓는다. 생존 채굴과 폭발에 견디고 자동 철거는 없으므로 새 월드만 쓴다. 공개된 수납 공간에 귀중품을 넣지 않는다. 판매, 지급, 조리 기능은 없다.
+3. 연습판 `guide`에서 `/scriptevent aw:kiln demo` 후 뚜껑을 우클릭한다. 0%를 100틱 유지하고 50틱 간격으로 [25](../../static/img/design/addon-runtime/sun-kiln-start.jpg) → 50 → 75 → [100](../../static/img/design/addon-runtime/sun-kiln-peak.jpg) → 64 → [37](../../static/img/design/addon-runtime/sun-kiln-fall.jpg) → 0%가 된다. 설치자가 다섯 칸 안에서 `/scriptevent aw:kiln 55`를 보내면 [55%](../../static/img/design/addon-runtime/sun-kiln-workshop.jpg)로 바뀐다. `read`는 저장값을 답한다. 일반 채팅으로 명령을 보낼 때는 창을 닫는다. 실측에서 열린 창에 넣은 임의 입력은 도구로 플레이어 명령을 보냈다.
+4. 관측판 `probe`에서는 설치 후 `/scriptevent aw:probe stock`으로 슬롯 1에 시험 조각 7개를 만든다. 열린 채로 `aw:kiln`에 37, 50, 100, 68, 1, 0, 82, 82, 101을 준다. 기록의 `tick`은 서버 틱이고 패킷 번호는 각 로컬 캡처 안에서만 비교한다. `AW-KILN` 행은 서버가 읽은 상태다. 같은 표시를 보낸 연속 두 패킷은 논리적인 값 한 번으로 셌다.
+
+### 열린 상자에서 잰 길이
+
+| 입력 | 처음 | 37 | 50 | 100 | 68 | 1 | 0 | 82 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 손상 | 3106 | 3069 | 3056 | 3006 | 3038 | 3105 | 3106 | 3024 |
+| 400px 중 표시 | [0](../../static/img/design/addon-runtime/sun-kiln-initial.jpg) | [148](../../static/img/design/addon-runtime/sun-kiln-sample.jpg) | [200](../../static/img/design/addon-runtime/sun-kiln-half.jpg) | [400](../../static/img/design/addon-runtime/sun-kiln-full.jpg) | [272](../../static/img/design/addon-runtime/sun-kiln-reverse.jpg) | [4](../../static/img/design/addon-runtime/sun-kiln-last.jpg) | [0](../../static/img/design/addon-runtime/sun-kiln-empty.jpg) | [328](../../static/img/design/addon-runtime/sun-kiln-rise.jpg) |
+
+- `pixels`의 0부터 시작하는 (x,y)에서 오른쪽 400픽셀을 읽고 R이 140보다 크고 R−B가 65보다 큰 픽셀이 처음부터 연속하는지 확인했다. 폭은 배율별로 다를 수 있다. 82를 다시 주거나 범위를 벗어난 101을 보내도 값이 82였다. 첫 창 패킷 2138–7385에서 18번 표시 갱신의 마지막 쌍은 3366과 3370이다. 연습판 패킷 14690–15869에서 관측 스크립트 없이도 시연과 55% 입력이 확인됐다.
+- 막대 아래 숨은 버튼을 남기지 않도록 0–17번만 9×2로 그린다. 기존 18번 위치와 가운데, 숫자 부근에서 좌우 클릭, 1, Q를 시도하고 시간 간격을 두고 반복했다. 첫 창의 `ItemStackRequest` 8건은 모두 1번 조각 7개와 커서, 플레이어 9번 사이의 이동이었다. 빠른 첫 시도에서는 `cargo-out`과 `cargo-back`의 양쪽 수량이 모두 0이었다. 커서까지 센 값이 아니므로 유실로 판정하지 않는다. 복귀를 확인하고 입력을 떼어 반복하자 [꺼낸 뒤](../../static/img/design/addon-runtime/sun-kiln-unloaded.jpg) 7/0, [반환 뒤](../../static/img/design/addon-runtime/sun-kiln-loaded.jpg) 0/7이었다. 응답 상태 4개는 모두 0이었다.
+- 저장 후 재입장 [82%](../../static/img/design/addon-runtime/sun-kiln-rejoin.jpg)와 조각 7개, 이어 [61%](../../static/img/design/addon-runtime/sun-kiln-continued.jpg)를 확인했다. 관측 명령 `aw:probe wrong`은 표시만 [99%](../../static/img/design/addon-runtime/sun-kiln-stale.jpg)로 바꿨다. 틱 30213 저장값은 61이고 `aw:kiln 61`을 다시 보내면 [표시도 61%](../../static/img/design/addon-runtime/sun-kiln-current.jpg)가 됐다.
+- `aw:probe`에서 `off` → [빈 칸](../../static/img/design/addon-runtime/sun-kiln-gap.jpg), `paper` → [종이](../../static/img/design/addon-runtime/sun-kiln-paper.jpg), `pop-paper`와 `fake` → [새 눈금](../../static/img/design/addon-runtime/sun-kiln-pristine.jpg)으로 바꿨다. 각각 `aw:kiln`에 84, 24, 94를 줘도 저장값 61과 기존 칸이 유지됐다. `pop-fake`, `none`으로 별도 복원한 뒤 40을 주면 [막대](../../static/img/design/addon-runtime/sun-kiln-fresh.jpg)가 돌아왔다. `plain`으로 바꾼 [다른 제목](../../static/img/design/addon-runtime/sun-kiln-other.jpg)과 [일반 상자](../../static/img/design/addon-runtime/sun-kiln-vanilla.jpg)도 기본 격자였다.
+
+### 대조군과 제한
+
+`raw`에서는 제목이 다르면 `ignored`로 프레임을 빼서 기본 격자에서 참조를 찾지 못했다. 최대 내구도만 검사해 [새 눈금도 가득](../../static/img/design/addon-runtime/sun-kiln-wrong-range.jpg) 찼다. 전체 툴팁은 [말줄임표](../../static/img/design/addon-runtime/sun-kiln-ellipsis.jpg)가 붙었고 `cut`의 글자 추출식에서는 [기호만](../../static/img/design/addon-runtime/sun-kiln-percent-only.jpg) 보였다. 최종판은 프레임을 유지한 채 제목과 남은 값 범위로 표시를 전환하고 첫 줄을 잘라 보여 준다. 초기 두 버전은 비교 기록만 남겼다.
+
+초기 관측판에서 `plain`과 `slot`을 적용하고 기본 격자로 다시 열었다. [잠금 표식](../../static/img/design/addon-runtime/sun-kiln-lock.jpg)이 [커서](../../static/img/design/addon-runtime/sun-kiln-cursor.jpg)로 온 뒤 [플레이어 10번](../../static/img/design/addon-runtime/sun-kiln-locked-cell.jpg)으로 옮겨졌다. [다시 눌러도](../../static/img/design/addon-runtime/sun-kiln-locked-again.jpg) 거기 남았다. 이 실험은 버려도 되는 빈 월드에서만 한다. 배포 예제에서는 눈금을 잠그지 않고 플레이어 소지품을 쓰지 않는다. 표식에 교환 가치도 없다. 화면만으로는 지급 권한과 완료 여부를 알 수 없다. 서버가 실제 진행, 작업 소유자, 수령 여부를 확인해야 한다. 터치·포켓 UI, 컨트롤러, 조합 팩, 원격 서버나 여러 사용자는 시험하지 않았다.
+
+`node --test scripts/sun-kiln.test.mjs`로 연습판의 파일 구성, 표시 코드, 모의 인벤토리 분기, 패킷·화면 기록을 확인한다.
