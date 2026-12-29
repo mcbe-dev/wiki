@@ -227,6 +227,38 @@ It works like this.
 2. If a new title (differs from the stored value and) contains the keyword, the panel becomes visible for one frame and then hides. The `visibility_changed` binding copies the current title into `#preserved_text` at that moment.
 3. The label receives the text of the child `data_control`'s `#preserved_text` with the keyword removed as `#text` and shows it.
 
+import TitlePin from '@site/src/examples/TitlePin.mdx';
+
+### 3.3 Move an image with a single title
+
+To mark a target on a minimap, send three digits each for X and Y. Run these commands one at a time. The top left of an 8×8 marker moves from (112, 16) to (8, 48) inside a 128×64 panel, then disappears. The [`xyhud` trial](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pinlab) uses one resource pack.
+
+```mcfunction
+/title @s title XY:112016
+/title @s title XY:008048
+/title @s clear
+```
+
+Enable `use_anchored_offset` on the child image and set both anchors to `top_left`. Take the first six characters with `%.6s` and strip `XY:` to get X. Remove those six characters from the nine-character message to get Y. Convert each field with `- 0` and **divide X by the parent width and Y by its height**. The factors here are 1/128 and 1/64.
+
+<TitlePin />
+
+Clamp X to 0–120 and Y to 0–56 on the sending side. Use integers and pad each field with leading zeros. A prefix check alone accepts `XY:ABCD`. In the 64×64 test, `XY:072008` pushed the marker past the right edge.
+
+![Eight test tiles. Both the static HUD and factory markers are near the top right. The marker anchored at the right is near the top left.](/img/design/addon-runtime/pinlab-right.png)
+
+| Recipient of `XY:048008` on a 64×64 tile | Top left of the marker |
+| --- | --- |
+| Top left, static HUD and title factory | (48, 8) |
+| Top right | (8, 8), inset 48 from the right |
+| Center / option off | (28, 28) / (0, 0) |
+| Array `[16,40]` bound to `#offset` | (16, 40) |
+| One number or the title string bound to `#offset` | (0, 0), replacing the initial `offset` of (5, 7) |
+
+`{measured}` Windows stable 1.26.71.1, local world. Four configurations covered three GUI scales and a second UI profile. **All 52 coordinate inputs on the 128×64 panel matched.** We changed the input on a separate board to compare the controls in the table. Both axes stayed fixed with a center anchor.
+
+Use `hud_title_text_factory` for the marker and background. Show them only for titles starting with `XY:` and apply the opposite condition to the regular title. With `/title @s times 0 6 0` the marker was still present about eight seconds later. `clear` removed the factory marker. The always-visible HUD marker stayed at its last position. Sending `HELLO` as a new title restored the regular title. Coordinate clears with other features that share the title channel. Physical mobile devices and stacked HUD packs remain untested.
+
 ## 4. Toast: showing a notification with a title factory (BedrockAdvancements)
 
 (Source: private research) This is the structure of the advancement-achieved notification toast.

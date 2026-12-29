@@ -9,6 +9,7 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { xyTitle } from '../trials/addon-runtime/title-pin.mjs';
 import { outcropFiles, outcropModes } from '../trials/addon-runtime/outcrop.mjs';
 import { readOutcrop } from '../trials/addon-runtime/outcrop-log.mjs';
 import { makeQueue } from '../trials/addon-runtime/queue.mjs';
@@ -3404,6 +3405,70 @@ test('stone supports distinguish legacy states, exclusions and the natural grave
     for (const filter of ['legacy', 'deny']) {
       const found = generated.filter(r => r.format === format && r.filter === filter && r.above === 'cobblestone');
       assert.deepEqual(found.map(r => r.support), ['stone', 'gravel']);
+    }
+  }
+});
+
+test('title coordinates match the shipped control, anchor directions, scaling and clear behavior', t => {
+  const root = scratch(t);
+  generate(root);
+  const ui = (pack, file) => read(root, pack, 'resource_packs', pack, 'ui', file + '.json');
+  for (const pack of ['pinlab', 'xyhud']) {
+    assert.deepEqual(read(root, pack, 'world_behavior_packs.json'), []);
+    const path = read(root, pack, 'resource_packs', pack, 'manifest.json');
+    assert.deepEqual(path.modules.map(m => m.type), ['resources']);
+    assert.deepEqual(read(root, pack, 'world_resource_packs.json'), [{ pack_id: path.header.uuid, version: path.header.version }]);
+    assert.deepEqual(ui(pack, '_ui_defs').ui_defs, ['ui/aw_pin.json']);
+  }
+  const map = ui('xyhud', 'aw_pin').map;
+  const sample = readFileSync(new URL('../src/examples/TitlePin.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(map.size, [128, 64]);
+  assert.deepEqual(map.controls.at(-1).xy_mark_factory, JSON.parse(sample.split('```json')[1].split('```')[0]));
+  assert.equal(xyTitle(-4.9, 99), 'XY:000056');
+  assert.equal(xyTitle(222, -3), 'XY:120000');
+  assert.equal(xyTitle(8.2, 4.5), 'XY:008005');
+  for (const n of [NaN, undefined, Infinity, '3']) assert.throws(() => xyTitle(1, n), /finite/);
+  const rows = result('pinlab');
+  assert.equal(rows.length, 151);
+  assert.equal(new Set(rows.map(r => r.png).filter(Boolean)).size, 10);
+  const main = rows.filter(r => !r.phase);
+  for (const [scale, profile] of [[0, 0], [-1, 0], [-2, 0], [0, 1]]) {
+    const batch = main.filter(r => r.scale === scale && r.profile === profile);
+    const board = batch.filter(r => r.pack === 'pinlab');
+    const hud = batch.filter(r => r.pack === 'xyhud');
+    assert.equal(board.length, 20);
+    assert.equal(hud.length, 16);
+    assert.equal(hud.filter(r => r.position.factory).length, 13);
+    for (const [i, r] of board.entries()) {
+      assert.equal(r.index, i);
+      if (i === 16 || i >= 18) {
+        assert.deepEqual(r.position, { live: i === 16 ? [16, 24] : [0, 0] });
+        continue;
+      }
+      const x = i === 14 ? 0 : Number(r.command.slice(3, 6));
+      const y = i === 14 ? 0 : Number(r.command.slice(6));
+      assert.deepEqual(r.position, {
+        live: [x, y], factory: [x, y], mirror: [56 - x, y], fixed: [16, 40],
+        scalar: [0, 0], text: [0, 0], center: [28, 28], off: [0, 0]
+      });
+    }
+    for (const [i, r] of hud.entries()) {
+      assert.equal(r.index, i);
+      if (r.command.startsWith('XY:')) assert.equal(r.command, xyTitle(...r.position.factory));
+      else assert.deepEqual([r.tile, r.position], [{}, {}]);
+    }
+  }
+  const extra = rows.filter(r => r.phase === 'lifetime');
+  assert.deepEqual(extra.map(r => r.position.factory ?? null), [[120, 56], [120, 56], null, [27, 42], [27, 42], null, null]);
+  assert.ok(extra[1].sinceCommandReturnMs >= 7500);
+  for (const r of rows) {
+    const scale = 4 + r.scale;
+    assert.deepEqual(Object.keys(r.position), Object.keys(r.image));
+    for (const [key, [x, y, w, h]] of Object.entries(r.image)) {
+      const [left, top, width, height] = r.tile[key];
+      const [dx, dy] = r.position[key];
+      const rect = [(r.pack === 'xyhud' ? 128 : 64) * scale, 64 * scale, 8 * scale, 8 * scale, dx * scale, dy * scale];
+      assert.ok([width, height, w, h, x - left, y - top].every((v, i) => Math.abs(v - rect[i]) <= 1));
     }
   }
 });

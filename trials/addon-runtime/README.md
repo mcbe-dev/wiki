@@ -987,3 +987,15 @@ node trials/addon-runtime/outcrop-log.mjs "$out\measured.log" local 122871
 - `direct`는 Y=230에서 `placeFeature`를 호출해 반환값과 금 블록 수를 센 결과다. 조건당 16회, 바닥 15종과 돌을 동쪽·북쪽·위에 둔 추가 배치 12종, 피처 7개, 형식 2개(a=1.21.40, b=1.26.70)로 환경별 6,048회다. 1,664회 성공했다. 두 환경의 378행이 일치했다. 아래에 장벽을 한 칸 더 둬 모래와 자갈이 떨어지지 않게 했다.
 - `stone`은 이름만, `empty`는 빈 상태, `legacy`는 `stone_type: "stone"`, `deny`는 이름에 여섯 암석 제외를 추가했다. `diorite`와 `rock`은 섬록암과 조약돌 단독, `ground`는 바닥돌 목록이다. 돌 이름만 주면 일반 돌, 안산암, 화강암, 섬록암과 세 윤나는 변형이 통과했다. 빈 상태도 같았다. legacy와 deny는 일반 돌만 통과했다. 옆이나 위에 돌을 더해도 결과가 바뀌지 않았다.
 - `terrain`은 `rockplain`의 `features/outcrop_stone.json`만 바꾼 BDS 대조군이다. `filter`에 따라 원래 목록, stone만 제거, 단일 이름, legacy, deny를 사용했다. 매번 새 월드에서 `tickingarea add -8192 0 16384 -8129 0 16447 awrock true`로 로드했다. 각 행의 X·Y·Z와 Y+1을 `testforblock`으로 확인한 뒤 영역을 지웠다. 시드 122871에서 legacy와 deny는 모두 섬록암 위를 비우고 일반 돌 위에 놓았다. **(−8140,100,16411)의 자갈 위에는 두 방법 모두 조약돌이 남았다.** 고정 시험대의 자갈에서는 0회였다. 판정 당시 바닥을 추적하지 않았으므로 원인은 미확정이다.
+
+## pinlab
+
+[타이틀 좌표 팩](title-pin.mjs) · [151개 관측](results/pinlab.json) · [네이티브](../../native-notes/addon-runtime/pinlab.md) · [8개 대조군](../../static/img/design/addon-runtime/pinlab-right.png) · [128×64 패널](results/pinlab-hud-right.png)
+
+Windows 정식판 1.26.71.1, 평지 월드 두 개, 실험 기능 꺼짐. 위의 `packs.mjs`가 만드는 `pinlab`과 `xyhud`를 하나씩 별도 월드에 넣는다. 둘 다 리소스 팩만 사용하며 `min_engine_version`은 1.26.70이다. 두 팩을 동시에 켜지 않는다. 채팅에서 `/title @s times 0 240 0`을 적용하고 `command` 순서대로 `/title @s title XY:048008`처럼 보낸다. `clear`는 `/title @s clear`다. 출력의 `index`는 0부터 시작한다. 이전 제목을 지우고 설정을 바꾼다.
+
+1. 클라이언트는 1920×1034다. `(gfx_guiscale_offset, gfx_ui_profile)`을 (0,0), (−1,0), (−2,0), (0,1)로 바꾸면 GUI는 각각 480×259, 640×345, 960×518, 480×259였다. 두 번째 프로필도 Windows다. 종료할 때 원래의 (0,0)으로 복구했다.
+2. `tile`과 `image`는 보이는 UI 트리의 클라이언트 사각형 [왼쪽, 위, 너비, 높이]다. `position`은 이미지 좌상단과 바탕 좌상단의 차를 각 축의 바탕 크기로 나누고 논리 크기를 곱해 반올림한 값이다. 원래 클라이언트 좌표의 오차는 축마다 1픽셀 이내다. `png`가 있는 10행은 같은 입력의 1024×551 캡처다. 보이는 표식 51개의 중심색도 대조했다.
+3. `pinlab` 20입력×4설정. 첫 줄은 상시 HUD, 타이틀 팩토리, 오른쪽 위 앵커, 고정 배열이다. 둘째 줄은 X 숫자와 원문을 각각 `#offset`에 넣기, 중앙 앵커, 기능 끄기다. 정상 범위 14입력과 `XY:072008`, `XY:-08024`, `XY:ABCD`를 대조했다. [범위 초과](results/pinlab-over.png)와 [지운 직후](results/pinlab-clear.png)의 상시 표식을 함께 본다. `NOTICE`는 일반 제목이다.
+4. `xyhud` 16입력×4설정. 8×8 표식이 128×64 안에 남도록 `xyTitle(x,y)`는 유한한 좌표를 반올림해 [0,120]과 [0,56]에 제한한다. 리소스 팩에 스크립트가 들어가지 않는다. `XY:112016`, [`XY:008048`](results/pinlab-hud-left.png), [`HELLO`](results/pinlab-news.png)를 비교한다. 설정마다 13개 좌표와 지우기 2회, 일반 제목 1회를 기록했다.
+5. 마지막 7행 `phase=lifetime`은 기본 설정에서의 별도 순서다. `commands`를 차례로 보내며 빈 배열은 추가 명령이 없다는 뜻이다. `sinceCommandReturnMs`는 마지막 채팅 호출과 약 420ms의 고정 대기를 마친 뒤부터 UI 조회를 요청하기 전까지의 경과 시간이다. 렌더 프레임이나 서버 틱 측정값이 아니다. 6틱 유지로 보낸 표식은 1,505ms와 7,854ms 관측에서 남아 있었고 명시적으로 지우자 사라졌다. `titleraw`로 보낸 (27,42)는 액션바를 쓴 뒤에도 남았고 일반 제목으로 교체하자 사라졌다. 마지막에 제목을 지우고 시간을 초기화했다.

@@ -136,3 +136,7 @@
 ## rockpatch
 
 [월드젠 노이즈 초기값과 고정 격자의 높이 오프셋](rockpatch.md)
+
+## pinlab
+
+[타이틀 문자열과 이미지 좌표 바인딩](pinlab.md)

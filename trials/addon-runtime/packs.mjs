@@ -8,6 +8,7 @@ import { schemaFor } from './palette.mjs';
 import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
+import { pinScreen, pinHud, xyHud, xyMap } from './title-pin.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -1581,6 +1582,23 @@ export function generate(out) {
       { module_name: '@minecraft/server-ui', version: '2.0.0' }, { uuid: retain, version }
     ])];
   }, [{ pack_id: retain, version }]);
+  for (const name of ['pinlab', 'xyhud']) {
+    const pins = uuid(name + '/rp');
+    scenario(name, root => {
+      const dir = join(root, 'resource_packs', name);
+      mkdirSync(join(dir, 'ui'), { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: name === 'pinlab' ? 'Wiki trial HUD coordinates' : 'Wiki trial XY marker',
+          description: 'XY title readout', uuid: pins, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'ui/_ui_defs.json'), { ui_defs: ['ui/aw_pin.json'] });
+      json(join(dir, 'ui/aw_pin.json'), name === 'pinlab' ? pinScreen() : xyMap);
+      json(join(dir, 'ui/hud_screen.json'), name === 'pinlab' ? pinHud : xyHud);
+      return [];
+    }, [{ pack_id: pins, version }]);
+  }
   const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
   for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {
