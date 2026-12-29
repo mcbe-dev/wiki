@@ -18,19 +18,19 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 58 |
+| 실측 표기 | 59 |
 | 네이티브 참조 | 9 |
-| 두 신호가 같은 행 | 5 |
-| 코드 표기 | 17 |
+| 두 신호가 같은 행 | 4 |
+| 코드 표기 | 16 |
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 13 |
 | 커뮤니티 언급 | 45 |
 | 추론 표기 | 1 |
-| 실측과 버전 언급 | 41 |
-| 실측과 환경 언급 | 27 |
-| 재현 자료 경로 | 16 |
-| 추가 확인 후보 | 23 |
+| 실측과 버전 언급 | 42 |
+| 실측과 환경 언급 | 28 |
+| 재현 자료 경로 | 18 |
+| 추가 확인 후보 | 24 |
 | 충돌 표시 후보 | 5 |
 
 ## 본문별 대조
@@ -39,7 +39,7 @@
 |---|---|---|---|---|---|---|
 | [content/blocks-reports-definition](../../docs/content/blocks-reports-definition.mdx) | 1 | 0 | 0 | 3 | 0 | 0 |
 | [content/blocks-reports-rendering](../../docs/content/blocks-reports-rendering.mdx) | 1 | 4 | 0 | 6 | 0 | 0 |
-| [content/blocks](../../docs/content/blocks.mdx) | 3 | 42 | 8 | 12 | 0 | 0 |
+| [content/blocks](../../docs/content/blocks.mdx) | 3 | 43 | 8 | 13 | 0 | 0 |
 | [guides/connected-glass](../../docs/guides/connected-glass.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/custom-block-addon](../../docs/guides/custom-block-addon.mdx) | 3 | 11 | 1 | 1 | 0 | 0 |
 
@@ -49,6 +49,6 @@
 
 - content/blocks-reports-definition ([83](../../docs/content/blocks-reports-definition.mdx#L83), [121](../../docs/content/blocks-reports-definition.mdx#L121), [156](../../docs/content/blocks-reports-definition.mdx#L156))
 - content/blocks-reports-rendering ([24](../../docs/content/blocks-reports-rendering.mdx#L24), [46](../../docs/content/blocks-reports-rendering.mdx#L46), [48](../../docs/content/blocks-reports-rendering.mdx#L48), [65](../../docs/content/blocks-reports-rendering.mdx#L65), [88](../../docs/content/blocks-reports-rendering.mdx#L88), [89](../../docs/content/blocks-reports-rendering.mdx#L89), [138](../../docs/content/blocks-reports-rendering.mdx#L138), [201](../../docs/content/blocks-reports-rendering.mdx#L201), [227](../../docs/content/blocks-reports-rendering.mdx#L227))
-- content/blocks ([194](../../docs/content/blocks.mdx#L194), [215](../../docs/content/blocks.mdx#L215), [238](../../docs/content/blocks.mdx#L238), [339](../../docs/content/blocks.mdx#L339), [359](../../docs/content/blocks.mdx#L359), [477](../../docs/content/blocks.mdx#L477), [480](../../docs/content/blocks.mdx#L480), [507](../../docs/content/blocks.mdx#L507), [519](../../docs/content/blocks.mdx#L519), [558](../../docs/content/blocks.mdx#L558), [632](../../docs/content/blocks.mdx#L632), [633](../../docs/content/blocks.mdx#L633), [672](../../docs/content/blocks.mdx#L672))
+- content/blocks ([194](../../docs/content/blocks.mdx#L194), [215](../../docs/content/blocks.mdx#L215), [238](../../docs/content/blocks.mdx#L238), [339](../../docs/content/blocks.mdx#L339), [359](../../docs/content/blocks.mdx#L359), [477](../../docs/content/blocks.mdx#L477), [480](../../docs/content/blocks.mdx#L480), [507](../../docs/content/blocks.mdx#L507), [529](../../docs/content/blocks.mdx#L529), [541](../../docs/content/blocks.mdx#L541), [580](../../docs/content/blocks.mdx#L580), [654](../../docs/content/blocks.mdx#L654), [655](../../docs/content/blocks.mdx#L655), [694](../../docs/content/blocks.mdx#L694))
 - guides/connected-glass ([23](../../docs/guides/connected-glass.mdx#L23))
 - guides/custom-block-addon ([218](../../docs/guides/custom-block-addon.mdx#L218))

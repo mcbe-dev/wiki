@@ -185,6 +185,48 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const thinRp = uuid('thinfoot/rp');
+  scenario('thinfoot', root => {
+    const heights = [0, 1, 3, 3.125, 3.2, 3.25, 4, 8, 0.125, 0.25, 0.3125];
+    const names = heights.map(h => 'aw:mat_' + String(h).replace('.', '_'));
+    const bp = pack(root, 'thinfoot', 'thinfoot', { heights, names }, undefined, version, '2.12.0',
+      [{ uuid: thinRp, version }], [1, 26, 70]);
+    const base = join(root, 'behavior_packs/thinfoot');
+    const rp = join(root, 'resource_packs/thinfoot');
+    mkdirSync(join(base, 'blocks'));
+    mkdirSync(join(rp, 'models/blocks'), { recursive: true });
+    writeFileSync(join(base, 'scripts/new-steps.js'), readFileSync(new URL('new-steps.mjs', import.meta.url)));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki thin floor', description: 'Disposable test world only',
+        uuid: thinRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('thinfoot/resources'), version }]
+    });
+    const textures = ['coal_block', 'gold_block', 'diamond_block', 'redstone_block',
+      'emerald_block', 'iron_block', 'lapis_block', 'planks', 'gold_block', 'diamond_block', 'emerald_block'];
+    heights.forEach((height, i) => {
+      const id = 'geometry.aw_mat_' + i, size = [16, height || 0.25, 16], origin = [-8, 0, -8];
+      json(join(base, 'blocks/mat_' + i + '.json'), {
+        format_version: '1.26.70', 'minecraft:block': {
+          description: { identifier: names[i] },
+          components: {
+            'minecraft:geometry': { identifier: id },
+            'minecraft:material_instances': { '*': { texture: textures[i], render_method: 'opaque' } },
+            'minecraft:selection_box': { origin, size },
+            'minecraft:collision_box': height ? [{ min: [0, 0, 0], max: [16, height, 16] }] : false,
+            'aw:mat_sensor': {}
+          }
+        }
+      });
+      json(join(rp, 'models/blocks/mat_' + i + '.geo.json'), {
+        format_version: '1.21.0', 'minecraft:geometry': [{
+          description: { identifier: id, texture_width: 16, texture_height: 16 },
+          bones: [{ name: 'floor', pivot: [0, 0, 0], cubes: [{ origin, size }] }]
+        }]
+      });
+    });
+    return [bp];
+  }, [{ pack_id: thinRp, version }]);
   const locatorRp = uuid('framequery/rp');
   scenario('framequery', root => {
     const bp = pack(root, 'framequery', 'framequery', {}, undefined, version, '2.12.0',

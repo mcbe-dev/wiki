@@ -160,3 +160,7 @@
 ## framequery
 
 [두 칸 문과 맞닿은 AABB를 구분하는 두 조회 경로](framequery.md)
+
+## thinfoot
+
+[얇은 발판에서 두 종류의 발밑 조회가 고르는 깊이](thinfoot.md)

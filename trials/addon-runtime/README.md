@@ -1104,3 +1104,13 @@ Windows 정식판 로컬과 무인 BDS 1.26.71.1 각각에서 실험을 끄고 `
 1. `positive`와 `negative`에서 `lowTouch`와 `highTouch`의 면 접촉을 `lowGap`과 `highGap`의 1/256칸 틈과 비교한다. `zero`와 `block0` 사이에 경계 포함 여부가 바뀐다.
 2. `wide`의 몸이 넘어온 마커, `absent`의 빈 목적지, `double`의 중복을 [기준점 검사](find-marker.mjs)에 넣는다. `block0`과 `block1`의 `unique`가 각각 같은 결과를 내는지 본다.
 3. 마지막 `door`에서 [변위만 바꾼 결과](../../static/img/design/addon-runtime/framequery-volume.png)와 [기준점 조건을 붙인 결과](results/framequery-anchor.png)를 대조한다. `windowsPng`는 로컬에서만 찍었다. 실제 문 파괴를 흉내 내는 팩은 아니며 `remove()`는 시험 정리에만 쓴다.
+
+## thinfoot
+
+Windows 정식판 1.26.71.1 로컬 서바이벌, 실험 꺼짐. `thinfoot` BP/RP만 활성화한다. `@minecraft/server` 2.12.0, 블록 형식과 최소 엔진 1.26.70. **새 평지에서만** 실행한다. `/scriptevent aw:feet setup`이 `-3 62 -4`에서 `3 67 39`까지 바닥과 공기로 덮고 Y=63에 판을 놓는다. 충돌 높이는 진행 방향으로 없음, 1, 3, 3.125, 3.2, 3.25, 4, 8, 0.125, 0.25, 0.3125px다. 충돌 없는 장식은 그림만 0.25px다.
+
+1. `/scriptevent aw:feet drop`으로 각 판 위 Y=65.5에서 25틱씩 떨어지고 마지막 20틱은 3px 두 칸의 경계에 선다. `landed` 이후에 다음 순서로 넘어간다. `off`는 직전 칸에서 떠난 이벤트일 수 있으므로 `mat` 값을 확인한다.
+2. [출발](results/thinfoot-start.png)은 `/scriptevent aw:feet walk`, 앞으로 8.50초 [직진](results/thinfoot-walk.png)한다. `/scriptevent aw:feet return`으로 카운터를 초기화하고 8.55초 [후진](../../static/img/design/addon-runtime/thinfoot-return.png)한다. 키를 누른 시간은 참고치다. 마지막 판까지 완주하고 멈춘다.
+3. `/scriptevent aw:feet jump`의 [3px](results/thinfoot-jump1.png)에서 두 번 [점프](results/thinfoot-jump3.png)하고 `/scriptevent aw:feet flat`의 [충돌 없는 장식](results/thinfoot-flat1.png)에서 [반복](results/thinfoot-flat3.png)한다. `/scriptevent aw:feet end`로 끝낸다.
+
+[측정기](thinfoot.js)는 매 틱 검사하고 [기록](results/thinfoot.json)에 결과가 바뀔 때와 이벤트가 발생할 때만 썼다. `one/thin/skip`은 단일 조회의 기본값/false/true, `all/thick`은 복수 조회의 false/true다. `entered`는 발밑 지지 블록 중 새로 밟은 판, `center`는 발 중심으로 새로 들어온 칸이다. 두 방식을 [같은 함수](new-steps.mjs)에 독립적으로 적용했다. 한 칸이 겹칠 때를 위한 중복 제거와 플레이어별 사용법은 [예제](../../src/examples/ThinFloor.mdx)에 있다.

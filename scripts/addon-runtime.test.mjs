@@ -9,6 +9,7 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
 import { findDoorMarker } from '../trials/addon-runtime/find-marker.mjs';
 import { xyTitle } from '../trials/addon-runtime/title-pin.mjs';
 import { outcropFiles, outcropModes } from '../trials/addon-runtime/outcrop.mjs';
@@ -3885,4 +3886,49 @@ test('door marker queries distinguish touching boxes from a unique anchor on bot
     }
   }
   assert.deepEqual([volumes, blocks], [1644, 548]);
+});
+
+test('thinfoot distinguishes support from center and remembers each cell only until exit', () => {
+  const a = result('thinfoot'), phases = a.filter(x => x.summary);
+  assert.equal(phases.length, 16);
+  for (const { phase, summary } of phases) {
+    const part = a.filter(x => x.phase === phase);
+    for (const k of ['entered', 'center']) {
+      assert.equal(part.flatMap(x => x[k] ?? []).length, summary[k]);
+    }
+    for (const k of ['on', 'off', 'fall']) assert.equal(part.filter(x => x.event === k).length, summary[k]);
+    if (phase.startsWith('drop')) {
+      const h = Number(phase.slice(4)), hit = part.find(x => x.center?.length);
+      assert.ok(Math.abs(hit.point[1] - 63 - h / 16) < 0.00001);
+      assert.equal(summary.entered, Number(h > 0.25));
+      assert.equal(summary.on, Number(h > 3.2));
+      assert.equal(summary.fall, summary.on);
+      assert.equal(summary.center, 1);
+      assert.deepEqual(hit.thick, h > 3.2 ? hit.all : ['smooth_stone']);
+    }
+  }
+  for (const [phase, expected] of Object.entries({
+    walk: [3, 8, 11], return: [3, 8, 11], edge: [0, 2, 1], jump: [0, 3, 3], flat: [0, 0, 3]
+  })) {
+    const { on, entered, center } = phases.find(x => x.phase === phase).summary;
+    assert.deepEqual([on, entered, center], expected);
+  }
+  const dimension = { id: 'overworld', getBlock: ({ x, y, z }) => ({ x, y, z, dimension }) };
+  const p = { dimension, location: { x: -0.25, y: 63, z: 0 }, isOnGround: true,
+    getAllBlocksStandingOn({ ignoreThinBlocks }) {
+      assert.equal(ignoreThinBlocks, false);
+      return [-1, 0].map(x => ({ x, y: 63, z: 0, dimension }));
+    } };
+  const probe = keys => newSteps(p, keys, () => true, () => true);
+  const first = probe(new Set());
+  assert.deepEqual([...first.keys], ['overworld/-1/63/0', 'overworld/0/63/0']);
+  assert.equal(first.entered.length, 2);
+  assert.equal(probe(first.keys).entered.length, 0);
+  p.isOnGround = false;
+  const air = probe(first.keys);
+  assert.equal(air.keys.size, 0);
+  p.isOnGround = true;
+  assert.equal(probe(air.keys).entered.length, 2);
+  dimension.id = 'nether';
+  assert.equal(probe(first.keys).entered.length, 2);
 });
