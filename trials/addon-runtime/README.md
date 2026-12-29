@@ -2213,3 +2213,27 @@ Windows 정식 1.26.71.1, 클래식 UI, 1920×1034, GUI 480×259, 명령 허용,
 수치 막대는 화면 왼쪽 위 기준 1652,551에서 256×16픽셀이다. [0](../../static/img/design/addon-runtime/harbor-light-test-zero.jpg), [50](../../static/img/design/addon-runtime/harbor-light-test-half.jpg), [87](../../static/img/design/addon-runtime/harbor-light-test-sync.jpg), [100](../../static/img/design/addon-runtime/harbor-light-test-full.jpg), [37](../../static/img/design/addon-runtime/harbor-light-test-reverse.jpg)에서 초록 성분이 90 초과, 파랑이 80 초과, 초록과 빨강의 차이가 40 초과인 픽셀이 가장 많은 가로줄의 첫 점부터 끝점까지 길이는 0, 129, 225, 256, 97픽셀이다. GUI 반올림과 JPEG 경계 오차가 있다. 기록에 클라이언트 세션별 패킷 순번, 단계별 스크립트 관찰값, 장면별 해시를 넣었다. `node --test scripts/harbor-light.test.mjs`로 코드·팩·동작 모형·기록을 확인한다.
 
 첫 구현은 다른 목표를 거쳐 복귀할 때 예전 63과 새 84를 연이어 보냈다. 숨은 상태에서 값을 먼저 갱신하니 표시 직후 84만 전송됐다. 시연 중 다른 목표가 표시되면 처음에는 저장값이 한 단계 더 전진했다. 수정본은 예약된 단계마다 소유 조건을 먼저 검사해 저장값과 점수 모두 25에 머물렀다. 관찰용 부표의 첫 `deals_damage: false`는 이 빌드에서 자료형 오류가 났다. 최종 관찰용 팩에서는 `"no"`를 사용한다. 플레이어별 비공개 값, 다른 팩이 삭제 후 같은 이름으로 재생성한 목표의 소유 판정, 터치, 다른 UI 배율, 실제 다중 계정은 보장할 수 없다.
+
+## hop
+
+Test double jump and air dash on Windows release 1.26.71.1. Local flat Survival, commands on, experiments and multiplayer off. One BP, stable `@minecraft/server` 2.12.0. [Input traces](results/hop.json) · [Native field and impulse](../../native-notes/addon-runtime/hop.md) · [Shared input gate](hop-core.js)
+
+```sh
+node trials/addon-runtime/hop.mjs Skylark.mcpack
+node trials/addon-runtime/hop.mjs skylark-lab lab
+node --test scripts/hop.test.mjs
+```
+
+Use a new path. Load each version alone. The lab and demo share the same pack IDs. The two tests used the generated world folders. The archive contents match the demo files. Opening the archive via a system file association was not tested.
+
+**Try the demo** in a flat, open area. Run `/function hop/jump` as the player. Jump once, release and tap jump again before landing. A third press in that flight does nothing. Holding jump through landing can start an ordinary jump without any new button event. Switch to `/function hop/dash` to add forward motion on the second press. Stand still for the eight-heading comparison. `/function hop/off` removes both tags. Only the player who ran the function is tagged. Set the tag on the ground. The demo uses the action bar for feedback. It does not build the measuring wall, change your camera or cancel fall damage.
+
+**Measure a throwaway world** on the flat template with floor Y −60. Use `/scriptevent aw:hop set watch first 0 0`. Arguments after set give mode, label, yaw and height above the floor. Set teleports the operator to (0.5, −60 + height, 0.5), sets pitch to 12°, clears velocity and resets the input state. Wait for ground contact. Each subsequent set starts a new run. Enable content logging and keep the `[hop]` JSON records from [the lab entry](hop-lab.js).
+
+- Compare a short tap, a held key and two taps with `watch`, then `legacy`. Both count every edge for the diagnostic counter. Only legacy applies 0.42 upward when it reaches one off the ground. The legacy mode isolates the edge-counting mistake. It does not reproduce any other pack's knockback or timer handling.
+- Compare `jump` and `fixed` while rising and falling. Use the recorded gap in ticks and initial Y speed to pair runs. For 54–55, hold for 90 ms, release for 90 ms and hold for 122 ms. For 56–57, use 120, 260 and 122 ms. Release after the last hold. Subtract the Y at the second press from the highest later sampled Y. Immediate readback did not show a speed change.
+- For `dash`, repeat from rest every 45°. Compare final distance with a run where W was already down 255 ms before the first press. Continue holding W for 200 ms after the last release. The vector encodes a push. Actual travel distance depends on existing motion.
+- For 51–53 turn fall damage off in the disposable world and build a ledge with `/fill -1 -57 -2 1 -57 0 gold_block`. Use height 4, yaw 0 and mode jump. Walk forward for 385, 495 or 416 ms before the first press. Remove the ledge before resuming ground tests. All three first presses happened during descent.
+- The input plan distinguishes the requested key or gamepad path from the last input mode reported by the game. A mouse movement before 54 returned that label to KeyboardAndMouse. The earlier pilot started sampling at setup and lost late inputs. The retained pass uses a rolling six-frame lead and samples until the next setup or tick +72.
+
+The side view in the screenshots uses `/camera @s set minecraft:free pos 7.6 -58 2.5 facing 0.5 -58 2.5` and a marked floor built in a separate demo world. Use `/camera @s clear` to return. These are illustrative frames. The table is computed from the lab's recorded samples. Remote simulation, physical controllers, touch, gliding, mounts, jump effects, ceilings and fluid transitions were not tested.

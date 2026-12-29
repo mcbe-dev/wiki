@@ -444,6 +444,37 @@ On the gamepad input path at yaw 90°, forward values 0.5 and 1 gave first-tick 
 
 Windows retail 1.26.71.1, local Survival, experiments off, one BP and RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0. Of 93 setups, 92 produced a callback, 69 with keyboard and mouse and 23 through the controller input path. The missed setup was repeated successfully. The relay supplied stick and trigger values. Physical controller calibration, touch and remote servers remain untested. [Reproduce and build the example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [Input pair and horizontal force paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
 
+## Add a second jump or an air dash
+
+**Wait for a release and a fresh press in the same flight.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) fired on both edges. Starting at three and subtracting one for every `InputButton.Jump` event reached one on the first release. A single tap in trial 4 rose 2.89 blocks when that condition triggered an impulse. Use `newButtonState` with a capital B. The misspelled `newbuttonState` was `undefined` for all 224 events.
+
+1. Track recent ground contact and the initiating press per player. In all 54 starts from the floor, `isOnGround` was already false at the first `Pressed` event. The example treats a press with positive vertical velocity within two ticks of contact as takeoff. If a press arrives on the ground, it waits up to four ticks for upward motion.
+2. Spend the extra jump on the next press in that flight. Skip `Released` and the third press. Holding jump could cause ordinary jumps on successive landings without any extra impulse. Walking off a four-block ledge and pressing jump during the fall did not arm a boost in any of three runs.
+3. Reset on landing. Use one shared interval to track the floor. Discard the entry on leave, spawn and dimension change.
+
+**The same input timing can produce very different heights.** Adding a constant 0.42 along Y with [`applyImpulse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyimpulse) spends part of the push on countering a fall. Each distance below is the highest later sampled Y minus Y at the second press.
+
+| Time from first press | Vertical velocity on press | Add 0.42 | Add 0.42 minus current vertical velocity |
+| --- | --- | --- | --- |
+| 4 ticks, rising | +0.08308 | 1.269 blocks | 0.865 blocks |
+| 9 ticks, falling | −0.30154 | 0.046 blocks | 0.885 blocks |
+
+Trials 54–57 matched both the observed tick gap and the starting speed. The compensated rule uses 0.42 as a calculation target. Reading velocity immediately after each of the 47 gated impulses returned the previous value. Check subsequent positions.
+
+| Starting line | Second press | After dashing with the same input |
+| --- | --- | --- |
+| ![The player stands at the yellow starting line.](/img/design/addon-runtime/hop/hopc-base.png) | ![The player rises again above the same line.](/img/design/addon-runtime/hop/hopc-rise.jpg) | ![The dash ends near the colored strip on the left.](/img/design/addon-runtime/hop/hopc-dash.jpg) |
+
+Use this code as the script entry and run `/tag @s add aw:hop_jump` on the ground. Remove that tag and add only `aw:hop_dash` to push forward on the second press. This version uses player yaw. From rest the eight headings ended about 4.50 blocks away after landing and slowing to a stop. The run with W held traveled about 8.00 blocks. To follow movement input use the rotation calculation above.
+
+import Hop from '@site/src/examples/Hop.mdx';
+
+<Hop />
+
+The [demo generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hop.mjs) adds `/function hop/jump`, `/function hop/dash` and `/function hop/off`. The pack confirms boosts on the action bar. The measuring wall and fixed camera were set up separately for screenshots.
+
+Windows release 1.26.71.1, local Survival, experiments off, one BP and stable `@minecraft/server` 2.12.0. In 57 trials we logged 224 button events and 2,970 position and velocity samples. After four gamepad A trials, `lastInputModeUsed` kept reporting Gamepad during keyboard input until a mouse movement. Touch, physical controllers, remote servers, jump effects and ceilings remain untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#hop) · [Input and position](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hop.json) · [Event fields and velocity addition](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hop.md)
+
 ## Community notes
 
 Below are details and pitfalls of event and combat behavior gathered from the community research.
