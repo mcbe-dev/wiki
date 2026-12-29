@@ -156,3 +156,7 @@
 ## folded
 
 [상자 슬롯의 인덱스와 접기 토글을 같은 칸에서 읽기](folded.md)
+
+## framequery
+
+[두 칸 문과 맞닿은 AABB를 구분하는 두 조회 경로](framequery.md)

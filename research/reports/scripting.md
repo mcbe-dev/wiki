@@ -22,8 +22,8 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 92 |
-| 네이티브 참조 | 3 |
+| 실측 표기 | 93 |
+| 네이티브 참조 | 4 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 95 |
 | 바닐라 표기 | 4 |
@@ -31,10 +31,10 @@
 | 문서 표기 | 2 |
 | 커뮤니티 언급 | 102 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 58 |
-| 실측과 환경 언급 | 59 |
-| 재현 자료 경로 | 57 |
-| 추가 확인 후보 | 113 |
+| 실측과 버전 언급 | 59 |
+| 실측과 환경 언급 | 60 |
+| 재현 자료 경로 | 60 |
+| 추가 확인 후보 | 114 |
 | 충돌 표시 후보 | 7 |
 
 ## 본문별 대조
@@ -53,7 +53,7 @@
 | [scripting/pitfalls](../../docs/scripting/pitfalls.mdx) | 0 | 1 | 1 | 3 | 0 | 0 |
 | [scripting/server-net-and-admin](../../docs/scripting/server-net-and-admin.mdx) | 3 | 5 | 0 | 4 | 0 | 0 |
 | [scripting/versions-and-beta](../../docs/scripting/versions-and-beta.mdx) | 2 | 6 | 0 | 1 | 0 | 1 |
-| [scripting/world-and-dimensions](../../docs/scripting/world-and-dimensions.mdx) | 1 | 4 | 0 | 51 | 0 | 0 |
+| [scripting/world-and-dimensions](../../docs/scripting/world-and-dimensions.mdx) | 1 | 5 | 1 | 52 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
@@ -71,4 +71,4 @@
 - scripting/pitfalls ([64](../../docs/scripting/pitfalls.mdx#L64), [150](../../docs/scripting/pitfalls.mdx#L150), [153](../../docs/scripting/pitfalls.mdx#L153))
 - scripting/server-net-and-admin ([136](../../docs/scripting/server-net-and-admin.mdx#L136), [149](../../docs/scripting/server-net-and-admin.mdx#L149), [173](../../docs/scripting/server-net-and-admin.mdx#L173), [180](../../docs/scripting/server-net-and-admin.mdx#L180), [199](../../docs/scripting/server-net-and-admin.mdx#L199))
 - scripting/versions-and-beta ([135](../../docs/scripting/versions-and-beta.mdx#L135), [230](../../docs/scripting/versions-and-beta.mdx#L230))
-- scripting/world-and-dimensions ([108](../../docs/scripting/world-and-dimensions.mdx#L108), [121](../../docs/scripting/world-and-dimensions.mdx#L121), [136](../../docs/scripting/world-and-dimensions.mdx#L136), [143](../../docs/scripting/world-and-dimensions.mdx#L143), [161](../../docs/scripting/world-and-dimensions.mdx#L161), [162](../../docs/scripting/world-and-dimensions.mdx#L162), [171](../../docs/scripting/world-and-dimensions.mdx#L171), [197](../../docs/scripting/world-and-dimensions.mdx#L197), [204](../../docs/scripting/world-and-dimensions.mdx#L204), [218](../../docs/scripting/world-and-dimensions.mdx#L218), [236](../../docs/scripting/world-and-dimensions.mdx#L236), [261](../../docs/scripting/world-and-dimensions.mdx#L261), [311](../../docs/scripting/world-and-dimensions.mdx#L311), [313](../../docs/scripting/world-and-dimensions.mdx#L313), [321](../../docs/scripting/world-and-dimensions.mdx#L321), [322](../../docs/scripting/world-and-dimensions.mdx#L322), [331](../../docs/scripting/world-and-dimensions.mdx#L331), [341](../../docs/scripting/world-and-dimensions.mdx#L341), [350](../../docs/scripting/world-and-dimensions.mdx#L350), [359](../../docs/scripting/world-and-dimensions.mdx#L359), [388](../../docs/scripting/world-and-dimensions.mdx#L388), [421](../../docs/scripting/world-and-dimensions.mdx#L421), [452](../../docs/scripting/world-and-dimensions.mdx#L452), [454](../../docs/scripting/world-and-dimensions.mdx#L454), [456](../../docs/scripting/world-and-dimensions.mdx#L456), [463](../../docs/scripting/world-and-dimensions.mdx#L463), [470](../../docs/scripting/world-and-dimensions.mdx#L470), [471](../../docs/scripting/world-and-dimensions.mdx#L471), [473](../../docs/scripting/world-and-dimensions.mdx#L473), [481](../../docs/scripting/world-and-dimensions.mdx#L481), [489](../../docs/scripting/world-and-dimensions.mdx#L489), [491](../../docs/scripting/world-and-dimensions.mdx#L491), [498](../../docs/scripting/world-and-dimensions.mdx#L498), [507](../../docs/scripting/world-and-dimensions.mdx#L507), [525](../../docs/scripting/world-and-dimensions.mdx#L525), [538](../../docs/scripting/world-and-dimensions.mdx#L538), [544](../../docs/scripting/world-and-dimensions.mdx#L544), [545](../../docs/scripting/world-and-dimensions.mdx#L545), [546](../../docs/scripting/world-and-dimensions.mdx#L546), [554](../../docs/scripting/world-and-dimensions.mdx#L554), [563](../../docs/scripting/world-and-dimensions.mdx#L563), [570](../../docs/scripting/world-and-dimensions.mdx#L570), [571](../../docs/scripting/world-and-dimensions.mdx#L571), [584](../../docs/scripting/world-and-dimensions.mdx#L584), [601](../../docs/scripting/world-and-dimensions.mdx#L601), [612](../../docs/scripting/world-and-dimensions.mdx#L612), [626](../../docs/scripting/world-and-dimensions.mdx#L626), [630](../../docs/scripting/world-and-dimensions.mdx#L630), [638](../../docs/scripting/world-and-dimensions.mdx#L638), [658](../../docs/scripting/world-and-dimensions.mdx#L658), [662](../../docs/scripting/world-and-dimensions.mdx#L662), [664](../../docs/scripting/world-and-dimensions.mdx#L664), [670](../../docs/scripting/world-and-dimensions.mdx#L670))
+- scripting/world-and-dimensions ([108](../../docs/scripting/world-and-dimensions.mdx#L108), [121](../../docs/scripting/world-and-dimensions.mdx#L121), [136](../../docs/scripting/world-and-dimensions.mdx#L136), [158](../../docs/scripting/world-and-dimensions.mdx#L158), [165](../../docs/scripting/world-and-dimensions.mdx#L165), [183](../../docs/scripting/world-and-dimensions.mdx#L183), [184](../../docs/scripting/world-and-dimensions.mdx#L184), [193](../../docs/scripting/world-and-dimensions.mdx#L193), [219](../../docs/scripting/world-and-dimensions.mdx#L219), [226](../../docs/scripting/world-and-dimensions.mdx#L226), [240](../../docs/scripting/world-and-dimensions.mdx#L240), [258](../../docs/scripting/world-and-dimensions.mdx#L258), [283](../../docs/scripting/world-and-dimensions.mdx#L283), [333](../../docs/scripting/world-and-dimensions.mdx#L333), [335](../../docs/scripting/world-and-dimensions.mdx#L335), [343](../../docs/scripting/world-and-dimensions.mdx#L343), [344](../../docs/scripting/world-and-dimensions.mdx#L344), [353](../../docs/scripting/world-and-dimensions.mdx#L353), [363](../../docs/scripting/world-and-dimensions.mdx#L363), [372](../../docs/scripting/world-and-dimensions.mdx#L372), [381](../../docs/scripting/world-and-dimensions.mdx#L381), [410](../../docs/scripting/world-and-dimensions.mdx#L410), [443](../../docs/scripting/world-and-dimensions.mdx#L443), [474](../../docs/scripting/world-and-dimensions.mdx#L474), [476](../../docs/scripting/world-and-dimensions.mdx#L476), [478](../../docs/scripting/world-and-dimensions.mdx#L478), [485](../../docs/scripting/world-and-dimensions.mdx#L485), [492](../../docs/scripting/world-and-dimensions.mdx#L492), [493](../../docs/scripting/world-and-dimensions.mdx#L493), [495](../../docs/scripting/world-and-dimensions.mdx#L495), [503](../../docs/scripting/world-and-dimensions.mdx#L503), [511](../../docs/scripting/world-and-dimensions.mdx#L511), [513](../../docs/scripting/world-and-dimensions.mdx#L513), [520](../../docs/scripting/world-and-dimensions.mdx#L520), [529](../../docs/scripting/world-and-dimensions.mdx#L529), [547](../../docs/scripting/world-and-dimensions.mdx#L547), [560](../../docs/scripting/world-and-dimensions.mdx#L560), [566](../../docs/scripting/world-and-dimensions.mdx#L566), [567](../../docs/scripting/world-and-dimensions.mdx#L567), [568](../../docs/scripting/world-and-dimensions.mdx#L568), [576](../../docs/scripting/world-and-dimensions.mdx#L576), [585](../../docs/scripting/world-and-dimensions.mdx#L585), [592](../../docs/scripting/world-and-dimensions.mdx#L592), [593](../../docs/scripting/world-and-dimensions.mdx#L593), [606](../../docs/scripting/world-and-dimensions.mdx#L606), [623](../../docs/scripting/world-and-dimensions.mdx#L623), [634](../../docs/scripting/world-and-dimensions.mdx#L634), [648](../../docs/scripting/world-and-dimensions.mdx#L648), [652](../../docs/scripting/world-and-dimensions.mdx#L652), [660](../../docs/scripting/world-and-dimensions.mdx#L660), [680](../../docs/scripting/world-and-dimensions.mdx#L680), [684](../../docs/scripting/world-and-dimensions.mdx#L684), [686](../../docs/scripting/world-and-dimensions.mdx#L686), [692](../../docs/scripting/world-and-dimensions.mdx#L692))

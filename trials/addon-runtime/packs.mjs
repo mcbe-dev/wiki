@@ -185,6 +185,55 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const locatorRp = uuid('framequery/rp');
+  scenario('framequery', root => {
+    const bp = pack(root, 'framequery', 'framequery', {}, undefined, version, '2.12.0',
+      [{ uuid: locatorRp, version }], [1, 26, 70]);
+    const base = join(root, 'behavior_packs/framequery');
+    const rp = join(root, 'resource_packs/framequery');
+    for (const p of [join(base, 'entities'), join(rp, 'entity'), join(rp, 'models/entity')]) {
+      mkdirSync(p, { recursive: true });
+    }
+    writeFileSync(join(base, 'scripts/find-marker.js'), readFileSync(new URL('find-marker.mjs', import.meta.url)));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki query markers', description: 'Disposable test world only',
+        uuid: locatorRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('framequery/resources'), version }]
+    });
+    for (const [name, width, height, texture] of [['pin', 0.25, 0.25, 'gold_block'], ['post', 1, 2, 'emerald_block']]) {
+      const identifier = 'aw:frame_' + name;
+      json(join(base, 'entities', name + '.json'), {
+        format_version: '1.21.90', 'minecraft:entity': {
+          description: { identifier, is_spawnable: false, is_summonable: true },
+          components: {
+            'minecraft:physics': { has_gravity: false, has_collision: false },
+            'minecraft:collision_box': { width, height },
+            'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+            'minecraft:type_family': { family: ['aw_frame'] },
+            'minecraft:health': { value: 1, max: 1 },
+            'minecraft:persistent': {}
+          }
+        }
+      });
+      json(join(rp, 'entity', name + '.entity.json'), {
+        format_version: '1.10.0', 'minecraft:client_entity': { description: {
+          identifier, materials: { default: 'entity_alphatest' }, textures: { default: 'textures/blocks/' + texture },
+          geometry: { default: 'geometry.aw.frame_' + name }, render_controllers: ['controller.render.default']
+        } }
+      });
+      json(join(rp, 'models/entity', name + '.geo.json'), {
+        format_version: '1.12.0', 'minecraft:geometry': [{
+          description: { identifier: 'geometry.aw.frame_' + name, texture_width: 64, texture_height: 64,
+            visible_bounds_width: 2, visible_bounds_height: 3, visible_bounds_offset: [0, 1, 0] },
+          bones: [{ name: 'marker', pivot: [0, 0, 0], cubes: [
+            { origin: [-8 * width, 0, -8 * width], size: [16 * width, 16 * height, 16 * width], uv: [0, 0] }
+          ] }]
+        }]
+      });
+    }
+    return [bp];
+  }, [{ pack_id: locatorRp, version }]);
   for (const [name, order] of Object.entries({
     registry: ['ask', 'offer'], registryrev: ['offer', 'ask'], registryone: ['ask']
   })) {

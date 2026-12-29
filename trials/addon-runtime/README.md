@@ -1094,3 +1094,13 @@ Windows 정식판 1.26.71.1, 한국어, 1920×1034. 실험과 멀티플레이를
 - 클래식에서 게임패드 방향키로 [토글에 포커스](results/folded-bothmixtarget.png)를 주고 [A로 펼친 뒤](results/folded-bothmixa.png) 약 1.8초 [그대로 뒀다](results/folded-bothmixidle.png). 클릭 없이 [마우스를 움직이자](results/folded-bothmixback.png) 5칸으로 돌아갔다. 반대로 [마우스로 펼치고 포인터만 옮긴 상태](results/folded-bothreverseaway.png)는 27칸이지만 [방향키를 누르면](results/folded-bothreversepad.png) 5칸이었다. `giftexpand`에서 [접고 포인터를 옮긴 뒤](results/folded-expandagainaway.png) [방향키를 눌렀을 때](results/folded-expandagainpad.png)는 27칸이었다. 입력을 바꿔도 상태가 유지된다고 가정하지 않는다.
 
 [네이티브 인덱스와 기본 상태](../../native-notes/addon-runtime/folded.md) · [일반 토글 대조](#retain)
+
+## framequery
+
+Windows 정식판 로컬과 무인 BDS 1.26.71.1 각각에서 실험을 끄고 `framequery` BP와 RP만 넣었다. 엔티티 형식 1.21.90, 최소 엔진 1.26.70, `@minecraft/server` 2.12.0. 평지 시험 월드에서 `(2,65,3)`과 `(-5,65,-7)` 주위를 비운다. 화면 대조용으로만 `2 64 3`에 다이아몬드 블록, `3 64 3`에 철 블록을 놓았다. 크리에이티브 플레이어 또는 BDS 콘솔에서 `scriptevent aw:frame run`을 한 번 실행한다. 서버에서는 `aw_frame` ticking area를 만들었다가 해제한다. 생성한 마커는 각 장면 후 제거한다.
+
+[스크립트](framequery.js)는 중력과 물리 충돌을 끈 마커의 생성 순서도 뒤집는다. [기록](results/framequery.json)은 두 실행에서 `done` 이전 187행이 모두 같아 합쳐 두었다. `shape`의 각 행은 이름, 기준점, 실제 AABB 중심, 반길이 순서다. 점은 `base` 상대 좌표다. 11장면마다 12개 변위와 소수·정수 위치 4개를 조회해 호스트별로 개체 포함 여부 1,644 + 548건을 대조했다. `first`는 원래 배열의 첫 개체, `hits`는 이 시험에서 만든 개체만 이름순으로 정렬한 값이다.
+
+1. `positive`와 `negative`에서 `lowTouch`와 `highTouch`의 면 접촉을 `lowGap`과 `highGap`의 1/256칸 틈과 비교한다. `zero`와 `block0` 사이에 경계 포함 여부가 바뀐다.
+2. `wide`의 몸이 넘어온 마커, `absent`의 빈 목적지, `double`의 중복을 [기준점 검사](find-marker.mjs)에 넣는다. `block0`과 `block1`의 `unique`가 각각 같은 결과를 내는지 본다.
+3. 마지막 `door`에서 [변위만 바꾼 결과](../../static/img/design/addon-runtime/framequery-volume.png)와 [기준점 조건을 붙인 결과](results/framequery-anchor.png)를 대조한다. `windowsPng`는 로컬에서만 찍었다. 실제 문 파괴를 흉내 내는 팩은 아니며 `remove()`는 시험 정리에만 쓴다.

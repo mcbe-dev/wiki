@@ -9,6 +9,7 @@ import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { findDoorMarker } from '../trials/addon-runtime/find-marker.mjs';
 import { xyTitle } from '../trials/addon-runtime/title-pin.mjs';
 import { outcropFiles, outcropModes } from '../trials/addon-runtime/outcrop.mjs';
 import { readOutcrop } from '../trials/addon-runtime/outcrop-log.mjs';
@@ -3839,4 +3840,49 @@ test('folded controls keep the last five original positions, reset on input chan
   assert.deepEqual(by.bothcarry.requests.map(a => a.to), [[59, 0], [12, 0]]);
   assert.deepEqual(by.bothreturn.requests.map(a => a.to), [[59, 0], [7, 22]]);
   assert.deepEqual(by.bothback.content.items[22], [22, 23]);
+});
+
+test('door marker queries distinguish touching boxes from a unique anchor on both hosts', () => {
+  const rows = result('framequery');
+  assert.equal(rows.length, 187);
+  let volumes = 0, blocks = 0;
+  const point = ([x, y, z]) => ({ x, y, z });
+  for (let i = 0; i < rows.length; i += 17) {
+    const { base, type, span, actors, scenario, reverse } = rows[i];
+    assert.deepEqual(span, [1, 2, 1]);
+    const queries = rows.slice(i + 1, i + 17);
+    assert.equal(new Set(queries.map(row => row.query)).size, 16);
+    for (const row of queries) {
+      assert.deepEqual(row.hosts, ['Windows', 'BDS']);
+      assert.equal(row.scenario, scenario);
+      assert.equal(row.reverse, reverse);
+      const origin = row.offset ?? [0, Number(row.query.at(-1)), 0];
+      const hits = actors.filter(([, , center, radius]) => center.every((v, axis) => {
+        const s = origin[axis], min = v - radius[axis], max = v + radius[axis];
+        if (!row.volume) return min < Math.floor(s) + 1 && max > Math.floor(s);
+        const end = s + row.volume[axis];
+        return min <= Math.max(s, end) + 1 && max >= Math.min(s, end);
+      }));
+      if (row.volume) volumes += actors.length;
+      else blocks += actors.length;
+      assert.deepEqual(hits.map(a => a[0]).sort(), row.hits);
+    }
+    const dimension = {
+      getEntitiesAtBlockLocation({ x, y, z }) {
+        assert.deepEqual([x, z], [base[0], base[2]]);
+        const names = queries.find(q => q.query === 'block' + (y - base[1])).hits;
+        return [{ id: 'other', typeId: 'other', location: point(base) },
+          ...actors.filter(([id]) => names.includes(id)).map(([id, p]) =>
+            ({ id, typeId: type, location: point(p.map((v, j) => base[j] + v)) }))];
+      }
+    };
+    for (const part of [0, 1]) {
+      const at = point([base[0] + 0.5, base[1] + part, base[2] + 0.5]);
+      const picked = findDoorMarker(dimension, at, part, type)?.id ?? null;
+      assert.equal(picked, queries.find(q => q.query === 'block' + part).unique);
+      assert.equal(picked, ['door', 'wide'].includes(scenario) ? 'front' : null);
+      assert.equal(findDoorMarker(dimension, at, 2, type), undefined);
+    }
+  }
+  assert.deepEqual([volumes, blocks], [1644, 548]);
 });
