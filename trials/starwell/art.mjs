@@ -8,7 +8,7 @@ if(fs.existsSync("build")) fs.rmSync("build",{recursive:true});
 fs.mkdirSync(out,{recursive:true});
 let seed=314159;
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
-const ink="#0b102b", white="#fff9dd", mint="#62f5d1", sun="#ffbe54";
+const ink="#0b102b", white="#fff9dd", white2="#ffffff", mint="#62f5d1", sun="#ffbe54";
 function paint(name,w,h,fn) {
   const a=createCanvas(w,h),c=a.getContext("2d");
   c.imageSmoothingEnabled=false;
@@ -58,6 +58,29 @@ for(const [tint,colors] of Object.entries({
   ["  23 "," 3221","32221","22210","1210 "," 10  "].forEach((row,y)=>{
     for(let x=0;x<5;x++) if(row[x]!==" ") b(row[x]==="3"?white:colors[+row[x]],x,y);
   });
+});
+paint("plate",9,9,(c,b)=>{
+  b(white2,2,0,5,9);b(white2,0,2,9,5);b(white2,1,1,7,7);
+});
+paint("wave",160,160,(c,b)=>{
+  for(let y=0;y<160;y++) for(let x=0;x<160;x++) {
+    const r=Math.hypot(x-79.5,y-79.5);
+    if(r>=76 && r<79) b(white,x,y);
+    else if(r>=66 && r<76 && (x+y)%2===0) b("#fff9dd"+Math.floor((r-65)*12).toString(16).padStart(2,"0"),x,y);
+  }
+});
+paint("bolt",9,11,(c,b)=>{
+  const rows=["   3321","  3321 "," 33221 ","332222 ","   321 ","  321  "," 321   "," 21    "," 1     "];
+  const each=fn=>rows.forEach((row,y)=>[...row].forEach((v,x)=>{ if(v!==" ") fn(v,x,y); }));
+  each((v,x,y)=>b(ink,x,y,3,3));
+  each((v,x,y)=>b(["#b3541c","#ffbe54","#fff9dd"][v-1],x+1,y+1));
+});
+paint("mist",340,191,(c,b)=>{
+  for(let y=0;y<191;y++) for(let x=0;x<340;x++) {
+    const v=Math.sin(x*.021+y*.034)+.7*Math.sin(x*.047-y*.061+2)+.45*Math.sin(x*.09+y*.12+4)+.25*Math.sin(x*.19-y*.17);
+    const level=Math.floor(v*2.1+[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5][(y&3)*4+(x&3)]/16-1.1);
+    if(level>0) b("#ffffff"+["12","1e","2b"][Math.min(2,level-1)],x,y);
+  }
 });
 paint("halo",46,46,(c,b,g)=>{g(23,23,23,"#ffc930dd");for(let i=0;i<80;i++){
   b(i%5===0?white:sun,23+16*Math.cos(i*.07854),23+16*Math.sin(i*.07854));

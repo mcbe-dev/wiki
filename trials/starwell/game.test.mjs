@@ -2,12 +2,13 @@ import {correct,trialGoal,expire,duration} from "./scripts/exploration.js";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
-import {fresh,read,start as newSession,tick,act,cap,combo,comet,levelText,message,preview as previewText,rate,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+import {fresh,read,start as newSession,tick,act,combo,comet,crystal,levelText,message,order,preview as previewText,rate,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+import {awayHours,burstMs,chargeFull,cometMs,comboMs,goals,goalState,starPoints,talentMax,talents} from "./scripts/progress.js";
 
 import {dictionary} from "./languages.mjs";
 import {translator} from "./scripts/translate.js";
 import {controls,consoleBox,faceDistance,spot} from "./scripts/controls.js";
-import {common,pages,frame,virtualIndex,changes,inputs,startSlot,startID,decodeEvent,refreshMark,refreshTicks} from "./scripts/layout.js";
+import {common,pages,pageIndex,frame,virtualIndex,changes,inputs,startSlot,startID,decodeEvent,refreshMark,refreshTicks} from "./scripts/layout.js";
 const ko=translator(dictionary,"ko_KR"), en=translator(dictionary,"en_US");
 const start=g=>newSession(g,ko),preview=(g,i)=>previewText(g,i,ko);
 
@@ -19,14 +20,15 @@ test("virtual bridge ignores malformed messages and preserves typed slot updates
 });
 
 test("the 54-cell host has a unique position for every simultaneously visible field",()=>{
-  assert.equal(virtualIndex.size,90);
-  const cache=Array.from({length:90},(_,i)=>"value"+i);
+  assert.equal(virtualIndex.size,new Set([...common,...pages.flat(),63]).size);
+  assert.ok(inputs.every(id=>virtualIndex.has(id)));
+  const cache=Array.from({length:114},(_,i)=>"value"+i);
   const title=frame([],3,0);
   assert.equal(title[startSlot],startID);
   assert.deepEqual(title.filter(v=>typeof v==="number"),[9,90]);
   let old=title;
-  for(const [menu,tab] of [[0,0],[0,1],[0,2],[1,2],[2,0],[0,0]]) {
-    const logical=[...common,...pages[menu?3:tab]];
+  for(const [menu,tab] of [[0,0],[0,1],[0,2],[0,3],[1,2],[2,0],[0,0]]) {
+    const logical=[...common,...pages[pageIndex(menu,tab)]];
     const physical=logical.map(id=>virtualIndex.get(id));
     assert.equal(new Set(physical).size,logical.length);
     assert.ok(physical.every(i=>i<startSlot));
@@ -121,7 +123,7 @@ test("language follows the client without storing translated strings in a save",
   assert.equal(translator(dictionary,"fr_FR")("start"),"Right-click to start");
   const g=fresh(0),s=newSession(g,en);
   assert.equal(s.note,"Mine the glowing crystal");
-  assert.equal(previewText(g,0,en),"4 per sec");
+  assert.equal(previewText(g,0,en),"1 > 4 /s");
   act(g,s,50,0);act(g,s,52,0);
   assert.equal(s.note,"Follow the gold crystal");
   for(let i=0;i<5;i++) act(g,s,s.target,500*i);
@@ -189,9 +191,9 @@ test("a passing comet expires after 3.6s, changes direction and rewards once",()
   act(g,s,9,58100);
   act(g,s,9,58500);
   assert.equal(comet(s,58500),-1,"closing the log must not rewind a pass");
-  assert.equal(preview(g,0),"초당 4");
-  assert.equal(preview(g,1),"회당 7");
-  assert.equal(preview(g,2),"전체 ×1.5");
+  assert.equal(preview(g,0),"초당 1 > 4");
+  assert.equal(preview(g,1),"회당 3 > 7");
+  assert.equal(preview(g,2),"전체 ×1 > ×1.5");
   assert.deepEqual(g.levels,[0,0,0]);
 });
 test("four headings share two input slots and compose 33 heights without rewinding",()=>{
@@ -234,7 +236,7 @@ test("rapid mining overlaps on the same crystal, retaining each color and amount
   assert.deepEqual(impactFields(s,1000),impactFields(start(g),0));
 });
 test("save round trip, clock rollback, cap and fractional accumulation",()=>{
-  const g=fresh(1000);
+  const g=fresh(1000),cap=awayHours(g)*3600;
   g.levels[0]=1;
   tick(g,1125);
   const restored=read(JSON.stringify(g),3000);
@@ -355,7 +357,7 @@ test("expedition persists, cannot be replaced, grants its origin relic once, and
 test("migration preserves purchased levels and unlocked worlds, rebirth retains archive",()=>{
   const old={v:1,time:90,dust:120,levels:[1,2,3],zone:3,stars:0,hits:1,best:1,total:123};
   const g=read(JSON.stringify(old),100),u=start(g);
-  assert.equal(g.v,2); assert.deepEqual(g.records,[1,1,1,0]);
+  assert.equal(g.v,3); assert.deepEqual(g.records,[1,1,1,0]);
   assert.equal(levelText(g,0),"Lv. 2");
   g.modules=[1,2,3];g.chips=4;g.records[3]=3;g.dust=price(g);
   act(g,u,8,100);act(g,u,11,100);
@@ -374,6 +376,96 @@ test("an excavation returning mid-trial never moves the goalposts",()=>{
   assert.equal(u.trial,null);
   assert.equal(g.records[0],2);
   assert.equal(g.chips,4);
+});
+test("goals pay once, in order, only when reached",()=>{
+  const g=fresh(0),u=start(g);
+  assert.equal(act(g,u,91,0),"menu");
+  assert.equal(g.goal+g.chips,0);
+  g.hits=5;
+  const before=g.dust;
+  assert.equal(act(g,u,91,0),"surge");
+  assert.equal(g.goal,1);
+  assert.equal(g.chips,goals[0].chips);
+  assert.ok(g.dust>before);
+  act(g,u,91,0);
+  assert.equal(g.goal,1);
+  g.goal=goals.length;
+  assert.equal(goalState(g),null);
+  assert.equal(act(g,u,91,0),"menu");
+  for(const lang of Object.values(dictionary)) for(const k of goals.keys()) assert.ok(lang["goal."+k]);
+});
+test("overcharge needs full energy, turns every crystal gold and pays triple until it ends",()=>{
+  const g=fresh(0),u=start(g);
+  assert.equal(act(g,u,93,0),"deny");
+  while(g.charge<chargeFull) act(g,u,u.target,0);
+  assert.equal(act(g,u,93,0),"travel");
+  assert.equal(g.charge,0);
+  assert.equal(act(g,u,93,0),"");
+  u.combo=0;
+  const other=(u.target+1)%5,before=g.dust;
+  assert.equal(crystal(u,other,0),"gold");
+  assert.equal(act(g,u,other,0),"perfect");
+  assert.equal(g.dust-before,18);
+  assert.equal(g.charge,0);
+  assert.equal(crystal(u,(u.target+1)%5,burstMs(g)),"blue");
+});
+test("a field trial ends overcharge and blocks a new one",()=>{
+  const g=fresh(0),u=start(g);
+  g.charge=chargeFull;
+  act(g,u,93,0);act(g,u,50,0);act(g,u,52,0);
+  assert.equal(crystal(u,(u.target+1)%5,1),"blue");
+  g.charge=chargeFull;
+  assert.equal(act(g,u,93,1),"deny");
+  assert.equal(g.charge,chargeFull);
+});
+test("bulk orders cost the sum of single purchases and stay inside the balance",()=>{
+  const g=fresh(0),u=start(g),single=fresh(0);
+  let sum=0;
+  for(let k=0;k<10;k++) { sum+=cost(single,0); single.levels[0]++; }
+  act(g,u,96,0);
+  g.dust=sum-1;
+  assert.equal(act(g,u,5,0),"deny");
+  g.dust=sum;
+  assert.equal(act(g,u,5,0),"buy");
+  assert.equal(g.levels[0],10);
+  assert.equal(g.dust,0);
+  act(g,u,96,0);
+  g.dust=cost(g,1)*4;
+  const {count,total}=order(g,1,maxLevel);
+  act(g,u,6,0);
+  assert.equal(g.levels[1],count);
+  assert.ok(count>1 && total<=cost(fresh(0),1)*4);
+  g.levels[2]=maxLevel-2;g.dust=1e300;
+  act(g,u,7,0);
+  assert.equal(g.levels[2],maxLevel);
+});
+test("star points buy talents that survive rebirth and change the rules",()=>{
+  const g=fresh(0),u=start(g);
+  act(g,u,95,0);
+  assert.equal(act(g,u,100,0),"deny");
+  g.stars=talents.length;
+  const base=[comboMs(g),cometMs(g),burstMs(g),awayHours(g)];
+  for(let k=0;k<talents.length;k++) assert.equal(act(g,u,100+k,0),"buy");
+  assert.equal(starPoints(g),0);
+  assert.deepEqual([comboMs(g),cometMs(g),burstMs(g),awayHours(g)].map((v,i)=>v-base[i]),[1000,-4000,2000,4]);
+  assert.equal(act(g,u,100,0),"deny");
+  assert.deepEqual(read(JSON.stringify(g),0),g);
+  g.zone=3;g.records=[1,1,1,1];g.dust=price(g);
+  act(g,u,49,0);act(g,u,8,0);act(g,u,11,0);
+  assert.deepEqual(g.levels,[3,3,0]);
+  assert.deepEqual(g.talents,talents.map(()=>1));
+  assert.equal(starPoints(g),1);
+  g.stars=20;g.talents[0]=talentMax;
+  act(g,u,95,0);
+  assert.equal(act(g,u,100,0),"deny");
+});
+test("a version 2 save gains progress fields and overspent talents are rejected",()=>{
+  const {goal,talents:_,comets,bursts,charge,...old}=fresh(0);
+  const g=read(JSON.stringify({...old,v:2,stars:2,dust:7}),0);
+  assert.equal(g.dust,7);
+  assert.equal(starPoints(g),2);
+  g.talents[0]=3;
+  assert.throws(()=>read(JSON.stringify(g),0));
 });
 test("first research upgrade works at level one including saved transport",()=>{
   const g=fresh(0),u=start(g);g.chips=2;

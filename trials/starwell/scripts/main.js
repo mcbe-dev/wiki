@@ -1,11 +1,12 @@
 import {world,system,ItemStack,HudElement,HudVisibility,InputPermissionCategory,ScriptEventSource} from "@minecraft/server";
-import {inputs,MARK,TAG,eventIn,eventOut,frame,changes,startID,decodeEvent,factoryKeys,refreshTicks,refreshMark} from "./layout.js";
+import {MARK,TAG,eventIn,eventOut,frame,changes,startID,decodeEvent,factoryKeys,refreshTicks,refreshMark} from "./layout.js";
 import {controls,spot} from "./controls.js";
 import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialGoal} from "./exploration.js";
-import {act,clearEffects,combo,comet,cost,fmt,impactFields,levelText,maxLevel,maxStars,message,power,preview,price,rateText,read,sectors,start,tick,tools} from "./game.js";
+import {burstMs,bursting,chargeFull,cometMs,comboMs,goalState,starPoints,talentMax,talents} from "./progress.js";
+import {act,bulkModes,clearEffects,combo,comet,crystal,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,rateText,read,sectors,start,tick,tools} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -50,9 +51,7 @@ function entityTitle(s,title="launch") {
   s.u.menu=0;
   s.box=p.dimension.spawnEntity(ID,spot(p));
   s.box.nameTag=TAG;
-  s.cache=[];
-  const c=bag(s.box);
-  for(const i of inputs) c.setItem(i,marker(i));
+  s.last=[];
   render(s,Date.now());
   showTitle(s,title);
   if(old?.isValid) old.remove();
@@ -67,17 +66,27 @@ function pauseVirtual(s) {
   showTitle(s,"pause");
   send(s,"close");
 }
+function paint(c,i,value) {
+  if(value===null) return c.setItem(i);
+  if(typeof value==="number") return c.setItem(i,marker(value));
+  const item=new ItemStack("minecraft:paper");
+  item.nameTag=value;
+  c.setItem(i,item);
+}
+function taken(c,last) {
+  const pressed=[];
+  last.forEach((value,i)=>{
+    if(typeof value!=="number" || c.getSlot(i).hasItem()) return;
+    c.setItem(i,marker(value));
+    pressed.push(value);
+  });
+  return pressed;
+}
 function render(s,now) {
-  const {g,u,box,cache}=s;
-  const c=box && bag(box),t=u.t;
+  const {g,u,box,cache}=s,t=u.t;
   const set=(i,t)=>{
     const text=String(t);
     if(cache[i]===text) return;
-    if(c) {
-      const item=new ItemStack("minecraft:paper");
-      item.nameTag=text;
-      c.setItem(i,item);
-    }
     cache[i]=text;
     if(factoryKeys.includes(i)) s.refresh=refreshTicks;
   };
@@ -85,31 +94,37 @@ function render(s,now) {
   const n=combo(u,now), last=g.zone===sectors.length-1;
   set(15,fmt(g.dust)+refreshMark(s.refresh));
   set(16,t("rate",rateText(g))); set(17,t("power",fmt(power(g))));
-  set(18,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
-    n ? t("streak",n,5-n%5) : t("double"));
+  const boosted=!u.trial && bursting(u,now),goal=goalState(g);
+  set(18,!goal ? t("goalsdone") : goal.done ? t("goalready",goal.chips) : t("goal."+g.goal)+"   "+goal.value+"/"+goal.need);
+  set(92,goal ? 100-Math.floor(goal.value/goal.need*100) : 100);
+  set(94,boosted ? 100-Math.ceil((u.burst-now)/burstMs(g)*100) : chargeFull-g.charge);
   set(19,message(g,u));
   set(20,Math.max(0,100-Math.floor(g.dust/price(g)*100)));
   set(21,fmt(g.dust)+" / "+fmt(price(g)));
   set(22,!g.records[g.zone] ? t("find") : last ? t(g.stars===maxStars?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
-  set(23,"0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
+  set(23,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
+    boosted ? t("bursting",Math.ceil((u.burst-now)/1000)) :
+    n ? t("streak",n,5-n%5) : "0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
   set(24,t("stars",g.stars,g.stars+1));
-  set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/40) : 100);
-  set(26,g.dust>=price(g) && g.records[g.zone]>0 ? 1 : 0);
+  set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/comboMs(g)*100) : 100);
+  let affordable=g.dust>=price(g) && g.records[g.zone]>0 ? 8 : 0;
   for(let j=0;j<3;j++) {
     const max=g.levels[j]===maxLevel;
     set(27+j,t(tools[j])+"  "+levelText(g,j));
-    set(44+j,preview(g,j,t));
-    set(30+j,max?"MAX":fmt(cost(g,j)));
-    set(33+j,!max && g.dust>=cost(g,j)?1:0);
+    const {count,total}=order(g,j,bulkModes[u.bulk]);
+    set(44+j,preview(g,j,t,count));
+    set(30+j,max?"MAX":fmt(total));
+    if(!max && g.dust>=total) affordable+=1<<j;
   }
+  set(33,affordable);
+  set(97,t("bulk."+u.bulk));
   set(36,t("stats",fmt(g.hits),g.best));
   set(37,t("total",fmt(g.total)));
   set(38,t("boost",g.stars+1,g.stars+2));
-  set(39,g.levels[0] ? 1 : 0);
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
-  const direction=s.open ? comet(u,now) : -1;
+  const direction=s.open ? comet(u,now,Math.random,cometMs(g)) : -1;
   set(63,u.flightHeight);
   set(47,direction+1);
   set(48,now<u.accentUntil ? u.accent : "idle");
@@ -134,14 +149,21 @@ function render(s,now) {
   set(83,t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
   set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
     t(flight && g.records[flight.zone]===3 ? "fullreward" : "relicreward"));
-  for(let i=0;i<5;i++) set(85+i,u.trial?.danger===i ? "lava" : u.target===i ? "gold" : "blue");
+  for(let k=0;k<talents.length;k++) set(106+k,g.talents[k]+" / "+talentMax);
+  set(112,t("points",starPoints(g)));
+  set(113,t("stars",g.stars,g.stars+1));
+  const lit={d1:g.levels[0]>0,o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal?.done,
+    t1:starPoints(g)>0 && g.talents.some(v=>v<talentMax)};
+  set(85,[0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join("")+Object.keys(lit).filter(k=>lit[k]).join(""));
   set(13,g.zone); set(59,u.tab); set(12,u.menu);
+  const next=frame(cache,u.menu,u.tab),diff=changes(next,s.last);
   if(s.mode==="virtual") {
-    const next=frame(cache,u.menu,u.tab);
-    const diff=changes(next,s.last);
     if(diff.length) send(s,"render",diff);
-    s.last=next;
+  } else {
+    const c=bag(box);
+    for(const [i,value] of diff) paint(c,i,value);
   }
+  s.last=next;
 }
 function finish(id,message="") {
   const s=sessions.get(id);
@@ -208,11 +230,8 @@ function update(s) {
   }
   const now=Date.now(), c=box && bag(box);
   let changed=false;
-  for(const i of c?inputs:s.queue.splice(0)) {
-    if(c) {
-      if(c.getSlot(i).hasItem()) continue;
-      c.setItem(i,marker(i));
-    } else {
+  for(const i of c?taken(c,s.last):s.queue.splice(0)) {
+    if(!c) {
       if(!s.last.includes(i)) continue;
       if(u.menu===3) {
         if(i===9) return pauseVirtual(s);
@@ -228,6 +247,7 @@ function update(s) {
       u.menu=0;
       u.trial=null;
       u.combo=0;
+      u.burst=0;
       u.note=u.t("resumed");
       clearEffects(u);
       if(s.mode==="virtual") {

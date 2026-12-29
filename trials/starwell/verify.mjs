@@ -6,6 +6,7 @@ import {dictionary,locales} from "./languages.mjs";
 import {consoleBox} from "./scripts/controls.js";
 import {cells,palettes,sheets} from "./planet.mjs";
 import {crossingMs,flightRange,lanes} from "./scripts/game.js";
+import {inputs,startSlot,virtualIndex} from "./scripts/layout.js";
 const get=ext=>readFileSync(new URL("./build/Starwell."+ext,import.meta.url));
 const addon=unzipSync(get("mcaddon")),beta=unzipSync(get("mcworld"));
 const world=unzipSync(readFileSync(new URL("./build/Starwell-stable.mcworld",import.meta.url)));
@@ -81,17 +82,15 @@ function walk(o) {
     assert.ok(o.localize && dictionary.en_US[o.text.slice(9)],o.text);
   }
   if(o.texture?.startsWith("textures/starwell/")) assert.ok(addon["rp/"+o.texture+".png"],o.texture);
-  if(o.collection_index>=85 && o.collection_index<90) {
+  const token=o.collection_index===virtualIndex.get(85) && o.bindings?.map(b=>b.source_property_name?.match(/^\(#all - '([bgl])(\d)'\)$/)).find(Boolean);
+  if(token) {
     const layers=(o.controls??[]).flatMap(Object.values);
     assert.ok(!layers.some(c=>c.texture==="textures/ui/White"),"Solid backdrop behind a crystal");
-    for(const [sprite,state] of [["ore","gold"],["alarm","lava"],["shard","blue"]]) {
-      if(!layers.some(c=>c.texture==="textures/starwell/"+sprite)) continue;
-      assert.ok(o.bindings.some(b=>b.source_property_name?.includes("'x"+state+"'")));
-      deposits[o.collection_index-85].push(state);
-    }
+    assert.ok(layers.some(c=>c.texture==="textures/starwell/"+{b:"shard",g:"ore",l:"alarm"}[token[1]]));
+    deposits[token[2]].push(token[1]);
   }
   if(o.type==="button" && o.collection_index!==undefined) count.add(o.collection_index);
-  if(o.collection_index!==undefined) assert.ok(o.collection_index<90);
+  if(o.collection_index!==undefined) assert.ok(o.collection_index<54);
   for(const child of Object.values(o)) walk(child);
 }
 const isVirtual=k=>k==="virtual" || k.startsWith("v_");
@@ -123,7 +122,7 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
     const stack=tree[prefix+"cross"+i].controls[0].n0;
     assert.deepEqual(stack.offset,[-94,-2]);
     const spacer=stack.controls[0].n0;
-    assert.equal(spacer.collection_index,prefix?53:63);
+    assert.equal(spacer.collection_index,startSlot);
     assert.equal(spacer.bindings[1].target_property_name,"#size_binding_y_absolute");
     const mover=stack.controls[1].n1.controls[0].n0;
     assert.ok(mover.anims.includes("@starwell.fly"+i));
@@ -131,7 +130,7 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
     const parts=mover.controls.flatMap(Object.values);
     assert.ok(parts.every(c=>!c.texture || c.texture==="textures/ui/White"));
     assert.deepEqual(parts.at(-1).size,mover.size);
-    assert.equal(parts.at(-1).controls[0].v.collection_index,(prefix?6:42)+i%2);
+    assert.equal(parts.at(-1).controls[0].v.collection_index,virtualIndex.get(42+i%2));
     for(const [x,y] of [fly.from,fly.to]) for(const item of parts) {
       assert.ok(Math.abs(x+item.offset[0])+item.size[0]/2<=93,"comet leaves the planet horizontally");
       assert.ok(Math.abs(y+item.offset[1])+item.size[1]/2+flightRange<=55,"comet overlaps the title or status");
@@ -139,12 +138,12 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
   }
 }
 assert.ok(!JSON.stringify(ui).includes("textures/starwell/tail"));
-assert.equal(indexes.size,54);
+assert.deepEqual(indexes,new Set(virtualIndex.values()));
 for(const key of ["ui/joystick_frame","ui/joystick_knob","ui/sprint","gui/controls/flyingascend","gui/controls/flyingdescend","gui/controls/large_button","gui/controls/large_button_pressed"]) {
   const {data}=pngjs.PNG.sync.read(Buffer.from(addon["rp/textures/"+key+".png"]));
   assert.equal(data.some((v,i)=>i%4===3 && v>0),key.includes("large_button"),key);
 }
-for(const states of deposits) assert.deepEqual(states.sort(),["blue","gold","lava"]);
+for(const states of deposits) assert.deepEqual(states.sort(),["b","g","l"]);
 const credits=Buffer.from(addon["rp/ICONS.md"]).toString();
 const sources=[...credits.matchAll(/^\| (\w+) \| \[main · [^\]]+\]\(https:\/\/github\.com\/PresentKim\/ai-generated-pixelart\/blob\/[a-f0-9]{40}\/[^)]+\.png\) \|$/gm)];
 const sprites=readdirSync(new URL("./assets",import.meta.url)).filter(s=>s.endsWith(".png")).sort();
@@ -162,7 +161,7 @@ for(const name of sprites) {
   assert.equal(bytes.readUInt32BE(16),16);
   assert.equal(bytes.readUInt32BE(20),16);
 }
-assert.deepEqual([...count].sort((a,b)=>a-b),[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58]);
+for(const id of inputs) assert.ok(count.has(virtualIndex.get(id)),"Missing button "+id);
 assert.ok(JSON.stringify(ui.pause).includes("button.menu_quit"));
 assert.ok(addon["rp/ui/pause_screen.json"]);
 const spun=new Map();
@@ -191,4 +190,4 @@ for(const [texture,chains] of spun) {
   }
 }
 assert.ok(get("mcaddon").length<1000000);
-console.log("Pack dependencies, textures, touch title, 25 inputs, world and size OK");
+console.log("Pack dependencies, textures, touch title, "+inputs.length+" inputs, world and size OK");

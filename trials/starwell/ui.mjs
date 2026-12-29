@@ -14,6 +14,8 @@ const base=(type,x,y,w,h,layer)=>({type,size:[w,h],offset:[x,y],layer});
 const group=(x,y,w,h,items,l=1)=>({...base("panel",x,y,w,h,l),controls:child(items)});
 const img=(id,x,y,w,h,l=1)=>({...base("image",x,y,w,h,l),texture:"textures/starwell/"+id});
 const box=(c,x,y,w,h,l=1,alpha=1)=>({...base("image",x,y,w,h,l),texture:"textures/ui/White",color:rgb(c),alpha});
+const plate=(c,x,y,w,h,l=1,alpha=1)=>({...img("plate",x,y,w,h,l),color:rgb(c),alpha,nineslice_size:3});
+const surface=(rim,fill,w,h)=>[plate(rim,0,0,w,h),plate(fill,0,0,w-2,h-2,2),box(white,0,2-h/2,w-8,1,3,.13)];
 const label=(text,x,y,w=140,c=white,scale=1,l=4)=>({...base("label",x,y,w,13,l),text,color:rgb(c),
   localize:text.startsWith("starwell."),font_scale_factor:scale,text_alignment:"center",shadow:false});
 const bind=(source_property_name,target_property_name="#visible")=>({binding_type:"view",source_property_name,target_property_name,binding_condition:"always"});
@@ -27,8 +29,18 @@ function live(i,x,y,w,c=white,scale=1,l=4,shadow=false) {
 function when(i,val,x,y,w,h,items,l=3) {
   return slot(i,x,y,w,h,{...group(0,0,w,h,items),visible:false,bindings:[raw,bind("(('x' + "+clean+") = 'x"+val+"')")]},l);
 }
-function progress(i,x,y,w,h,color) {
-  return slot(i,x,y,w,h,{...box(color,0,0,w,h),clip_direction:"left",clip_pixelperfect:false,keep_ratio:false,bindings:[raw,bind("(("+clean+" - 0) * .01)","#clip_ratio")]},7);
+// Cell 85 joins every on/off token. A token is present when removing it changes the text.
+function has(token,x,y,w,h,items,l=3) {
+  return slot(85,x,y,w,h,{...group(0,0,w,h,items),visible:false,
+    bindings:[raw,bind(clean,"#all"),bind("(#all - '"+token+"')","#rest"),bind("(not (#all = #rest))")]},l);
+}
+function affordable(bit,x,y,w,h,items,l=3) {
+  const values=Array.from({length:16},(_,v)=>v).filter(v=>v>>bit&1);
+  return slot(33,x,y,w,h,{...group(0,0,w,h,items),visible:false,
+    bindings:[raw,bind("('x' + "+clean+")","#mask"),bind("("+values.map(v=>"(#mask = 'x"+v+"')").join(" or ")+")")]},l);
+}
+function progress(i,x,y,w,h,color,clip_direction="left") {
+  return slot(i,x,y,w,h,{...box(color,0,0,w,h),clip_direction,clip_pixelperfect:false,keep_ratio:false,bindings:[raw,bind("(("+clean+" - 0) * .01)","#clip_ratio")]},7);
 }
 const action=(id,mode="global")=>({from_button_id:"button."+id,to_button_id:"button.container_auto_place",mapping_type:mode,consume_event:true});
 function button(i,x,y,w,h,face,keys=[]) {
@@ -149,21 +161,21 @@ write("hud_screen",{namespace:"hud",
 const points=[[-94,-2],[-126,-28],[-64,-31],[-126,28],[-65,25]];
 const craft=(i,[x,y])=>[
   // Each position has a single state. Never mask a blue crystal with an opaque tile.
-  when(85+i,"blue",x,y,16,16,[art("shard",16,16)],5),
-  when(85+i,"gold",x,y,46,46,[art("halo",46,46),img("ore",0,0,22,22,4)],6),
-  when(85+i,"lava",x,y,28,28,[art("alarm",24,24)],7),
+  has("b"+i,x,y,16,16,[art("shard",16,16)],5),
+  has("g"+i,x,y,46,46,[art("halo",46,46),img("ore",0,0,22,22,4)],6),
+  has("l"+i,x,y,28,28,[art("alarm",24,24)],7),
   button(i,x,y,34,34,t=>t?[img("aim",0,0,t===1?34:26,t===1?34:26)]:[])
 ];
+const toolColor=[teal,gold,"c79aff"],cardY=j=>-40+31*j;
 function card(j) {
-  const x=100,y=-36+34*j,c=[teal,gold,"c79aff"][j];
-  return [button(5+j,x,y,162,31,t=>[
-    box(t?c:edge,0,0,162,31),box(t===2?"28405d":t?"203350":panel,0,0,160,29,2),
-    img(["drone","lens","core"][j],-65,0,24,24,3),
-    t ? live(44+j,-13,7,86,c,.88) : label(["starwell.auto","starwell.manual","starwell.multiplier"][j],-13,7,86,blue,.84)
+  const x=100,y=cardY(j),c=toolColor[j];
+  return [button(5+j,x,y,162,29,t=>[
+    ...surface(t?c:edge,t===2?"28405d":t?"203350":panel,162,29),
+    plate(ink,-65,0,25,23,3,.7),img(["drone","lens","core"][j],-65,0,20,20,4)
   ]),
-  live(27+j,x-14,y-6,90,white,1,16),
-  when(33+j,1,x+53,y,45,18,[box(c,0,0,45,18,1,.24)],11),
-  live(30+j,x+53,y,46,c,1,14)];
+  live(27+j,x-9,y-6,92,white,1,16),live(44+j,x-9,y+6,92,blue,.88,16),
+  affordable(j,x+57,y,42,19,[plate(c,0,0,42,19,1,.34)],13),
+  live(30+j,x+57,y+2,42,white,1,16)];
 }
 // The shard drift and gravity are independent so chips arc past the point of impact.
 const flashes={},rewards=[];
@@ -218,11 +230,14 @@ for(const [j,lane] of [...lanes].entries()) {
 }
 const upgradeFlash=motion("upgradeFlash","alpha",.63,0,.42);
 for(let i=0;i<3;i++) {
-  sw["upgrade"+i]=group(0,0,380,210,[animate(box([teal,gold,"c79aff"][i],100,-36+34*i,162,31),upgradeFlash)]);
+  sw["upgrade"+i]=group(0,0,380,210,[animate(plate(toolColor[i],100,cardY(i),162,29),upgradeFlash)]);
   for(let k=0;k<2;k++) flashes["U"+i+k]="upgrade"+i;
 }
 sw.catchLight=group(0,0,380,210,[group(22,-96,1,1,[animate(img("shock",0,0,10,10),shockSize,shockFade)])]);
 flashes.C0=flashes.C1="catchLight";
+sw.ignite=group(0,0,380,210,[group(-94,-2,1,1,[animate(img("wave",0,0,20,20),
+  motion("igniteSize","size",[20,20],[164,164],.45),motion("igniteFade","alpha",1,0,.45,"in_quad"))])]);
+flashes.B0=flashes.B1="ignite";
 const streak=(d,v)=>[
   ...[0,1,2,3,4,5].flatMap(i=>{
     const x=(7+i*4)*d,y=-(2+i)*v;
@@ -250,19 +265,34 @@ for(let i=0;i<4;i++) {
 const passing=swap(47,"passing",{0:null,1:"cross0",2:"cross1",3:"cross2",4:"cross3"},35);
 const accent=swap(48,"accent",flashes,21);
 function tab(j) {
-  const x=45+55*j;
-  return group(x,-69,52,20,[
-    button(49+j,0,0,52,20,t=>[box(t?"28526a":panel,0,0,52,20)]),
-    when(59,j,0,0,52,20,[box("235663",0,0,52,20),box(teal,0,9,52,2,2)],14),
-    j===1?live(82,0,0,50,gold,1,18):label(j?"starwell.archive":"starwell.gear",0,0,50,white,1,18)
+  const x=39.5+41*j;
+  return group(x,-69,39,20,[
+    button([49,50,51,95][j],0,0,39,20,t=>[plate(t?"28526a":panel,0,0,39,20)]),
+    when(59,j,0,0,39,20,[plate("235663",0,0,39,20),box(teal,0,9,33,2,2)],14),
+    j===1?live(82,0,0,39,gold,1,18):label("starwell."+["gear","","archive","star"][j],0,0,39,white,1,18),
+    ...(j===3?[has("t1",15,-6,5,5,[{...box(gold,0,0,4,4),anims:["@starwell.glowUp"]}],19)]:[])
   ],10);
 }
 function tile(i,x,y,w,h,c) {
-  return button(i,x,y,w,h,t=>[box(t?white:c,0,0,w,h),box(t?"294367":panel,0,0,w-2,h-2,2)]);
+  return button(i,x,y,w,h,t=>surface(t?white:c,t?"294367":panel,w,h));
+}
+function constellation() {
+  const icons=["clock","ore","comet","core","drone","ship"];
+  return [
+    group(100,-46,162,19,surface(edge,panel,162,19),1),
+    live(112,62,-46,84,gold,.95,8),live(113,143,-46,72,blue,.88,8),
+    ...icons.flatMap((icon,k)=>{
+      const x=k%2?141:59,y=-14+43*Math.floor(k/2);
+      return [tile(100+k,x,y,80,40,edge),img(icon,x-28,y-9,16,16,16),
+        label("starwell.talent."+k,x+9,y-9,58,white,.95,16),
+        label("starwell.effect."+k,x,y+4,78,blue,.8,16),live(106+k,x,y+14,76,gold,.88,16)];
+    }),
+    label("starwell.pointhint",100,100,164,blue,.83)
+  ];
 }
 function expedition() {
   return [
-    box(panel,100,-19,162,70,1,.97),
+    group(100,-19,162,70,surface(edge,panel,162,70),0),
     img("radar",38,-34,28,28,4),
     live(60,113,-43,124,white,1.02),
     live(61,113,-29,136,blue,.87),
@@ -279,7 +309,7 @@ function expedition() {
       ];})
     ]),
     when(64,1,100,66,162,62,[
-      box(panel,0,0,162,60),bob("ship",-56,0,28,28),live(67,20,-14,116),
+      ...surface(edge,panel,162,60),bob("ship",-56,0,28,28),live(67,20,-14,116),
       live(68,20,1,120,gold),box(edge,20,16,102,3),progress(69,20,16,102,3,teal)
     ]),
     when(64,2,100,66,162,62,[
@@ -289,7 +319,7 @@ function expedition() {
   ];
 }
 function archive() {
-  return [box(panel,100,-31,162,47),
+  return [group(100,-31,162,47,surface(edge,panel,162,47),0),
     ...[0,1,2,3].flatMap(j=>[img("artifact"+j,40+j*40,-37,22,22,4),live(71+j,40+j*40,-18,38,blue,.77)]),
     box(ink,100,4,162,20,1,.64),
     img("chip",32,4,16,16,4),live(70,75,4,75,gold,.91),label("starwell.permanent",142,4,74,white,.94),
@@ -308,48 +338,80 @@ function planetEntry(profile,i) {
   return animate(planet(i,-94,-2,186,144,1),settle,orbitIn);
 }
 for(let i=0;i<4;i++) {
-  sw["sector"+i]=group(0,0,380,210,[desktop(planetEntry("desktop",i)),touch(planetEntry("touch",i))]);
+  const drift={...group(0,0,640,360,[{...img("mist",0,0,680,382,0),color:rgb(palettes[i][3])}],0),anims:["@starwell.driftOut"]};
+  sw["sector"+i]=group(0,0,380,210,[drift,desktop(planetEntry("desktop",i)),touch(planetEntry("touch",i))]);
 }
 const launch=[
-  button(8,100,76,162,45,t=>[box(t?teal:edge,0,0,162,45),box(t?"1c4652":"132e42",0,0,160,43,2),
-    img("ship",-59,-2,23,20,3)]),
-  when(26,1,100,76,161,44,[box(teal,0,0,161,44,1,.3)],11),
-  live(22,114,67,122,white,1,14),live(21,114,81,117,teal,.87,14),
-  box(edge,100,93,146,3,13),{...progress(20,100,93,146,3,teal),layer:14}
+  button(8,100,81,162,40,t=>[...surface(t?teal:edge,t?"1c4652":"132e42",162,40),img("ship",-62,-3,22,19,4)]),
+  affordable(3,100,81,162,40,[plate(teal,0,0,162,40,1,.3)],13),
+  live(22,112,72,122,white,1.05,16),live(21,112,84,117,teal,.9,16),
+  box(edge,100,94,146,3,15),{...progress(20,100,94,146,3,teal),layer:16}
+];
+const bulk=[
+  button(96,100,47,162,15,t=>surface(t?white:edge,t?"203350":ink,162,15)),
+  live(97,68,49,92,white,.9,16),label("starwell.bulkhint",145,49,66,blue,.8,16)
 ];
 sw.gearView=group(0,0,380,210,[
   ...[0,1,2].map(i=>arrive("tool"+i,card(i),30,0,i*.045,.22)),
-  arrive("launchPlate",launch,0,15,.12,.23)
+  arrive("bulkPlate",bulk,30,0,.135,.22),
+  arrive("launchPlate",launch,0,15,.16,.23)
 ]);
+sw.starView=arrive("constellation",constellation(),25,0,.045,.23);
+sw.driftOut={anim_type:"offset",from:[-14,-6],to:[14,6],duration:17,easing:"in_out_sine",next:"@starwell.driftBack"};
+sw.driftBack={anim_type:"offset",from:[14,6],to:[-14,-6],duration:17,easing:"in_out_sine",next:"@starwell.driftOut"};
+sw.waveSize={anim_type:"size",from:[104,104],to:[150,150],duration:.8,easing:"out_quad",next:"@starwell.waveSize"};
+sw.waveFade={anim_type:"alpha",from:.8,to:0,duration:.8,easing:"linear",next:"@starwell.waveFade"};
+sw.pulseUp={anim_type:"alpha",from:.35,to:1,duration:.34,easing:"in_out_sine",next:"@starwell.pulseDown"};
+sw.pulseDown={anim_type:"alpha",from:1,to:.35,duration:.34,easing:"in_out_sine",next:"@starwell.pulseUp"};
+sw.claimUp={...sw.pulseUp,from:.18,to:.5,duration:.6,next:"@starwell.claimDown"};
+sw.claimDown={...sw.pulseDown,from:.5,to:.18,duration:.6,next:"@starwell.claimUp"};
+const surge=has("o1",-94,-2,186,144,[
+  {...img("aura",0,0,150,144),color:rgb(gold),anims:["@starwell.pulseUp"]},
+  {...img("wave",0,0,104,104,2),color:rgb(gold),anims:["@starwell.waveSize","@starwell.waveFade"]}
+],3);
+const reactor=[
+  has("c1",-17,38,60,60,[{...art("halo",60,60),anims:["@starwell.pulseUp"]}],7),
+  button(93,-17,38,34,34,t=>surface(t?gold:edge,t===2?"28405d":panel,34,34)),
+  {...progress(94,-17,38,30,30,"c98a2b","down"),layer:13},
+  img("bolt",-17,38,18,22,17),
+  has("c1",-22,15,62,13,[label("starwell.overcharge",0,0,62,gold,.85)],17)
+];
+const mission=[
+  button(91,-94,90,178,25,t=>[...surface(t?gold:edge,t?"203350":panel,178,25)]),
+  has("r1",-94,90,178,25,[{...plate(gold,0,0,178,25),anims:["@starwell.claimUp"]}],13),
+  img("chip",-172,90,16,16,17),live(18,-86,87,150,white,.95,17),
+  box(edge,-86,96,144,3,15),{...progress(92,-86,96,144,3,gold),layer:16}
+];
 sw.missionView=arrive("mission",expedition(),0,16,.045,.23);
 sw.relicView=arrive("collection",archive(),25,0,.045,.23);
 sw.playView=group(0,0,380,210,[
   swap(13,"planet",{0:"sector0",1:"sector1",2:"sector2",3:"sector3"},1),
   arrive("deposits",points.flatMap((p,i)=>craft(i,p)),0,8,.08,.24,4),
-  when(39,1,-162,36,24,20,[bob("drone",0,0,24,20)],7),
+  has("d1",-166,40,24,20,[bob("drone",0,0,24,20)],7),
+  surge,arrive("reactor",reactor,0,14,.1,.24,3),
   arrive("heading",[
     live(23,-94,-71,152,white,1.12),
-    img("word",-145,-96,78,14,5),live(24,-78,-96,54,blue,.83),live(17,-25,-96,60,blue,.84),
+    img("word",-145,-96,78,14,5),live(24,-78,-95,58,blue,.85),live(17,-25,-95,60,white,.95),
     img("ore",22,-96,14,14,6),live(15,67,-95,72,gold,1.32),live(16,117,-96,68,teal,.95),
     box(edge,0,-82,376,1,4),
     button(9,169,-96,42,18,t=>[desktop(label("Esc",-8,0,24,t?gold:blue,.8)),...[-4,0,4].flatMap(y=>[
       desktop(box(t?gold:white,11,y,13,2)),touch(box(t?gold:white,0,y,18,2))])],keys)
   ],0,-19,0,.25),
   arrive("readout",[
-    box(ink,-93,79,178,41,3,.64),
-    live(18,-93,67,170,gold),box(edge,-93,78,110,2,5),progress(25,-93,78,110,2,gold),
-    live(19,-93,92,191,teal,.91)
+    plate(ink,-94,67,178,18,3,.72),
+    live(19,-94,65,178,teal,.95),box(edge,-94,73,110,2,5),progress(25,-94,73,110,2,gold),
+    ...mission
   ],0,19,.07,.26,6),
-  arrive("tabs",[box(edge,3,10,1,165,4),...[0,1,2].map(j=>tab(j))],18,0,0,.18),
-  swap(59,"tab",{0:"gearView",1:"missionView",2:"relicView"},6),
+  arrive("tabs",[box(edge,5,10,1,165,4),...[0,1,2,3].map(j=>tab(j))],18,0,0,.18),
+  swap(59,"tab",{0:"gearView",1:"missionView",2:"relicView",3:"starView"},6),
   ...rewards,passing,accent
 ]);
 function menu(confirm,virtual=false) {
   const item=(i,x,text,c)=>button(i,x,69,112,25,t=>[
-    box(t?white:c,0,0,112,25),label(text,0,0,112,ink)
+    plate(t?white:c,0,0,112,25),label(text,0,0,112,ink)
   ],i===9?keys:[]);
-  const options=button(14,0,30,234,25,t=>[box(t?white:gold,0,0,234,25),label("starwell.touchoptions",0,0,232,ink)]);
-  return [box(edge,0,0,286,190),box(panel,0,0,284,188,2),
+  const options=button(14,0,30,234,25,t=>[plate(t?white:gold,0,0,234,25),label("starwell.touchoptions",0,0,232,ink)]);
+  return [...surface(edge,panel,286,190),
     img("word",0,-72,94,16,4),
     label(confirm?"starwell.confirm":"starwell.log",0,-46,232,white,1.3),
     live(36,0,-22,250,teal),live(37,0,-7,250,gold),
@@ -385,13 +447,14 @@ const inject=mod("controls",[{"sw_overlay@starwell.overlay":{}}]);
 const consoleScreen={force_render_below:true,$screen_animations:[],$background_animations:[]};
 write("chest_screen",{namespace:"chest",small_chest_screen:consoleScreen,small_chest_panel:inject,"small_chest_panel/root_panel":hide});
 write("pocket_containers",{namespace:"pocket_containers",panel:inject,header_area:hide,background_panel:hide,half_screen:hide});
-// Reuse the game controls while compiling the virtual host's 54-cell layout.
-const virtualize=o=>JSON.parse(JSON.stringify(o,(key,v)=>{
+// Controls are written with logical ids. Compile them to the shared 54-cell layout of each host.
+const compile=(o,virtual)=>JSON.parse(JSON.stringify(o,(key,v)=>{
   if(key==="collection_index") {
     const slot=v===startID?startSlot:virtualIndex.get(v);
-    if(slot===undefined) throw Error("Unmapped virtual slot "+v);
+    if(slot===undefined) throw Error("Unmapped slot "+v);
     return slot;
   }
+  if(!virtual) return v;
   if(key==="maximum_grid_items") return 54;
   if(v==="container_items") return "virtual_container_items";
   if(typeof v==="string" && v.startsWith("@starwell.") && templates.has(v.slice(10))) return "@starwell.v_"+v.slice(10);
@@ -399,7 +462,8 @@ const virtualize=o=>JSON.parse(JSON.stringify(o,(key,v)=>{
 }));
 for(const name of templates) {
   if(!sw[name]) throw Error("Missing view "+name);
-  sw["v_"+name]=virtualize(name==="journal"?arrive("journal",menu(false,true),0,19,0,.18):sw[name]);
+  sw["v_"+name]=compile(name==="journal"?arrive("journal",menu(false,true),0,19,0,.18):sw[name],true);
+  sw[name]=compile(sw[name],false);
 }
 const intro=[
   desktop(group(0,0,380,210,titleArt)),touch(group(0,0,380,210,mobileArt)),
@@ -409,7 +473,8 @@ const intro=[
   desktop({...button(9,83,67,158,22,t=>[label("starwell.virtualhint",0,0,158,t?white:blue,.88)],keys),layer:12}),
   touch({...button(9,0,73,158,22,t=>[label("starwell.virtualhint",0,0,158,t?white:blue,.88)],keys),layer:12})
 ];
-sw.virtual=virtualize(overlay(intro));
+sw.virtual=compile(overlay(intro),true);
+sw.overlay=compile(sw.overlay,false);
 const virtualInject=mod("controls",[{"sw_overlay@starwell.virtual":{}}]);
 write("virtual_container_screen",{namespace:"virtual_container",virtual_container_screen:consoleScreen,
   desktop_panel:virtualInject,"desktop_panel/root_panel":hide,pocket_panel:virtualInject,
