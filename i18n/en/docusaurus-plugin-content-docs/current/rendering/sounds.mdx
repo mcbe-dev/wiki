@@ -5,6 +5,10 @@ sidebar_position: 8
 sources: [bedrock-wiki, ms-learn, bedrock-samples, private-research]
 ---
 
+import Chime from '@site/src/examples/Chime.mdx';
+import ChimeEvents from '@site/src/examples/ChimeEvents.mdx';
+import ChimeDefinition from '@site/src/examples/ChimeDefinition.mdx';
+
 # Sounds
 
 This page is based on the Bedrock Wiki (commit 0930b39) and Microsoft Learn (a9fd1c0), and the last section holds sound-related fragments from the community research.
@@ -150,6 +154,47 @@ This is a minimal example in the vanilla shape, and its behavior was not confirm
 ```
 
 Measurement: I put map sounds on the `spawn` and `hurt` events and tried to confirm them with subtitles, but the variant subtitles did not appear. The log had no errors. Whether a variant actually changes the sound could not be measured `{measured}`.
+
+## When an entity responds without a sound
+
+If the door opens silently, check **whether the interaction fired** and **how the name resolves** separately. Start with `"play_sounds": ["vault.open_shutter"]` for a vault. Supply a sound event recognized by the game. To use a custom definition such as `aw.chime`, map that event **for this entity** in `sounds.json` at the RP root.
+
+**BP · `minecraft:interact.interactions[0]`**
+
+<Chime />
+
+**RP · `sounds.json`**
+
+<ChimeEvents />
+
+**RP · `sounds/sound_definitions.json`**
+
+<ChimeDefinition />
+
+Add `RP/sounds/aw_chime.ogg` and put `subtitles.aw.chime=Bell rings` in `texts/en_US.lang`. The BP event `aw:press` toggles the indicator property. In the script-free demo, four clicks produced the same Korean caption four times while the light alternated on and off. `{measured}`
+
+![The teal light and a Korean bell caption after one click](/img/design/addon-runtime/chime-demo-1.jpg)
+
+### Compare names and playback paths
+
+| Input | Observation |
+| --- | --- |
+| `vault.open` or `aw.chime` in `play_sounds` | The interaction and `aw:press` fired. The decoded `LevelSoundEvent` name was `undefined` and no caption appeared. Wrapping `vault.open` in an array gave the same result. |
+| `vault.open_shutter` in `play_sounds` | A string and a single-element array both showed the vault caption before remapping. Use the [documented array form](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable). |
+| `vault.open` in the [`play_sound.sound` action](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/play_sound?view=minecraft-bedrock-stable) | The content log required a valid `sound`. Using `vault.open_shutter` showed a vault or bell caption according to the mapping. |
+| `vault.open` or `aw.chime` via `Dimension.playSound` | With both definitions in the same RP, direct playback produced `PlaySound` and the two distinct custom captions. |
+
+Omitting just `on_interact` still produced both interaction callbacks and the bell caption mapped to `milk`. Using `play_sounds` and script playback together sent two sound packets for one click. Pick one path. `{measured}`
+
+### When the interaction itself is missing
+
+Of 124 clicks across two worlds, 81 produced both interaction callbacks. Of those, 79 fired `aw:press`. The other two omitted `on_interact` as described above. If both callbacks are missing, try moving closer. A view ray with a maximum distance of 7 picked up the entity in all 124 cases.
+
+We aimed horizontally along the centerline and varied the gap from the player's feet to the **front of the scaled collision box**. Survival succeeded at 2.9999 blocks and failed at 3.0. Creative succeeded at 5.69 and failed at 5.70. With width 1, scale 3, invisibility and `renders_when_invisible`, the interaction and vault caption both worked at 2.999 in Survival and 5.69 in Creative. In this setup the ray's `distance` was 0.1 shorter than the stated gap. `{measured}`
+
+Windows retail 1.26.71.1, local flat worlds, experiments off, one BP/RP pair per world, minimum engine 1.26.70, entity format 1.21.90 and `@minecraft/server` 2.12.0 for instrumentation. We checked packets and Korean captions. Output volume, oblique angles, mobile and remote play remain untested.
+
+[Reproduce and build the script-free bell](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#chime) · [Click log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chime.json) · [Event lookup](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chime.md)
 
 ## Replacing vanilla sounds
 

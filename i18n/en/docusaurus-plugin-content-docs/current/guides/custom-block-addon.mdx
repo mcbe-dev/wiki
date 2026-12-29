@@ -17,6 +17,7 @@ import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceMani
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
 import ToggleAtlasExample from '@site/src/examples/ToggleAtlas.mdx';
 import ToggleScriptExample from '@site/src/examples/ToggleScript.mdx';
+import TimberFace from '@site/src/examples/TimberFace.mdx';
 
 The block JSON in the behavior pack (BP) sets what the block is and how it behaves, and the resource pack (RP) gives its textures, model and name. The `format_version` of the block file unlocks block features. The manifest `min_engine_version` does not decide block features. Blocks have no rule IDs like JSON UI, so this guide points to topic page sections and MCPE numbers as evidence.
 
@@ -200,6 +201,39 @@ In the BP block `components`, change the geometry and match the boxes to the sha
 6. If you changed only geometry or textures, use `/reload all`. If you changed the block JSON, component registration or script structure, leave the world and enter again.
 7. A missing registry warning (`block named X used in a blocks.json file does not exist in the registry`) means the block JSON failed to load or the pack was not fully reloaded. Look at the earlier block error first.
 8. Check the collision box by dropping the player from above and seeing the height they stand at, and the selection box by its outline.
+
+## A six-block wood family
+
+Use logs to show the cut ends of a post. Use wood to carry the grain around the end of a beam. In the [wood generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/timber), edit `wood.json` to set the species `id`, its two display names and the `bark` and `heart` palettes. Enter five colors per palette, darkest first.
+
+![Rosewood log, stripped log, wood, stripped wood, planks and mosaic from left to right. The posts and beams have different grain directions. Mosaic fills the floor.](/img/content/timber-gallery.jpg)
+
+After installing dependencies at the repository root, choose a new output folder.
+
+```sh
+node trials/addon-runtime/timber/build.mjs trials/addon-runtime/timber/wood.json ./rosewood-pack
+```
+
+The default `grove_rosewood.mcaddon` contains a BP and an RP. Enable both and start with `/give @s grove:rosewood_log 4`. Rebuilding the same species keeps the UUIDs and version. Change the ID for a new species. Use `--lab` separately for instrumentation.
+
+| Crafting table input | Output |
+| --- | --- |
+| One log, stripped log, wood or stripped wood | 4 planks |
+| 4 logs in a 2×2 square | 3 wood |
+| 4 stripped logs in a 2×2 square | 3 stripped wood |
+| 4 planks in a 2×2 square | 4 mosaic blocks |
+
+![The cut ends on the four stripped logs become side grain on the three stripped wood blocks in the output slot.](/img/content/timber-stripped.jpg)
+
+If a horizontal log turns upright when stripped, carry over **the face recorded at placement**. On both logs, add `minecraft:block_face` to `enabled_states` under the `minecraft:placement_position` trait in `description.traits`. Import `BlockPermutation` from `@minecraft/server`.
+
+<TimberFace />
+
+We replaced logs in each of the six directions. Passing a string or a BlockType object to `setType` gave the target default `down` every time. Both the snippet and a second version using `withState` on the target default preserved all six directions. Using an axe on the north face of two vertically placed logs preserved `up` on one and `down` on the other. The [block write paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/timber.md) also differ in where the two methods get the state they write. `{measured}` `{code (binary)}`
+
+The [stripping script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/timber/strip.js) intercepts axe use and checks the block and held tool again in `system.run`. A pickaxe left the bark intact. A plank could be placed against it. In Survival an iron axe went from 0 to 1 damage. Reusing it on the stripped log kept the value at 1. A long press in a separate trial also cost 1. An axe at 249 damage disappeared after use. In Creative the damage stayed at 0. This example skips the [Unbreaking probability calculation](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemdurabilitycomponent?view=minecraft-bedrock-stable).
+
+We used Windows release 1.26.71.1 with Korean UI, a local world, experiments off, block format 1.26.70, recipe format 1.20.10 and server module 2.12.0. Three ticks after mining each variant with an iron axe, one item with the same ID lay on the ground. Seven of ten manual crafting attempts delivered the quantities above. Three left the input unchanged. We checked the inventory after closing the table because no `playerCraftRecipe` message appeared in this run. An east-facing log kept its orientation in another world without instrumentation. Archive import, English UI, mobile, BDS and multiplayer remain untested. [Trial data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/timber.json) `{measured}`
 
 ## Further reading
 

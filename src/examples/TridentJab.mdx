@@ -1,0 +1,70 @@
+```js title="BP/scripts/trident-jab.js"
+import { EntitySwingSource } from '@minecraft/server';
+
+export function jab(e) {
+  if (e.heldItemStack?.typeId !== 'minecraft:trident' || e.swingSource !== EntitySwingSource.Attack) return false;
+  e.player.playAnimation('animation.aw_jab.thrust', {
+    controller: 'aw_jab', blendOutTime: 0.08,
+    stopExpression: "!q.is_item_name_any('slot.weapon.mainhand','minecraft:trident') || q.main_hand_item_use_duration > 0 || q.any_animation_finished"
+  });
+  return true;
+}
+```
+
+```js title="BP/scripts/main.js"
+import { world } from '@minecraft/server';
+import { jab } from './trident-jab.js';
+world.afterEvents.playerSwingStart.subscribe(jab);
+```
+
+```json title="RP/animations/aw_jab.animation.json"
+{
+  "format_version": "1.10.0",
+  "animations": {
+    "animation.aw_jab.thrust": {
+      "animation_length": 0.46,
+      "override_previous_animation": true,
+      "bones": {
+        "body": {
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        "leftArm": {
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rightArm": {
+          "rotation": [
+            "v.is_first_person ? (90) : (-52 + math.clamp(q.target_x_rotation, -35, 35) - 36 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1))",
+            "v.is_first_person ? (-15) : (0)",
+            "v.is_first_person ? (95) : (0)"
+          ],
+          "position": [
+            "v.is_first_person ? (21 - 7 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1)) : (0)",
+            "v.is_first_person ? (-12 + 2.8 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1)) : (0)",
+            "v.is_first_person ? (10 + 9 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1)) : (-2 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1))"
+          ]
+        },
+        "rightItem": {
+          "position": [
+            "v.is_first_person ? (0) : (-1.7)",
+            "v.is_first_person ? (0) : (-1.5 - 4 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1))",
+            "v.is_first_person ? (0) : (-1.65)"
+          ],
+          "rotation": [
+            "v.is_first_person ? (0) : (43 + 36 * math.clamp(q.anim_time * 7 - 0.38, 0, 1) * math.clamp((0.46 - q.anim_time) * 6, 0, 1))",
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
+```

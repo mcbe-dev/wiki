@@ -101,6 +101,31 @@ system.beforeEvents.startup.subscribe((init) => {
 });
 ```
 
+import ClassTarget from '@site/src/examples/ClassTarget.mdx';
+
+## Select players and replace their job tags
+
+An operator can run `/aw:class set @a[tag=party] mage` to select the players tagged `party`. A separate `/aw:job ranger` lets a player choose for themselves and takes no selector. Omit `aw:job` or add an eligibility check if players cannot choose freely.
+
+1. Register the `set` action and role names as enums first. **Validate them again in the callback.** Typing `swap`, `druid` or `MAGE` in Windows chat delivered those exact strings. On BDS, two players changed to `guard` unexpectedly before the action check was added.
+2. A `PlayerSelector` yields an array even for a single player. Reject an empty array. `origin.sourceEntity` describes the executor. A server command targeting `@a` can deliver players with no source entity.
+3. Schedule tag writes with `system.run` and recheck validity. Only remove the other listed jobs once the requested tag exists or was added successfully. Preserve unrelated tags such as `job.keep` even when the prefix matches. Skip `addTag` for an existing tag.
+
+<ClassTarget />
+
+![After the operator selected mage, job.keep and test.local remained](/img/design/addon-runtime/rolecmd-mage.png)
+
+`{measured}` Release 1.26.71.1, `@minecraft/server` 2.12.0. In a local Windows world with experiments off, we selected `mage` with `@s` and ran the self command for `ranger` twice. One job and the unrelated tags remained. BDS used two GameTest simulated players.
+
+| BDS command | Result |
+| --- | --- |
+| `aw:class set @a[tag=test.left] mage` | Only the left player changed. Repeating preserved the result |
+| `aw:class set @a guard` | `successCount` was 1, two successful writes |
+| `aw:class set @a[tag=test.none] ranger` | Callback received an empty array, returned failure and changed nobody |
+| `aw:class swap @a guard` | Returned failure after validation was added, no changes |
+
+`Queued` counts requests accepted for processing. Check each player’s outcome in the scheduled code. Tag writes can fail partway through, so check the result before granting rewards. [Single and multiple targets](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rolecmd) · [Registration and tag paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/rolecmd.md). Disconnects from independent accounts and chat permissions for actual non-operators remain untested.
+
 ## Built-in command results and errors
 
 [`Dimension.runCommand()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension#runcommand) synchronously returns a `CommandResult`, not a `Promise`. Read `successCount` for the number of successful operations. Wrap the call in `try…catch` to handle exceptions; do not attach `.catch()` to its return value.

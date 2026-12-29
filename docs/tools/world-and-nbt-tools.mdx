@@ -62,7 +62,7 @@ Editor 모드는 Mojang의 월드 편집 환경으로, `@minecraft/server-editor
   - Bedrock-World-Editor는 PE v0.1.0 Alpha 월드까지 지원을 넓히는 중이다. 위키: `https://wiki.8crafter.com/bwe/`
   - Bedrock-World-Editor는 Windows, Linux, macOS에서 돌고, 구조물을 내보낼 때 행동 팩 `structures` 폴더에 그대로 넣으면 원래의 네임스페이스 ID가 유지되는 폴더 구조로 만든다.
   - Bedrock-World-Editor v1.0.0-beta.45(2026-12-12)는 `level.dat`, `level.dat_new`, `level.dat_old`를 World Settings 화면으로 열어 연 파일을 그대로 고친다. 프리뷰 27.0.22의 SubChunkPrefix v10과 `NBTRegistry`, `NBTRegistryBackup` 항목도 지원한다. 변경 로그: `https://github.com/8Crafter-Studios/Bedrock-World-Editor/releases/tag/v1.0.0-beta.45`
-- **format_version 2 `.mcstructure`**: 압축된 형식이라 NBT Studio에서는 byte array로 보인다. Bedrock-World-Editor 최신판은 연다(2026-11). MCBE Essentials 구조물 편집기도 이 형식을 지원하지만, 시각 편집기에서는 엔티티를 다루지 않는다.
+- **`format_version` 2의 압축 여부**는 내부 태그를 확인한다. [도시 분할 실험](../content/worldgen-and-features.mdx#city-tiles)에서 정식판 1.26.71.1이 월드에 저장한 20개 값은 모두 `compression`이 0이고 `structure.block_indices`를 바로 읽을 수 있었다. 압축된 파일은 NBT Studio에서 바이트 배열로 보인다는 보고가 있다. Bedrock-World-Editor(2026-11)와 MCBE Essentials 구조물 편집기가 지원하며, 후자의 시각 편집기는 엔티티를 다루지 않는다.
   - 가이드: `https://rentry.co/mcbenbteditingtutorial`
 - **라이브러리**
   - JS: NBTify(`https://github.com/Offroaders123/NBTify`, SNBT), readonly fork. prismarine-nbt는 rolldown에서 direct-eval 경고를 낸다. Rust napi 바인딩은 객체 전달 비용 때문에 순수 JS보다 느렸다.
@@ -74,7 +74,7 @@ Editor 모드는 Mojang의 월드 편집 환경으로, `@minecraft/server-editor
 - **구조**: 월드 `db`는 `.ldb` 파일로 나뉜 key-value 저장소이고 `~local_player`, `player_<id>` 같은 키를 가진다. `level.dat`은 따로 있다. 쓰기 로그(WAL)는 CRC32를 쓰고, SST는 원자적 rename으로 바꾸고, MANIFEST는 덧붙여 쓴다. 손상은 대부분 compaction에서 생기며, `.ldb` 하나를 지워 70GB 월드를 살린 사례가 있다. `.mcworld`는 zip이다. 창을 닫아 월드가 손상된다는 주장은 결론이 나지 않았다. `{단일 보고}`
 - **바닐라 LevelDB로는 열 수 없다**: Bedrock은 압축 방식이 달라 바닐라 LevelDB 라이브러리로 열지 못한다. 게임의 `.ldb` 블록은 `0x78 0x9C 0xED`로 시작한다. JS 라이브러리: `@8crafter/leveldb-zlib`, npm `mcbe-leveldb`. Bedrock은 크래시 로그를 남기지 않는다.
 - **구조물 저장**: 월드에 저장한 구조물은 LevelDB 키로 들어간다.
-  - 키 이름은 `structuretemplate_` 뒤에 구조물 이름을 붙인 것이고, 값은 압축하지 않은 리틀 엔디언 NBT로 `.mcstructure`와 같은 모양이다(`format_version` 1, `size`, `structure` 안의 `block_indices`, `entities`, `palette`, 그리고 `structure_world_origin`). 따라서 외부 도구가 이 키를 써 넣고 같은 이름을 `structureName`에 담은 구조물 블록 아이템을 주면 게임 안에서 불러올 수 있다 (출처: tryashtar-image-map) `{문서}`.
+  - tryashtar-image-map이 다루는 v1 예시에서 키 이름은 `structuretemplate_` 뒤에 구조물 이름을 붙인 것이고, 값은 압축하지 않은 리틀 엔디언 NBT로 `.mcstructure`와 같은 모양이다(`format_version` 1, `size`, `structure` 안의 `block_indices`, `entities`, `palette`, 그리고 `structure_world_origin`). 따라서 외부 도구가 이 키를 써 넣고 같은 이름을 `structureName`에 담은 구조물 블록 아이템을 주면 게임 안에서 불러올 수 있다 (출처: tryashtar-image-map) `{문서}`.
 - **옛 월드 포맷**: 마을 데이터 키는 v0.12.0.1 `villages`, v0.15.0 `mVillages`, 지금은 `VILLAGE_<dimension>_<uuid>_<type>`이다(`_PLAYERS`는 평판). v0.12.0.1은 `SizeOnDisk`가 없으면 크래시한다. PE 0.9.0 alpha부터 beta 1.2.0.11까지 "fragile LevelDB" 버그가 있었다. 지도 데이터는 서드파티 도구 없이는 지울 수 없다.
 
 #### 구조물 export (특히 모바일)

@@ -105,7 +105,7 @@ Pack settings attach an options screen to a pack. They can hold labels, toggles,
 ]
 ```
 
-An RP reads them with Molang queries. They work anywhere: render controllers, animations, animation controllers, particles and entity definitions.
+In the RP, use the [Molang query for the setting type](https://learn.microsoft.com/en-us/minecraft/creator/documents/addons/custompacksettings?view=minecraft-bedrock-stable#accessing-pack-settings-in-game-resource-packs). The tests below cover toggles in particle UVs and entity render controllers.
 
 ```molang
 query.is_pack_setting_enabled('wiki:show_text')
@@ -113,23 +113,72 @@ query.get_pack_setting('wiki:text_scale')
 query.is_pack_setting_selected('wiki:text', 'text_2')
 ```
 
-A BP reads them with a script. A toggle is a boolean, a slider is a number, and a dropdown is the option `name` string.
+A BP script reads values declared in its own manifest. This example puts the three settings above in the BP and reads them when the player joins. A toggle is a boolean, a slider is a number, and a dropdown is the option `name` string.
 
-```js
-import { world } from "@minecraft/server";
-const settings = world.getPackSettings();
-if (settings["wiki:show_text"] === true) {
-  world.sendMessage(`Scale ${settings["wiki:text_scale"]}, option ${settings["wiki:text"]}`);
-}
-```
+import PackSettingText from '@site/src/examples/PackSettingText.mdx';
+
+<PackSettingText />
+
+import PackToggleParticle from '@site/src/examples/PackToggleParticle.mdx';
+import PackToggleRelay from '@site/src/examples/PackToggleRelay.mdx';
+
+### Change a particle texture with a toggle
+
+**For a local visual option, add a toggle to the resource pack (RP) and read it with `q.is_pack_setting_enabled('aw:display')`.** Pass the toggle's `name`. Use `text` for the label that players see.
+
+Merge the first fragment into the top level of the RP's `manifest.json` and the second into `particle_effect.components`. Put the off image in the top 16 pixels of a 64×32 texture and the on image in the bottom 16. The query returns 0 or 1, selecting a vertical offset of 0 or 16.
+
+<PackToggleParticle />
+
+`{measured}` We ran **one RP alone** on Windows release 1.26.71.1 in a local Creative world with experiments off. We used manifest 3, `min_engine_version` `"1.26.70"` and particle file format `"1.10.0"`. The [query reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_is_pack_setting_enabled?view=minecraft-bedrock-stable) lists a minimum version of 1.21.130. This test did not isolate which version field determines that threshold.
+
+1. Install the wiki dependencies and run `node trials/addon-runtime/pack-toggle.mjs my-lights`. Open `my-lights/PocketLight.mcpack` and enable this RP and commands in a new world.
+2. On open flat ground, run `/tp @s ~ ~ ~ 0 0`, then `/particle aw:pocket_light ~ ~1.5 ~4`. The sign in front of you has a lifetime of 180 seconds.
+3. Go to Pause → Settings → Resource Packs → Active → Pocket Light RP → [gear](/img/design/addon-runtime/pack-toggle-gear.jpg). Turn on [Display light](/img/design/addon-runtime/pack-toggle-lamp-toggle.jpg), resume play and check the sign. Turn it off again.
+
+| Toggle off | Toggle on |
+| --- | --- |
+| ![Particle shows RP OFF](/img/design/addon-runtime/pack-toggle-lamp-off.jpg) | ![The same particle shows RP ON](/img/design/addon-runtime/pack-toggle-lamp-on.jpg) |
+
+The single particle from `emitter_lifetime_once` went `OFF → ON → OFF → ON` without another spawn command. Its UV coordinates changed during its lifetime. We did not test whether emission counts are recalculated. With the setting left on, a [fresh particle after saving and rejoining](/img/design/addon-runtime/pack-toggle-lamp-rejoin.jpg) also showed `ON`. After a full game restart, a [new world using the same pack ID](/img/design/addon-runtime/pack-toggle-lamp-new.jpg) also started with the light on. The `default` did not overwrite the previous choice.
+
+### Reflect a behavior pack toggle in a model
+
+For a world rule, put the toggle in the behavior pack (BP) `settings` and read the current value with [`world.getPackSettings()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable#getpacksettings). This example uses `aw:beacon` with default `true`. Set `client_sync` on an entity property in the BP and write the value from script. Here are the property in the entity's `description`, the BP script and the texture array index in the RP render controller.
+
+<PackToggleRelay />
+
+`{measured}` The generator also creates `TwinLights.mcaddon`. It displays the RP's Display light and the BP's World light separately. Enable both packs in a new world and face the same direction as above. Run `/summon aw:toggle_board ~ ~ ~4 0 0`. Open each pack's gear under Resource Packs or [Behavior Packs](/img/design/addon-runtime/pack-toggle-duet-bp-off-gear.jpg). Without the observer, we [turned the RP on](/img/design/addon-runtime/pack-toggle-duet-rp-on.jpg), [turned the BP off](/img/design/addon-runtime/pack-toggle-duet-bp-off.jpg) and saved. [On rejoin](/img/design/addon-runtime/pack-toggle-duet-rejoin.jpg), only the top row was lit. The example checks loaded boards in the Overworld every 10 ticks. Narrow the set of entities you update in a large world.
+
+| Step in the instrumented pack | Top RP row | Bottom BP row | Array index |
+| --- | --- | --- | --- |
+| [Summon the board](/img/design/addon-runtime/pack-toggle-lab-initial.jpg) | Off | On | 2 |
+| [Turn World light off](/img/design/addon-runtime/pack-toggle-lab-both-off.jpg) | Off | Off | 0 |
+| [Turn Display light on](/img/design/addon-runtime/pack-toggle-lab-rp-on.jpg) | On | Off | 1 |
+| Save and rejoin | On | Off | 1 |
+| [Turn World light on](/img/design/addon-runtime/pack-toggle-lab-both-on.jpg) | On | On | 3 |
+
+On stable `@minecraft/server` 2.12.0, the script read only the `aw:beacon` key. Editing the returned object left a fresh read in the same tick unchanged. The first sample after each BP setting change still showed the old entity property. Later samples confirmed the update.
+
+### What if both packs use the same setting name?
+
+`{measured}` **Give BP and RP settings distinct names.** We tried `aw:beacon` in both packs. Initially the RP was off and the BP was on. After [turning on the RP](/img/design/addon-runtime/pack-toggle-twins-rp.jpg), we turned off the BP and [both rows went dark](/img/design/addon-runtime/pack-toggle-twins-bp.jpg). Reopening the RP settings showed [the toggle still on](/img/design/addon-runtime/pack-toggle-twins-rp-toggle.jpg). Both rows stayed off on closing the menu. [Rejoining the world](/img/design/addon-runtime/pack-toggle-twins-rejoin.jpg) restored the top row alone.
+
+The reverse also reproduced. With the RP off, turning the BP on lit [both rows](/img/design/addon-runtime/pack-toggle-twins-bp-on.jpg) while the [RP switch remained off](/img/design/addon-runtime/pack-toggle-twins-rp-off-toggle.jpg). On rejoin, the top row went off and the bottom stayed on. The shared key caused a temporary mismatch in the displayed result.
+
+In a control where only the BP declared `aw:beacon`, the RP failed to find the toggle under that name. The BP also failed to resolve the query in `set_property` and the event was unavailable. Check the content log for `not a valid pack setting` and `Failed to resolve query` to distinguish errors from a valid off state.
+
+This test covered one local player. Remote servers, multiple user profiles in the same session and other devices remain untested.
+
+[Steps and logs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pack-toggle) · [Query lookup and name conflicts](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pack-toggle.md)
 
 ### Community reports
 
 - **Setting types**: label, toggle, slider (number), dropdown (string), and the Preview `multiselect` (appeared in 2026-08, described as grouping up to 20 toggles into one but actually behaving like a dropdown: a bug or unfinished). `multiselect` was listed in 26.60, but in 2026-10 there was a report that importing a pack with a multiselect setting fails. The limit on the number of settings is about 32 (MS docs). A text input is unlikely to come.
-- **How to read**: RP Molang `query.is_pack_setting_enabled('ns:id')` (not experimental as of 2025-10-29, recommended over `get_pack_setting`), BP script `World.getPackSettings` (beta). A toggle affects attachables, animations and Molang inside a world and can also change JS settings. The subpack in use cannot be detected from a BP.
+- Earlier reports described `World.getPackSettings` as beta. It worked in the [stable test above](#reflect-a-behavior-pack-toggle-in-a-model). We did not test whether the API can read the selected subpack.
 - **Localizing setting names**: setting names and dropdown options can use lang keys. There is no fixed key rule; the form `pack.setting.<namespace>.<id>.name` was suggested. `{single report}`
-- **To reflect settings live in particles**, use `emitter_lifetime_expression` instead of `emitter_lifetime_once` (evaluated once at start).
-- **Per-player settings are not possible in multiplayer**, and global resource settings take priority. Whether it applies per client is unresolved.
+- A report recommends `emitter_lifetime_expression` for changing the emitter lifetime. [UV coordinates on a live particle](#change-a-particle-texture-with-a-toggle) changed with `emitter_lifetime_once` too.
+- One report says global resource settings took priority in multiplayer and prevented per-player changes. Whether the settings apply per client remains unresolved.
 - Docs: https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#settings---manifest-version-3-experimental , https://learn.microsoft.com/en-us/minecraft/creator/documents/addons/custompacksettings?view=minecraft-bedrock-stable . Mojang stated that the reference docs are not updated automatically.
 
 ## capabilities

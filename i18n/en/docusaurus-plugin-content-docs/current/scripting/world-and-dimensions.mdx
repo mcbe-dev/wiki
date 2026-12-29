@@ -132,8 +132,30 @@ function fix(hit){ const f = hit.faceLocation;
   return hit; }
 ```
 
-- **Entity ray/lookup**: `player.getEntitiesFromViewDirection({maxDistance, includeFamilies})` is `{entity, distance}[]`, and `getBlockFromViewDirection({maxDistance})` is undefined for air. `dimension.getEntitiesFromRay` was reported to return 0, so a `getEntities` volume is more reliable. `EntityRaycastOptions` has no `minDistance`. For precise hits, the slab method on a cached AABB (`https://tavianator.com/2022/ray_box_boundary.html`). Field of view (FOV) checks use the dot product of the look and target vectors vs cos(angle), and occlusion `getBlockFromRay` (exclude glass with `excludeTypes`). Mobile aims without a cursor, so look-based hit detection is unstable. A script cannot know "whether it is visible on screen".
-- **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (like dx/dy/dz fixed to at least one block so it over-selects; for entities on a block use `getEntitiesAtBlockLocation`), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
+- **Entity ray/lookup**: `player.getEntitiesFromViewDirection({maxDistance, families: ['mob']})` is `{entity, distance}[]`, and `getBlockFromViewDirection({maxDistance})` is undefined for air. `dimension.getEntitiesFromRay` was reported to return 0, so a `getEntities` volume is more reliable. `EntityRaycastOptions` has no `minDistance`. For precise hits, the slab method on a cached AABB (`https://tavianator.com/2022/ray_box_boundary.html`). Field of view (FOV) checks use the dot product of the look and target vectors vs cos(angle), and occlusion `getBlockFromRay` (exclude glass with `excludeTypes`). Mobile aims without a cursor, so look-based hit detection is unstable. A script cannot know "whether it is visible on screen".
+- **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (signed displacement including contact, see the two-block door example below), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
+
+import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+
+#### Find the entity belonging to a two-block door
+
+To avoid removing a neighboring door, **query both cells and check each entity’s anchor**. Save the part before the block disappears. Pass `part = 0` for the bottom or `part = 1` for the top. Starting at the top shifts the search down by one. Return a match only if exactly one entity of the requested type has its anchor in this column from the lower Y up to, but excluding, Y + 2. Deduplicate by `id` when a body spans both cells.
+
+<DoorMarker />
+
+Call `remove()` in a writable phase only if `findDoorMarker(dimension, location, part, "aw:frame_post")` returns an entity. The marker needs to be anchored in its own cell with a bounding box overlapping that cell. Use a separate door identifier for displaced hinges or two doors sharing one cell.
+
+![Windows shows both volume queries selecting three markers](/img/design/addon-runtime/framequery-volume.png)
+
+| Query | Looking for the door on the diamond block |
+| --- | --- |
+| Pass `(1,2,1)` from `BlockVolume.getSpan()` to `volume` | 3 including the ones to the east and above |
+| `(0,1,0)` at the bottom or `(0,-1,0)` at the top | 1×2×1 region, still 3 including two touching boxes |
+| Two `getEntitiesAtBlockLocation` calls and an anchor check | [Only the lower door](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/framequery-anchor.png) |
+
+`{measured}` Windows release and BDS 1.26.71.1, `@minecraft/server` 2.12.0, experiments off. For a start `s` and delta `d` each axis of `volume` covered `[min(s,s+d), max(s,s+d)+1]`. Contact counted. A gap of 1/256 block excluded a box. The block lookup floored each coordinate and excluded contact alone. A body sticking into the cell from outside still matched. With five markers of width 1 and height 2, three intersected the lower block and two the upper. One survived the anchor check. Missing and duplicate targets produced no selection.
+
+[Reproduction and query records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#framequery) · [Selector and block lookup paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/framequery.md). Moving markers and break events during chunk unload remain untested.
 
 #### Chunks and ticking areas
 
@@ -386,7 +408,7 @@ These observations came from two isolated worlds on Windows BDS 1.26.65.1 with s
 
 - With the float range written as `[0.0, 1.0]` in JSON, eight newly spawned entities per world returned differing defaults from `math.random(0, 1)`. The fixed control was always 0.5. In the pilot the loader rejected integer literals in the float range.
 - After 20 ticks the gravity-enabled custom entity had fallen from Y=206 to Y=200. The gravity-disabled custom control and vanilla end crystal stayed at Y=206. A change to the end crystal definition was outside the test.
-- A pig given `applyKnockback({x: 0.4, z: 0}, 0.3)` moved about +0.16 on X and +0.30 on Y by the next tick. A zero vector and zero vertical value left the control in place. Both immediate velocity reads were zero. This verifies the input form on the stable API. [Microsoft Learn Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
+- A pig given `applyKnockback({x: 0.4, z: 0}, 0.3)` moved about +0.16 on X and +0.30 on Y by the next tick. A zero vector and zero vertical value left the control in place. Both immediate velocity reads were zero. This verifies the input form on the stable API. See [repeated calls and resistance](./events.mdx#pulling-a-mob-with-an-item). [Microsoft Learn Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
 
 Load `addons/re12-probes/fixtures/entity-api-controls` in a dedicated world and run `scriptevent re12:batch`. Raw results are in `addons/re12-probes/results/bds-entity-api-controls-1-26-65-1.json`.
 

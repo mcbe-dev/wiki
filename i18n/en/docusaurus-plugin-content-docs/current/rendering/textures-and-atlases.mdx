@@ -78,7 +78,7 @@ Tested on Windows 1.26.65. [Trial record](../design/discovered-techniques.mdx#4-
 - All icons follow the same terrain flipbook timing. A frame cannot be chosen by item state (charge and so on).
 - Blending between flipbook frames is on by default, so colors look mixed on in-between frames.
 - **A flipbook attaches to the texture path, not to the terrain key.** When several terrain keys point to the same PNG path, all of them animate with the last flipbook. Give each key its own PNG path.
-- For an array terrain key (`"textures": [a, b]`), the flipbook's `atlas_index` picks the slot it changes. Blocks use slot 0, so `atlas_index` 1 animates a slot that is not shown and the block looks frozen. `replicate` 2 made no difference without `quad`, and a `variations` terrain key with a flipbook showed another key's flipbook image.
+- For an array terrain key (`"textures": [a, b]`), the flipbook's `atlas_index` picks the slot it changes. Blocks use slot 0, so `atlas_index` 1 animates a slot that is not shown and the block looks frozen. `replicate` 2 made no difference without `quad`, and a `variations` terrain key with a flipbook showed another key's flipbook image. See the [variant index comparison](#weighted-flipbook-variants-on-one-block) below.
 - A block with `format_version` 1.21.60 and no `minecraft:geometry` showed the brown default texture whatever texture key it had (no log). With 1.21.90 and `minecraft:geometry.full_block` it was normal.
 
 **Use.** Sparkling rare items, blinking quest item icons.
@@ -114,8 +114,50 @@ Tested on Windows 1.26.65. [Trial record](../design/discovered-techniques.mdx#4-
 - The file is `textures/flipbook_textures.json` (not `flipbook_texture.json`). Entries are `flipbook_texture`, `atlas_tile`, `ticks_per_frame`, `frames`, `blend_frames`. It also works on custom block geometry, and the texture must be a vertical strip of **square frames** (x by n*x, for example 96x3456). If not square, it is not detected. For a rotating axis, duplicate a model rotated 45 degrees and alternate them with a flipbook. Flipbook textures are mipmapped at a distance.
 - All blocks share one atlas, so block flipbooks advance on one global timer that starts when the world loads. A block that switches to an animated permutation shows whatever frame is current at that moment, and there is no per-block start frame. Workarounds are timing state changes to the cycle (the sculk catalyst seems to line up), or overlaying an animated entity or 6 flat particles around the block during the transition.
 - MER maps are referenced in `texture_set.json`, not `flipbook_textures.json`, and file names must exactly match the texture set entries.
-- For blocks that use texture variants and flipbooks together, match the key names to the alphabetical order of file names, and weights pick the variant. Paintings are entities, so they cannot use flipbooks. Make the vertical strip by setting the canvas height to frame count x frame height or with GIMP's Filter > Map > Tile. For short animations such as muzzle flash, step through a texture array with `q.life_time`.
+- For weighted flipbooks [match variant numbers to array positions](#weighted-flipbook-variants-on-one-block). Paintings are entities, so they cannot use flipbooks. Make the vertical strip by setting the canvas height to frame count x frame height or with GIMP's Filter > Map > Tile. For short animations such as muzzle flash, step through a texture array with `q.life_time`.
 - **Animated entity textures**: The model texture size must be the size of one frame (64x64, not 64x256) and the material file name must be `entity.material` without `.json`. Speed is set with `query.life_time * N` in the render controller (180 is about 1 second) (Source: bedrock-wiki `visuals/animated-entity-texture`).
+
+### Weighted flipbook variants on one block
+
+**For a pattern that varies across adjacent blocks, a resource pack is enough.** Put [weighted `textures.variations`](https://learn.microsoft.com/en-us/minecraft/creator/documents/variationsblocktexture?view=minecraft-bedrock-stable) under one key in `terrain_texture.json`. In `flipbook_textures.json`, use **the same `atlas_tile` three times** and assign `atlas_tile_variant` values 0, 1 and 2. Omit `atlas_index` for this layout.
+
+`{measured}` We replaced the tile of the vanilla `minecraft:diamond_block` in a local flat world on Windows retail 1.26.71.1 with experiments off. Choose `gem` in the [example builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/reel). It adds no block ID. Activate the pack and place diamond blocks next to one another. For a custom block, change `diamond_block` to your own atlas key throughout and reference that key from the BP's `minecraft:material_instances`.
+
+The three base PNGs are 16×16. Each corresponding `_spin.png` is a 16×64 strip of four stacked 16×16 frames. The lens keeps its color as a white dot travels around the corners. In the [flipbook settings](https://learn.microsoft.com/en-us/minecraft/creator/documents/createanimatedblocktexture?view=minecraft-bedrock-stable) we disabled blending and used 12 ticks per frame.
+
+import ReelAtlas from '@site/src/examples/ReelAtlas.mdx';
+
+`textures/terrain_texture.json`
+
+<ReelAtlas />
+
+![The same diamond block in 160 positions, with three lens colors and white dots in the upper right](/img/rendering/reel/gem-0.png)
+
+In [another frame](/img/rendering/reel/gem-2.png) the dots had moved to the lower left on all 160 blocks. The color pattern stayed the same. The wall had 53 cyan, 56 amber and 51 purple blocks with equal weights.
+
+**If you see only one color or some tiles stand still**, check the two indices separately. `atlas_index` selects the outer slot in `textures`. `atlas_tile_variant` selects a variant inside it. The example above has only one outer slot. Omitting the variant number on a single strip bound it to all three variants. The [native selection steps](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reel.md) explain the difference.
+
+| Setup for a row of 16 | Colors seen | Blocks with a moving dot |
+| --- | --- | --- |
+| Weights without a flipbook | Three | 0 |
+| One strip with both indices omitted | Cyan | 16 |
+| Only `atlas_tile_variant` set to 0, 1 and 2 | Three | 16 |
+| Only `atlas_index` set to 0, 1 and 2 | Cyan | 16 |
+| Both indices changed together to 0, 1 and 2 | Three | Only the 8 cyan blocks |
+| Only `atlas_tile_variant` 1 registered | Three | Only the 2 amber blocks |
+| Plain array of paths in place of `variations`, both indices changed together | Cyan | 16 |
+
+These are the top seven rows of the [vanilla wall](/img/rendering/reel/stock-0.png) and the [custom wall](/img/rendering/reel/custom-0.png). Rows 4 and 5 logged `invalid atlas index` and `expected UV count 1` for indices 1 and 2. The eighth row animated all three colors with unsorted file names and flipbooks declared in order 2, 0, 1. Both walls kept their 160 colors in place after [rebuilding at the same coordinates](/img/rendering/reel/stock-rebuilt-0.png) and [rejoining the world](/img/rendering/reel/stock-rejoined-0.png).
+
+**To roll a new color even at the same position**, save the choice in a custom block state. The `signal` pack uses one ID, `reel:signal`, with `reel:color` values 0, 1 and 2. Give each color its own atlas key and bind one strip to each key. Use color 0 as the base material. Two `q.block_state('reel:color')` conditions switch the material for colors 1 and 2. Attach `reel:choose` in the BP and update the [permutation to place](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcomponentplayerplacebeforeevent?view=minecraft-bedrock-stable#permutationtoplace) with stable `@minecraft/server` 2.12.0.
+
+import ReelChoice from '@site/src/examples/ReelChoice.mdx';
+
+<ReelChoice />
+
+Run `/give @s reel:signal 16`, place by hand and aim at a block to read it with `/scriptevent reel:inspect now`. The colors of [ten adjacent blocks](/img/rendering/reel/signal-0.png) held through [a rejoin](/img/rendering/reel/signal-rejoined-0.png). After [removing and replacing the middle four](/img/rendering/reel/signal-rebuilt-0.png), three changed color and one rolled its previous color.
+
+[Colors, corner positions and error records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reel.json) · Random rolls can repeat a color. Other platforms, pack stacks, distant mipmaps and item rendering were outside this test.
 
 ## Names and references
 

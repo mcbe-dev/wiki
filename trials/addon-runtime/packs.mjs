@@ -1,12 +1,29 @@
 import { createHash } from 'node:crypto';
+import { dialFiles } from './dial-files.mjs';
+import { clockFiles } from './clock-files.mjs';
+import { owlFiles, owlTexture } from './owl-files.mjs';
+import { ochreFiles, ochreVariants } from './ochre-files.mjs';
+import { gateEffects } from './gate-effects.mjs';
+import { relayEffects, relayEntities } from './relay-effects.mjs';
+import { trailEffects, trailEntities } from './trail-effects.mjs';
+import { nozzleEffects } from './nozzle-effects.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { versions as levels } from './api-check.mjs';
+import { outcropFiles, outcropModes } from './outcrop.mjs';
 import { schemaFor } from './palette.mjs';
 import { formDefinitions, serverForm } from './form-ui.mjs';
 import { hoverScreen } from './hover-ui.mjs';
 import { itemBoard, itemHud, items, overlaps } from './item-ui.mjs';
+import { pinScreen, pinHud, xyHud, xyMap } from './title-pin.mjs';
+import { alphaChest } from './alpha-chest.mjs';
+import { valleyChest, positionProbe } from './valley-chest.mjs';
+import { valleyTextures } from './valley-textures.mjs';
+import { presentUi, pocketPresent } from './present-ui.mjs';
+import { mergePlayer } from './player-merge.mjs';
+import { playerLayers, serverPlayer, clientPlayer, layerModel } from './weave-layers.mjs';
+import { foldedChest, foldedPocket } from './folded-chest.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -178,6 +195,354 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const twodialsRp = uuid('twodials/rp');
+  scenario('twodials', root => {
+    const rp = join(root, 'resource_packs/twodials');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial twodials', description: 'Session and server dials', uuid: twodialsRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('twodials/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_twodials.png'),
+      owlTexture());
+    const bp = pack(root, 'twodials', 'twodials', {}, undefined, version, '2.12.0', [{ uuid: twodialsRp, version }], [1, 26, 70]);
+    const files = dialFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/twodials/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: twodialsRp, version }]);
+  const clockfaceRp = uuid('clockface/rp');
+  scenario('clockface', root => {
+    const rp = join(root, 'resource_packs/clockface');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial clockface', description: 'Clock comparison', uuid: clockfaceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('clockface/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_clockface.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const bp = pack(root, 'clockface', 'clockface', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = clockFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/clockface/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: clockfaceRp, version }]);
+  const glanceRp = uuid('glance/rp');
+  for (const variant of ['glance', 'glancefixed', 'glanceclean', 'glancecycle', 'glancemeter']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/glance');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial glance', description: 'Idle head turn comparison', uuid: glanceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('glance/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_glance.png'),
+      owlTexture());
+    const bp = pack(root, 'glance', 'glance', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = owlFiles(variant);
+    for (const folder of ['entity', 'models/entity', 'animations', 'animation_controllers']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/glance/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: glanceRp, version }]);
+  const ochreBp = uuid('ochre/bp'), ochreRp = uuid('ochre/rp');
+  for (const variant of [...ochreVariants, 'ochreinspect', 'ochrepack']) {
+    const inspect = variant === 'ochreinspect';
+    const { bp, rp } = ochreFiles(inspect || variant === 'ochrepack' ? 'ochre' : variant);
+    scenario(variant, root => {
+      const packs = [];
+      for (const [type, file, data, key] of [
+        ['data', 'ochre.biome.json', bp, ochreBp],
+        ['resources', 'ochre.client_biome.json', rp, ochreRp]
+      ]) {
+        if (!data) continue;
+        const dir = join(root, type === 'data' ? 'behavior_packs' : 'resource_packs', 'ochre');
+        mkdirSync(join(dir, 'biomes'), { recursive: true });
+        json(join(dir, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki ochre meadow ' + type, description: 'Plains in new chunks', uuid: key, version,
+            min_engine_version: [1, 26, 70] },
+          modules: [{ type, uuid: uuid('ochre/' + type + '/mod'), version }]
+        });
+        json(join(dir, 'biomes', file), data);
+        if (type === 'data') packs.push({ pack_id: key, version });
+      }
+      if (variant === 'ochrepack') return packs;
+      packs.push(pack(root, 'ochreprobe', 'ochre', { variant }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      if (inspect) packs.push(pack(root, 'ochrestamp', 'ochre-mark', { write: false }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      return packs;
+    }, rp ? [{ pack_id: ochreRp, version }] : []);
+  }
+  scenario('ochreseed', root => [
+    pack(root, 'ochrestamp', 'ochre-mark', { write: true }, undefined, version, '2.12.0', [], [1, 26, 70])
+  ]);
+  const arcgateRp = uuid('arcgate/rp');
+  for (const variant of ['arcgate', 'arcpack']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/arcgate');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial arcgate', description: 'Particle controls', uuid: arcgateRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('arcgate/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_arcgate.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(gateEffects(variant === 'arcpack'))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    if (variant === 'arcpack') return [];
+    return [pack(root, 'arcgate', 'arcgate', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: arcgateRp, version }]);
+  const relaydotRp = uuid('relaydot/rp');
+  for (const variant of ['relaydot', 'relayguard']) scenario(variant, root => {
+    const safe = variant === 'relayguard';
+    const rp = join(root, 'resource_packs/relaydot');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial relaydot', description: 'Particle controls', uuid: relaydotRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('relaydot/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_relaydot.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(relayEffects(safe))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'relaydot', 'relaydot', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = relayEntities();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/relaydot/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: relaydotRp, version }]);
+  const vapourRp = uuid('vapour/rp');
+  for (const variant of ['vapour', 'vapourbad']) scenario(variant, root => {
+    const includeInvalid = variant === 'vapourbad';
+    const rp = join(root, 'resource_packs/vapour');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial vapour', description: 'Particle controls', uuid: vapourRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('vapour/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_vapour.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(trailEffects(includeInvalid))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'vapour', 'vapour', { includeInvalid }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = trailEntities(includeInvalid);
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/vapour/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: vapourRp, version }]);
+  const nozzleRp = uuid('nozzle/rp');
+  scenario('nozzle', root => {
+    const rp = join(root, 'resource_packs/nozzle');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial nozzle', description: 'Particle controls', uuid: nozzleRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('nozzle/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_nozzle.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(nozzleEffects())) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    return [pack(root, 'nozzle', 'nozzle', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: nozzleRp, version }]);
+  scenario('journals', root => {
+    const bp = pack(root, 'journals', 'journals', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', 'journals', 'scripts');
+    writeFileSync(join(dir, 'snapshots.js'), readFileSync(new URL('snapshots.mjs', import.meta.url)));
+    return [bp];
+  });
+  scenario('boxstore', root => [pack(root, 'boxstore', 'boxstore', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+  const ab = ['plumes', 'crest'], ba = [...ab].reverse(), both = ['together'];
+  for (const [name, server, client] of [
+    ['weaveab', ab, ab], ['weaveba', ba, ba], ['weaveclient', both, ab], ['weavereverse', both, ba],
+    ['weavealt', ['plumes', 'othername'], ['plumes', 'othername']], ['weaveboth', both, both]
+  ]) {
+    const id = (kind, key) => uuid('weave/' + kind + '/' + key);
+    scenario(name, root => {
+      const probe = pack(root, 'weave', 'weave', { name }, undefined, version, '2.12.0', [], [1, 26, 70]);
+      for (const [type, list] of [['data', server], ['resources', client]]) {
+        for (const key of list) {
+          const layers = playerLayers[key], behavior = type === 'data';
+          const build = behavior ? serverPlayer : clientPlayer;
+          const player = key === 'together' ? mergePlayer(build([]), build(['wing']), build(['crown'])) : build(layers);
+          const dir = join(root, behavior ? 'behavior_packs' : 'resource_packs', key);
+          mkdirSync(dir, { recursive: true });
+          json(join(dir, 'manifest.json'), {
+            format_version: 2,
+            header: { name: 'Wiki player ' + key, description: 'Disposable test world only',
+              uuid: id(type, key), version, min_engine_version: [1, 26, 70] },
+            modules: [{ type, uuid: id(type + '/module', key), version }]
+          });
+          if (behavior) {
+            mkdirSync(join(dir, 'entities'));
+            json(join(dir, 'entities', key === 'othername' ? 'other.json' : 'player.json'), player);
+            continue;
+          }
+          for (const sub of ['entity', 'models/entity', 'render_controllers', 'animations']) {
+            mkdirSync(join(dir, sub), { recursive: true });
+          }
+          json(join(dir, 'entity', key === 'othername' ? 'other.entity.json' : 'player.entity.json'),
+            player);
+          for (const layer of layers) {
+            const alias = 'aw_' + layer;
+            json(join(dir, 'models/entity', layer + '.geo.json'), layerModel(layer));
+            json(join(dir, 'render_controllers', layer + '.json'), {
+              format_version: '1.10.0', render_controllers: {
+                ['controller.render.' + alias]: { geometry: 'Geometry.' + alias,
+                  materials: [{ '*': 'Material.default' }], textures: ['Texture.' + alias] }
+              }
+            });
+            if (layer === 'wing') json(join(dir, 'animations/wing.json'), {
+              format_version: '1.8.0', animations: {
+                'animation.aw_wing': { loop: true, bones: { rightArm: { rotation: [-65, 0, 0] } } }
+              }
+            });
+          }
+        }
+      }
+      return [probe, ...server.map(key => ({ pack_id: id('data', key), version }))];
+    }, client.map(key => ({ pack_id: id('resources', key), version })));
+  }
+  for (const name of ['allyhit', 'allypair']) scenario(name, root => {
+    const sim = name === 'allypair';
+    const bp = pack(root, name, sim ? 'allypair' : 'allyhit', {}, undefined, version, '2.12.0',
+      sim ? [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }] : [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    writeFileSync(join(dir, 'ally.js'), readFileSync(new URL('ally.mjs', import.meta.url)));
+    if (sim) writeFileSync(join(dir, 'allyhit.js'), readFileSync(new URL('allyhit.js', import.meta.url)));
+    return [bp];
+  });
+  for (const name of ['rolecmd', 'rolepair']) scenario(name, root => {
+    const sim = name === 'rolepair';
+    const bp = pack(root, name, sim ? 'rolepair' : 'rolecmd', {}, undefined, version, '2.12.0',
+      sim ? [{ module_name: '@minecraft/server-gametest', version: '1.0.0-beta' }] : [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    for (const file of ['roles.mjs', 'job-command.js']) {
+      writeFileSync(join(dir, file.replace('.mjs', '.js')), readFileSync(new URL(file, import.meta.url)));
+    }
+    if (sim) writeFileSync(join(dir, 'rolecmd.js'), readFileSync(new URL('rolecmd.js', import.meta.url)));
+    return [bp];
+  });
+  const thinRp = uuid('thinfoot/rp');
+  scenario('thinfoot', root => {
+    const heights = [0, 1, 3, 3.125, 3.2, 3.25, 4, 8, 0.125, 0.25, 0.3125];
+    const names = heights.map(h => 'aw:mat_' + String(h).replace('.', '_'));
+    const bp = pack(root, 'thinfoot', 'thinfoot', { heights, names }, undefined, version, '2.12.0',
+      [{ uuid: thinRp, version }], [1, 26, 70]);
+    const base = join(root, 'behavior_packs/thinfoot');
+    const rp = join(root, 'resource_packs/thinfoot');
+    mkdirSync(join(base, 'blocks'));
+    mkdirSync(join(rp, 'models/blocks'), { recursive: true });
+    writeFileSync(join(base, 'scripts/new-steps.js'), readFileSync(new URL('new-steps.mjs', import.meta.url)));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki thin floor', description: 'Disposable test world only',
+        uuid: thinRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('thinfoot/resources'), version }]
+    });
+    const textures = ['coal_block', 'gold_block', 'diamond_block', 'redstone_block',
+      'emerald_block', 'iron_block', 'lapis_block', 'planks', 'gold_block', 'diamond_block', 'emerald_block'];
+    heights.forEach((height, i) => {
+      const id = 'geometry.aw_mat_' + i, size = [16, height || 0.25, 16], origin = [-8, 0, -8];
+      json(join(base, 'blocks/mat_' + i + '.json'), {
+        format_version: '1.26.70', 'minecraft:block': {
+          description: { identifier: names[i] },
+          components: {
+            'minecraft:geometry': { identifier: id },
+            'minecraft:material_instances': { '*': { texture: textures[i], render_method: 'opaque' } },
+            'minecraft:selection_box': { origin, size },
+            'minecraft:collision_box': height ? [{ min: [0, 0, 0], max: [16, height, 16] }] : false,
+            'aw:mat_sensor': {}
+          }
+        }
+      });
+      json(join(rp, 'models/blocks/mat_' + i + '.geo.json'), {
+        format_version: '1.21.0', 'minecraft:geometry': [{
+          description: { identifier: id, texture_width: 16, texture_height: 16 },
+          bones: [{ name: 'floor', pivot: [0, 0, 0], cubes: [{ origin, size }] }]
+        }]
+      });
+    });
+    return [bp];
+  }, [{ pack_id: thinRp, version }]);
+  const locatorRp = uuid('framequery/rp');
+  scenario('framequery', root => {
+    const bp = pack(root, 'framequery', 'framequery', {}, undefined, version, '2.12.0',
+      [{ uuid: locatorRp, version }], [1, 26, 70]);
+    const base = join(root, 'behavior_packs/framequery');
+    const rp = join(root, 'resource_packs/framequery');
+    for (const p of [join(base, 'entities'), join(rp, 'entity'), join(rp, 'models/entity')]) {
+      mkdirSync(p, { recursive: true });
+    }
+    writeFileSync(join(base, 'scripts/find-marker.js'), readFileSync(new URL('find-marker.mjs', import.meta.url)));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki query markers', description: 'Disposable test world only',
+        uuid: locatorRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('framequery/resources'), version }]
+    });
+    for (const [name, width, height, texture] of [['pin', 0.25, 0.25, 'gold_block'], ['post', 1, 2, 'emerald_block']]) {
+      const identifier = 'aw:frame_' + name;
+      json(join(base, 'entities', name + '.json'), {
+        format_version: '1.21.90', 'minecraft:entity': {
+          description: { identifier, is_spawnable: false, is_summonable: true },
+          components: {
+            'minecraft:physics': { has_gravity: false, has_collision: false },
+            'minecraft:collision_box': { width, height },
+            'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+            'minecraft:type_family': { family: ['aw_frame'] },
+            'minecraft:health': { value: 1, max: 1 },
+            'minecraft:persistent': {}
+          }
+        }
+      });
+      json(join(rp, 'entity', name + '.entity.json'), {
+        format_version: '1.10.0', 'minecraft:client_entity': { description: {
+          identifier, materials: { default: 'entity_alphatest' }, textures: { default: 'textures/blocks/' + texture },
+          geometry: { default: 'geometry.aw.frame_' + name }, render_controllers: ['controller.render.default']
+        } }
+      });
+      json(join(rp, 'models/entity', name + '.geo.json'), {
+        format_version: '1.12.0', 'minecraft:geometry': [{
+          description: { identifier: 'geometry.aw.frame_' + name, texture_width: 64, texture_height: 64,
+            visible_bounds_width: 2, visible_bounds_height: 3, visible_bounds_offset: [0, 1, 0] },
+          bones: [{ name: 'marker', pivot: [0, 0, 0], cubes: [
+            { origin: [-8 * width, 0, -8 * width], size: [16 * width, 16 * height, 16 * width], uv: [0, 0] }
+          ] }]
+        }]
+      });
+    }
+    return [bp];
+  }, [{ pack_id: locatorRp, version }]);
   for (const [name, order] of Object.entries({
     registry: ['ask', 'offer'], registryrev: ['offer', 'ask'], registryone: ['ask']
   })) {
@@ -917,6 +1282,141 @@ export function generate(out) {
     return [def];
   });
 
+  scenario('citysize', root => [pack(root, 'citysize', 'citysize', {}, undefined, version, '2.12.0', [], [1, 26, 70])]);
+
+  for (const name of ['citysource', 'citytarget']) scenario(name, root => {
+    const def = pack(root, name, 'cityrun', { name }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs', name, 'scripts');
+    for (const file of ['city-plan', 'city-tiles']) writeFileSync(join(dir, file + '.js'),
+      readFileSync(new URL(file + (file === 'city-plan' ? '.mjs' : '.js'), import.meta.url)));
+    return [def];
+  });
+
+  scenario('statepool', root => {
+    const kind = 'aw:petal';
+    const state = 'aw:extra_count';
+    const values = [0, 1, 2, 3];
+    const exact = (n, name = kind) => ({ name, states: { [state]: n } });
+    const mix = (weights, name = kind) => weights.map((weight, i) => ({ block: exact(i, name), weight }));
+    const equal = [1, 1, 1, 1];
+    const cases = [
+      ['plain', [{ block: kind, weight: 1 }], true],
+      ['fixed', exact(2), true],
+      ['equal', mix(equal), true],
+      ['heavy', mix([1, 1, 1, 9]), true],
+      ['norot', mix(equal), false],
+      ['one', mix([0, 0, 0, 1]), false],
+      ['current', mix(equal), true, '1.26.70'],
+      ['facing', mix(equal, 'aw:compass'), true],
+      ['straight', mix(equal, 'aw:compass'), false],
+      ['quarter', mix([0.25, 0.25, 0.25, 0.25]), false],
+      ['half', mix([0.5, 0.5, 1, 2]), false],
+      ['fraction', mix([1.5, 1.5, 1, 2]), false],
+      ['scaled', mix([1, 1, 2, 4]), false],
+      ['double', mix([3, 3, 2, 4]), false],
+      ['reverse', mix([2, 1, 0.5, 0.5]), false],
+      ['zero', mix([0, 0, 0, 0]), false]
+    ];
+    const ids = cases.map(([id]) => id);
+    const def = pack(root, 'statepool', 'statepool', { ids }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const dir = join(root, 'behavior_packs/statepool');
+    for (const path of ['blocks', 'features', 'feature_rules']) mkdirSync(join(dir, path));
+    for (const type of ['petal', 'compass']) {
+      const description = { identifier: 'aw:' + type, states: { [state]: values } };
+      if (type === 'compass') description.traits = {
+        'minecraft:placement_direction': { enabled_states: ['minecraft:cardinal_direction'] }
+      };
+      const material = i => ({ 'minecraft:material_instances': { '*': {
+        texture: ['gold_block', 'iron_block', 'emerald_block', 'diamond_block'][i], render_method: 'opaque'
+      } } });
+      json(join(dir, 'blocks', type + '.json'), {
+        format_version: '1.20.80',
+        'minecraft:block': {
+          description,
+          components: { 'minecraft:geometry': { identifier: 'minecraft:geometry.full_block' }, ...material(0) },
+          permutations: values.slice(1).map(i => ({ condition: "q.block_state('" + state + "') == " + i, components: material(i) }))
+        }
+      });
+    }
+    for (const [i, [id, places_block, randomize_rotation, format_version = '1.21.40']] of cases.entries()) {
+      const name = 'pool_' + id;
+      json(join(dir, 'features', name + '.json'), {
+        format_version,
+        'minecraft:single_block_feature': {
+          description: { identifier: 'aw:' + name }, places_block, randomize_rotation,
+          enforce_survivability_rules: true, enforce_placement_rules: true
+        }
+      });
+      json(join(dir, 'feature_rules', name + '_rule.json'), {
+        format_version: '1.13.0',
+        'minecraft:feature_rules': {
+          description: { identifier: 'aw:' + name + '_rule', places_feature: 'aw:' + name },
+          conditions: { placement_pass: 'surface_pass',
+            'minecraft:biome_filter': [{ test: 'has_biome_tag', operator: '!=', value: 'nether' }] },
+          distribution: { iterations: 1, coordinate_eval_order: 'zyx', x: 2 + i % 8, y: 286, z: 6 + 4 * Math.floor(i / 8) }
+        }
+      });
+    }
+    return [def];
+  });
+
+  for (const name of [...outcropModes, 'rockplain']) scenario(name, root => {
+    const dir = join(root, 'behavior_packs', name);
+    const plain = name === 'rockplain';
+    const files = outcropFiles(plain ? 'rockoffset' : name);
+    for (const folder of ['features', 'feature_rules']) mkdirSync(join(dir, folder), { recursive: true });
+    for (const [path, contents] of Object.entries(files)) json(join(dir, path), contents);
+    if (!plain) return [pack(root, name, 'rockpatch', { name }, undefined, version, '2.12.0', [], [1, 26, 70])];
+    const id = uuid('outcrop/pack');
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial outcrops', description: 'New test terrain only',
+        uuid: id, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'data', uuid: uuid('outcrop/data'), version }]
+    });
+    return [{ pack_id: id, version }];
+  });
+  scenario('rockbench', root => {
+    const dir = join(root, 'behavior_packs/rockbench/features');
+    mkdirSync(dir, { recursive: true });
+    const rules = join(root, 'behavior_packs/rockbench/feature_rules');
+    mkdirSync(rules);
+    const ids = [];
+    const otherStone = ['andesite', 'diorite', 'granite', 'polished_andesite', 'polished_diorite', 'polished_granite']
+      .map(id => 'minecraft:' + id);
+    const original = outcropFiles()['features/outcrop_stone.json']['minecraft:single_block_feature'];
+    for (const [suffix, format_version] of [['a', '1.21.40'], ['b', '1.26.70']]) {
+      for (const [label, bottom] of Object.entries({
+        stone: ['minecraft:stone'], diorite: ['minecraft:diorite'], rock: ['minecraft:cobblestone'],
+        ground: original.may_attach_to.bottom, deny: ['minecraft:stone'],
+        empty: [{ name: 'minecraft:stone', states: {} }],
+        legacy: [{ name: 'minecraft:stone', states: { stone_type: 'stone' } }]
+      })) {
+        const id = 'foot_' + label + '_' + suffix;
+        ids.push(id);
+        json(join(rules, id + '_rule.json'), {
+          format_version: '1.13.0',
+          'minecraft:feature_rules': {
+            description: { identifier: 'aw:' + id + '_rule', places_feature: 'aw:' + id },
+            conditions: { placement_pass: 'final_pass', 'minecraft:biome_filter': [
+              { test: 'has_biome_tag', operator: '!=', value: 'nether' }
+            ] },
+            distribution: { iterations: 0, x: 0, y: 286, z: 0 }
+          }
+        });
+        json(join(dir, id + '.json'), {
+          format_version,
+          'minecraft:single_block_feature': {
+            ...original, description: { identifier: 'aw:' + id }, places_block: 'minecraft:gold_block',
+            may_attach_to: { bottom, auto_rotate: false },
+            ...(label === 'deny' ? { may_not_attach_to: { bottom: otherStone } } : {})
+          }
+        });
+      }
+    }
+    return [pack(root, 'rockbench', 'rockbench', { ids }, undefined, version, '2.12.0', [], [1, 26, 70])];
+  });
+
   scenario('torchpower', root => {
     const def = pack(root, 'torchpower', 'torchpower', {}, undefined, version, '2.12.0');
     const dir = join(root, 'behavior_packs/torchpower/blocks');
@@ -1445,6 +1945,129 @@ export function generate(out) {
       { module_name: '@minecraft/server-ui', version: '2.0.0' }, { uuid: retain, version }
     ])];
   }, [{ pack_id: retain, version }]);
+  for (const name of ['pinlab', 'xyhud']) {
+    const pins = uuid(name + '/rp');
+    scenario(name, root => {
+      const dir = join(root, 'resource_packs', name);
+      mkdirSync(join(dir, 'ui'), { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: name === 'pinlab' ? 'Wiki trial HUD coordinates' : 'Wiki trial XY marker',
+          description: 'XY title readout', uuid: pins, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'ui/_ui_defs.json'), { ui_defs: ['ui/aw_pin.json'] });
+      json(join(dir, 'ui/aw_pin.json'), name === 'pinlab' ? pinScreen() : xyMap);
+      json(join(dir, 'ui/hud_screen.json'), name === 'pinlab' ? pinHud : xyHud);
+      return [];
+    }, [{ pack_id: pins, version }]);
+  }
+  const alphatest = uuid('alphatest/rp');
+  scenario('alphatest', root => {
+    const dir = join(root, 'resource_packs/alphatest');
+    mkdirSync(join(dir, 'ui'), { recursive: true });
+    json(join(dir, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial parent opacity', description: 'Image and child input', uuid: alphatest,
+        version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('alphatest/resources'), version }]
+    });
+    json(join(dir, 'ui/chest_screen.json'), alphaChest());
+    return [];
+  }, [{ pack_id: alphatest, version }]);
+  const valley = valleyTextures();
+  for (const name of ['skytrace', 'skystrip', 'skyprops']) {
+    const id = uuid(name + '/rp');
+    scenario(name, root => {
+      const dir = join(root, 'resource_packs', name);
+      mkdirSync(join(dir, 'ui'), { recursive: true });
+      mkdirSync(join(dir, 'textures/aw'), { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: name === 'skystrip' ? 'Wiki trial valley' : 'Wiki trial cursor',
+          description: 'Chest side panel', uuid: id, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'ui/chest_screen.json'), name === 'skyprops' ? positionProbe() : valleyChest(name === 'skytrace'));
+      for (const [key, data] of Object.entries(name === 'skyprops' ? {} : valley)) {
+        writeFileSync(join(dir, 'textures/aw/valley_' + key + '.png'), data, { flag: 'wx' });
+      }
+      return [];
+    }, [{ pack_id: id, version }]);
+  }
+  const folding = ['giftfold', 'giftmissing', 'giftexpand', 'giftboth', 'giftstore'];
+  for (const name of ['giftbase', 'giftvars', 'giftalias', 'giftfit', 'giftmatch', 'giftbare', 'giftkit', 'giftdual', ...folding]) {
+    const rp = uuid(name + '/rp');
+    const demo = ['giftkit', 'giftbare', 'giftdual', 'giftstore'].includes(name);
+    const sizes = name === 'giftstore' ? [27] : demo ? [1, 3, 27] : [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54];
+    scenario(name, root => {
+      const dependencies = [{ uuid: rp, version }];
+      let bp;
+      if (demo) {
+        const dir = join(root, 'behavior_packs/present');
+        mkdirSync(dir, { recursive: true });
+        bp = { pack_id: uuid(name + '/bp'), version };
+        json(join(dir, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki trial ' + name, description: 'Gift inventories', uuid: bp.pack_id,
+            version, min_engine_version: [1, 26, 70] },
+          modules: [{ type: 'data', uuid: uuid(name + '/data'), version }],
+          dependencies
+        });
+      } else {
+        bp = pack(root, 'present', 'present', { sizes, mode: name }, undefined, version, '2.12.0', dependencies, [1, 26, 70]);
+      }
+      const dir = join(root, 'resource_packs/present');
+      const actors = join(root, 'behavior_packs/present/entities');
+      for (const p of [actors, join(dir, 'entity'), join(dir, 'models/entity')]) mkdirSync(p, { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki trial ' + name, description: 'Gift inventories', uuid: rp, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'models/entity/present.geo.json'), {
+        format_version: '1.12.0', 'minecraft:geometry': [{
+          description: { identifier: 'geometry.aw.present', texture_width: 64, texture_height: 32,
+            visible_bounds_width: 2, visible_bounds_height: 2, visible_bounds_offset: [0, 0.5, 0] },
+          bones: [{ name: 'box', pivot: [0, 0, 0], cubes: [
+            { origin: [-7, 0, -7], size: [14, 11, 14], uv: [0, 0] },
+            { origin: [-8, 11, -8], size: [16, 3, 16], uv: [0, 0] }
+          ] }]
+        }]
+      });
+      if (name !== 'giftbase') {
+        mkdirSync(join(dir, 'ui'));
+        const ui = demo && name !== 'giftdual' ? 'giftmatch' : name;
+        json(join(dir, 'ui/chest_screen.json'), folding.includes(name) ? foldedChest(name) : presentUi(ui, sizes));
+        if (name === 'giftdual') json(join(dir, 'ui/pocket_containers.json'), pocketPresent());
+        if (name === 'giftboth' || name === 'giftstore') json(join(dir, 'ui/pocket_containers.json'), foldedPocket());
+      }
+      for (const inventory_size of sizes) {
+        const identifier = (name === 'giftstore' ? 'aw:store_' : 'aw:present_') + inventory_size;
+        json(join(actors, 'present_' + inventory_size + '.json'), {
+          format_version: '1.21.90', 'minecraft:entity': {
+            description: { identifier, is_spawnable: false, is_summonable: true },
+            components: {
+              ...(demo && name !== 'giftbare' ? { 'minecraft:nameable': {} } : {}),
+              'minecraft:inventory': { container_type: 'container', inventory_size, private: false, can_be_siphoned_from: false },
+              'minecraft:collision_box': { width: 1, height: 1 },
+              'minecraft:physics': { has_gravity: false, has_collision: false },
+              'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+              'minecraft:damage_sensor': { triggers: { cause: 'all', deals_damage: 'no' } },
+              'minecraft:health': { value: 1, max: 1 }
+            }
+          }
+        });
+        json(join(dir, 'entity/present_' + inventory_size + '.entity.json'), {
+          format_version: '1.10.0', 'minecraft:client_entity': { description: {
+            identifier, materials: { default: 'entity_alphatest' }, textures: { default: 'textures/blocks/gold_block' },
+            geometry: { default: 'geometry.aw.present' }, render_controllers: ['controller.render.default']
+          } }
+        });
+      }
+      return [bp];
+    }, [{ pack_id: rp, version }]);
+  }
   const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);
   for (const variant of ['none', 'A', 'AB', 'BA', 'legacy', 'readback', ...combinations]) {

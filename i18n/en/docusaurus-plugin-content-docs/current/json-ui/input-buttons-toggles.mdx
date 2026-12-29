@@ -47,6 +47,56 @@ Input controls are the parts of a screen that receive the user's actions. This p
     "target_property_name": "#visible" } ] }
 ```
 
+import CursorDepth from '@site/src/examples/CursorDepth.mdx';
+
+### Move a parallax background with the mouse
+
+Keep the sky still. As the pointer moves toward the top left, move the mountains a little toward the bottom right and the lantern farther in the same direction. **Button hover states can select 63 distinct positions.** For a single marker that follows the cursor, put an image inside an `input_panel` with `follows_cursor` enabled (LAY-85).
+
+The [small chest example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-chest.mjs) fills a 112×144 panel with seven columns and nine rows of 16×16 buttons. Enable `clips_children` and put a centered set of layers behind the buttons. Point `hover_control` and `pressed_control` at the same child. **Undo the button offset on that child** to center the background. Only the layers inside it should shift between cells.
+
+Count columns and rows from zero. Set `dx = 3 - column` and `dy = 4 - row`. The child panel offset is `[16 × dx, 16 × dy]`. Each 144×176 image leaves a margin of 16 on all four sides.
+
+| Layer | Offset | Top left | Bottom right |
+| --- | --- | --- | --- |
+| Sky and moon | Fixed | 0, 0 | 0, 0 |
+| Mountains and tower | dx, dy | 3, 4 | −3, −4 |
+| Trees and lantern | 4 × dx, 3 × dy | 12, 12 | −12, −12 |
+
+Here is the top left button. The trial includes the [texture generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-textures.mjs) and the other buttons.
+
+<CursorDepth />
+
+![Three apples on the cursor over the lantern scene to the left of the chest. The stack draws above the background.](/img/design/addon-runtime/skystrip-lowpanel.png)
+
+`{measured}` In Classic UI on Windows release 1.26.71.1, **clicking inside the picture could drop the stack outside the chest** when the buttons had no mappings. With both `pressed` mappings above on every button and on an `input_panel` covering the full frame behind them, we picked up three apples and clicked both mouse buttons once in each of the 63 cells. All three apples remained. This only covers the picture and frame. Keep the picture low enough in the draw order to see the held item as well.
+
+The final pack showed the intended view at all 189 centers across three GUI scales. A pointer exactly on a boundary could select a different neighbor at another scale. One sample in an earlier version still showed the previous cell. The next 126 moves at that scale all matched. Markers reading `#on_screen_position_x` and `#on_screen_position_y` from a following panel or globally stayed still.
+
+[Top left](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [Bottom right](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [Stack and input comparisons](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). With gamepad directional input, focus moved between slots and the image stayed centered. Mobile touch and Pocket UI remain untested.
+
+import FoldSlots from '@site/src/examples/FoldSlots.mdx';
+
+### Collapse the first 22 slots when a chest opens
+
+**Keep all 27 cells and set a visibility condition on each.** Initially only indices 22–26 are visible. Press `+ 22` to reveal indices 0–26. Close and reopen the chest to return to five cells. Each visible slot keeps its original index and position.
+
+![The bottom right of the chest shows five paper stacks with counts from 23 through 27.](/img/design/addon-runtime/folded-bothclassic.png)
+
+1. Insert a regular `toggle` named `fold_switch` at the **front** of `controls` on `small_chest_panel_top_half`. Set `toggle_default_state` to `false`. The initial pack placed it after the grid and logged one unresolved control reference.
+2. Set `grid_item_template` on `small_chest_grid` to `chest.fold_cell`. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/folded-chest.mjs) uses this template and button only when the capacity is 27 and the copied title is `Store Room`. See the [gift box example](./collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) for copying the title.
+3. The snippet below defines **the cell**. Get its index with `collection_details` (COL-26), then write the toggle's `#toggle_state` into `#fold_expanded` on the cell. Show the cell if expanded or its index is above 21. Put the control name `fold_switch` in `source_control_name`. The toggle's `toggle_name` is a separate setting.
+
+<FoldSlots />
+
+`{measured}` In a local world on Windows release 1.26.71.1, omitting `collection_details` left **zero cells** when collapsed and 27 when expanded. The regular toggle returned to its default on reopening (INP-58). A control with the default set to `true` reopened with 27 cells even after closing it collapsed. In Classic UI, switching between mouse and gamepad also restored the default while the screen stayed open.
+
+In Pocket UI use a cell derived from `common.pocket_ui_container_item` only when `$pane_collection` on `pocket_containers.inventory_grid` is `container_items` for the selected chest. This kept all 36 player slots on the left and the last five cells of the grid on the right. The number of columns depends on the available width and scale.
+
+![Pocket UI retains all 36 player slots. The five remaining container cells on the right span two rows.](/img/design/addon-runtime/folded-bothpocket.png)
+
+**Collapsed slots can still receive items.** Mouse clicks at the positions of hidden indices 0 and 21 sent no move request. Gamepad Y on the same layout put two diamonds [in hidden slot 0](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folded-foldquicksee.png). For a real five-slot limit, set capacity in the BP. The [test steps and packs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#folded) were verified on Windows. Touch input and remote servers are untested.
+
 ### The Bedrock Wiki explanation (Buttons and Toggles) and button_mappings
 
 Below is the original "Buttons and Toggles" of the Bedrock Wiki (`bedrock-wiki` 0930b39) (CC BY 4.0). It shows how to make toggles and buttons with vanilla templates, a content button that shows hover text, and playing an animation by button ID.

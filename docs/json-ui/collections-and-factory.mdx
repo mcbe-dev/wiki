@@ -39,6 +39,28 @@ sources:
   "control_ids": { "long_form": "@my.long_form", "custom_form": "@my.custom_form" } }
 ```
 
+import PresentGrid from '@site/src/examples/PresentGrid.mdx';
+
+### 선물 상자에 실제로 쓸 수 있는 1칸과 3칸만 표시하기
+
+**먼저 BP의 엔티티 `minecraft:inventory`에서 `container_type`을 `container`로, `inventory_size`를 각각 1과 3으로 정한다.** 화면에서 칸만 숨기면 빠른 이동으로 그 칸에 물건이 들어갈 수 있다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 월드에서 용량 1~54 중 11가지를 열었다. 기본 클래식 UI는 모두 27칸을 그렸다. `$container_size`는 매번 실제 용량과 같았고 `$container_rows_1`은 1칸과 3칸 모두 켜졌다. 둘을 구별하려면 용량을 비교한다.
+
+클래식 UI를 쓰면서 모든 1칸·3칸 보관함에 적용할 때는 RP의 `ui/chest_screen.json`에 아래를 넣는다. 한 칸의 크기는 18×18이다. 나머지는 원래 9열 3행을 유지한다.
+
+<PresentGrid />
+
+![3칸 보관함의 사과와 금괴 사이에 빈칸 하나가 있고 나머지 두 줄의 슬롯은 없다.](/img/design/addon-runtime/present-fit3.png)
+
+**특정 이름에만 적용하려면** `small_chest_panel`에서 `"$gift_name": "$container_title"`로 받는다(FILE-28). 첫 조건을 `"(($container_size = 1) and ($gift_name = 'Small Present'))"`로, 두 번째는 3과 `Big Present`로 바꾼다. 제목을 식에서 바로 읽은 경우 두 선물 모두 27칸이었다. 이름을 복사하고 부분 일치만 검사하자 `Small Present Plus`도 1칸이 됐다. 같은 이름의 27칸 상자가 한 칸만 보일 때 게임패드 Y로 보낸 다이아몬드 두 개는 **숨은 두 번째 칸**에 남았다. [다시 연 화면](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/present-aliasreopen.png)
+
+**포켓 UI**에서는 `chest.small_chest_screen`에서 `"$gift_size": "$container_size"`와 `"$gift_title": "$container_title"`을 먼저 받는다. `ui/pocket_containers.json`의 `pocket_containers.small_chest_panel`이 크기를 27로 다시 정하기 때문이다. 이 패널의 `variables`에서 두 값이 맞을 때만 `$container_size`를 1 또는 3으로 바꾼다. [두 파일 생성 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/present-ui.mjs)에서 `giftdual`과 `pocketPresent`를 함께 본다.
+
+![포켓 UI에서 왼쪽에는 플레이어의 36칸이 있고 오른쪽 선물의 세 칸에는 당근과 석탄과 레드스톤이 들어 있다.](/img/design/addon-runtime/present-touch3.png)
+
+스크립트 없이 `/summon`으로 이름을 지정한 예제는 `minecraft:nameable`을 추가해야 이름 조건이 맞았다. [이름을 붙이는 방법별 차이](../content/entities.mdx#inventory)도 확인한다. 두 UI를 지원하는 팩에서는 배율 세 가지에서 모두 1칸·3칸으로 줄고 동명의 27칸 보관함은 그대로였다. 포켓 화면 왼쪽의 플레이어 보관함은 36칸이었다. [생성과 재열기 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)는 Windows에서 실행했다. 휴대폰 터치와 외부 서버는 확인하지 않았다.
+
 ### Bedrock Wiki의 설명(Dynamic Content Generation)
 
 Bedrock Wiki(`bedrock-wiki` 0930b39)는 팩토리와 그리드를 이렇게 설명한다. 원문(CC BY 4.0)을 그대로 옮긴다. 이 문서가 쓰는 `#collection_length`, `control_ids` 배열, `#maximum_grid_items`, `grid_position`의 기본 용법이다. 위키 예제는 HUD의 타이틀 문자열(`#hud_title_text_string`)을 재료로 쓴다.

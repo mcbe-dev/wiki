@@ -255,6 +255,764 @@
     ]
   },
   {
+    "id": "city-tiles",
+    "title": {
+      "ko": "도시를 나눠 저장하고 다른 월드에 회전 배치하기",
+      "en": "Transfer a city between worlds in rotated tiles"
+    },
+    "page": "content/worldgen-and-features",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "bounds",
+        "text": {
+          "ko": "오버월드에서 명령과 스크립트로 구조물을 저장할 때 X와 Z는 64, Y는 384까지 성공했다.",
+          "en": "Overworld structure saves by command and script reached 64 each on X and Z and 384 on Y."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "65×1×1과 1×1×65"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"local\",\"run\":\"bounds\",\"method\":\"command\",\"dims\":[1,384,1]"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"bds\",\"run\":\"bounds\",\"method\":\"capture\",\"dims\":[65,1,1]"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"local\",\"run\":\"bounds\",\"method\":\"reverse\",\"dims\":[1,1,65]"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "로컬 및 BDS의 별도 citysize 평지에서 /scriptevent aw:citysize all을 실행한다. 12가지 크기에 대해 빈 구조물, 두 방향의 캡처와 명령 결과를 조회한다.",
+            "en": "Run /scriptevent aw:citysize all on separate local and BDS flat worlds. Compare empty structures, both corner orders and command results for twelve sizes."
+          }
+        }
+      },
+      {
+        "key": "place",
+        "text": {
+          "ko": "201×4×301 시험판 20조각을 로컬과 BDS 사이로 옮겨 네 방향으로 놓았다. 바닥, 모서리와 상자 방향·수량·이름이 맞았다.",
+          "en": "Twenty tiles of a 201×4×301 board moved both ways between local and BDS worlds. Floors, corners, chest facing, item counts and names matched in four rotations."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "바닥 242,004칸이 모두 일치했다"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"local\",\"run\":\"place\",\"turn\":3,\"i\":19"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"bds\",\"run\":\"place\",\"turn\":3,\"i\":19"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"run\":\"compare\",\"file\":\"p3_4.mcstructure\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "citysource에서 aw:city save로 저장한 뒤 닫고 city-export.py로 20개 값을 추출한다. 반대 환경의 새 citytarget에서 aw:city place로 놓고 전체 기준 회전 좌표를 대조한다.",
+            "en": "Run aw:city save in citysource, close it and use city-export.py to copy twenty values. Run aw:city place in a fresh citytarget in the other environment and check global rotations."
+          }
+        }
+      },
+      {
+        "key": "loading",
+        "text": {
+          "ko": "접속자 없는 BDS에서 영역 재사용을 같은 틱에 시도한 두 예비 시험은 6개까지, 제거 뒤 한 틱 대기한 실행은 20개까지 저장했다.",
+          "en": "Two BDS pilots with zero players reached six saves with same-tick area reuse. A run waiting a tick after removal reached twenty."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "여섯 조각에서 진행이 멈췄다"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"bds\",\"run\":\"heartbeat\",\"t\":480"
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"local\",\"run\":\"sameTickLocal\",\"cityDone\":\"save\""
+          },
+          {
+            "file": "trials/addon-runtime/results/city.json",
+            "find": "\"env\":\"bds\",\"run\":\"save\",\"cityDone\":\"save\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "영역 해제 후 대기·시간제한이 없던 예비 기록과 최종 버전의 완료 수 및 영역 점유를 비교한다.",
+            "en": "Compare progress and area occupancy in pilots without a post-removal pause or timeout with the final version."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "캡처 두 끝점의 차이와 명령의 양 끝 포함 길이를 차원 높이 및 가로 64 한도와 비교한다.",
+          "en": "The capture and command paths compare corner deltas or inclusive lengths with the dimension height and horizontal caps of 64."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/city.md",
+            "find": "## 스크립트의 두 크기 검사"
+          },
+          {
+            "file": "native-notes/addon-runtime/city.md",
+            "find": "## 명령과 월드 저장 키"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "경계에 걸친 큰 상자, 고층 건축물의 처리 비용과 자연 생성은 어떨까?",
+          "en": "What happens to double chests across seams, performance on tall builds and natural generation?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "실제 고층 건물의 처리 비용"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "state-pool",
+    "title": {
+      "ko": "같은 블록의 상태를 무작위로 생성하기",
+      "en": "Randomize states of one block in a feature"
+    },
+    "page": "content/worldgen-and-features",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "pick",
+        "text": {
+          "ko": "같은 ID의 네 상태를 정수 가중치로 주면 네 값이 나온다. 회전만 켠 단일 이름은 기본 상태에 머물렀다.",
+          "en": "Integer-weighted entries for one block yielded all four states. Enabling rotation on a single name kept the default value."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "커스텀 숫자 상태는 각"
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"local\",\"method\":\"natural\",\"run\":0,\"id\":\"plain\""
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"bds\",\"method\":\"natural\",\"run\":0,\"id\":\"equal\""
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"method\":\"screen\",\"run\":7,\"id\":\"heavy\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "statepool을 --terrain으로 묶고 새 월드에서 /scriptevent aw:statepool all을 실행한다. 256청크의 자연 생성과 2,048회 직접 배치를 조건별로 센다.",
+            "en": "Package statepool with --terrain and run /scriptevent aw:statepool all in a new world. Count 256 naturally generated targets and 2,048 direct attempts per case."
+          }
+        }
+      },
+      {
+        "key": "fraction",
+        "text": {
+          "ko": "0.25 네 개는 모든 대상이 비었다. 0.5, 0.5, 1, 2는 상태 2만 골랐고 1, 1, 2, 4는 네 상태를 모두 골랐다.",
+          "en": "Four weights of 0.25 left every target empty. Weights 0.5, 0.5, 1, 2 yielded only state 2 while 1, 1, 2, 4 produced all four values."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "0.25 네 개를 넣으면 한 칸도"
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"bds\",\"method\":\"forced\",\"run\":7,\"id\":\"quarter\""
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"local\",\"method\":\"natural\",\"run\":1,\"id\":\"half\""
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"local\",\"method\":\"screen\",\"run\":7,\"id\":\"scaled\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "나머지 조건을 고정하고 quarter와 norot, half와 scaled, fraction과 double을 비교한다. 거짓 반환과 예외를 나눠 센다.",
+            "en": "Compare quarter with norot, half with scaled, and fraction with double. Count false returns separately from exceptions."
+          }
+        }
+      },
+      {
+        "key": "turn",
+        "text": {
+          "ko": "방향 트레이트를 사용한 블록은 회전 켬에서 네 방향, 끔에서 남쪽으로 놓였다. 두 조건 모두 네 숫자 상태가 나왔다.",
+          "en": "The directional block faced four ways with rotation enabled and only south with it disabled. Both produced four numeric variants."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "4방향, 껐을 때 남쪽만"
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"local\",\"method\":\"natural\",\"run\":0,\"id\":\"facing\""
+          },
+          {
+            "file": "trials/addon-runtime/results/statepool.json",
+            "find": "\"env\":\"bds\",\"method\":\"forced\",\"run\":7,\"id\":\"straight\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "facing과 straight에서 숫자 상태별 북동남서 방향 수를 읽는다.",
+            "en": "Read the north, east, south and west counts by numeric state for facing and straight."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "선택 루프는 가중치를 더하고 뺄 때마다 정수로 되돌리고, 방향 회전은 후보를 고른 다음 적용한다.",
+          "en": "The picker converts each running sum and subtraction back to an integer. Rotation follows candidate selection."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/statepool.md",
+            "find": "## 후보 항목의 무게를 더하고 빼는 두 루프"
+          },
+          {
+            "file": "native-notes/addon-runtime/statepool.md",
+            "find": "## 후보 결정 뒤의 회전"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "실제 식물의 생존 규칙과 부착면 자동 회전은 어떤 영향을 줄까?",
+          "en": "How do plant survival rules and attachment-based rotation affect the result?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "실제 꽃의 생존 조건"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "outcrop",
+    "title": {
+      "ko": "지면에 맞춰 바위 군집을 생성하기",
+      "en": "Generate surface boulder patches"
+    },
+    "page": "content/worldgen-and-features",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "support",
+        "text": {
+          "ko": "첫 돌에서만 지면을 검사한 오프셋 방식은 1~3층을 모두 냈고 물에 바로 닿은 열은 0개였다. 검사 생략 시 236개였다.",
+          "en": "Checking the foundation only with an upper offset yielded all three heights. No visible column rested directly on water, versus 236 without checks."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "첫 돌만 검사, 윗돌 `[0,2]`와 오프셋 1"
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":122871,\"mode\":\"rockraw\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"local\",\"seed\":122871,\"mode\":\"rockoffset\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"mode\":\"rockplain\",\"method\":\"testforblock\",\"x\":-16325"
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"mode\":\"empty\",\"method\":\"testforblock\",\"x\":-16325"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "rockraw와 rockoffset을 각각 새 --terrain 월드에서 실행한다. /scriptevent aw:rockpatch all로 최상단 돌과 바로 밑 블록을 세고 rockplain과 빈 월드를 testforblock으로 대조한다.",
+            "en": "Run rockraw and rockoffset in separate new --terrain worlds. Count top stones and support with /scriptevent aw:rockpatch all. Compare rockplain with an empty world using testforblock."
+          }
+        }
+      },
+      {
+        "key": "offset",
+        "text": {
+          "ko": "공중 표식 두 개의 Y 범위 [1,2]는 0과 1을 채웠다. [0,2]에 오프셋 1을 준 윗돌은 +1·+2를 따로 둔 경우와 열별 높이가 일치했다.",
+          "en": "Two markers with Y extent [1,2] occupied 0 and 1. Upper layers using [0,2] with offset 1 matched the per-column heights of separate +1 and +2 steps."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "상대 높이 0과 1에 놓였다"
+          },
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "오프셋 방식과 높이 +1·+2를"
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":122871,\"mode\":\"rockgrid\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"local\",\"seed\":122871,\"mode\":\"rockgrid\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":122871,\"mode\":\"rocksteps\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":122871,\"mode\":\"rockoffset\",\"regions\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "rockgrid의 네 표식에 대해 주어진 높이부터 4개 블록을 확인한다. rockstack, rocksteps, rockoffset의 높이를 대조한다.",
+            "en": "Read four blocks from each marker origin in rockgrid. Compare rockstack, rocksteps and rockoffset column heights."
+          }
+        }
+      },
+      {
+        "key": "seed",
+        "text": {
+          "ko": "두 BDS 시드에서 16,384개 후보 높이는 일치했다. 실제 돌이 드러난 열은 1,450개와 758개였다.",
+          "en": "All 16,384 target heights matched across two BDS seeds. Exposed rock occupied 1,450 and 758 columns."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "같은 X·Z의 노이즈로 구한 높이"
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":122871,\"mode\":\"rockmap\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":-122871,\"mode\":\"rockmap\",\"regions\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockpatch.json",
+            "find": "\"env\":\"bds\",\"seed\":-122871,\"mode\":\"rockoffset\",\"regions\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "rockmap과 rockoffset을 시드 122871과 −122871로 두 번씩 만든다. 같은 X·Z에서 금 블록 높이와 실제 바위의 노출 수를 비교한다.",
+            "en": "Generate rockmap and rockoffset on seeds 122871 and −122871. Compare marker heights at identical X and Z and counts of visible rocks."
+          }
+        }
+      },
+      {
+        "key": "stone",
+        "text": {
+          "ko": "시험대에서 stone 이름은 7종 바닥을 허용했고 stone_type을 지정하면 일반 돌만 허용했다. 자연 생성 뒤 자갈 위에 남은 예외가 있다.",
+          "en": "On the platform the bare stone name matched seven substrates. Setting stone_type matched plain stone only. One natural location ended with cobblestone above gravel."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "일곱 종류**에 붙었다"
+          },
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "15종 바닥을 비교했다"
+          },
+          {
+            "file": "trials/addon-runtime/results/rockbench.json",
+            "find": "\"env\":\"local\",\"method\":\"direct\",\"id\":\"foot_stone_a\",\"floor\":\"diorite\",\"side\":\"none\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockbench.json",
+            "find": "\"env\":\"bds\",\"method\":\"direct\",\"id\":\"foot_legacy_b\",\"floor\":\"diorite\",\"side\":\"none\""
+          },
+          {
+            "file": "trials/addon-runtime/results/rockbench.json",
+            "find": "\"env\":\"bds\",\"method\":\"terrain\",\"format\":\"1.26.70\",\"filter\":\"legacy\",\"support\":\"gravel\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "rockbench에서 /scriptevent aw:rockbench all을 실행한다. 두 피처 형식에서 이름만, 상태 지정, 여섯 블록 제외를 비교하고 생성 후 자갈 지점을 따로 확인한다.",
+            "en": "Run /scriptevent aw:rockbench all. Compare bare names, states and six excluded blocks for both formats. Check the final gravel location separately."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "노이즈 객체 초기화에는 상수 2345가 들어가고 고정 격자는 하한과 오프셋을 더한 뒤 범위 길이로 나눈 나머지를 반환한다.",
+          "en": "The noise initializer receives 2345. Fixed grid takes the remainder by the interval width after adding the lower bound and offset."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/rockpatch.md",
+            "find": "## 두 좌표와 고정 초기화 값"
+          },
+          {
+            "file": "native-notes/addon-runtime/rockpatch.md",
+            "find": "## 고정 격자에서 범위를 벗어나는 오프셋"
+          },
+          {
+            "file": "native-notes/addon-runtime/rockpatch.md",
+            "find": "## 블록 이름 이외의 부착 조건 대조"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "다른 팩과 함께 쓸 때 배치 순서와 생성 시간은 어떻게 달라지는가?",
+          "en": "How do additional packs affect placement order and generation time?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/worldgen-and-features.mdx",
+            "find": "생성 속도와 다른 팩을 함께 쓸 때"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plains-replacement",
+    "title": {
+      "ko": "새 청크의 평원 대체와 클라이언트 색 확인",
+      "en": "Check plains replacement in fresh chunks and client colors"
+    },
+    "page": "content/biomes-and-dimensions",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "replace",
+        "text": {
+          "ko": "대체 규칙을 빼도 목록에 등록됐지만 새 ID가 나타난 열은 없었다. 464개 평원 표본에서 대체량 0.5는 245개, 1은 462개가 바뀌었다.",
+          "en": "Registration without a replacement rule produced no sampled custom points. At amounts 0.5 and 1, 245 and 462 of 464 plains samples took the custom ID."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/biomes-and-dimensions.mdx",
+            "find": "Y=74에서 기본 평원은 464곳"
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochrebase\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochre\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochrereg\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochrehalf\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochre\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochrereg\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochrehalf\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows / BDS",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "일반 월드 시드 122871에서 각 조건별로 별도 월드를 생성하고 aw:ochre run을 실행한다. Y=74의 ID와 최상단을 분리해 비교한다.",
+            "en": "Create fresh normal worlds for each variant with seed 122871. Run aw:ochre run. Compare Y=74 IDs separately from top blocks."
+          }
+        }
+      },
+      {
+        "key": "reader",
+        "text": {
+          "ko": "BP 형식 1.21.100에서 판독기를 찾지 못했다. 1.21.110과 1.26.30은 같은 대체 결과를 냈다.",
+          "en": "The parser rejected BP format 1.21.100. Formats 1.21.110 and 1.26.30 produced the same replacements."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/biomes-and-dimensions.mdx",
+            "find": "행동 파일은 두 환경 모두"
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochreearly\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochreearly\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochreold\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"BDS-ochreold\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochre\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows / BDS",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "ochreearly, ochreold, ochre의 콘텐츠 로그, 등록 여부와 512곳의 결과를 확인한다.",
+            "en": "Compare the content log, registration and 512 samples in ochreearly, ochreold and ochre."
+          }
+        }
+      },
+      {
+        "key": "visual",
+        "text": {
+          "ko": "BP만 적용해도 새 ID와 지표가 바뀌었다. RP를 함께 켜면 하늘색이 달라졌고 계측용 스크립트가 없는 팩에서 locate가 좌표를 반환했다.",
+          "en": "The BP alone replaced the biome and surface. Adding the RP changed the sky. Locate returned coordinates without the probe script."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/biomes-and-dimensions.mdx",
+            "find": "같은 구도의 하늘 일부에서 측정한 RGB 중앙값"
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochrebp\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"run\":\"Windows-ochreres\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"sky\":\"ochrebp-sky.png\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"sky\":\"ochre-sky.png\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"variant\":\"ochrepack\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "ochrebp와 ochre를 같은 시각과 시점으로 맞춘다. ochrepack에서 -352 75 -352로 이동해 /locate biome aw:ochre_meadow를 실행한다.",
+            "en": "Match camera and daytime in ochrebp and ochre. In ochrepack go to -352 75 -352 and run /locate biome aw:ochre_meadow."
+          }
+        }
+      },
+      {
+        "key": "saved",
+        "text": {
+          "ko": "추가 전에 표식을 남긴 16개 청크의 256곳은 기본 지형과, 이후 처음 조사한 256곳은 새 월드의 대체 결과와 일치했다.",
+          "en": "The 256 points in 16 previously marked chunks matched the baseline. Another 256 first surveyed after adding the packs matched fresh replacement."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/biomes-and-dimensions.mdx",
+            "find": "표식 16개가 남았고 구역 안 256곳"
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"saved\":\"Windows-marked\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"saved\":\"BDS-marked\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"marks\":\"Windows-after\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"marks\":\"BDS-after\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"saved\":\"BDS-ticked\""
+          },
+          {
+            "file": "trials/addon-runtime/results/ochre.json",
+            "find": "\"saved\":\"Windows-to-BDS\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows / BDS",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "폐기용 ochreseed의 첫 구역에만 표식을 놓고 저장한다. 닫은 월드를 ochreinspect로 복제하고 표식과 두 구역을 대조한다.",
+            "en": "Place markers only in the first area of a disposable ochreseed world. Copy the closed world to ochreinspect and compare the markers and both areas."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "대체 항목 등록과 버전별 판독기를 구분했다. Windows 클라이언트는 바이옴 이름 조회 실패를 별도로 기록한다.",
+          "en": "Replacement entries and version parsers have separate paths. The Windows client reports biome name lookup failures separately."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/ochre.md",
+            "find": "## 정의의 등록과 대체 목록"
+          },
+          {
+            "file": "native-notes/addon-runtime/ochre.md",
+            "find": "## 버전에 맞는 판독기 찾기"
+          },
+          {
+            "file": "native-notes/addon-runtime/ochre.md",
+            "find": "## 리소스 정의와 등록 이름 대조"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows / BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "다른 시드와 차원, 기존 청크 변환은 어떻게 다른가?",
+          "en": "How do other seeds, dimensions or conversion of existing chunks differ?"
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/biomes-and-dimensions.mdx",
+            "find": "다른 시드·차원과 기존 청크를 변환하는 방법"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "biome-edit",
     "title": {
       "ko": "런타임 바이옴 변경 검사",

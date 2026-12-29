@@ -12,8 +12,10 @@ test('offline wiki MCP handles a complete stdio session',async t=>{
   const {tools}=await client.listTools();
   assert.equal(tools.length,7);
   assert.ok(tools.every(t=>t.annotations.readOnlyHint));
-  const row=(await call('search_techniques',{q:'clip_ratio',verification:'paired'})).results[0];
-  assert.equal(row.id,'tech-image-clip');
+  const {results}=await call('search_techniques',{q:'clip_ratio',verification:'paired'});
+  const row=results.find(r=>r.id==='tech-image-clip');
+  assert.ok(row);
+  assert.ok(results.some(r=>r.id==='tech-sun-kiln'));
   assert.equal((await call('get_claim',{id:row.findings[0].id})).evidence[0].method,'game');
   assert.equal((await call('search_references',{q:'FILE-01',kind:'rule'})).results[0].id,'FILE-01');
   assert.equal((await call('find_known_issues',{q:'보라'})).results[0].id,'missing-texture');

@@ -47,6 +47,56 @@ import RetainSetting from '@site/src/examples/RetainSetting.mdx';
     "target_property_name": "#visible" } ] }
 ```
 
+import CursorDepth from '@site/src/examples/CursorDepth.mdx';
+
+### 마우스로 깊이감 있는 배경 움직이기
+
+하늘은 고정하고, 마우스가 왼쪽 위로 갈수록 먼 산은 조금, 앞쪽 등불은 더 많이 오른쪽 아래로 옮긴다. **버튼의 호버 상태만으로 63개 위치로 움직이는 배경을 만들 수 있다.** 한 점을 커서에 붙일 때는 `input_panel`에 `follows_cursor`를 켜고 그 안에 그림을 넣는 편이 간단하다(LAY-85).
+
+[작은 상자 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-chest.mjs)는 112×144 패널을 16×16 버튼 7열, 9행으로 채운다. `clips_children`을 켜고 중앙에 기본 배경 한 벌을 둔다. 버튼마다 `hover_control`과 `pressed_control`로 같은 자식을 가리킨다. 자식을 **버튼이 이동한 만큼 반대쪽으로** 돌려놓아 배경의 중심을 맞춘다. 구역마다 움직이는 것은 그 안의 그림이다.
+
+열과 행은 0부터 센다. `dx = 3 - 열`, `dy = 4 - 행`이면 자식 패널의 오프셋은 `[16 × dx, 16 × dy]`다. 세 그림은 144×176으로 만들어 사방에 16씩 여유를 둔다.
+
+| 그림 | 오프셋 | 왼쪽 위 | 오른쪽 아래 |
+| --- | --- | --- | --- |
+| 하늘과 달 | 고정 | 0, 0 | 0, 0 |
+| 먼 산과 탑 | dx, dy | 3, 4 | −3, −4 |
+| 숲과 등불 | 4 × dx, 3 × dy | 12, 12 | −12, −12 |
+
+다음은 왼쪽 위 버튼 한 개다. [원본 텍스처 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-textures.mjs)와 나머지 버튼은 시험 팩에 있다.
+
+<CursorDepth />
+
+![상자 왼쪽의 등불 배경 위로 사과 세 개를 옮긴 모습. 집은 아이템이 그림보다 위에 보인다.](/img/design/addon-runtime/skystrip-lowpanel.png)
+
+`{실측}` Windows 정식판 1.26.71.1 클래식 UI에서 **그림 안쪽을 눌러도 상자 바깥에 아이템을 버릴 수 있었다.** 버튼 매핑을 비운 상태로 사과를 집어 그림을 클릭한 결과다. 각 버튼과 테두리까지 덮는 뒤쪽 `input_panel`에 위의 두 `pressed` 매핑을 주자, 사과를 집고 63개 구역을 좌우 한 번씩 눌러도 세 개가 모두 남았다. 이 설정은 그림과 테두리에 한정된다. 집은 아이템을 가리지 않도록 그림의 그리기 순서도 낮춘다.
+
+최종 팩에서 세 배율로 구역 중심을 훑은 189회는 모두 의도한 위치를 표시했다. 경계선에 정확히 놓으면 배율에 따라 옆 칸이 선택됐다. 수정 전에는 한 번 직전 칸이 남았고, 같은 배율에서 126회 다시 움직였을 때는 재현되지 않았다. `#on_screen_position_x`와 `#on_screen_position_y`를 추종 패널과 전역에서 읽은 표식은 움직이지 않았다.
+
+[왼쪽 위](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [오른쪽 아래](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [아이템과 입력 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). 게임패드 방향키로는 상자 칸을 옮겨 다녔고 배경은 중앙에 머물렀다. 모바일 터치와 포켓 UI는 재지 않았다.
+
+import FoldSlots from '@site/src/examples/FoldSlots.mdx';
+
+### 상자를 열 때 앞 22칸은 접어 두기
+
+**27칸은 그대로 두고 각 칸에 보이는 조건을 준다.** 처음에는 인덱스 22~26만 보이고 `+ 22`를 누르면 0~26이 보인다. 상자를 닫았다 열면 다시 다섯 칸으로 돌아온다. 보이는 칸의 번호와 위치는 바뀌지 않는다.
+
+![보관함 오른쪽 아래에 수량이 23부터 27까지인 종이 다섯 묶음이 보인다.](/img/design/addon-runtime/folded-bothclassic.png)
+
+1. `small_chest_panel_top_half`의 `controls` **앞에** 일반 `toggle` 하나를 `fold_switch`라는 이름으로 넣고 `toggle_default_state`를 `false`로 둔다. 처음에 격자 뒤에 넣은 팩에서는 참조할 토글을 찾지 못했다는 오류가 한 번 남았다.
+2. `small_chest_grid`의 `grid_item_template`을 `chest.fold_cell`로 바꾼다. [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/folded-chest.mjs)는 용량이 27이고 복사한 제목이 `Store Room`일 때만 이 템플릿과 버튼을 쓴다. 제목을 복사하는 방법은 [선물 상자](./collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box)를 참고한다.
+3. 아래는 **칸 정의 부분**이다. `collection_details`로 번호를 받고(COL-26), 토글의 `#toggle_state`를 같은 칸의 `#fold_expanded`에 쓴다. 펼쳤거나 번호가 21보다 큰 칸만 표시한다. `toggle_name`과 `source_control_name`을 구분한다. 후자에는 컨트롤 이름인 `fold_switch`를 쓴다.
+
+<FoldSlots />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 월드에서 `collection_details`를 뺀 대조군은 **접으면 0칸**, 펼치면 27칸이었다. 일반 토글은 창을 다시 열면 기본값으로 돌아왔다(INP-58). 기본값을 `true`로 바꾼 대조군은 접고 닫아도 27칸으로 열렸다. 클래식 UI에서는 창을 닫지 않고 마우스와 게임패드를 서로 전환할 때도 기본값으로 돌아갔다.
+
+포켓 UI에서는 `pocket_containers.inventory_grid`의 `$pane_collection`이 `container_items`일 때만 `common.pocket_ui_container_item`을 상속한 칸을 쓴다. 왼쪽 36칸은 그대로 두고 오른쪽 격자의 마지막 다섯 칸을 남겼다. 화면 너비와 배율에 따라 한 줄에 들어가는 개수가 다르다.
+
+![포켓 UI에서 플레이어의 36칸은 그대로 있고 오른쪽 보관함의 마지막 다섯 칸만 두 줄에 걸쳐 남아 있다.](/img/design/addon-runtime/folded-bothpocket.png)
+
+**접힌 칸에도 물건이 들어간다.** 접은 상태에서 0번과 21번 위치를 마우스로 눌렀을 때는 이동 요청이 없었다. 같은 화면에서 게임패드 Y로 다이아몬드 두 개를 보내자 [숨은 0번에 들어갔다](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folded-foldquicksee.png). 실제 용량을 다섯 칸으로 제한하려면 BP에서 정한다. [실험 순서와 시험 팩](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#folded)은 Windows에서 확인했다. 실제 터치 입력과 외부 서버는 시험하지 않았다.
+
 ### Bedrock Wiki의 설명(Buttons and Toggles)과 button_mappings
 
 아래는 Bedrock Wiki(`bedrock-wiki` 0930b39)의 "Buttons and Toggles" 원문(CC BY 4.0)이다. 바닐라 템플릿으로 토글·버튼을 만들고, 호버 글자를 내는 콘텐츠 버튼과 버튼 ID로 애니메이션을 재생하는 방법을 보인다.

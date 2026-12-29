@@ -215,14 +215,67 @@ entity.wiki:skin_mob.name=Skin Mob
 
 ## 색과 틴트
 
-- `overlay_color`(rgba)는 위에 블렌드되며 알파에 영향을 주지 않는다. `color`는 알파를 포함한 곱셈이고, 특정 runtime-id 엔티티(warden, player 등)나 이를 지원하는 머티리얼에서만 동작한다(염색 파트는 `entity_alpha_color_change` 머티리얼).
+- `overlay_color`(rgba)는 위에 블렌드되며 알파에 영향을 주지 않는다. `color`는 알파를 포함한 곱셈이고, 특정 runtime-id 엔티티(warden, player 등)나 이를 지원하는 머티리얼에서만 동작한다. 아래 목띠는 렌더 컨트롤러에 `color`를 넣지 않고 `entity_change_color` 머티리얼을 쓴다.
 - 엔티티별 틴트: `overlay_color`를 `q.property('ct:r')` 등(r, g, b, a)으로 구동하고 엔티티 JSON에 property를 정의한 뒤 스크립트 `entity.setProperty("ct:r", 0.5)`로 설정한다(`player.json` 수정으로 플레이어에도 동작). `"overlay_color": {"r": "array.red[query.property('x')]", ...}`처럼 property 배열도 된다. `Math.sin`을 쓴 overlay 식은 깜빡이는 알파를 준다(`a`는 Molang 문자열).
-- 1.21.130 쇼케이스에서는 overlay가 아니라 텍스처 교체로 색을 바꿨다. 크리퍼 깜빡임도 렌더 컨트롤러 오버레이 색이다. 염색 목걸이 틴트가 낮은 불투명도 기본 텍스처로 번지는 문제는 미해결이다.
+- 1.21.130 쇼케이스에서는 텍스처 교체로 색을 바꿨다. 크리퍼 깜빡임도 렌더 컨트롤러 오버레이 색이다. 목걸이 틴트가 낮은 불투명도의 기본 텍스처로 번지는 문제는 같은 레이어 안에서 미해결이다. 아래 예제는 몸통과 목띠를 나눠 그린다.
 - **상태별 색을 고르는 순서** `{실측}` `{코드}`(Windows 1.26.71.1): 엔진은 프레임마다 하나만 고른다. 피격 타이머가 남았거나 사망 중이면 `is_hurt_color`, 아니고 불타는 중이면 `on_fire_color`, 둘 다 아니면 `overlay_color`다. 섞이지 않으므로 피격 중에는 `overlay_color`가 보이지 않는다.
 - 피격과 사망의 붉은 색은 `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`으로 끈다. 피격과 사망을 따로 다루는 식, 지속 시간, 사망 기울기는 [엔티티 사망과 피격 연출](../content/entity-death-and-hurt.mdx#red-tint)에 있다.
 - 불타는 오버레이 틴트는 `"on_fire_color": {"r": ..., "g": ..., "b": ..., "a": ...}`로 없애거나 바꾼다(불 텍스처 자체는 별개다).
 - `overlay_color`를 페이드시키는 temp 변수는 `pre_animation`에서 설정한다.
 - 참고 문서: Microsoft Learn의 animation render controller 문서.
+
+import BandFinch from '@site/src/examples/BandFinch.mdx';
+import BandFinchPermit from '@site/src/examples/BandFinchPermit.mdx';
+
+### 커스텀 몹의 목띠만 염색하기
+
+**몸통과 목띠를 따로 그린다.** 깃털과 금속 장식은 그대로 두고 목띠에만 염색용 머티리얼이나 색상별 텍스처를 적용한다. 누구나 바꿔도 되면 기본 염색이 간단하다. 바꿀 사람을 제한하려면 상호작용에서 권한을 검사하고 목띠 번호를 직접 저장한다. 두 예제 모두 BP와 RP 한 쌍으로 동작했다 `{실측}`.
+
+![다시 연 월드의 두 새. 왼쪽은 밀 씨앗으로 길들인 뒤 분홍색으로 염색했고 오른쪽은 기본 염색으로 청록색을 입혔다.](/img/design/addon-runtime/band-finch-pair.jpg)
+
+**먼저 해 보기.** 위키 저장소의 의존성을 설치한 뒤 `node trials/addon-runtime/band-finch.mjs bird-demo`를 실행한다. 새 폴더의 `BandFinch.mcaddon`을 가져와 빈 월드에서 두 팩을 켠다. 실험 기능은 필요 없다. 이름이 같은 관찰용 팩과 섞지 않는다.
+
+1. 서바이벌에서 `/summon aw:band_finch`로 목띠새를 부른다. `/give @s cyan_dye 3`으로 받은 청록색 염료를 들고 새를 우클릭한다. [빨강](/img/design/addon-runtime/band-finch-plain-red.jpg)이 [청록](/img/design/addon-runtime/band-finch-plain-cyan.jpg)으로 바뀌고 [같은 색을 다시 써도](/img/design/addon-runtime/band-finch-plain-repeat.jpg) 2개가 남는다.
+2. 옆으로 이동해 `/summon aw:crest_finch`로 볏깃새를 부른다. `/give @s pink_dye 3`으로 분홍색을 얻어 써 본다. [야생일 때](/img/design/addon-runtime/band-finch-plain-deny.jpg)는 그대로다. `/give @s wheat_seeds 3`으로 받은 [밀 씨앗 하나를 먹인 뒤](/img/design/addon-runtime/band-finch-plain-tame.jpg) 다시 쓰면 [분홍색](/img/design/addon-runtime/band-finch-plain-pink.jpg)으로 바뀐다.
+3. [두 새](/img/design/addon-runtime/band-finch-plain-pair.jpg)를 두고 저장 후 나갔다가 같은 월드에 들어간다. [두 목띠](/img/design/addon-runtime/band-finch-plain-restored.jpg)와 [세 칸의 수량 2·2·2](/img/design/addon-runtime/band-finch-plain-rejoin.jpg)가 유지됐다.
+
+**기본 염색.** 엔티티에 [`minecraft:is_dyeable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_dyeable?view=minecraft-bedrock-stable)과 시작 색 `minecraft:color` 14를 준다. `minecraft:dyeable`은 아이템용이다. [공식 색 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_color?view=minecraft-bedrock-stable)는 바닐라 엔티티로 범위를 제한한다. Windows 정식판 1.26.71.1의 이 커스텀 엔티티에서는 `runtime_identifier` 없이 색 변경과 저장을 확인했다. 다른 빌드에서 사용할 때는 먼저 시험한다.
+
+아래는 순서대로 BP의 `minecraft:entity` 일부, RP의 `minecraft:client_entity.description` 일부, RP 렌더 컨트롤러 두 개다. 몸통은 PNG, 목띠는 무늬에 명암을 준 밝은 회색 16×4 TGA(비압축 32비트, 알파 255)를 쓴다.
+
+<BandFinch />
+
+색 번호가 바뀌는데 화면이 그대로면 **알파 채널**을 확인한다. `entity_change_color`에서 알파 0인 [목띠](/img/design/addon-runtime/band-finch-mask-zero-red.jpg)는 [파랑을 써도](/img/design/addon-runtime/band-finch-mask-zero-blue.jpg) 거의 그대로였다. 같은 RGB에 알파 255를 넣자 [빨강](/img/design/addon-runtime/band-finch-native-red.jpg)에서 [파랑](/img/design/addon-runtime/band-finch-native-blue.jpg)으로 바뀌고 [재입장 후에도](/img/design/addon-runtime/band-finch-saved-blue.jpg) 파란색이었다.
+
+[빨강](/img/design/addon-runtime/band-finch-chart-red.jpg)과 [하늘색](/img/design/addon-runtime/band-finch-chart-sky.jpg) 견본은 위부터 `entity_alphatest`, `entity_change_color`, `entity_alphatest_change_color`, `wolf`다. 각 줄의 왼쪽부터 알파가 0, 1, 32, 85, 128, 170, 224, 255다. 오른쪽 끝은 아래 세 줄에서, 왼쪽 끝은 셋째 줄에서만 눈에 띄게 달라졌다. 같은 알파를 모든 머티리얼에 그대로 적용할 수는 없다.
+
+**소유자 또는 지정 플레이어만 허용하기.** 볏깃새에서는 기본 염색을 빼고 [`minecraft:interact`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable)에서 다음 조건을 한 번에 확인한다. [상호작용한 손](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable)에 맞는 염료가 있고, 현재 번호가 다르며, 상대가 [소유자](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_owner?view=minecraft-bedrock-stable)이거나 `aw.tailor` 태그가 있어야 한다. 태그는 이 팩의 예시다. 운영자가 `/tag @s add aw.tailor`로 자신에게 부여하고 `/tag @s remove aw.tailor`로 회수할 수 있다. 소유자만 허용하려면 `any_of`를 `is_owner` 조건 하나로 바꾼다.
+
+아래는 BP의 파랑 한 항목이다. 길들이기 그룹과 나머지 15색은 [전체 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch.mjs)에 있다. RP에서는 `entity_alphatest`와 `Array.trims[query.property('aw:band')]`로 목띠 PNG 한 장을 고른다.
+
+<BandFinchPermit />
+
+![볏깃새 목띠 색 16개. 위 0–7, 아래 8–15를 각각 왼쪽부터 배열했다.](/img/design/addon-runtime/band-finch-palette.jpg)
+
+사진은 소환 이벤트로 배치한 색 견본이다. 실제 우클릭은 한 마리에 한 색씩 따로 시험했다. [목록 하나](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch-art.mjs)에서 염료 ID, 이벤트, 속성값, PNG 순서를 만든다. 아래 이름에 `minecraft:`와 `_dye`를 붙이면 아이템 ID가 된다.
+
+| 번호 | 왼쪽에서 오른쪽 |
+| --- | --- |
+| 0–7 | `white`, `orange`, `magenta`, `light_blue`, `yellow`, `lime`, `pink`, `gray` |
+| 8–15 | `light_gray`, `cyan`, `purple`, `blue`, `brown`, `green`, `red`, `black` |
+
+기본 염색에서도 이 순서로 0–15를 읽었다. [`is_color`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_color?view=minecraft-bedrock-stable) 필터는 5에 `light_green`, 8에 `silver`를 썼다. 염료 아이템의 내부 등록 번호는 역순이었다 `{코드}`.
+
+| 실제 입력 | 결과 `{실측}` |
+| --- | --- |
+| 야생에서 [태그 없음](/img/design/addon-runtime/band-finch-deny.jpg) → [태그 부여](/img/design/addon-runtime/band-finch-allow.jpg) → 태그 회수 | 파랑 거절 → 파랑 허용 → 초록 거절. 거절한 염료는 줄지 않았다. |
+| [길들인 뒤 태그 없이](/img/design/addon-runtime/band-finch-owned-green.jpg) → 태그도 부여 | 초록·보라에 각각 하나씩 썼다. 같은 초록을 다시 썼을 때는 그대로였다. |
+| [검정](/img/design/addon-runtime/band-finch-guard-black.jpg)으로 저장 후 재입장 | 검정 15와 길들인 상태가 남았다. 태그 없이 청록 9로 바꿨다. |
+| 크리에이티브 대조 | 기본형 청록과 허가형 옅은 회색은 색만 바뀌었다. |
+
+**두 방식을 한 몹에 함께 넣지 않는다.** 대조군에서는 권한 없이 기본색을 바꿀 수 있었다. 태그를 준 뒤 초록을 [한 번](/img/design/addon-runtime/band-finch-mix-green.jpg) 쓰면 기본색만 13이 됐다. [한 번 더](/img/design/addon-runtime/band-finch-mix-green2.jpg) 쓰면 자체 속성까지 13이 됐다. 같은 초록에 두 번 따로 비용이 들었고 세 번째는 그대로였다.
+
+Windows 로컬 평지 월드에서 키보드와 마우스로 시험했다. 배포용 파일은 월드에 풀어 넣었다. 관찰용 팩만 안정 `@minecraft/server` 2.12.0을 썼다. 검정 염료를 쓸 때 after 이벤트에서 속성이 아직 14였고 3틱 뒤에는 15였다. 빠르게 연속 입력한 첫 시험에서 누락된 회색과 청록은 개별 입력으로 재확인했다. 다른 계정의 접근, 동시 입력, 모바일, 전용 서버와 가져오기 화면은 미확인이다. [재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#band-finch) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/band-finch.json) · [네이티브 분석](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/band-finch.md)
 
 ## 액터 없는 쿼리 문제
 

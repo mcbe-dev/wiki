@@ -56,6 +56,32 @@ this.#buttonArray.splice(Math.max(0, Math.min(slot, this.slotCount - 1)), 1, [
 
 </Excerpt>
 
+import ChestConfirmLayout from '@site/src/examples/ChestConfirmLayout.mdx';
+import MenuIcon from '@site/src/examples/MenuIcon.mdx';
+
+### 1.3 큰 상자에서 선택한 뒤 확인창이 비어 있을 때
+
+`new ChestFormData('large')`에서 고른 뒤 `'small'`로 확인을 받는다면 **RP의 `ui/_global_variables.json`에서 27칸과 54칸을 모두 켠다.** `disable`이므로 값은 `false`다. 파일 전체를 교체하지 말고 두 키만 확인한다. [Chest-UI 115d95c](https://github.com/Herobrine643928/Chest-UI/tree/115d95c8239a0ee2f578a9a7710699a8f6627f26)는 기본으로 27칸을 끈다.
+
+<ChestConfirmLayout />
+
+Windows 정식판 1.26.71.1 로컬에서 54칸의 10·12·14·16번을 각각 한 번씩 골랐다. 대기 없이, 1틱 뒤, 10틱 뒤, 1틱 뒤에 점유 시 재시도를 허용한 순서다. 같은 스크립트에서 두 버전 조합을 시험했다. `{실측}`
+
+| `@minecraft/server`와 `server-ui` | 응답부터 다음 `show`까지 실제 틱 | 27칸 끔 | 27칸 켬 |
+| --- | --- | --- | --- |
+| 1.18.0과 1.3.0 | 0, 2, 11, 2 | 4회 모두 빈 화면 | 4회 모두 정상 확정 |
+| 2.12.0과 2.0.0 | 0, 1, 10, 1 | 4회 모두 빈 화면 | 4회 모두 정상 확정 |
+
+[10틱을 요청한 빈 화면](/img/design/addon-runtime/picktwo-blank.png)도 폼은 열려 있었다. 27칸을 끄면 `ignored`가 해당 자식을 생략한다. 기존 54칸은 두 번째 제목과 맞지 않아 숨겨진다. Esc를 눌러야 `UserClosed`가 돌아왔다. 아래는 1.x 조합에서 27칸만 켜고 같은 14번을 고른 화면이다.
+
+![14번 선택 후 초록 양털 11번으로 확정하거나 빨간 양털 15번으로 돌아가는 27칸 화면](/img/design/addon-runtime/picktwo-confirm.png)
+
+- **선택과 확정**. 두 폼을 통틀어 플레이어별로 한 요청만 유지한다. 15번은 앞서 고른 값을 버리고 목록으로 돌아간다. [다이아몬드 검 사용](/img/design/addon-runtime/picktwo-sword.png)으로 연 예제에서도 14번을 고르고 11번을 누르자 14번이 한 번 확정됐다. 상점이라면 그때 가격과 잔고를 다시 확인한다.
+- **화면 점유**. `response.canceled`이면 `response.cancelationReason`을 확인한다. 예제는 `UserBusy`에만 5틱 뒤 최대 세 번 더 시도한다. 인벤토리를 계속 열어 두니 네 번째에도 점유로 끝났다. 첫 취소 뒤 닫자 두 번째 호출에서 목록이 열렸다. 사용자가 Esc로 닫으면 재시도하지 않는다.
+- **콘텐츠 로그**. 27칸을 켜도 2.x로 네 번 선택·확인하면 `Invalid expression`이 7,272건 남았다. 아래 2.1절의 아이콘 식 세 곳만 `(#form_button_texture - 0)`으로 바꾸니 네 번 모두 아이콘과 확인창이 보였고 오류는 0건이었다. 내구도 표시용 서식 문자열 두 개에 따옴표만 붙인 대조군은 7,272건이었다.
+
+[재현 절차와 선택 처리 코드](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#picktwo)는 시험용으로 흐름을 다시 만든 것이다. 모바일 터치, 원격 서버, 다른 UI 팩과의 병용, 모든 아이템의 ID와 내구도 표시는 검증하지 않았다.
+
 ## 2. 아이템 아이콘: `#item_id_aux`와 `%` 식
 
 ### 2.1 현재 식
@@ -107,6 +133,42 @@ Windows 1.26.70.3 클라이언트 코드의 식 규칙(`NB-720`~`NB-741`)으로 
 ### 2.5 바닐라 상수와의 차이
 
 바닐라 `beacon_screen.json`의 `property_bag` 상수는 네더라이트 주괴 48627712(742 x 65536), 에메랄드 25427968(388), 다이아몬드 17301504(264), 금 17432576(266), 철 17367040(265)이다. 옛 숫자 ID다. `property_bag`에 쓴 257 이상 숫자는 월드에 들어갈 때 옛 ID로 읽혀 지금 번호로 바뀌므로 바닐라 비콘 화면은 맞게 그려진다(ANI-51). 바인딩으로 넣는 값은 바뀌지 않으므로 지금 번호를 써야 한다. Chest-UI 26.40 표에서 264는 대구, 388은 사탕수수, 742는 보라색 하네스다.
+
+### 2.6 아이템 ID로 메뉴 아이콘 고르기
+
+참나무 계단을 버튼에 그릴 때 판자 무늬만 보인다면 **한 면의 텍스처**를 보낸 것이다. 기본 액션 폼의 `button(text, iconPath)`에는 2D 이미지를 넣는다. 작은 고정 목록에서 계단 모양까지 보이려면 JSON UI의 `inventory_item_renderer`에 아이템 이름을 미리 넣고 해당 행에서만 보이게 한다. 아래는 위의 Chest-UI와 독립된 [비교 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/menu-icons)이다.
+
+![경로 열에는 판자 한 면과 광석 옆면이 보인다. 이름을 고정한 열에는 계단과 광석 입체가 보인다. 마지막 열은 모든 행이 비었다.](/img/server-ui/menu-icons-table.jpg)
+
+| 입력 | PATH로 쓴 이미지 | FIXED에서 본 모양 |
+| --- | --- | --- |
+| 사과, 자체 보석 | `textures/items/apple`, `textures/items/quarry_cut` | 같은 2D 아이콘 |
+| 아카시아 문 | `textures/items/door_acacia` | 문 하나를 그린 아이템 아이콘 |
+| 다이아몬드 블록, 참나무 계단, 자체 광석 | 블록 한 면, 참나무 판자, 광석 옆면 | 정육면체, 계단, 윗면 무늬까지 보이는 광석 |
+| 돌 | 후보 7개 중 번호를 정하지 않아 물음표 | 돌 블록 |
+| 없는 이름 | 물음표 | 미리 만든 컨트롤 없음 |
+
+**경로를 찾는 방법.** [매핑 도구](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/menu-icons/map.mjs)에 ID 목록과 풀어 둔 팩을 넘긴다. 예제의 `quarry:sunstone`은 BP의 `minecraft:icon`에서 `quarry_gem`을 읽어 RP의 `textures/item_texture.json`에서 `textures/items/quarry_cut`을 찾는다. 블록은 `minecraft:material_instances` 또는 RP의 `blocks.json`에서 한 면을 골라 `terrain_texture.json`과 연결한다. 설치판의 `contents.json`에만 있던 경로는 `listed`, 실제 파일은 `file`로 표시한다. 파일명 일치만으로 고른 사과는 후보로 표시하고 게임에서 대조했다. `{설치본}` `{실측}`
+
+```sh
+node trials/addon-runtime/menu-icons/map.mjs requests.json --rp vanilla --rp myRP --bp myBP
+```
+
+`requests.json`은 ID 문자열이나 `{"id":"minecraft:stone","index":0}` 같은 객체를 담는 배열이다. 특정 면은 `face`, 별도 이미지 경로는 `icon`으로 지정한다. 미해결 항목은 `reason`을 반환한다. 검증한 문은 아카시아 한 종류다. 다른 문은 아이콘을 직접 지정한다. 설치판 전체 버전별 팩 병합과 모든 ID의 자동 대응은 검증하지 않았다.
+
+**입체로 보여 주는 방법.** 스크립트가 버튼 글자로 정확한 ID를 보낸다. RP의 `form_buttons` 셀에 아래 컨트롤을 넣는다. 이 예제는 8행 각각에 등록된 이름 7개의 컨트롤을 두고 일치하는 하나만 표시한다. 항목이 늘어나면 행 수와 후보 수의 곱만큼 생성되므로 작은 목록부터 사용한다.
+
+<MenuIcon />
+
+버튼을 역순으로 보내도 그림이 해당 ID를 따라갔다. 정순에서 여덟 행을 각각 눌러 응답 인덱스와 ID를 확인했다. 선택은 아이템을 지급하지 않는다. `{실측}`
+
+![ALT는 문짝 위쪽, 광석 윗면과 돌의 0번 텍스처다. NO AUX는 비었고 SEED에는 사과만 보인다. READBACK은 각 렌더러에서 다시 읽은 이름이다.](/img/server-ui/menu-icons-checks.jpg)
+
+- **BOUND**에서 빈 `#item_name`에 버튼 글자를 바인딩하자 여덟 칸 모두 비었다. **SEED**는 초기 이름만 사과로 넣었다. 옆 라벨이 그 렌더러의 이름을 다시 읽으면 서로 다른 ID 여덟 개가 나왔지만 그림은 전부 사과였다.
+- **NO AUX**는 FIXED에서 `#item_id_aux`를 생략했다. UI 트리에서 일곱 컨트롤의 영역을 확인했지만 그림은 없었다. [정의 처리 코드와 그리기 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/menu-icons.md)를 보면 정의를 읽을 때 숫자 키 옆의 이름을 조회하고, 그리기 쪽은 숫자 값을 읽는다. `{코드(바이너리)}`
+- **ALT**의 문은 `textures/blocks/door_acacia_upper`를 직접 지정해 윗부분만 보인다. 광석에는 `face: "up"`, 돌에는 `index: 0`을 썼다.
+
+Windows 정식판 1.26.71.1 로컬 월드, 한국어 UI, 실험 기능 끔, BP·RP 한 쌍에서 확인했다. 서버 모듈은 2.12.0이고 서버 UI 모듈은 2.0.0을 요청해 로그상 2.4.0으로 올라갔다. 최종 팩은 폼 선택 12회에 콘텐츠 오류가 없었다. 다른 UI 팩, 모바일, BDS와 멀티플레이는 시험하지 않았다. [대조 실행과 결과](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/menu-icons.json) `{실측}`
 
 ## 3. 숫자 아이템 ID 표의 변화 `{확인}`
 

@@ -67,7 +67,7 @@ A particle system makes effects like smoke, fire and snow by showing many small 
 
 ## Events
 
-Events are called from elsewhere in the JSON to emit new particles or sounds. The kinds are `emitter` (creates an emitter fire-and-forget at the event position), `emitter_bound` (if the emitter that was created is bound to an actor or locator, binds it to the same place), `particle` (manually emits particles into the `effect` emitter at the event position. If there is no emitter, it creates one. The target must be `emitter_rate_manual`), and `particle_with_velocity` (inherits the velocity of the generated particle). Sounds specify a "level sound event" name. Events can nest `sequence` (runs the array in order, all executed when fired) and `randomize` (picks one by weight `weight`) (Source: ms-learn, Particle Effect Events).
+Events are called from elsewhere in the JSON to emit new particles or sounds. The kinds are `emitter` (creates an emitter fire-and-forget at the event position), `emitter_bound` (if the emitter that was created is bound to an actor or locator, binds it to the same place), `particle` (manually emits particles into the `effect` emitter at the event position. If there is no emitter, it creates one. The target must be `emitter_rate_manual`), and `particle_with_velocity` (passes the parent particle velocity, with results depending on the child initial speed settings). Sounds specify a "level sound event" name. Events can nest `sequence` (runs the array in order, all executed when fired) and `randomize` (picks one by weight `weight`) (Source: ms-learn, Particle Effect Events).
 
 ```json
 "event_name": {
@@ -79,6 +79,149 @@ Events are called from elsewhere in the JSON to emit new particles or sounds. Th
 ```
 
 The above is an example not verified in the game. It is a skeleton that shortens the structure of the MS Learn documentation (nesting `sequence` and `randomize` arbitrarily inside a node tree), and the effect and sound keys in each node must be checked against the reference for the target version `{needs measurement}`.
+
+import ManualDrop from '@site/src/examples/ManualDrop.mdx';
+
+### Manual emission and child events
+
+If you selected Manual in an editor, **use `particle` for a child that leaves one mark per request.** Use `emitter` to start an `instant` emitter for a burst. A `max_particles` value of 8 does not request eight marks.
+
+These excerpts come from `particle_effect` in the parent and in its child `aw:noz_0_3`, in that order. Both files also need a description, texture and billboard. See the [complete trial definitions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/nozzle-effects.mjs).
+
+<ManualDrop />
+
+Windows stable 1.26.71.1, local play, experiments off, particle format 1.10.0. We tested four event types on parent emitter creation. Direct calls through `/particle` and `Dimension.spawnParticle` gave the same result. We counted separate colored marks below the white reference points.
+
+| Child rate | Direct | `emitter` | `emitter_bound` | `particle` | `particle_with_velocity` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Manual, cap 8 | 1 | 0 | 0 | 1 | 1 |
+| Instant, count 3 | 3 | 3 | 3 | 0 | 0 |
+
+![Cyan marks are manual, gold marks instant. From left to right the columns show a direct call and the four events in the table.](/img/design/addon-runtime/nozzle-grid.png)
+
+**Scope of the cap.** Five parent particles each sent a `particle` event on expiration. Child caps of 1, 2, 4 and 8 produced 1, 2, 4 and 5 marks. With `emitter` all four yielded zero. For the same effect ID with cap 2, two parent emitters produced two each and five direct commands produced five. Budget the number of calls as well if you need a world-wide limit.
+
+![One, two, four and five marks on the top row. Only the white reference points remain on the lower emitter row.](/img/design/addon-runtime/nozzle-limit.png)
+
+**Measured boundary on this build.** We set one parent emitter to 400 per second for six seconds. Each parent particle requested a child when its 0.25-second lifetime ended. Child lifetime was 10 seconds. We counted separate cyan marks in a 60-column grid.
+
+| Manual `max_particles` | 999 | 1,000 | 1,001 | 1,500 | 1,999 | 2,000 | 2,001 | 2,400 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Separate marks | 999 | 1,000 | 1,001 | 1,500 | 1,999 | 2,000 | 2,000 | 2,000 |
+
+![The frame with a cap of 2,400 contains 33 rows of 60 marks and 20 more on the final row.](/img/design/addon-runtime/nozzle-2400.png)
+
+A repeat at 2,400 also produced 2,000 marks. In the [Instant and Steady controls](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions) on the same build, one emitter reached 1,000.
+
+**Velocity transfer.** An upward-moving parent particle spawned a child with `particle_motion_dynamic` on expiration. Omitting both the child shape and initial speed left `particle` still while `particle_with_velocity` moved up. Setting the speed explicitly to zero changed this result.
+
+| Child settings from left to right | `particle` | `particle_with_velocity` |
+| --- | --- | --- |
+| Point, explicit speed 0 | Still | Still |
+| Point facing up, speed omitted | Up about 84 px | Up about 169 px |
+| Shape and speed omitted | Still | Up about 84 px |
+| Point, speed `[0.5,0,0]` | Left about 42 px | Left about 42 px |
+
+![The white marks indicate the starting height of each row. Both points in column two rose. In column three only the lower point rose.](/img/design/addon-runtime/nozzle-late.png)
+
+The numbers are centroid displacements between two 1,100×592 frames. [Screens and coordinates](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#nozzle) · [Native event and cap branches](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/nozzle.md). This experiment did not measure an actor-bound emitter in motion or long-term memory use with the cap omitted.
+
+import TrailSample from '@site/src/examples/TrailSample.mdx';
+
+### Gaps and memory use in particle trails
+
+**For a trail at a fixed rate, start one `steady` emitter from the animation.** These are three entries from `components` in `aw:vapour_direct`, used on an actor moving for 60 seconds. Match the emission window to the action. Set how long each point stays visible separately. At constant speed, two spawns per second and a 1.25-second lifetime give about two or three marks per actor. Marks can overlap on a sharp turn.
+
+<TrailSample />
+
+Windows stable 1.26.71.1, local flat world, experiments off, particle format 1.10.0. Eight actors moved at the same speed. A second design requested a cyan child using a `particle` event on the expiration of a gold particle after 0.08 seconds.
+
+- **No marks from the start.** An empty `minecraft:emitter_rate_manual` object on the child produced a missing required field error for `max_particles`. Check that the effect loads. A cap of 8 gave visible cyan marks at the same location.
+- **Only the first marks appear.** With one launch of a looping parent and a child emitter `active_time` of 0.25 seconds, there were eight marks near 0.86 seconds and none near 2.61 seconds. Keeping particle `max_lifetime` at 1.25 seconds and raising only the child emission window to 70 seconds gave 16 marks near 4.7 seconds. These are separate regions of color.
+
+![Only gray actors at a child active time of 0.25 seconds](/img/design/addon-runtime/vapour-short.png)
+
+![Cyan marks follow the gray actors at a child active time of 70 seconds](/img/design/addon-runtime/vapour-long.png)
+
+**Memory after removal.** Each cell shows the change in process private bytes in MiB late in a 1,200-tick run / after removing the actors. We subtracted the median of the nine seconds before the command from medians at 50–59 and 85–94 seconds after it. The first pass followed the table from top to bottom, the second in reverse in the same process.
+
+| Effect | Forward | Reverse |
+| --- | --- | --- |
+| Off | +0.3 / +0.6 | +0.3 / +0.5 |
+| Restart a short parent | 0 / -0.5 | -0.7 / +0.1 |
+| Restart a looping parent | +5.9 / +3 | +2.9 / +0.3 |
+| One steady parent + child | -1.7 / -0.7 | +0.6 / +0.9 |
+| One steady emitter | +0.1 / +0.5 | -0.3 / +1.7 |
+
+Repeatedly starting a looping parent increased private bytes during both passes. The deltas after removal differed by pass. Private bytes changed with effects off as well. The script counted zero remaining actors after each run. **This does not establish a long-term leak or the timing of emitter reclamation.** The originally reported pack, extended play, frame rate and mobile were not tested. [Private bytes and working set over time](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#vapour) · [Required field and lifetime handling](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vapour.md).
+
+import ParticleSignal from '@site/src/examples/ParticleSignal.mdx';
+
+### Freeze a particle color at launch or update it in flight
+
+**Capture a team color** in the animation key's `pre_effect_script`. For **current charge**, read the property in the tint expression or update a variable in `per_update_expression`. Check `q.is_alive` before a live read because the particle can outlive the actor. You could use the fallback `-1` to select zero opacity. Here it renders pink for diagnosis.
+
+The first example is the value at a time key under `particle_effects`. The second goes under `components` in a separate particle effect. The client entity maps the alias `property` to an effect. The custom BP entity declares an integer `aw:power` from 0 to 1 with `client_sync: true`. Both examples read `v.relay_mark` in the tint.
+
+<ParticleSignal />
+
+Windows stable 1.26.71.1, local flat world, experiments off, `@minecraft/server` 2.12.0 and particle format 1.10.0. Left and right started at 0 and 1. We swapped the values, restored them and removed both actors. Each effect emitted a single 90-second particle once. **Gold means 0, cyan 1 and pink the fallback**. White sliders tracked the actor variable `v.actor_flag = 1 - q.property('aw:power')`.
+
+| From the top | Initial left / right | Swapped | Restored then removed |
+| --- | --- | --- | --- |
+| 1 Read `v.actor_flag` in the particle | pink / pink | unchanged | unchanged |
+| 2 Copy that variable at the key | pink / pink | unchanged | unchanged |
+| 3 Copy the property at the key | gold / cyan | unchanged | unchanged |
+| 4 Read the property in tint | gold / cyan | cyan / gold | pink / pink |
+| 5 Emitter `creation_expression` | pink / pink | unchanged | unchanged |
+| 6 Emitter `per_update_expression` | gold / cyan | cyan / gold | pink / pink |
+| 7 Set a constant 1 at the key | cyan / cyan | unchanged | unchanged |
+| 8 Script `MolangVariableMap` | gold / cyan | unchanged | unchanged |
+
+![Rows 3, 4, 6 and 8 start gold and cyan](/img/design/addon-runtime/relaydot-start.png)
+
+![The white sliders move while only rows 4 and 6 swap colors](/img/design/addon-runtime/relaydot-swap.png)
+
+![After actor removal rows 4 and 6 turn pink and row 3 retains its colors](/img/design/addon-runtime/relaydot-clear.png)
+
+Using the same variable name or copying it at the key yielded the fallback. For row 8 we called `setFloat('variable.relay_mark', value)` and passed the map to `Dimension.spawnParticle`. Changing the map immediately after the call had no visible effect on that particle.
+
+In a separate world without the `q.is_alive` checks, row 5 was gold on both sides and logged `query.property does not have an actor` twice during creation. **Gold here cannot establish a valid property of 0.** After removal rows 4 and 6 logged 900 more instances. With the checks the same procedure logged zero. Counts depend on observation time and expression evaluations. We did not test living actors lacking the property, remote synchronization delays or other devices.
+
+[Colors and logs for both worlds](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [Expression evaluation and actor checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
+
+import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
+
+### Build particle rings with depth and no model
+
+**Give each camera-facing point a position on all three axes.** Divide a circle into 72 steps and draw it twice, 1.6 blocks apart along Z. Perspective changes their apparent sizes from the front. The two rings separate from the side. Each point remains a `lookat_xyz` billboard.
+
+These are all the `components` of `aw:gate_halo`. It uses `particles_alpha` with a white 16×16 texture. Start `v.i` at -1 and increment it once in the X expression. Indices 0–71 and 72–143 share angles at Z values of -0.8 and +0.8. Incrementing again in Y or Z would mix indices within a point.
+
+<OrbitalGate />
+
+![Two separate cyan rings viewed from the side](/img/design/addon-runtime/arcgate-halo-side.png)
+
+**Test for depth** by requesting eight points with the same X and Y layout in both cases. Windows stable 1.26.71.1, local flat worlds, experiments off, particle format 1.10.0, 1100×592 frames. The camera stayed seven blocks from the center. We compared script calls with `/particle` in a separate world using only the resource pack.
+
+| Z setting | Front regions | Side regions | Horizontal position from the side (px) |
+| --- | ---: | ---: | --- |
+| All zero | 4 | 4 | One column at 550 |
+| -1.5 and +1.5 | 8 | 8 | About 410, 460, 641 and 690 |
+
+![The flat control projects onto a single vertical line](/img/design/addon-runtime/arcgate-flat-side.png)
+
+![Points with depth separate horizontally even from the side](/img/design/addon-runtime/arcgate-deep-side.png)
+
+Cyan regions on the two rings fell from 144 in front to 90 from the side. Points overlap, so counting regions cannot determine the number of live particles. With a stationary emitter we animated all three axes in `particle_motion_parametric.relative_position`. A gold point moved both with `emitter_local_space.position` omitted and with it enabled. Their centers were within two pixels at approximately 1, 3, 5 and 7 seconds. This does not test tracking a moving actor.
+
+**Combine layers for decoration.** The `arcpack` variant of the [example generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/gate-effects.mjs) includes `aw:gate_compact` and `aw:gate_ornament`. Enable just the resource pack in a fresh world, face +Z and run `/particle aw:gate_compact ~ ~1.5 ~7`. After 18 seconds try `aw:gate_ornament` instead.
+
+![Gold and cyan petals in the compact effect from the front](/img/design/addon-runtime/arcgate-compact-front.png)
+
+![Curved ribs connect a gold front ring and a blue rear ring in the detailed effect](/img/design/addon-runtime/arcgate-ornament-angle.png)
+
+Including the parent, five emitters **request** 169 particles in the compact effect and nine request 974 in the detailed effect. These are decorative points. The example has no mesh faces or teleport behavior. The original editor project, display limits on other devices and frame costs remain unverified. [Coordinates and frames](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arcgate) · [Position and motion expressions](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/arcgate.md).
 
 ## There are four clocks (Particle Jester summary)
 
@@ -98,7 +241,7 @@ The above is an example not verified in the game. It is a skeleton that shortens
 - The UV `texture_width` and `texture_height` are only a coordinate system and need not equal the PNG pixel count. When converting to pixels, multiply the horizontal by `PNG width / declared width` and the vertical by `PNG height / declared height`.
 - A straight `step_UV` does not wrap to the next row. For a grid atlas, choose cells with an expression or use several strips. For cell number `i`, `u = (i % columns) * cell width` and `v = floor(i / columns) * cell height`.
 - Tint is multiplied onto the texture RGB. A blue tint on a red picture turns almost black. Draw textures whose color you will change in white.
-- Materials: `particles_alpha` cuts out transparency (cutout), `particles_blend` is for soft translucency, and the additive material (`particles_add`) is for glowing overlap. For distortion effects there is the blend mode "exclusion". Particle materials are very limited and there is no flat (unlit) particle material. If needed, use an entity, or make a particle sphere instead of a cube so fog applies evenly. `particles_add` is the particle version of `entity_beam_additive`. Glow comes from the additive material and does not light the surroundings, and with a translucent texture it glows only inside the sprite. Custom particle materials take only blend mode and culling partially.
+- Materials: `particles_alpha` cuts out transparency (cutout), `particles_blend` is for soft translucency, and the additive material (`particles_add`) is for glowing overlap. For distortion effects there is the blend mode "exclusion". Particle materials are very limited and there is no flat (unlit) particle material. If needed, use an entity, or make a particle sphere instead of a cube so fog applies evenly. `particles_add` is the particle version of `entity_beam_additive`. Separate additive overlap from [bloom on an emissive VV texture](#crystal-particles-in-vibrant-visuals-and-fancy). Custom particle materials take only blend mode and culling partially.
 - Two-sided particles: The material file name must be exactly `particles.material` (otherwise "material invalid"), and define it like `"particles_twoface_alpha:particles_alpha": {"+states":["DisableCulling"]}` and reference it in `basic_render_parameters.material`. `particles_blend` works the same way. The cause of an `emitter_transform_xz` particle not being visible from below was also back-face culling. With `particles_alpha` and `particles_opaque`, `emitter_transform_xy` shows only from +z and `emitter_transform_yz` only from +x, so a cube built from these modes needs a two-sided material. `particles_blend` showed from both sides without a custom definition ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1).
 - In the example shockwave, the ring was drawn at the 0.85 point of the texture radius, so the size expression was divided by `0.85`. Without dividing, a ring that should have been 8 blocks looked like 6.8 blocks.
 
@@ -141,14 +284,66 @@ On Windows 1.26.70.3, the particle with `expire_on_contact: true` disappeared on
 "particle_effects": { "0.0": { "effect": "tank_particle", "locator": "muzzle" } }
 ```
 
-The first block is the client entity and the second is a keyframe in the animation file (Source: bedrock-wiki `visuals/animation-effects` and private-research). The loop flag makes it keep emitting. To follow the entity without being duplicated, give the particle `position` and `rotation` of `emitter_local_space` as true. The emitter must be created from the entity's animation. Let a controller state handle continuously running effects, and attaching an infinite-loop emitter to a repeating animation piles up emitters `{docs, unverified}` (the repository's claim). The whole chain is BP trigger, client animation alias or controller, state or animation, particle keyframe, `particle_effects` alias, identifier, texture.
+The first block is the client entity and the second is a keyframe in the animation file (Source: bedrock-wiki `visuals/animation-effects` and private-research). A looping animation reaches that same key again. Repeatedly creating an infinite emitter there may accumulate emitters `{docs, unverified}`. The example below starts an effect from a controller state and controls its rate in the particle file.
 
 - First-person and paper doll duplicates: Give animations and controllers the condition `!q.is_in_ui && !v.is_paperdoll` (or `!(v.is_paper_doll || q.is_in_ui)`). Under VV, particles may also play from the player shadow. There is a report that hiding particles in first person with `q.is_first_person` and `v.is_first_person` does not work (1.0 in all cameras), while another report says `c.is_first_person` and `v.is_first_person` are not available in particle Molang, so the deprecated `q.is_first_person` was the only way to read first-person state there `{conflict}`. Also, turning on the paper doll creates both first-person and third-person particles. An emitter creation expression also made duplicate emitters. An alternative is to read in the resource pack a BP property set by script.
-- Passing variables: Particles cannot read user variables of players and entities. Passing Molang variables from an entity to a particle is no longer possible, and `q.self` and `q.get_nearby_entities` were removed. Particles mostly read server-side queries (`q.property`, `q.position`, `q.variant`) but not client-only ones. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Look up a custom entity property from the particle (BP `player.json` is needed). A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
+- See the [comparison of actor variables, properties and maps](#freeze-a-particle-color-at-launch-or-update-it-in-flight). Do not assume a particle inherits the actor’s variables. `q.self` and `q.get_nearby_entities` were removed. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Declare the property on the emitting BP entity. The custom entity example leaves `player.json` alone. A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
 - Drawing particles with the texture of the block underneath (the warden's `warden_dig` approach): block information queries need an entity, so a particle keyframe in a client entity animation uses `pre_effect_script` to copy `q.surface_particle_texture_coordinate` and `q.surface_particle_texture_size` into the particle's `variable`s (the nearest block within 10 blocks below the entity). The particle sets its `basic_render_parameters` texture to `atlas.terrain`, sets `texture_width` and `texture_height` in `uv` to 1, and computes u, v and `uv_size` from the passed coordinate and size. The example cuts a quarter-size piece from a random spot (source: bedrock-notebook) `{docs}`. [Drawing another block translucent or tinted](./block-ghosts.mdx#particles-on-the-terrain-atlas) builds a translucent block from six particles that use the whole texture.
 - Position and locator queries: A particle cannot know its own position (`q.position` is 0). `query.bone_orientation_trs` needs `queryable_geometry` on the client entity, and `query.get_locator_offset` and `get_root_locator_offset` exist but the locator side is unstable. In a particle `pre_effect_script`, `query.bone_orientation_trs('leftarm')` gives "called without an animation component set" on first appearance. `query.bone_orientation_trs('x').rotation.z` gives "found multiple operations without a combining operation", so store it in a variable and read `.r.z`. A line between two entity locators needs a world-space expression. Particles cannot use stencil, TRS queries or camera queries.
 - parametric on an entity: `particle_motion_parametric` of an emitter attached to an entity uses world coordinates and appears at the origin, so turn on relative position or use `q.position`. Particles render one frame later than the world (evaluated in one frame, rendered in the next), so they follow fast entities and cameras late.
 - Cannot connect two entities: Like the lead and guardian beam, you cannot attach to two entities, and scripting only approximates it. A particle attached to a passenger entity is not rendered in first person. A custom entity that rides a player is possible with the `parrot_tame` family (taking the parrot's spot).
+
+### Repeating particles on a moving locator
+
+import VaneHook from '@site/src/examples/VaneHook.mdx';
+import VaneStates from '@site/src/examples/VaneStates.mdx';
+import VaneEmitter from '@site/src/examples/VaneEmitter.mdx';
+
+**Start the effect from an RP controller state and set its repeat rate in the particle file.** This pink diamond follows the tip of a signal post. The example ran in a local world on Windows retail 1.26.71.1 with experiments off. BP events change a `client_sync` Boolean property called `vane:active`. No scripts are needed.
+
+![Pink diamond above the signal post](/img/rendering/vane/signal.png)
+
+1. Add `"locators": { "tip_spin": [0, 16, 0] }` to the moving bone in the geometry. The sample bone is `rail`. Register the effect and the controller under short names with these fields in the client entity's `description`.
+
+<VaneHook />
+
+2. Use the following states as the value of `controller.animation.vane.signal` under `animation_controllers` in the RP. The `effect` field takes the alias `spin`. **Omit `bind_to_actor`.** The emitter starts on entry to `lit`.
+
+<VaneStates />
+
+3. Add these entries to `particle_effect.components` in `vane:spin`. The [full pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) includes the billboard, tint and texture. This emits four particles per second at zero initial speed. Each lasts three seconds. The eight seconds set the active interval of the repeating emitter.
+
+<VaneEmitter />
+
+**Choose whether existing particles should follow the locator or form a trail** with `emitter_local_space`. The board shows a mob after a four-block move from screen right to left. The white marks moved with it. Multiple particles can overlap at the same spot, so the visible spots do not give the particle count. `{measured}`
+
+| Row | Particle settings | Visible positions after the move |
+| --- | --- | --- |
+| B | One burst every 0.75 seconds, local space omitted | Old, intermediate and new |
+| C | Four per second, local space omitted | Old and new |
+| D | As C with `position: true` | New only |
+| E and F | As C with `position` and `rotation` enabled | New only |
+| G | Both enabled, one particle lasting 60 seconds | New only |
+
+![B has three spots and C has two. D through G show only the new location](/img/rendering/vane/jump.png)
+
+[Moving just the bone](/img/rendering/vane/slide.png) also left C on both sides while D and E appeared only at the new position. With [a 1.25-block offset](/img/rendering/vane/before-turn.png), [turning the bone 180 degrees](/img/rendering/vane/after-turn.png) took both D and E to the other side. This zero-speed dot did not distinguish the two settings. Directional beams and inherited velocity need separate tests.
+
+**Long-lived particles can remain visible after leaving the state.** After [B through F disappeared](/img/rendering/vane/exit.png), G remained and [followed another move](/img/rendering/vane/drift.png). For a marker that needs to switch off quickly, use short particle lifetimes and replenish particles while the state is active.
+
+#### What happens when you set the binding flag
+
+The [official format table](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/actor_animation_controller.v1.10.0?view=minecraft-bedrock-stable) lists `bind_to_actor` as a Boolean. This build distinguished explicit values from omission. The first two rows used controller format 1.10.0, the next two 1.26.70. The first row of each pair used a locator and the second used the entity origin.
+
+| Omitted on the left | `true` in the middle | `false` on the right |
+| --- | --- | --- |
+| All four showed the effect and followed the mob | All four controllers rejected the value with `Value 'true' not allowed` | Visible at first. After restarting and moving the mob, the dot stayed at its old position |
+
+![Only the outer columns show effects. Without a locator the dot appears at the base of the post](/img/rendering/vane/flags.png)
+
+[Restarting the first and third posts on the right](/img/rendering/vane/flags-again.png) and [moving only the first](/img/rendering/vane/flags-moved.png) left the dots where they started. [Later](/img/rendering/vane/flags-late.png), the dot on the stationary third post had also disappeared. Avoid `false` for a continuously attached marker. This test covers controller **states**. Animation timeline keys, first person, mobile and multiplayer were not tested.
+
+[Build the signal and reproduce the board](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) · [Screen positions and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vane.json) · [Format and local-space checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vane.md) · [Official entity integration guide](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particleentityintegration?view=minecraft-bedrock-stable)
 
 ## Spawning particles from the Script API
 
@@ -169,7 +364,7 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Per-particle values: For values that differ per particle (size) from one emitter, encode the data in the particle lifetime (veka's suggestion). Offset trick: `emitter_initialization.creation_expression "v.i = 0;"` and an `emitter_shape_point.offset` expression that increments `v.i`. A report says giving `emitter_shape_point.offset` per particle with a `creation_expression` counter or `particle_initialization.per_render_expression` did not work as expected. On Windows 1.26.65.1 (2026-11-19) the counter worked: with `v.spawn_counter = 0;` in the `creation_expression` of `emitter_initialization` and `v.size_counter = 0;` in its `per_update_expression`, an `emitter_shape_point.offset` expression raising `v.spawn_counter` by 1 and a billboard `size` expression raising `v.size_counter` by 1, each used as an index, placed 8 instantly emitted particles 0.6 apart with sizes growing one by one. The sizes stayed the same 2 seconds later ([record](../design/content-rendering-claims.mdx#4-particles)). When `particle_initialization.per_render_expression` raised an emitter counter used as an index, every particle read the same value and they grew together. A `max_lifetime` expression (`v.index = v.index + 1; return 2 + v.index * 2;`) was evaluated once per particle, so five particles got different lifetimes, which the size expression read back through `v.particle_lifetime`. The lifetime is read as a 32-bit float, so the last value 159 packed into `1200100159` became 96; keep a packed integer below 16777216. The billboard size expression runs before the `particle_appearance_tinting` color expression whatever the JSON order, so a variable changed in the color expression is used for the size in the next frame ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). `loop(5, {...})` and `break` inside an emitter expression also worked ([measurement record](../design/content-rendering-claims.mdx#4-particles)). Inside a particle emitted by an entity animation, `q.property('...')` and `query.can_fly` were the emitting entity's values: an entity with property 8 and no `can_fly` gave a large red particle, and one with property 2 and `minecraft:can_fly` gave a small blue particle ([record](../design/content-rendering-claims.mdx#4-particles)).
 - Forced expiry: Compare counts in `particle_lifetime_expression.expiration_expression`. Example: if you create it with `variable.particle_count = 2` given by `MolangVariableMap`, `q.effect_emitter_count < q.effect_particle_count` becomes true. You must also add `emitter_lifetime_expression.expiration_expression` with the same condition for the emitter to end together with the particles. With per-player particles (`player.spawnParticle`) expiry is simple. `query.any_tag` looks up item and block tags, not entity `/tag`, so it cannot be used as an expiry trigger.
 - Camera and LOD queries: The Windows 1.26.65.1 client has no query named `q.distance_to_camera`; the camera distance query it registers is `q.distance_from_camera` `{code}`. There is a report that `q.rotation_to_camera(...)` does not work in particles. As an expiry expression `q.lod_index(10,20) == 1` worked but `q.lod_index(10) >= 1` did not, and `q.distance_from_camera > 50` expired immediately. A particle's `query.position` updates at 40 Hz regardless of FPS, and `query.log` is registered in Windows 1.26.65.1 too, but its function only returns its argument and writes nothing to the content log `{code}`. There is also a report that `q.camera_rotation` is 0 in first person. On Windows 1.26.65.1, `q.camera_rotation(1)` inside a particle was 0 in both first and third person. `q.distance_from_camera` made `> 3` true in a color expression (only that the value is above 3 was confirmed), but a particle at the same distance with the expiration expression `q.distance_from_camera > 50` disappeared at once. In the code this value is filled in the same context before the expiration expression is evaluated, so the explanation that the value is empty at expiration is wrong, and whether the reference point is the camera is not settled `{code}`. In a later measurement the expiration expression `q.distance_from_camera < 6` survived at distances 9 and 13 and disappeared at 2 and 5, matching the real distance, but the `>` forms (`> 6`, `> 60`, `6 < q.distance_from_camera`) showed no particle at any distance, so only the `<` results are explained `{measured}` ([measurement record](../design/content-rendering-claims.mdx#4-particles)).
-- **Memory leak**: Without `max_particles` on `emitter_rate_manual`, it leaks heavily and FPS does not recover, so always specify it (up to 1000). On 1.26.71.1 one emitter stopped at 1000 particles even with a larger `num_particles` on `emitter_rate_instant` or `max_particles` on `emitter_rate_steady` ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions)). A case where custom trail particles seemed to leak RAM (emitters suspected of not being deleted) is unresolved.
+- **Trail memory use** — Check for a `max_particles` error before measuring. Compare the [same motion with effects off](#gaps-and-memory-use-in-particle-trails).
 - Sound: Particle events can use only vanilla sound events, and playing a new (custom) sound from a particle is not supported (MCPE-101714). If you need a custom sound, play it with script. The questions about the client-side per-tick spawn probability and particle lifetime set by a variable had no answer.
 
 ## Rendering characteristics and techniques
@@ -179,7 +374,7 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Limits: Particles cannot be seen through walls, are not rendered outside the simulation distance, and cannot hold text (use a named entity or floating text). Floating text and billboards that do not face the camera are unresolved. Removing fog with `"-defines": ["ENABLE_FOG"]` in a particle material did not work, and fog also tints particles. The particle render distance is about twice the entity one. Particles cannot affect the world, so entities handle logic. If it must be visible through walls, use an entity (Mojang maps do the same).
 - 3D shape particles: There were answers (2026-03, 2026-06) that particles cannot use 3D geometry so one particle per face is needed, and in 2026-10 a demonstration appeared that draws a cube whose rotation and size change through Molang variables with a single particle and uses it for distant 3D models. There is also an example drawing block-textured particles (1 entity, one face) with only Molang, and performance depends on the emitter count. It is also possible to make an entity follow with local position and expressions without a locator.
 - Rain and weather: Rain is particles, the vanilla rain particle is not in samples, and cannot be detected. Custom rain can splash at ground height with collision (excluding above entities). Split streaks and splashes into two particles or make ripples with a vanilla splash event. The rain lag in Wildlifecraft was due to 650 particles every 8 ticks and a double ground check (client). Fake weather uses script to show large per-biome particles near the player.
-- VV: For deferred rendering cost see the performance section of [VV settings files](./vv-settings.mdx). Under VV, particles cannot ignore lighting, and removing the lighting component or using an emissive PBR texture partly solves it. The "light enhancing" particle material works the opposite way under VV. Giving a MER file to a particle texture makes it glow under VV (2026-03). The glow of vanilla particles under VV (flames and so on) is hard-coded and it was said there is no documented method for custom particles. Emissive particles do not emit light under VV and only produce bloom. There is a report that additive-blend particles look poor with VV on, and that alpha-based emission is not emissive under VV `{single report}`. Using `query.spellcolor` in `particle_appearance_tinting` shifts the hue (red becomes magenta, no answer). There are reports that a custom particle material under VV was visible only up close, and that particles spawned from a locator appear at a different position under VV than on Fancy (unresolved, `{single report}`).
+- For deferred rendering cost, see the performance section of [VV settings files](./vv-settings.mdx). Earlier reports described both success with MER and a failure to glow with alpha materials `{single report}`. The [two-mode comparison](#crystal-particles-in-vibrant-visuals-and-fancy) shows when an alpha sprite was bright and which texture layouts failed. Using `query.spellcolor` in `particle_appearance_tinting` shifts the hue (red becomes magenta, no answer). There are reports that a custom particle material under VV was visible only up close, and that particles spawned from a locator appear at a different position under VV than on Fancy (unresolved, `{single report}`).
 - Beams: Use a single very long 2D particle with a long texture, two crossed particles rotated +45/-45 degrees and stretched, or a model. A directional beam particle gives the `emitter_shape_point` offset with `v.dir_x/y/z` and uses `facing_camera_mode: direction_z` and `custom_direction [v.dir_z, 0, -v.dir_x]`. `emitter_local_space` rotation true twists the beam, and you can also spawn from script and pass the rotation with MolangVariableMap. Using the same random value for x and z removed the triple beam artifact. For a single-particle line renderer such as block outlines there is `gfx:line`.
 - Trails: Fill gaps by making more particles per second and shrinking them more slowly (a performance cost), or spawn every frame in an animation loop.
 - Fake shadow: A client shadow stuck to the ground is imitated with a particle that moves down very fast with collision on (the edges look awkward).
@@ -188,6 +383,56 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Snowstorm: The standard particle editor (snowstorm.app). The preview accepts things the game rejects, cannot interpret variables defined by script, and loading may fail if the JSON has comments. In 3.3 (2026-11-04), the draw order of blend and additive and the evaluation order of update expressions were fixed. In some Blockbench versions Snowstorm particles broke and locator directions were flipped. Blockbench only previews particles and is not a particle editor. For a list of editors see [Modeling and texture tools](../tools/modeling.mdx).
 - Block particles: Blocks cannot emit particles beyond what vanilla already emits with a resource pack alone. To make barriers visible in survival mode, imitate it with a particle visible only inside barrier blocks.
 - `{measured}` `emitter_shape_entity_aabb` changes its emission range to follow the entity's collision box and `minecraft:scale` (checked on 0.3x0.3, 2x3, and scale-4 entities). A particle given `textureWrap: Repeat` through a material's `+samplerStates` looked the same as with the default material, so a UV-repeating beam does not work this way. Stationary particles spawned with `player.spawnParticle` last for `max_lifetime` but vanish on dimension change and rejoin ([record](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering), Windows 1.26.65, 2026-12-07).
+
+### Crystal particles in Vibrant Visuals and Fancy
+
+**One custom particle produced bloom in Vibrant Visuals (VV).** For a bright crystal in a sealed room, raise the emissive channel of its VV texture set. To keep it bright in the dark in Fancy too, omit `minecraft:particle_appearance_lighting`. Add a light source separately if the wall or floor needs illumination.
+
+`{measured}` We compared both modes in a local flat world on Windows retail 1.26.71.1 with experiments off. Choose `sparks` in the [example builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/lumen) for a resource pack alone. In a dark open space, face +Z and run `/particle lumen:ember ~ ~2 ~3`. The particle stays two blocks up and three blocks along +Z for 16 seconds regardless of which way you look.
+
+1. Add `"capabilities": ["pbr"]` at the top level of the RP's `manifest.json`. The [resource pack guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/vibrantvisuals/vvresourcepacks?view=minecraft-bedrock-stable) calls for a minimum engine version of 1.21.120 or newer. We used `[1, 26, 70]`.
+2. Save the first example as `lumen_hot.texture_set.json` beside `textures/particle/lumen_hot.png`. [MER](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/texturesetsreference/texturesetsconcepts/texturesetsintroduction?view=minecraft-bedrock-stable) stands for metalness, emissive and roughness in that order. Use a bare file name without an extension for `color`. Include the path in the particle's `texture`.
+
+import LumenParticle from '@site/src/examples/LumenParticle.mdx';
+
+<LumenParticle />
+
+**If you see no change**, check the base name of the PNG the effect actually reads. The third row still failed with a matching `color` entry.
+
+| Files under `textures/particle/` | Sealed room in VV |
+| --- | --- |
+| `lumen_hot.png` and `lumen_hot.texture_set.json` | Bright with the array `[0,255,0]` alone |
+| Color PNG and set pointing to an RGB MER image | Bright |
+| `lumen_mismatch.png` and `lumen_mismatch_other.texture_set.json` | Dim with `color` set to `lumen_mismatch` |
+| `lumen_unlinked.png` and `lumen_unlinked_mer.png` | Dim without the JSON file |
+
+In the [path comparison](/img/rendering/lumen/paths-bloom0.png), the first five columns tested `textures/particle`, a subfolder there, `textures/particles`, `textures/entity`, then texture set format 1.16.100. All five were bright. The last two show the failures above.
+
+**Check the mode in the scene as well.** In a world with only the `pbr` declaration removed, the `graphics_mode` option still read 2 but [the sign read F](/img/rendering/lumen/noflag-matrix.png). All 48 particle centers matched the Fancy measurements.
+
+**Compare the same 48 particles across both modes.** A render controller selects the sign on the left using `q.graphics_mode_is_any`. D means `deferred` and F means `fancy`. The four pairs from top to bottom use `particles_alpha`, `particles_blend`, `particles_add` and `particles_opaque`. In each pair the upper row omits the [lighting component](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponents/minecraftparticle_appearance_lighting?view=minecraft-bedrock-stable) and the lower row includes it.
+
+- From left to right the columns use no set, all-zero MER, an array with emission 255, an RGB map with the same values, MERS `[0,255,0,0]` and MER `[0,255,255]`.
+- In VV with bloom at zero, the first row's 9×9 center patches averaged RGB `(17,11,4)` and `(248,173,82)` for emission 0 and 255. In a [separate ramp](/img/rendering/lumen/vv-ramp.png), emission values 15, 64, 128 and 255 gave green channel readings of 132, 153, 169 and 195. The response continued above 15 in this setup.
+- In Fancy the MER columns matched. All six `particles_alpha` centers read `(240,164,76)` on the upper row and `(23,16,7)` on the lower row.
+
+![With bloom at zero in VV the four right columns are bright in all eight rows](/img/rendering/lumen/vv-matrix-bloom0.png)
+
+![In Fancy the upper row without the lighting component is bright in each pair](/img/rendering/lumen/fancy-matrix.png)
+
+**Measure light levels separately from bloom.** The `room` pack reads [`Block.getLightLevel()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getlightlevel) at fixed positions with stable `@minecraft/server` 2.12.0. The readings in the table were the same just before the spawn step and 36 ticks later. We kept one particle in place and raised bloom from 0 to 1. A patch on the wall 135 pixels to the right of the particle center changed from RGB `(15,14,13)` to `(104,81,43)`. The same patch on the floor changed from `(14,15,15)` to `(47,38,24)`.
+
+| Sealed room | Center | In front of wall | Above floor |
+| --- | --- | --- | --- |
+| [Particle alone, bloom 0](/img/rendering/lumen/ember-bloom0.png) · [Bloom 1](/img/rendering/lumen/ember-bloom1.png) | 0 | 0 | 0 |
+| [Light block 15 at the same position](/img/rendering/lumen/lamp.png) | 15 | 14 | 13 |
+| [Particle and light block 15](/img/rendering/lumen/lit-bloom1.png) | 15 | 14 | 13 |
+
+![Bloom from one sprite spreads over wall and floor pixels with all sampled light levels at zero](/img/rendering/lumen/ember-bloom1.png)
+
+For a fixed decoration that lights the floor, put `minecraft:light_block_15` in an empty cell. A halo painted into the sprite [remains visible with bloom off](/img/rendering/lumen/vv-parade-bloom0.png). The two rightmost examples in the [resource pack alone](/img/rendering/lumen/sparks.png) show one `particles_add` sprite and six at the same position. Stacking pushes the center toward white.
+
+[Light levels and pixel samples](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lumen.json) · [Native lighting and PBR inputs](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lumen.md) · The RGB readings apply to these scenes. Other platforms, RTX and stacks with other packs remain untested.
 
 ## Particles that fade by camera distance
 

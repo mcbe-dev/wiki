@@ -22,28 +22,28 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 20 |
-| 네이티브 참조 | 0 |
+| 실측 표기 | 26 |
+| 네이티브 참조 | 1 |
 | 두 신호가 같은 행 | 0 |
-| 코드 표기 | 6 |
+| 코드 표기 | 7 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 1 |
-| 커뮤니티 언급 | 25 |
+| 커뮤니티 언급 | 24 |
 | 추론 표기 | 0 |
-| 실측과 버전 언급 | 9 |
-| 실측과 환경 언급 | 7 |
-| 재현 자료 경로 | 6 |
-| 추가 확인 후보 | 25 |
+| 실측과 버전 언급 | 13 |
+| 실측과 환경 언급 | 12 |
+| 재현 자료 경로 | 22 |
+| 추가 확인 후보 | 29 |
 | 충돌 표시 후보 | 4 |
 
 ## 본문별 대조
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [content/biomes-and-dimensions](../../docs/content/biomes-and-dimensions.mdx) | 2 | 2 | 0 | 6 | 0 | 0 |
+| [content/biomes-and-dimensions](../../docs/content/biomes-and-dimensions.mdx) | 2 | 2 | 1 | 7 | 0 | 0 |
 | [content/biomes-reports-dimensions](../../docs/content/biomes-reports-dimensions.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
-| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 8 | 0 | 7 | 0 | 0 |
+| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 14 | 0 | 10 | 0 | 0 |
 | [content/worldgen-reports-features](../../docs/content/worldgen-reports-features.mdx) | 0 | 3 | 0 | 7 | 0 | 0 |
 | [guides/worldgen-features](../../docs/guides/worldgen-features.mdx) | 2 | 7 | 0 | 0 | 0 | 0 |
 
@@ -51,7 +51,7 @@
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
-- content/biomes-and-dimensions ([43](../../docs/content/biomes-and-dimensions.mdx#L43), [50](../../docs/content/biomes-and-dimensions.mdx#L50), [51](../../docs/content/biomes-and-dimensions.mdx#L51), [63](../../docs/content/biomes-and-dimensions.mdx#L63), [64](../../docs/content/biomes-and-dimensions.mdx#L64), [109](../../docs/content/biomes-and-dimensions.mdx#L109))
+- content/biomes-and-dimensions ([43](../../docs/content/biomes-and-dimensions.mdx#L43), [102](../../docs/content/biomes-and-dimensions.mdx#L102), [109](../../docs/content/biomes-and-dimensions.mdx#L109), [110](../../docs/content/biomes-and-dimensions.mdx#L110), [122](../../docs/content/biomes-and-dimensions.mdx#L122), [123](../../docs/content/biomes-and-dimensions.mdx#L123), [168](../../docs/content/biomes-and-dimensions.mdx#L168))
 - content/biomes-reports-dimensions ([21](../../docs/content/biomes-reports-dimensions.mdx#L21), [22](../../docs/content/biomes-reports-dimensions.mdx#L22), [24](../../docs/content/biomes-reports-dimensions.mdx#L24), [25](../../docs/content/biomes-reports-dimensions.mdx#L25), [32](../../docs/content/biomes-reports-dimensions.mdx#L32), [155](../../docs/content/biomes-reports-dimensions.mdx#L155))
-- content/worldgen-and-features ([71](../../docs/content/worldgen-and-features.mdx#L71), [119](../../docs/content/worldgen-and-features.mdx#L119), [131](../../docs/content/worldgen-and-features.mdx#L131), [132](../../docs/content/worldgen-and-features.mdx#L132), [164](../../docs/content/worldgen-and-features.mdx#L164), [181](../../docs/content/worldgen-and-features.mdx#L181), [200](../../docs/content/worldgen-and-features.mdx#L200), [271](../../docs/content/worldgen-and-features.mdx#L271))
+- content/worldgen-and-features ([71](../../docs/content/worldgen-and-features.mdx#L71), [119](../../docs/content/worldgen-and-features.mdx#L119), [131](../../docs/content/worldgen-and-features.mdx#L131), [132](../../docs/content/worldgen-and-features.mdx#L132), [191](../../docs/content/worldgen-and-features.mdx#L191), [197](../../docs/content/worldgen-and-features.mdx#L197), [224](../../docs/content/worldgen-and-features.mdx#L224), [264](../../docs/content/worldgen-and-features.mdx#L264), [269](../../docs/content/worldgen-and-features.mdx#L269), [288](../../docs/content/worldgen-and-features.mdx#L288), [359](../../docs/content/worldgen-and-features.mdx#L359))
 - content/worldgen-reports-features ([24](../../docs/content/worldgen-reports-features.mdx#L24), [26](../../docs/content/worldgen-reports-features.mdx#L26), [57](../../docs/content/worldgen-reports-features.mdx#L57), [89](../../docs/content/worldgen-reports-features.mdx#L89), [98](../../docs/content/worldgen-reports-features.mdx#L98), [103](../../docs/content/worldgen-reports-features.mdx#L103), [121](../../docs/content/worldgen-reports-features.mdx#L121), [173](../../docs/content/worldgen-reports-features.mdx#L173), [191](../../docs/content/worldgen-reports-features.mdx#L191))

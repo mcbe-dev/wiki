@@ -4,6 +4,7 @@ description: 보이지 않는 컨테이너 엔티티의 상자 화면을 리소�
 sidebar_position: 1
 sources:
   - npm-minecraft-server
+  - ms-learn
   - repo-guide
   - private-research
 ---
@@ -42,7 +43,7 @@ sources:
 ```
 
 - `container_type: "container"`이고 `private: false`여야 `chest_screen.json`으로 열린다(HOST-16).
-- 메뉴용 엔티티는 `minecraft:physics`(중력, 충돌 끔), `minecraft:pushable`(밀리지 않음), `minecraft:damage_sensor`(피해 없음)를 둔다.
+- 메뉴용 엔티티는 `minecraft:physics`로 중력과 충돌을 끄고 `minecraft:damage_sensor`로 피해를 막는다. 예전 팩은 밀리지 않게 `minecraft:pushable`을 썼다. [엔티티 형식 1.26.10부터](../../content/entities.mdx#separate-piston-and-entity-pushes) 이 키는 거부된다. 두 종류의 밀림을 모두 끄려면 새 키도 둘 다 생략한다.
 - 리소스 팩 엔티티는 뼈가 없는 빈 지오메트리로 두어 보이지 않게 한다.
 
 ### 2.2 화면 라우팅
@@ -238,6 +239,8 @@ sources:
 
 크기에 `[160, "$line_h"]`처럼 배열 안에 변수를 넣으면 높이가 0이 되어 줄이 겹쳤다. 크기는 `"size": "$line_size"`처럼 배열 통째의 변수로 넘긴다.
 
+Windows 1.26.71.1에서 [열어 둔 엔티티 상자의 진행 막대](../../server-ui/inventory-menus.mdx#live-progress-in-an-open-entity-chest)를 0%에서 100%까지 올렸다가 다시 내렸다 `{실측}`. 표시용 칸의 남은 내구도 1–101이 막대 길이를 정하고, 아이템 이름으로 붙인 백분율은 툴팁의 첫 줄만 보이게 잘랐다. 일반 상자 창에서는 `ItemLockMode.slot`도 표시 아이템을 꺼내는 동작을 막지 못했다.
+
 ### 2.5 스크립트로 가는 버튼
 
 JSON UI에서 스크립트로 바로 가는 통로는 서버 폼 버튼뿐이다. 컨테이너 화면에서 서버까지 가는 것은 칸 조작이므로, 보이는 버튼을 숨긴 칸의 빠른 이동으로 바꾼다.
@@ -307,11 +310,43 @@ function spotInFront(player, distance, drop) {
 
 C3 엔티티는 `minecraft:rideable`에 `family_types: ["player"]`, 좌석 `position: [0, 0, 0]`을 둔다. 탑승 중에는 `action.hint.exit.<엔티티 식별자>` 안내가 번역되지 않은 채 보였다. 리소스 팩 언어 파일에 이 키를 넣어야 한다. 클라이언트는 입력 방식에 따라 `action.hint.exit.scheme.<이름>` 또는 `action.hint.exit.console.<이름>`을 먼저 찾고, 번역이 없으면 `action.hint.exit.<이름>`을 쓴다 *(코드)*. 바닐라 언어 파일은 `action.hint.exit.pig`, `action.hint.exit.scheme.pig`처럼 둘 다 둔다. 입력 방식마다 글을 다르게 하려면 `scheme.`, `console.` 키를 더하고, 아니면 기본 키 하나로 충분하다.
 
-디스코드에 나온 다른 우회법은 시험하지 않았다.
+다음 두 방식으로 메뉴를 여는 실험은 하지 않았다.
 
 - 가구 블록 안에 엔티티를 두고 판정 상자를 블록보다 조금 크게 해, 블록을 누르면 엔티티가 눌리게 한다(2025-10-22, 2026-03-09).
 - 컨테이너를 가진 커스텀 블록과 상호작용하면 인벤토리 화면이 열린다는 26.50 프리뷰 언급(2026-08-21). Windows 1.26.65에서 실험 기능 "Upcoming Creator Features"를 켜고 `minecraft:block_entity`에 `container`를 준 블록은 쓰면 상자 UI가 열렸다(8.4절, 실측). 블록 메뉴로 쓰는 시험은 하지 않았다.
-- 좌석이 엔티티 중심에서 멀면 화면이 열렸다 바로 닫힌다는 보고(2026-05-05). C3는 좌석을 중심에 두었다.
+
+### 높은 좌석에서 인벤토리가 바로 닫힐 때
+
+C3처럼 타고 인벤토리 키를 누르면 창은 열려도 거리에 따라 바로 닫힐 수 있다. **보이는 좌석을 그대로 두려면 보관함의 기준점을 좌석 가까이 옮긴다.** [`minecraft:inventory`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inventory?view=minecraft-bedrock-stable)의 `container_type: "container"`, 27칸, `private: false`를 사용했다. Windows 정식판 1.26.71.1 로컬 생존, 키보드·마우스, BP·RP 한 쌍, `@minecraft/server` 2.12.0, 실험 기능 꺼짐 조건이다. UI 팩은 쓰지 않았다. `{실측}`
+
+[같은 높이의 전망대 세 개](/img/design/addon-runtime/loft-box/demo-all.png)를 만들었다. 아래 좌표는 각각 같은 원점에서 비교한 값이다. 세 방식 모두 플레이어 발은 `(0.5, 68.9, 2.8)`에 있었다.
+
+| 구성 | 좌석과 보관함 | 인벤토리 키를 누른 뒤 |
+| --- | --- | --- |
+| [원래 배치](/img/design/addon-runtime/loft-box/original.png) | 원점 `(0.5, 64, 0.5)`, 좌석 `[0, 5.3, 2.3]` | [창이 닫혔다](/img/design/addon-runtime/loft-box/closed.png). 충돌 상자를 폭 1.2, 높이 1.1에서 폭 6, 높이 8로 키워도 닫혔다. |
+| [엔티티 하나로 유지](/img/design/addon-runtime/loft-box/raised.png) | 원점을 3블록 높이고 좌석의 Y를 2.3으로 낮췄다. 모든 큐브의 Y도 48모델 단위 내렸다. | [보관함의 사과 7개](/img/design/addon-runtime/loft-box/raised-before.png)를 [플레이어에게 옮겼다](/img/design/addon-runtime/loft-box/raised-after.png). |
+| [좌석 수치 유지](/img/design/addon-runtime/loft-box/pod.png) | 원래 자리에 보관함 엔티티를 태웠다. 플레이어는 그 보관함의 `[0, 0, 0]`에 탄다. | [다른 보관함에서도](/img/design/addon-runtime/loft-box/pod-before.png) 7개를 옮겨 [플레이어 쪽이 14개](/img/design/addon-runtime/loft-box/pod-after.png)가 됐다. |
+
+한 엔티티만 쓸 때는 중력과 충돌을 끈 정적 모델로 시험했다. 기준점을 옮기면 충돌 상자와 상호작용 위치도 달라진다. 별도 보관함을 두면 인벤토리의 소유자가 바뀐다. 차체를 없앨 때 보관함과 물품을 어떻게 처리할지 정해야 한다. 원점과 좌석 수치를 모두 유지하면서 같은 엔티티의 거리 검사를 끄는 방법은 확인하지 못했다.
+
+<details>
+<summary>좌석 거리를 얼마나 줄여야 할까?</summary>
+
+보관함이 들어 있는 **블록의 중심**과 **플레이어 발에 Y 1.62를 더한 점** 사이의 거리가 5.7 미만이면 창이 유지된다는 계산이 55회 관찰과 맞았다. `getHeadLocation()`은 이 탑승 자세에서 발보다 1.52 높았다. 스크립트가 반환한 머리 위치를 그대로 쓰면 아래 결과와 어긋난다. 다음 표는 원점 `(0.5, 64, 0.5)`에서의 경계다.
+
+| 좌석 설정 | 유지 | 닫힘 |
+| --- | --- | --- |
+| `[X, 0.4, 0]` 또는 `[0, 0.4, Z]` | 5.58 | 5.59 |
+| `[0, Y, 0]` | Y 4.97 | Y 4.98 |
+| `[0, Y, 2.3]` | Y 4.49 | Y 4.50 |
+
+같은 `[5.58, 0.4, 0]`에서 엔티티의 X만 0.9로 옮기면 닫혔다. `[5.59, 0.4, 0]`에서도 X를 0.1로 옮기면 유지됐다. 움직이는 탈것은 한 블록 안에서의 위치도 달라지므로 경계에 딱 맞추지 않는다. 수치가 정확히 같을 때 비교하는 방식, 크리에이티브와 원격 서버는 검증하지 않았다.
+
+**조작 방식도 비교한다.** 가상 게임패드 입력은 `[5.48, 0.4, 0]`에서 [창이 유지](/img/design/addon-runtime/loft-box/pad-548.png)됐다. `[5.49, 0.4, 0]` 같은 자리에서 [키보드](/img/design/addon-runtime/loft-box/key-549.png) → [가상 패드](/img/design/addon-runtime/loft-box/pad-549.png) → [키보드](/img/design/addon-runtime/loft-box/key-return.png) 순으로 열면 유지 → 닫힘 → 유지였다. 마우스 위치를 바꾸거나 패드로 단축바를 바꿨다가 되돌려 입력을 구분했다. 이 대조는 같은 거리식에 패드 기준을 5.6으로 둔 예상과 맞았다. 입력을 전환한 직후에는 한 번 다른 결과도 있었다. 물리 패드와 터치는 미측정이다.
+
+</details>
+
+[시험 절차와 예제 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loft-box) · [좌표·창·수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loft-box.json) · [코드 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loft-box.md)
 
 ## 4. 실측 요약 (1.26.63 모바일, 2026-11-14)
 

@@ -32,9 +32,10 @@ function level(source, title, option) {
     throw Error('Expected a Creative test world with commands enabled');
   }
   if (option === '--upcoming') data = enableUpcoming(data);
-  if (option === '--terrain') {
+  if (option === '--terrain' || option?.startsWith('--terrain=')) {
     data.writeInt32LE(1, offset(data, 3, 'Generator'));
-    data.writeBigInt64LE(122871n, offset(data, 4, 'RandomSeed'));
+    const seed = option === '--terrain' ? 122871n : BigInt(option.slice('--terrain='.length));
+    data.writeBigInt64LE(seed, offset(data, 4, 'RandomSeed'));
   }
   data.writeBigInt64LE(BigInt(Math.floor(Date.now() / 1000)), offset(data, 4, 'LastPlayed'));
   const at = offset(data, 8, 'LevelName');
@@ -48,7 +49,9 @@ function level(source, title, option) {
 }
 
 export function archive(scenario, source, output, option) {
-  if (option && !['--copy-db', '--terrain', '--upcoming'].includes(option)) throw Error('Unknown world option');
+  if (option && !['--copy-db', '--terrain', '--upcoming'].includes(option) && !/^--terrain=-?\d{1,19}$/.test(option)) {
+    throw Error('Unknown world option');
+  }
   if (!output.endsWith('.mcworld')) throw Error('Use a new .mcworld path');
   const title = Buffer.from(basename(output, '.mcworld'));
   if (!title.length || title.length > 100) throw Error('Choose a short file name for the world');
@@ -77,7 +80,7 @@ export function archive(scenario, source, output, option) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [scenario, source, output, option, ...extra] = process.argv.slice(2);
   if (!output || extra.length) {
-    throw Error('Usage: node world.mjs <generated-scenario> <closed-lab-world> <new.mcworld> [--copy-db|--terrain|--upcoming]');
+    throw Error('Usage: node world.mjs <generated-scenario> <closed-lab-world> <new.mcworld> [--copy-db|--terrain[=seed]|--upcoming]');
   }
   archive(scenario, source, output, option);
 }

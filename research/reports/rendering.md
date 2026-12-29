@@ -22,19 +22,19 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 171 |
-| 네이티브 참조 | 27 |
-| 두 신호가 같은 행 | 13 |
-| 코드 표기 | 74 |
+| 실측 표기 | 201 |
+| 네이티브 참조 | 36 |
+| 두 신호가 같은 행 | 14 |
+| 코드 표기 | 77 |
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 71 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 69 |
-| 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 88 |
-| 추가 확인 후보 | 94 |
+| 실측과 버전 언급 | 75 |
+| 실측과 환경 언급 | 65 |
+| 재현 자료 경로 | 137 |
+| 추가 확인 후보 | 109 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -44,22 +44,22 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [design/pack-art](../../docs/design/pack-art.mdx) | 0 | 4 | 0 | 3 | 0 | 0 |
 | [design/portal-clipping](../../docs/design/portal-clipping.mdx) | 0 | 6 | 2 | 11 | 0 | 1 |
 | [design/render-layers](../../docs/design/render-layers.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 1 | 25 | 4 | 16 | 1 | 2 |
+| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 2 | 36 | 6 | 20 | 1 | 2 |
 | [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 1 | 2 | 1 | 0 |
 | [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
-| [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 11 | 0 | 3 | 0 | 0 |
+| [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 17 | 2 | 6 | 0 | 0 |
 | [rendering/fog-and-sky](../../docs/rendering/fog-and-sky.mdx) | 2 | 4 | 1 | 3 | 0 | 0 |
-| [rendering/known-limits-and-history](../../docs/rendering/known-limits-and-history.mdx) | 2 | 1 | 0 | 1 | 0 | 0 |
+| [rendering/known-limits-and-history](../../docs/rendering/known-limits-and-history.mdx) | 2 | 2 | 0 | 3 | 0 | 0 |
 | [rendering/local-lighting](../../docs/rendering/local-lighting.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 14 | 3 | 11 | 0 | 1 |
-| [rendering/models-and-geometry](../../docs/rendering/models-and-geometry.mdx) | 1 | 12 | 1 | 5 | 0 | 0 |
+| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 15 | 3 | 11 | 0 | 1 |
+| [rendering/models-and-geometry](../../docs/rendering/models-and-geometry.mdx) | 1 | 14 | 2 | 7 | 0 | 0 |
 | [rendering/paper-doll-and-netease](../../docs/rendering/paper-doll-and-netease.mdx) | 1 | 0 | 4 | 2 | 0 | 0 |
-| [rendering/render-controllers](../../docs/rendering/render-controllers.mdx) | 1 | 15 | 0 | 8 | 0 | 1 |
+| [rendering/render-controllers](../../docs/rendering/render-controllers.mdx) | 1 | 17 | 1 | 9 | 0 | 1 |
 | [rendering/render-masks](../../docs/rendering/render-masks.mdx) | 0 | 6 | 0 | 2 | 1 | 2 |
-| [rendering/sounds](../../docs/rendering/sounds.mdx) | 2 | 22 | 0 | 7 | 0 | 1 |
-| [rendering/textures-and-atlases](../../docs/rendering/textures-and-atlases.mdx) | 1 | 7 | 1 | 6 | 0 | 0 |
-| [rendering/vibrant-visuals-and-rtx](../../docs/rendering/vibrant-visuals-and-rtx.mdx) | 2 | 2 | 0 | 3 | 0 | 0 |
+| [rendering/sounds](../../docs/rendering/sounds.mdx) | 2 | 25 | 1 | 8 | 0 | 1 |
+| [rendering/textures-and-atlases](../../docs/rendering/textures-and-atlases.mdx) | 1 | 8 | 2 | 6 | 0 | 0 |
+| [rendering/vibrant-visuals-and-rtx](../../docs/rendering/vibrant-visuals-and-rtx.mdx) | 2 | 5 | 1 | 5 | 0 | 0 |
 | [rendering/vv-settings](../../docs/rendering/vv-settings.mdx) | 2 | 1 | 0 | 3 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
@@ -69,20 +69,20 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - design/pack-art ([58](../../docs/design/pack-art.mdx#L58), [75](../../docs/design/pack-art.mdx#L75), [123](../../docs/design/pack-art.mdx#L123))
 - design/portal-clipping ([17](../../docs/design/portal-clipping.mdx#L17), [85](../../docs/design/portal-clipping.mdx#L85), [119](../../docs/design/portal-clipping.mdx#L119), [142](../../docs/design/portal-clipping.mdx#L142), [161](../../docs/design/portal-clipping.mdx#L161), [162](../../docs/design/portal-clipping.mdx#L162), [163](../../docs/design/portal-clipping.mdx#L163), [164](../../docs/design/portal-clipping.mdx#L164), [165](../../docs/design/portal-clipping.mdx#L165), [171](../../docs/design/portal-clipping.mdx#L171), [172](../../docs/design/portal-clipping.mdx#L172))
 - design/render-layers ([57](../../docs/design/render-layers.mdx#L57))
-- rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [128](../../docs/rendering/attachables-and-items.mdx#L128), [130](../../docs/rendering/attachables-and-items.mdx#L130), [147](../../docs/rendering/attachables-and-items.mdx#L147), [165](../../docs/rendering/attachables-and-items.mdx#L165), [180](../../docs/rendering/attachables-and-items.mdx#L180), [195](../../docs/rendering/attachables-and-items.mdx#L195), [210](../../docs/rendering/attachables-and-items.mdx#L210), [250](../../docs/rendering/attachables-and-items.mdx#L250), [273](../../docs/rendering/attachables-and-items.mdx#L273), [307](../../docs/rendering/attachables-and-items.mdx#L307), [338](../../docs/rendering/attachables-and-items.mdx#L338), [342](../../docs/rendering/attachables-and-items.mdx#L342), [344](../../docs/rendering/attachables-and-items.mdx#L344), [370](../../docs/rendering/attachables-and-items.mdx#L370), [400](../../docs/rendering/attachables-and-items.mdx#L400))
+- rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [79](../../docs/rendering/attachables-and-items.mdx#L79), [90](../../docs/rendering/attachables-and-items.mdx#L90), [103](../../docs/rendering/attachables-and-items.mdx#L103), [118](../../docs/rendering/attachables-and-items.mdx#L118), [186](../../docs/rendering/attachables-and-items.mdx#L186), [188](../../docs/rendering/attachables-and-items.mdx#L188), [205](../../docs/rendering/attachables-and-items.mdx#L205), [223](../../docs/rendering/attachables-and-items.mdx#L223), [238](../../docs/rendering/attachables-and-items.mdx#L238), [253](../../docs/rendering/attachables-and-items.mdx#L253), [268](../../docs/rendering/attachables-and-items.mdx#L268), [308](../../docs/rendering/attachables-and-items.mdx#L308), [331](../../docs/rendering/attachables-and-items.mdx#L331), [365](../../docs/rendering/attachables-and-items.mdx#L365), [396](../../docs/rendering/attachables-and-items.mdx#L396), [400](../../docs/rendering/attachables-and-items.mdx#L400), [402](../../docs/rendering/attachables-and-items.mdx#L402), [428](../../docs/rendering/attachables-and-items.mdx#L428), [458](../../docs/rendering/attachables-and-items.mdx#L458))
 - rendering/block-ghosts ([22](../../docs/rendering/block-ghosts.mdx#L22), [68](../../docs/rendering/block-ghosts.mdx#L68))
 - rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [48](../../docs/rendering/block-rendering.mdx#L48), [57](../../docs/rendering/block-rendering.mdx#L57))
 - rendering/depth-and-stencil ([25](../../docs/rendering/depth-and-stencil.mdx#L25), [29](../../docs/rendering/depth-and-stencil.mdx#L29), [52](../../docs/rendering/depth-and-stencil.mdx#L52), [93](../../docs/rendering/depth-and-stencil.mdx#L93))
-- rendering/far-entities ([128](../../docs/rendering/far-entities.mdx#L128), [132](../../docs/rendering/far-entities.mdx#L132), [134](../../docs/rendering/far-entities.mdx#L134))
+- rendering/far-entities ([84](../../docs/rendering/far-entities.mdx#L84), [110](../../docs/rendering/far-entities.mdx#L110), [113](../../docs/rendering/far-entities.mdx#L113), [163](../../docs/rendering/far-entities.mdx#L163), [167](../../docs/rendering/far-entities.mdx#L167), [169](../../docs/rendering/far-entities.mdx#L169))
 - rendering/fog-and-sky ([69](../../docs/rendering/fog-and-sky.mdx#L69), [72](../../docs/rendering/fog-and-sky.mdx#L72), [73](../../docs/rendering/fog-and-sky.mdx#L73), [117](../../docs/rendering/fog-and-sky.mdx#L117))
-- rendering/known-limits-and-history ([82](../../docs/rendering/known-limits-and-history.mdx#L82))
+- rendering/known-limits-and-history ([42](../../docs/rendering/known-limits-and-history.mdx#L42), [82](../../docs/rendering/known-limits-and-history.mdx#L82), [200](../../docs/rendering/known-limits-and-history.mdx#L200))
 - rendering/local-lighting ([36](../../docs/rendering/local-lighting.mdx#L36))
-- rendering/materials-and-shaders ([125](../../docs/rendering/materials-and-shaders.mdx#L125), [147](../../docs/rendering/materials-and-shaders.mdx#L147), [153](../../docs/rendering/materials-and-shaders.mdx#L153), [157](../../docs/rendering/materials-and-shaders.mdx#L157), [178](../../docs/rendering/materials-and-shaders.mdx#L178), [184](../../docs/rendering/materials-and-shaders.mdx#L184), [190](../../docs/rendering/materials-and-shaders.mdx#L190), [193](../../docs/rendering/materials-and-shaders.mdx#L193), [233](../../docs/rendering/materials-and-shaders.mdx#L233), [255](../../docs/rendering/materials-and-shaders.mdx#L255), [276](../../docs/rendering/materials-and-shaders.mdx#L276), [286](../../docs/rendering/materials-and-shaders.mdx#L286), [289](../../docs/rendering/materials-and-shaders.mdx#L289), [290](../../docs/rendering/materials-and-shaders.mdx#L290), [293](../../docs/rendering/materials-and-shaders.mdx#L293), [295](../../docs/rendering/materials-and-shaders.mdx#L295), [309](../../docs/rendering/materials-and-shaders.mdx#L309))
-- rendering/models-and-geometry ([66](../../docs/rendering/models-and-geometry.mdx#L66), [82](../../docs/rendering/models-and-geometry.mdx#L82), [154](../../docs/rendering/models-and-geometry.mdx#L154), [155](../../docs/rendering/models-and-geometry.mdx#L155), [231](../../docs/rendering/models-and-geometry.mdx#L231))
+- rendering/materials-and-shaders ([125](../../docs/rendering/materials-and-shaders.mdx#L125), [147](../../docs/rendering/materials-and-shaders.mdx#L147), [153](../../docs/rendering/materials-and-shaders.mdx#L153), [158](../../docs/rendering/materials-and-shaders.mdx#L158), [179](../../docs/rendering/materials-and-shaders.mdx#L179), [185](../../docs/rendering/materials-and-shaders.mdx#L185), [191](../../docs/rendering/materials-and-shaders.mdx#L191), [194](../../docs/rendering/materials-and-shaders.mdx#L194), [234](../../docs/rendering/materials-and-shaders.mdx#L234), [256](../../docs/rendering/materials-and-shaders.mdx#L256), [277](../../docs/rendering/materials-and-shaders.mdx#L277), [287](../../docs/rendering/materials-and-shaders.mdx#L287), [290](../../docs/rendering/materials-and-shaders.mdx#L290), [291](../../docs/rendering/materials-and-shaders.mdx#L291), [294](../../docs/rendering/materials-and-shaders.mdx#L294), [296](../../docs/rendering/materials-and-shaders.mdx#L296), [310](../../docs/rendering/materials-and-shaders.mdx#L310))
+- rendering/models-and-geometry ([66](../../docs/rendering/models-and-geometry.mdx#L66), [82](../../docs/rendering/models-and-geometry.mdx#L82), [183](../../docs/rendering/models-and-geometry.mdx#L183), [205](../../docs/rendering/models-and-geometry.mdx#L205), [211](../../docs/rendering/models-and-geometry.mdx#L211), [212](../../docs/rendering/models-and-geometry.mdx#L212), [288](../../docs/rendering/models-and-geometry.mdx#L288))
 - rendering/paper-doll-and-netease ([58](../../docs/rendering/paper-doll-and-netease.mdx#L58), [62](../../docs/rendering/paper-doll-and-netease.mdx#L62))
-- rendering/render-controllers ([75](../../docs/rendering/render-controllers.mdx#L75), [76](../../docs/rendering/render-controllers.mdx#L76), [114](../../docs/rendering/render-controllers.mdx#L114), [193](../../docs/rendering/render-controllers.mdx#L193), [220](../../docs/rendering/render-controllers.mdx#L220), [236](../../docs/rendering/render-controllers.mdx#L236), [246](../../docs/rendering/render-controllers.mdx#L246), [256](../../docs/rendering/render-controllers.mdx#L256))
+- rendering/render-controllers ([75](../../docs/rendering/render-controllers.mdx#L75), [76](../../docs/rendering/render-controllers.mdx#L76), [114](../../docs/rendering/render-controllers.mdx#L114), [193](../../docs/rendering/render-controllers.mdx#L193), [220](../../docs/rendering/render-controllers.mdx#L220), [278](../../docs/rendering/render-controllers.mdx#L278), [289](../../docs/rendering/render-controllers.mdx#L289), [299](../../docs/rendering/render-controllers.mdx#L299), [309](../../docs/rendering/render-controllers.mdx#L309))
 - rendering/render-masks ([65](../../docs/rendering/render-masks.mdx#L65), [119](../../docs/rendering/render-masks.mdx#L119))
-- rendering/sounds ([102](../../docs/rendering/sounds.mdx#L102), [131](../../docs/rendering/sounds.mdx#L131), [211](../../docs/rendering/sounds.mdx#L211), [252](../../docs/rendering/sounds.mdx#L252), [253](../../docs/rendering/sounds.mdx#L253), [267](../../docs/rendering/sounds.mdx#L267), [316](../../docs/rendering/sounds.mdx#L316))
-- rendering/textures-and-atlases ([36](../../docs/rendering/textures-and-atlases.mdx#L36), [76](../../docs/rendering/textures-and-atlases.mdx#L76), [90](../../docs/rendering/textures-and-atlases.mdx#L90), [93](../../docs/rendering/textures-and-atlases.mdx#L93), [126](../../docs/rendering/textures-and-atlases.mdx#L126), [140](../../docs/rendering/textures-and-atlases.mdx#L140))
-- rendering/vibrant-visuals-and-rtx ([27](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L27), [57](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L57), [71](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L71), [204](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L204))
+- rendering/sounds ([106](../../docs/rendering/sounds.mdx#L106), [135](../../docs/rendering/sounds.mdx#L135), [195](../../docs/rendering/sounds.mdx#L195), [256](../../docs/rendering/sounds.mdx#L256), [297](../../docs/rendering/sounds.mdx#L297), [298](../../docs/rendering/sounds.mdx#L298), [312](../../docs/rendering/sounds.mdx#L312), [361](../../docs/rendering/sounds.mdx#L361))
+- rendering/textures-and-atlases ([36](../../docs/rendering/textures-and-atlases.mdx#L36), [76](../../docs/rendering/textures-and-atlases.mdx#L76), [90](../../docs/rendering/textures-and-atlases.mdx#L90), [93](../../docs/rendering/textures-and-atlases.mdx#L93), [168](../../docs/rendering/textures-and-atlases.mdx#L168), [182](../../docs/rendering/textures-and-atlases.mdx#L182))
+- rendering/vibrant-visuals-and-rtx ([27](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L27), [45](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L45), [104](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L104), [118](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L118), [215](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L215), [251](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L251))
 - rendering/vv-settings ([58](../../docs/rendering/vv-settings.mdx#L58), [77](../../docs/rendering/vv-settings.mdx#L77), [104](../../docs/rendering/vv-settings.mdx#L104), [121](../../docs/rendering/vv-settings.mdx#L121), [130](../../docs/rendering/vv-settings.mdx#L130), [131](../../docs/rendering/vv-settings.mdx#L131), [147](../../docs/rendering/vv-settings.mdx#L147))

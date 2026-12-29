@@ -107,9 +107,36 @@ RP/
 - **When two packs define the same entity file (player.json, horse.json), only the higher-priority pack applies.** In some cases one side always won even after changing the order. Merge them into one file.
 - **Overriding a vanilla entity**: copy the file to the same path from bedrock-samples (`behavior_pack/entities` on the preview branch) and put your pack at the top of the BP load order. Example: set the `tnt` explosion size to 1 to reduce lag.
 - **Overriding a vanilla mob animation**: edit the vanilla client entity with the same identifier (animations + scripts.animate).
-- **Compatibility between add-ons (Orevilles A&S guide)**: in entity files, dictionaries merge across packs but arrays do not. The method hooks into the player `particles` animation controller. https://guides.orevillestudios.com/Creators-23fd7015059881aa8dd8cecb7f948f58
+- **Compatibility between add-ons (Orevilles A&S guide)**: a report distinguishes merging dictionaries and arrays. In the player trials below even two distinct property keys did not combine automatically. The method hooks into the player `particles` animation controller. https://guides.orevillestudios.com/Creators-23fd7015059881aa8dd8cecb7f948f58
 - **The Spring 2026 Tiny Takeover changes applied automatically** to add-ons that did not override vanilla files.
 - **A case where terrain turned transparent only when 3 BPs were enabled together** (any two combined were fine). Changing load order, UUIDs or versions did not fix it, and the resolution was not recorded. `{single report}`
+
+### Combine player appearance and behavior from two add-ons
+
+Suppose A adds wings and an arm pose and B adds a crown. **Merge their changes from a shared base separately for the BP and RP.** Renaming B’s files did not preserve both features when the packs defined the same `minecraft:player`.
+
+| Behavior packs in order | Resource packs in order | Player properties | Visible result |
+| --- | --- | --- | --- |
+| A, B | A, B | Only wing exists | Wings and arm pose |
+| B, A | B, A | Only crown exists | Crown |
+| Combined | A, B | Both on | Wings and arm pose |
+| Combined | B, A | Both on | Crown |
+| A, renamed B | A, renamed B | Only wing exists | Wings and arm pose |
+| Combined | Combined | Both on | Wings, arm pose and crown |
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off. The table reads the player definitions from the front of each saved world pack array. In the renamed row only B changed filenames to `other.json` and `other.entity.json`. The caption `missing` means the property was undefined. `off` means the property existed with a false value.
+
+![Both layers show a player with cyan wings, raised right arm and a gold crown.](/img/design/addon-runtime/weave-both.png)
+
+1. In **BP** `entities/player.json` compare `description.properties`, `events`, `component_groups` and related components. Here separate events change the synced `aw:wing` and `aw:crown` properties.
+2. For **RP** `entity/player.entity.json` bring over aliases in `geometry`, `materials`, `textures` and `animations` along with their activation conditions in `scripts.animate` and `render_controllers`. Update references when renaming collisions. Include the actual models, animations and controller files as well.
+3. If you have a common original, run the [merge tool](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/merge-player.mjs) once for each kind from the repository root. Use a fresh output path.
+
+```sh
+node trials/addon-runtime/merge-player.mjs base.json A.json B.json merged.json
+```
+
+Supply three plain JSON files of the same kind and `format_version`, without comments or duplicate keys. The tool combines distinct named entries and appends additions to `animate` and `render_controllers` in A then B order. It stops with a path on conflicts such as two different edits to the same event. Check for competing expressions controlling the same bone yourself. [Byte comparison to the two tested files](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#weave) · [Native paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/weave.md). The original third-party packs, actual flight and resizing remain untested.
 
 ### Removal and maintenance
 
