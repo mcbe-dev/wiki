@@ -1,0 +1,103 @@
+// Archive and field trials. Time arguments are milliseconds in the same clock as the save.
+export const relics=["relic.0","relic.1","relic.2","relic.3"];
+export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"];
+export const tips=["hint.0","hint.1","hint.2","hint.3"];
+export const implants=["auto","manual","speed"];
+export const moduleMax=8;
+const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
+export function archive() {
+  return {records:[0,0,0,0],chips:0,modules:[0,0,0],flight:null,missions:0};
+}
+export function checkArchive(g) {
+  const f=g.flight;
+  return Array.isArray(g.records) && g.records.length===4 && g.records.every(i=>inRange(i,3)) &&
+    Array.isArray(g.modules) && g.modules.length===3 && g.modules.every(i=>inRange(i,moduleMax)) &&
+    inRange(g.chips,1e10) && inRange(g.missions,1e10) &&
+    (f===null || (f && inRange(f.kind,1) && inRange(f.zone,3) && inRange(f.end,Number.MAX_SAFE_INTEGER) &&
+      Number.isFinite(f.reward) && f.reward>=0 && f.reward<=Number.MAX_SAFE_INTEGER &&
+      inRange(f.duration,1000000) && f.duration>0));
+}
+export function modulePrice(g,k) { return 2+g.modules[k]*2; }
+export function duration(g,kind) {
+  return Math.ceil((kind ? 30 : [55,80,115,150][g.zone])/(1+.25*g.modules[2]));
+}
+export function trialGoal(g) { return [5,6,6,8][g.zone]+Math.min(2,g.records[g.zone])*2; }
+export function budget(g) { return [16,16,21,25][g.zone]; }
+export function mirror(g,u) {
+  return !!u.trial && (g.zone===2 || (g.zone===3 && u.trial.count%2===1));
+}
+export const correct=(g,u)=>mirror(g,u) ? 5-u.target : u.target;
+export function expire(g,u,now) {
+  if(!u.trial || now<u.trial.end) return;
+  u.trial=null;
+  u.note=u.t("timeout");
+  u.combo=0;
+}
+function relocate(g,u,rand) {
+  const choices=(g.zone>=2?[1,2,3,4]:[0,1,2,3,4]).filter(i=>i!==u.target);
+  u.target=choices[Math.floor(rand()*choices.length)];
+  if(g.zone===1) u.trial.danger=(u.target+1+Math.floor(rand()*4))%5;
+}
+export function award(g,u,z,chips) {
+  const newPiece=g.records[z]<3;
+  if(newPiece) g.records[z]++;
+  g.chips+=chips;
+  u.note=newPiece ? u.t("found",u.t(relics[z]),g.records[z],chips) : u.t("analyzed",chips);
+}
+export function hitTrial(g,u,hit,i,rand) {
+  const t=u.trial;
+  if(!hit) {
+    if(t.danger===i) { u.trial=null; u.note=u.t("lava"); }
+    else { t.end-=2000; u.note=u.t("wrong"); }
+    return "deny";
+  }
+  t.count++;
+  if(t.count>=t.goal) {
+    u.trial=null;
+    award(g,u,g.zone,3);
+    u.target=(i+1+Math.floor(rand()*4))%5;
+    return "travel";
+  }
+  relocate(g,u,rand);
+  return "perfect";
+}
+export function explore(g,u,i,now,rate,rand) {
+  if(i>=49 && i<=51) { u.tab=i-49; return "menu"; }
+  u.waiting=0;
+  if(u.tab===1) {
+    if(i===52) {
+      if(u.trial) { u.trial=null; u.note=u.t("abort"); return "menu"; }
+      u.combo=0;
+      u.trial={count:0,goal:trialGoal(g),danger:-1,end:now+budget(g)*1000};
+      relocate(g,u,rand);
+      u.note=u.t(tips[g.zone]);
+      return "menu";
+    }
+    if((i===53 || i===54) && !g.flight) {
+      const kind=i-53,ms=duration(g,kind)*1000;
+      g.flight={kind,zone:g.zone,duration:ms,end:now+ms,reward:kind ? rate*45 : 0};
+      u.note=u.t(kind?"cargostart":"digstart");
+      return "buy";
+    }
+    if(i===55 && g.flight && g.flight.end<=now) {
+      const {zone,kind,reward}=g.flight;
+      g.flight=null;
+      g.missions++;
+      if(kind) {
+        g.dust+=reward;g.total+=reward;g.chips+=2;
+        u.note=u.t("delivered");
+      } else award(g,u,zone,1);
+      return "surge";
+    }
+  }
+  if(u.tab===2 && i>=56 && i<=58) {
+    const k=i-56,cost=modulePrice(g,k);
+    if(g.modules[k]===moduleMax) { u.note=u.t("maxresearch"); return "deny"; }
+    if(g.chips<cost) { u.note=u.t("needchips",cost-g.chips); return "deny"; }
+    g.chips-=cost;
+    g.modules[k]++;
+    u.note=u.t("research",u.t(implants[k]),g.modules[k]*25);
+    return "buy";
+  }
+  return "";
+}

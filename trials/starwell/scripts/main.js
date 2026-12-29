@@ -1,0 +1,334 @@
+import {world,system,ItemStack,HudElement,HudVisibility,InputPermissionCategory,ScriptEventSource} from "@minecraft/server";
+import {inputs,MARK,TAG,eventIn,eventOut,frame,changes,startID,decodeEvent,factoryKeys,refreshTicks,refreshMark} from "./layout.js";
+import {controls,spot} from "./controls.js";
+import dictionary from "./dictionary.js";
+import {translator} from "./translate.js";
+import {installGuard,protect} from "./guard.js";
+import {budget,challenges,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialGoal} from "./exploration.js";
+import {act,clearEffects,combo,comet,cost,fmt,impactFields,levelText,maxLevel,maxStars,message,power,preview,price,rateText,read,sectors,start,tick,tools} from "./game.js";
+
+const ID="starwell:console", KEY="starwell:save";
+const sessions=new Map();
+let serial=0;
+const lock=controls(InputPermissionCategory,HudElement,HudVisibility);
+installGuard(sessions,ID);
+const bag=e=>e.getComponent("minecraft:inventory")?.container;
+function marker(i) {
+  const button=new ItemStack("minecraft:paper");
+  button.nameTag="SW"+i;
+  button.setLore([MARK]);
+  return button;
+}
+function showTitle(s,title=s.title) {
+  s.title=title;
+  lock.sync(s);
+  s.player.onScreenDisplay.setTitle("SW:"+title,{fadeInDuration:0,fadeOutDuration:0,stayDuration:1728000});
+}
+function save(s) {
+  if (s.player.isValid) s.player.setDynamicProperty(KEY,JSON.stringify(s.g));
+}
+function send(s,action,data=null) {
+  system.sendScriptEvent(eventIn,JSON.stringify([s.player.id,s.token,action,data]));
+}
+function requestScreen(s) {
+  s.token=++serial;
+  s.mode="pending";
+  s.queue=[];
+  s.open=false;
+  s.deadline=s.age+12;
+  s.u.menu=3;
+  s.last=frame([],3,0);
+  showTitle(s,"ready");
+  send(s,"open");
+}
+function entityTitle(s,title="launch") {
+  if(s.mode!=="entity") send(s,"close");
+  const old=s.box,p=s.player;
+  s.mode="entity";
+  s.queue=[];
+  s.open=false;
+  s.u.menu=0;
+  s.box=p.dimension.spawnEntity(ID,spot(p));
+  s.box.nameTag=TAG;
+  s.cache=[];
+  const c=bag(s.box);
+  for(const i of inputs) c.setItem(i,marker(i));
+  render(s,Date.now());
+  showTitle(s,title);
+  if(old?.isValid) old.remove();
+}
+function pauseVirtual(s) {
+  clearEffects(s.u);
+  s.mode="paused";
+  s.open=false;
+  s.u.menu=0;
+  s.queue=[];
+  save(s);
+  showTitle(s,"pause");
+  send(s,"close");
+}
+function render(s,now) {
+  const {g,u,box,cache}=s;
+  const c=box && bag(box),t=u.t;
+  const set=(i,t)=>{
+    const text=String(t);
+    if(cache[i]===text) return;
+    if(c) {
+      const item=new ItemStack("minecraft:paper");
+      item.nameTag=text;
+      c.setItem(i,item);
+    }
+    cache[i]=text;
+    if(factoryKeys.includes(i)) s.refresh=refreshTicks;
+  };
+  expire(g,u,now);
+  const n=combo(u,now), last=g.zone===sectors.length-1;
+  set(15,fmt(g.dust)+refreshMark(s.refresh));
+  set(16,t("rate",rateText(g))); set(17,t("power",fmt(power(g))));
+  set(18,u.trial ? t("progress",t(mirror(g,u)?"opposite":"gold"),u.trial.count,u.trial.goal,Math.ceil((u.trial.end-now)/1000)) :
+    n ? t("streak",n,5-n%5) : t("double"));
+  set(19,message(g,u));
+  set(20,Math.max(0,100-Math.floor(g.dust/price(g)*100)));
+  set(21,fmt(g.dust)+" / "+fmt(price(g)));
+  set(22,!g.records[g.zone] ? t("find") : last ? t(g.stars===maxStars?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
+  set(23,"0"+(g.zone+1)+"   "+t(sectors[g.zone].name));
+  set(24,t("stars",g.stars,g.stars+1));
+  set(25,u.trial ? 100-Math.ceil((u.trial.end-now)/(budget(g)*10)) : n ? 100-Math.ceil((u.end-now)/40) : 100);
+  set(26,g.dust>=price(g) && g.records[g.zone]>0 ? 1 : 0);
+  for(let j=0;j<3;j++) {
+    const max=g.levels[j]===maxLevel;
+    set(27+j,t(tools[j])+"  "+levelText(g,j));
+    set(44+j,preview(g,j,t));
+    set(30+j,max?"MAX":fmt(cost(g,j)));
+    set(33+j,!max && g.dust>=cost(g,j)?1:0);
+  }
+  set(36,t("stats",fmt(g.hits),g.best));
+  set(37,t("total",fmt(g.total)));
+  set(38,t("boost",g.stars+1,g.stars+2));
+  set(39,g.levels[0] ? 1 : 0);
+  const [keys,amounts]=impactFields(u,now);
+  set(41,amounts);
+  set(40,keys);
+  const direction=s.open ? comet(u,now) : -1;
+  set(63,u.flightHeight);
+  set(47,direction+1);
+  set(48,now<u.accentUntil ? u.accent : "idle");
+  const flight=g.flight,z=g.zone;
+  set(60,t(challenges[z]));
+  set(61,t(tips[z]));
+  set(62,u.trial?t("stop"):t("trial",budget(g),trialGoal(g)));
+  set(64,flight ? (now>=flight.end ? 2 : 1) : 0);
+  set(65,t("excavate",duration(g,0)));
+  set(66,t("ship",duration(g,1)));
+  set(67,flight ? t(flight.kind?"freighter":"excavator",t(sectors[flight.zone].name)) : t("idle"));
+  set(68,flight ? (now>=flight.end?t("home"):t("remaining",Math.ceil((flight.end-now)/1000))) : t("idle"));
+  set(69,flight ? Math.min(100,Math.max(0,Math.ceil((flight.end-now)/flight.duration*100))) : 100);
+  set(70,t("chips",g.chips));
+  for(let i=0;i<4;i++) set(71+i,g.records[i]+" / 3");
+  for(let j=0;j<3;j++) {
+    set(75+j,t(implants[j])+"  +"+g.modules[j]*25+"%");
+    set(78+j,g.modules[j]===moduleMax?"MAX":t("cost",modulePrice(g,j)));
+  }
+  set(81,t("goal",t(relics[z]),g.records[z]));
+  set(82,t(flight && now>=flight.end ? "return" : "explore"));
+  set(83,t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
+  set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
+    t(flight && g.records[flight.zone]===3 ? "fullreward" : "relicreward"));
+  for(let i=0;i<5;i++) set(85+i,u.trial?.danger===i ? "lava" : u.target===i ? "gold" : "blue");
+  set(13,g.zone); set(59,u.tab); set(12,u.menu);
+  if(s.mode==="virtual") {
+    const next=frame(cache,u.menu,u.tab);
+    const diff=changes(next,s.last);
+    if(diff.length) send(s,"render",diff);
+    s.last=next;
+  }
+}
+function finish(id,message="") {
+  const s=sessions.get(id);
+  if(!s) return;
+  sessions.delete(id);
+  if(s.box?.isValid) s.box.remove();
+  if(s.mode!=="entity") send(s,"close");
+  if(s.player.isValid) {
+    lock.restore(s.player);
+    s.player.onScreenDisplay.setTitle("");
+    save(s);
+    if(message) s.player.sendMessage(message);
+  }
+}
+function begin(p) {
+  if(!p.isValid || sessions.has(p.id)) return;
+  try { connect(p); }
+  catch(e) {
+    console.warn("Starwell",String(e));
+    if(sessions.has(p.id)) finish(p.id);
+    else if(p.isValid) lock.restore(p);
+  }
+}
+function connect(p) {
+  protect(p);
+  const t=translator(dictionary,p.clientSystemInfo.locale);
+  if(!bag(p)?.emptySlotsCount) {
+    lock.restore(p);
+    p.sendMessage(t("space"));
+    return;
+  }
+  const now=Date.now();
+  let g;
+  try { g=read(p.getDynamicProperty(KEY),now); }
+  catch { lock.restore(p); p.sendMessage(t("invalid")); return; }
+  const income=Math.floor(tick(g,now)), u=start(g,t);
+  if(income>0) u.note=t("away",fmt(income));
+  for(const old of p.dimension.getEntities({type:ID})) {
+    if(![...sessions.values()].some(s=>s.box?.id===old.id)) old.remove();
+  }
+  const saved=lock.acquire(p);
+  const s={box:null,player:p,g,u,cache:[],open:false,age:0,anchor:p.location,saved,title:"ready",refresh:0,queue:[],dimension:p.dimension.id};
+  sessions.set(p.id,s);
+  save(s);
+  requestScreen(s);
+}
+
+const sound={mine:"random.orb",perfect:"random.orb",surge:"random.levelup",buy:"random.levelup",travel:"beacon.activate",deny:"note.bass",menu:"random.click"};
+function update(s) {
+  const {box,player:p,g,u}=s;
+  if(!p.isValid || (box && !box.isValid) || p.dimension.id!==s.dimension) return finish(p.id);
+  s.age++;
+  if(s.age%20===0) { protect(p); lock.sync(s); }
+  if(s.mode==="pending" && s.age>=s.deadline) return entityTitle(s);
+  if(!s.open) {
+    const a=s.anchor,b=p.location;
+    if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>.35) p.teleport(a);
+    if(box) box.teleport(spot(p));
+    if(s.age===35 || s.age%1000===0) showTitle(s);
+    return;
+  }
+  if(s.age%20===0 && !bag(p)?.emptySlotsCount) {
+    return finish(p.id,u.t("rejoin"));
+  }
+  const now=Date.now(), c=box && bag(box);
+  let changed=false;
+  for(const i of c?inputs:s.queue.splice(0)) {
+    if(c) {
+      if(c.getSlot(i).hasItem()) continue;
+      c.setItem(i,marker(i));
+    } else {
+      if(!s.last.includes(i)) continue;
+      if(u.menu===3) {
+        if(i===9) return pauseVirtual(s);
+        if(i===startID) { u.menu=0; enterGame(s); }
+        return;
+      }
+    }
+    const event=act(g,u,i,now);
+    if(event==="exit" || event==="options") {
+      save(s);
+      // Return to the opaque title. The actual Quit action belongs to pause_screen.
+      s.open=false;
+      u.menu=0;
+      u.trial=null;
+      u.combo=0;
+      u.note=u.t("resumed");
+      clearEffects(u);
+      if(s.mode==="virtual") {
+        if(event==="options") return pauseVirtual(s);
+        s.open=true;
+        u.menu=3;
+        render(s,now);
+      } else entityTitle(s,event==="options"?"options":"launch");
+      return;
+    }
+    if(event) {
+      changed=true;
+      p.playSound(sound[event],{volume:.4,pitch:event==="perfect"?1.1+u.combo%5*.16:1});
+    }
+  }
+  if(u.menu===3) return;
+  if(s.refresh>0) s.refresh--;
+  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); render(s,now); }
+  if(changed || s.age%100===0) save(s);
+}
+world.afterEvents.playerSpawn.subscribe(({player})=>{
+  system.run(()=>{
+    if(!player.isValid) return;
+    if(sessions.has(player.id)) finish(player.id);
+    begin(player);
+  });
+});
+world.beforeEvents.playerInteractWithEntity.subscribe(e=>{
+  if((sessions.has(e.player.id) || e.target.typeId===ID) && sessions.get(e.player.id)?.box?.id!==e.target.id) e.cancel=true;
+});
+world.afterEvents.entityContainerOpened.subscribe(({entity,openSource})=>{
+  const p=openSource.entity,s=p && sessions.get(p.id);
+  if(!s || entity.id!==s.box?.id) return;
+  enterGame(s);
+});
+function enterGame(s) {
+  s.open=true;
+  lock.sync(s);
+  s.u.t=translator(dictionary,s.player.clientSystemInfo.locale);
+  const now=Date.now();
+  if(!s.u.first) {
+    // Do not start the first run's economy while reading the title.
+    if(s.g.total===0 && !s.g.stars) s.g.time=now;
+    s.u.first=now;
+  }
+  tick(s.g,now);
+  // Keep the opaque HUD behind the chest during the client's opening animation.
+  s.refresh=refreshTicks*2;
+  render(s,now);
+}
+world.afterEvents.entityContainerClosed.subscribe(({entity,closeSource})=>{
+  const p=closeSource.entity,s=p && sessions.get(p.id);
+  if(!s || !entity.isValid || entity.id!==s.box?.id) return;
+  clearEffects(s.u);
+  s.open=false;
+  s.u.menu=0;
+  save(s);
+  render(s,Date.now());
+  showTitle(s,"launch");
+});
+world.afterEvents.playerInventoryItemChange.subscribe(({itemStack,player,slot})=>{
+  if(itemStack?.typeId!=="minecraft:paper" || !itemStack.nameTag?.startsWith("SW") || itemStack.getLore()[0]!==MARK) return;
+  const c=bag(player);
+  if(c?.getItem(slot)?.getLore()[0]===MARK) c.setItem(slot);
+});
+world.beforeEvents.playerLeave.subscribe(({player})=>{
+  // Input snapshots are already written in unrestricted execution. Never write in a before-event.
+  const s=sessions.get(player.id);
+  if(s) s.open=false;
+});
+world.afterEvents.playerLeave.subscribe(({playerId})=>finish(playerId));
+world.afterEvents.playerSwingStart.subscribe(({player})=>{
+  const s=sessions.get(player.id);
+  if(s?.mode==="paused") requestScreen(s);
+});
+system.afterEvents.scriptEventReceive.subscribe(({id,sourceEntity:p})=>{
+  if(p?.typeId!=="minecraft:player") return;
+  if(id==="starwell:exit") finish(p.id);
+  if(id==="starwell:open") begin(p);
+});
+system.afterEvents.scriptEventReceive.subscribe(e=>{
+  if(e.id!==eventOut || e.sourceType!==ScriptEventSource.Server) return;
+  const [id,token,kind,value]=decodeEvent(e.message);
+  const s=sessions.get(id);
+  if(!s || s.token!==token || !["pending","virtual"].includes(s.mode) || !s.player.isValid) return;
+  if(kind==="ready") {
+    s.mode="pending";
+    s.open=false;
+    s.deadline=s.age+420;
+  } else if(kind==="visible") {
+    s.mode="virtual";
+    s.open=true;
+    lock.sync(s);
+  } else if(kind==="press" && s.mode==="virtual" && Number.isInteger(value)) {
+    s.queue.push(value);
+  } else if(kind==="closed") pauseVirtual(s);
+  else if(kind==="fallback") entityTitle(s);
+});
+system.runInterval(()=>{
+  for(const [id,s] of sessions) {
+    try { update(s); }
+    catch(e) { console.warn("Starwell",String(e)); finish(id,s.u.t("disconnect")); }
+  }
+},1);

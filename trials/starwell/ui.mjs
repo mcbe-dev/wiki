@@ -1,0 +1,419 @@
+import fs from "node:fs";
+import {fileURLToPath} from "node:url";
+import {virtualIndex,startSlot,startID} from "./scripts/layout.js";
+import {amountWidth,crossingMs,flightRange,idleImpact,impactWidth,lanes} from "./scripts/game.js";
+process.chdir(fileURLToPath(new URL(".",import.meta.url)));
+const path="build/rp/ui/",ns="starwell";
+fs.mkdirSync(path,{recursive:true});
+const write=(n,v)=>fs.writeFileSync(path+n+".json",JSON.stringify(v));
+const full=["100%","100%"], ink="0a1026", panel="101c37", edge="2d4566", teal="65f7ce", white="f3f7ff", blue="a4bfdb", gold="ffcf61";
+const rgb=c=>c.match(/../g).map(v=>parseInt(v,16)/255);
+const child=(a)=>a.map((o,i)=>({["n"+i]:o}));
+const base=(type,x,y,w,h,layer)=>({type,size:[w,h],offset:[x,y],layer});
+const group=(x,y,w,h,items,l=1)=>({...base("panel",x,y,w,h,l),controls:child(items)});
+const img=(id,x,y,w,h,l=1)=>({...base("image",x,y,w,h,l),texture:"textures/starwell/"+id});
+const box=(c,x,y,w,h,l=1,alpha=1)=>({...base("image",x,y,w,h,l),texture:"textures/ui/White",color:rgb(c),alpha});
+const label=(text,x,y,w=140,c=white,scale=1,l=4)=>({...base("label",x,y,w,13,l),text,color:rgb(c),
+  localize:text.startsWith("starwell."),font_scale_factor:scale,text_alignment:"center",shadow:false});
+const bind=(source_property_name,target_property_name="#visible")=>({binding_type:"view",source_property_name,target_property_name,binding_condition:"always"});
+const raw={binding_type:"collection",binding_collection_name:"container_items",binding_name:"#hover_text",binding_condition:"always"};
+const clean="(#hover_text - '§o' - '§f' - '§r')";
+const slot=(i,x,y,w,h,node,l=3)=>({...base("stack_panel",x,y,w,h,l),collection_name:"container_items",
+  controls:[{v:{...node,collection_index:i}}]});
+function live(i,x,y,w,c=white,scale=1,l=4,shadow=false) {
+  return slot(i,x,y,w,14,{...label("#text",0,0,w,c,scale,1),shadow,bindings:[raw,bind("(('§r' + #hover_text) - '§o' - '§f')","#text")]},l);
+}
+function when(i,val,x,y,w,h,items,l=3) {
+  return slot(i,x,y,w,h,{...group(0,0,w,h,items),visible:false,bindings:[raw,bind("(('x' + "+clean+") = 'x"+val+"')")]},l);
+}
+function progress(i,x,y,w,h,color) {
+  return slot(i,x,y,w,h,{...box(color,0,0,w,h),clip_direction:"left",clip_pixelperfect:false,keep_ratio:false,bindings:[raw,bind("(("+clean+" - 0) * .01)","#clip_ratio")]},7);
+}
+const action=(id,mode="global")=>({from_button_id:"button."+id,to_button_id:"button.container_auto_place",mapping_type:mode,consume_event:true});
+function button(i,x,y,w,h,face,keys=[]) {
+  return slot(i,x,y,w,h,{...base("button",0,0,w,h,1),focus_enabled:false,
+    default_control:"normal",hover_control:"hover",pressed_control:"press",
+    bindings:[{binding_type:"collection_details",binding_collection_name:"container_items"}],
+    button_mappings:[action("menu_select","pressed"),...keys.map(k=>action(k))],
+    controls:["normal","hover","press"].map((k,t)=>({[k]:group(0,t===2?1:0,w,h,face(t))}))},8);
+}
+const keys=["menu_cancel","menu_inventory_cancel"];
+const art=(id,w,h)=>img(id,0,0,w,h);
+const sky=[box(ink,0,0,2500,1600),img("sky",0,0,640,360,2)];
+const sw={namespace:ns,empty:{type:"panel",size:[18,18]}};
+// Chains run entirely on the client. Hold the first value through the delay.
+function motion(id,anim_type,from,to,duration,easing="out_cubic",delay=0) {
+  const ref="@starwell."+id;
+  sw[id]={anim_type,from,to,duration,easing};
+  if(!delay) return ref;
+  sw[id+"_hold"]={anim_type,from,to:from,duration:delay,next:ref};
+  return ref+"_hold";
+}
+const animate=(node,...anims)=>({...node,propagate_alpha:true,disable_anim_fast_forward:true,anims});
+function arrive(name,items,x,y,delay=0,duration=.24,layer=3) {
+  return animate({...group(0,0,380,210,items,layer),alpha:0},
+    motion(name+"_slide","offset",[x,y],[0,0],duration,"out_cubic",delay),
+    motion(name+"_in","alpha",0,1,duration*.75,"out_quad",delay));
+}
+// A factory recreates only the subtree whose key changed. Identical keys leave
+// time-based animation and focus alone while other inventory fields refresh.
+const templates=new Set();
+function swap(index,name,choices,layer=3,extract=[bind(clean,"#key")]) {
+  const control_ids={},property_bag={"#p":[],"#pidle":[]};
+  for(const [key,id] of Object.entries(choices)) {
+    property_bag["#p"+key]=id?["K"+key]:[];
+    if(!id) continue;
+    templates.add(id);
+    control_ids["K"+key]="@starwell."+id;
+  }
+  return slot(index,0,0,380,210,{type:"stack_panel",size:[380,210],
+    factory:{name:"sw_"+name,control_ids},property_bag,
+    bindings:[raw,...extract,bind("('#p' + #key)","#collection_length")]},layer);
+}
+for(const [name,dist,duration] of [["bob",3,1.3],["float",4,1.8]]) {
+  for(let i=0;i<2;i++) sw[name+i]={anim_type:"offset",duration,easing:"in_out_sine",
+    from:[0,i?dist:-dist],to:[0,i?-dist:dist],next:"@starwell."+name+(1-i)};
+}
+const bob=(id,x,y,w,h,l=4)=>group(x,y,w,h,[{...art(id,w,h),anims:["@starwell.bob0"]}],l);
+const touch=node=>({...node,ignored:"(not $touch)"});
+const desktop=node=>({...node,ignored:"$touch"});
+const head={binding_name:"#hud_title_text_string",binding_condition:"always"};
+const titleIs=id=>"(#hud_title_text_string = 'SW:"+id+"')";
+const titleMode=(id,items)=>({...group(0,0,...full,items,5),bindings:[head,bind(titleIs(id))]});
+const planetStart={desktop:[-102,0,220,170],touch:[-86,-22,177,137]};
+const titleArt=[
+  img("world0",...planetStart.desktop,3),bob("ship",-151,40,32,28),
+  img("word",83,-39,141,24,4),label("starwell.title",83,-12,160,white,1.25),
+  label("starwell.tagline",83,10,178,blue,.88)
+];
+// The native Open control in the recorded mobile layout is centred at ~80% height.
+// Give it a clear lane. Neither the prompt nor its chevron handles input.
+const mobileArt=[
+  img("world0",...planetStart.touch,3),bob("ship",-128,9,26,23),
+  img("word",72,-48,141,24,4),label("starwell.title",72,-22,163,white,1.21),
+  label("starwell.tagline",72,-1,181,blue,.87)
+];
+const mobilePrompt=touch(group(0,"29% - 30px",200,28,[
+  box("396a7c",-72,0,34,1),box("396a7c",72,0,34,1),
+  label("starwell.touchopen",0,0,113,teal,1.04),
+  animate(group(0,0,15,7,[...[-1,1].flatMap(d=>[0,1,2].map(i=>box(teal,d*(5-2*i),2*i,3,2)))]),
+    motion("pointDown","offset",[0,9],[0,12],.56,"in_out_sine"))
+]));
+sw.pointDown.next=motion("pointUp","offset",[0,12],[0,9],.56,"in_out_sine");
+sw.pointUp.next="@starwell.pointDown";
+const title=group(0,0,...full,[
+  ...sky,desktop(group(0,0,380,210,titleArt)),touch(group(0,0,380,210,mobileArt)),
+  titleMode("launch",[
+    desktop(box(teal,83,40,140,24,4)),desktop(label("starwell.start",83,40,140,ink,1,5)),
+    desktop(label("starwell.settingshint",83,66,170,blue,.95)),
+    mobilePrompt,touch(label("starwell.touchhint",72,14,174,blue,.8))
+  ]),
+  titleMode("options",[label("starwell.touchpause",72,16,178,gold),label("starwell.touchreturn",0,"29% - 28px",210,blue,.9)]),
+  titleMode("ready",[desktop(label("starwell.loading",83,40,160,teal)),touch(label("starwell.loading",0,41,160,teal))]),
+  titleMode("pause",[touch(label("starwell.touchpause",83,34,174,gold)),desktop(label("starwell.settingshint",83,34,172,gold)),
+    label("starwell.vreturn",83,51,174,teal,.93)])
+]);
+const titleVisible="("+["launch","options","ready","pause"].map(titleIs).join(" or ")+")";
+sw.launch={...title,layer:78,bindings:[head,bind(titleVisible)]};
+const mod=(array_name,value)=>({modifications:[{array_name,operation:"insert_back",value}]});
+write("hud_screen",{namespace:"hud",
+  hud_title_text:mod("bindings",[head,bind("(not "+titleVisible+")")]),
+  root_panel:mod("controls",[{sw_factory:{type:"panel",size:full,factory:{
+    name:"hud_title_text_factory",control_ids:{hud_title_text:"hud_title_text@starwell.launch"}
+  }}}])});
+const points=[[-94,-2],[-126,-28],[-64,-31],[-126,28],[-65,25]];
+const craft=(i,[x,y])=>[
+  // Each position has a single state. Never mask a blue crystal with an opaque tile.
+  when(85+i,"blue",x,y,16,16,[art("shard",16,16)],5),
+  when(85+i,"gold",x,y,46,46,[art("halo",46,46),img("ore",0,0,22,22,4)],6),
+  when(85+i,"lava",x,y,28,28,[art("alarm",24,24)],7),
+  button(i,x,y,34,34,t=>t?[img("aim",0,0,t===1?34:26,t===1?34:26)]:[])
+];
+function card(j) {
+  const x=100,y=-36+34*j,c=[teal,gold,"c79aff"][j];
+  return [button(5+j,x,y,162,31,t=>[
+    box(t?c:edge,0,0,162,31),box(t===2?"28405d":t?"203350":panel,0,0,160,29,2),
+    img(["drone","lens","core"][j],-65,0,24,24,3),
+    t ? live(44+j,-13,7,86,c,.88) : label(["starwell.auto","starwell.manual","starwell.multiplier"][j],-13,7,86,blue,.84)
+  ]),
+  live(27+j,x-14,y-6,90,white,1,16),
+  when(33+j,1,x+53,y,45,18,[box(c,0,0,45,18,1,.24)],11),
+  live(30+j,x+53,y,46,c,1,14)];
+}
+// The shard drift and gravity are independent so chips arc past the point of impact.
+const flashes={},rewards=[];
+const fade=motion("gainFade","alpha",1,0,.2,"in_quad",.3);
+const shockSize=motion("shockSize","size",[6,6],[51,51],.25);
+const shockFade=motion("shockFade","alpha",.93,0,.26,"out_quad");
+const chipMotion=Array.from({length:12},(_,i)=>{
+  const a=(i+.17)*Math.PI/6,r=[34,21,29,18,32,26][i%6],time=.3+(i%4)*.045;
+  return [
+    motion("drift"+i,"offset",[0,0],[Math.round(r*Math.cos(a)),Math.round(r*Math.sin(a))-9],time,"out_quad"),
+    motion("fall"+i,"offset",[0,0],[0,14+i%4*4],time,"in_quad"),
+    motion("fizzle"+i,"alpha",1,0,time*.54,"in_quad",time*.46)
+  ];
+});
+for(const tint of ["blue","gold","lava"]) {
+  sw["burst_"+tint]=group(0,0,1,1,[
+    animate(img("shock",0,0,12,12),shockSize,shockFade),
+    animate(group(0,0,1,1,[box(white,0,0,4,27),box(white,0,0,29,4)]),shockFade),
+    ...chipMotion.map(([drift,fall,fade],i)=>{
+      const bit=i%3===1 ? box(white,0,0,3,3) : img("chip_"+tint,0,0,i%2?5:7,i%2?6:8);
+      return animate(group(0,0,1,1,[animate(bit,fall)]),drift,fade);
+    })
+  ]);
+}
+// EXP-08/12: isolate this field, excluding the unique first byte of each lane.
+// EXP-59: a run of closing parentheses leaves a group open, so each step is its own binding.
+function field(j,width) {
+  return [bind(clean,"#all"),bind("('%."+(j*width+1)+"s' * #all)","#head"),
+    bind("(#all - #head)","#rest"),bind("('%."+(width-1)+"s' * #rest)","#key")];
+}
+for(const [j,lane] of [...lanes].entries()) {
+  const hits={[idleImpact]:null}, dx=[0,-16,15,-9,8][j];
+  const rise=motion("rise"+lane,"offset",[0,-6],[dx,-34-j%2*6],.51,"out_quad");
+  const amount="amount"+lane, reader="amount_reader"+lane;
+  // BND-07: read the amount outside the factory. A label created with the burst
+  // stays blank when it reads the slot itself.
+  rewards.push({...base("stack_panel",0,0,1,1,1),collection_name:"container_items",
+    controls:[{[reader]:{type:"panel",size:[1,1],collection_index:41,
+      bindings:[raw,...field(j,amountWidth),bind("(('§r' + #key) - '_')","#amount")]}}]});
+  const number={...label("#text",0,0,60,"fff3a6",1.03,8),shadow:true,
+    bindings:[{...bind("#amount","#text"),source_control_name:reader}]};
+  templates.add(amount);
+  sw[amount]=animate(group(0,0,60,12,[number],8),rise,fade);
+  for(const tint of ["blue","gold","lava"]) points.forEach(([x,y],i)=>{
+    const id="gain_"+lane+tint+i;
+    const impact=group(x,y,1,1,[]);
+    impact.controls=[{["chips@starwell.burst_"+tint]:{}},{["value@starwell."+amount]:{}}];
+    sw[id]=group(0,0,380,210,[impact]);
+    for(let k=0;k<2;k++) hits["P"+i+tint+k]=id;
+  });
+  rewards.push(swap(40,"impact"+lane,hits,25,field(j,impactWidth)));
+}
+const upgradeFlash=motion("upgradeFlash","alpha",.63,0,.42);
+for(let i=0;i<3;i++) {
+  sw["upgrade"+i]=group(0,0,380,210,[animate(box([teal,gold,"c79aff"][i],100,-36+34*i,162,31),upgradeFlash)]);
+  for(let k=0;k<2;k++) flashes["U"+i+k]="upgrade"+i;
+}
+sw.catchLight=group(0,0,380,210,[group(22,-96,1,1,[animate(img("shock",0,0,10,10),shockSize,shockFade)])]);
+flashes.C0=flashes.C1="catchLight";
+const streak=(d,v)=>[
+  ...[0,1,2,3,4,5].flatMap(i=>{
+    const x=(7+i*4)*d,y=-(2+i)*v;
+    return [box("ff723d",x,y,5,8-i,1,.6-.07*i),box(i<3?"fff1ab":"ffbf47",x,y,5,4-Math.floor(i/2),2,1-i*.13)];
+  }),
+  ...[[13,10,3],[19,-1,4],[22,11,2],[28,3,2]].map(([x,y,w])=>box("ffe289",x*d,-y*v,w,1,2,.87))
+];
+const cometIn=motion("cometIn","alpha",0,1,.16,"out_quad");
+sw.cometIn.next=motion("cometOut","alpha",1,0,.18,"in_quad",crossingMs/1000-.34);
+for(let i=0;i<4;i++) {
+  const d=i%2?-1:1,v=i>=2?-1:1;
+  // The full button (not just its face) is a child of the travelling panel.
+  const fly=motion("fly"+i,"offset",[62*d,-16*v],[-62*d,16*v],crossingMs/1000,"linear");
+  const target=button(42+i%2,0,0,42,38,t=>[
+    img("halo",0,0,t?42:37,t?42:37,3),img("comet",0,0,t?27:23,t?27:23,4),
+    ...(t?[label("starwell.cometbonus",0,19,54,gold,.78,6)]:[])
+  ]);
+  // Fit the entire hit rectangle and the trailing sparks inside the planet.
+  const spacer={type:"panel",size:[186,flightRange],collection_index:63,
+    bindings:[raw,bind("("+clean+" - 0)","#size_binding_y_absolute")]};
+  const path=group(0,0,186,110,[animate(group(0,0,42,38,[...streak(d,v),target]),fly,cometIn)]);
+  sw["cross"+i]=group(0,0,380,210,[{...base("stack_panel",-94,-2,186,110+2*flightRange,1),
+    orientation:"vertical",collection_name:"container_items",controls:child([spacer,path])}]);
+}
+const passing=swap(47,"passing",{0:null,1:"cross0",2:"cross1",3:"cross2",4:"cross3"},35);
+const accent=swap(48,"accent",flashes,21);
+function tab(j) {
+  const x=45+55*j;
+  return group(x,-69,52,20,[
+    button(49+j,0,0,52,20,t=>[box(t?"28526a":panel,0,0,52,20)]),
+    when(59,j,0,0,52,20,[box("235663",0,0,52,20),box(teal,0,9,52,2,2)],14),
+    j===1?live(82,0,0,50,gold,1,18):label(j?"starwell.archive":"starwell.gear",0,0,50,white,1,18)
+  ],10);
+}
+function tile(i,x,y,w,h,c) {
+  return button(i,x,y,w,h,t=>[box(t?white:c,0,0,w,h),box(t?"294367":panel,0,0,w-2,h-2,2)]);
+}
+function expedition() {
+  return [
+    box(panel,100,-19,162,70,1,.97),
+    img("radar",38,-34,28,28,4),
+    live(60,113,-43,124,white,1.02),
+    live(61,113,-29,136,blue,.87),
+    live(81,100,-15,150,gold,.85),
+    tile(52,100,3,150,19,teal),live(62,100,3,150,teal,.92,16),
+    box(ink,100,27,162,18,1,.64),
+    label("starwell.expedition",53,27,75,white,.97),live(70,143,27,86,gold,.87),
+    when(64,0,100,66,162,62,[
+      ...[0,1].flatMap(j=>{const x=j?41:-41;return [
+        tile(53+j,x,0,78,60,j?gold:teal),
+        img(j?"crate":"arrow",x,-13,21,21,15),
+        live(65+j,x,5,78,white,.9,16),
+        label(j?"starwell.cargo":"starwell.dig",x,19,78,j?gold:teal,.76,16)
+      ];})
+    ]),
+    when(64,1,100,66,162,62,[
+      box(panel,0,0,162,60),bob("ship",-56,0,28,28),live(67,20,-14,116),
+      live(68,20,1,120,gold),box(edge,20,16,102,3),progress(69,20,16,102,3,teal)
+    ]),
+    when(64,2,100,66,162,62,[
+      tile(55,0,0,162,60,gold),img("crate",-57,0,28,28,15),live(84,19,-10,121,blue,.91,16),
+      label("starwell.claim",19,10,118,gold,1.12,17)
+    ])
+  ];
+}
+function archive() {
+  return [box(panel,100,-31,162,47),
+    ...[0,1,2,3].flatMap(j=>[img("artifact"+j,40+j*40,-37,22,22,4),live(71+j,40+j*40,-18,38,blue,.77)]),
+    box(ink,100,4,162,20,1,.64),
+    img("chip",32,4,16,16,4),live(70,75,4,75,gold,.91),label("starwell.permanent",142,4,74,white,.94),
+    ...[0,1,2].flatMap(j=>{
+      const y=28+j*26;
+      return [tile(56+j,100,y,162,23,edge),img(["drone","lens","clock"][j],34,y,17,17,16),
+        live(75+j,91,y,97,white,.89,17),live(78+j,157,y,44,gold,.92,17)];
+    }),
+    live(83,100,98,164,blue,.83)
+  ];
+}
+function planetEntry(profile,i) {
+  const [x,y,w,h]=planetStart[profile];
+  const settle=motion(profile+"Settle","size",[w,h],[186,144],.38);
+  const orbitIn=motion(profile+"Orbit","offset",[x,y],[-94,-2],.38);
+  return animate(img("world"+i,-94,-2,186,144),settle,orbitIn);
+}
+for(let i=0;i<4;i++) {
+  sw["sector"+i]=group(0,0,380,210,[desktop(planetEntry("desktop",i)),touch(planetEntry("touch",i))]);
+}
+const launch=[
+  button(8,100,76,162,45,t=>[box(t?teal:edge,0,0,162,45),box(t?"1c4652":"132e42",0,0,160,43,2),
+    img("ship",-59,-2,23,20,3)]),
+  when(26,1,100,76,161,44,[box(teal,0,0,161,44,1,.3)],11),
+  live(22,114,67,122,white,1,14),live(21,114,81,117,teal,.87,14),
+  box(edge,100,93,146,3,13),{...progress(20,100,93,146,3,teal),layer:14}
+];
+sw.gearView=group(0,0,380,210,[
+  ...[0,1,2].map(i=>arrive("tool"+i,card(i),30,0,i*.045,.22)),
+  arrive("launchPlate",launch,0,15,.12,.23)
+]);
+sw.missionView=arrive("mission",expedition(),0,16,.045,.23);
+sw.relicView=arrive("collection",archive(),25,0,.045,.23);
+sw.playView=group(0,0,380,210,[
+  swap(13,"planet",{0:"sector0",1:"sector1",2:"sector2",3:"sector3"},1),
+  arrive("deposits",points.flatMap((p,i)=>craft(i,p)),0,8,.08,.24,4),
+  when(39,1,-162,36,24,20,[bob("drone",0,0,24,20)],7),
+  arrive("heading",[
+    live(23,-94,-71,152,white,1.12),
+    img("word",-145,-96,78,14,5),live(24,-78,-96,54,blue,.83),live(17,-25,-96,60,blue,.84),
+    img("ore",22,-96,14,14,6),live(15,67,-95,72,gold,1.32),live(16,117,-96,68,teal,.95),
+    box(edge,0,-82,376,1,4),
+    button(9,169,-96,42,18,t=>[desktop(label("Esc",-8,0,24,t?gold:blue,.8)),...[-4,0,4].flatMap(y=>[
+      desktop(box(t?gold:white,11,y,13,2)),touch(box(t?gold:white,0,y,18,2))])],keys)
+  ],0,-19,0,.25),
+  arrive("readout",[
+    box(ink,-93,79,178,41,3,.64),
+    live(18,-93,67,170,gold),box(edge,-93,78,110,2,5),progress(25,-93,78,110,2,gold),
+    live(19,-93,92,191,teal,.91)
+  ],0,19,.07,.26,6),
+  arrive("tabs",[box(edge,3,10,1,165,4),...[0,1,2].map(j=>tab(j))],18,0,0,.18),
+  swap(59,"tab",{0:"gearView",1:"missionView",2:"relicView"},6),
+  ...rewards,passing,accent
+]);
+function menu(confirm,virtual=false) {
+  const item=(i,x,text,c)=>button(i,x,69,112,25,t=>[
+    box(t?white:c,0,0,112,25),label(text,0,0,112,ink)
+  ],i===9?keys:[]);
+  const options=button(14,0,30,234,25,t=>[box(t?white:gold,0,0,234,25),label("starwell.touchoptions",0,0,232,ink)]);
+  return [box(edge,0,0,286,190),box(panel,0,0,284,188,2),
+    img("word",0,-72,94,16,4),
+    label(confirm?"starwell.confirm":"starwell.log",0,-46,232,white,1.3),
+    live(36,0,-22,250,teal),live(37,0,-7,250,gold),
+    ...(confirm?[live(38,0,20,250),label("starwell.reset",0,37,270,blue)]:
+    virtual?[options]:[desktop(label("starwell.tip",0,19,270,white,.94)),
+     desktop(label("starwell.quithelp",0,37,268,blue,.93)),
+     touch(options)]),
+    item(9,-61,confirm?"starwell.cancel":"starwell.resume",teal),item(confirm?11:10,61,confirm?"starwell.create":"starwell.back",confirm?gold:blue)];
+}
+const mouse={type:"input_panel",ignored:"$touch",size:[1,1],always_handle_pointer:true,follows_cursor:true,
+  layer:-1,controls:[{ring:img("pointer",0,0,21,21,65)}]};
+function overlay(intro) {
+  const stage=group(0,0,380,210,[...sky,
+    swap(12,"scene",{0:"playView",1:"journal",2:"rebirth",3:null}),
+    ...(intro?[when(12,3,0,0,380,210,intro)]:[]),mouse]);
+  return {type:"panel",size:full,layer:1,$sw_title:"$container_title",controls:[
+  {host:{type:"panel",size:full,ignored:"(not ($sw_title = '§b§w§3§a§9'))",controls:[
+    {sw_hide:{type:"panel",size:[0,0],property_bag:{"#sw_visible":false}}},
+    {cover:{type:"input_panel",modal:true,size:full,layer:1,controls:[
+      {sync_grid:{type:"grid",size:[162,54],layer:1,grid_rescaling_type:"horizontal",maximum_grid_items:27,
+        collection_name:"container_items",grid_item_template:"starwell.empty"}},
+      {stage}
+    ]}}
+  ]}}
+]};
+}
+sw.journal=arrive("journal",menu(false),0,19,0,.18);
+sw.rebirth=arrive("rebirth",menu(true),0,19,0,.18);
+sw.overlay=overlay();
+const hide=mod("bindings",[{...bind("#sw_visible"),source_control_name:"sw_hide"}]);
+const inject=mod("controls",[{"sw_overlay@starwell.overlay":{}}]);
+// Shared small chest host. The game controls themselves are gated by the entity name.
+const consoleScreen={force_render_below:true,$screen_animations:[],$background_animations:[]};
+write("chest_screen",{namespace:"chest",small_chest_screen:consoleScreen,small_chest_panel:inject,"small_chest_panel/root_panel":hide});
+write("pocket_containers",{namespace:"pocket_containers",panel:inject,header_area:hide,background_panel:hide,half_screen:hide});
+// Reuse the game controls while compiling the virtual host's 54-cell layout.
+const virtualize=o=>JSON.parse(JSON.stringify(o,(key,v)=>{
+  if(key==="collection_index") {
+    const slot=v===startID?startSlot:virtualIndex.get(v);
+    if(slot===undefined) throw Error("Unmapped virtual slot "+v);
+    return slot;
+  }
+  if(key==="maximum_grid_items") return 54;
+  if(v==="container_items") return "virtual_container_items";
+  if(typeof v==="string" && v.startsWith("@starwell.") && templates.has(v.slice(10))) return "@starwell.v_"+v.slice(10);
+  return v;
+}));
+for(const name of templates) {
+  if(!sw[name]) throw Error("Missing view "+name);
+  sw["v_"+name]=virtualize(name==="journal"?arrive("journal",menu(false,true),0,19,0,.18):sw[name]);
+}
+const intro=[
+  desktop(group(0,0,380,210,titleArt)),touch(group(0,0,380,210,mobileArt)),
+  desktop(arrive("startButton",[box(teal,83,40,140,24,5),label("starwell.virtualstart",83,40,140,ink,1,6)],0,9)),
+  touch(arrive("touchButton",[box(teal,0,46,142,24,5),label("starwell.virtualstart",0,46,142,ink,1,6)],0,9)),
+  button(startID,0,0,2500,1600,()=>[]),
+  desktop({...button(9,83,67,158,22,t=>[label("starwell.virtualhint",0,0,158,t?white:blue,.88)],keys),layer:12}),
+  touch({...button(9,0,73,158,22,t=>[label("starwell.virtualhint",0,0,158,t?white:blue,.88)],keys),layer:12})
+];
+sw.virtual=virtualize(overlay(intro));
+const virtualInject=mod("controls",[{"sw_overlay@starwell.virtual":{}}]);
+write("virtual_container_screen",{namespace:"virtual_container",virtual_container_screen:consoleScreen,
+  desktop_panel:virtualInject,"desktop_panel/root_panel":hide,pocket_panel:virtualInject,
+  pocket_header_area:hide,pocket_background_panel:hide,pocket_half_screen:hide});
+function nativeButton(id,text,y,c) {
+  const face=t=>group(0,t===2?1:0,152,25,[
+    box(t?white:c,0,0,152,25),label(text,0,0,152,ink,1)
+  ]);
+  return {...base("button",0,y,152,25,6),focus_enabled:true,
+    default_control:"off",hover_control:"on",pressed_control:"down",
+    button_mappings:[["menu_select","pressed"],["menu_ok","focused"]].map(([from,mode])=>({
+      from_button_id:"button."+from,to_button_id:"button.menu_"+id,mapping_type:mode})),
+    controls:[{off:face(0)},{on:face(1)},{down:face(2)}]};
+}
+sw.pause={...group(0,0,380,210,[
+  ...sky,box(edge,0,0,230,196,3),box(panel,0,0,228,194,4),
+  img("word",0,-71,117,20,6),label("starwell.paused",0,-44,205,blue,1,6),
+  nativeButton("continue","starwell.continue",-12,teal),nativeButton("settings","starwell.settings",20,blue),
+  nativeButton("quit","starwell.quit",52,gold),
+  label("starwell.exitnote",0,80,212,blue,.83,6),mouse
+],30),type:"input_panel",modal:true,
+  button_mappings:["menu_cancel","controller_start"].map(k=>({
+    from_button_id:"button."+k,to_button_id:"button.menu_continue",mapping_type:"global"
+  }))};
+write("pause_screen",{namespace:"pause",
+  pause_screen:{force_render_below:true,$screen_animations:[],$background_animations:[]},
+  pause_screen_content:mod("controls",[{"sw_pause@starwell.pause":{}}]),
+  "pause_screen_content/top_right_panel":{ignored:true},
+  pause_screen_main_panels:{ignored:true}
+});
+write("starwell",sw);
+write("_ui_defs",{ui_defs:["ui/starwell.json"]});

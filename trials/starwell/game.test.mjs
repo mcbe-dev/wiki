@@ -1,0 +1,386 @@
+import {correct,trialGoal,expire,duration} from "./scripts/exploration.js";
+import {test} from "node:test";
+import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
+import assert from "node:assert/strict";
+import {fresh,read,start as newSession,tick,act,cap,combo,comet,levelText,message,preview as previewText,rate,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+
+import {dictionary} from "./languages.mjs";
+import {translator} from "./scripts/translate.js";
+import {controls,consoleBox,faceDistance,spot} from "./scripts/controls.js";
+import {common,pages,frame,virtualIndex,changes,inputs,startSlot,startID,decodeEvent,refreshMark,refreshTicks} from "./scripts/layout.js";
+const ko=translator(dictionary,"ko_KR"), en=translator(dictionary,"en_US");
+const start=g=>newSession(g,ko),preview=(g,i)=>previewText(g,i,ko);
+
+test("virtual bridge ignores malformed messages and preserves typed slot updates",()=>{
+  for(const raw of ["", "{}", "null", '[1,2,"press",9]', '["p",null,"ready",null]'])
+    assert.deepEqual(decodeEvent(raw),[]);
+  const frame=["-4294967295",7,"render",[[11,"3"],[53,90],[7,null]]];
+  assert.deepEqual(decodeEvent(JSON.stringify(frame)),frame);
+});
+
+test("the 54-cell host has a unique position for every simultaneously visible field",()=>{
+  assert.equal(virtualIndex.size,90);
+  const cache=Array.from({length:90},(_,i)=>"value"+i);
+  const title=frame([],3,0);
+  assert.equal(title[startSlot],startID);
+  assert.deepEqual(title.filter(v=>typeof v==="number"),[9,90]);
+  let old=title;
+  for(const [menu,tab] of [[0,0],[0,1],[0,2],[1,2],[2,0],[0,0]]) {
+    const logical=[...common,...pages[menu?3:tab]];
+    const physical=logical.map(id=>virtualIndex.get(id));
+    assert.equal(new Set(physical).size,logical.length);
+    assert.ok(physical.every(i=>i<startSlot));
+    const next=frame(cache,menu,tab);
+    assert.equal(next[startSlot],cache[63]);
+    const order=changes(next).map(([i])=>i);
+    assert.ok(order.indexOf(startSlot)<order.indexOf(virtualIndex.get(47)));
+    assert.equal(order.at(-1),virtualIndex.get(12));
+    for(const id of logical) assert.equal(next[virtualIndex.get(id)],inputs.includes(id)?id:cache[id]);
+    for(const [i,value] of changes(next,old)) old[i]=value;
+    assert.deepEqual(old,next);
+    assert.deepEqual(changes(next,old),[]);
+  }
+});
+
+test("consecutive refresh marks always differ and end empty",()=>{
+  for(let left=refreshTicks;left>0;left--) assert.notEqual(refreshMark(left),refreshMark(left-1));
+  assert.equal(refreshMark(0),"");
+});
+
+test("the near face covers the corners including the reported 1280×524 phone in first person",()=>{
+  const eye={x:108.75,y:-58.38,z:80.8};
+  const pos=spot({getHeadLocation:()=>eye});
+  const d=pos.z-consoleBox.width/2-eye.z;
+  assert.ok(d>0 && Math.abs(d-faceDistance)<.0001);
+  for(const aspect of [4/3,16/9,1280/524,21/9,3]) for(const fov of [60,90,110]) {
+    const extent=d*Math.tan(fov*Math.PI/360);
+    for(const side of [-1,1]) {
+      assert.ok(Math.abs(eye.x+side*extent*aspect-pos.x)<consoleBox.width/2);
+      const y=eye.y+side*extent;
+      assert.ok(pos.y<y && y<pos.y+consoleBox.height);
+    }
+  }
+});
+
+test("both touch titles direct the player to the native Open control",()=>{
+  assert.match(ko("touchopen"),/열기/);
+  assert.match(en("touchopen"),/Open/);
+  assert.match(ko("touchreturn"),/열기/);
+  assert.match(en("touchreturn"),/Open/);
+  for(const lang of Object.values(dictionary)) assert.equal(lang.tap,undefined);
+});
+
+test("world input locks restore pre-existing flags and orientation after a rejoin",()=>{
+  const input={Camera:1,Movement:2,LateralMovement:4,Sneak:5,Jump:6,Mount:7,Dismount:8,
+    MoveForward:9,MoveBackward:10,MoveLeft:11,MoveRight:12};
+  const hud={ToolTips:2,TouchControls:3,Crosshair:4,Hotbar:5};
+  const locked=controls(input,hud,{Hide:0,Reset:1});
+  const original=Object.values(input).filter(id=>id!==input.MoveLeft && id!==input.Jump);
+  const enabled=new Set(original),hidden=new Set([hud.Crosshair,11]);
+  let rotation={x:5,y:37},stored,writes=0;
+  const player={inputPermissions:{
+    isPermissionCategoryEnabled:id=>enabled.has(id),
+    setPermissionCategory:(id,value)=>{
+      writes++;
+      for(const key of Object.values(input)) if(key===id || (id===2 && key>2))
+        value ? enabled.add(key) : enabled.delete(key);
+    }
+  },onScreenDisplay:{
+    isForcedHidden:id=>hidden.has(id),
+    setHudVisibility:(state,[id])=>{writes++; state ? hidden.delete(id) : hidden.add(id);}
+  },getDynamicProperty:()=>stored,setDynamicProperty:(_,value)=>{stored=value;},
+    getRotation:()=>rotation,setRotation:v=>{rotation=v;}};
+  const s={player,open:false,mode:"pending",saved:locked.acquire(player)};
+  locked.sync(s);
+  assert.deepEqual(hidden,new Set([2,3,4,5,11]),"Keep pads hidden during virtual startup");
+  s.mode="entity";
+  locked.sync(s);
+  assert.equal(enabled.size,0);
+  assert.deepEqual(rotation,{x:0,y:0});
+  assert.deepEqual(hidden,new Set([4,5,11]),"Open must be available on the first frame");
+  const n=writes;
+  locked.sync(s);
+  assert.equal(n,writes);
+  assert.deepEqual(locked.acquire(player),s.saved);
+  s.open=true;
+  locked.sync(s);
+  assert.deepEqual(hidden,new Set([2,3,4,5,11]));
+  s.open=false;
+  locked.sync(s);
+  assert.deepEqual(hidden,new Set([4,5,11]));
+  assert.equal(enabled.size,0);
+  locked.restore(player);
+  assert.equal(stored,undefined);
+  assert.deepEqual(enabled,new Set(original));
+  assert.deepEqual(hidden,new Set([4,11]));
+  assert.deepEqual(rotation,{x:5,y:37});
+});
+
+test("language follows the client without storing translated strings in a save",()=>{
+  assert.equal(translator(dictionary,"ko-KR")("start"),"우클릭으로 시작");
+  assert.equal(translator(dictionary,"fr_FR")("start"),"Right-click to start");
+  const g=fresh(0),s=newSession(g,en);
+  assert.equal(s.note,"Mine the glowing crystal");
+  assert.equal(previewText(g,0,en),"4 per sec");
+  act(g,s,50,0);act(g,s,52,0);
+  assert.equal(s.note,"Follow the gold crystal");
+  for(let i=0;i<5;i++) act(g,s,s.target,500*i);
+  assert.match(s.note,/Dawn Eye 1\/3.*Chips \+3/);
+  const restored=read(JSON.stringify(g),3000),u=start(restored);
+  assert.equal(restored.chips,3);
+  assert.equal(u.note,ko("welcome"));
+  assert.equal(ko("found",ko("relic.0"),1,3),"새벽의 눈 1/3   ·   칩 +3");
+  assert.equal(en("wrong").includes("undefined"),false);
+});
+
+test("first two precise hits fund a drone, buying spends exactly once",()=>{
+  const g=fresh(0),s=start(g);
+  for(let k=0;k<2;k++) assert.equal(act(g,s,s.target,0,()=>.25),"perfect");
+  assert.equal(g.dust,12);
+  assert.deepEqual([0,1,2].map(i=>levelText(g,i)),["Lv. 1","Lv. 1","Lv. 1"]);
+  assert.equal(act(g,s,5,0),"buy");
+  assert.equal(g.dust,0);
+  assert.equal(rate(g),4);
+  assert.equal(levelText(g,0),"Lv. 2");
+  assert.match(s.note,/Lv\. 2/);
+  assert.equal(act(g,s,5,0),"deny");
+  assert.equal(g.levels[0],1);
+});
+test("no stale target, fifth consecutive hit surges, wrong or late resets",()=>{
+  const g=fresh(0),s=start(g);
+  for(let i=0;i<5;i++) {
+    const old=s.target;
+    assert.equal(act(g,s,old,0,()=>.999),i===4?"surge":"perfect");
+    assert.notEqual(s.target,old);
+  }
+  assert.equal(g.dust,54);
+  assert.equal(combo(s,4000),0);
+  act(g,s,s.target,4500);
+  assert.equal(s.combo,1);
+  act(g,s,(s.target+1)%5,4500);
+  assert.equal(s.combo,0);
+  assert.equal(g.best,5);
+});
+test("insufficient funds notice tracks ongoing income",()=>{
+  const g=fresh(0),s=start(g);
+  assert.equal(act(g,s,5,0),"deny");
+  assert.match(message(g,s),/12/);
+  tick(g,10000);
+  assert.match(message(g,s),/2/);
+  tick(g,12000);
+  assert.match(message(g,s),/충분/);
+  assert.equal(act(g,s,5,12000),"buy");
+  assert.match(message(g,s),/완료/);
+});
+test("a passing comet expires after 3.6s, changes direction and rewards once",()=>{
+  const g=fresh(0),s=start(g);
+  s.first=1000;
+  assert.equal(comet(s,8999),-1);
+  assert.equal(comet(s,9000,()=>0),0);
+  assert.equal(act(g,s,43,10200),"");
+  assert.equal(act(g,s,42,10200),"surge");
+  assert.equal(g.dust,22.2);
+  assert.equal(act(g,s,42,10200),"");
+  assert.equal(comet(s,33000,()=>0),1);
+  assert.equal(comet(s,36599),1);
+  assert.equal(comet(s,36600),-1);
+  assert.equal(act(g,s,43,36600),"");
+  assert.equal(comet(s,57000,()=>.99),0);
+  act(g,s,9,58100);
+  act(g,s,9,58500);
+  assert.equal(comet(s,58500),-1,"closing the log must not rewind a pass");
+  assert.equal(preview(g,0),"초당 4");
+  assert.equal(preview(g,1),"회당 7");
+  assert.equal(preview(g,2),"전체 ×1.5");
+  assert.deepEqual(g.levels,[0,0,0]);
+});
+test("four headings share two input slots and compose 33 heights without rewinding",()=>{
+  const seen=new Set();
+  for(let d=0;d<4;d++) for(let h=0;h<33;h++) {
+    const g=fresh(0),s=start(g);
+    s.first=1000;
+    const values=[d/4,(h+.5)/33];
+    assert.equal(comet(s,9000,()=>values.shift()),d);
+    assert.equal(comet(s,9200,()=>assert.fail("path changed mid-flight")),d);
+    assert.equal(s.flightHeight,h);
+    seen.add(d+"/"+s.flightHeight);
+    assert.equal(act(g,s,42+d%2,10100),"surge");
+    assert.notEqual(comet(s,33000,()=>.8),d);
+  }
+  assert.equal(seen.size,132);
+});
+test("rapid mining overlaps on the same crystal, retaining each color and amount",()=>{
+  const g=fresh(0),s=start(g);
+  act(g,s,0,100,()=>0);
+  for(let j=1;j<5;j++) act(g,s,0,100+j*60);
+  const [keys,amounts]=impactFields(s,340);
+  assert.equal(keys,"AP0gold1BP0blue1CP0blue1DP0blue1EP0blue1");
+  assert.equal(amounts,"a_+6_____b_+3_____c_+3_____d_+3_____e_+3_____");
+  const field=(value,j,width)=>value.replaceAll(value.slice(0,j*width+1),"").slice(0,width-1);
+  const retyped=/^[-+*\/<=>#0-9]/;
+  for(let j=0;j<lanes.length;j++) {
+    for(const [value,width] of [[keys,impactWidth],[amounts,amountWidth],...impactFields(start(g),0).map((v,i)=>[v,[impactWidth,amountWidth][i]])])
+      assert.doesNotMatch(field(value,j,width),retyped);
+    assert.equal(field(keys,j,impactWidth),s.impacts[j].key);
+    assert.equal(field(amounts,j,amountWidth).replaceAll("_",""),s.impacts[j].amount);
+  }
+  assert.equal(impactFields(s,680)[0],"A_______"+keys.slice(8));
+  for(let j=0;j<5;j++) act(g,s,0,700+j*60);
+  assert.equal(impactFields(s,940)[0],"AP0blue0BP0blue0CP0blue0DP0blue0EP0blue0");
+  s.trial={danger:4,end:5000,count:0,goal:6};
+  assert.equal(act(g,s,4,1000),"deny");
+  assert.equal(s.impacts[0].key,"P4lava1");
+  clearEffects(s);
+  assert.deepEqual(impactFields(s,1000),impactFields(start(g),0));
+});
+test("save round trip, clock rollback, cap and fractional accumulation",()=>{
+  const g=fresh(1000);
+  g.levels[0]=1;
+  tick(g,1125);
+  const restored=read(JSON.stringify(g),3000);
+  assert.deepEqual(restored,g);
+  assert.equal(tick(restored,500),0);
+  assert.equal(tick(restored,1125),0);
+  assert.equal(tick(restored,1250),.5);
+  assert.equal(tick(restored,1000*(cap+200)),4*cap);
+  assert.equal(restored.dust,1+4*cap);
+  assert.throws(()=>read('{"v":2}',0));
+  assert.throws(()=>read('corrupt',0));
+});
+test("flight spends the displayed amount, upgrades affect both loops, rebirth has a separate confirmation",()=>{
+  const g=fresh(0),s=start(g);
+  assert.equal(act(g,s,8,0),"menu");
+  assert.equal(s.tab,1);
+  act(g,s,49,0);
+  g.records=[1,1,1,1];
+  assert.equal(act(g,s,8,0),"deny");
+  for(let i=0;i<3;i++) {
+    const r=rate(g),p=power(g);
+    g.dust=cost(g,i);
+    act(g,s,i+5,0);
+    assert.equal(g.dust,0);
+    if(i!==1) assert.ok(rate(g)>r);
+    if(i!==0) assert.ok(power(g)>p);
+  }
+  for(let i=0;i<sectors.length-1;i++) {
+    g.dust=price(g);
+    assert.equal(act(g,s,8,0),"travel");
+    assert.equal(g.zone,i+1);
+    assert.equal(g.dust,0);
+  }
+  g.dust=price(g);
+  assert.equal(act(g,s,11,0),"");
+  assert.equal(act(g,s,8,0),"menu");
+  assert.equal(act(g,s,9,0),"menu");
+  assert.equal(g.stars,0);
+  act(g,s,8,0);
+  assert.equal(act(g,s,11,0),"travel");
+  assert.equal(g.zone,0);
+  assert.equal(g.stars,1);
+  assert.equal(rate(g),2);
+  assert.deepEqual(g.levels,[0,0,0]);
+  assert.equal(g.dust,0);
+});
+test("inventory buttons are gated by current screen and limits",()=>{
+  const g=fresh(0),s=start(g);
+  assert.equal(act(g,s,10,0),"");
+  assert.equal(act(g,s,14,0),"");
+  act(g,s,9,0);
+  assert.equal(act(g,s,0,0),"");
+  assert.equal(act(g,s,10,0),"exit");
+  assert.equal(act(g,s,14,0),"options");
+  act(g,s,9,0);
+  g.zone=3;g.records[3]=1;g.stars=maxStars;g.dust=price(g);
+  g.levels[1]=maxLevel;
+  assert.equal(act(g,s,8,0),"deny");
+  assert.equal(act(g,s,6,0),"deny");
+  assert.equal(g.dust,price(g));
+  assert.equal(fmt(1999),"1.9K");
+});
+test("new pilot can earn the first relic through any of the four field trials",()=>{
+  for(let z=0;z<4;z++) {
+    const g=fresh(0),u=start(g);g.zone=z;
+    act(g,u,50,0);
+    assert.equal(act(g,u,52,0),"menu");
+    const n=trialGoal(g);
+    for(let i=0;i<n;i++) {
+      const target=correct(g,u);
+      if(z===2 || (z===3 && i%2)) assert.equal(target+u.target,5);
+      else assert.equal(target,u.target);
+      act(g,u,target,500*(i+1),()=>.25);
+    }
+    assert.equal(g.records[z],1);
+    assert.equal(u.trial,null);
+    assert.equal(g.chips,3);
+    assert.ok(trialGoal(g)>n);
+    act(g,u,51,6000);
+    assert.equal(act(g,u,56,6000),"buy");
+    assert.equal(g.modules[0],1);
+    assert.equal(g.chips,1);
+    assert.equal(act(g,u,56,6000),"deny");
+  }
+});
+test("lava, deadline and abort do not award artifacts",()=>{
+  const g=fresh(0),u=start(g);g.zone=1;act(g,u,50,0);
+  act(g,u,52,0);
+  assert.notEqual(u.target,u.trial.danger);
+  act(g,u,u.trial.danger,1000);
+  assert.equal(u.trial,null);
+  act(g,u,52,1100);
+  expire(g,u,u.trial.end);
+  assert.equal(u.trial,null);
+  act(g,u,52,22000);act(g,u,52,22001);
+  assert.equal(u.trial,null);
+  assert.equal(g.chips+g.records[1],0);
+});
+test("expedition persists, cannot be replaced, grants its origin relic once, and transport locks its rate",()=>{
+  let g=fresh(0);const u=start(g);
+  act(g,u,50,0);
+  assert.equal(act(g,u,53,0),"buy");
+  assert.equal(act(g,u,54,0),"");
+  assert.equal(act(g,u,55,54999),"");
+  g=read(JSON.stringify(g),55000);
+  assert.equal(act(g,u,55,55000),"surge");
+  assert.equal(act(g,u,55,55000),"");
+  assert.equal(g.records[0],1);
+  act(g,u,54,55000);
+  assert.equal(g.flight.reward,45);
+  g.zone=1;g.modules[2]++;
+  assert.ok(duration(g,1)<30);
+  act(g,u,55,85000);
+  assert.equal(g.chips,3);
+  assert.equal(g.missions,2);
+  assert.equal(g.dust,220);
+});
+test("migration preserves purchased levels and unlocked worlds, rebirth retains archive",()=>{
+  const old={v:1,time:90,dust:120,levels:[1,2,3],zone:3,stars:0,hits:1,best:1,total:123};
+  const g=read(JSON.stringify(old),100),u=start(g);
+  assert.equal(g.v,2); assert.deepEqual(g.records,[1,1,1,0]);
+  assert.equal(levelText(g,0),"Lv. 2");
+  g.modules=[1,2,3];g.chips=4;g.records[3]=3;g.dust=price(g);
+  act(g,u,8,100);act(g,u,11,100);
+  assert.deepEqual(g.modules,[1,2,3]);assert.equal(g.chips,4);
+  assert.deepEqual(g.records,[1,1,1,3]);assert.equal(g.stars,1);
+});
+test("an excavation returning mid-trial never moves the goalposts",()=>{
+  const g=fresh(0),u=start(g);
+  act(g,u,50,0);
+  act(g,u,53,0);
+  act(g,u,52,54000);
+  assert.equal(u.trial.goal,5);
+  act(g,u,55,55000);
+  assert.equal(trialGoal(g),7);
+  for(let k=0;k<5;k++) act(g,u,u.target,56000+100*k);
+  assert.equal(u.trial,null);
+  assert.equal(g.records[0],2);
+  assert.equal(g.chips,4);
+});
+test("first research upgrade works at level one including saved transport",()=>{
+  const g=fresh(0),u=start(g);g.chips=2;
+  act(g,u,51,0);act(g,u,56,0);
+  assert.equal(rate(g),1.25);
+  act(g,u,50,0);act(g,u,54,0);
+  assert.equal(read(JSON.stringify(g),0).flight.reward,56.25);
+  assert.equal(tick(g,4000),5);
+});
+
