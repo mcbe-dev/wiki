@@ -1,0 +1,446 @@
+---
+title: "Knockback, projectiles, explosions, and combat"
+description: "Mob::knockback formula, enchant and sprint bonuses, projectile and explosion knockback, invulnerability ticks, critical hits, Mace thresholds, and client parity from BDS 1.26.71.1 static analysis"
+sidebar_position: 10
+sources:
+  - private-research
+---
+
+:::note[Verification basis]
+This guide summarizes read-only PE64 static analysis notes (`native-notes/bds-1-26-71-knockback-and-combat.md`) for Windows BDS `1.26.71.1` and Windows client `1.26.71.1`. Formulas and constants from static analysis are marked `{code}`; items still requiring in-game or further reverse-engineering verification are marked `{needs measurement}`.
+:::
+
+## Verification scope and prerequisites
+
+- BDS `1.26.71.1` target: `bedrock_server.exe` (`244,324,208` bytes, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`) `{code}`.
+- Windows client `1.26.71.1` cross-check: `Minecraft.Windows.exe` (`342,161,224` bytes, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`) `{code}`.
+- All RVA offsets assume `ImageBase=0x140000000`. Compared to `1.26.52.3`, the `Mob::knockback` vtable slot shifted from `0x440` to **`0x468`** `{code}`.
+- Intended for matching vanilla combat feel in custom servers (Dragonfly, PMMP, Endstone, etc.). Parameters not yet verified statically are listed explicitly in the final section.
+
+## Core knockback formula: Mob::knockback
+
+Vanilla melee and hurt knockback runs in `Mob::knockback` (`0x28cecc0..0x28cf378`, `1,720` B) using IEEE-754 `float32` arithmetic `{code}`. Crucially, attacker slowdown executes **before** the target's resistance check, and `ReapplyDefault` mode applies extra knockback as a recursive vtable re-dispatch.
+
+### Key function addresses and layout changes
+
+| Function (inferred name) | BDS `1.26.71.1` RVA | Size | Role |
+|---|---:|---:|---|
+| `Mob::knockback` | `0x28cecc0..0x28cf378` | `1,720` B | Core knockback math, vtable slot `0x468` `{code}` |
+| `Player::knockback` | `0x185ca00..0x185ca34` | `52` B | Calls `Mob::knockback` then jumps to `0x29f8e40` (`SetActorMotionPacket`) `{code}` |
+| `shouldReceiveKnockback` | `0x465c850..0x465ca48` | `504` B | Normal branch: `knockback_resistance < 1.0f` `{code}` |
+| `getScaledKnockbackForce` | `0x465caa0..0x465cbb3` | `275` B | `power * max(1.0f - resistance, 0.0f)` `{code}` |
+| `getExtraKnockbackDirection` | `0x465cbc0..0x465cd3d` | `381` B | Position-diff or yaw sine-table direction for extra knockback `{code}` |
+| `getExtraKnockbackPower` | `0x465cd40..0x465cec6` | `390` B | Enchant `0x0c` (`* 1.15f`) + sprint (`+1.0f`) `{code}` |
+| `selectKnockbackParameters` | `0x465ced0..0x465d707` | `2,103` B | Preset selection via `ApplyKnockbackRulesComponent` (ECS `0x823739d8`) `{code}` |
+| Default preset initializer | `0x466da10..0x466da84` | — | Initializes global default preset `0xe089378` `{code}` |
+| `Actor::push(Vec3)` | `0x6b14c20..0x6b14d00` | `224` B | Legacy knockback and non-Mob projectile push `{code}` |
+| `hurtEffects` | `0x28ce300..0x28cec45` | `2,373` B | Calls `selectKnockbackParameters` then `vtable+0x468` `{code}` |
+
+Referenced global attributes and item tags `{code}`:
+- `minecraft:knockback_resistance`: BSS `0xe0328b0` (current value at `AttributeInstance + 0x7c`).
+- `minecraft:health`: BSS `0xe032a68`.
+- `minecraft:enchanted_book`: BSS `0xe00b8c0`.
+- `minecraft:mace`: BSS `0xe008010`.
+
+### KnockbackParameters 28-byte layout
+
+`KnockbackParameters` is passed as the 5th argument to `Mob::knockback` (`28` bytes) `{code}`.
+
+| Offset | Field | Usage in `Mob::knockback` |
+|---|---|---|
+| `0x00` | `power.x` (`float`) | Horizontal (H) impulse |
+| `0x04` | `power.y` (`float`) | Vertical (V) impulse |
+| `0x08` | `vertical_velocity_cap` (`float`) | Upper clamp on new `vy` (`minss`) |
+| `0x0C` | `slowdown_scale` (`float`) | Damping multiplier on existing `vx, vy, vz` (clamped to `[0.0f, 1.0f]`) |
+| `0x10` | `scale_with_damage` (`bool`) | If `1`, `H, V *= max(sqrt(damage), 1.0f)` |
+| `0x11` | `slow_down_attacker` (`bool`) | If `1` and `source != nullptr`, multiplies attacker `vx, vz *= 0.6f` **before** resistance check |
+| `0x12` | `check_legacy_pre_nether_update_knockback` (`bool`) | Enables legacy pre-Nether branch (ECS `0xe0f57b82`) |
+| `0x14` | `extra_knockback_power` (`float`) | Extra knockback power (enchant + sprint) |
+| `0x18` | `extra_knockback_approach` (`uint8`) | `0 = ReapplyDefault`, `1 = MultiplyReduced` |
+
+### Normal-path pseudocode and step-by-step rules
+
+All arithmetic is `float32`. Verified constants: `0.6f` (`0xb88f124`), `0.1f` (`0xb8a9ee8`), `1.0f` (`0xb6c1090`), `0.0001f` (`0xb7f98d0`, exact `9.99999975e-05f`), `1.2f` (`0xb7f97f4`), `0.5f` (`0xb78ff70`), `0.4f` (`0xb8ab818`), `-128.0f` (`0xb950cd0`), `128.0f` (`0xb7ab100`) `{code}`.
+
+```text
+void Mob::knockback(Mob* this, Actor* source, float damage, float xd, float zd,
+                    const KnockbackParameters& params) {
+    // 1. Attacker slowdown runs BEFORE target resistance check.
+    if (source != nullptr && params.slow_down_attacker != 0) {
+        source->motion.x *= 0.6f;
+        source->motion.z *= 0.6f;
+    }
+
+    // 2. Normal branch: knockback_resistance < 1.0f (legacy branch compares RNG sample).
+    if (!shouldReceiveKnockback(this)) return;
+
+    // 3. Legacy pre-Nether branch (check_legacy == 1 && legacy toggle && ECS 0xe0f57b82):
+    //    Actor::push(this, {-xd * H * 0.5f, V / H, -zd * H * 0.5f}); return;
+
+    float H = params.power.x;
+    float V = params.power.y;
+
+    // 4. MultiplyReduced (mode == 1)
+    if (params.extra_knockback_approach == 1 && params.extra_knockback_power > 0.0f) {
+        float m = 1.0f + 0.1f * params.extra_knockback_power;
+        H *= m;
+        V *= m;
+    }
+
+    // 5. Damage scaling
+    if (params.scale_with_damage == 1) {
+        float m = max(sqrt(damage), 1.0f);
+        H *= m;
+        V *= m;
+    }
+
+    // 6. Knockback resistance attenuation
+    H = getScaledKnockbackForce(this, H); // H * max(1.0f - res, 0.0f)
+    V = getScaledKnockbackForce(this, V);
+
+    // 7. Direction normalization & zero-vector fallback
+    float len = sqrt(xd * xd + zd * zd);
+    float dirX, dirZ;
+    if (len < 0.0001f) {
+        dirX = -0.0f; // numerically 0.0f (vertical knockback still executes)
+        dirZ = -0.0f;
+    } else {
+        dirX = -xd / len;
+        dirZ = -zd / len;
+    }
+
+    // 8. Existing velocity damping, impulse addition, and clamp (no onGround branch)
+    float slowdown = clamp(params.slowdown_scale, 0.0f, 1.0f);
+    motion.x = clamp(motion.x * slowdown + dirX * H, -128.0f, 128.0f);
+    motion.y = min  (motion.y * slowdown + V * 1.2f, params.vertical_velocity_cap);
+    motion.z = clamp(motion.z * slowdown + dirZ * H, -128.0f, 128.0f);
+
+    // 9. Post-step: minecraft:health <= 0 triggers 0x29f2920 and event 0x14 (20)
+
+    // 10. ReapplyDefault (mode == 0)
+    if (params.extra_knockback_approach == 0 && params.extra_knockback_power > 0.0f) {
+        float ex = params.extra_knockback_power;
+        Vec2 exDir = getExtraKnockbackDirection(Vec2{xd, zd}, source, this);
+        KnockbackParameters exParams {
+            .power = { 0.4f * ex, 0.1f * ex },
+            .vertical_velocity_cap = 0.4f,
+            .slowdown_scale = 0.5f,
+            .scale_with_damage = false,
+            .slow_down_attacker = (source == nullptr) || !hasEcs(source, 0xf95d258f),
+            .check_legacy_pre_nether_update_knockback = true,
+            .extra_knockback_power = 0.0f,
+            .extra_knockback_approach = 0,
+        };
+        this->vtable[0x468](source, 0.0f, exDir.x, exDir.y, exParams);
+    }
+}
+```
+
+Key subtleties `{code}`:
+- **No `onGround` branch**: Airborne and grounded targets use the exact same vertical path — damp existing `motion.y` by `slowdown`, add `V * 1.2f`, and clamp at `vertical_velocity_cap`.
+- **Zero-vector fallback (`len < 0.0001f`)**: Horizontal direction becomes `(-0.0f, -0.0f)` via an SSE mask (zero horizontal impulse), while **vertical knockback still runs**.
+- **Horizontal clamp**: Both `motion.x` and `motion.z` are clamped to `[-128.0f, 128.0f]`.
+- **`hurtEffects` preprocessing**: Before invoking `vtable+0x468`, computes `hurtDir = atan2(dz, dx) * 57.2957764f - victim.yaw` (`[rsi+0x3e8]`) and overwrites `params.extra_knockback_power` from `HurtParameters+0x14`.
+
+### Default preset, HitDirection sine table, and legacy branch
+
+- **Default preset and fallback (`0xe089378`, `selectKnockbackParameters` `0x465ced0`)**: If `ApplyKnockbackRulesComponent` (ECS `0x823739d8`) is missing, no preset matches, or the water-immersion check (`+0x4c`, `0x141784770`) fails, the fallback returns `H = 0.4f`, `V = 0.4f`, `vertical_velocity_cap = 0.4f`, `slowdown_scale = 0.5f`, all flags `0`, and `extra_knockback_approach = 0` (`ReapplyDefault`) `{code}`.
+  - For a stationary target (`old = (0, 0, 0)`) with `knockback_resistance = 0`, the fallback yields `(±0.4f, min(0.4f * 1.2f, 0.4f) = 0.4f, 0)`.
+- **`HitDirection` mode (`preset+0x55 == 1`, `0x465d154..0x465d702`)**: Uses a **65,536-entry `float32` sine table** at BSS `0xdf77e40` with angle scale `10430.3779f`, cosine quarter-offset `16384.0f`, `cvttss2si` truncation masked to 16 bits, direction scales `1.6f` / `-0.8f`, and zero-distance threshold `0.0001f`. Mode `!= 1` (`RelativeHorizontal`) passes `(xd, zd)` and `(H, V)` through unchanged `{code}`.
+- **`getExtraKnockbackDirection` (`0x465cbc0`)**: Returns input `(xd, zd)` if `source == nullptr`. If `source` has ECS `0xf95d258f`, returns normalized `(source.x - target.x, source.z - target.z)` (or `(0, 0)` if `len < 0.0001f`). Otherwise converts `source` yaw (`[source+0x258]+4`) via `0.0174532924f` (`pi/180`) and sine table `0xdf77e40` to `(sin(yaw), -cos(yaw))` `{code}`.
+- **Legacy pre-Nether branch (ECS `0xe0f57b82`)**: Calls `Actor::push(this, {-xd * H * 0.5f, V / H, -zd * H * 0.5f})` and returns immediately `{code}`.
+
+## Knockback enchantment, sprint bonus, and custom server implementation
+
+### Knockback enchantment and sprint stacking rules
+
+All three callsites in BDS `1.26.71.1` share identical math `{code}`.
+
+| Callsite | RVA | Enchant `0x0c` (Knockback) | Sprint (actor flag `3`) |
+|---|---|---|---|
+| `Player::attack` | `0x1752ef3..0x1752f58` | `float(level) * 1.15f` (`0x3f933333`) | `+= 1.0f` |
+| `Mob::doHurtTarget` | `0x28d9a26..0x28d9a8b` | `float(level) * 1.15f` | `+= 1.0f` |
+| `getExtraKnockbackPower` | `0x465cd40..0x465cebf` | `float(level) * 1.15f` | `+= 1.0f` (ECS `0xc67426f3` bit `3`) |
+
+- Enchant `0x0c` is skipped when the main-hand item is empty or matches `minecraft:enchanted_book` (`0xe00b8c0`) `{code}`.
+- Under default `ReapplyDefault` (`mode == 0`), the recursive call uses `H = 0.4f * extra`, `V = 0.1f * extra`, `cap = 0.4f`, `slowdown = 0.5f` `{code}`. Applied on top of damped post-base velocity (`old * 0.5f`), the recursive `(H, V * 1.2f)` terms are:
+  - **Sprint only** (`extra = 1.0f`): recursive `(H, V * 1.2f) = (0.4f, 0.12f)`.
+  - **Knockback I only** (`extra = 1.15f`): recursive `(H, V * 1.2f) = (0.46f, 0.138f)`.
+  - **Knockback II + sprint** (`extra = 3.30f`): recursive `(H, V * 1.2f) = (1.32f, 0.396f)`.
+- (Note: secondary non-melee paths such as `0x6bbc320` add `getScaledKnockbackForce(target, 0.4f)` directly to `target->motion.y` without going through `Mob::knockback` `{code}`.)
+
+### Go implementation example for custom servers (Dragonfly/PMMP/Endstone)
+
+The Go snippet below translates the BDS `1.26.71.1` pseudocode into `float32` arithmetic as a reference implementation for custom server hit hooks (Dragonfly, PMMP, Endstone). Live in-game trajectory and latency parity still need verification `{needs measurement}`.
+
+```go
+package combat
+
+import "math"
+
+type Vec3 struct{ X, Y, Z float32 }
+
+type KnockbackParams struct {
+	PowerX, PowerY         float32
+	VerticalVelocityCap    float32
+	SlowdownScale          float32
+	ScaleWithDamage        bool
+	SlowDownAttacker       bool
+	ExtraKnockbackPower    float32
+	ExtraKnockbackApproach uint8 // 0 = ReapplyDefault, 1 = MultiplyReduced
+}
+
+func DefaultKnockbackParams() KnockbackParams {
+	return KnockbackParams{
+		PowerX:                 0.4,
+		PowerY:                 0.4,
+		VerticalVelocityCap:    0.4,
+		SlowdownScale:          0.5,
+		ExtraKnockbackApproach: 0,
+	}
+}
+
+func ExtraKnockbackPower(kbLevel int, isSprinting, isEnchantedBook bool) float32 {
+	var extra float32
+	if kbLevel > 0 && !isEnchantedBook {
+		extra += float32(kbLevel) * 1.15
+	}
+	if isSprinting {
+		extra += 1.0
+	}
+	return extra
+}
+
+func clampF32(v, lo, hi float32) float32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func scaledForce(power, kbResistance float32) float32 {
+	m := 1.0 - kbResistance
+	if m < 0 {
+		m = 0
+	}
+	return power * m
+}
+
+// ApplyKnockback mirrors BDS 1.26.71.1 Mob::knockback (normal path).
+// xd, zd follow BDS sign convention: (attackerPos - targetPos) or opposite of push dir.
+func ApplyKnockback(
+	targetMotion, attackerMotion *Vec3,
+	kbResistance, damage, xd, zd float32,
+	p KnockbackParams,
+	extraDir func(xd, zd float32) (float32, float32),
+	attackerSlowsOnExtra bool,
+) {
+	if attackerMotion != nil && p.SlowDownAttacker {
+		attackerMotion.X *= 0.6
+		attackerMotion.Z *= 0.6
+	}
+	if kbResistance >= 1.0 {
+		return
+	}
+
+	h, v := p.PowerX, p.PowerY
+	if p.ExtraKnockbackApproach == 1 && p.ExtraKnockbackPower > 0 {
+		m := 1.0 + 0.1*p.ExtraKnockbackPower
+		h *= m
+		v *= m
+	}
+	if p.ScaleWithDamage {
+		m := float32(math.Sqrt(float64(damage)))
+		if m < 1.0 {
+			m = 1.0
+		}
+		h *= m
+		v *= m
+	}
+	h = scaledForce(h, kbResistance)
+	v = scaledForce(v, kbResistance)
+
+	length := float32(math.Sqrt(float64(xd*xd + zd*zd)))
+	var dirX, dirZ float32
+	if length >= 0.0001 {
+		dirX = -xd / length
+		dirZ = -zd / length
+	}
+
+	sd := clampF32(p.SlowdownScale, 0.0, 1.0)
+	targetMotion.X = clampF32(targetMotion.X*sd+dirX*h, -128.0, 128.0)
+	vy := targetMotion.Y*sd + v*1.2
+	if vy > p.VerticalVelocityCap {
+		vy = p.VerticalVelocityCap
+	}
+	targetMotion.Y = vy
+	targetMotion.Z = clampF32(targetMotion.Z*sd+dirZ*h, -128.0, 128.0)
+
+	if p.ExtraKnockbackApproach == 0 && p.ExtraKnockbackPower > 0 {
+		ex := p.ExtraKnockbackPower
+		exX, exZ := xd, zd
+		if extraDir != nil {
+			exX, exZ = extraDir(xd, zd)
+		}
+		ApplyKnockback(targetMotion, attackerMotion, kbResistance, 0, exX, exZ, KnockbackParams{
+			PowerX:                 0.4 * ex,
+			PowerY:                 0.1 * ex,
+			VerticalVelocityCap:    0.4,
+			SlowdownScale:          0.5,
+			SlowDownAttacker:       attackerSlowsOnExtra,
+			ExtraKnockbackApproach: 0,
+		}, nil, false)
+	}
+}
+```
+
+## Projectile damage and supplementary knockback
+
+Projectile hits run in `ImpactDamageSubcomponent` (vtable `0xb9e1860..0xb9e18b0`, `doOnHitEffect` `0x21b3000..0x21b45e7`, `5,607` B), with bow/crossbow enchantments written during `ShooterItemComponent::releaseUsing` (`0x6fe5ee0`) `{code}`.
+
+### Enchantments applied on release (Power, Punch, Piercing, Flame)
+
+Verified writes in `ShooterItemComponent::releaseUsing` (`0x6fe69ba..0x6fe6a37`) `{code}`:
+- **Power (`0x13`)**: if `level > 0`, writes `ProjectileComponent+0x64 = level`.
+- **Punch (`0x14`)**: if `level > 0`, writes `ProjectileComponent+0x1b4 = float(level) * 1.6f` (`0x3fcccccd`). Level `0` does **not** overwrite a pre-configured `K`.
+- **Piercing**: if `level > 0`, sets `ProjectileComponent+0x1dd = 1`, `+0x1e0 = level`, and `+0x1e4 = pierceCount`.
+- **Flame (`0x15`)**: queried at `0x6fe6a32`.
+
+### ImpactDamageSubcomponent damage math and field offsets
+
+Field offsets from serializer descriptor `0x21b2950` `{code}`:
+- `+0x08..+0x0f`: `damage` (`FloatRange` min, max)
+- `+0x10`: `filter`, `+0x14`: `catchFire`, `+0x16`: `channeling`, `+0x17`: `knockback`
+- `+0x18`: `difficulty_randomization` (`0 = none`, `1 = additive`, `2 = multiplicative`)
+- `+0x19`: `ceil_pre_critical_damage`, `+0x1a`: `destroy_on_hit`, `+0x1b`: `set_last_hurt_requires_damage`
+- `+0x1c`: `destroy_on_hit_requires_damage`, `+0x1d`: `apply_knockback_to_blocking_targets`
+- `+0x20`: `max_critical_damage` (`int32`), `+0x24`: `min_critical_damage` (`int32`)
+- `+0x28`: `power_multiplier` (`float`), `+0x2c`: `scale_damage_with_difficulty`, `+0x30`: `death_message_override`
+
+`doOnHitEffect` (`0x21b3000`) damage pipeline (`base = min + (max - min) * uniform(0, 1)`, `speed = length(proj.motion)`) `{code}`:
+- **Randomization mode `0` (`none`)**: `base + speed * power_multiplier`
+- **Randomization mode `1` (`additive`)**: `base + difficulty * 0.11f + gaussian * 0.25f + speed * power_multiplier`
+- **Randomization mode `2` (`multiplicative`)**: `base + speed * (power_multiplier + difficulty * 0.11f + gaussian * 0.25f)`
+- **Power (`+0x64 > 0`)**: `damage *= 0.25f * level + 1.25f`
+- **Impaling (`+0x68 > 0` and aquatic check `0x1417849d0`)**: `damage += 2.5f * level`
+- **Piercing (`+0x1e0 > 0` and `target->vtable+0x160()`)**: `damage *= float(level) / float(table[0x22] + 0xa8)`, then clears `+0x1e4 = 0`
+- **`ceil_pre_critical_damage == 1`**: `damage = ceil(damage)`
+- **Critical arrow flag `0x0d`**: `damage = clamp(damage + (0.5f * damage + 2.0f) * uniform(0, 1), min_critical_damage, max_critical_damage)`
+
+### Supplementary projectile knockback and the same-tick flag
+
+Supplementary push (`0x21b3e86..0x21b40b2`) runs when `hurtResult == 1`, `K = ProjectileComponent+0x1b4 > 0`, (`damageAccepted` or `apply_knockback_to_blocking_targets` `+0x1d`), and `vx*vx + vz*vz > 0` `{code}`:
+- **Mob target (`[target+0x240] & 2`)**: invokes `target->vtable[0x468]` (`Mob::knockback`) with `xd = -vx`, `zd = -vz`, `H = V = 0.4f * K`, `cap = 0.4f`, `slowdown = 0.5f`, all flags `0`, `extra = 0`.
+- **Non-Mob target (ECS `0xe0f57b82`)**: calls `Actor::push(target, {vx * K * 0.6f / horizLen, 0.1f, vz * K * 0.6f / horizLen})`.
+- On hit, `0x21b4419` sets **`[target + 0x391] = 1`** (same-tick projectile flag), which `Mob::_hurt` and `Player::_hurt` inspect during invulnerability checks.
+
+## Explosion knockback and falloff: Explosion::explode
+
+Per-entity falloff, damage, and push in `Explosion::explode` (`0xd9ceb0..0xd9f76f`, `10,431` B) `{code}`. The Cereal schema default for `knockback_scaling` is `1.0f` (`0x214ef9a`).
+
+```text
+dist = sqrt((target.x - exp.x)^2 + (target.aabb.minY - exp.y)^2 + (target.z - exp.z)^2);
+if (target.entityType != 0x13f) { // 319
+    dist = max(0.0f, dist - 0.5f * target.aabb.width);
+}
+distRatio = dist / diameter;
+if (distRatio > 1.0f) skip;
+
+exposure = getSeenPercent(region, explosion, target.aabb); // 0x141ba78f0
+impact   = (1.0f - distRatio) * exposure * explosion.knockback_scaling;
+
+if (explosion.fixedDamageFlag == 0) {
+    damage = (((impact * impact + impact) * 0.5f) * 7.0f * diameter + 1.0f) * explosion.damageScale;
+} else {
+    damage = float(explosion.fixedDamage);
+}
+// Damage cause: 0x0a (BlockExplosion) or 0x0b (EntityExplosion) when source is Mob or type 0x41 (TNT)
+// Passes (impact * 0.5f) into the hurt path helper.
+
+if (knockback_resistance >= 1.0f) {
+    push = (0, 0, 0);
+} else {
+    scaled = getScaledKnockbackForce(target, impact); // impact * max(1.0f - kb_res, 0.0f)
+    // dir = normalize(targetPos - expPos); len < 0.0001f -> (0, 0, 0)
+    // Uses raw Y for entityType 0x41 (TNT), else 0x141786270 result Y
+    push = dir * scaled;
+}
+```
+
+When `push == (0, 0, 0)`, the motion application block (`0xd9e7bd..0xd9e7da`) is skipped `{code}`. The exposure raycast helper `0x1ba78f0` body was not individually disassembled.
+
+## SetActorMotionPacket send paths
+
+`SetActorMotionPacket` (vtable `0xb9cd0a0`, `getName()` -> `"SetActorMotionPacket"`) uses these serialization rules and send paths `{code}`:
+- **`getMaxSize()` (`slot[3]`)**: `0xc3a7a0` -> **`10 MiB` (`0xa00000`)**.
+- **`write()` (`slot[5]` = `0x4458f30`) / `_read()` (`slot[6]` = `0x4459500`)**: **Dual mode** — modes `3/4/5` dispatch to Cereal (`0x44f6730`); otherwise BinaryStream writes:
+  - `+0x30`: `"Actor Runtime ID"` (`uint64`)
+  - `+0x38`: `X` (`float`)
+  - `+0x3c`: `Y` (`float`)
+  - `+0x40`: `Z` (`float`)
+  - `+0x48`: `"Input tick"` (`uint64`)
+- **Send paths**: `0x29f8e40` (called by `Player::knockback` `0x185ca00` and 9 other sites) populates fields via `0x445bbc0`, obtains the player network sender via `0x1784c10`, and sends through `sender->vtable+0x28`. Generic broadcast goes through `0x6b13810` (`0x6b13b84`).
+
+## Combat mechanics: invulnerability ticks, critical hits, and mace smash
+
+### Invulnerability ticks (invulnerableTime) and lastHurt delta overwrite
+
+Verified across `Mob::_hurt` (`0x28cd8a0..0x28ce294`), `Mob::hurt` (`0x2867470`, `vtable+0x448`), `Player::_hurt` (`0x2ac6840..0x2ac77d4`), and `hurtEffects` (`0x28ce300`) `{code}`:
+- `hurtEffects` sets **`invulnerableTime` (`[mob + 0x1c4]`) = `10` (`0.5 s` at `20 TPS`)** and **`hurtTime` (`[mob + 0x460] -> [+0x0]`) = `10`**.
+- `lastHurt` (`[mob + 0x37c]`): adds `dmg` when `invulnerableTime > 0`, otherwise stores `dmg` (stores `0.0f` when `[HurtParameters+2] == 0`).
+- In `Mob::_hurt`, when `invulnerableTime > 0` and `source.cause != 0` and `source.cause != 0x0d`:
+  - Rejects the hit if `incoming_damage <= lastHurt`.
+  - Otherwise computes `diff = incoming_damage - lastHurt` and applies the delta only if **`diff > 1e-5f`**, or if **`invulnerableTime == 10 && [target + 0x391] != 0`** (same-tick projectile exception).
+- `Player::_hurt` enforces the same `invulnerableTime == 10 && [player + 0x391] != 0` rule and shares the shield / `DamageSensorComponent` block dispatcher (`0x212f5d0 -> 0x212f410`, stride `0x98`, `ActorFilterGroup` `0x2934960`, skips sound `0x26c`, return code `3` branch in `Mob::_hurt`).
+
+### Nine-gate critical hits and Mace smash thresholds
+
+`Player::attack` (`0x1752930..0x17536b0`, `3,456` B) requires **all 9 gates** to trigger a critical hit `{code}`:
+
+1. `damage > 0.0f`
+2. `canCrit` parameter `[r13 + 5] == 1`
+3. `fallDistance > 0.0f` (`0x141797860`)
+4. No ECS `0xc29078a0` (ground flag)
+5. `!0x1417b9d40(attacker)` (climbable / liquid exclusion helper)
+6. No ECS `0x78e89f39`
+7. No mob effect **`0x0f` (`15`, Blindness)** (`0x1417b41a0`)
+8. Not riding a vehicle (`0x141781190(attacker) == nullptr`)
+9. Target has Mob flag (`[target + 0x240] & 2`)
+
+On success it emits critical particle/event `0x239` (or item `vtable+0x1f0` override) and multiplies **`damage *= 1.5f`** (`0x3fc00000`). On hit success it calls `vtable+0x6a0(player, target, 0x37)` `{code}`.
+
+Additional verified Mace (`minecraft:mace`, `0xe008010`) and high-damage thresholds `{code}`:
+- **Mace smash**: in ECS `0xce6b34f6`, `fallDistance >= 1.5f` switches the damage event to `0x22` (`34`).
+- **`damage >= 18.0f`**: emits event `0x1e` (`30`).
+- **`damage >= 100.0f` with Mace**: emits event `0x70` (`112`).
+
+## Windows client 1.26.71.1 parity cross-check
+
+Read-only comparison against `Minecraft.Windows.exe` `1.26.71.1` confirms matching helpers and packet layout `{code}`.
+
+| Component | BDS `1.26.71.1` RVA | Client `1.26.71.1` RVA | Parity |
+|---|---|---|---|
+| `shouldReceiveKnockback` | `0x465c850` (`504` B) | `0x7d55c80` (`504` B) | Same size |
+| `getScaledKnockbackForce` | `0x465caa0` (`275` B) | `0x7d55ed0` (`275` B) | Identical (`1.0f - [attr+0x7c]`, global `0x13a35498`) |
+| `selectKnockbackParameters` | `0x465ced0` (`2,103` B) | `0x7d56300` | Identical fallback (`H=V=cap=0.4f, slowdown=0.5f, flags=0`) |
+| Default preset global & init | `0xe089378` (`0x466da10`) | `0x13aeb2b8` (`0x7d648af`) | Identical defaults |
+| `hurtEffects` -> `Mob::knockback` | `0x28ceafc` -> `vtable+0x468` | `0x37a5dac` -> `vtable+0x468` | Identical `hurtDir` and `extra` forwarding |
+| `SetActorMotionPacket` vtable | `0xb9cd0a0` | `0x103a21f0` | Same Dual mode (`3/4/5`) and field names |
+| `SetActorMotionPacket::write`/`_read` | `0x4458f30` / `0x4459500` | `0x1f4a370` / `0x1f4a940` | Same field order and dispatch |
+| `SetActorMotionPacket::getName` | `0x4458f10` | `0x1f4a350` | Same `"SetActorMotionPacket"` (`0x14`) |
+
+## Unverified items and measurements needed
+
+The following items remain unlocated or unverified in `1.26.71.1` static analysis and need further analysis or in-game testing `{needs measurement}`:
+- **Standalone `Snowball` / `Egg` defaults**: factory `"snowball"` (`0x294ad8e`) and `ImpactDamageSubcomponent` were verified, but vanilla entity-JSON damage/knockback overrides were not read.
+- **`FishingHook` pull-in velocity**: factory `"fishing_hook"` (`0x294a8ba`) was located, but the reel/pull velocity function body was not disassembled.
+- **`WindCharge` / `WindBurst` impulse and enchant**: `"wind_charge_projectile"`, `"breeze_wind_charge_projectile"`, `"wind_burst"` (`0x2150380`, ID `0xe1e`), and the entity type `0x13f` branch in `Explosion::explode` were located, but radius, vertical lift, `knockback_scaling` preset, and `doPostAttack` callsite were not disassembled.
+- **`ThrownTrident` melee/throw overrides**: factory `"thrown_trident"` (`0x294ae0c`) and `Impaling` `+2.5f * level` were verified, but trident-specific melee, loyalty, and throw overrides were not disassembled.
+- **Shield attacker recoil and disable-shield duration**: the `DamageSensorComponent` block dispatcher and `apply_knockback_to_blocking_targets` (`+0x1d`) were verified, but no dedicated shield recoil velocity constant or axe-disable tick count was located.
+- **`attack_reach` / hitbox inflate raycast constants**: only Cereal schema bindings (`0x776fb81`, `0x87548b1`) were located; the actor-pick raycast (AABB inflation and reach caps) was not disassembled.
+- **`Explosion` exposure raycast body**: helper `0x1ba78f0` was not individually disassembled.
+- **Original C++ names for ECS hashes**: stripped hashes such as `0xe0f57b82`, `0xf95d258f`, `0x823739d8`, `0xc29078a0`, `0x78e89f39`, and `0xce6b34f6` have roles inferred from usage.
+- **Client `Mob::knockback` body**: confirmed via caller `hurtEffects` (`0x37a5dac -> vtable+0x468`) and matching helpers, but not individually dumped.

@@ -1275,6 +1275,65 @@ sources: [repo-guide, private-research]
 - **실측 · Windows BDS · 1.26.71.1** 라이브 BDS 1.26.71.1에서 &#91;175, 69&#93;(drainRatePerSec: 20, maxBucketSize: 40) reload는 성공했으나 범위 밖 4건(-1, 10001, 0, 10001)은 모두 &#91;ERROR&#93; Failed to load packet limit config: s로 잘려 거부됐다.
 - **실측 · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1은 online-mode=false에서도 &#91;::&#93;:19532에 바인딩하고 시그널링 로그인에 성공했으며, 9회 부팅 모두 경고 없이 클램프 전 원본 값을 출력하고 정상 종료(exitCode=0)했다.
 
+### 넉백·투사체·폭발·치명타 전투 물리<RuleAnchor id="tech-knockback-and-combat" />
+
+[설정과 근거](../server/knockback-and-combat.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS Mob::knockback(0x28cecc0, vtable 0x468)은 피격자의 저항 검사보다 먼저 공격자 감속(0.6f)을 적용하고, 수평 &#91;-128,128&#93;·수직 상한·0벡터 폴백(0.0001f)을 처리한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** 기본 넉백 프리셋(0xe089378)과 추가 넉백 계산(0x465cd40)은 enchanted&#95;book을 제외한 밀치기 마법부여(0x0c × 1.15f)와 달리기(+1.0f)를 합산한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** ImpactDamageSubcomponent·Explosion::explode(0xd9ceb0..0xd9f76f)·Player::knockback→SetActorMotionPacket 경로가 BDS 1.26.71.1 정적 분석으로 확인됐다.
+- **코드 확인 · Windows BDS · 1.26.71.1** 무적 프레임(invulnerableTime=10)과 동일 틱 투사체 플래그(+0x391), 치명타 9개 조건·이벤트 0x239(×1.5f), minecraft:mace 태그(0xe008010)가 확인됐다.
+- **남은 질문** trials/bds-physics-and-combat/의 probe-script.js 라이브 실측과 미탐색 항목(Snowball/Egg·FishingHook·WindCharge·방패 반동·attack&#95;reach)은 아직 확인되지 않았다.
+
+### 이동·점프·마찰·낙하·겉날개·폭죽 물리<RuleAnchor id="tech-movement-and-elytra-physics" />
+
+[설정과 근거](../server/movement-and-fluid-physics.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** 중력(-0.08f, Slow Falling -0.01f), 점프(0.42f/0.2f, jumpDelay=10, 자동 스텝 &#91;0.5625,1.0625,0.5625&#93;), 마찰(기본 0.6f, 파란 얼음 0.989f, soul&#95;sand ×1.225f)이 BDS 1.26.71.1에서 확인됐다.
+- **코드 확인 · Windows BDS · 1.26.71.1** CheckFallDamageSystem(Slow Falling 초기화, EPF 최대 80%, HoneyBlock ×0.5f), GlideMoveSystem(0x9ec7ae0), FireworksRocketActor 지속 시간(0x4697d60)이 정적 분석으로 확인됐다.
+- **남은 질문** 안전 낙하 거리 3.0f와 건초/침대/슬라임 배율, 겉날개 내구도 소모율, Arrow/Throwable 물리 및 trials/bds-physics-and-combat/ 라이브 실측이 대기 중이다.
+
+### 수영·유체 흐름·거품 기둥·호흡·급류 물리<RuleAnchor id="tech-swimming-and-fluid-physics" />
+
+[설정과 근거](../server/movement-and-fluid-physics.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** SwimTriggerSystem(0x071354a0)·SwimControlSystem·CurrentSwimAmountSystem, Depth Strider(수직 항력 0.8f 고정), DolphinBoostSystem(2.0f/1.0f, 60틱 스캔)이 확인됐다.
+- **코드 확인 · Windows BDS · 1.26.71.1** 유체 밀림(물 0.014f, 용암 0.0035f) 및 getFlow, 영혼 모래·마그마 거품 기둥, BreathableSystem(0x0a078960), 급류 발사 수식이 BDS 1.26.71.1에서 확인됐다.
+- **남은 질문** 수영 AABB·눈높이(1.62→0.4) 전환 위치, 용암 0.5f 항력, Aqua Affinity 배율, 산소 300/-20 생성자 기본값과 인게임 실측이 남아 있다.
+
+### 서버 권위 이동 임계값·ReplayStatePolicy·픽 사거리<RuleAnchor id="tech-server-auth-movement-thresholds" />
+
+[설정과 근거](../server/movement-and-fluid-physics.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** PropertiesSettings(0x7ebf30/0x816fb0)에서 player-rewind-history-size-ticks(기본 40, &#91;1,1000&#93;) 등 숨김 키가 확인됐고, correct-player-movement 등 레거시 키 5종은 0히트로 제거됐다.
+- **코드 확인 · Windows BDS · 1.26.71.1** ReplayStatePolicy(0x26d7de0..0x26d8369)와 getPickRange(0x2b1c550: 크리에이티브 12.0f, 서바이벌 6.7f)가 BDS 1.26.71.1 정적 분석으로 확인됐다.
+- **남은 질문** PropertiesSettings +0x258/+0x25a/+0x260의 키 이름과 숨김 키 변경 시 실제 CorrectPlayerMovePredictionPacket 발생 빈도는 미실측 상태다.
+
+### 패킷 243/244종 방향 분류와 접속 생명주기<RuleAnchor id="tech-packet-lifecycle-and-directions" />
+
+[설정과 근거](../server/packet-lifecycle-and-limits.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** BDS 1.26.71.1 createPacket 243종(vtable 244종, 324 PlayerVideoCapturePacket 누락)은 C2S 52·S2C 151·양방향 31·미처리 9로 분류되며 BDS↔Client 오프셋은 186/186 일치한다.
+- **코드 확인 · Windows BDS · 1.26.71.1** ServerNetworkHandler::allowIncomingPacketId(0x120e5f0..0x120e9ba)가 상태 게이팅을 수행하고, Phase 4는 &#95;sendLevelData(22개)·&#95;sendAdditionalLevelData(7개) 순서로 패킷을 전송한다.
+- **남은 질문** 실제 접속 트래픽에서 allowIncomingPacketId 위반 시 전송되는 오류·종료 순서와 Phase 1–4 패킷 타이밍은 미실측 상태다.
+
+### 패킷 크기·직렬화·속도 제한과 위반 경고<RuleAnchor id="tech-packet-limits-and-violations" />
+
+[설정과 근거](../server/packet-lifecycle-and-limits.mdx)
+
+- **코드 확인 · Windows BDS · 1.26.71.1** 244종 중 CommandRequestPacket(77)만 getMaxSize()가 550 B(0x03bd0ba0)이고, enable-packet-rate-limiter 기본값은 false(배포 파일 누락)며, BucketPacketLimitAlgorithm(0x1340550)을 쓴다.
+- **코드 확인 · Windows BDS · 1.26.71.1** 패킷 제한 오류 빌더 4곳이 printf 형식 문자열을 fmt::vformat(v11)에 전달하는 불일치 버그를 가진다.
+- **실측 · Windows BDS · 1.26.71.1** 라이브 Windows BDS 1.26.71.1에서 범위 밖 reloadpacketlimitconfig 4건 모두 &#91;ERROR&#93; Failed to load packet limit config: s로 잘려 거부됐다.
+- **남은 질문** enable-packet-rate-limiter=true일 때 PacketViolationWarningPacket(156) 임계치별 실제 차단·연결 종료 동작은 미실측 상태다.
+
+### 접속 로딩 병목: 체크섬·퍼뮤테이션·팩·텍스처 아틀라스<RuleAnchor id="tech-join-loading-bottlenecks" />
+
+[설정과 근거](../server/join-loading-optimization.mdx)
+
+- **코드 확인 · Windows · 1.26.71.1** StartGamePacket 클라이언트 핸들러(0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.
+- **코드 확인 · Windows · 1.26.71.1** AES-256-CFB8 복호화, TextureAtlas 파서(0x3304460), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn&#95;config.json 콘솔 제외 분기가 확인됐다.
+- **남은 질문** 동일 캐시 상태에서 run-nel-client-trial.mjs 실측, StartGame +0x688의 Cereal 바인딩 확인, 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다.
+
 ## 월드 생성과 차원
 
 ### 바이옴 물 색상 제어<RuleAnchor id="tech-water" />

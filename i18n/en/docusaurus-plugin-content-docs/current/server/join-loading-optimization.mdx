@@ -1,0 +1,238 @@
+---
+title: "Optimizing Server Join Loading: Custom Blocks, Permutations, and Large Add-ons"
+description: "Why synchronous StartGamePacket XXH64 checksum O(B log B + P), permutation JSON/Molang parsing, AES-256-CFB8, zlib level=7, and TextureAtlas parsing slow joins, plus an engineering optimization playbook"
+sidebar_position: 13
+sources:
+  - private-research
+---
+
+This guide explains **why many custom blocks/permutations and large add-ons or resource packs slow down server joins**, and **how to optimize or work around those bottlenecks**. It is grounded in static analysis of Windows client `1.26.71.1` and BDS `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/bds-1-26-71-packet-lifecycle.md`) plus existing measurements documented in [performance.mdx](performance.mdx).
+
+Verification tags distinguish facts read directly from engine binaries (`{code}`), architectural recommendations or deductions derived from those paths (`{inferred}`), and items lacking runtime timing data (`{needs measurement}`). Existing on-device measurements cross-referenced from other wiki pages are tagged `{measured}` with their recorded build/date.
+
+## 1. End-to-End Join Loading Timeline
+
+From server connection to the playable state (`SetLocalPlayerAsInitializedPacket`), client and server traverse six stages. `{code}`
+
+```mermaid
+flowchart LR
+  S1["1. Login & Compression<br/>(NetworkSettings)"] --> S2["2. Pack Negotiation & Download<br/>(Info / CDN / 100 Window)"]
+  S2 --> S3["3. Pack Decrypt & Parse<br/>(Stack / AES / Atlas / JSON)"]
+  S3 --> S4["4. StartGame Checksum<br/>(Sync O(B log B + P))"]
+  S4 --> S5["5. Spawn Burst & Chunks<br/>(22 + 7 Packets / BlobCache)"]
+  S5 --> S6["6. Spawn Complete<br/>(SetLocalPlayerAsInitialized)"]
+```
+
+| Stage | Key Packets / Functions | Execution & Threading (`1.26.71.1`) | Primary Scaling Factor |
+| --- | --- | --- | --- |
+| 1. Login & compression | `NetworkSettingsPacket` (`0x8F`), `_onClientAuthenticated` (`0x1217090`) | Server chooses compression algorithm and threshold | Hardcoded `zlib level=7` CPU cost vs `snappy` (`{code}`) |
+| 2. Pack negotiation & download | `ResourcePacksInfo` (`0x06`), `ResourcePackDataInfo` (`0x52`), `ResourcePackChunkRequest` (`0x54`) | Client keeps up to `min(mChunkCount, 100)` requests in flight (`0x1431a4be9`) | Total pack bytes, CDN mismatch/console skip, `50/100 MiB` modal (`{code}`) |
+| 3. Pack decrypt & parse | `ResourcePackStack` (`0x07`), `AES-256-CFB8` (`0x63090`), `TextureAtlas` (`0x3304460`), permutation parser (`0xa2d9990`) | No `TaskGroup` calls inside permutation parser (single-threaded) | Decryption + inflate, texture entries, permutation & Molang count (`{code}`) |
+| 4. `StartGame` checksum | `ClientNetworkHandler::handle(StartGamePacket)` (`0x3f0a740`) → `0x4d524d0` | No `TaskGroup` calls (**synchronous** on packet-handling thread) | Total blocks `B` and **total permutations `P`** (`O(B log B + P)`) (`{code}`) |
+| 5. Spawn burst & chunks | 22 `_sendLevelData` + 7 `_sendAdditionalLevelData` + `ClientBlobCache` | Per-tick chunk send budget (`20` or `40`), `10 MiB` packet cap | Recipe/item/biome/actor ID payloads, cache-miss chunks (`{code}`) |
+| 6. Spawn completion gate | `PlayStatus(PlayerSpawn)`, `SetLocalPlayerAsInitializedPacket` (`0x71`) | Sent once after two ECS components (`0x48F5D1E7 == 0x10`, `0x9557C713 == 0`) pass | Waiting on prior stages (`{code}`) |
+
+## 2. Why Custom Blocks and Permutations Slow Down Joins
+
+Custom blocks render far more cheaply than entities at high instance counts, yet **every join** pays a synchronous CPU cost that scales with **total permutations `P = sum(permutations per block)`**, not just block count `B`. `{code}`
+
+### 2.1 Synchronous StartGamePacket Checksum: O(B log B + P)
+
+In Windows client `1.26.71.1`, `ClientNetworkHandler::handle(StartGamePacket)` sits at RVA `0x3f0a740..0x3f0f651` (20,241 B, vtable VA `0x1504848b0`, `0x104846b0 + 0x200`). It disconnects with code `0x94` if `[rcx + 0x48] == 0`. Static inspection of all `4,272` instructions and `73` unique direct call targets shows **zero `TaskGroup` or worker-pool dispatches**: checksum verification and packet setup run **synchronously on the packet-handling thread**. `{code}`
+
+At `0x3f0e8e1..0x3f0e9f6`, the handler passes the global `BlockTypeRegistry` pointer (`0x13a65778`) to `0x4d524d0..0x4d52725` and compares the result with the server's 64-bit checksum at `[StartGamePacket + 0x680]`. If `serverChecksum != 0 && localChecksum != serverChecksum`, the client disconnects with `"BlockTypeRegistry checksums did not match between server and client"` (`.rdata` `0x10837112`). `{code}`
+
+```cpp
+// Verified pseudo-code summary for Windows Client 1.26.71.1 RVA 0x4d524d0..0x4d52725
+uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Filter& filter) {
+    std::string digestBytes; // stack buffer, heap-reallocates as P grows
+    // std::map (RB-tree) in-order traversal: O(B log B)
+    for (const auto& node : reg.mBlockMap) {
+        const BlockType* block = node.value;
+        if (!block) continue;
+        if (block->flag_198 != 0 && filter.flag_18 != 0) continue;
+        if (block->flag_186 == 1 && filter.flag_07 == 0 && !checkFeatureFlag(&filter, &block->flag_180)) {
+            continue;
+        }
+        // Inner loop over every BlockPermutation pointer: O(P) total
+        for (const BlockPermutation* perm : block->permutations) {
+            if (!perm) continue;
+            std::string serialized;
+            perm->vtable_f8->serializeState(serialized); // [perm+0xf8] vtable+0x20 virtual call
+            uint64_t h = XXH64(serialized.data(), serialized.size(), /*seed=*/0); // 0x140bbc9d0
+            digestBytes.push_back(static_cast<uint8_t>(h & 0xFF));
+        }
+    }
+    return XXH64(digestBytes.data(), digestBytes.size(), /*seed=*/0);
+}
+```
+
+Why this hurts join time: `{code}`
+
+- **Single-threaded `O(B log B + P)`**: After walking the `BlockType` RB-tree, the loop invokes a virtual state serializer and `XXH64(..., seed=0)` (`0x140bbc9d0`, the same hash helper used by `ClientCacheMissResponsePacket`) for **every single `BlockPermutation`**, pushes 1 byte into `digestBytes`, and hashes `digestBytes` again at the end.
+- **Allocator churn**: Any serialized permutation state `>= 16 B` exceeds SSO and triggers a heap allocation/free per permutation, while `digestBytes` itself can reallocate multiple times as `P` grows. `{inferred}`
+- **Cartesian state explosion**: Putting 4 independent 16-value states on one block creates `16^4 = 65,536` permutations; 10 booleans create `2^10 = 1,024`. Each multiplies synchronous `StartGamePacket` processing time directly. `{inferred}`
+
+### 2.2 Per-Permutation JSON and Molang Parsing Cost
+
+Called by the top-level block definition loader (`0xa2f4de0..0xa2f5472`), the permutation JSON parser shows matching validation bytecode in **Client `0xa2d9990..0xa2dd2a5`** (14,613 B, `3,311` instructions, `50` direct calls, no `TaskGroup` calls) and **BDS `0x4126280..0x4129b70`**. `{code}`
+
+Inside the loop, every `"permutations"` entry incurs: `{code}`
+
+- **Schema & format checks**: requires `format_version >= 1.19.70`, verifies `"permutations"` is an array of objects (Client `0xa2dbfe3` / BDS `0x41288e3`).
+- **Molang `"condition"` parsing**: reads `"condition"` (Client `0xa2da64c`), checks it is a string, and parses the Molang expression (`"permutation condition failed to parse"`).
+- **Linear `"minecraft:unit_cube"` scan**: linearly searches the block component vector (stride `0x10`) for `"minecraft:unit_cube"` (Client `0xa2dbeaa..0xa2dbf7a` / BDS `0x41287aa..0x412887a`).
+- **Component linked-list & bitmask check**: walks `[r15 + 0x18]` testing `byte[node + 0x6c]` against bitmask `0x20220` (bits `5, 9, 17`) (Client `0xa2dbf91..0xa2dbfc4` / BDS `0x4128891..0x41288c4`).
+- **Pairing & bounds checks**: enforces `geometry` + `material_instances` pairing, rejects disallowed permutation components, and validates random-offset collision box min/max bounds.
+
+On the rendering side, `BlockGraphics` setup (`0x1b73600..0x1b75345`) and the **boolean-only** `bone_visibility` validator (`0x710a660..0x710aacb`) were also located. `{code}`
+
+For runtime IDs, BDS parses `block-network-ids-are-hashes` at `0x819fe1..0x81a00b` into `PropertiesSettings + 0x5e9` with constructor default **`true`** (`0x7ec572`). The shared Cereal schema field `"BlockNetworkIds Are Hashes"` (hash `0xf6b274c6`) appears in both BDS (`0x258995f`) and Client (`0x6b1f33f`). Proving that `[StartGamePacket + 0x688]` binds to this exact Cereal field was not traced in this static pass. `{code}`
+
+### 2.3 Existing Measurement: Loading Latency vs. Runtime FPS Tradeoff
+
+Measurements already recorded in [performance.mdx](performance.mdx) match the `O(P)` static structure:
+
+- **Custom blocks vs. entities** ([performance.mdx](performance.mdx), "Measuring join time"): drawing the same shape as entities took `4,005 ms` of client loading, whereas adding 2 custom blocks (`37,249` states each, **`74,498` permutations total**) took **`9,019 ms` (+5.0 s)**. Yet with `12,083` filled cells rendered, FPS was `7–20` for entities versus **`184` (1% low `60`)** for custom blocks. `{measured}` (cross-referenced from existing wiki page; build/date not recorded in source entry)
+- **Shrinking geometries & textures** ([performance.mdx](performance.mdx), 2026-11-09, single run each on a real device, platform unrecorded): cutting the encrypted total of six packs from `2.96 MB` to `1.26 MB` (default pack `2.51 MB` → `0.85 MB`) lowered total join time from `17,629.5 ms` to `11,407.1 ms` (**-35%**), login-to-pack-complete from `4,971.6 ms` to `3,041.2 ms` (**-39%**), and client loading from `12,657.9 ms` to `8,365.3 ms` (**-34%**) by collapsing connection shapes into one geometry with per-permutation `bone_visibility`, deduplicating textures, and removing unused assets. Treat single runs as directional only. `{measured}`
+
+The practical question is therefore **whether an asset will be placed densely enough in the world to justify paying its `O(P)` `StartGame` checksum tax (`0x4d524d0`) on every player join**. `{inferred}`
+
+## 3. Why Large Add-ons and Resource Packs Slow Down Joins
+
+Even with modest permutation counts, pack count, encryption/compression format, atlas registrations, split script packs, and transport defaults compound join latency.
+
+### 3.1 Pack Decryption, Decompression, and TextureAtlas Parsing
+
+Static analysis of Client `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`) verifies these pack-handling stages: `{code}`
+
+- **Pack stack lookup**: `ResourcePackManager::getPackStackIndexOfResource` (`0x6420a70..0x6420c7b`). More packs expand resource lookup and stack resolution overhead.
+- **Compression libraries**: both Client and BDS statically link **`zlib 1.3.1`** and **`snappy`**.
+- **Encrypted packs & `brpak` archives**: OpenSSL **`AES-256-CFB8`** (`EVP_DecryptUpdate` fn `0x63090`, `EVP_DecryptFinal_ex` fn `0x637d0`), `contents.json` handlers (`0x2d6e4d0..0x2d6f2bf`, `0x2d75930..0x2d75d81`), and `content.zipe` / `brpak` archive loaders (`0x2d6dc10..0x2d6e23d`, `0x2d834b0..0x2d85a36`) are present.
+  - Because CFB8 is a byte-at-a-time streaming feedback mode, decrypting large compressed ZIP entries layers decryption overhead on top of `zlib` inflate. Encrypted bytes also have high entropy and barely compress under Deflate (see [resource-pack-delivery.mdx](resource-pack-delivery.mdx) for measured size deltas). `{inferred}`
+- **`TextureAtlas` JSON parser** (`terrain_texture.json`, `item_texture.json`, RVA `0x3304460..0x3306372`, 7,954 B, `1,719` instructions):
+  - Verified keys & defaults: `"texture_atlas"`, `"texture_name"`, `"texture_data"`, `"padding"` (`[this + 0xf8]`, default **`0`**), `"num_mip_levels"` (`[this + 0xfc]`, default **`1`**), `"default_leather_color"`, `"default_horse_leather_color"`, plus per-entry `"quad"`, `"textures"`, `"mip_fade_amount"`, `"mip_fade_color"`, `"additive"`. `{code}`
+  - Every unique atlas entry adds a file lookup, image decode, `num_mip_levels` mipmap passes, and an atlas tile padded by `padding` texels. Registering identical PNGs under multiple short names wastes decode and atlas space. `{inferred}`
+- **Split script pack contexts**: in BDS `1.26.65.1` (no players, 2026-12-07), loading 1, 5, and 20 empty script packs (empty `runInterval` + empty `entitySpawn` listener) increased working-set memory linearly by about **`9.3 MB` per pack**, while average tick interval differed by `< 0.4 ms` ([performance.mdx](performance.mdx)). `{measured}` Splitting one add-on into many packs multiplies script contexts as well as manifest/`contents.json` lookups. `{inferred}`
+
+### 3.2 Transport Layer: Hardcoded zlib level=7, Download Modal, and Sliding Window
+
+Verified transport-layer constraints in BDS `1.26.71.1` and Client `1.26.71.1`: `{code}`
+
+- **BDS wire compressor hardcoded to `zlib level=7`** (`native-notes/bds-1-26-71-join-and-network.md`):
+  - Dispatcher `0x1343250` skips the compress branch when `compression-threshold == 0` or `payload.size() < threshold` (invoking `level=0` raw deflate when `+0x59 == 0`).
+  - At or above threshold, `compression-algorithm=snappy` calls `snappy::Compress` (`0x002aaf0`, header `0x01`), whereas `zlib` **or any unknown/empty value** silently falls back to **`zlib 1.3.1` `level=7`** (`windowBits=-15`, `memLevel=8`, `strategy=0`, `128 KiB` scratch buffer, header `0x00`).
+  - Vanilla BDS exposes no `server.properties` key to lower `zlib` level. For comparison, the Go Flate benchmark in [performance.mdx](performance.mdx) (`128 KB` sample, 4 cores) measured level 1 at `1.17 ms / 16,952 B`, level 3 at `1.82 ms / 15,553 B`, and level 6 at `5.50 ms / 13,903 B`. `{measured}`
+- **Download confirmation modal threshold** (`native-notes/server-join-and-chunks-client-1-26-71.md`, `0x1468371A0`):
+  - When `byte[rsi + 0xF1A] == 1`, service `0x153980CF8` vtable `+0x60` selects either **`50 MiB` (`0x3200000`)** or **`100 MiB` (`0x6400000`)**; total pack size below that threshold auto-accepts without showing the modal.
+- **Parallel chunk download window (`100`)** (`0x1431a4be9`, `0x143170430`, `0x143171E30`):
+  - Client starts with `min(mChunkCount, 100)` (`0x64`) concurrent `ResourcePackChunkRequestPacket` requests, sorts out-of-order arrivals (`0x14117B5C0`), and refills the sliding window one request at a time as contiguous indices drain.
+- **`cdn_config.json` fallback & console skip** (`0x7e13d5`, `0x1217ae6`, `0x121da80`):
+  - The filename is SSO-inlined (absent from `.rdata` string scans).
+  - Platforms `"playstation_4_pro"` and `"playstation_5_emu"` clear the CDN list and skip CDN delivery.
+  - Any mismatch (`cdnEntries.size() != packInfos.size()` or mismatched `packIdVersions`) logs `"Reverting to legacy world pack downloading."` and falls back to server-sent chunks.
+- **Single-packet cap**: all eight checked join/pack/chunk packets on the client cap payload size at `0xA00000` (**`10 MiB`**).
+
+### 3.3 Join Burst Registry Packets (22 + 7)
+
+BDS `1.26.71.1`'s world-init burst (`native-notes/bds-1-26-71-packet-lifecycle.md`; see also `docs/server/packet-lifecycle-and-limits.mdx`) sends three stages: `{code}`
+
+- **Stage 4A — `_sendLevelData` (`0x121ff40..0x1222b8c`)**: **22 packets** (`DimensionDataPacket`, `JigsawStructureDataPacket`, `VoxelShapesPacket`, `StartGamePacket`, `SyncActorPropertyPacket`, `ItemRegistryPacket`, `SetSpawnPositionPacket`, `SyncWorldClocksPacket`, `SetDifficultyPacket`, `SetCommandsEnabledPacket`, `LevelEventPacket`, `UpdateAdventureSettingsPacket`, `UpdateAbilitiesPacket`, `GameRulesChangedPacket`, `PlayerListPacket`, `BiomeDefinitionListPacket`, `AvailableActorIdentifiersPacket`, `PlayerFogPacket`, `FeatureRegistryPacket`, `CameraPresetsPacket`, `CameraAimAssistPresetsPacket`, `CameraSplinePacket`).
+- **Stage 4B — `_sendAdditionalLevelData` (`0x1223620..0x1225586`)**: **7 packets** (`OnScreenTextureAnimationPacket`, `UpdateAttributesPacket`, `CreativeContentPacket`, `TrimDataPacket`, `CraftingDataPacket`, `EducationSettingsPacket`, `CodeBuilderPacket`).
+- **Stage 4C**: `AvailableCommandsPacket (76)`, `NetworkChunkPublisherUpdatePacket (121)` + initial chunks, `PlayStatusPacket (2)` (`PlayerSpawn`).
+
+Dispatch status for the heaviest join registry packets in Client `1.26.71.1`: `{code}`
+
+| Packet | ID | Client Dispatch Status | Note |
+| --- | --- | --- | --- |
+| `ResourcePackStackPacket` | `0x07` | `dispatch=null` (serializer `0x6cbb110`) | Concrete receive handler unlocated |
+| `StartGamePacket` | `0x0B` | `ClientNetworkHandler` `+0x200` (`0x3f0a740`) | Synchronous; runs `0x4d524d0` `XXH64` checksum |
+| `CraftingDataPacket` | `0x34` | `dispatch=null` (serializer `0x89cc250`) | Unused recipes bloat join burst |
+| `AvailableActorIdentifiersPacket` | `0x77` | `dispatch=null` (serializer `0x45c2c00`) | Watch accumulated template actor IDs |
+| `BiomeDefinitionListPacket` | `0x7A` | `dispatch=null` (serializer `0x45cdb80`) | Biome registry burst |
+| `CreativeContentPacket` | `0x91` | `dispatch=null` (serializer `0x89ddaf0`) | Full creative catalog payload |
+| `ItemRegistryPacket` | `0xA2` | `slot 79` (`0xe67aa0` stub, serializer `0x43bf370`) | Concrete override unlocated |
+
+## 4. Actionable Optimization and Workaround Playbook
+
+All recommendations below rest on the verified `{code}` facts above; actual wall-clock savings depend on your pack contents, hardware, and network and remain `{inferred}` or `{needs measurement}` until benchmarked.
+
+### 4.1 Permutation Collapse and Visual Offloading
+
+1. **Collapse permutations with `bone_visibility`**: Instead of exploding Cartesian states across multiple geometries, combine visual variants into **one geometry** controlled by boolean `bone_visibility` rules (or bit-packed states). This cuts both the `O(P)` `XXH64` checksum loop (`0x4d524d0`) and per-permutation Molang/`unit_cube` parsing (`0xa2d9990`). Note `bone_visibility` only supports boolean values (`0x710a660`). `{code}` / `{inferred}`
+2. **Offload high-variant visuals off custom blocks**: For decorative props, furniture, signage, or seasonal variants with `16–32+` states that are not tiled in the thousands, prefer **one lightweight base/collision block plus an entity or attachable visual** (or fake-block packet tricks; see [fake-blocks-and-chunks.mdx](fake-blocks-and-chunks.mdx) and [custom-items-and-blocks.mdx](custom-items-and-blocks.mdx)). Reserve heavy custom blocks for terrain/building sets where high-density rendering wins on FPS ([performance.mdx](performance.mdx)). `{inferred}`
+3. **Keep `block-network-ids-are-hashes=true`**: Retain the BDS default (`0x7ec572`) so block runtime IDs stay stable across add-on reordering without causing full-order churn or `BlockTypeRegistry` checksum mismatch kicks (`0x3f0e913`). `{code}` / `{inferred}`
+
+### 4.2 Resource Pack and CDN Pipeline
+
+1. **Content-hash `UUID + version` caching**: Bump `manifest.json` versions strictly when shipped bytes change—never from ephemeral build timestamps—and never reuse an old version number ([resource-pack-delivery.mdx](resource-pack-delivery.mdx)). `{inferred}`
+2. **Minify JSONs**: Strip comments (`//`, `/* */`) and whitespace from `.json` files (leave `manifest.json` intact) to cut size and parsing work. `{inferred}`
+3. **Deduplicate textures**: Reuse identical PNGs by path in `terrain_texture.json`/`item_texture.json` instead of registering copies under multiple names, avoiding redundant `TextureAtlas` (`0x3304460`) decodes, mipmaps, and `padding` tiles. `{inferred}`
+4. **Test Store-mode ZIP for `AES-256-CFB8` encrypted packs**: Encrypted entries do not deflate meaningfully, so packing them uncompressed (`Store`) avoids paying both decrypt and inflate CPU (and double-compress bloat if a CDN already serves HTTP compression). Exact runtime savings are `{needs measurement}`.
+5. **`cdn_config.json` hygiene**:
+   - Keep `packIdVersions` strictly synced with required server packs to prevent `"Reverting to legacy world pack downloading."` (`0x121da80`). `{code}`
+   - Serve correct `Content-Type` (`application/zip`) and `Content-Length` headers ([resource-pack-delivery.mdx](resource-pack-delivery.mdx)).
+   - Because `"playstation_4_pro"` and `"playstation_5_emu"` skip CDN (`0x1217ae6`), keep the **non-CDN fallback `< 50 MiB`** to stay below the download confirmation modal (`0x1468373a8`). `{code}` / `{inferred}`
+6. **Consolidate packs / use subpacks**: Fewer packs avoid per-pack script contexts (~`9.3 MB` each in BDS `1.26.65.1`) and extra `ResourcePackManager` stack lookups. Use subpacks when only optional high-res textures vary. `{inferred}`
+
+### 4.3 Transport Compression, Caching, and Registry Trimming
+
+1. **Use `snappy` (or custom Flate level 1 on Dragonfly/proxies)**: Because vanilla BDS hardcodes `zlib level=7`, switch to `compression-algorithm=snappy` when CPU or join burst latency dominates. Rare legacy-client/first-gen PS4 caveats are noted in [performance.mdx](performance.mdx). On Dragonfly/gophertunnel servers or proxies, register a level-1 Flate compressor under the Flate ID ([dragonfly-notes.mdx](dragonfly-notes.mdx)). `{code}` / `{inferred}`
+2. **Tune `compression-threshold`**: The default `1` compresses almost every packet. Values such as `512–2048` with `snappy` (or higher with `zlib`) skip wasting CPU on tiny packets. `{inferred}`
+3. **Keep `ClientBlobCache` (`XXH64`) enabled**: The client validates chunk blobs with `XXH64(seed=0)`, batches up to `4,095` hashes per `ClientCacheBlobStatusPacket`, and prunes entries older than `300 s` (`native-notes/server-join-and-chunks-client-1-26-71.md`). Leave it enabled for hubs, lobbies, and recurring SMPs so unchanged sections skip re-transmission and re-compression. `{code}` / `{inferred}`
+4. **Trim unused join registry data**: Remove unused recipes (`CraftingDataPacket`), items (`ItemRegistryPacket`), creative entries (`CreativeContentPacket`), biomes (`BiomeDefinitionListPacket`), and template actor identifiers (`AvailableActorIdentifiersPacket`) to shrink the 22+7 spawn burst and stay well under the `10 MiB` single-packet cap. `{inferred}`
+
+| Optimization | Target Bottleneck | Engine Fact (`{code}`) | Expected Effect & Status |
+| --- | --- | --- | --- |
+| Permutation collapse + `bone_visibility` | `StartGame` checksum & JSON parse | `0x4d524d0` `O(P)`, `0xa2d9990`, `0x710a660` | Shorter sync join load `{inferred}` / `{needs measurement}` |
+| Offload high-variant props to entities/attachables | Join-time `O(P)` tax for unused states | `0x3f0a740` synchronous handler | Faster join vs FPS tradeoff `{inferred}` |
+| Keep `block-network-ids-are-hashes=true` | ID churn & checksum mismatch kicks | BDS `0x7ec572` default, `0x3f0e913` | Stable runtime IDs `{inferred}` |
+| Content-hash `UUID + version` cache | Unnecessary re-download & re-parse | Client cache key behavior | Returning players skip download `{inferred}` |
+| JSON minify + texture deduplication | Download & `TextureAtlas` work | `0x3304460` (`padding`, `num_mip_levels`) | Smaller packs & atlas footprint `{inferred}` |
+| Store-mode ZIP for encrypted packs | Decrypt + inflate double CPU | `AES-256-CFB8` (`0x63090`), `zlib 1.3.1` | Savings unmeasured `{needs measurement}` |
+| `cdn_config.json` + `<50 MiB` fallback | Direct chunk bottleneck & modal | `0x121da80`, `0x1217ae6`, `0x1468373a8` | Offloaded pack delivery `{inferred}` |
+| Consolidate packs / use subpacks | Script contexts & stack lookups | `0x6420a70` (existing `9.3 MB`/pack `{measured}`) | Lower RAM & parse overhead `{inferred}` |
+| `snappy` + `compression-threshold` | BDS `zlib level=7` CPU cost | `0x1343250`, `0x002aaf0` | Lower server compress latency `{inferred}` / `{needs measurement}` |
+| Keep `ClientBlobCache` enabled | Repeat-join chunk re-transfer | `0x140bbc9d0` `XXH64`, `4,095` batch | Fewer resent chunk blobs `{inferred}` |
+| Trim unused registry payloads | 22+7 join burst payload | `_sendLevelData`/`_sendAdditionalLevelData`, `10 MiB` | Smaller spawn burst `{inferred}` |
+
+## 5. What Remains Unlocated and Unmeasured
+
+Static gaps and pending runtime benchmarks from this `1.26.71.1` pass: `{needs measurement}`
+
+- **Unlocated statically**:
+  - Exact `BlockType` Cartesian state-expansion loop producing `BlockPermutation` objects.
+  - FNV-1a block runtime-ID hashing loop and Cereal binding proof linking `"BlockNetworkIds Are Hashes"` to `StartGamePacket + 0x688`.
+  - `BlockTessellator` / `GeometryGroup` mesh-bake internals and worker-thread usage.
+  - `TextureAtlas` stitching, mipmap generation, max dimension/GPU memory limits, and threading (only the JSON parser was read).
+  - Concrete client receive handlers for `ResourcePackStackPacket`, `ItemRegistryPacket`, `CreativeContentPacket`, `CraftingDataPacket`, `BiomeDefinitionListPacket`, and `AvailableActorIdentifiersPacket`.
+  - `ZipPackAccessStrategy` decompression threading and eager-vs-lazy decryption for encrypted packs.
+  - Client-side enforcement of fixed chunk size (`102,400 B`) and the exact condition returned by service `0x153980CF8` vtable `+0x60` (`50 MiB` vs `100 MiB`).
+- **Pending runtime trials (`trials/server-join-and-chunks/`)**:
+  - `C · 19` repeated join timing matrix (pack size, permutation count, `snappy` vs `zlib level=7`, Store vs Deflate encrypted packs, cold vs warm `ClientBlobCache`) plus millisecond profiles for `0x4d524d0`, `0xa2d9990`, `0x3304460`, and `AES-256-CFB8`.
+  - `A · 5` pack-policy tests (`texturepack-required` on/off × cold/warm cache) covering the download modal and decline disconnect path.
+  - The automation runner `trials/server-join-and-chunks/run-nel-client-trial.mjs` has only passed `--dry-run`; actual runs are blocked until Minecraft Appx (`Microsoft.MinecraftUWP_8wekyb3d8bbwe`) is registered on the active OS boot (`trials/server-join-and-chunks/README.md`).
+
+## 6. Repeatable Static Locators and Reference Notes
+
+| Target | Binary | Exact Locator (`1.26.71.1`) |
+| --- | --- | --- |
+| `ClientNetworkHandler::handle(StartGamePacket)` | Client | `"BlockTypeRegistry checksums did not match between server and client"` @ `0x10837112` → `0x3f0a740..0x3f0f651` (vtable VA `0x1504848b0`) |
+| `BlockTypeRegistry` checksum (`O(P)` `XXH64`) | Client | Direct call `0x3f0e8ef` → `0x4d524d0..0x4d52725` (`XXH64` @ `0x140bbc9d0`) |
+| Block permutation JSON / Molang parser | Client / BDS | Client `0xa2d9990..0xa2dd2a5` / BDS `0x4126280..0x4129b70` (`unit_cube`, `0x20220`) |
+| `bone_visibility` boolean validator | Client | `"bone_visibility \| %s"` @ `0x10b7f53b` → `0x710a660..0x710aacb` |
+| `block-network-ids-are-hashes` default | BDS | `"block-network-ids-are-hashes"` @ `0xbbcdb97` → `0x819fe1` (`+0x5e9`), ctor `0x7ec572` (`true`) |
+| `TextureAtlas` JSON parser | Client | `"num_mip_levels"` @ `0x10857ee1` → `0x3304460..0x3306372` (`padding` `+0xf8`, `num_mip_levels` `+0xfc`) |
+| OpenSSL `AES-256-CFB8` / `contents.json` / `brpak` | Client | `EVP_DecryptUpdate` `0x63090`, `EVP_DecryptFinal_ex` `0x637d0`, `contents.json` `0x2d6e4d0`, `content.zipe` `0x2d834b0` |
+| Packet compression dispatcher (`zlib level=7` / `snappy`) | BDS | vtable slot `0xb8a6b28` → `0x1343250` (`deflateInit2_` `0x1269d88`, `snappy` `0x002aaf0`) |
+| `cdn_config.json` fallback & console skip | BDS | SSO `0x7e13d5` → `0xd75980`, platform skip `0x1217ae6`, fallback `0x121da80` |
+| Download modal & 100-request window | Client | Modal `0x1468371A0` (`0x3200000` / `0x6400000`), window `0x1431a4be9` (`0x64`) |
+| World-init spawn burst (22 + 7) | BDS | `_sendLevelData` `0x121ff40..0x1222b8c`, `_sendAdditionalLevelData` `0x1223620..0x1225586` |
+
+Reference notes and kits:
+- `native-notes/client-1-26-71-join-loading-bottlenecks.md`
+- `native-notes/bds-1-26-71-join-and-network.md`
+- `native-notes/server-join-and-chunks-client-1-26-71.md`
+- `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `docs/server/packet-lifecycle-and-limits.mdx`
+- `trials/server-join-and-chunks/README.md`

@@ -1,0 +1,383 @@
+---
+title: "이동, 낙하, 겉날개, 유체, 서버 권위 물리"
+description: "Windows BDS 1.26.71.1 정적 분석 기준 중력·점프·마찰·낙하 피해·겉날개·폭죽·수영·유체 흐름·거품 기둥·급류·server.properties 이동 검증 상수와 수식"
+sidebar_position: 11
+sources: [private-research]
+---
+
+:::note[검증 표기와 범위]
+이 페이지의 수식·상수·오프셋은 Windows BDS `1.26.71.1`(`bedrock_server.exe`, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`) 정적 분석 결과를 기준으로 하며, 클라이언트 `1.26.71.1`(`Minecraft.Windows.exe`, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`)과 읽기 전용 바이트/상수 동등성을 교차 확인했다. 서버·클라이언트 바이너리는 실행하지 않았으므로 모든 정적 분석 항목은 `{코드}`, 런타임 미확인·미위치 항목은 `{실측 필요}`로 표기한다.
+:::
+
+## 개요와 검증 기준
+
+커스텀 서버 구현, 안티치트 보정, 애드온 물리 튜닝 시 자주 쓰이는 베드락 이동·유체·서버 권위 검증 수식을 한 페이지에 모았다. 원문 리버스 노트와 추후 실측 계획 위치는 아래와 같다.
+
+- 이동·마찰·낙하·겉날개·폭죽: `native-notes/bds-1-26-71-movement-and-elytra.md` `{코드}`
+- 수영·물/용암·거품 기둥·산소·급류: `native-notes/bds-1-26-71-swimming-and-fluids.md` `{코드}`
+- 서버 권위 이동·`server.properties`·사거리 검증: `native-notes/bds-1-26-71-server-auth-movement.md` `{코드}`
+- 런타임 실측(예정) 디렉터리: `trials/bds-physics-and-combat/` `{실측 필요}`
+
+커스텀 액체 JSON 정의와 월드 생성 연동은 [커스텀 액체](../content/custom-fluids.mdx)를 참고한다.
+
+## 중력, 수직 항력, 비-몹 엔티티
+
+### 몹·플레이어 중력 시스템
+
+몹·플레이어 중력 시스템(`0x6e08220`)은 엔티티 플래그와 수직 속도(`vy`), `MobEffect::SLOW_FALLING` 보유 여부로 중력 가속도를 고른다. `{코드}`
+
+- `vy < 0.0f`이고 `SLOW_FALLING`이 활성인 경우: 중력 **`-0.01f`**, 컴포넌트 `[+4]`에 `hasSlowFalling = 1` 기록. `{코드}`
+- 그 외의 경우: 중력 **`-0.08f`**, 컴포넌트 `[+4]`에 `hasSlowFalling = 0` 기록. `{코드}`
+- `Actor::checkFallDamage`(`0x178fc70`, 내부 `0x178fda2..0x178fdaa`)는 `[+4]`가 0이 아니면 `fallDistance`를 **`0.0f`**로 초기화하고 즉시 반환한다. `{코드}`
+
+### 기본 액터 수직 항력과 폴백 중력
+
+- 일반 폴백 경로(`0x348a476..0x348a49d`)는 `!hasNoGravity`이고 공중 부양(`Levitation`, 효과 ID `24` / `0x18`)이 없을 때 다음 식을 적용한다. `{코드}`
+
+```c
+vy = (vy - 0.08f) * 0.98f;
+```
+
+- 공용 감쇠 리프(`0x6db0640..0x6db067f`)는 3축 속도에 `0.98f`를 곱하고 `*speed`에 `0.9f`를 곱한다. `{코드}`
+- 유체 침강 단계(`0x70fe160..0x70fe185`)는 `vy += -0.04f`를 적용한다. `{코드}`
+
+### 비-몹 엔티티 물리
+
+| 엔티티 / 경로 | 함수 RVA | 틱당 중력 | 항력 (공중 / 지면) | 비고 |
+|---|---|---|---|---|
+| `FallingBlock` | `0x4695410` | **`-0.04f`** | 3축 **`0.98f`** | 중력과 항력 사이에서 `Actor::move` 호출 `{코드}` |
+| `ItemActor` | `0x4699d30` | **`-0.04f`** | 공중 **`0.98f`** / 지면 **`blockFriction * 0.98f`** (기본 `0.588000059f`) | 수중 부력: `vy = (vy + 0.0005f) + (0.06f - (vy + 0.0005f)) * 0.01f`, XZ `×0.99f` `{코드}` |
+| `ExperienceOrb` *(추론)* | `0x46919c0` | **`-0.04f`** | 공중 **`0.98f`** / 지면 **`blockFriction * 0.98f`** (기본 `0.588f`) | 6000틱 디스폰(`0x176f`), 블록 밀어내기 `vy = 0.2f`, 지면 반발 `×-0.5f` `{코드}` |
+| `PrimedTnt` *(추론)* | `0x46a1250` | **`-0.04f`** | 3축 **`0.98f`** | 지면에 있고 `!hasNoGravity`면 중력 생략 `{코드}` |
+| 미식별 수중 항력 액터 | `0x469dea0` / `0x469eb70` | — | **`0.96f`** 또는 **`0.997f`** | `0x1417916f0` 반환값으로 분기 `{코드}` |
+
+`Arrow`, `Throwable`(눈덩이·달걀·엔더 진주), `ThrownPotion`의 `normalTick`과 `Levitation`(`0.05 * (amp + 1)` 보간) 식은 이번 패스에서 위치하지 못했다. `{실측 필요}`
+
+## 점프와 자동 스텝 물리
+
+### 점프 임펄스와 스프린트 점프
+
+`MobJumpSystem` 핵심 임펄스(`0x6dac860`)는 블록 플래그·액체 여부·점프 강화·스프린트 상태를 순서대로 반영한다. `{코드}`
+
+1. **블록 배율**: 발 위치(`floor(y)`) 또는 한 칸 아래 블록에 플래그 비트 `0x40000000`이 있으면 **`0.6f`**, 없으면 `1.0f`. *(해당 비트를 켜는 전체 블록 목록은 미열거 `{실측 필요}`)* `{코드}`
+2. **기본 수직 속도**: 유체/특수 분기 **`0.2f`**, 일반 **`0.42f`** (`JumpControl` 가상 슬롯 `+0x28`으로 재정의 가능). `{코드}`
+3. **Jump Boost 적용**: `{코드}`
+
+```c
+if (hasEffect(JUMP_BOOST))
+    jumpVy += (amplifier + 1) * 0.1f;
+vy = max(vy, (base + jumpVy) * blockJumpMult);
+```
+
+4. **스프린트 점프 수평 부스트**(`byte [rbx] & 8`): 65536-엔트리 사인/코사인 LUT(`0xdf77e40`)로 **`0.2f`** 수평 임펄스를 더한다. `{코드}`
+
+```c
+float yawRad = yaw * 0.0174532924f;
+uint16_t idx = (uint16_t)(yawRad * 10430.3779f); // 65536 / (2 * pi)
+vx -= sinLUT[idx] * 0.2f;
+vz += cosLUT[(uint16_t)(idx + 16384)] * 0.2f;
+```
+
+보조 경로 `0x6dacc70`, `0x6dae2e0`도 동일한 `0.42f` / `0.2f` 및 `(amp + 1) * 0.1f` 규칙을 공유한다. `{코드}`
+
+### jumpDelay와 액체·가루눈 점프
+
+- `MobJumpSystem` 람다(`0x6dae4f0`, vtable `0xba8bb70`)는 `vy = 0.15f` 분기에서 **`jumpDelay = 10`틱**(`0xa`)을 `[rsi + 0x10]`에 저장한다. `{코드}`
+- 참고로 문자열 `"jump_delay"`는 플레이어 점프 지연이 아니라 `minecraft:movement.skip`(`regular_skip_data`/`fast_skip_data`, 기본 `30`/`20`틱) 소속이다. `{코드}`
+- 블록 플래그 `0x40000`/`0x80000` 및 `minecraft:powder_snow`(`0xe022c28`) 분기에서는 **`vy = 0.2f`**를 적용하며, 유체 점프 수직 스텝 상수로 **`0.028f`**와 **`0.04f`**를 사용한다. `{코드}`
+
+### 자동 스텝 높이
+
+`ServerVariableMaxAutoStepSystem`(`0x7112d60`)과 `ClientVariableMaxAutoStepSystem`(`0x710f940`)은 고정 `0.6f` 리터럴 대신 공용 상수 테이블 `0xba98898`을 참조한다. `{코드}`
+
+- 테이블 값: **`[0.5625f, 1.0625f, 0.5625f]`** (`9/16`, `17/16`, `9/16`). `{코드}`
+- 클라이언트 시스템은 블록 플래그 `0x40000000`(`0x710faac`)에 따라 오프셋 `+0`/`+4`/`+8`을 선택한다. `{코드}`
+
+## 마찰, 항력, 가속도, 속도 배율
+
+### 블록 마찰 계수
+
+`BlockLegacy::mFriction`(`+0x178`) 생성자 대입값과 JSON 스키마 제약은 다음과 같다. `{코드}`
+
+| 블록 / 제약 | 저장 RVA | `mFriction` | IEEE-754 hex |
+|---|---|---|---|
+| 기본 (`BlockLegacy` ctor) | `0x1fcd507` | **`0.6f`** | `0x3f19999a` |
+| `minecraft:ice` | `0x46f1a38` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:packed_ice` | `0x95a21b3` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:frosted_ice` | `0x9ab5967` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:blue_ice` | `0x93f5238` | **`0.989f`** | `0x3f7d2f1b` |
+| `minecraft:slime` | `0x94103c4` | **`0.8f`** | `0x3f4ccccd` |
+| `minecraft:honey_block` | `0x945c2c4` | **`0.8f`** | `0x3f4ccccd` |
+| 커스텀 `block_friction` JSON | `0x69fb8ba..0x69fb8c2` | **`[0.0f, 0.9f]`** | 범위 검증 |
+
+- `slime`, `honey_block`은 `[rcx + 0x16c]`에도 `0.8f`를 기록한다. `{코드}`
+- `minecraft:soul_sand`(해시 `0x93e2bb1cb7f99fc6`) 위에서는 마찰값에 **`1.225f`**를 곱한다(`0x9eadb59..0x9eadc28`). `{코드}`
+
+### 항력 계산과 0 스냅
+
+항력 시스템(`0x6e43630`, `0x6e06cc0`)의 동작은 다음과 같다. `{코드}`
+
+- **공중**: `vx`, `vz`에 **`0.91f`**를 곱한다. `{코드}`
+- **지면 / 보정**: `blockFriction * modifier` (기본 `0.6f * 0.91f = 0.546000063f`). 공중 항력 보정이 활성이면 `1.0f - max(0.0f, (1.0f - 0.91f) * airDragMod)`를 쓴다(리터럴 `0.0899999738f`). `{코드}`
+- **0 스냅**: `|v| <= FLT_EPSILON`(`1.1920929e-07f`)인 축은 `0.0f`로 자른다. `{코드}`
+
+### 가속도 계수 공식
+
+BDS는 미리 계산된 `0.21600002f`나 `0.16277136f` 상수를 저장하지 않고, 런타임에 **`0.546000063f` / `(friction * 0.91f)`의 세제곱**을 계산한다(`0x9eada60`). `{코드}`
+
+```c
+float drag = friction * 0.91f;
+if (drag == 0.0f || isAirDefault)
+    drag = 0.546000063f; // 0.6f * 0.91f (0x3f0bc6a9)
+float factor = 0.546000063f / drag;
+float accel  = baseSpeed * (factor * factor * factor);
+```
+
+### 속도 배율과 공중 제어
+
+- **스프린트 속도 부스트**(`0x2ae2642..0x2ae2707`): UUID `D208FC00-42AA-4AAD-9276-D5446530DE43`, 이름 `"Sprinting speed boost"`, 값 **`0.3f`**, 연산 **`2`(`MultiplyTotal`, 즉 `×1.3`)**. *(별도 위치 `0x28d3f42`의 `0.03f * (1.0f + 0.35f * level)`은 호출 주체 미확인 `{실측 필요}`)* `{코드}`
+- **공중 제어 가속도**(`0x22396c0`, 테이블 `0xb927f98`): 스프린트 **`0.026f`**, 일반 **`0.02f`**. `{코드}`
+- **웅크리기 가장자리 클램핑**(`SneakMovementSystem` `0x69bfdf0`): AABB 오프셋 `0.5f`, `1.01f`, `0.025f`를 사용. *(웅크리기 `0.3f`·아이템 사용 `0.2f` 입력 배율은 미추적 `{실측 필요}`)* `{코드}`
+
+## 낙하 피해와 착지 블록
+
+- **등록된 ECS 시스템**: `CheckFallDamageSystem`(`0xa0ae0c0` → `Actor::checkFallDamage` `0x178fc70`), `ValidateFallDamageSystem`(`0x710ce30`), `LadderResetFallDamageSystem`(`0xb33e6a0`). `{코드}`
+- **Slow Falling 면제**: `Actor::checkFallDamage`가 `[r12 + r15*8 + 4]` 플래그를 확인해 `fallDistance = 0.0f`로 초기화하고 반환한다. `{코드}`
+- **EPF / 가벼운 착지(Feather Falling) 감소**(`0x20f3839..0x20f385a`): 최대 80% 경감. `{코드}`
+
+```c
+int capped = (epf < 20) ? epf : 20;
+float mult = 1.0f + capped * -0.04f; // 최대 0.2f (80% 감소)
+```
+
+- **꿀 블록(`minecraft:honey_block`)**: 이벤트 핸들러 `0x46ef490`(`0x46ef576`)이 `fallDistance * 0.5f`를 `0x328a260`에 전달한다. `BlockLegacy` `slot[126]`은 `honey_block`이 `-1.0f`, `slime`이 `1.0f`를 반환한다. `{코드}`
+- **부분 미위치 항목**: 정확한 안전 낙하 거리(`3.0f` 차감), 건초 더미(`0.2f`), 침대(`0.5f` / `-0.66f` 바운스), 슬라임 바운스 부호 반전, 거미줄·가루눈 감속 배율, 종유석(`death.attack.stalagmite`) `2.0f` 배율은 이번 패스에서 디스어셈블되지 않았다. `{실측 필요}`
+
+## 겉날개 활공과 폭죽 로켓 부스트
+
+### GlideMoveSystem 수식
+
+`GlideMoveSystem`(`0x9ec7ae0`)의 한 틱 계산 전체는 다음과 같다. `{코드}`
+
+```c
+// 1. 느린 하강 시 낙하 거리 초기화 (0x9ec7b30)
+if (vy > -0.5f)
+    fallDistance = 1.0f;
+
+// 2. LUT(0xdf77e40) 기반 시선 벡터
+// look = (-cos(pitch) * sin(yaw), sin(-pitch), -cos(pitch) * cos(yaw))
+float pitchRad   = pitch * 0.0174532924f;
+float horizDir   = sqrtf(look.x * look.x + look.z * look.z);
+float horizSpeed = sqrtf(vx * vx + vz * vz);
+float lookLen    = sqrtf(look.x * look.x + look.y * look.y + look.z * look.z);
+float cosPitch   = cosLUT(pitchRad);
+float cosPitchSq = cosPitch * cosPitch * fminf(1.0f, lookLen / 0.4f);
+
+// 3. 중력 (Slow Falling 시 -0.01f, 일반 -0.08f)
+float g = hasSlowFalling ? -0.01f : -0.08f;
+vy -= g * (0.75f * cosPitchSq - 1.0f);
+
+// 4. 양력: 하강 속도를 전진 속도로 전환
+if (horizDir > 0.0f && vy < 0.0f) {
+    float lift = vy * -0.1f * cosPitchSq;
+    vy += lift;
+    vx += look.x * lift / horizDir;
+    vz += look.z * lift / horizDir;
+}
+
+// 5. 기수 올리기(pitchRad < 0): 수평 속도를 고도로 전환
+if (pitchRad < 0.0f) {
+    float d = horizSpeed * sinLUT(pitchRad) * -0.04f;
+    vy += d * 3.2f;
+    vx -= look.x * d / horizDir;
+    vz -= look.z * d / horizDir;
+}
+
+// 6. 조향 정렬 (계수 0.1f)
+if (horizDir > 0.0f) {
+    vx += (look.x / horizDir * horizSpeed - vx) * 0.1f;
+    vz += (look.z / horizDir * horizSpeed - vz) * 0.1f;
+}
+
+// 7. 폭죽 로켓 부스트 (부스트 컴포넌트 보유 시)
+vx += look.x * 0.1f + (look.x * 1.5f - vx) * 0.5f;
+vy += look.y * 0.1f + (look.y * 1.5f - vy) * 0.5f;
+vz += look.z * 0.1f + (look.z * 1.5f - vz) * 0.5f;
+
+// 8. 최종 활공 항력 (XZ 0.99f, Y 0.98f)
+vx *= 0.99f;
+vy *= 0.98f;
+vz *= 0.99f;
+```
+
+### GlideInputSystem과 폭죽 지속 시간
+
+- **`GlideInputSystem`(`0x9eabdc0`)**: 상태·점프 입력 조건에서 카운터가 **`>= 11`틱(`0xb`)**에 도달하면 `vy += 0.1f`를 더한다. `{코드}`
+- **`FireworksRocketActor` 지속 시간(`0x4697d60`)**: NBT `Fireworks.Flight`(바이트)를 읽어 수명을 정한다. `{코드}`
+
+```c
+int base = hasFlightTag ? (10 + 10 * flightPower) : 10;
+mLifeTime = base + random.nextInt(6) + random.nextInt(7);
+```
+
+| `Fireworks.Flight` | 틱 범위 | 초 환산 (20 TPS) |
+|---|---|---|
+| 태그 없음 | `10..21` | `0.50..1.05 s` `{코드}` |
+| `1` | `20..31` | `1.00..1.55 s` `{코드}` |
+| `2` | `30..41` | `1.50..2.05 s` `{코드}` |
+| `3` | `40..51` | `2.00..2.55 s` `{코드}` |
+
+## 수영, 물·용암 물리, 거품 기둥, 급류
+
+### 수영 상태 머신
+
+| 시스템 | 핵심 RVA | 검증된 규칙 |
+|---|---|---|
+| `SwimTriggerSystem` | `0x071354a0` | 시작: `!onGround`, `!swimming`, `look.y < 0.15f`(또는 수면 조건). 중지: 수평 입력 크기 `< 0.707106769f`(`1/√2`), 정지 플래그, 또는 `acos(lx²+lz²) * 57.2957764f > 45.0f && look.y > 0.0f` `{코드}` |
+| `SwimControlSystem` | `0x07134f10` | `lerp = flag ? 1.3f : (lookY < -0.2f ? 0.085f : 0.06f)`. 수면 조건에서 `delta.y = 0.0f`로 고정, 아니면 `delta.y += (lookY - delta.y) * lerp` `{코드}` |
+| `CurrentSwimAmountSystem` | `0x070dca60` | 수영/수평 자세면 `+0.1f`, 아니면 `-0.1f`를 `[0.0f, 1.0f]`로 클램프 `{코드}` |
+
+머리 위 공간 검사(`0x06f81a20`)는 `+1.8f` 높이와 `0.01f` 여유를 쓰며, `0x06f81461`은 `1.8f`와 `1.49f` 사이를 선택한다. 정확한 `0.6 × 0.6` 히트박스 리사이즈와 `1.62 → 0.4` 눈 높이 대입은 C++에서 미위치 상태다(`player.json` 데이터 주도 추정). `{실측 필요}`
+
+### 물·용암 항력, 중력, 침강, 벽 오르기
+
+- **수중 항력 + Depth Strider(`0x06e39f00`)**: `{코드}`
+
+```c
+float baseDrag = sprinting ? 0.9f : (hasWaterMovement ? waterMovement.dragFactor : 0.8f);
+float ds = clamp((float)depthStriderLevel, 0.0f, maxLv);
+if (!onGround) ds *= 0.5f;
+float drag = baseDrag + (0.546000063f - baseDrag) * (ds / maxLv);
+if (swimSpeedMultiplier > 1.0f) drag = baseDrag;
+delta.x *= drag;
+delta.y *= 0.8f; // 스프린트·Depth Strider 중에도 수직 항력은 0.8f 고정
+delta.z *= drag;
+```
+
+- **물·용암 중력**(`0x06e07c70`, `0x06e07f10`): 둘 다 **`-0.02f`**. `{코드}`
+- **침강 입력**(`WaterSinkInputSystem` `0x070fe160`): 웅크리기/하강 입력 시 **`delta.y += -0.04f`**. `{코드}`
+- **수면 벽 오르기**(`ClimbOutOfLiquidSystem` `0x06e040b0`): `+0.6f` 위 AABB를 탐사해 액체 밖이고 충돌 박스가 없으면 **`delta.y = 0.3f`**. `{코드}`
+- **용암 낙하 거리 반감**(`LavaResetFallDistanceSystem` `0x0b343540`): `travelType == 6`(용암)일 때 **`fallDistance *= 0.5f`**. `{코드}`
+
+### Depth Strider와 DolphinBoostSystem
+
+인챈트 ID 등록(`0x020f8af0`): `respiration = 6`, `depth_strider = 7`, `aqua_affinity = 8`. `{코드}`
+
+- **`WaterTravelSystem`(`0x070fe5d0`)**: `swimSpeedMultiplier > 1.0f`일 때 `slowDown *= swimSpeedMultiplier * ((ds / maxLv) * 0.3f + 0.7f)`, 그렇지 않으면 `eff = onGround ? ds : 0.5f * ds`로 `landSlowDown` 쪽으로 보간한다. `{코드}`
+- **`DolphinBoostSystem`**: 베드락 `1.26.71.1`에는 `dolphins_grace` 상태 효과 문자열이 없다. 대신 다음 3개 서브 시스템으로 구현된다(Java의 `0.96f` 효과와 **다르다**). `{코드}`
+  - `DolphinBoostSystem::scan`(`0x02f92810`): 수영 중 스캔 타이머를 **`60`틱(3.0초)**으로 재설정. `{코드}`
+  - `DolphinBoostSystem::findDolphins`: 주변 돌고래 탐색. `{코드}`
+  - `DolphinBoostSystem::swimSpeedModifier`(`0x02f978b0`): 조건 충족 시 `SwimSpeedMultiplierComponent`에 **`2.0f`**, 아니면 **`1.0f`** 기록. `{코드}`
+
+### 유체 흐름 밀림 벡터와 getFlow
+
+- **밀림 계수**(`0x0b32e070`): 겹친 모든 액체 블록의 `LiquidBlock::getFlow` 합을 정규화(길이 `< 1e-4f`면 0)한 뒤 재질별 가중치를 곱한다. `{코드}`
+  - 물(`5`): **`0.014f`** (`0x3c656042`) `{코드}`
+  - 용암(`6`): **`0.0035f`** (`0x3b656042`, `0.014f / 4`) — 이 밀림 함수 안에는 **오버월드/네더 분기가 없다**. `{코드}`
+- **`LiquidBlock::getFlow`(`0x09aa2d10`)**: 낙하 액체(`depth >= 8`)는 `0`으로 정규화해 4방(`{2,5,3,4}`) 이웃과 깊이 차를 누적하고, 아래로 떨어질 수 있는 비고체 이웃에는 `+8` 드롭 바이어스를 더한다. 낙하 액체가 고체에 접하면 정규화 후 `(0, -6.0f, 0)`을 추가한다. `{코드}`
+
+### 거품 기둥
+
+`0x02f7f310`, `0x02f7f420`(수면 `minecraft:water_splash_particle` 방출 포함), `0x02f9d7d0`이 동일한 수식을 공유한다. 모든 분기는 **`fallDistance = 0`**으로 초기화한다. `{코드}`
+
+| 블록 (`dragDown`) | 수면 (`surface == 0`) | 수중 (`surface == 1`) |
+|---|---|---|
+| **영혼 모래** (`0`) | `vy = min(1.8f, vy + 0.1f)` | `vy = min(0.7f, vy + 0.06f)` `{코드}` |
+| **마그마 블록** (`1`) | `vy = max(-0.9f, vy - 0.03f)` | `vy = max(-0.3f, vy - 0.03f)` `{코드}` |
+
+### 산소, 익사, 급류 삼지창
+
+- **`BreathableSystem`(`0x0a078960`)**: `{코드}`
+  - 면역 효과: **Water Breathing(ID `13`)**, **Conduit Power(ID `26`)**. `{코드}`
+  - Respiration 공기 감소 확률: `rng->nextInt(respLevel + 1) == 0`일 때만 `airSupply`를 `1` 감소 — 즉 **`1 / (level + 1)`**. `{코드}`
+  - 익사 피해: `airSupply <= suffocateTime`일 때 **`2.0f`** 피해를 주고 **`airSupply = 0`**으로 초기화. *(C++ 생성자 기본값 `300`/`-20` 리터럴은 미위치 `{실측 필요}`)* `{코드}`
+  - 거품 이벤트: 레벨 이벤트 **`0x7df`(`2015`)**, 데이터 `8`. `{코드}`
+- **급류 삼지창(`StartSpinAttackActionSystem`, `0x0713ba80`)**: `{코드}`
+
+```c
+float r = 3.0f * (0.25f * ((float)riptideLevel + 1.0f)); // Lv1: 1.5, Lv2: 2.25, Lv3: 3.0
+vec3 dv = dir * r;
+if (flag_cl) {
+    if (!flag_al) dv.y += 0.08f;                 // 지상/마른 분기
+    else          dv.y = (dv.y / 0.8f) * 0.98f;  // 수중/습윤 분기
+}
+delta += dv;
+actorFlags |= (1ULL << 56);
+```
+
+## 서버 권위 이동과 숨겨진 server.properties 키
+
+### 존재하는 키와 제거된 레거시 키
+
+`PropertiesSettings` 생성자(`0x7ebf30`), 로더(`0x816fb0`), diff 로거(`0x807550`)에서 확인한 이동·전투·블록 파괴 키다. `(숨김)` 표시는 기본 배포 `server.properties` 파일에는 없지만 파서가 실제로 읽는 키다. `{코드}`
+
+| 키 | 오프셋·타입 | 기본값 | 파서 클램프 / 동작 |
+|---|---|---|---|
+| `server-authoritative-movement-strict` | `+0x278` `bool` | `false` | 엄격 모드 활성화 시 즉시 보정 패킷 전송 `{코드}` |
+| `server-authoritative-dismount-strict` | `+0x279` `bool` | `false` | bool 파싱 *(하위 소비자 미추적 `{실측 필요}`)* `{코드}` |
+| `server-authoritative-entity-interactions-strict` | `+0x27a` `bool` | `false` | bool 파싱 *(하위 소비자 미추적 `{실측 필요}`)* `{코드}` |
+| `server-authoritative-entity-attack-request-validation` | `+0x288` `u8` | `disabled` (`0`) | `disabled=0`, `observe=1`, `enforce=2` (미지 값 → `0`) `{코드}` |
+| `server-authoritative-entity-attack-range-validation` | `+0x289` `u8` | `disabled` (`0`) | 위와 동일 `{코드}` |
+| `server-authoritative-entity-attack-range-tolerance` | `+0x28c` `f32` | `0.5` | 비유한·음수 → `0.5` 복원. `> 1.0f`는 경고만 남기고 값 유지 `{코드}` |
+| `server-authoritative-block-breaking` *(숨김)* | `+0x280` `bool` | 토글 `0x21` | `enable_server_auth_block_breaking` 조회 *(최종 기본값 미추적 `{실측 필요}`)* `{코드}` |
+| `server-authoritative-block-breaking-pick-range-scalar` | `+0x284` `f32` | `1.5` | 파서에서 **`>= 1.0f`** 하한 클램프 (상한 없음) `{코드}` |
+| `player-position-acceptance-threshold` | `+0x24c` `f32` | `0.5` | 파생값 `v / 100.0f` (`0.005`), `(v / 100.0f)^2` (`2.5e-5`). 파서 클램프 없음 `{코드}` |
+| `player-rewind-min-correction-delay-ticks` *(숨김)* | `+0x259` `u8` | `5` | `<=` 검사(`jbe`)로 기본 `5`일 때 연속 보정 간격 **`>= 6`틱** `{코드}` |
+| `player-rewind-history-size-ticks` *(숨김)* | `+0x25c` `u16` | `40` | 파서 클램프 없음. 런타임 할당기(`0xb346b32`)에서 **`[1, 1000]`틱** 클램프 `{코드}` |
+| `player-movement-action-direction-threshold` | `+0x248` `f32` | `0.85` | 파서 클램프 없음 `{코드}` |
+| `player-tick-throttled-input-batch-size` *(숨김)* | `+0x268` `i64` | `-1` | 파서 클램프 없음 `{코드}` |
+| `player-tick-throttled-max-tick-credits` *(숨김)* | `+0x270` `i64` | `-1` | 파서 클램프 없음 `{코드}` |
+
+그 밖에 `disable-player-interaction`(`false`), `chat-restriction`(`None`/`0`), `disable-persona`(`false`), `disable-custom-skins`(`false`), `disable-emote-chat`*(숨김, `false`)*도 같은 파서에 존재한다. `{코드}`
+
+:::warning[BDS 1.26.71.1에서 제거된(0히트) 레거시 키]
+`.rdata`와 파서 전체 스캔에서 다음 키는 **0건**이다. `{코드}`
+- `server-authoritative-movement` (`-strict` 없는 단독 키)
+- `correct-player-movement`
+- `player-movement-score-threshold`
+- `player-movement-distance-threshold`
+- `player-movement-duration-threshold-in-ms`
+:::
+
+### 패킷, 리와인드 버퍼, ReplayStatePolicy
+
+- **`PlayerAuthInputPacket`(ID `144` / `0x90`)**: 보정 로직이 읽는 오프셋은 `mPos`(`+0x38..+0x40`), 회전각(`+0x54..+0x58`), `InputData` 비트셋(`+0x88`, 비트 `0x2d` = `45` 검사). `{코드}`
+- **`CorrectPlayerMovePredictionPacket`(ID `161` / `0xa1`)**: vtable `0xb9af400`, `write` `0x3be40b0`, 라이브 송신 경로 `0x699d760..0x699dde8`. 컴포넌트 `0xf95d258f` 유무에 따라 `mPredictionType`(`0`/`1`)과 탑승 회전/각속도를 채우고 `0xc29078a0`으로 `mOnGround`를 설정한다. `{코드}`
+- **`ReplayStatePolicy`(`0x26d7de0..0x26d8369`) 판단 순서**: `{코드}`
+  1. 활성 플래그(`[rcx+0x2c]`)가 0이면 `0`(무시).
+  2. `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks`이면 `0` — 기본 `5`일 때 연속 보정은 최소 **`6`틱** 간격.
+  3. `distSq > 1e-7f && consecutivePersuades >= [rcx+0x2e]` 또는 `distSq > [rcx+0x20]`이면 즉시 **`2`**(보정 패킷 전송).
+  4. `InputData` 비트 `0x2d`가 켜져 있으면 `180`/`360` 래핑 각도 차를 `[rcx+0x20]`과 비교해 초과 시 `2`.
+  5. 외부 위치 유예: `delta < 21`(`<= 20`틱)이면 `0`.
+  6. `distSq < [rcx+0x24]`(`"3 ReplayState packet pos"`)이면 `1`(클라이언트 위치 수락, 카운터 초기화).
+  7. `server-authoritative-movement-strict=true`면 **`2`**, 아니면 `"3 ReplayState acceptPos"` 선형 보간(`persuasion`)으로 `1` 반환.
+
+### 상호작용·공격 사거리 검증
+
+- **`getPickRange`(`0x2b1c550`)** (`ItemUseOnActorInventoryTransaction::handle` `0x3a6fe4d`에서 호출): 크리에이티브(`GameType == 1`) 또는 `GameType == 5 && [rcx+0x468] == 1`이면 **`12.0f`**, 그 외에는 **`6.7f`**(`6.699999809265137f`). 앞선 거리 분기는 **`6.0f`**(`0x3a6fda3`)와 비교한다. `{코드}`
+- **`ItemUseInventoryTransaction::handle`(`0x3a6c816..0x3a6c8c7`)**: 가상 슬롯 `+0x40` 기본 사거리에 고정 여유값 **`+0.5f`**를 더한다(`", maxPickRangeWithWiggle = "`). `{코드}`
+
+## 클라이언트 1.26.71.1 동등성과 미확인 항목
+
+### 클라이언트 동등성 교차 검증
+
+`Minecraft.Windows.exe`(`1.26.71.1`)에서 읽기 전용으로 확인된 핵심 바이트·상수 일치 항목이다. `{코드}`
+
+| 항목 | BDS `1.26.71.1` RVA | Client `1.26.71.1` RVA | 결과 |
+|---|---|---|---|
+| `blue_ice` `0.989f` / 기본 `0.6f` / 얼음 `0.98f` / 슬라임·꿀 `0.8f` | `0x93f5231`, `0x1fcd4fe`, `0x46f1a38`, `0x94103c4` | `0x827e451`, `0x4fc78fe`, `0x95c0a08`, `0x82995e4` | 바이트 정확 일치 `{코드}` |
+| 가속도 세제곱 `0.546f / d^3` | `0x9eadc6e` | `0xc312cee` | 27 B 마스크 일치 `{코드}` |
+| `MobJump` 스프린트 + `jumpDelay = 10` | `0x6daca4d`, `0x6dae817` | `0xc33c5cd`, `0xc33e397` | 정확 일치 `{코드}` |
+| 중력 `-0.01f / -0.08f`, `GlideMoveSystem`, `GlideInputSystem >= 11` | `0x6e0830b`, `0x9ec7ae0`, `0x9eabdd2` | `0x517594b`, `0xc32e9d0`, `0xc310c72` | 일치 `{코드}` |
+| `FireworksRocketActor` `10 + 10*Flight`, EPF `-0.04f`, 스프린트 `0.3f` | `0x4697de8`, `0x20f3839`, `0x2ae26f9` | `0x51f5fd8`, `0x8854ed9`, `0x42dad89` | 정확 일치 `{코드}` |
+| 공용 패킹 상수 `{0.5625, 1.0625}`, `{0.99, 0.98}`, `{-0.01, -0.08}` | `0xba98898`, `0xbb433c0`, `0xbb433a8` | `0x104528c8`, `0x107144f0`, `0x107144d8` | 8 B 정확 일치 `{코드}` |
+| `SwimControlSystem`, `CurrentSwimAmountSystem`, 수중 항력 `0.8f`, 침강 `-0.04f`, 벽 오르기 `0.3f`, 용암 낙하 `×0.5f` | `0x07134f27`, `0x070dcba3`, `0x06e3a01c`, `0x070fe160`, `0x06e041cc`, `0x0b343540` | `0x098aadb7`, `0x07767683`, `0x051ab2cc`, `0x036017e0`, `0x0517180c`, `0x0f2b4670` | 정확/패턴 일치 `{코드}` |
+| `DolphinBoostSystem` `2.0f / 1.0f`, 유체 흐름 `0.014f / 0.0035f`, 거품 기둥 7상수, 급류 `3.0*(0.25*(lv+1))` | `0x02f978b0`, `0x0b32ec5c`, `0x02f7f3a2`, `0x0713bd27` | `0x050f7230`, `0x0f2a28dc`, `0x050df092`, `0x098afff7` | 정확 일치 `{코드}` |
+
+### 미확인·미위치 항목
+
+아래 항목은 이번 정적 분석에서 위치하지 못했거나 라이브 BDS·클라이언트 실측이 필요하다. 추후 검증 결과는 `trials/bds-physics-and-combat/`에 기록한다. `{실측 필요}`
+
+- **이동·비-몹·낙하**: `Levitation` `0.05 * (amp + 1)` 보간식, `Arrow`/`Throwable`/`ThrownPotion` 틱 함수, 웅크리기 `0.3f`·아이템 사용 `0.2f` 입력 배율, 안전 낙하 거리 `3.0f` 차감식과 건초 더미·침대·슬라임·거미줄·가루눈·종유석 `onFallOn` 배율, 겉날개 내구도 감소율·최소 실속 하강 속도. `{실측 필요}`
+- **수영·유체**: 수영 AABB `0.6 × 0.6` 리사이즈 및 눈 높이 `1.62 → 0.4` 대입(데이터 주도 추정), 용암 항력 `0.5f` 및 기본 물/용암 가속 `0.02f`, 물 진입 시 `fallDistance = 0` 호출 지점, Aqua Affinity `5×` 채굴 속도 호출 지점, `DolphinBoostSystem` `[r8]` 컨테이너 타입, `BreathableComponent` 생성자 기본값(`300`/`-20`), 액체 동적 틱 지연(`5`/`30`/`10`). `{실측 필요}`
+- **서버 권위 이동**: `server-authoritative-block-breaking` 토글 `0x21` 최종 기본값, `PropertiesSettings` → `ReplayStatePolicy`(`+0x20..+0x2e`) 정확한 복사 매핑, `InputData` 비트 `0x2d` 열거형 이름, 해시 `0xf95d258f`/`0xc29078a0`/`0x1b5d5238`/`0x75df36b7` 컴포넌트 이름, `getPickRange` 내 `GameType == 5`의 `[rcx+0x468]` 의미, `PlayerAuthInputPacket` 전체 와이어 직렬화, 숨겨진 공격 검증·스롯틀 키의 런타임 소비자, 모든 정적 수식의 실측 교차 검증. `{실측 필요}`

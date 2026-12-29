@@ -1,0 +1,383 @@
+---
+title: "Movement, fall, elytra, fluid, and server-authoritative physics"
+description: "Gravity, jump, friction, fall damage, elytra, firework, swimming, fluid flow, bubble column, Riptide, and server.properties movement validation constants verified statically on Windows BDS 1.26.71.1"
+sidebar_position: 11
+sources: [private-research]
+---
+
+:::note[Verification marks and scope]
+Equations, constants, and offsets on this page are based on static analysis of Windows BDS `1.26.71.1` (`bedrock_server.exe`, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`), cross-checked read-only for byte and constant parity against Client `1.26.71.1` (`Minecraft.Windows.exe`, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`). Neither binary was executed, so all static findings are marked `{code}` and unlocated or runtime-unverified items are marked `{needs measurement}`.
+:::
+
+## Overview and verification basis
+
+This page consolidates Bedrock movement, fluid, and server-authoritative validation equations commonly needed for custom server implementations, anti-cheat tuning, and add-on physics work. Source reverse-engineering notes and the planned runtime trial location are listed below.
+
+- Movement, friction, fall damage, elytra, and fireworks: `native-notes/bds-1-26-71-movement-and-elytra.md` `{code}`
+- Swimming, water/lava, bubble columns, air supply, and Riptide: `native-notes/bds-1-26-71-swimming-and-fluids.md` `{code}`
+- Server-authoritative movement, `server.properties`, and pick-range checks: `native-notes/bds-1-26-71-server-auth-movement.md` `{code}`
+- Planned runtime measurement directory: `trials/bds-physics-and-combat/` `{needs measurement}`
+
+For custom fluid JSON definitions and world-generation integration, see [Custom fluids](../content/custom-fluids.mdx).
+
+## Gravity, vertical drag, and non-mob entities
+
+### Mob and player gravity system
+
+The mob/player gravity system (`0x6e08220`) selects gravitational acceleration from entity flags, vertical velocity (`vy`), and `MobEffect::SLOW_FALLING`. `{code}`
+
+- When `vy < 0.0f` and `SLOW_FALLING` is active: gravity **`-0.01f`**, and writes `hasSlowFalling = 1` at component `[+4]`. `{code}`
+- Otherwise: gravity **`-0.08f`**, and writes `hasSlowFalling = 0` at component `[+4]`. `{code}`
+- `Actor::checkFallDamage` (`0x178fc70`, at `0x178fda2..0x178fdaa`) checks `[+4]`; when nonzero, it resets `fallDistance` to **`0.0f`** and returns immediately. `{code}`
+
+### Generic actor vertical drag and fallback gravity
+
+- The generic fallback path (`0x348a476..0x348a49d`) applies the following formula when `!hasNoGravity` and `Levitation` (effect ID `24` / `0x18`) is absent. `{code}`
+
+```c
+vy = (vy - 0.08f) * 0.98f;
+```
+
+- A shared damping leaf (`0x6db0640..0x6db067f`) multiplies all 3 velocity axes by `0.98f` and `*speed` by `0.9f`. `{code}`
+- The fluid sink step (`0x70fe160..0x70fe185`) applies `vy += -0.04f`. `{code}`
+
+### Non-mob entity physics
+
+| Entity / path | Function RVA | Gravity / tick | Drag (air / ground) | Notes |
+|---|---|---|---|---|
+| `FallingBlock` | `0x4695410` | **`-0.04f`** | **`0.98f`** all 3 axes | Calls `Actor::move` between gravity and drag `{code}` |
+| `ItemActor` | `0x4699d30` | **`-0.04f`** | Air **`0.98f`** / Ground **`blockFriction * 0.98f`** (default `0.588000059f`) | Water buoyancy: `vy = (vy + 0.0005f) + (0.06f - (vy + 0.0005f)) * 0.01f`, XZ `×0.99f` `{code}` |
+| `ExperienceOrb` *(inferred)* | `0x46919c0` | **`-0.04f`** | Air **`0.98f`** / Ground **`blockFriction * 0.98f`** (default `0.588f`) | 6000-tick despawn (`0x176f`), block push-out `vy = 0.2f`, ground bounce `×-0.5f` `{code}` |
+| `PrimedTnt` *(inferred)* | `0x46a1250` | **`-0.04f`** | **`0.98f`** all 3 axes | Skips gravity when on ground and `!hasNoGravity` `{code}` |
+| Unidentified water-drag actor | `0x469dea0` / `0x469eb70` | — | **`0.96f`** or **`0.997f`** | Branched by `0x1417916f0` `{code}` |
+
+The `normalTick` functions for `Arrow`, `Throwable` (snowball, egg, ender pearl), and `ThrownPotion`, as well as the `Levitation` (`0.05 * (amp + 1)` lerp) formula, were not located in this pass. `{needs measurement}`
+
+## Jump and auto-step physics
+
+### Jump impulse and sprint-jump
+
+The core `MobJumpSystem` impulse (`0x6dac860`) applies block flags, fluid state, Jump Boost, and sprint state in order. `{code}`
+
+1. **Block multiplier**: if flag bit `0x40000000` is set at `floor(y)` or the block below, **`0.6f`**; otherwise `1.0f`. *(The full list of blocks setting this bit was not enumerated `{needs measurement}`)* `{code}`
+2. **Base vertical impulse**: **`0.2f`** on fluid/special branch, **`0.42f`** normally (overridable via `JumpControl` virtual slot `+0x28`). `{code}`
+3. **Jump Boost**: `{code}`
+
+```c
+if (hasEffect(JUMP_BOOST))
+    jumpVy += (amplifier + 1) * 0.1f;
+vy = max(vy, (base + jumpVy) * blockJumpMult);
+```
+
+4. **Sprint-jump horizontal boost** (`byte [rbx] & 8`): adds a **`0.2f`** horizontal impulse using the 65536-entry sin/cos LUT (`0xdf77e40`). `{code}`
+
+```c
+float yawRad = yaw * 0.0174532924f;
+uint16_t idx = (uint16_t)(yawRad * 10430.3779f); // 65536 / (2 * pi)
+vx -= sinLUT[idx] * 0.2f;
+vz += cosLUT[(uint16_t)(idx + 16384)] * 0.2f;
+```
+
+Alternate jump paths `0x6dacc70` and `0x6dae2e0` share the same `0.42f` / `0.2f` and `(amp + 1) * 0.1f` rules. `{code}`
+
+### jumpDelay and fluid/powder-snow jumps
+
+- The `MobJumpSystem` lambda (`0x6dae4f0`, vtable `0xba8bb70`) writes **`jumpDelay = 10` ticks** (`0xa`) to `[rsi + 0x10]` on the `vy = 0.15f` branch. `{code}`
+- Note that the `"jump_delay"` string belongs to `minecraft:movement.skip` (`regular_skip_data`/`fast_skip_data`, defaults `30`/`20` ticks), not player jump delay. `{code}`
+- On block flags `0x40000`/`0x80000` and `minecraft:powder_snow` (`0xe022c28`), it sets **`vy = 0.2f`**, and uses **`0.028f`** vs **`0.04f`** for fluid jump vertical steps. `{code}`
+
+### Auto-step height
+
+`ServerVariableMaxAutoStepSystem` (`0x7112d60`) and `ClientVariableMaxAutoStepSystem` (`0x710f940`) reference shared table `0xba98898` instead of a flat `0.6f` literal. `{code}`
+
+- Table values: **`[0.5625f, 1.0625f, 0.5625f]`** (`9/16`, `17/16`, `9/16`). `{code}`
+- The client system tests block flag `0x40000000` (`0x710faac`) to pick offsets `+0`/`+4`/`+8`. `{code}`
+
+## Friction, drag, acceleration, and speed multipliers
+
+### Block friction coefficients
+
+`BlockLegacy::mFriction` (`+0x178`) constructor stores and the JSON schema range are listed below. `{code}`
+
+| Block / constraint | Store RVA | `mFriction` | IEEE-754 hex |
+|---|---|---|---|
+| Default (`BlockLegacy` ctor) | `0x1fcd507` | **`0.6f`** | `0x3f19999a` |
+| `minecraft:ice` | `0x46f1a38` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:packed_ice` | `0x95a21b3` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:frosted_ice` | `0x9ab5967` | **`0.98f`** | `0x3f7ae148` |
+| `minecraft:blue_ice` | `0x93f5238` | **`0.989f`** | `0x3f7d2f1b` |
+| `minecraft:slime` | `0x94103c4` | **`0.8f`** | `0x3f4ccccd` |
+| `minecraft:honey_block` | `0x945c2c4` | **`0.8f`** | `0x3f4ccccd` |
+| Custom `block_friction` JSON | `0x69fb8ba..0x69fb8c2` | **`[0.0f, 0.9f]`** | Schema range |
+
+- Both `slime` and `honey_block` also write `0.8f` to `[rcx + 0x16c]`. `{code}`
+- On `minecraft:soul_sand` (hash `0x93e2bb1cb7f99fc6`), friction is multiplied by **`1.225f`** (`0x9eadb59..0x9eadc28`). `{code}`
+
+### Drag calculation and zero-snap
+
+The drag system (`0x6e43630`, `0x6e06cc0`) works as follows. `{code}`
+
+- **Air**: multiplies `vx` and `vz` by **`0.91f`**. `{code}`
+- **Ground / modified**: uses `blockFriction * modifier` (default `0.6f * 0.91f = 0.546000063f`). When an air drag modifier is active, uses `1.0f - max(0.0f, (1.0f - 0.91f) * airDragMod)` (literal `0.0899999738f`). `{code}`
+- **Zero-snap**: any axis with `|v| <= FLT_EPSILON` (`1.1920929e-07f`) is snapped to `0.0f`. `{code}`
+
+### Acceleration coefficient formula
+
+BDS does not store a precomputed `0.21600002f` or `0.16277136f` literal. Instead, it cubes **`0.546000063f` / `(friction * 0.91f)`** at runtime (`0x9eada60`). `{code}`
+
+```c
+float drag = friction * 0.91f;
+if (drag == 0.0f || isAirDefault)
+    drag = 0.546000063f; // 0.6f * 0.91f (0x3f0bc6a9)
+float factor = 0.546000063f / drag;
+float accel  = baseSpeed * (factor * factor * factor);
+```
+
+### Speed multipliers and air control
+
+- **Sprint speed boost** (`0x2ae2642..0x2ae2707`): UUID `D208FC00-42AA-4AAD-9276-D5446530DE43`, name `"Sprinting speed boost"`, amount **`0.3f`**, operation **`2` (`MultiplyTotal`, i.e., `×1.3`)**. *(A separate site at `0x28d3f42` computing `0.03f * (1.0f + 0.35f * level)` has an unverified caller `{needs measurement}`)* `{code}`
+- **Air control** (`0x22396c0`, table `0xb927f98`): **`0.026f`** while sprinting, **`0.02f`** normally. `{code}`
+- **Sneak edge-clamping** (`SneakMovementSystem` `0x69bfdf0`): uses AABB offsets `0.5f`, `1.01f`, and `0.025f`. *(Sneak `0.3f` and use-item `0.2f` input multipliers were not traced `{needs measurement}`)* `{code}`
+
+## Fall damage and landing blocks
+
+- **Registered ECS systems**: `CheckFallDamageSystem` (`0xa0ae0c0` → `Actor::checkFallDamage` `0x178fc70`), `ValidateFallDamageSystem` (`0x710ce30`), and `LadderResetFallDamageSystem` (`0xb33e6a0`). `{code}`
+- **Slow Falling immunity**: `Actor::checkFallDamage` checks `[r12 + r15*8 + 4]`, resets `fallDistance = 0.0f`, and returns early. `{code}`
+- **EPF / Feather Falling reduction** (`0x20f3839..0x20f385a`): capped at 80% reduction. `{code}`
+
+```c
+int capped = (epf < 20) ? epf : 20;
+float mult = 1.0f + capped * -0.04f; // min 0.2f (max 80% reduction)
+```
+
+- **Honey block (`minecraft:honey_block`)**: event handler `0x46ef490` (`0x46ef576`) passes `fallDistance * 0.5f` to `0x328a260`. `BlockLegacy` `slot[126]` returns `-1.0f` for `honey_block` and `1.0f` for `slime`. `{code}`
+- **Partially unlocated items**: the exact `3.0f` safe fall subtraction, hay bale (`0.2f`), bed (`0.5f` / `-0.66f` bounce), slime bounce negation, cobweb/powder-snow slow multipliers, and pointed dripstone (`death.attack.stalagmite`) `2.0f` multiplier were not disassembled in this pass. `{needs measurement}`
+
+## Elytra gliding and firework rocket boost
+
+### GlideMoveSystem equations
+
+The full per-tick calculation inside `GlideMoveSystem` (`0x9ec7ae0`) is below. `{code}`
+
+```c
+// 1. Reset fall distance during slow descent (0x9ec7b30)
+if (vy > -0.5f)
+    fallDistance = 1.0f;
+
+// 2. Look vector from 65536-entry LUT (0xdf77e40)
+// look = (-cos(pitch) * sin(yaw), sin(-pitch), -cos(pitch) * cos(yaw))
+float pitchRad   = pitch * 0.0174532924f;
+float horizDir   = sqrtf(look.x * look.x + look.z * look.z);
+float horizSpeed = sqrtf(vx * vx + vz * vz);
+float lookLen    = sqrtf(look.x * look.x + look.y * look.y + look.z * look.z);
+float cosPitch   = cosLUT(pitchRad);
+float cosPitchSq = cosPitch * cosPitch * fminf(1.0f, lookLen / 0.4f);
+
+// 3. Gravity (-0.01f with Slow Falling, -0.08f otherwise)
+float g = hasSlowFalling ? -0.01f : -0.08f;
+vy -= g * (0.75f * cosPitchSq - 1.0f);
+
+// 4. Lift: convert downward speed into forward speed
+if (horizDir > 0.0f && vy < 0.0f) {
+    float lift = vy * -0.1f * cosPitchSq;
+    vy += lift;
+    vx += look.x * lift / horizDir;
+    vz += look.z * lift / horizDir;
+}
+
+// 5. Pitch up (pitchRad < 0): convert horizontal speed into altitude
+if (pitchRad < 0.0f) {
+    float d = horizSpeed * sinLUT(pitchRad) * -0.04f;
+    vy += d * 3.2f;
+    vx -= look.x * d / horizDir;
+    vz -= look.z * d / horizDir;
+}
+
+// 6. Steering alignment (factor 0.1f)
+if (horizDir > 0.0f) {
+    vx += (look.x / horizDir * horizSpeed - vx) * 0.1f;
+    vz += (look.z / horizDir * horizSpeed - vz) * 0.1f;
+}
+
+// 7. Firework rocket boost (when boosted component is present)
+vx += look.x * 0.1f + (look.x * 1.5f - vx) * 0.5f;
+vy += look.y * 0.1f + (look.y * 1.5f - vy) * 0.5f;
+vz += look.z * 0.1f + (look.z * 1.5f - vz) * 0.5f;
+
+// 8. Final glide drag (XZ 0.99f, Y 0.98f)
+vx *= 0.99f;
+vy *= 0.98f;
+vz *= 0.99f;
+```
+
+### GlideInputSystem and firework duration
+
+- **`GlideInputSystem` (`0x9eabdc0`)**: when the counter reaches **`>= 11` ticks (`0xb`)** under the required state and jump input flags, adds `vy += 0.1f`. `{code}`
+- **`FireworksRocketActor` duration (`0x4697d60`)**: reads NBT `Fireworks.Flight` (byte) to compute lifetime. `{code}`
+
+```c
+int base = hasFlightTag ? (10 + 10 * flightPower) : 10;
+mLifeTime = base + random.nextInt(6) + random.nextInt(7);
+```
+
+| `Fireworks.Flight` | Tick range | Seconds (20 TPS) |
+|---|---|---|
+| Missing tag | `10..21` | `0.50..1.05 s` `{code}` |
+| `1` | `20..31` | `1.00..1.55 s` `{code}` |
+| `2` | `30..41` | `1.50..2.05 s` `{code}` |
+| `3` | `40..51` | `2.00..2.55 s` `{code}` |
+
+## Swimming, water/lava physics, bubble columns, and Riptide
+
+### Swimming state machine
+
+| System | Kernel RVA | Verified rule |
+|---|---|---|
+| `SwimTriggerSystem` | `0x071354a0` | Start: `!onGround`, `!swimming`, `look.y < 0.15f` (or surface check). Stop: horizontal input `< 0.707106769f` (`1/√2`), stop flags, or `acos(lx²+lz²) * 57.2957764f > 45.0f && look.y > 0.0f` `{code}` |
+| `SwimControlSystem` | `0x07134f10` | `lerp = flag ? 1.3f : (lookY < -0.2f ? 0.085f : 0.06f)`. Clamps `delta.y = 0.0f` on surface check; otherwise `delta.y += (lookY - delta.y) * lerp` `{code}` |
+| `CurrentSwimAmountSystem` | `0x070dca60` | Steps by `+0.1f` while swimming/horizontal or `-0.1f` otherwise, clamped to `[0.0f, 1.0f]` `{code}` |
+
+The headroom probe (`0x06f81a20`) uses `+1.8f` height with `0.01f` margin, and `0x06f81461` picks between `1.8f` and `1.49f`. Exact `0.6 × 0.6` swim AABB resize and `1.62 → 0.4` eye-height writes were not located in C++ (likely data-driven in `player.json`). `{needs measurement}`
+
+### Water/lava drag, gravity, sinking, and wall-hop
+
+- **Water drag + Depth Strider (`0x06e39f00`)**: `{code}`
+
+```c
+float baseDrag = sprinting ? 0.9f : (hasWaterMovement ? waterMovement.dragFactor : 0.8f);
+float ds = clamp((float)depthStriderLevel, 0.0f, maxLv);
+if (!onGround) ds *= 0.5f;
+float drag = baseDrag + (0.546000063f - baseDrag) * (ds / maxLv);
+if (swimSpeedMultiplier > 1.0f) drag = baseDrag;
+delta.x *= drag;
+delta.y *= 0.8f; // Vertical drag stays fixed at 0.8f even with sprint or Depth Strider
+delta.z *= drag;
+```
+
+- **Water/lava gravity** (`0x06e07c70`, `0x06e07f10`): both use **`-0.02f`**. `{code}`
+- **Sink input** (`WaterSinkInputSystem` `0x070fe160`): applies **`delta.y += -0.04f`** on sneak/descend input. `{code}`
+- **Surface wall-hop** (`ClimbOutOfLiquidSystem` `0x06e040b0`): probes `+0.6f` above and sets **`delta.y = 0.3f`** if clear of liquid and collisions. `{code}`
+- **Lava fall-distance halving** (`LavaResetFallDistanceSystem` `0x0b343540`): when `travelType == 6` (lava), multiplies **`fallDistance *= 0.5f`**. `{code}`
+
+### Depth Strider and DolphinBoostSystem
+
+Enchantment IDs (`0x020f8af0`): `respiration = 6`, `depth_strider = 7`, `aqua_affinity = 8`. `{code}`
+
+- **`WaterTravelSystem` (`0x070fe5d0`)**: when `swimSpeedMultiplier > 1.0f`, multiplies `slowDown *= swimSpeedMultiplier * ((ds / maxLv) * 0.3f + 0.7f)`; otherwise interpolates toward `landSlowDown` using `eff = onGround ? ds : 0.5f * ds`. `{code}`
+- **`DolphinBoostSystem`**: Bedrock `1.26.71.1` has no `dolphins_grace` status effect string. Instead it uses three subsystems (**not** Java's `0.96f` effect): `{code}`
+  - `DolphinBoostSystem::scan` (`0x02f92810`): resets the scan timer to **`60` ticks (3.0 s)** while swimming. `{code}`
+  - `DolphinBoostSystem::findDolphins`: locates nearby dolphins. `{code}`
+  - `DolphinBoostSystem::swimSpeedModifier` (`0x02f978b0`): writes **`2.0f`** (active) or **`1.0f`** (inactive) to `SwimSpeedMultiplierComponent`. `{code}`
+
+### Fluid flow push vector and getFlow
+
+- **Push weights** (`0x0b32e070`): sums `LiquidBlock::getFlow` across overlapped liquid blocks, normalizes (zeroing if `len < 1e-4f`), and scales by material type. `{code}`
+  - Water (`5`): **`0.014f`** (`0x3c656042`) `{code}`
+  - Lava (`6`): **`0.0035f`** (`0x3b656042`, `0.014f / 4`) — there is **no Overworld vs Nether branch** inside this push function. `{code}`
+- **`LiquidBlock::getFlow` (`0x09aa2d10`)**: maps falling depth (`>= 8`) to `0`, sums differences over the 4 horizontal neighbors (`{2,5,3,4}`), adds `+8` drop bias for non-solid drop-offs, and adds `(0, -6.0f, 0)` for falling liquid adjacent to solid blocks. `{code}`
+
+### Bubble columns
+
+Three handlers — `0x02f7f310`, `0x02f7f420` (emits `minecraft:water_splash_particle` on surface), and `0x02f9d7d0` — share identical constants. Every branch resets **`fallDistance = 0`**. `{code}`
+
+| Block (`dragDown`) | Surface (`surface == 0`) | Submerged (`surface == 1`) |
+|---|---|---|
+| **Soul Sand** (`0`) | `vy = min(1.8f, vy + 0.1f)` | `vy = min(0.7f, vy + 0.06f)` `{code}` |
+| **Magma Block** (`1`) | `vy = max(-0.9f, vy - 0.03f)` | `vy = max(-0.3f, vy - 0.03f)` `{code}` |
+
+### Air supply, drowning, and Riptide trident
+
+- **`BreathableSystem` (`0x0a078960`)**: `{code}`
+  - Immunity effects: **Water Breathing (ID `13`)** and **Conduit Power (ID `26`)**. `{code}`
+  - Respiration probability: decrements `airSupply` by `1` only when `rng->nextInt(respLevel + 1) == 0` — i.e., **`1 / (level + 1)`**. `{code}`
+  - Drowning damage: when `airSupply <= suffocateTime`, deals **`2.0f`** damage and resets **`airSupply = 0`**. *(C++ constructor defaults `300`/`-20` were not located `{needs measurement}`)* `{code}`
+  - Bubble event: level event **`0x7df` (`2015`)** with data `8`. `{code}`
+- **Riptide trident (`StartSpinAttackActionSystem`, `0x0713ba80`)**: `{code}`
+
+```c
+float r = 3.0f * (0.25f * ((float)riptideLevel + 1.0f)); // Lv1: 1.5, Lv2: 2.25, Lv3: 3.0
+vec3 dv = dir * r;
+if (flag_cl) {
+    if (!flag_al) dv.y += 0.08f;                 // dry branch
+    else          dv.y = (dv.y / 0.8f) * 0.98f;  // wet branch
+}
+delta += dv;
+actorFlags |= (1ULL << 56);
+```
+
+## Server-authoritative movement and hidden server.properties keys
+
+### Present keys and removed legacy keys
+
+Movement, combat, and block-breaking keys verified across the `PropertiesSettings` constructor (`0x7ebf30`), loader (`0x816fb0`), and diff logger (`0x807550`). *(Hidden)* marks keys absent from the shipped `server.properties` file yet parsed by the loader. `{code}`
+
+| Key | Offset / type | Default | Parser clamp / behavior |
+|---|---|---|---|
+| `server-authoritative-movement-strict` | `+0x278` `bool` | `false` | Forces immediate correction packet when strict mode is enabled `{code}` |
+| `server-authoritative-dismount-strict` | `+0x279` `bool` | `false` | Bool parser *(consumer not traced `{needs measurement}`)* `{code}` |
+| `server-authoritative-entity-interactions-strict` | `+0x27a` `bool` | `false` | Bool parser *(consumer not traced `{needs measurement}`)* `{code}` |
+| `server-authoritative-entity-attack-request-validation` | `+0x288` `u8` | `disabled` (`0`) | `disabled=0`, `observe=1`, `enforce=2` (unknown resets to `0`) `{code}` |
+| `server-authoritative-entity-attack-range-validation` | `+0x289` `u8` | `disabled` (`0`) | Same enum mapping `{code}` |
+| `server-authoritative-entity-attack-range-tolerance` | `+0x28c` `f32` | `0.5` | Non-finite/negative resets to `0.5`. Values `> 1.0f` warn but are kept `{code}` |
+| `server-authoritative-block-breaking` *(hidden)* | `+0x280` `bool` | Toggle `0x21` | Reads `enable_server_auth_block_breaking` *(resolved default untraced `{needs measurement}`)* `{code}` |
+| `server-authoritative-block-breaking-pick-range-scalar` | `+0x284` `f32` | `1.5` | Clamped **`>= 1.0f`** in parser (no upper clamp) `{code}` |
+| `player-position-acceptance-threshold` | `+0x24c` `f32` | `0.5` | Derived `v / 100.0f` (`0.005`), `(v / 100.0f)^2` (`2.5e-5`). No parser clamp `{code}` |
+| `player-rewind-min-correction-delay-ticks` *(hidden)* | `+0x259` `u8` | `5` | `<=` comparison (`jbe`) yields **`>= 6` ticks** between corrections at default `5` `{code}` |
+| `player-rewind-history-size-ticks` *(hidden)* | `+0x25c` `u16` | `40` | No parser clamp; runtime allocator (`0xb346b32`) clamps **`[1, 1000]` ticks** `{code}` |
+| `player-movement-action-direction-threshold` | `+0x248` `f32` | `0.85` | No parser clamp `{code}` |
+| `player-tick-throttled-input-batch-size` *(hidden)* | `+0x268` `i64` | `-1` | No parser clamp `{code}` |
+| `player-tick-throttled-max-tick-credits` *(hidden)* | `+0x270` `i64` | `-1` | No parser clamp `{code}` |
+
+The same loader also parses `disable-player-interaction` (`false`), `chat-restriction` (`None`/`0`), `disable-persona` (`false`), `disable-custom-skins` (`false`), and `disable-emote-chat` *(hidden, `false`)*. `{code}`
+
+:::warning[Removed legacy keys (0 hits in BDS 1.26.71.1)]
+Full `.rdata` and loader scans returned **0 hits** for these legacy keys. `{code}`
+- `server-authoritative-movement` (standalone without `-strict`)
+- `correct-player-movement`
+- `player-movement-score-threshold`
+- `player-movement-distance-threshold`
+- `player-movement-duration-threshold-in-ms`
+:::
+
+### Packets, rewind buffer, and ReplayStatePolicy
+
+- **`PlayerAuthInputPacket` (ID `144` / `0x90`)**: offsets read by correction logic are `mPos` (`+0x38..+0x40`), rotation (`+0x54..+0x58`), and `InputData` bitset (`+0x88`, bit `0x2d` = `45`). `{code}`
+- **`CorrectPlayerMovePredictionPacket` (ID `161` / `0xa1`)**: vtable `0xb9af400`, `write` `0x3be40b0`, live sender `0x699d760..0x699dde8`. Uses component `0xf95d258f` for `mPredictionType` (`0`/`1`) and vehicle rotation/angular velocity, and `0xc29078a0` for `mOnGround`. `{code}`
+- **`ReplayStatePolicy` (`0x26d7de0..0x26d8369`) decision order**: `{code}`
+  1. If enabled flag (`[rcx+0x2c]`) is `0`, return `0`.
+  2. If `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks`, return `0` — default `5` enforces at least **`6` ticks** between consecutive corrections.
+  3. If `distSq > 1e-7f && consecutivePersuades >= [rcx+0x2e]` or `distSq > [rcx+0x20]`, immediately return **`2`** (emit correction packet).
+  4. If `InputData` bit `0x2d` is set, compare wrapped `180`/`360` angle delta against `[rcx+0x20]`; return `2` if exceeded.
+  5. External-position grace period: if `delta < 21` (`<= 20` ticks), return `0`.
+  6. If `distSq < [rcx+0x24]` (`"3 ReplayState packet pos"`), return `1` (accept client position, reset counter).
+  7. If `server-authoritative-movement-strict=true`, return **`2`**; otherwise return `1` with `"3 ReplayState acceptPos"` persuasion lerp.
+
+### Interaction and attack pick-range validation
+
+- **`getPickRange` (`0x2b1c550`)** (called by `ItemUseOnActorInventoryTransaction::handle` at `0x3a6fe4d`): returns **`12.0f`** for Creative (`GameType == 1`) or `GameType == 5 && [rcx+0x468] == 1`, and **`6.7f`** (`6.699999809265137f`) otherwise. The preceding distance branch checks **`6.0f`** (`0x3a6fda3`). `{code}`
+- **`ItemUseInventoryTransaction::handle` (`0x3a6c816..0x3a6c8c7`)**: adds a fixed **`+0.5f`** wiggle margin to the base pick range from virtual slot `+0x40` (`", maxPickRangeWithWiggle = "`). `{code}`
+
+## Client 1.26.71.1 parity and unlocated items
+
+### Client parity cross-check
+
+Key byte-sequence and packed-constant matches verified read-only in `Minecraft.Windows.exe` (`1.26.71.1`). `{code}`
+
+| Feature | BDS `1.26.71.1` RVA | Client `1.26.71.1` RVA | Result |
+|---|---|---|---|
+| `blue_ice` `0.989f` / default `0.6f` / ice `0.98f` / slime & honey `0.8f` | `0x93f5231`, `0x1fcd4fe`, `0x46f1a38`, `0x94103c4` | `0x827e451`, `0x4fc78fe`, `0x95c0a08`, `0x82995e4` | Exact byte match `{code}` |
+| Acceleration cube `0.546f / d^3` | `0x9eadc6e` | `0xc312cee` | 27 B masked match `{code}` |
+| `MobJump` sprint + `jumpDelay = 10` | `0x6daca4d`, `0x6dae817` | `0xc33c5cd`, `0xc33e397` | Exact match `{code}` |
+| Gravity `-0.01f / -0.08f`, `GlideMoveSystem`, `GlideInputSystem >= 11` | `0x6e0830b`, `0x9ec7ae0`, `0x9eabdd2` | `0x517594b`, `0xc32e9d0`, `0xc310c72` | Matched `{code}` |
+| `FireworksRocketActor` `10 + 10*Flight`, EPF `-0.04f`, sprint `0.3f` | `0x4697de8`, `0x20f3839`, `0x2ae26f9` | `0x51f5fd8`, `0x8854ed9`, `0x42dad89` | Exact match `{code}` |
+| Packed `{0.5625, 1.0625}`, `{0.99, 0.98}`, `{-0.01, -0.08}` | `0xba98898`, `0xbb433c0`, `0xbb433a8` | `0x104528c8`, `0x107144f0`, `0x107144d8` | 8 B exact match `{code}` |
+| `SwimControlSystem`, `CurrentSwimAmountSystem`, water drag `0.8f`, sink `-0.04f`, wall-hop `0.3f`, lava fall `×0.5f` | `0x07134f27`, `0x070dcba3`, `0x06e3a01c`, `0x070fe160`, `0x06e041cc`, `0x0b343540` | `0x098aadb7`, `0x07767683`, `0x051ab2cc`, `0x036017e0`, `0x0517180c`, `0x0f2b4670` | Exact/pattern match `{code}` |
+| `DolphinBoostSystem` `2.0f / 1.0f`, flow `0.014f / 0.0035f`, 7 bubble constants, Riptide `3.0*(0.25*(lv+1))` | `0x02f978b0`, `0x0b32ec5c`, `0x02f7f3a2`, `0x0713bd27` | `0x050f7230`, `0x0f2a28dc`, `0x050df092`, `0x098afff7` | Exact match `{code}` |
+
+### Unlocated and unverified items
+
+The items below were not located statically or still require live BDS/client measurement. Future verification logs belong in `trials/bds-physics-and-combat/`. `{needs measurement}`
+
+- **Movement, non-mob & fall damage**: `Levitation` `0.05 * (amp + 1)` lerp, `Arrow`/`Throwable`/`ThrownPotion` tick functions, sneak `0.3f` / use-item `0.2f` input multipliers, exact `3.0f` safe fall subtraction and hay/bed/slime/cobweb/powder-snow/dripstone `onFallOn` multipliers, elytra durability DPS rate, and minimum stall descent speed. `{needs measurement}`
+- **Swimming & fluids**: swim AABB `0.6 × 0.6` resize and `1.62 → 0.4` eye-height writes (likely data-driven), lava drag `0.5f` and base water/lava acceleration `0.02f`, water `fallDistance = 0` callsite, Aqua Affinity `5×` mining-speed callsite, `DolphinBoostSystem` `[r8]` container type, `BreathableComponent` ctor defaults (`300`/`-20`), and liquid dynamic tick delays (`5`/`30`/`10`). `{needs measurement}`
+- **Server-authoritative movement**: resolved default of `server-authoritative-block-breaking` toggle `0x21`, exact `PropertiesSettings` → `ReplayStatePolicy` (`+0x20..+0x2e`) copy mapping, `InputData` bit `0x2d` enum name, component names for hashes `0xf95d258f`/`0xc29078a0`/`0x1b5d5238`/`0x75df36b7`, `GameType == 5` `[rcx+0x468]` meaning in `getPickRange`, full `PlayerAuthInputPacket` wire serializer, downstream consumers of hidden attack-validation/throttle keys, and live runtime confirmation of all static formulas. `{needs measurement}`

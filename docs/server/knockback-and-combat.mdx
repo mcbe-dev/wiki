@@ -1,0 +1,446 @@
+---
+title: "넉백, 투사체, 폭발, 전투 판정"
+description: "BDS 1.26.71.1 정적 분석 기준 Mob::knockback 공식, 인챈트·스프린트 보너스, 투사체·폭발 넉백, 무적 틱, 치명타, 철퇴 임계값과 클라이언트 패리티"
+sidebar_position: 10
+sources:
+  - private-research
+---
+
+:::note[검증 기준]
+이 문서는 Windows BDS `1.26.71.1` 및 Windows 클라이언트 `1.26.71.1` 바이너리의 읽기 전용 PE64 정적 분석 노트(`native-notes/bds-1-26-71-knockback-and-combat.md`)를 바탕으로 정리했다. 모든 수식과 상수는 정적 분석 `{코드}`이며, 인게임 실측 검증이 필요한 항목은 `{실측 필요}`로 구분했다.
+:::
+
+## 검증 범위와 전제 조건
+
+- 분석 대상 BDS `1.26.71.1`: `bedrock_server.exe` (`244,324,208` 바이트, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`) `{코드}`.
+- 대조 대상 Windows 클라이언트 `1.26.71.1`: `Minecraft.Windows.exe` (`342,161,224` 바이트, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`) `{코드}`.
+- 이 문서의 모든 RVA 오프셋은 `ImageBase=0x140000000` 기준이며, `1.26.52.3` 대비 `Mob::knockback` vtable 슬롯은 `0x440`에서 **`0x468`**로 이동했다 `{코드}`.
+- 커스텀 서버(Dragonfly, PMMP, Endstone 등)에서 바닐라와 같은 전투 감각을 맞추는 용도이며, 정적 분석으로 확인되지 않은 세부 파라미터는 마지막 절에 별도로 기록했다.
+
+## 핵심 넉백 공식: Mob::knockback
+
+바닐라의 근접·피격 넉백은 `Mob::knockback` (`0x28cecc0..0x28cf378`, `1,720` B)이 IEEE-754 `float32` 연산으로 처리한다 `{코드}`. 공격자 감속이 피격자의 저항 검사보다 먼저 실행되고, 기본 넉백 적용 뒤 `ReapplyDefault` 모드에서 자기 vtable 슬롯을 재호출하는 2단계 구조라는 점이 핵심이다.
+
+### 주요 함수 주소와 구조 변화
+
+| 함수(추정 이름) | BDS `1.26.71.1` RVA | 크기 | 핵심 역할 |
+|---|---:|---:|---|
+| `Mob::knockback` | `0x28cecc0..0x28cf378` | `1,720` B | 핵심 넉백 계산, vtable 슬롯 `0x468` `{코드}` |
+| `Player::knockback` | `0x185ca00..0x185ca34` | `52` B | `Mob::knockback` 후 `0x29f8e40`로 `SetActorMotionPacket` 전송 `{코드}` |
+| `shouldReceiveKnockback` | `0x465c850..0x465ca48` | `504` B | 일반 경로: `knockback_resistance < 1.0f` 검사 `{코드}` |
+| `getScaledKnockbackForce` | `0x465caa0..0x465cbb3` | `275` B | `power * max(1.0f - resistance, 0.0f)` `{코드}` |
+| `getExtraKnockbackDirection` | `0x465cbc0..0x465cd3d` | `381` B | 위치 차 또는 yaw 사인 테이블 기반 추가 넉백 방향 `{코드}` |
+| `getExtraKnockbackPower` | `0x465cd40..0x465cec6` | `390` B | 인챈트 `0x0c` (`* 1.15f`) + 스프린트 (`+1.0f`) `{코드}` |
+| `selectKnockbackParameters` | `0x465ced0..0x465d707` | `2,103` B | `ApplyKnockbackRulesComponent`(ECS `0x823739d8`) 기반 프리셋 선택 `{코드}` |
+| 기본 프리셋 초기화 | `0x466da10..0x466da84` | — | 전역 기본 프리셋 `0xe089378` 초기화 `{코드}` |
+| `Actor::push(Vec3)` | `0x6b14c20..0x6b14d00` | `224` B | 레거시 넉백 및 비-Mob 투사체 밀기 `{코드}` |
+| `hurtEffects` | `0x28ce300..0x28cec45` | `2,373` B | `selectKnockbackParameters` 후 `vtable+0x468` 호출 `{코드}` |
+
+참조 전역 속성 및 아이템 태그 `{코드}`:
+- `minecraft:knockback_resistance`: BSS `0xe0328b0` (현재 값은 `AttributeInstance + 0x7c`).
+- `minecraft:health`: BSS `0xe032a68`.
+- `minecraft:enchanted_book`: BSS `0xe00b8c0`.
+- `minecraft:mace`: BSS `0xe008010`.
+
+### KnockbackParameters 28바이트 레이아웃
+
+`Mob::knockback`의 5번째 인자로 전달되는 `KnockbackParameters` 구조체는 `28` 바이트다 `{코드}`.
+
+| 오프셋 | 필드 | `Mob::knockback` 내 사용 방식 |
+|---|---|---|
+| `0x00` | `power.x` (`float`) | 수평(H) 충격량 |
+| `0x04` | `power.y` (`float`) | 수직(V) 충격량 |
+| `0x08` | `vertical_velocity_cap` (`float`) | 새 `vy`의 상한(`minss`) |
+| `0x0C` | `slowdown_scale` (`float`) | 기존 `vx, vy, vz` 감쇠 계수(`[0.0f, 1.0f]` 클램프) |
+| `0x10` | `scale_with_damage` (`bool`) | `1`이면 `H, V *= max(sqrt(damage), 1.0f)` |
+| `0x11` | `slow_down_attacker` (`bool`) | `1`이고 `source != nullptr`면 저항 검사 **전에** 공격자 `vx, vz *= 0.6f` |
+| `0x12` | `check_legacy_pre_nether_update_knockback` (`bool`) | ECS `0xe0f57b82` 기반 레거시 넉백 분기 활성화 |
+| `0x14` | `extra_knockback_power` (`float`) | 추가 넉백 수치(인챈트 + 스프린트) |
+| `0x18` | `extra_knockback_approach` (`uint8`) | `0 = ReapplyDefault`, `1 = MultiplyReduced` |
+
+### 일반 경로 의사코드와 단계별 규칙
+
+모든 연산은 `float32`다. 검증된 상수는 `0.6f`(`0xb88f124`), `0.1f`(`0xb8a9ee8`), `1.0f`(`0xb6c1090`), `0.0001f`(`0xb7f98d0`, 실제값 `9.99999975e-05f`), `1.2f`(`0xb7f97f4`), `0.5f`(`0xb78ff70`), `0.4f`(`0xb8ab818`), `-128.0f`(`0xb950cd0`), `128.0f`(`0xb7ab100`)다 `{코드}`.
+
+```text
+void Mob::knockback(Mob* this, Actor* source, float damage, float xd, float zd,
+                    const KnockbackParameters& params) {
+    // 1. 공격자 감속은 피격자 저항 검사보다 먼저 실행된다.
+    if (source != nullptr && params.slow_down_attacker != 0) {
+        source->motion.x *= 0.6f;
+        source->motion.z *= 0.6f;
+    }
+
+    // 2. 일반 분기: knockback_resistance < 1.0f (레거시 분기는 난수 표본 비교).
+    if (!shouldReceiveKnockback(this)) return;
+
+    // 3. 레거시 네더 이전 분기 (check_legacy == 1 && 레거시 토글 && ECS 0xe0f57b82):
+    //    Actor::push(this, {-xd * H * 0.5f, V / H, -zd * H * 0.5f}); return;
+
+    float H = params.power.x;
+    float V = params.power.y;
+
+    // 4. MultiplyReduced (mode == 1)
+    if (params.extra_knockback_approach == 1 && params.extra_knockback_power > 0.0f) {
+        float m = 1.0f + 0.1f * params.extra_knockback_power;
+        H *= m;
+        V *= m;
+    }
+
+    // 5. 피해량 비례 스케일
+    if (params.scale_with_damage == 1) {
+        float m = max(sqrt(damage), 1.0f);
+        H *= m;
+        V *= m;
+    }
+
+    // 6. 넉백 저항 감쇠
+    H = getScaledKnockbackForce(this, H); // H * max(1.0f - res, 0.0f)
+    V = getScaledKnockbackForce(this, V);
+
+    // 7. 방향 정규화 및 영벡터 폴백
+    float len = sqrt(xd * xd + zd * zd);
+    float dirX, dirZ;
+    if (len < 0.0001f) {
+        dirX = -0.0f; // 수치상 0.0f (수직 넉백은 계속 적용됨)
+        dirZ = -0.0f;
+    } else {
+        dirX = -xd / len;
+        dirZ = -zd / len;
+    }
+
+    // 8. 기존 속도 감쇠, 충격량 합산, 클램프 (onGround 분기 없음)
+    float slowdown = clamp(params.slowdown_scale, 0.0f, 1.0f);
+    motion.x = clamp(motion.x * slowdown + dirX * H, -128.0f, 128.0f);
+    motion.y = min  (motion.y * slowdown + V * 1.2f, params.vertical_velocity_cap);
+    motion.z = clamp(motion.z * slowdown + dirZ * H, -128.0f, 128.0f);
+
+    // 9. 후처리: minecraft:health <= 0 시 0x29f2920 호출 및 이벤트 0x14 (20)
+
+    // 10. ReapplyDefault (mode == 0)
+    if (params.extra_knockback_approach == 0 && params.extra_knockback_power > 0.0f) {
+        float ex = params.extra_knockback_power;
+        Vec2 exDir = getExtraKnockbackDirection(Vec2{xd, zd}, source, this);
+        KnockbackParameters exParams {
+            .power = { 0.4f * ex, 0.1f * ex },
+            .vertical_velocity_cap = 0.4f,
+            .slowdown_scale = 0.5f,
+            .scale_with_damage = false,
+            .slow_down_attacker = (source == nullptr) || !hasEcs(source, 0xf95d258f),
+            .check_legacy_pre_nether_update_knockback = true,
+            .extra_knockback_power = 0.0f,
+            .extra_knockback_approach = 0,
+        };
+        this->vtable[0x468](source, 0.0f, exDir.x, exDir.y, exParams);
+    }
+}
+```
+
+주의할 구현 세부는 다음과 같다 `{코드}`:
+- **`onGround` 분기가 없다**: 공중·지상 구분 없이 기존 `motion.y`에 `slowdown`을 곱하고 `V * 1.2f`를 더한 뒤 `vertical_velocity_cap`으로 자른다.
+- **영벡터 폴백(`len < 0.0001f`)**: 수평 방향은 SSE 마스크로 `(-0.0f, -0.0f)`가 되어 수평 충격량이 0이지만, **수직 넉백은 그대로 실행**된다.
+- **수평 클램프**: `motion.x`, `motion.z`는 각각 `[-128.0f, 128.0f]`로 제한된다.
+- **`hurtEffects`의 사전 처리**: `vtable+0x468` 호출 전에 `hurtDir = atan2(dz, dx) * 57.2957764f - victim.yaw` (`[rsi+0x3e8]`)를 계산하고, `params.extra_knockback_power`를 `HurtParameters+0x14` 값으로 덮어쓴다.
+
+### 기본 프리셋, HitDirection 사인 테이블, 레거시 분기
+
+- **기본 프리셋 및 폴백(`0xe089378`, `selectKnockbackParameters` `0x465ced0`)**: `ApplyKnockbackRulesComponent`(ECS `0x823739d8`)가 없거나 일치하는 프리셋이 없고, 또는 수중 침수 검사(`+0x4c`, `0x141784770`)를 통과하지 못하면 `H = 0.4f`, `V = 0.4f`, `vertical_velocity_cap = 0.4f`, `slowdown_scale = 0.5f`, 나머지 플래그 `0`, `extra_knockback_approach = 0`(`ReapplyDefault`)을 반환한다 `{코드}`.
+  - 정지 상태(`old = (0, 0, 0)`), `knockback_resistance = 0`에서 기본 폴백 결과는 `(±0.4f, min(0.4f * 1.2f, 0.4f) = 0.4f, 0)`이다.
+- **`HitDirection` 모드(`preset+0x55 == 1`, `0x465d154..0x465d702`)**: BSS `0xdf77e40`의 **65,536개 `float32` 사인 테이블**을 사용한다. 각도 스케일 `10430.3779f`, 코사인 쿼터 오프셋 `16384.0f`, `cvttss2si` 절사 후 16비트 마스킹을 거치며 방향 계수 `1.6f` / `-0.8f`, 영거리 임계값 `0.0001f`를 쓴다. 모드 `!= 1`(`RelativeHorizontal`)은 입력 `(xd, zd)`와 `(H, V)`를 그대로 넘긴다 `{코드}`.
+- **`getExtraKnockbackDirection` (`0x465cbc0`)**: `source == nullptr`면 입력 `(xd, zd)`를 유지한다. 공격자에게 ECS `0xf95d258f`가 있으면 정규화된 `(source.x - target.x, source.z - target.z)`(길이 `< 0.0001f`면 `(0, 0)`)를, 없으면 공격자 yaw(`[source+0x258]+4`)를 `0.0174532924f`(`pi/180`)와 사인 테이블 `0xdf77e40`으로 변환한 `(sin(yaw), -cos(yaw))`를 반환한다 `{코드}`.
+- **레거시 네더 이전 분기(ECS `0xe0f57b82`)**: 조건 충족 시 일반 식 대신 `Actor::push(this, {-xd * H * 0.5f, V / H, -zd * H * 0.5f})`를 호출하고 즉시 반환한다 `{코드}`.
+
+## 넉백 인챈트, 스프린트 보너스, 커스텀 서버 구현
+
+### 넉백 인챈트와 스프린트 합산 규칙
+
+BDS `1.26.71.1`의 세 호출 지점이 모두 동일한 공식을 사용한다 `{코드}`.
+
+| 호출 지점 | RVA | 인챈트 `0x0c` (Knockback) | 스프린트 (액터 플래그 `3`) |
+|---|---|---|---|
+| `Player::attack` | `0x1752ef3..0x1752f58` | `float(level) * 1.15f` (`0x3f933333`) | `+= 1.0f` |
+| `Mob::doHurtTarget` | `0x28d9a26..0x28d9a8b` | `float(level) * 1.15f` | `+= 1.0f` |
+| `getExtraKnockbackPower` | `0x465cd40..0x465cebf` | `float(level) * 1.15f` | `+= 1.0f` (ECS `0xc67426f3` 비트 `3`) |
+
+- 주 손 아이템이 비어 있거나 `minecraft:enchanted_book` (`0xe00b8c0`)이면 인챈트 `0x0c` 보너스를 건너뛴다 `{코드}`.
+- 기본 `ReapplyDefault` (`mode == 0`)에서 재호출 파라미터는 `H = 0.4f * extra`, `V = 0.1f * extra`, `cap = 0.4f`, `slowdown = 0.5f`다 `{코드}`. 기본 넉백 직후 감쇠된 속도(`old * 0.5f`) 위에 더해지는 재호출 `(H, V * 1.2f)` 항은 다음과 같다.
+  - **스프린트만** (`extra = 1.0f`): 재호출 `(H, V * 1.2f) = (0.4f, 0.12f)`.
+  - **넉백 I만** (`extra = 1.15f`): 재호출 `(H, V * 1.2f) = (0.46f, 0.138f)`.
+  - **넉백 II + 스프린트** (`extra = 3.30f`): 재호출 `(H, V * 1.2f) = (1.32f, 0.396f)`.
+- (참고: `0x6bbc320` 같은 비-근접 경로는 `Mob::knockback`을 거치지 않고 `getScaledKnockbackForce(target, 0.4f)`를 `target->motion.y`에 직접 더한다 `{코드}`.)
+
+### 커스텀 서버용 Go 구현 예 (Dragonfly/PMMP/Endstone 응용)
+
+아래 Go 예시는 위 BDS `1.26.71.1` 의사코드를 `float32` 연산 그대로 옮긴 참조 구현이다. Dragonfly/PMMP/Endstone 등 커스텀 서버의 피격 처리 훅에 이식해 사용할 수 있다. 인게임 궤적·지연 일치는 별도 검증이 필요하다 `{실측 필요}`.
+
+```go
+package combat
+
+import "math"
+
+type Vec3 struct{ X, Y, Z float32 }
+
+type KnockbackParams struct {
+	PowerX, PowerY         float32
+	VerticalVelocityCap    float32
+	SlowdownScale          float32
+	ScaleWithDamage        bool
+	SlowDownAttacker       bool
+	ExtraKnockbackPower    float32
+	ExtraKnockbackApproach uint8 // 0 = ReapplyDefault, 1 = MultiplyReduced
+}
+
+func DefaultKnockbackParams() KnockbackParams {
+	return KnockbackParams{
+		PowerX:                 0.4,
+		PowerY:                 0.4,
+		VerticalVelocityCap:    0.4,
+		SlowdownScale:          0.5,
+		ExtraKnockbackApproach: 0,
+	}
+}
+
+func ExtraKnockbackPower(kbLevel int, isSprinting, isEnchantedBook bool) float32 {
+	var extra float32
+	if kbLevel > 0 && !isEnchantedBook {
+		extra += float32(kbLevel) * 1.15
+	}
+	if isSprinting {
+		extra += 1.0
+	}
+	return extra
+}
+
+func clampF32(v, lo, hi float32) float32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func scaledForce(power, kbResistance float32) float32 {
+	m := 1.0 - kbResistance
+	if m < 0 {
+		m = 0
+	}
+	return power * m
+}
+
+// ApplyKnockback mirrors BDS 1.26.71.1 Mob::knockback (normal path).
+// xd, zd follow BDS sign convention: (attackerPos - targetPos) or opposite of push dir.
+func ApplyKnockback(
+	targetMotion, attackerMotion *Vec3,
+	kbResistance, damage, xd, zd float32,
+	p KnockbackParams,
+	extraDir func(xd, zd float32) (float32, float32),
+	attackerSlowsOnExtra bool,
+) {
+	if attackerMotion != nil && p.SlowDownAttacker {
+		attackerMotion.X *= 0.6
+		attackerMotion.Z *= 0.6
+	}
+	if kbResistance >= 1.0 {
+		return
+	}
+
+	h, v := p.PowerX, p.PowerY
+	if p.ExtraKnockbackApproach == 1 && p.ExtraKnockbackPower > 0 {
+		m := 1.0 + 0.1*p.ExtraKnockbackPower
+		h *= m
+		v *= m
+	}
+	if p.ScaleWithDamage {
+		m := float32(math.Sqrt(float64(damage)))
+		if m < 1.0 {
+			m = 1.0
+		}
+		h *= m
+		v *= m
+	}
+	h = scaledForce(h, kbResistance)
+	v = scaledForce(v, kbResistance)
+
+	length := float32(math.Sqrt(float64(xd*xd + zd*zd)))
+	var dirX, dirZ float32
+	if length >= 0.0001 {
+		dirX = -xd / length
+		dirZ = -zd / length
+	}
+
+	sd := clampF32(p.SlowdownScale, 0.0, 1.0)
+	targetMotion.X = clampF32(targetMotion.X*sd+dirX*h, -128.0, 128.0)
+	vy := targetMotion.Y*sd + v*1.2
+	if vy > p.VerticalVelocityCap {
+		vy = p.VerticalVelocityCap
+	}
+	targetMotion.Y = vy
+	targetMotion.Z = clampF32(targetMotion.Z*sd+dirZ*h, -128.0, 128.0)
+
+	if p.ExtraKnockbackApproach == 0 && p.ExtraKnockbackPower > 0 {
+		ex := p.ExtraKnockbackPower
+		exX, exZ := xd, zd
+		if extraDir != nil {
+			exX, exZ = extraDir(xd, zd)
+		}
+		ApplyKnockback(targetMotion, attackerMotion, kbResistance, 0, exX, exZ, KnockbackParams{
+			PowerX:                 0.4 * ex,
+			PowerY:                 0.1 * ex,
+			VerticalVelocityCap:    0.4,
+			SlowdownScale:          0.5,
+			SlowDownAttacker:       attackerSlowsOnExtra,
+			ExtraKnockbackApproach: 0,
+		}, nil, false)
+	}
+}
+```
+
+## 투사체 피해와 추가 넉백
+
+투사체 적중 처리는 `ImpactDamageSubcomponent` (vtable `0xb9e1860..0xb9e18b0`, `doOnHitEffect` `0x21b3000..0x21b45e7`, `5,607` B)와 발사 시 인챈트를 기록하는 `ShooterItemComponent::releaseUsing` (`0x6fe5ee0`)에서 이뤄진다 `{코드}`.
+
+### 발사 시 인챈트 반영 (Power, Punch, Piercing, Flame)
+
+`ShooterItemComponent::releaseUsing` (`0x6fe69ba..0x6fe6a37`)에서 확인된 기록 규칙 `{코드}`:
+- **Power (`0x13`)**: `level > 0`이면 `ProjectileComponent+0x64 = level`.
+- **Punch (`0x14`)**: `level > 0`이면 `ProjectileComponent+0x1b4 = float(level) * 1.6f` (`0x3fcccccd`). 레벨 `0`이면 미리 설정된 `K`를 **덮어쓰지 않는다**.
+- **Piercing**: `level > 0`이면 `ProjectileComponent+0x1dd = 1`, `+0x1e0 = level`, `+0x1e4 = pierceCount`.
+- **Flame (`0x15`)**: `0x6fe6a32`에서 조회.
+
+### ImpactDamageSubcomponent 피해 계산과 오프셋
+
+직렬화 디스크립터 `0x21b2950`에서 확인된 주요 필드 오프셋 `{코드}`:
+- `+0x08..+0x0f`: `damage` (`FloatRange` min, max)
+- `+0x10`: `filter`, `+0x14`: `catchFire`, `+0x16`: `channeling`, `+0x17`: `knockback`
+- `+0x18`: `difficulty_randomization` (`0 = none`, `1 = additive`, `2 = multiplicative`)
+- `+0x19`: `ceil_pre_critical_damage`, `+0x1a`: `destroy_on_hit`, `+0x1b`: `set_last_hurt_requires_damage`
+- `+0x1c`: `destroy_on_hit_requires_damage`, `+0x1d`: `apply_knockback_to_blocking_targets`
+- `+0x20`: `max_critical_damage` (`int32`), `+0x24`: `min_critical_damage` (`int32`)
+- `+0x28`: `power_multiplier` (`float`), `+0x2c`: `scale_damage_with_difficulty`, `+0x30`: `death_message_override`
+
+`doOnHitEffect` (`0x21b3000`) 피해 공식 (`base = min + (max - min) * uniform(0, 1)`, `speed = length(proj.motion)`) `{코드}`:
+- **난수화 모드 `0` (`none`)**: `base + speed * power_multiplier`
+- **난수화 모드 `1` (`additive`)**: `base + difficulty * 0.11f + gaussian * 0.25f + speed * power_multiplier`
+- **난수화 모드 `2` (`multiplicative`)**: `base + speed * (power_multiplier + difficulty * 0.11f + gaussian * 0.25f)`
+- **Power (`+0x64 > 0`)**: `damage *= 0.25f * level + 1.25f`
+- **Impaling (`+0x68 > 0` 및 수중 대상 검사 `0x1417849d0`)**: `damage += 2.5f * level`
+- **Piercing (`+0x1e0 > 0` 및 `target->vtable+0x160()`)**: `damage *= float(level) / float(table[0x22] + 0xa8)`, 이후 `+0x1e4 = 0` 초기화
+- **`ceil_pre_critical_damage == 1`**: `damage = ceil(damage)`
+- **치명타 화살 플래그 `0x0d`**: `damage = clamp(damage + (0.5f * damage + 2.0f) * uniform(0, 1), min_critical_damage, max_critical_damage)`
+
+### 추가 투사체 넉백과 같은 틱 플래그
+
+추가 밀어내기(`0x21b3e86..0x21b40b2`)는 `hurtResult == 1`, `K = ProjectileComponent+0x1b4 > 0`, (`damageAccepted` 또는 `apply_knockback_to_blocking_targets` `+0x1d`), `vx*vx + vz*vz > 0`을 모두 만족할 때 실행된다 `{코드}`:
+- **Mob 대상 (`[target+0x240] & 2`)**: `target->vtable[0x468]` (`Mob::knockback`)을 `xd = -vx`, `zd = -vz`, `H = V = 0.4f * K`, `cap = 0.4f`, `slowdown = 0.5f`, 나머지 플래그 `0`, `extra = 0`으로 호출한다.
+- **비-Mob 대상 (ECS `0xe0f57b82`)**: `Actor::push(target, {vx * K * 0.6f / horizLen, 0.1f, vz * K * 0.6f / horizLen})`을 호출한다.
+- 적중 시 `0x21b4419`에서 **`[target + 0x391] = 1`**(같은 틱 투사체 플래그)을 세팅한다. 이 플래그는 아래 `Mob::_hurt` / `Player::_hurt` 무적 틱 예외 판정에서 읽힌다.
+
+## 폭발 넉백과 감쇠: Explosion::explode
+
+`Explosion::explode` (`0xd9ceb0..0xd9f76f`, `10,431` B)의 엔티티별 거리 감쇠·피해·밀어내기 공식이다 `{코드}`. `knockback_scaling`의 Cereal 스키마 기본값은 `1.0f`(`0x214ef9a`)다.
+
+```text
+dist = sqrt((target.x - exp.x)^2 + (target.aabb.minY - exp.y)^2 + (target.z - exp.z)^2);
+if (target.entityType != 0x13f) { // 319
+    dist = max(0.0f, dist - 0.5f * target.aabb.width);
+}
+distRatio = dist / diameter;
+if (distRatio > 1.0f) skip;
+
+exposure = getSeenPercent(region, explosion, target.aabb); // 0x141ba78f0
+impact   = (1.0f - distRatio) * exposure * explosion.knockback_scaling;
+
+if (explosion.fixedDamageFlag == 0) {
+    damage = (((impact * impact + impact) * 0.5f) * 7.0f * diameter + 1.0f) * explosion.damageScale;
+} else {
+    damage = float(explosion.fixedDamage);
+}
+// 피해 원인: 0x0a (BlockExplosion) 또는 소스가 Mob / 타입 0x41(TNT)일 때 0x0b (EntityExplosion)
+// hurt 경로 헬퍼에는 (impact * 0.5f)를 전달한다.
+
+if (knockback_resistance >= 1.0f) {
+    push = (0, 0, 0);
+} else {
+    scaled = getScaledKnockbackForce(target, impact); // impact * max(1.0f - kb_res, 0.0f)
+    // dir = normalize(targetPos - expPos); len < 0.0001f -> (0, 0, 0)
+    // 타입 0x41(TNT)은 원시 Y, 그 외는 0x141786270 결과 Y 사용
+    push = dir * scaled;
+}
+```
+
+`push == (0, 0, 0)`이면 속도 적용 블록(`0xd9e7bd..0xd9e7da`)을 건너뛴다 `{코드}`. 노출도 레이캐스트 헬퍼 `0x1ba78f0` 내부 구현은 이번 정적 분석에서 풀지 않았다.
+
+## SetActorMotionPacket 전송 경로
+
+`SetActorMotionPacket` (vtable `0xb9cd0a0`, `getName()` -> `"SetActorMotionPacket"`)은 다음 규격으로 직렬화·전송된다 `{코드}`:
+- **`getMaxSize()` (`slot[3]`)**: `0xc3a7a0` -> **`10 MiB` (`0xa00000`)**.
+- **`write()` (`slot[5]` = `0x4458f30`) / `_read()` (`slot[6]` = `0x4459500`)**: **Dual 모드**다. 직렬화 모드 `3/4/5`는 Cereal(`0x44f6730`)로 분기하고, 그 외는 BinaryStream으로 아래 순서대로 쓴다.
+  - `+0x30`: `"Actor Runtime ID"` (`uint64`)
+  - `+0x38`: `X` (`float`)
+  - `+0x3c`: `Y` (`float`)
+  - `+0x40`: `Z` (`float`)
+  - `+0x48`: `"Input tick"` (`uint64`)
+- **전송 경로**: `Player::knockback` (`0x185ca00`) 및 다른 9곳이 호출하는 `0x29f8e40`은 `0x445bbc0`으로 액터 속도를 채운 뒤 `0x1784c10`으로 플레이어 네트워크 전송기를 얻어 `sender->vtable+0x28`로 전송한다. 일반 브로드캐스트 경로는 `0x6b13810` (`0x6b13b84`)이다.
+
+## 전투 판정: 무적 틱, 치명타, 철퇴 강타
+
+### 무적 틱(invulnerableTime)과 lastHurt 차분 덮어쓰기
+
+`Mob::_hurt` (`0x28cd8a0..0x28ce294`), `Mob::hurt` (`0x2867470`, `vtable+0x448`), `Player::_hurt` (`0x2ac6840..0x2ac77d4`), `hurtEffects` (`0x28ce300`)에서 확인된 규칙이다 `{코드}`:
+- `hurtEffects`는 피격 시 **`invulnerableTime` (`[mob + 0x1c4]`) = `10` (`20 TPS` 기준 `0.5 s`)**, **`hurtTime` (`[mob + 0x460] -> [+0x0]`) = `10`**으로 설정한다.
+- `lastHurt` (`[mob + 0x37c]`): `invulnerableTime > 0`이면 기존 값에 `dmg`를 누적하고, 아니면 `dmg`를 저장한다(`[HurtParameters+2] == 0`이면 `0.0f`).
+- `Mob::_hurt`는 `invulnerableTime > 0`이고 `source.cause != 0`, `source.cause != 0x0d`일 때:
+  - `incoming_damage <= lastHurt`이면 피격을 거부한다.
+  - 더 큰 피해면 차분 `diff = incoming_damage - lastHurt`를 계산해, **`diff > 1e-5f`**이거나 **`invulnerableTime == 10 && [target + 0x391] != 0`**(같은 틱 투사체 예외)일 때만 차분 피해를 적용한다.
+- `Player::_hurt`도 동일한 `invulnerableTime == 10 && [player + 0x391] != 0` 검사를 수행하며, 방패/`DamageSensorComponent` 차단 검사(`0x212f5d0 -> 0x212f410`, 엔트리 보폭 `0x98`, `ActorFilterGroup` `0x2934960`, 사운드 `0x26c` 생략, `Mob::_hurt` 반환 코드 `3` 분기)를 공유한다.
+
+### 치명타 9단계 조건과 철퇴(Mace) 임계값
+
+`Player::attack` (`0x1752930..0x17536b0`, `3,456` B)은 아래 **9개 조건을 모두 만족**할 때 치명타를 발동한다 `{코드}`:
+
+1. `damage > 0.0f`
+2. `canCrit` 인자 `[r13 + 5] == 1`
+3. `fallDistance > 0.0f` (`0x141797860`)
+4. ECS `0xc29078a0` (지면 플래그) 없음
+5. `!0x1417b9d40(attacker)` (사다리·액체 등 제외 헬퍼)
+6. ECS `0x78e89f39` 없음
+7. 상태 효과 **`0x0f` (`15`, 실명)** 없음 (`0x1417b41a0`)
+8. 탑승 차량 없음 (`0x141781190(attacker) == nullptr`)
+9. 대상에 Mob 플래그(`[target + 0x240] & 2`) 있음
+
+치명타 성립 시 파티클/이벤트 `0x239`(또는 아이템 `vtable+0x1f0` 오버라이드)를 방출하고 **`damage *= 1.5f`** (`0x3fc00000`)를 적용한다. 공격 성공 시 `vtable+0x6a0(player, target, 0x37)`을 호출한다 `{코드}`.
+
+추가로 확인된 철퇴(`minecraft:mace`, `0xe008010`) 및 고피해 임계값 `{코드}`:
+- **철퇴 강타**: ECS `0xce6b34f6` 경로에서 `fallDistance >= 1.5f`이면 피해 이벤트를 `0x22` (`34`)로 전환한다.
+- **`damage >= 18.0f`**: 이벤트 `0x1e` (`30`) 방출.
+- **`damage >= 100.0f` + 철퇴**: 이벤트 `0x70` (`112`) 방출.
+
+## Windows 클라이언트 1.26.71.1 패리티 대조
+
+클라이언트 `Minecraft.Windows.exe` `1.26.71.1`과의 읽기 전용 대조 결과 핵심 헬퍼와 패킷 규격이 일치한다 `{코드}`.
+
+| 항목 | BDS `1.26.71.1` RVA | 클라이언트 `1.26.71.1` RVA | 일치 여부 |
+|---|---|---|---|
+| `shouldReceiveKnockback` | `0x465c850` (`504` B) | `0x7d55c80` (`504` B) | 동일 크기 |
+| `getScaledKnockbackForce` | `0x465caa0` (`275` B) | `0x7d55ed0` (`275` B) | 동일 수식(`1.0f - [attr+0x7c]`, 전역 `0x13a35498`) |
+| `selectKnockbackParameters` | `0x465ced0` (`2,103` B) | `0x7d56300` | 동일 폴백(`H=V=cap=0.4f, slowdown=0.5f, flags=0`) |
+| 기본 프리셋 전역·초기화 | `0xe089378` (`0x466da10`) | `0x13aeb2b8` (`0x7d648af`) | 동일 기본값 |
+| `hurtEffects` -> `Mob::knockback` | `0x28ceafc` -> `vtable+0x468` | `0x37a5dac` -> `vtable+0x468` | 동일 `hurtDir`·`extra` 전달 |
+| `SetActorMotionPacket` vtable | `0xb9cd0a0` | `0x103a21f0` | 동일 Dual 모드(`3/4/5`) 및 필드명 |
+| `SetActorMotionPacket::write`/`_read` | `0x4458f30` / `0x4459500` | `0x1f4a370` / `0x1f4a940` | 동일 필드 순서·분기 |
+| `SetActorMotionPacket::getName` | `0x4458f10` | `0x1f4a350` | 동일 `"SetActorMotionPacket"` (`0x14`) |
+
+## 미확인·실측 필요 항목
+
+아래 항목은 BDS·클라이언트 `1.26.71.1` 정적 분석에서 아직 확정되지 않았으므로 인게임 실험이나 추가 역분석이 필요하다 `{실측 필요}`:
+- **`Snowball` / `Egg` 단독 기본값**: 팩토리 `"snowball"` (`0x294ad8e`)과 `ImpactDamageSubcomponent`는 확인됐으나, 바닐라 엔티티 JSON의 피해·넉백 오버라이드 값은 읽지 않았다.
+- **`FishingHook` 끌어당김 속도**: 팩토리 `"fishing_hook"` (`0x294a8ba`)은 찾았으나, 낚싯줄 회수 시 대상에게 주는 속도 공식 본문은 미확인이다.
+- **`WindCharge` / `WindBurst` 충격량과 인챈트**: `"wind_charge_projectile"`, `"breeze_wind_charge_projectile"`, `"wind_burst"` (`0x2150380`, ID `0xe1e`) 및 `Explosion::explode`의 엔티티 타입 `0x13f` 분기는 확인됐으나, 바람 돌풍의 반경·수직 양력·`knockback_scaling` 프리셋과 `doPostAttack` 호출부는 미확인이다.
+- **`ThrownTrident` 근접·투척 오버라이드**: 팩토리 `"thrown_trident"` (`0x294ae0c`)와 `Impaling` `+2.5f * level`은 확인됐으나, 삼지창 전용 근접·충성·투척 파라미터 오버라이드는 미확인이다.
+- **방패 공격자 반동 및 무력화 틱**: `DamageSensorComponent` 차단 분기와 `apply_knockback_to_blocking_targets` (`+0x1d`)는 확인됐으나, 방패에 막혔을 때 공격자 전용 반동 속도 상수나 도끼 방패 무력화 틱 수는 찾지 못했다.
+- **`attack_reach` / 히트박스 확장 레이캐스트 상수**: Cereal 스키마 바인딩(`0x776fb81`, `0x87548b1`)만 확인했고, 실제 액터 피킹 레이캐스트(AABB 확장·사거리 제한 상수)는 미확인이다.
+- **`Explosion` 노출도 레이캐스트 본문**: `0x1ba78f0` 내부 로직은 개별 역어셈블하지 않았다.
+- **ECS 컴포넌트 해시의 원래 C++ 심볼명**: `0xe0f57b82`, `0xf95d258f`, `0x823739d8`, `0xc29078a0`, `0x78e89f39`, `0xce6b34f6` 등 스트립된 해시 이름은 사용처 기반 추정이다.
+- **클라이언트 `Mob::knockback` 본문**: 호출자 `hurtEffects` (`0x37a5dac -> vtable+0x468`)와 헬퍼 일치는 확인됐으나, 클라이언트 본문 자체는 개별 덤프하지 않았다.

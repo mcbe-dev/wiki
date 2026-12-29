@@ -1275,6 +1275,65 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1, reloading &#91;175, 69&#93; (20/40) succeeded while all 4 out-of-range inputs (-1, 10001, 0, 10001) were rejected with truncated output &#91;ERROR&#93; Failed to load packet limit config: s.
 - **Observed · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 bound &#91;::&#93;:19532 and signed in to signaling even with online-mode=false, echoing un-clamped server.properties values with 0 warnings across 9/9 clean boots (exitCode=0).
 
+### Knockback, projectile, explosion, and critical hit mechanics<RuleAnchor id="tech-knockback-and-combat" />
+
+[Read the guide](../server/knockback-and-combat.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** BDS Mob::knockback (0x28cecc0, vtable 0x468) applies attacker slowdown (0.6f) before target resistance checks, then handles &#91;-128,128&#93; horizontal clamps, vertical caps, and zero-vector fallback (0.0001f).
+- **Code review · Windows BDS · 1.26.71.1** The default knockback preset (0xe089378) and extra knockback helper (0x465cd40) sum Knockback enchant (0x0c &#42; 1.15f, skipping enchanted&#95;book) and sprint bonus (+1.0f).
+- **Code review · Windows BDS · 1.26.71.1** ImpactDamageSubcomponent, Explosion::explode (0xd9ceb0..0xd9f76f), and the Player::knockback -&#62; SetActorMotionPacket path are verified statically on BDS 1.26.71.1.
+- **Code review · Windows BDS · 1.26.71.1** I-frames (invulnerableTime=10) with same-tick projectile flag (+0x391), 9-gate critical hits with event 0x239 (&#42;1.5f), and the minecraft:mace tag (0xe008010) are confirmed.
+- **Open question** Live game/BDS observation via trials/bds-physics-and-combat/probe-script.js and unlocated items (Snowball/Egg, FishingHook, WindCharge, shield recoil, attack&#95;reach) remain pending.
+
+### Movement, jump, friction, fall, elytra, and firework physics<RuleAnchor id="tech-movement-and-elytra-physics" />
+
+[Read the guide](../server/movement-and-fluid-physics.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** Gravity (-0.08f, Slow Falling -0.01f), jump (0.42f/0.2f, jumpDelay=10, auto-step &#91;0.5625,1.0625,0.5625&#93;), and friction (default 0.6f, blue ice 0.989f, soul&#95;sand &#42;1.225f) are verified in BDS 1.26.71.1.
+- **Code review · Windows BDS · 1.26.71.1** CheckFallDamageSystem (Slow Falling reset, EPF up to 80%, HoneyBlock &#42;0.5f), GlideMoveSystem (0x9ec7ae0), and FireworksRocketActor duration (0x4697d60) are statically verified.
+- **Open question** Exact 3.0f safe fall distance, hay/bed/slime multipliers, elytra durability rate, Arrow/Throwable physics, and live trials/bds-physics-and-combat/ runs are pending.
+
+### Swimming, fluid flow, bubble columns, breathing, and Riptide physics<RuleAnchor id="tech-swimming-and-fluid-physics" />
+
+[Read the guide](../server/movement-and-fluid-physics.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** SwimTriggerSystem (0x071354a0), SwimControlSystem, CurrentSwimAmountSystem, Depth Strider (vertical drag fixed 0.8f), and DolphinBoostSystem (2.0f/1.0f, 60-tick scan) are verified.
+- **Code review · Windows BDS · 1.26.71.1** Fluid flow push (water 0.014f, lava 0.0035f) with getFlow, Soul Sand/Magma bubble columns, BreathableSystem (0x0a078960), and Riptide launch formulas are verified in BDS 1.26.71.1.
+- **Open question** Swim AABB/eye-height (1.62-&#62;0.4) transition sites, lava 0.5f drag, Aqua Affinity multiplier, 300/-20 air supply ctors, and in-game runs remain pending.
+
+### Server-authoritative movement thresholds, ReplayStatePolicy, and pick range<RuleAnchor id="tech-server-auth-movement-thresholds" />
+
+[Read the guide](../server/movement-and-fluid-physics.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** PropertiesSettings (0x7ebf30/0x816fb0) exposes hidden keys like player-rewind-history-size-ticks (default 40, &#91;1,1000&#93;); 5 legacy keys including correct-player-movement have 0 hits.
+- **Code review · Windows BDS · 1.26.71.1** ReplayStatePolicy (0x26d7de0..0x26d8369) and getPickRange (0x2b1c550: Creative 12.0f, Survival 6.7f) are verified statically on BDS 1.26.71.1.
+- **Open question** Property names for PropertiesSettings +0x258/+0x25a/+0x260 and live CorrectPlayerMovePredictionPacket rates under tuned hidden keys remain unmeasured.
+
+### 243/244 packet directions and join lifecycle<RuleAnchor id="tech-packet-lifecycle-and-directions" />
+
+[Read the guide](../server/packet-lifecycle-and-limits.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 createPacket covers 243 packets (244 vtables; 324 PlayerVideoCapturePacket omitted): 52 C2S, 151 S2C, 31 Bidi, 9 Unhandled, with 186/186 BDS-Client offset matches.
+- **Code review · Windows BDS · 1.26.71.1** ServerNetworkHandler::allowIncomingPacketId (0x120e5f0..0x120e9ba) enforces pre-login gating; Phase 4 sends 22 packets in &#95;sendLevelData and 7 in &#95;sendAdditionalLevelData.
+- **Open question** Live wire ordering of allowIncomingPacketId rejections and per-phase packet timings during Phases 1-4 remain unmeasured.
+
+### Packet size, serialization, rate limits, and violation warnings<RuleAnchor id="tech-packet-limits-and-violations" />
+
+[Read the guide](../server/packet-lifecycle-and-limits.mdx)
+
+- **Code review · Windows BDS · 1.26.71.1** Among all 244 packets, only CommandRequestPacket (77) returns getMaxSize() = 550 B (0x03bd0ba0); enable-packet-rate-limiter defaults to false (absent from shipped config) and uses BucketPacketLimitAlgorithm (0x1340550).
+- **Code review · Windows BDS · 1.26.71.1** Four packet-limit error builders pass printf-style format strings to fmt::vformat (v11), truncating error messages.
+- **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1, all 4 out-of-range reloadpacketlimitconfig calls were rejected with truncated output &#91;ERROR&#93; Failed to load packet limit config: s.
+- **Open question** Live PacketViolationWarningPacket (156) throttling and disconnect behavior with enable-packet-rate-limiter=true remain unmeasured.
+
+### Join loading bottlenecks: checksum, permutations, packs, and texture atlas<RuleAnchor id="tech-join-loading-bottlenecks" />
+
+[Read the guide](../server/join-loading-optimization.mdx)
+
+- **Code review · Windows · 1.26.71.1** Client StartGamePacket handler (0x3f0a740..0x3f0f651) runs a synchronous O(B log B + P) XXH64 checksum (0x4d524d0), and the permutation JSON parser (Client 0xa2d9990, BDS 0x4126280) parses conditions single-threaded.
+- **Code review · Windows · 1.26.71.1** AES-256-CFB8 decryption, TextureAtlas parser (0x3304460), 50/100 MiB modal thresholds, min(mChunkCount, 100) concurrent chunk requests, and cdn&#95;config.json console exclusion are confirmed.
+- **Open question** Equal-cache runs via run-nel-client-trial.mjs, Cereal offset binding for StartGame +0x688, and per-stage ms profiling for permutations/atlas remain pending.
+
 ## World generation and dimensions
 
 ### Adjust biome water colors<RuleAnchor id="tech-water" />

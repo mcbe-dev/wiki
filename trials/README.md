@@ -5,6 +5,7 @@
 | 폴더 | 설명 |
 | --- | --- |
 | [addon-runtime/](./addon-runtime/README.md) | 동적 속성과 업데이트, 기계 회수, 상태별 블록 훅, 이벤트 취소와 구독, 서버 폼, 아이템 아이콘, 피처 룰과 청크의 비교 팩과 게임 기록(Windows 1.26.71.1) |
+| [bds-physics-and-combat/](./bds-physics-and-combat/README.md) | Windows BDS `1.26.71.1` 넉백·전투·이동·수영·엘리트라·버블 칼럼·립타이드 `rebuilt` 파이썬 모델, 단위 테스트, `@minecraft/server` 실측 프로브(인게임 관찰 대기) |
 | [inventory-extension/](./inventory-extension/README.md) | `common.inventory_panel`에 `ext.root` 확장 패널을 붙이는 리소스 팩 실험 |
 | [meridian-vault/](./meridian-vault/README.md) | Meridian Vault 필드 실측 관찰 스크립트(`observer.js`) 및 재현 절차 (Windows 1.26.71.1) |
 | [pack-art/](./pack-art/README.md) | 텍스처·알파·트랙 대조용 팩 생성기 (`generate.py`, `alpha.py`, `tracks.py`, Windows 1.26.71.1) |

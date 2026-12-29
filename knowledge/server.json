@@ -890,5 +890,770 @@
         }
       }
     ]
+  },
+  {
+    "id": "knockback-and-combat",
+    "title": {
+      "ko": "넉백·투사체·폭발·치명타 전투 물리",
+      "en": "Knockback, projectile, explosion, and critical hit mechanics"
+    },
+    "page": "server/knockback-and-combat",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "mob-knockback-order",
+        "text": {
+          "ko": "BDS Mob::knockback(0x28cecc0, vtable 0x468)은 피격자의 저항 검사보다 먼저 공격자 감속(0.6f)을 적용하고, 수평 [-128,128]·수직 상한·0벡터 폴백(0.0001f)을 처리한다.",
+          "en": "BDS Mob::knockback (0x28cecc0, vtable 0x468) applies attacker slowdown (0.6f) before target resistance checks, then handles [-128,128] horizontal clamps, vertical caps, and zero-vector fallback (0.0001f)."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "공격자 감속이 피격자의 저항 검사보다 먼저 실행되고"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "if (source != nullptr && params.slow_down_attacker != 0) {"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "default-preset-and-extra-kb",
+        "text": {
+          "ko": "기본 넉백 프리셋(0xe089378)과 추가 넉백 계산(0x465cd40)은 enchanted_book을 제외한 밀치기 마법부여(0x0c × 1.15f)와 달리기(+1.0f)를 합산한다.",
+          "en": "The default knockback preset (0xe089378) and extra knockback helper (0x465cd40) sum Knockback enchant (0x0c * 1.15f, skipping enchanted_book) and sprint bonus (+1.0f)."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "기본 프리셋 및 폴백(`0xe089378`"
+          },
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "주 손 아이템이 비어 있거나 `minecraft:enchanted_book`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "Default preset initializer | `0x466da10..0x466da84`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "skipping `minecraft:enchanted_book`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "projectiles-explosion-motion",
+        "text": {
+          "ko": "ImpactDamageSubcomponent·Explosion::explode(0xd9ceb0..0xd9f76f)·Player::knockback→SetActorMotionPacket 경로가 BDS 1.26.71.1 정적 분석으로 확인됐다.",
+          "en": "ImpactDamageSubcomponent, Explosion::explode (0xd9ceb0..0xd9f76f), and the Player::knockback -> SetActorMotionPacket path are verified statically on BDS 1.26.71.1."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "`ImpactDamageSubcomponent` (vtable `0xb9e1860..0xb9e18b0`"
+          },
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "`Explosion::explode` (`0xd9ceb0..0xd9f76f`, `10,431` B)"
+          },
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "`SetActorMotionPacket` (vtable `0xb9cd0a0`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "Explosion::explode` distance ratio, exposure call"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "Tail-calls `Mob::knockback` (`0x28cecc0`) then jumps to `0x29f8e40`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "hurt-iframe-crit-mace",
+        "text": {
+          "ko": "무적 프레임(invulnerableTime=10)과 동일 틱 투사체 플래그(+0x391), 치명타 9개 조건·이벤트 0x239(×1.5f), minecraft:mace 태그(0xe008010)가 확인됐다.",
+          "en": "I-frames (invulnerableTime=10) with same-tick projectile flag (+0x391), 9-gate critical hits with event 0x239 (*1.5f), and the minecraft:mace tag (0xe008010) are confirmed."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "`invulnerableTime == 10 && [target + 0x391] != 0`"
+          },
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "치명타 성립 시 파티클/이벤트 `0x239`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "invulnerableTime=10`, `lastHurt` delta overwrite"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "Emits critical particle/event (`0x239`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-knockback-and-combat.md",
+            "find": "Item tag `minecraft:mace`: BSS RVA `0xe008010`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-combat-open",
+        "status": "open",
+        "text": {
+          "ko": "trials/bds-physics-and-combat/의 probe-script.js 라이브 실측과 미탐색 항목(Snowball/Egg·FishingHook·WindCharge·방패 반동·attack_reach)은 아직 확인되지 않았다.",
+          "en": "Live game/BDS observation via trials/bds-physics-and-combat/probe-script.js and unlocated items (Snowball/Egg, FishingHook, WindCharge, shield recoil, attack_reach) remain pending."
+        },
+        "sources": [
+          {
+            "file": "docs/server/knockback-and-combat.mdx",
+            "find": "BDS·클라이언트 `1.26.71.1` 정적 분석에서 아직 확정되지 않았으므로"
+          },
+          {
+            "file": "trials/bds-physics-and-combat/README.md",
+            "find": "인게임 관찰 미실행 — `probe-script.js`로 추후 `rebuilt` → `observed` 승격 필요"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "movement-and-elytra-physics",
+    "title": {
+      "ko": "이동·점프·마찰·낙하·겉날개·폭죽 물리",
+      "en": "Movement, jump, friction, fall, elytra, and firework physics"
+    },
+    "page": "server/movement-and-fluid-physics",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "gravity-jump-friction",
+        "text": {
+          "ko": "중력(-0.08f, Slow Falling -0.01f), 점프(0.42f/0.2f, jumpDelay=10, 자동 스텝 [0.5625,1.0625,0.5625]), 마찰(기본 0.6f, 파란 얼음 0.989f, soul_sand ×1.225f)이 BDS 1.26.71.1에서 확인됐다.",
+          "en": "Gravity (-0.08f, Slow Falling -0.01f), jump (0.42f/0.2f, jumpDelay=10, auto-step [0.5625,1.0625,0.5625]), and friction (default 0.6f, blue ice 0.989f, soul_sand *1.225f) are verified in BDS 1.26.71.1."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "몹·플레이어 중력 시스템(`0x6e08220`)은 엔티티 플래그와 수직 속도(`vy`)"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "## 점프와 자동 스텝 물리"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "| `minecraft:blue_ice` | `0x93f5238` | **`0.989f`** | `0x3f7d2f1b` |"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "### Mob / Player Gravity System (`0x6e08220`)"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "2. **Base vertical impulse** (`0x6dac9b8..0x6dac9f2`):"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "| `minecraft:blue_ice` | `0x10a` (`266`) / `0xe022970` |"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "fall-damage-and-elytra",
+        "text": {
+          "ko": "CheckFallDamageSystem(Slow Falling 초기화, EPF 최대 80%, HoneyBlock ×0.5f), GlideMoveSystem(0x9ec7ae0), FireworksRocketActor 지속 시간(0x4697d60)이 정적 분석으로 확인됐다.",
+          "en": "CheckFallDamageSystem (Slow Falling reset, EPF up to 80%, HoneyBlock *0.5f), GlideMoveSystem (0x9ec7ae0), and FireworksRocketActor duration (0x4697d60) are statically verified."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "`CheckFallDamageSystem`(`0xa0ae0c0` → `Actor::checkFallDamage` `0x178fc70`)"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "`GlideMoveSystem`(`0x9ec7ae0`)의 한 틱 계산 전체는 다음과 같다."
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "`FireworksRocketActor` 지속 시간(`0x4697d60`)"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "Fall damage (`CheckFallDamageSystem`, Slow Falling reset"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "### `GlideMoveSystem` (`0x9ec7ae0`) — Verified Instruction-by-Instruction"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-movement-and-elytra.md",
+            "find": "### `FireworksRocketActor` Duration Formula (`0x4697d60`)"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-movement-open",
+        "status": "open",
+        "text": {
+          "ko": "안전 낙하 거리 3.0f와 건초/침대/슬라임 배율, 겉날개 내구도 소모율, Arrow/Throwable 물리 및 trials/bds-physics-and-combat/ 라이브 실측이 대기 중이다.",
+          "en": "Exact 3.0f safe fall distance, hay/bed/slime multipliers, elytra durability rate, Arrow/Throwable physics, and live trials/bds-physics-and-combat/ runs are pending."
+        },
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "- 런타임 실측(예정) 디렉터리: `trials/bds-physics-and-combat/` `{실측 필요}`"
+          },
+          {
+            "file": "trials/bds-physics-and-combat/README.md",
+            "find": "인게임 관찰 미실행 — `probe-script.js`로 추후 `rebuilt` → `observed` 승격 필요"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "swimming-and-fluid-physics",
+    "title": {
+      "ko": "수영·유체 흐름·거품 기둥·호흡·급류 물리",
+      "en": "Swimming, fluid flow, bubble columns, breathing, and Riptide physics"
+    },
+    "page": "server/movement-and-fluid-physics",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "swim-depth-strider-dolphin",
+        "text": {
+          "ko": "SwimTriggerSystem(0x071354a0)·SwimControlSystem·CurrentSwimAmountSystem, Depth Strider(수직 항력 0.8f 고정), DolphinBoostSystem(2.0f/1.0f, 60틱 스캔)이 확인됐다.",
+          "en": "SwimTriggerSystem (0x071354a0), SwimControlSystem, CurrentSwimAmountSystem, Depth Strider (vertical drag fixed 0.8f), and DolphinBoostSystem (2.0f/1.0f, 60-tick scan) are verified."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "| `SwimTriggerSystem` | `0x071354a0` |"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "**`DolphinBoostSystem`**: 베드락 `1.26.71.1`에는 `dolphins_grace` 상태 효과 문자열이 없다."
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "### 1.2 `SwimTriggerSystem` (`0x071354a0`)"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "separate vertical drag `0.8f`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "DolphinBoostSystem::scan` (name @ `0x0bbf8cfd`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "flow-bubbles-breath-riptide",
+        "text": {
+          "ko": "유체 밀림(물 0.014f, 용암 0.0035f) 및 getFlow, 영혼 모래·마그마 거품 기둥, BreathableSystem(0x0a078960), 급류 발사 수식이 BDS 1.26.71.1에서 확인됐다.",
+          "en": "Fluid flow push (water 0.014f, lava 0.0035f) with getFlow, Soul Sand/Magma bubble columns, BreathableSystem (0x0a078960), and Riptide launch formulas are verified in BDS 1.26.71.1."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "### 유체 흐름 밀림 벡터와 getFlow"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "- **`BreathableSystem`(`0x0a078960`)**: `{코드}`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "Fluid flow push vector (`0.014f` water / `0.0035f` lava) & `LiquidBlock::getFlow`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "Bubble columns (Soul Sand & Magma Block surface vs submerged formulas"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "Water Breathing**: effect ID **`13` (`0x0d`)**, checked in `BreathableSystem` @ `0x0a0789f2`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-swimming-and-fluids.md",
+            "find": "Air supply, drowning, Respiration probability, and Riptide trident launch formula"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-fluid-open",
+        "status": "open",
+        "text": {
+          "ko": "수영 AABB·눈높이(1.62→0.4) 전환 위치, 용암 0.5f 항력, Aqua Affinity 배율, 산소 300/-20 생성자 기본값과 인게임 실측이 남아 있다.",
+          "en": "Swim AABB/eye-height (1.62->0.4) transition sites, lava 0.5f drag, Aqua Affinity multiplier, 300/-20 air supply ctors, and in-game runs remain pending."
+        },
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "## 클라이언트 1.26.71.1 동등성과 미확인 항목"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "server-auth-movement-thresholds",
+    "title": {
+      "ko": "서버 권위 이동 임계값·ReplayStatePolicy·픽 사거리",
+      "en": "Server-authoritative movement thresholds, ReplayStatePolicy, and pick range"
+    },
+    "page": "server/movement-and-fluid-physics",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "hidden-and-removed-keys",
+        "text": {
+          "ko": "PropertiesSettings(0x7ebf30/0x816fb0)에서 player-rewind-history-size-ticks(기본 40, [1,1000]) 등 숨김 키가 확인됐고, correct-player-movement 등 레거시 키 5종은 0히트로 제거됐다.",
+          "en": "PropertiesSettings (0x7ebf30/0x816fb0) exposes hidden keys like player-rewind-history-size-ticks (default 40, [1,1000]); 5 legacy keys including correct-player-movement have 0 hits."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "BDS 1.26.71.1에서 제거된(0히트) 레거시 키"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-server-auth-movement.md",
+            "find": "- `correct-player-movement`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-server-auth-movement.md",
+            "find": "cmp ecx, 0x3e8; mov edi, 0x3e8; cmovb edi, eax"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "replay-policy-and-pick-range",
+        "text": {
+          "ko": "ReplayStatePolicy(0x26d7de0..0x26d8369)와 getPickRange(0x2b1c550: 크리에이티브 12.0f, 서바이벌 6.7f)가 BDS 1.26.71.1 정적 분석으로 확인됐다.",
+          "en": "ReplayStatePolicy (0x26d7de0..0x26d8369) and getPickRange (0x2b1c550: Creative 12.0f, Survival 6.7f) are verified statically on BDS 1.26.71.1."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "`ReplayStatePolicy`(`0x26d7de0..0x26d8369`) 판단 순서"
+          },
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "**`getPickRange`(`0x2b1c550`)** (`ItemUseOnActorInventoryTransaction::handle`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-server-auth-movement.md",
+            "find": "Else calls virtual `[r15+0x10]->vtable[+0x10]` = **`ReplayStatePolicy` (`0x26d7de0..0x26d8369`"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-server-auth-movement.md",
+            "find": "`GameType == 1` (Creative), **or** `GameType == 5` with `[rcx+0x468] == 1` -> **`12.0f`**"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-server-auth-movement.md",
+            "find": "All other game types (including Survival, Adventure, and `-1`) -> **`6.7f`**"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-server-auth-open",
+        "status": "open",
+        "text": {
+          "ko": "PropertiesSettings +0x258/+0x25a/+0x260의 키 이름과 숨김 키 변경 시 실제 CorrectPlayerMovePredictionPacket 발생 빈도는 미실측 상태다.",
+          "en": "Property names for PropertiesSettings +0x258/+0x25a/+0x260 and live CorrectPlayerMovePredictionPacket rates under tuned hidden keys remain unmeasured."
+        },
+        "sources": [
+          {
+            "file": "docs/server/movement-and-fluid-physics.mdx",
+            "find": "## 서버 권위 이동과 숨겨진 server.properties 키"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "packet-lifecycle-and-directions",
+    "title": {
+      "ko": "패킷 243/244종 방향 분류와 접속 생명주기",
+      "en": "243/244 packet directions and join lifecycle"
+    },
+    "page": "server/packet-lifecycle-and-limits",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "packet-universe-directions",
+        "text": {
+          "ko": "BDS 1.26.71.1 createPacket 243종(vtable 244종, 324 PlayerVideoCapturePacket 누락)은 C2S 52·S2C 151·양방향 31·미처리 9로 분류되며 BDS↔Client 오프셋은 186/186 일치한다.",
+          "en": "BDS 1.26.71.1 createPacket covers 243 packets (244 vtables; 324 PlayerVideoCapturePacket omitted): 52 C2S, 151 S2C, 31 Bidi, 9 Unhandled, with 186/186 BDS-Client offset matches."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "독립 교차 확인 **`186 / 186` 일치(불일치 `0`건)**"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-lifecycle.md",
+            "find": "| **Total in `createPacket`** | Non-null entries in BDS `0xb8a5a00` (`0..368`) | **243** |"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-lifecycle.md",
+            "find": "7. **`PlayerVideoCapturePacket (324)`**: Present as a Packet vtable in both BDS and Client"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "gating-and-join-phases",
+        "text": {
+          "ko": "ServerNetworkHandler::allowIncomingPacketId(0x120e5f0..0x120e9ba)가 상태 게이팅을 수행하고, Phase 4는 _sendLevelData(22개)·_sendAdditionalLevelData(7개) 순서로 패킷을 전송한다.",
+          "en": "ServerNetworkHandler::allowIncomingPacketId (0x120e5f0..0x120e9ba) enforces pre-login gating; Phase 4 sends 22 packets in _sendLevelData and 7 in _sendAdditionalLevelData."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "압축 활성화 지연 람다"
+          },
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "_sendLevelData` (`0x121ff40..0x1222b8c`) 정적 명령어 순서 — `22`개 패킷"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-lifecycle.md",
+            "find": "BDS `1.26.71.1` enforces per-packet state gating in **`ServerNetworkHandler::allowIncomingPacketId`**"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-lifecycle.md",
+            "find": "#### Stage 4A — `_sendLevelData` (`0x121ff40..0x1222b8c`)"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-lifecycle-open",
+        "status": "open",
+        "text": {
+          "ko": "실제 접속 트래픽에서 allowIncomingPacketId 위반 시 전송되는 오류·종료 순서와 Phase 1–4 패킷 타이밍은 미실측 상태다.",
+          "en": "Live wire ordering of allowIncomingPacketId rejections and per-phase packet timings during Phases 1-4 remain unmeasured."
+        },
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "- `{실측 필요}`: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "packet-limits-and-violations",
+    "title": {
+      "ko": "패킷 크기·직렬화·속도 제한과 위반 경고",
+      "en": "Packet size, serialization, rate limits, and violation warnings"
+    },
+    "page": "server/packet-lifecycle-and-limits",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "size-and-rate-limiter",
+        "text": {
+          "ko": "244종 중 CommandRequestPacket(77)만 getMaxSize()가 550 B(0x03bd0ba0)이고, enable-packet-rate-limiter 기본값은 false(배포 파일 누락)며, BucketPacketLimitAlgorithm(0x1340550)을 쓴다.",
+          "en": "Among all 244 packets, only CommandRequestPacket (77) returns getMaxSize() = 550 B (0x03bd0ba0); enable-packet-rate-limiter defaults to false (absent from shipped config) and uses BucketPacketLimitAlgorithm (0x1340550)."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "CommandRequestPacket (77)`** 전용 리프 `0x03bd0ba0`"
+          },
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "배포된 `1.26.71.1` 기본 `server.properties`에는 이 키 자체가 빠져 있다"
+          },
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "BucketPacketLimitAlgorithm::checkPacket()"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-limits-and-violations.md",
+            "find": "| **`getMaxSize()`** | **`550` B (`0x226`)** | **1** |"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-limits-and-violations.md",
+            "find": "### 3.1 `enable-packet-rate-limiter` Gate"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "fmt-vformat-mismatch-bug",
+        "text": {
+          "ko": "패킷 제한 오류 빌더 4곳이 printf 형식 문자열을 fmt::vformat(v11)에 전달하는 불일치 버그를 가진다.",
+          "en": "Four packet-limit error builders pass printf-style format strings to fmt::vformat (v11), truncating error messages."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "`printf` 형식 문자열을 `fmt::vformat`에 넘긴 불일치 버그"
+          },
+          {
+            "file": "native-notes/bds-1-26-71-packet-limits-and-violations.md",
+            "find": "The exact same `printf`-vs-`fmt::vformat` bug exists in **three additional** packet-limit error builders:"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "reload-truncated-live",
+        "text": {
+          "ko": "라이브 Windows BDS 1.26.71.1에서 범위 밖 reloadpacketlimitconfig 4건 모두 [ERROR] Failed to load packet limit config: s로 잘려 거부됐다.",
+          "en": "On live Windows BDS 1.26.71.1, all 4 out-of-range reloadpacketlimitconfig calls were rejected with truncated output [ERROR] Failed to load packet limit config: s."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "[ERROR] Failed to load packet limit config: s"
+          },
+          {
+            "file": "trials/server-join-and-chunks/bds-1-26-71-results.json",
+            "find": "13:06:10:371 ERROR] Failed to load packet limit config: s"
+          }
+        ],
+        "experiment": {
+          "method": "server",
+          "platform": "Windows BDS",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-violation-open",
+        "status": "open",
+        "text": {
+          "ko": "enable-packet-rate-limiter=true일 때 PacketViolationWarningPacket(156) 임계치별 실제 차단·연결 종료 동작은 미실측 상태다.",
+          "en": "Live PacketViolationWarningPacket (156) throttling and disconnect behavior with enable-packet-rate-limiter=true remain unmeasured."
+        },
+        "sources": [
+          {
+            "file": "docs/server/packet-lifecycle-and-limits.mdx",
+            "find": "- `{실측 필요}`: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "join-loading-bottlenecks",
+    "title": {
+      "ko": "접속 로딩 병목: 체크섬·퍼뮤테이션·팩·텍스처 아틀라스",
+      "en": "Join loading bottlenecks: checksum, permutations, packs, and texture atlas"
+    },
+    "page": "server/join-loading-optimization",
+    "rules": [],
+    "trials": [],
+    "tasks": [
+      "join-time"
+    ],
+    "addons": [],
+    "claims": [
+      {
+        "key": "startgame-checksum-and-parser",
+        "text": {
+          "ko": "StartGamePacket 클라이언트 핸들러(0x3f0a740..0x3f0f651)는 동기 O(B log B + P) XXH64 체크섬(0x4d524d0)을 수행하며, 퍼뮤테이션 JSON 파서(클라이언트 0xa2d9990, BDS 0x4126280)는 단일 스레드로 조건식을 파싱한다.",
+          "en": "Client StartGamePacket handler (0x3f0a740..0x3f0f651) runs a synchronous O(B log B + P) XXH64 checksum (0x4d524d0), and the permutation JSON parser (Client 0xa2d9990, BDS 0x4126280) parses conditions single-threaded."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "RVA `0x3f0a740..0x3f0f651`(20,241 B, vtable VA `0x1504848b0`, `0x104846b0 + 0x200`)"
+          },
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "블록 정의 로더(`0xa2f4de0..0xa2f5472`)가 호출하는 퍼뮤테이션 JSON 파서는 **클라이언트 `0xa2d9990..0xa2dd2a5`**"
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "### 1.2 `O(B log B + P)` Checksum Loop over Every Permutation `{code}`"
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "**Client `1.26.71.1`**: RVA `0xa2d9990..0xa2dd2a5`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "crypto-atlas-burst-cdn",
+        "text": {
+          "ko": "AES-256-CFB8 복호화, TextureAtlas 파서(0x3304460), 50/100 MiB 확인 창, min(mChunkCount, 100) 동시 요청 버스트, cdn_config.json 콘솔 제외 분기가 확인됐다.",
+          "en": "AES-256-CFB8 decryption, TextureAtlas parser (0x3304460), 50/100 MiB modal thresholds, min(mChunkCount, 100) concurrent chunk requests, and cdn_config.json console exclusion are confirmed."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "OpenSSL **`AES-256-CFB8`**(`EVP_DecryptUpdate` 함수 `0x63090`, `EVP_DecryptFinal_ex` 함수 `0x637d0`)"
+          },
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "`TextureAtlas` JSON 파서**(`terrain_texture.json`, `item_texture.json`, RVA `0x3304460..0x3306372`"
+          },
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "**`50 MiB`(`0x3200000`)** 또는 **`100 MiB`(`0x6400000`)**를 임계값으로 고른다."
+          },
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "`min(mChunkCount, 100)`(`0x64`)개의 `ResourcePackChunkRequestPacket`을 동시에 보내고"
+          },
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "클라이언트 플랫폼이 `\"playstation_4_pro\"` 또는 `\"playstation_5_emu\"`이면 CDN 목록을 비우고 건너뛴다."
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "OpenSSL **`AES-256-CFB8`** linked in Client"
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "### 2.2 `TextureAtlas` JSON Parser (`terrain_texture.json`, `item_texture.json`) `{code}`"
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "Auto-accept download size threshold is **`50 MiB` (`0x3200000`)** or **`100 MiB` (`0x6400000`)**"
+          },
+          {
+            "file": "native-notes/client-1-26-71-join-loading-bottlenecks.md",
+            "find": "BDS loads SSO-inlined `cdn_config.json`"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "runtime-join-profiling-open",
+        "status": "open",
+        "text": {
+          "ko": "동일 캐시 상태에서 run-nel-client-trial.mjs 실측, StartGame +0x688의 Cereal 바인딩 확인, 퍼뮤테이션·아틀라스 단계별 ms 분해가 대기 중이다.",
+          "en": "Equal-cache runs via run-nel-client-trial.mjs, Cereal offset binding for StartGame +0x688, and per-stage ms profiling for permutations/atlas remain pending."
+        },
+        "sources": [
+          {
+            "file": "docs/server/join-loading-optimization.mdx",
+            "find": "`trials/server-join-and-chunks/run-nel-client-trial.mjs`는 `--dry-run` 검증만 완료했으며"
+          }
+        ]
+      }
+    ]
   }
 ]
