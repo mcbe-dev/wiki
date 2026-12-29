@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { nozzleEffects } from './nozzle-effects.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -187,6 +188,23 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const nozzleRp = uuid('nozzle/rp');
+  scenario('nozzle', root => {
+    const rp = join(root, 'resource_packs/nozzle');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial nozzle', description: 'Particle controls', uuid: nozzleRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('nozzle/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_nozzle.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(nozzleEffects())) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    return [pack(root, 'nozzle', 'nozzle', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: nozzleRp, version }]);
   scenario('journals', root => {
     const bp = pack(root, 'journals', 'journals', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
     const dir = join(root, 'behavior_packs', 'journals', 'scripts');

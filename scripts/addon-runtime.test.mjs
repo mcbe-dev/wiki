@@ -11,6 +11,7 @@ import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-ru
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
 import { mergePlayer, parsePlayer } from '../trials/addon-runtime/player-merge.mjs';
 import { clientPlayer, serverPlayer } from '../trials/addon-runtime/weave-layers.mjs';
+import { nozzleEffects } from '../trials/addon-runtime/nozzle-effects.mjs';
 import { partition, snapshots } from '../trials/addon-runtime/snapshots.mjs';
 import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
 import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
@@ -4159,4 +4160,42 @@ test('journals compares measured sizes and checks controlled damage across two c
   assert.ok(rows.find(r => r.refused));
   const last = rows.find(r => r.phase === 'final');
   assert.deepEqual([last.pages, last.bytes, last.records, last.extra, last.removed, last.exact], [8, 177711, 2000, true, true, true]);
+});
+
+test('nozzle resolves event targets and checks direct, manual, instant and velocity controls', () => {
+  const defs = nozzleEffects();
+  for (const { particle_effect: fx } of Object.values(defs)) {
+    const effect = fx.events?.send.particle_effect;
+    if (effect) assert.equal(defs[effect.effect.slice(3)].particle_effect.description.identifier, effect.effect);
+  }
+  const rows = result('nozzle');
+  const picture = key => rows.find(r => r.png === 'nozzle-' + key + '.png');
+  const column = (points, first, step, n) => Array.from({ length: n }, (_, i) =>
+    points.filter(([x]) => Math.abs(x - (first + step * i)) < step / 2).length);
+  for (const key of ['grid', 'command']) {
+    const r = picture(key);
+    assert.equal(r.white, 10);
+    assert.deepEqual(column(r.aquaXY, 183, 183.4, 5), [1, 0, 0, 1, 1]);
+    assert.deepEqual(column(r.goldXY, 183, 183.4, 5), [3, 3, 3, 0, 0]);
+  }
+  assert.equal(picture('five').gold, 40);
+  const limited = picture('limit');
+  assert.deepEqual(column(limited.aquaXY, 220, 220, 4), [1, 2, 4, 5]);
+  assert.ok(limited.aquaXY.every(([, y]) => y < 296));
+  assert.equal(picture('shared').aquaXY.filter(([, y]) => y < 296).length, 4);
+  assert.equal(picture('shared').aquaXY.filter(([, y]) => y > 296).length, 5);
+  const get = (frame, x) => picture(frame).aquaXY.filter(p => Math.abs(p[0] - x) < 100).sort((a, b) => a[1] - b[1]);
+  for (const [x, axis, expected] of [[220, 1, [0, 0]], [440, 1, [84, 169]], [660, 1, [0, 84]], [880, 0, [42, 42]]]) {
+    const before = get('early', x), after = get('late', x);
+    for (const i of [0, 1]) assert.ok(Math.abs(before[i][axis] - after[i][axis] - expected[i]) < 2);
+  }
+  for (const cap of [999, 1000, 1001, 1500, 1999, 2000, 2001, 2400]) {
+    const c = defs['noz_many_' + cap].particle_effect.components;
+    assert.equal(c['minecraft:emitter_rate_manual'].max_particles, cap);
+    assert.equal(picture(cap).aqua, Math.min(cap, 2000));
+    assert.equal(picture(cap).gold, 0);
+  }
+  assert.ok(picture('active').gold > 0 && picture('active').aqua > 1000);
+  assert.equal(picture('retest').aqua, 2000);
+  assert.equal(picture('end').aqua + picture('end').gold, 0);
 });

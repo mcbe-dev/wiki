@@ -1162,3 +1162,26 @@ Windows 정식판 로컬과 무인 BDS 1.26.71.1, 새 평지, 실험 꺼짐, `jo
 3. 정상 종료 후 다시 열고 `/scriptevent aw:ledger verify`. [최종 화면](results/journals-verify.png)과 [로그](results/journals.json)의 `exact`로 전체 항목의 JSON 일치를 확인한다. `repaired` 총량에는 소형 대조군과 이전 기록도 포함된다. 문서의 단독·묶음 비교에는 이를 포함하지 않는다.
 
 실제 비정상 종료나 다른 구현의 성능을 시험하지 않았다. [네이티브 집계 경로](../../native-notes/addon-runtime/journals.md)와 별개로 `node --test --test-name-pattern=journals scripts/addon-runtime.test.mjs`는 쓰기 중단, 같은 저장소 재사용 시 여분 조각 삭제, 세대 번호 오염과 양쪽 손상 시 보호를 검사한다.
+
+## nozzle
+
+Windows 정식판 로컬 1.26.71.1, 실험·멀티플레이 꺼짐, 최소 엔진 1.26.70, `@minecraft/server` 2.12.0, 파티클 형식 1.10.0. `nozzle` BP와 RP 한 쌍만 썼다. [생성기](nozzle-effects.mjs) · [스크립트](nozzle.js) · [실측 로그](results/nozzle.json) · [네이티브 판독](../../native-notes/addon-runtime/nozzle.md). 세 월드에서 순서대로 기본 조합, 속도 대조, 수량 격자를 시험했다. 뒤의 월드에는 앞선 파일을 유지하고 새 효과 ID를 추가했다.
+
+준비 명령은 **새 평지 시험 월드에서만** 쓴다. 벽과 바닥을 교체한다. 정오로 고정한다.
+
+```mcfunction
+fill -24 -63 12 24 -36 12 black_concrete
+fill -2 -55 -2 2 -55 2 smooth_stone
+tp @s 0.5 -54 0.5 0 0
+camera @s set minecraft:free pos 0.5 -52.5 0.5 rot 0 0
+hud @s hide all
+```
+
+각 조건 직전 같은 `tp`로 돌아와 `/scriptevent aw:nozzle grid`처럼 한 번 실행한다. 이벤트가 실행되면 플레이어만 `/tp @s 0.5 -54 -1.5 0 0`으로 물려 카메라 안에 몸이 들어가지 않도록 한다. 끝나면 `/camera @s clear`와 `/hud @s reset all`을 쓴다. 장면 사이에는 18초 이상 둔다. 첫 월드에서 처음 찍은 화면은 카메라와 플레이어가 겹쳐 제외했다.
+
+- `grid` 왼쪽부터 직접, emitter, emitter_bound, particle, particle_with_velocity. [스크립트](../../static/img/design/addon-runtime/nozzle-grid.png)와 [명령](results/nozzle-command.png)의 PNG가 일치했다. 명령 목록은 로그의 `command`가 `grid`인 행에 있다. X 정수에는 소수점까지 썼다. 각 열의 위쪽은 Manual 8, 아래쪽은 Instant 3이다.
+- `caps` [처음](results/nozzle-five.png)에는 여덟 묶음 각 5개의 금색 부모가 있다. 2.5초에 만료되고 [그 뒤](../../static/img/design/addon-runtime/nozzle-limit.png) 윗줄에만 청록색 자식이 1·2·4·5개다. 어떤 위치가 남는지는 판단하지 않았다. [추가 대조](results/nozzle-shared.png)는 같은 ID, 상한 2로 부모 둘을 부른 윗줄과 직접 다섯 번 부른 아랫줄이다. `same effect` 명령을 순서대로 썼다.
+- `flow` [부모](results/nozzle-parent.png)가 수명 1초, 위로 속도 1로 움직인다. [앞](results/nozzle-early.png)과 [뒤](../../static/img/design/addon-runtime/nozzle-late.png)의 중심 차이를 비교한다. 첫째·셋째·넷째 열은 X가 가까운 점들 중 위와 아래를 나눈다. 둘째 열은 아래쪽 자식이 위쪽을 따라잡기 전이므로 같은 방법으로 대응시켰다. `motion`은 초기 속도 0만 비교한 예비 실행이다.
+- `999`, `1000`, `1001`, `1500`, `1999`, `2000`, `2001`, `2400`을 각 한 번씩 사용한다. 순서는 로그의 `trial: 3`을 따른다. 부모는 초당 400, 최대 동시 450, 수명 0.25초로 6초간 방출한다. 만료 때마다 같은 위치에 Manual 자식을 요청한다. [2,400 반복 중](results/nozzle-active.png)과 [반복 후](results/nozzle-retest.png), [수명 종료](results/nozzle-end.png)를 비교한다. 조작과 촬영에 걸린 시간은 기기에 따라 달라진다.
+
+[색 영역 판독](particle-spots.py)은 OpenCV 5.1.0의 BGR 범위와 8방향 연결 영역 5픽셀 이상을 사용했다. 저장소 루트에서 `python trials/addon-runtime/particle-spots.py static/img/design/addon-runtime/nozzle-2400.png`처럼 실행한다. `XY`는 중심 x, y, 면적 순이다. `afterMs`는 호출을 보낸 도구가 돌아온 뒤 촬영 요청부터 응답까지의 대략적인 구간이다. 게임 시계와 일치하지 않으며 첫 월드에서는 명령 뒤 약 420ms를 더 기다린 후 기준 시각을 잡았다. 화면에 없는 점을 메모리에서 해제됐다고 판정하지 않는다.

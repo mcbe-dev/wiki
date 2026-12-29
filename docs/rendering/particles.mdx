@@ -67,7 +67,7 @@ sources: [private-research, bedrock-wiki, ms-learn, particle-jester, bedrock-sam
 
 ## 이벤트
 
-이벤트는 JSON 다른 곳에서 불러 새 파티클이나 사운드를 낸다. 형식은 `emitter`(이벤트 위치에 fire-and-forget으로 방출기를 만든다), `emitter_bound`(생성한 방출기가 액터·로케이터에 묶여 있으면 같은 곳에 묶는다), `particle`(이벤트 위치의 `effect` 방출기에 입자를 수동으로 낸다. 방출기가 없으면 만든다. 대상은 `emitter_rate_manual`이어야 한다), `particle_with_velocity`(생성한 입자의 속도를 이어받는다)다. 사운드는 "level sound event" 이름을 지정한다. 이벤트는 `sequence`(배열을 순서대로, 발동 시 모두 실행)와 `randomize`(가중치 `weight`로 하나 선택)를 중첩할 수 있다(출처: ms-learn, Particle Effect Events).
+이벤트는 JSON 다른 곳에서 불러 새 파티클이나 사운드를 낸다. 형식은 `emitter`(이벤트 위치에 fire-and-forget으로 방출기를 만든다), `emitter_bound`(생성한 방출기가 액터·로케이터에 묶여 있으면 같은 곳에 묶는다), `particle`(이벤트 위치의 `effect` 방출기에 입자를 수동으로 낸다. 방출기가 없으면 만든다. 대상은 `emitter_rate_manual`이어야 한다), `particle_with_velocity`(부모 입자의 속도를 전달하며 자식의 초기 속도 지정에 따라 결과가 달라진다)다. 사운드는 "level sound event" 이름을 지정한다. 이벤트는 `sequence`(배열을 순서대로, 발동 시 모두 실행)와 `randomize`(가중치 `weight`로 하나 선택)를 중첩할 수 있다(출처: ms-learn, Particle Effect Events).
 
 ```json
 "event_name": {
@@ -79,6 +79,52 @@ sources: [private-research, bedrock-wiki, ms-learn, particle-jester, bedrock-sam
 ```
 
 위는 게임에서 확인하지 않은 예제다. MS Learn 문서의 구조(노드 트리 안에 `sequence`와 `randomize`를 임의로 중첩)를 줄인 골격이며, 각 노드에 들어가는 이펙트·사운드 키는 대상 버전의 레퍼런스로 확인해야 한다 `{실측 필요}`.
+
+import ManualDrop from '@site/src/examples/ManualDrop.mdx';
+
+### 수동 방출과 자식 이벤트
+
+파티클 편집기에서 Manual을 골랐다면 **호출할 때마다 한 점을 남기는 자식에는 `particle`을 쓴다.** 한 번에 여러 점을 뿌리려면 `emitter`로 `instant` 방출기를 시작한다. `max_particles`를 8로 적어도 한 번에 8점을 만들지는 않는다.
+
+두 조각은 차례로 부모와 자식 `aw:noz_0_3`의 `particle_effect` 안에서 가져왔다. 각 파일에 설명과 텍스처, 빌보드도 필요하다. [완전한 시험 정의](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/nozzle-effects.mjs)를 참고한다.
+
+<ManualDrop />
+
+Windows 정식판 1.26.71.1 로컬, 실험 꺼짐, 파티클 형식 1.10.0. 부모의 생성 이벤트에서 네 가지 형식을 비교했다. 직접 호출 열은 `/particle`과 `Dimension.spawnParticle`에서 같은 결과였다. 흰 표식 아래의 떨어진 색 점을 센 값이다.
+
+| 자식 방출 방식 | 직접 | `emitter` | `emitter_bound` | `particle` | `particle_with_velocity` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Manual, 상한 8 | 1 | 0 | 0 | 1 | 1 |
+| Instant, 수량 3 | 3 | 3 | 3 | 0 | 0 |
+
+![흰 표식 아래의 청록색은 수동 방출, 금색은 즉시 방출이다. 왼쪽부터 직접 호출과 표의 네 이벤트다.](/img/design/addon-runtime/nozzle-grid.png)
+
+**상한이 적용되는 범위.** 다섯 부모 입자가 사라질 때 각각 `particle` 이벤트를 보냈다. 자식 상한 1·2·4·8에서 각각 1·2·4·5점이 보였다. 같은 조건에서 `emitter`를 쓰면 모두 0점이었다. 같은 효과 ID에 상한 2를 둬도 부모 방출기 두 개에서는 각각 2점, 직접 명령 다섯 번에서는 5점이 보였다. 월드 전체의 입자 수를 제한하려면 호출 수도 관리한다.
+
+![다섯 번씩 요청한 결과. 윗줄은 1, 2, 4, 5개의 입자다. 아래쪽 emitter는 흰 기준점만 남았다.](/img/design/addon-runtime/nozzle-limit.png)
+
+**이 빌드에서 확인한 경계.** 부모 방출기 하나에 초당 400개, 활성 시간 6초를 지정했다. 개별 입자의 수명 0.25초가 끝날 때마다 자식을 요청했다. 자식 수명은 10초다. 60열 격자의 청록색 점을 따로 셌다.
+
+| Manual의 `max_particles` | 999 | 1,000 | 1,001 | 1,500 | 1,999 | 2,000 | 2,001 | 2,400 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 분리된 점 | 999 | 1,000 | 1,001 | 1,500 | 1,999 | 2,000 | 2,000 | 2,000 |
+
+![상한 2,400에서 60열씩 33줄과 마지막 20점에 해당하는 총 2,000점이 보인다.](/img/design/addon-runtime/nozzle-2400.png)
+
+같은 조건을 반복해도 2,000점이 보였다. 같은 빌드의 [Instant와 Steady 실험](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions)은 방출기 하나에서 1,000점까지 보였다.
+
+**속도 전달.** 위로 가는 부모가 사라질 때 움직임 컴포넌트 `particle_motion_dynamic`를 가진 자식을 만들었다. 자식의 모양과 초기 속도를 생략하면 `particle`은 멈추고 `particle_with_velocity`만 위로 갔다. 상속받을 때는 초기 속도 0을 명시하는 것과 생략하는 것을 구분한다.
+
+| 왼쪽부터 자식 조건 | `particle` | `particle_with_velocity` |
+| --- | --- | --- |
+| 점 모양, 초기 속도 0 | 정지 | 정지 |
+| 위쪽을 향하는 점, 초기 속도 생략 | 위로 약 84픽셀 | 위로 약 169픽셀 |
+| 모양과 초기 속도 생략 | 정지 | 위로 약 84픽셀 |
+| 점 모양, 초기 속도 `[0.5,0,0]` | 왼쪽 약 42픽셀 | 왼쪽 약 42픽셀 |
+
+![윗줄 particle과 아랫줄 particle_with_velocity가 출발한 높이는 각 흰 표식 옆이다. 둘째 열은 두 점이 높이 올라가고 셋째 열은 아래쪽 점만 올라갔다.](/img/design/addon-runtime/nozzle-late.png)
+
+수치는 1,100×592 화면 두 장 사이의 중심 이동량이다. [화면과 좌표](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#nozzle) · [형식과 상한 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/nozzle.md). 액터에 묶인 방출기의 이동과 상한을 생략한 상태의 장기 메모리 사용량은 이 실험에서 재지 않았다.
 
 ## 시계는 넷이다 (Particle Jester 정리)
 
@@ -169,7 +215,7 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - 파티클별 값: 방출기 하나에서 파티클마다 다른 값(크기)은 파티클 수명에 데이터를 인코딩한다(veka 제안). 오프셋 트릭: `emitter_initialization.creation_expression "v.i = 0;"`과 `v.i`를 증가시키는 `emitter_shape_point.offset` 식. `creation_expression` 카운터나 `particle_initialization.per_render_expression`으로 `emitter_shape_point.offset`을 파티클별로 주는 것은 예상대로 되지 않았다는 보고가 있다. Windows 1.26.65.1(2026-11-19)에서는 카운터가 동작했다: `emitter_initialization`의 `creation_expression`에 `v.spawn_counter = 0;`, `per_update_expression`에 `v.size_counter = 0;`을 두고, `emitter_shape_point.offset` 식이 `v.spawn_counter`를, 빌보드 `size` 식이 `v.size_counter`를 1씩 올려 번호로 쓰자 즉시 방출한 8개가 0.6 간격으로 놓이고 크기가 차례로 커졌다. 2초 뒤에도 크기가 그대로였다([기록](../design/content-rendering-claims.mdx#4-particles)). `particle_initialization.per_render_expression`에서 이미터 카운터를 올려 번호로 쓰면 모든 파티클이 같은 값을 읽어 함께 커졌다. `max_lifetime` 식(`v.index = v.index + 1; return 2 + v.index * 2;`)은 파티클마다 한 번 평가되어 다섯 파티클이 서로 다른 수명을 받았고, 크기 식에서 `v.particle_lifetime`으로 다시 읽혔다. 수명은 32비트 실수로 읽혀 `1200100159`에 묶은 마지막 값 159가 96이 됐으므로, 묶은 정수는 16777216 아래로 둔다. 빌보드 크기 식은 JSON 순서와 관계없이 `particle_appearance_tinting` 색 식보다 먼저 계산되어, 색 식에서 바꾼 변수는 다음 프레임의 크기에 쓰인다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). 방출기 식 안의 `loop(5, {...})`와 `break`도 동작했다([실측 기록](../design/content-rendering-claims.mdx#4-particles)). 엔티티 애니메이션이 방출한 파티클 안의 `q.property('...')`와 `query.can_fly`는 방출한 엔티티의 값이었다: 속성 8이고 `can_fly`가 없는 엔티티는 큰 빨간 파티클, 속성 2이고 `minecraft:can_fly`가 있는 엔티티는 작은 파란 파티클을 냈다([기록](../design/content-rendering-claims.mdx#4-particles)).
 - 강제 만료: `particle_lifetime_expression.expiration_expression`에서 수를 비교한다. 예: `MolangVariableMap`으로 `variable.particle_count = 2`를 주고 생성하면 `q.effect_emitter_count < q.effect_particle_count`가 참이 된다. 같은 조건으로 `emitter_lifetime_expression.expiration_expression`도 추가해야 이미터가 파티클과 함께 끝난다. 플레이어별 파티클(`player.spawnParticle`)이면 만료가 단순하다. `query.any_tag`는 엔티티 `/tag`가 아니라 아이템·블록 태그를 조회하므로 만료 트리거로 쓸 수 없다.
 - 카메라·LOD 쿼리: Windows 1.26.65.1 클라이언트에는 `q.distance_to_camera`라는 쿼리가 없고, 카메라 거리 쿼리로 등록된 이름은 `q.distance_from_camera`다 `{코드}`. 파티클에서 `q.rotation_to_camera(...)`는 안 된다는 보고가 있다. 만료식으로 `q.lod_index(10,20) == 1`은 됐지만 `q.lod_index(10) >= 1`은 안 됐고 `q.distance_from_camera > 50`은 즉시 만료됐다. 파티클의 `query.position`은 FPS와 관계없이 40 Hz로 갱신되고 `query.log`는 Windows 1.26.65.1에도 등록돼 있지만, 실행 함수가 인자를 그대로 돌려줄 뿐 콘텐츠 로그에 남기지 않는다 `{코드}`. `q.camera_rotation`이 1인칭에서 0이라는 보고도 있다. Windows 1.26.65.1에서 파티클 안 `q.camera_rotation(1)`은 1인칭과 3인칭 모두 0이었다. `q.distance_from_camera`는 색 식에서 `> 3`이 참이었고(값이 3보다 크다는 것까지만 확인), 같은 거리에서 만료식 `q.distance_from_camera > 50`을 준 파티클은 바로 사라졌다. 코드에서는 이 값이 만료식을 평가하기 전에 같은 컨텍스트에서 채워지므로 "만료식 평가 때 값이 비어 있다"는 설명은 틀렸고, 기준점이 카메라인지는 확정하지 못했다 `{코드}`. 후속 실측에서 만료식 `q.distance_from_camera < 6`은 거리 9와 13에서 살아남고 2와 5에서 사라져 실제 거리와 맞았지만, `>` 계열 식(`> 6`, `> 60`, `6 < q.distance_from_camera`)은 모든 거리에서 파티클이 보이지 않아 `<` 결과만 설명된다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#4-particles)).
-- **메모리 누수**: `emitter_rate_manual`에 `max_particles`가 없으면 크게 새서 FPS가 회복되지 않으니 항상 지정한다(최대 1000). 1.26.71.1에서는 `emitter_rate_instant`의 `num_particles`와 `emitter_rate_steady`의 `max_particles`를 더 크게 줘도 이미터 하나가 1000개에서 멈췄다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions)). 커스텀 트레일 파티클이 RAM을 새게 한 것처럼 보인 사례(이미터 미삭제 의심)는 미해결이다.
+- **트레일의 메모리 사용량** — `emitter_rate_manual`에 `max_particles`를 명시하고 필요한 수부터 시험한다. [수동 방출](#manual-emission-and-child-events)에서 확인한 2,000점은 이 환경의 표시 상한이다. 값을 생략한 트레일에서 메모리가 늘고 FPS가 회복되지 않았다는 제보만으로 방출기 삭제 여부를 판단할 수 없다.
 - 사운드: 파티클 이벤트는 바닐라 사운드 이벤트만 쓸 수 있고, 파티클에서 새(커스텀) 사운드를 재생하는 것은 지원되지 않는다(MCPE-101714). 커스텀 사운드가 필요하면 스크립트로 재생한다. 클라이언트 측 틱당 생성 확률, 변수로 정하는 파티클 수명 질문은 답이 없었다.
 
 ## 렌더링 특성과 기법

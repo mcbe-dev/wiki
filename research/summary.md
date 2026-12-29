@@ -49,7 +49,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1809 | 171 | 27 | 13 | 94 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 258 | 23 | 0 | 0 | 7 | 0 |
-| [파티클](reports/particles.md) | 2 | 2 | 193 | 19 | 0 | 0 | 16 | 2 |
+| [파티클](reports/particles.md) | 2 | 2 | 216 | 19 | 1 | 0 | 16 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
 | [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 586 | 26 | 0 | 0 | 28 | 4 |
 | [도구와 AI](reports/tools.md) | 11 | 10 | 1156 | 3 | 5 | 0 | 17 | 2 |
