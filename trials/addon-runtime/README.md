@@ -1634,3 +1634,30 @@ node --test scripts/facets.test.mjs
 4. **RP만 둔 대조**는 `node trials/addon-runtime/trident-jab.mjs jab-marker --rp`로 만든다. 새 생존 월드에 이 RP만 켠다. `/give @s trident`를 받은 뒤 공중 공격, 흑요석 채굴, 사용을 길게 눌러 투척을 비교한다. `minecraft:trident` 어태처블 하나가 기본 형상과 동작을 이름으로 참조한다. 사용 중이 아닐 때 소유자의 `v.attack_time`으로 `pole`을 회전·확대하는 표시가 공격과 채굴 모두에 보였다. 팔은 휘둘렀다. 마지막 RP 단독 실행에서는 새 콘텐츠 로그 파일이 만들어지지 않아 화면만 근거로 남겼다. 이 비교 팩은 축약 예제와 겹쳐 쓰지 않는다.
 
 다른 플레이어의 화면, 터치 입력, 다른 모델·애드온과의 호환성은 측정하지 않았다. `node --test scripts/trident-jab.test.mjs`로 필터, 문서 코드, 압축 파일, 로그와 그림을 검사한다.
+
+## pack-toggle
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플레이 끔, 매니페스트 3, 엔진 하한 `"1.26.70"`, 스크립트는 안정판 `@minecraft/server` 2.12.0. [생성기](pack-toggle.mjs) · [BP 전달](pack-toggle.js) · [관측기](pack-toggle-probe.js) · [실행 기록](results/pack-toggle.json) · [네이티브](../../native-notes/addon-runtime/pack-toggle.md) · [검사](../../scripts/pack-toggle.test.mjs)
+
+`node trials/addon-runtime/pack-toggle.mjs "$out/lights"`를 새 경로에서 실행한다. 새 월드마다 조건 하나만 쓴다. 실험은 위의 `world.mjs` 절차로 팩을 월드에 넣어 실행했다. 두 배포 파일의 내용은 두 번째 실행의 팩 파일과 같다. 가져오기 화면은 시험하지 않았다.
+
+### 두 가지 사용 예
+
+1. **PocketLight.mcpack**(`lamp`)은 리소스 팩 하나다. 명령을 켠 월드의 빈 평지에서 `/tp @s ~ ~ ~ 0 0` 뒤 `/particle aw:pocket_light ~ ~1.5 ~4`를 실행한다. 일시정지 → 설정 → 리소스 팩 → 활성화 → [Pocket Light RP의 톱니](../../static/img/design/addon-runtime/pack-toggle-gear.jpg) → [Display light](../../static/img/design/addon-runtime/pack-toggle-lamp-toggle.jpg) 순으로 들어간다. 한 번 방출한 180초짜리 입자에서 [켜기](../../static/img/design/addon-runtime/pack-toggle-lamp-on.jpg)와 [끄기](../../static/img/design/addon-runtime/pack-toggle-lamp-off.jpg)를 반복한다. 켜 둔 채 저장하고 다시 들어가서 파티클 명령을 실행하면 [ON](../../static/img/design/addon-runtime/pack-toggle-lamp-rejoin.jpg)이었다.
+2. **TwinLights.mcaddon**(`duet`)은 RP와 BP 한 쌍이다. 같은 방향에서 `/summon aw:toggle_board ~ ~ ~4 0 0`을 실행한다. [처음](../../static/img/design/addon-runtime/pack-toggle-duet-start.jpg) → [RP 켜기](../../static/img/design/addon-runtime/pack-toggle-duet-rp-on.jpg) → 행동 팩의 [톱니](../../static/img/design/addon-runtime/pack-toggle-duet-bp-off-gear.jpg)에서 [World light 끄기](../../static/img/design/addon-runtime/pack-toggle-duet-bp-off-toggle.jpg) → [재입장](../../static/img/design/addon-runtime/pack-toggle-duet-rejoin.jpg) → [RP 끄기](../../static/img/design/addon-runtime/pack-toggle-duet-reset.jpg) 순으로 두 줄은 `01 → 11 → 10 → 10 → 00`이었다. 앞자리는 위쪽 RP, 뒷자리는 아래쪽 BP다. `1`은 ON이다.
+
+### 조건과 판독 순서
+
+`duetlab`의 BP 관측기는 시작 시점, 5틱마다 새로 읽어 값이 바뀐 경우, 플레이어 스폰과 `/scriptevent aw:toggle lab-initial` 같은 명령에서 한 줄씩 기록한다. 같은 명령의 마지막 인수를 바꿔 아래 지점을 표시한다. 제어용 `copy`와 `sample`은 별도 동작을 한다. 이 관측기는 배포 파일에 없다.
+
+- `duetlab`에서 초기 `01` → BP 끄기 `00` → RP 켜기 `10` → 재입장 `10` → BP 켜기 `11`. `copy`는 반환 객체의 불리언만 뒤집었다. 27184틱의 두 번째 조회는 원래 값이었다. BP 변경을 처음 관측한 27429틱에 `values`는 이미 꺼졌지만 `relay`는 켜져 있었고 27577틱에는 둘 다 꺼졌다. 반대 방향도 28433틱과 28464틱에서 확인했다. 직후 한 번의 판독으로 10틱 간격의 전달 여부를 판정하지 않는다.
+- `twins`는 RP와 BP 설정 이름을 모두 `aw:beacon`으로 둔다. 초기 `01` → RP 켜기 `11` → BP 끄기 [`00`](../../static/img/design/addon-runtime/pack-toggle-twins-bp.jpg). 다시 연 [RP 스위치는 켜져 있었지만](../../static/img/design/addon-runtime/pack-toggle-twins-rp-toggle.jpg) 손대지 않고 닫아도 `00`이었다. [재입장](../../static/img/design/addon-runtime/pack-toggle-twins-rejoin.jpg)하면 `10`. 이후 RP 끄기 `00` → BP 켜기 [`11`](../../static/img/design/addon-runtime/pack-toggle-twins-bp-on.jpg) → [RP 스위치는 꺼진 상태](../../static/img/design/addon-runtime/pack-toggle-twins-rp-off-toggle.jpg) → 그대로 닫아도 `11` → 재입장 `01`. 각 방향에서 토글 직후와 다시 열었을 때 RP 스위치 캡처 바이트가 같아 한 장씩 보관했다.
+- **오류 재현용 `missing`은 별도 폐기 월드에서 짧게만 켠다.** RP가 BP에만 있는 이름을 읽어 렌더링하는 동안 로그 오류가 반복된다. BP에서도 `aw:sample` 이벤트의 `set_property`에 같은 식을 둔다. 표지를 소환하고 `/scriptevent aw:toggle sample`을 실행한 뒤 `/kill @e[type=aw:toggle_board]`로 시험 표지를 제거한다. 두 번째 실행의 `duetlab`은 같은 자리에 상수 `true`를 사용해 `direct`가 켜졌고, `missing`은 쿼리 해석 실패로 이벤트가 없어 `InvalidArgumentError`가 났다. 위쪽 표시가 꺼져 보인 경우도 정상 설정 조회와 구분한다.
+
+### 기록과 저장
+
+`primary`와 `repeat`는 첫 번째와 두 번째 실행을 종료하고 확인한 `AW-TOGGLE` 로그 42행과 11행이다. 각 스크립트 세션은 `early`로 시작한다. 세션마다 첫 두 행을 제외한 30행과 7행은 수신한 채팅과 일치했다. `displays`의 32개 관찰은 별도로 기록했다. `img`, `ui`, `gear`는 `static/img/design/addon-runtime/pack-toggle-<이름>.jpg`다. `active`는 BP·RP ID 순이고 `null`은 해당 팩이 없다는 뜻이다.
+
+첫 실행은 팩 아이콘이 없고 `missing`에서만 이벤트를 정의했다. 두 번째 실행은 아이콘과 예외 처리 및 상수 대조 이벤트를 추가했다. 설정 이름·표시식·전달 스크립트는 유지했다. `missing`의 RP 오류는 각각 4107행, 195행이었다. 이 횟수는 노출 시간에 따라 달라진다.
+
+첫 실행 종료 뒤 `global_resource_pack_settings.json`에 두 RP의 `aw:display`가 각각 `true`였다. 같은 사용자가 같은 팩 ID를 넣은 다른 새 월드를 여니 `lamp`와 `duetlab` 모두 [RP가 켜진 상태](../../static/img/design/addon-runtime/pack-toggle-lamp-new.jpg)로 시작했다. 모든 RP를 기본값으로 돌린 두 번째 종료 후 해당 기록은 없었고, `duet` 월드의 `world_behavior_pack_settings.json`에만 `aw:beacon`이 `false`로 남았다. 이는 시험한 한 사용자의 로컬 설정 범위다. 다른 기기, 원격 서버, 여러 사용자 간 적용은 확인하지 않았다.

@@ -268,3 +268,7 @@
 ## trident-jab
 
 [삼지창의 공격 출처와 창 태그](trident-jab.md)
+
+## pack-toggle
+
+[매니페스트 토글을 찾는 이름과 적용 범위](pack-toggle.md)
