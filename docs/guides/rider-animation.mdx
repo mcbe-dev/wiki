@@ -2,7 +2,7 @@
 title: "카트의 출렁임과 점프에 탑승자 맞추기"
 description: "탑승자와 카트가 같은 시계와 프로퍼티로 움직이도록 설정하고 3인칭에서 좌석과 몸의 움직임을 비교한다."
 sidebar_position: 27
-sources: [private-research, repo-guide]
+sources: [private-research, repo-guide, ms-learn]
 ---
 
 **3인칭에서 몸을 카트와 함께 흔들려면** 두 모델에서 같은 시간과 같은 값으로 애니메이션을 계산한다. 카트 본만 움직이면 좌석은 따라오지 않는다. 좌석 자체의 이동이나 1인칭 카메라 흔들림은 이 방법으로 구현할 수 없다.
@@ -99,6 +99,38 @@ import Sightline from '@site/src/examples/Sightline.mdx';
 **직접 탄 플레이어**는 다른 결과가 나왔다. 별도 좌석에서 자유 카메라를 해제하고 마우스로 방향을 55.43도까지 돌렸다. 탈것을 90도로 돌려도 48틱 뒤 시선은 55.43도였다. 플레이어에 `setRotation`으로 한 번 맞췄을 때는 호출 직후 90도였고 다음 틱에 55.43도로 돌아왔다. 플레이어의 좌석 잠금, 로컬 입력, 장식 승객의 회전을 따로 시험한다. 원격 관찰자와 다른 버전은 미측정이다.
 
 [실험 순서와 예제 팩 만들기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sightline) · [각도표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sightline-angles.json)
+
+import RoverSteer from '@site/src/examples/RoverSteer.mdx';
+
+## 시선과 주행 방향 분리하기
+
+**옆을 보면서 직진하려면 차량의 현재 방향을 기준으로 전진하고, 좌우 입력만 차체를 돌리게 한다.** 한 자리 `minecraft:rideable`과 `minecraft:physics`는 유지하고 지상·비행 조종 컴포넌트는 뺀다. [이동 입력](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable)을 읽어 [차체의 회전과 속도](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable)에 적용한다. 승객의 회전, 카메라, 플레이어 정의와 `runtime_identifier`는 건드리지 않는다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 생존, 키보드·마우스, 실험 끔, BP·RP 한 쌍과 `@minecraft/server` 2.12.0을 썼다. 평지 (0.5, 64, 0.5)에서 +Z로 출발해 W를 누른 채 시선을 오른쪽으로 돌렸다. 다섯 번 모두 마지막 플레이어 yaw는 83.1469도였다. 차체와 진행 경로를 함께 본다. 차량마다 속도가 달라 이동 거리는 직접 비교하지 않는다.
+
+| 조종 방식 | 차체 yaw | 끝점 (X, Z) |
+| --- | ---: | --- |
+| [`input_ground_controlled`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_input_ground_controlled?view=minecraft-bedrock-stable) | 83.1469° | (−8.1868, 12.8905) |
+| [`free_camera_controlled`](/img/design/addon-runtime/rover-steer/free.png) | 83.1469° | (−4.5122, 7.1468) |
+| [`input_air_controlled`, 정의 1.21.100](/img/design/addon-runtime/rover-steer/old.png) | 83.1469° | (−4.5121, 7.3656) |
+| [조종을 모두 뺌](/img/design/addon-runtime/rover-steer/idle.png) | 0° | (0.5, 0.5)에서 정지 |
+| 같은 구성에 아래 스크립트 적용 | 0° | (0.5, 5.3165) |
+
+| 지상 조종으로 시선을 따라 꺾인 차량 | 스크립트로 청록색 차선을 지킨 차량 |
+| --- | --- |
+| ![주황색 출발선에서 아래로 달리다 왼쪽으로 벗어난 차체](/img/design/addon-runtime/rover-steer/ground.png) | ![운전자가 옆을 보지만 청록색 차체 앞부분은 화면 아래를 향한다](/img/design/addon-runtime/rover-steer/manual.png) |
+
+마우스와 키보드에서 손을 뗀 뒤 위에서 찍었다. 청록색 앞부분이 향하는 쪽은 직진할 때 화면 아래다. [`free_camera_controlled`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_free_camera_controlled?view=minecraft-bedrock-stable)도 이 조건에서 운전자의 시선을 따라 돌았다. 구 이름 `input_air_controlled`를 다른 네 차량과 같은 정의 버전 `1.26.70`에 쓰면 스키마 오류로 차량이 로드되지 않았다. [이름과 수직 이동 처리 변경 이력](https://www.minecraft.net/en-us/article/the-copper-age---minecraft--bedrock-edition-1-21-111-changelog)
+
+**직접 타 보기.** [축약 팩을 만들어](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rover-steer) BP와 RP를 모두 적용한다. 평지에서 `/summon aw:rover_manual ~ ~ ~3 0 0`을 실행하고 [주황색 뒷부분](/img/design/addon-runtime/rover-steer/board.png)을 향해 맨손으로 우클릭한다. W로 전진하며 [옆을 본다](/img/design/addon-runtime/rover-steer/demo.png). D를 눌렀다 떼고 [다시 전진한다](/img/design/addon-runtime/rover-steer/demo-turn.png). 웅크리면 [내린다](/img/design/addon-runtime/rover-steer/demo-exit.png).
+
+<RoverSteer />
+
+- W와 S의 `input.y`는 +1과 −1, A와 D의 `input.x`는 +1과 −1이었다. D로 [60도까지 돌려 전진](/img/design/addon-runtime/rover-steer/steer-right.png)하고 A로 [12도까지 돌려 후진](/img/design/addon-runtime/rover-steer/steer-left.png)했다. W+D는 (−0.7071, 0.7071)로 들어와 한 틱에 약 2.83도 돈다. [180도를 지나는 회전](/img/design/addon-runtime/rover-steer/corner.png)에서는 178.4853도 다음에 −178.6863도가 찍혔다.
+- 목표 수평 속도와 현재 속도의 차이만큼 힘을 주되 한 틱에 최대 0.075로 제한한다. 탑승 중 전후 입력을 놓으면 감속한다. 주행 중 순간이동은 쓰지 않는다. [Z 20의 벽](/img/design/addon-runtime/rover-steer/wall.png)에서 폭 1.43인 충돌 상자의 중심은 Z 19.285에 멈췄다. 모델 앞부분은 상자보다 길어서 벽과 겹칠 수 있다.
+- 이 예제는 한 명이 타는 지상 차량이다. 여러 좌석에 적용하려면 운전자 한 명의 입력만 고른다. 물 위의 거동, 경사, 원격 월드, 패드와 터치는 미측정이다. 바퀴에 따로 각도를 주려면 [드리프트 카트](./motion-kart.mdx)를 참고한다.
+
+[입력과 좌표 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/rover-steer.json) · [컴포넌트 이름과 스크립트 연결](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/rover-steer.md)
 
 ## 내 탈것에 적용하기
 

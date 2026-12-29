@@ -1909,3 +1909,21 @@ node --test scripts/pact.test.mjs
 ```
 
 이 구성은 한 진영에 여럿이 속하는 교전용이다. 일대일 상대의 식별이나 발사체의 소유자 비교는 다루지 않는다.
+
+## rover-steer
+
+[생성기](rover-steer.mjs) · [운전 스크립트](rover-steer.js) · [시험장](rover-steer-lab.js) · [입력과 좌표](results/rover-steer.json) · [이름 변경과 스크립트 바인딩](../../native-notes/addon-runtime/rover-steer.md)
+
+**축약 예제**는 `node trials/addon-runtime/rover-steer.mjs RoverSteer.mcaddon --demo`로 만든다. 평지 시험 월드에서 두 팩을 함께 활성화하고 `/summon aw:rover_manual ~ ~ ~3 0 0`을 실행한다. [뒤쪽 주황색 표식](../../static/img/design/addon-runtime/rover-steer/board.png)을 향해 맨손 우클릭으로 탄다. W 또는 S로 전진·후진하고 A 또는 D로 좌우 회전한다. 옆을 봐도 주행 방향은 유지된다. 웅크리면 내린다. 이 축약 팩의 파일을 시험 스크립트 없이 별도 월드에 적용해 소환부터 하차까지 확인했다. 운영체제의 가져오기 절차는 시험하지 않았다.
+
+**비교 시험장**은 `node trials/addon-runtime/rover-steer.mjs rover-lab`으로 만든다. 위의 `world.mjs` 절차로 폐기 월드에만 적용한다. 원점 부근 X/Z ±21의 바닥과 벽을 만들고 플레이어 위치, 게임 모드, HUD, 카메라와 게임 규칙을 바꾼다. 새 차량을 소환할 때 이전 시험 차량과 탑승 관계를 지운다. Windows 정식판 1.26.71.1, 로컬 생존, 키보드·마우스, BP·RP 한 쌍과 안정 `@minecraft/server` 2.12.0, 실험 기능 끔. 콘텐츠 로그에서 `[steer]`를 찾는다. `/scriptevent aw:steer start` 실행 후 같은 앞부분에 아래 인자를 붙인다. `spawn` 뒤 자동 탑승과 시작 기록까지 16틱 이상 기다린다.
+
+| 인자와 조작 | 확인할 값 |
+| --- | --- |
+| `spawn ground` → `phase cross` → W 950ms → W를 누른 채 마우스 오른쪽 480카운트 → 1350ms 더 전진 → 손을 떼고 1260ms 이상 기다려 `wide end_cross` | [차체가 시선을 따라 회전](../../static/img/design/addon-runtime/rover-steer/ground.png). 촬영 명령은 결과 기록 후 카메라를 바꾼다. 감도에 따라 시선 각도는 다를 수 있다. |
+| `spawn manual`, `spawn free`, `spawn idle`, `spawn old`로 각각 위 절차를 반복 | `manual`은 [차선을 따라 직진](../../static/img/design/addon-runtime/rover-steer/manual.png)했고 `idle`은 정지했다. 두 차량의 차체 yaw는 0도였다. `ground`, `free`, `old`의 차체는 플레이어와 같은 83.1469도였다. |
+| `spawn manual` → `phase right` → D 725ms 후 W 1120ms → `view end_right` → `reset` → `phase left` → A 505ms 후 S 800ms → `view end_left` → `reset` | 차체 0 → 60 → 12도. 각 키를 놓고 다음 키까지 약 180ms 쉬었다. 웅크려 내리고 `check steppedout`, 다시 `again`과 `check reboarded`로 재탑승 후 각도를 읽는다. |
+| `spawn manual 0 17.5` → `phase wall` → W 1810ms → `check wallstop` | Z 20 벽 앞에서 차체 중심 Z 19.285에 정지. 모델 앞부분은 충돌 상자보다 길다. |
+| `spawn manual 170 -4` → `phase corner` → W+D 630ms → W만 520ms → 마우스 왼쪽 480카운트 → W만 840ms → 손을 떼고 `view end_corner` | W+D 입력 (−0.7071, 0.7071). 180도를 넘어 차체 −153.2304도, 플레이어 86.8445도로 끝났다. |
+
+최종 실행 665행은 입력·탑승·각도·위치가 그대로인 틱을 생략한다. 주행 거리와 각도는 실제 입력이 걸린 틱 수에 따라 달라진다. `old`만 차량 정의가 `1.21.100`이고 나머지는 `1.26.70`이다. 초기에 이전 이름 `minecraft:input_air_controlled`를 `1.26.70`에 적용한 차량은 스키마 오류로 로드되지 않았다. 이 실패를 재현하려면 별도 출력 폴더에 `--invalid-air`를 붙인 뒤 `spawn air`를 쓴다. 초기 실행에서 다른 차량 네 대의 결과만 `earlyCross`에 남겼다. 최종 시험장과 축약 팩에서는 콘텐츠 오류가 없었다. 단일 운전자, 평지, 정면 벽 한 곳에서 본 동작이며 원격 월드·경사·수면·게임패드·터치는 미측정이다.
