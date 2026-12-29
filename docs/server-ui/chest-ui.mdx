@@ -56,6 +56,31 @@ this.#buttonArray.splice(Math.max(0, Math.min(slot, this.slotCount - 1)), 1, [
 
 </Excerpt>
 
+import ChestConfirmLayout from '@site/src/examples/ChestConfirmLayout.mdx';
+
+### 1.3 큰 상자에서 선택한 뒤 확인창이 비어 있을 때
+
+`new ChestFormData('large')`에서 고른 뒤 `'small'`로 확인을 받는다면 **RP의 `ui/_global_variables.json`에서 27칸과 54칸을 모두 켠다.** `disable`이므로 값은 `false`다. 파일 전체를 교체하지 말고 두 키만 확인한다. [Chest-UI 115d95c](https://github.com/Herobrine643928/Chest-UI/tree/115d95c8239a0ee2f578a9a7710699a8f6627f26)는 기본으로 27칸을 끈다.
+
+<ChestConfirmLayout />
+
+Windows 정식판 1.26.71.1 로컬에서 54칸의 10·12·14·16번을 각각 한 번씩 골랐다. 대기 없이, 1틱 뒤, 10틱 뒤, 1틱 뒤에 점유 시 재시도를 허용한 순서다. 같은 스크립트에서 두 버전 조합을 시험했다. `{실측}`
+
+| `@minecraft/server`와 `server-ui` | 응답부터 다음 `show`까지 실제 틱 | 27칸 끔 | 27칸 켬 |
+| --- | --- | --- | --- |
+| 1.18.0과 1.3.0 | 0, 2, 11, 2 | 4회 모두 빈 화면 | 4회 모두 정상 확정 |
+| 2.12.0과 2.0.0 | 0, 1, 10, 1 | 4회 모두 빈 화면 | 4회 모두 정상 확정 |
+
+[10틱을 요청한 빈 화면](/img/design/addon-runtime/picktwo-blank.png)도 폼은 열려 있었다. 27칸을 끄면 `ignored`가 해당 자식을 생략한다. 기존 54칸은 두 번째 제목과 맞지 않아 숨겨진다. Esc를 눌러야 `UserClosed`가 돌아왔다. 아래는 1.x 조합에서 27칸만 켜고 같은 14번을 고른 화면이다.
+
+![14번 선택 후 초록 양털 11번으로 확정하거나 빨간 양털 15번으로 돌아가는 27칸 화면](/img/design/addon-runtime/picktwo-confirm.png)
+
+- **선택과 확정**. 두 폼을 통틀어 플레이어별로 한 요청만 유지한다. 15번은 앞서 고른 값을 버리고 목록으로 돌아간다. [다이아몬드 검 사용](/img/design/addon-runtime/picktwo-sword.png)으로 연 예제에서도 14번을 고르고 11번을 누르자 14번이 한 번 확정됐다. 상점이라면 그때 가격과 잔고를 다시 확인한다.
+- **화면 점유**. `response.canceled`이면 `response.cancelationReason`을 확인한다. 예제는 `UserBusy`에만 5틱 뒤 최대 세 번 더 시도한다. 인벤토리를 계속 열어 두니 네 번째에도 점유로 끝났다. 첫 취소 뒤 닫자 두 번째 호출에서 목록이 열렸다. 사용자가 Esc로 닫으면 재시도하지 않는다.
+- **콘텐츠 로그**. 27칸을 켜도 2.x로 네 번 선택·확인하면 `Invalid expression`이 7,272건 남았다. 아래 2.1절의 아이콘 식 세 곳만 `(#form_button_texture - 0)`으로 바꾸니 네 번 모두 아이콘과 확인창이 보였고 오류는 0건이었다. 내구도 표시용 서식 문자열 두 개에 따옴표만 붙인 대조군은 7,272건이었다.
+
+[재현 절차와 선택 처리 코드](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#picktwo)는 시험용으로 흐름을 다시 만든 것이다. 모바일 터치, 원격 서버, 다른 UI 팩과의 병용, 모든 아이템의 ID와 내구도 표시는 검증하지 않았다.
+
 ## 2. 아이템 아이콘: `#item_id_aux`와 `%` 식
 
 ### 2.1 현재 식

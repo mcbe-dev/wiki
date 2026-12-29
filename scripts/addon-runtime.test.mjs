@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { confirmPick } from '../trials/addon-runtime/confirm-flow.mjs';
+import { revision as chestRevision } from '../trials/addon-runtime/chest-kit.mjs';
 import { clockFiles } from '../trials/addon-runtime/clock-files.mjs';
 import { dialFiles } from '../trials/addon-runtime/dial-files.mjs';
 import { dialSeries } from '../trials/addon-runtime/dial-series.mjs';
@@ -4522,4 +4524,83 @@ test('clockface dial hand angles distinguish the stepped and interpolated trial'
   const pair = s => rows.find(r => r.png === 'dial' + s + '.png').dials;
   assert.deepEqual(['bd3', 'be0'].map(s => pair(s).map(d => d[0])), [[48, 58], [1, 58]]);
   assert.deepEqual(['wrb007', 'wrb008'].map(s => pair(s)[1]), [[59, 359.39], [0, 1.15]]);
+});
+
+test('picktwo sends the chosen slot once and handles back, cancel and busy separately', async () => {
+  const pick = selection => ({ canceled: false, selection });
+  const cancel = cancelationReason => ({ canceled: true, cancelationReason });
+  const busy = cancel('UserBusy');
+  async function attempt(responses, delay = 1, retries = 3, leaveAt = -1) {
+    const calls = [], waits = [];
+    const result = await confirmPick({ delay, retries, valid: () => calls.length !== leaveAt,
+      pause: async ticks => { waits.push(ticks); },
+      show: async (...args) => { calls.push(args); assert.ok(responses.length); return responses.shift(); }
+    });
+    return { calls, waits, result };
+  }
+  for (const n of [0, 1, 10]) for (const option of [10, 12, 14, 16]) {
+    const r = await attempt([pick(option), pick(11)], n);
+    assert.deepEqual(r.calls, [['choose', null, 0], ['verify', option, 0]]);
+    assert.deepEqual(r.result, { outcome: 'confirmed', picked: option });
+    assert.deepEqual(r.waits, n ? [n] : []);
+  }
+  const back = await attempt([pick(14), pick(15), pick(10), pick(11)]);
+  assert.deepEqual(back.calls[2], ['choose', null, 0]);
+  assert.equal(back.result.picked, 10);
+  assert.equal((await attempt([pick(16), pick(49)])).result.outcome, 'filler');
+  assert.equal((await attempt([pick(49)])).result.outcome, 'exit');
+  assert.equal((await attempt([pick(12), cancel('UserClosed')])).result.outcome, 'UserClosed');
+  assert.equal((await attempt([pick(12)], 0, 3, 1)).result.outcome, 'left');
+  const retry = await attempt([pick(12), busy, busy, pick(11)]);
+  assert.deepEqual(retry.waits, [1, 5, 5]);
+  assert.deepEqual(retry.calls[3], ['verify', 12, 2]);
+  const bounded = await attempt(Array(4).fill(busy));
+  assert.deepEqual(bounded.waits, [5, 5, 5]);
+  assert.equal(bounded.result.outcome, 'UserBusy');
+  await assert.rejects(() => attempt([], 9), /policy/);
+});
+
+test('picktwo accounts for both module pairs, visible grids and bounded busy requests in game', () => {
+  assert.equal(chestRevision, '115d95c8239a0ee2f578a9a7710699a8f6627f26');
+  const rows = result('picktwo'), info = rows.filter(r => !r.run);
+  assert.deepEqual(info.map(r => r.errors), [4896, 4896, 7272, 7272, 2448, 7272, 0, 0, 0]);
+  for (const meta of info) {
+    const all = rows.filter(r => r.run && r.variant === meta.variant);
+    const standard = all.filter(r => !r.probe);
+    assert.equal(standard.length, meta.standardPairs);
+    assert.equal(all.flatMap(r => r.events).length, meta.script);
+    assert.equal(meta.errors, meta.parse);
+    assert.deepEqual(standard.map(r => r.between), meta.ui === '1.3.0' ? [0, 2, 11, 2] :
+      meta.variant === 'pickquote' ? [0, 10] : [0, 1, 10, 1]);
+    for (const row of standard) {
+      const [first, choice, next, answer, final] = row.events;
+      assert.equal(first.page, 'choose');
+      assert.equal(choice.selection, { 0: 10, 1: 12, 10: 14, safe: 16 }[row.mode]);
+      assert.equal(next.picked, choice.selection);
+      assert.equal(next.tick - choice.tick, row.between);
+      if (meta.variant !== 'picktwo' || row.run !== 1) assert.equal(row.choose.slots, 54);
+      assert.equal(row.verify.state, 'form');
+      assert.equal(row.verify.slots, meta.enable27 ? 27 : 0);
+      assert.deepEqual(row.verify.panels, meta.enable27 ? [[27, false, false], [54, true, true]] : [[54, true, true]]);
+      assert.equal(answer.reason, meta.enable27 ? null : 'UserClosed');
+      assert.equal(answer.selection, meta.enable27 ? 11 : null);
+      assert.equal(final.outcome, meta.enable27 ? 'confirmed' : 'UserClosed');
+      if (meta.enable27) assert.equal(final.picked, choice.selection);
+    }
+  }
+  const probe = id => rows.find(r => r.variant === 'pickdemo' && r.run === id).events;
+  assert.deepEqual(probe(5).filter(r => r.step === 'answer').map(x => x.selection), [10, 15, 16, 11]);
+  assert.equal(probe(5).at(-1).picked, 16);
+  assert.deepEqual([6, 7, 8, 9, 10, 11, 12].map(id => probe(id).at(-1).outcome),
+    ['locked', 'exit', 'filler', 'UserClosed', 'UserClosed', 'UserBusy', 'exit']);
+  for (const id of [11, 12]) {
+    const log = probe(id);
+    assert.equal(log.filter(r => r.reason === 'UserBusy').length, id === 11 ? 4 : 1);
+    for (const [n, e] of log.entries()) if (e.step === 'show' && e.index) {
+      assert.equal(log[n - 1].reason, 'UserBusy');
+      assert.equal(e.tick - log[n - 1].tick, 5);
+    }
+  }
+  assert.equal(probe(15).at(-1).outcome, 'confirmed');
+  assert.equal(probe(15).at(-1).picked, 14);
 });

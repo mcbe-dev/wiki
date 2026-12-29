@@ -212,3 +212,7 @@
 ## clockface
 
 [세션 시각과 액터 생존 시간, 동기화한 단계 비교](clockface.md)
+
+## picktwo
+
+[Chest-UI의 27칸 생략과 폼 취소, 아이콘 식 진단](picktwo.md)

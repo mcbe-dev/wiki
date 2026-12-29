@@ -1332,3 +1332,38 @@ BDS 준비 중 기본 모듈 설정을 빠뜨려 스크립트를 불러오지 �
 - BDS에서 청록 바늘의 정지 구간은 계단식 15쌍 중 10쌍, 보간 15쌍 중 0쌍이다. 경계 회차의 첫 요청이 약 1초 걸려 56 다음은 58이었다. 59와 0의 전후 표본을 따로 남겼다. 58로 멈춘 채 재접속하니 주황만 48에서 1로 바뀌었다. 아래는 선별한 화면이다.
 
 [dial-bd0](results/clock-dial-bd0.png) · [dial-bd1](results/clock-dial-bd1.png) · [dial-bd2](results/clock-dial-bd2.png) · [dial-bd3](../../static/img/design/addon-runtime/clock-dial-bd3.png) · [dial-be0](../../static/img/design/addon-runtime/clock-dial-be0.png) · [dial-be1](results/clock-dial-be1.png) · [dial-stb000](results/clock-dial-stb000.png) · [dial-stb001](results/clock-dial-stb001.png) · [dial-stb002](results/clock-dial-stb002.png) · [dial-smb000](results/clock-dial-smb000.png) · [dial-smb001](results/clock-dial-smb001.png) · [dial-smb002](results/clock-dial-smb002.png) · [dial-wrb007](results/clock-dial-wrb007.png) · [dial-wrb008](results/clock-dial-wrb008.png)
+
+## picktwo
+
+Windows 정식판 1.26.71.1, 클래식 UI, 마우스와 키보드, 실험 기능이 꺼진 로컬 평지에 BP와 RP를 한 쌍씩 적용했다. [로그와 그리드 판독](results/picktwo.json) · [네이티브 분기](../../native-notes/addon-runtime/picktwo.md) · [슬롯과 이벤트](picktwo.js) · [전환과 취소](confirm-flow.mjs).
+
+[Chest-UI](https://github.com/Herobrine643928/Chest-UI/tree/115d95c8239a0ee2f578a9a7710699a8f6627f26) 원작과 유지보수는 Herobrine64와 LeGend077, 패턴은 Aex66이다. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)의 해당 커밋을 포함한 로컬 Git 복사본과 **새 출력 경로**로 [생성기](chest-kit.mjs)를 실행한다. 생성기는 이 커밋에서 직접 읽고 진입점과 BP 식별자를 교체한다. 원본 라이선스, 출처, 변경 내역을 두 팩에 각각 넣는다.
+
+```sh
+node trials/addon-runtime/chest-kit.mjs /path/to/Chest-UI /new/path
+```
+
+일반 `packs.mjs`와 분리해 두었다. 비교용 8개 폴더는 원본 RP의 UUID와 매니페스트를 유지하므로 기존 팩이 없는 별도의 시험 월드에서 한 조합씩만 사용한다. 배포용 `pickdemo`는 BP·RP 및 모듈 모두 고유 UUID를 쓰며 BP만 RP를 의존한다. 다른 상자 UI 팩과 섞지 않는다. 각 폴더에 있는 두 팩과 월드 활성 목록을 함께 쓴다.
+
+1. 플레이어로 `/scriptevent aw:pick 0`, `1`, `10`, `safe`를 차례로 실행한다. 명령 마지막 인자만 바꾼다. 각각 54칸의 10·12·14·16번을 누른 뒤 확인창의 11번을 누른다. 27칸이 보이지 않으면 화면 상태와 숨김을 포함한 패널을 확인한 뒤 Esc를 누른다. `pickquote`는 0과 10만 했다.
+2. 표의 1.x는 `@minecraft/server` 1.18.0, `@minecraft/server-ui` 1.3.0, BP 최소 엔진 1.21.0이다. 2.x는 2.12.0, 2.0.0, BP 최소 엔진 1.26.70이다. RP 최소 엔진은 `pickdemo`만 1.26.70으로 올렸다. `safe`는 1틱 대기, 매 페이지 `UserBusy`에만 5틱 뒤 최대 세 번 추가 시도한다. 요청 대기 0·1·10·1과 달리 첫 응답과 두 번째 호출의 틱 차는 1.x에서 0·2·11·2, 2.x에서 0·1·10·1이었다. 이 값에는 다음 화면이 그려질 때까지의 시간이 포함되지 않는다.
+3. 27칸을 켜는 변경은 `RP/ui/_global_variables.json`의 `$disable_27_slots_layout` 한 값이다. 54칸은 항상 켜져 있다. 서식 변경은 `chest_server_form.json`의 내구도 식 `%.14s`와 `%.12s`에 따옴표를 붙인다. 아이콘 변경은 같은 파일과 `chest_inventory_system.json`, `furnace_server_form.json`의 `#item_id_aux` 입력을 `(#form_button_texture - 0)`으로 바꾼다.
+
+| 조합 | 모듈 | 27칸 | 서식 변경 | 아이콘 변경 | 표준 확정 | 전체 식 오류 |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| picktwo | 1.x | 끔 | 없음 | 없음 | 0/4 | 4,896 |
+| pickmodern | 2.x | 끔 | 없음 | 없음 | 0/4 | 4,896 |
+| pick27old | 1.x | 켬 | 없음 | 없음 | 4/4 | 7,272 |
+| pick27 | 2.x | 켬 | 없음 | 없음 | 4/4 | 7,272 |
+| pickquote | 2.x | 끔 | 적용 | 없음 | 0/2 | 2,448 |
+| pickfixed | 2.x | 켬 | 적용 | 없음 | 4/4 | 7,272 |
+| pickaux | 2.x | 켬 | 없음 | 적용 | 4/4 | 0 |
+| pickclean | 2.x | 켬 | 적용 | 적용 | 4/4 | 0 |
+| pickdemo | 2.x | 켬 | 적용 | 적용 | 4/4 | 0 |
+
+월드별 종료 후 콘텐츠 로그의 오류 행은 전부 `JSON UI parse failure: Invalid expression.`이었다. 출력 수는 화면 수와 함께 기록한다. 그리드 클릭 수나 중복 없는 오류 종류 수가 아니다. `pickdemo`는 아래 추가 입력도 포함한다. 각 조합의 첫 행은 설정과 로그 수, 나머지는 실행 번호별 응답이다. `panels`는 [칸 수, 숨김, 좌표 미설정]이다. 첫 조합 첫 선택창은 선택 기록만 참고하고 패널 원시값은 비워 뒀다. `pickclean` 첫 회는 처음 클릭 때 여전히 54칸이어서 같은 항목을 다시 눌렀다. `beforeRetry`는 그 사이 기록이다.
+
+- [54칸 선택](results/picktwo-main.png) → [숨은 확인창](../../static/img/design/addon-runtime/picktwo-blank.png)과 [27칸을 켠 같은 선택](../../static/img/design/addon-runtime/picktwo-confirm.png)은 모두 10틱 요청이다. 후자에서만 11번 응답과 14번 확정이 왔다.
+- `pickdemo` 실행 5·6은 `/scriptevent aw:pick twice`로 한 틱에 두 번 요청했다. 6은 잠금으로 막히고 5는 10 → 15 → [16 재선택](results/picktwo-back.png) → 11 순으로 16만 확정했다. 7·8은 종료 49와 장식 1, 9·10은 확인창과 목록에서 Esc로 닫았다.
+- 11·12는 [인벤토리](results/picktwo-busy.png)를 연 채 플레이어 명령을 직접 보냈다. 11은 네 번 모두 `UserBusy`였고 12는 첫 점유 응답 뒤 인벤토리를 닫아 두 번째 호출에서 49를 골랐다. 13·16·17은 10틱 사이에 인벤토리 키 입력을 시도했으나 27칸 폼이 열려 Esc로 닫았다. 14는 선택창의 11번이 눌린 오입력이다. **확인창에서** `UserBusy`가 오는 경우는 단위 시험으로만 확인했다.
+- 15는 서바이벌에서 [다이아몬드 검 사용](../../static/img/design/addon-runtime/picktwo-sword.png)으로 열었다. 같은 좌표를 누를 때 검 툴팁만 남아 포인터를 밖으로 뺐다가 14번을 다시 가리켰다. [27칸 확인](results/picktwo-verify.png) 뒤 14번이 한 번 기록됐다. 아이템을 지급하거나 재화를 차감하지 않는다.
