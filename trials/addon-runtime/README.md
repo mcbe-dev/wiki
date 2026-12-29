@@ -1953,3 +1953,25 @@ Windows 정식판 1.26.71.1 x64, 명령을 허용한 로컬 평지, 멀티플레
 5. 실패 대조군 `aw:mix_finch`에는 기본 염색과 별도 상호작용을 함께 넣었다. 태그 없는 야생에서 파랑을 쓰자 밀 씨앗 없이도 기본색이 바뀌었다. 태그를 주고 초록을 세 번 쓴 `first-green`, `second-green`, `third-green`의 기본색/자체 속성/수량은 각각 13/14/2, 13/13/1, 13/13/1이었다. 이 엔티티와 견본은 배포 팩에 없다.
 
 [16색 사진](../../static/img/design/addon-runtime/band-finch-palette.jpg)은 `/summon aw:crest_finch 0.5 -60 3.5 180 0 aw:paint_blue`처럼 소환 이벤트로 색을 지정한 별도의 배치다. 실제 우클릭과 구분한다. `pixels`와 `chart`는 각 JPEG의 왼쪽 위를 원점으로 표시 좌표 주변 7×7 픽셀의 평균 RGB를 반올림했다. [빨강](../../static/img/design/addon-runtime/band-finch-chart-red.jpg)과 [하늘색](../../static/img/design/addon-runtime/band-finch-chart-sky.jpg) 견본의 각 머티리얼과 알파값은 `chartLayout`에 있다. 다른 계정, 동시 입력, 전용 서버, 터치, 다른 그래픽 모드와 가져오기 화면은 미확인이다. `node --test scripts/band-finch.test.mjs`로 두 예제의 실제 파일과 관찰값, 사진을 확인한다.
+
+## fender
+
+[생성기](fender.mjs) · [시험장](fender-lab.js) · [기록 1,464행](results/fender.json) · [네이티브 대조](../../native-notes/addon-runtime/fender.md)
+
+**시연 팩**은 `node trials/addon-runtime/fender.mjs Fender.mcaddon --demo`로 만든다. 두 팩을 함께 켜고 평지에 `/summon aw:fender_brace ~ ~ ~3 0 0`을 실행한다. 스크립트 없이 `minecraft:entity_spawned`의 `queue_command`가 `ride @s summon_rider aw:fender_post`를 두 번 불러 주황색 기둥 두 개가 청록색 받침에 오른다. [정면](../../static/img/design/addon-runtime/fender/demo.png)에서 기둥 쪽으로 걸어간다. 대각선 배치는 [처음부터 각도를 지정](../../static/img/design/addon-runtime/fender/demo-diagonal.png)한다. 이미 설치한 본체를 `/tp`로 돌리면 [모델과 충돌 위치가 어긋났다](../../static/img/design/addon-runtime/fender/demo-turned.png). 본체 제거 후의 승객 수거를 자동화하지 않았다.
+
+**대조 시험**은 `node trials/addon-runtime/fender.mjs fender-lab`으로 생성한 폴더를 위의 `world.mjs` 절차로 폐기 월드에 넣는다. 원점 주변 X ±40, Z ±16의 바닥을 교체하고 게임 규칙, HUD, 카메라, 플레이어 위치와 게임 모드를 바꾼다. 이전 시험용 본체와 승객은 다음 배치 때 제거한다. Windows 정식판 1.26.71.1, 로컬 생존, 실험 꺼짐, BP·RP 한 쌍, `@minecraft/server` 2.12.0, 엔티티 정의 `1.26.70`, 키보드와 마우스에서 측정했다.
+
+`/scriptevent aw:dock start` 후 같은 앞부분에 아래 인자를 붙인다. `suite`와 `sweep`은 별도 월드에서 각각 실행했고 콘텐츠 로그의 `[dock]` 아래 `done`이 나올 때까지 기다렸다. 첫 실행은 마지막 yaw 열을 넣기 전 기록이다. `placed` 직후 1·2·4·8·12·20·40·60틱의 좌표를 읽었다. 두 실행 로그에 오류가 없었다.
+
+| 명령 인자와 조작 | 확인할 내용 |
+| --- | --- |
+| `suite` | 자동 30건. 폭 1.2 두 상자의 좌석 간격이 1.19이면 밀렸고 1.20, 1.21에서는 정지했다. 본체 충돌만 끄고 중력을 유지하는 `lazy`는 바닥을 통과했다. |
+| `sweep` | 자동 45건. 기둥 수·물리·좌석 좌우 반전·본체 물리·겹침·소환 각도를 바꾼다. 0.01 겹치면 60틱에 X −0.09, 0.10이면 4틱에 X 0.30에서 이미 정지했다. |
+| `put inset off` → 240틱 대기 → `check late` | 승객 충돌과 중력을 모두 꺼도 본체 X 0.5에서 −1.89까지 이동했다. `off`를 `soft`로 바꿔 고체 기둥을 일반 기둥으로 바꾼다. |
+| `put clear post` → `lane 3.1` → W 1.5초 이상 → 놓고 `stop` | 외곽 기둥 Z 0.5 앞의 −0.4에서 멈춘다. `clear off`도 같은 결과다. `clear soft`는 통과한다. `put narrow post`, `put up post`, `put blank post`는 각각 `lane 1.69`로 시험한다. |
+| `put solo plain` → `lane 0.5` → 동일한 W 입력 → `stop` | 폭 1, 높이 2인 독립체를 통과한다. `plain`을 `gate`로 바꾸면 Z −0.3에서 막힌다. 각각 `push_through` 1만 더한 `open`, `one`도 같은 통과·정지 구분이다. `solo post`, `solo off`, `solo soft`는 탑승 기둥과 같은 폭 1.2의 독립체다. |
+| `put clear post` → `turn 45` → `check clear_turn` | 46틱에 본체 X −0.1888이었다. `put brace post`로 반복하면 37틱에 X 0.5 그대로다. 이어 `push 0 0.15`로 충격을 주면 Z 0.8304에 멈췄다. |
+| `put brace post 2 45` → `lane 1.7445` → W → `stop` | 대각선 기둥 Z 1.74451 앞의 Z 0.84451에서 멈췄다. 0도 배치에서는 `lane 0.5`와 `lane 2.26`으로 본체와 기둥을 따로 확인한다. |
+
+`watch`, `wide`로 촬영하고 `reset`으로 돌아온다. `lane`은 플레이어만 배치한다. 최종 시연은 축약 파일을 그대로 풀어 별도 월드에서 소환과 전진을 확인했다. 이 실행은 새 로그가 생성되지 않아 화면만 확인했다. 운영체제의 가져오기 절차, 움직이는 발판과 원격 월드는 미측정이다.

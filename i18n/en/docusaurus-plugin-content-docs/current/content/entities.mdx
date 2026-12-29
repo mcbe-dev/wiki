@@ -493,7 +493,7 @@ Shulker boxes, piston retraction, attack knockback, diagonal placement and real 
 - A custom mount's rotation jumps when it passes a certain angle (`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle` also jump or are slow). No fix was found.
 - `rider_can_select_entity` lets you hit the mount, so cancel it with a damage sensor. For tall riding entities use `rider_can_interact` and `custom_hit_test`. In survival mode, hits above about 6 blocks of height are not registered.
 - The problem of dismounting when entering water needed the seat to be raised. Reloading the world can dismount, so detect it with a sensor, respawn the dummy and ride again.
-- If an elevated seat closes its inventory immediately, check [the origin within its block and the locker placement](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open). In local Survival on Windows 1.26.71.1, the screen closed at seat `[0, 5.3, 2.3]`. Raising the origin three blocks and lowering the seat and model by the same amount allowed item transfers from the same position. `{measured}` A separate report could not use `minecraft:physics` to stop a rider’s `is_collidable` from pushing the mount.
+- If an elevated seat closes its inventory immediately, check [the origin within its block and the locker placement](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open). In local Survival on Windows 1.26.71.1, the screen closed at seat `[0, 5.3, 2.3]`. Raising the origin three blocks and lowering the seat and model by the same amount allowed item transfers from the same position. `{measured}`
 - For several fixed seats, use a body that has the seats and pre-spawned riding entities. A rotating turret puts a child entity as a rider of the body and puts the player on the turret.
 - To put an entity on a player, use `/ride` and a parrot-line family (`parrot_tame`) or modify `player.json` rideable. Position and rotation are decided by `player.json` rideable. Fish mobs cannot ride other entities (hardcoded). A ridden entity is vulnerable to attacks, tripwires, pistons, pressure plates and flowing water. Riders are not pushed and are not rendered in first person. On 2026-11-15 a parrot-style seat entity was still not visible in first person even after editing `player.entity.json` and the render controller, and the suggested alternative was an attachable (needs an item).
 - To hold a mob in one place, seat it on an invisible seat entity and move the seat back to its spot periodically (every second). Husks, foxes, NPCs, villagers and allays seated this way did not wander. `{measured}` (2026-11-17, Source: repo-guide)
@@ -534,6 +534,46 @@ import SeatChoice from '@site/src/examples/SeatChoice.mdx';
 With [two vehicles side by side](/img/design/addon-runtime/seat-choice/before-turn.png), we turned only the right body by -60° and moved it two blocks along Z. [The aqua chair and player followed](/img/design/addon-runtime/seat-choice/after-turn.png). [Removing the left body](/img/design/addon-runtime/seat-choice/removed.png) left the right seats intact. In a separate setup, [saving](/img/design/addon-runtime/seat-choice/saved.png) and [restarting the game](/img/design/addon-runtime/seat-choice/returned.png) preserved all six chairs and the two occupants' links.
 
 The direct riders on the body are chairs. This example covers passenger selection. Driver input, concurrent clicks by two players, partial chunk unloads and recovery from a destroyed chair are untested. [Generator and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#seat-choice) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/seat-choice.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/seat-choice.md)
+
+import Fender from '@site/src/examples/Fender.mdx';
+
+### Solid riders and sliding mounts
+
+**To keep riders solid, separate their collision boxes from the mount’s box.** We seated two orange posts on the cyan base. [`minecraft:is_collidable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_collidable?view=minecraft-bedrock-stable) lets other mobs collide with the posts. Disabling both `has_collision` and `has_gravity` on the posts under [`minecraft:physics`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_physics?view=minecraft-bedrock-stable) still let them push the base along the floor.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, entity format `1.26.70`, `@minecraft/server` 2.12.0 for logging. The base was 1.2 wide and 0.8 high at (0.5, 64, 0.5). The posts were 1.2 wide and 2 high. Their seats were at X 1.19 and 2.60, both at Y 0.05 and Z 0. This leaves 0.01 blocks of overlap with the first post. We sampled the base’s position and velocity with no external impulse.
+
+| Both physics flags off on the posts | A moment later from the same camera |
+| --- | --- |
+| ![The cyan base starts to leave the center line](/img/design/addon-runtime/fender/slide-early.png) | ![Both posts and the base have moved sideways together](/img/design/addon-runtime/fender/slide-late.png) |
+
+- Even with only the nearer post aboard, the base reached X −0.09 after 60 ticks. With both posts and both rider physics flags off, X reached −0.09 at 60 ticks and −1.89 at 240. Setting `push_through` to 1 or using `push_mode` of `none` under `pushable_by_entity` on the base still gave −0.09 at 60 ticks.
+- With 0.05 blocks of overlap, X velocity was still −0.05 after 60 ticks. With 0.10 blocks of overlap the base had already stopped at X 0.30 by tick 4. **Check a one-time displacement and sustained sliding separately.**
+- Removing `is_collidable` from the posts stopped the base but let a player [walk through](/img/design/addon-runtime/fender/soft.png). Keeping the post height and [disabling both physics flags on the base](/img/design/addon-runtime/fender/no-physics.png) kept it still and the posts blocked the player. Reserve this for a base that needs no floor collision. In a separate control, disabling collision on the base with gravity on let it fall through the floor.
+
+**Check both displacement and obstruction.** The table gives base X after 60 ticks. In every row, walking along +Z toward a post at 0° stopped the player at Z −0.4. The post center was at Z 0.5.
+
+| Change | 0° | 45° |
+| --- | ---: | ---: |
+| [Move the first seat to X 1.21](/img/design/addon-runtime/fender/solid.png) | 0.5 | −0.1888 |
+| [Keep both seats and narrow the base to 1.1](/img/design/addon-runtime/fender/thin.png) | 0.5 | −0.11709 |
+| [Raise both seats above the base to Y 0.85](/img/design/addon-runtime/fender/raised.png) | 0.5 | 0.5 |
+| [Make the base solid too and use seat X ±1.76](/img/design/addon-runtime/fender/brace.png) | 0.5 | 0.5 |
+
+`{inferred}` For horizontal clearance between the boxes, leave more than the sum of the half-widths on at least one axis, X or Z. With two widths of 1.2 and a purely lateral seat offset, the gap between centers along each axis at 45° is `seat distance / √2`. We chose 1.76, above 1.2 × √2. The base stayed put at 0°, 15°, 30°, 45° and 90°. [Walking toward the 45° setup](/img/design/addon-runtime/fender/diagonal.png) stopped the player at Z 0.84451 for a post centered at Z 1.74451. These measurements do not establish an exact contact threshold at every angle or reliable collision in motion.
+
+**For a freestanding post** 1 wide and 2 high, a player [walked through](/img/design/addon-runtime/fender/plain.png) without `is_collidable` and [stopped](/img/design/addon-runtime/fender/gate.png) 0.8 blocks from its center with the component. Adding `push_through` of 1 in both cases gave the same distinction. At width 1.2 the [freestanding](/img/design/addon-runtime/fender/single-solid.png) and [mounted](/img/design/addon-runtime/fender/physics-off.png) posts both stopped the player 0.9 blocks from the center.
+
+**Try it.** The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#fender) runs [`ride @s summon_rider`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/ride?view=minecraft-bedrock-stable) twice without scripts. On level ground use `/summon aw:fender_brace ~ ~ ~3 0 0` to [place the barrier](/img/design/addon-runtime/fender/demo.png), then [walk toward a post](/img/design/addon-runtime/fender/demo-walk.png). For a diagonal placement, [spawn at `45 0`](/img/design/addon-runtime/fender/demo-diagonal.png) from the start. When we [rotated an existing base with `/tp`](/img/design/addon-runtime/fender/demo-turned.png), the visible post and contact point disagreed even with the added rotation components. Use this example for stationary fixtures. Remote worlds and moving platforms remain untested.
+
+<details>
+<summary>Base and post definitions from the demo</summary>
+
+<Fender />
+
+</details>
+
+[Both trial logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fender.json) · [Solid flags and movement collision](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fender.md)
 
 ### Making riders follow a vehicle animation
 
