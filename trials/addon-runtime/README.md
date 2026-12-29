@@ -1430,3 +1430,24 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험·멀티플레이·LAN 끔. 전
 5. `cow`에서 `zero`, `short`, `normal`, `flick`, `lock`을 각각 한 번 시험했다. `tp air`에서 76ms 누르고 124ms 떼기를 여덟 번씩 반복하면 `short`, `normal`, `hand`, `flick`에 각각 8, 8, 2, 8회의 `Attack`이 기록됐다. 마지막 `local tp air`는 어태처블에서 `v.attack_time`을 직접 읽어 의도적으로 오류를 내는 대조군이다. 이전까지 오류가 없다가 이때 진행도와 뒤의 세 변수에서 미정의 오류가 났다. `/scriptevent aw:pose stop`으로 카메라와 HUD를 돌리고 월드를 닫아 `[pose]` 로그를 확인한다. 블록·인벤토리·게임 규칙은 복구하지 않는다.
 
 FOV 60, 손 표시 켬. `crops`는 원화면 1930×1067에서 좌상단 x·y, 가로·세로, 결과 가로·세로다. `python trials/addon-runtime/arm-pose-read.py static/img/design/addon-runtime/arm-pose`(Pillow와 NumPy)로 공개한 32장의 주황색 픽셀 수와 흰 띠 중심을 읽는다. 흰 띠가 안 잡힌 1인칭은 중심 비교에서 뺐다. 주황색 픽셀은 얇은 효과 띠도 포함하므로 같은 조건의 전후 수와 끝 색을 함께 본다. `node --test scripts/arm-pose.test.mjs`는 팩 구성, 공용 예제, 기록된 수치와 이벤트를 검사한다.
+
+## timber
+
+[목재 한 종류로 블록 여섯 개 만들기](../../docs/guides/custom-block-addon.mdx) · [생성기](timber/build.mjs) · [실측](results/timber.json) · [분기](../../native-notes/addon-runtime/timber.md)
+
+Windows 정식판 1.26.71.1 한국어, 로컬 평지, 실험 기능 끔, 서버 모듈 2.12.0, BP와 RP 각각 하나. 블록 형식 1.26.70, 제작법 1.20.10. `$lab`은 종료한 실험용 평지 월드이고 `$out`은 작업용 폴더다. 계측 월드는 인벤토리와 바닥 아이템을 지우고 지형, 게임 모드, 규칙과 카메라를 바꾼다. 새 일회용 월드에서 혼자 실행한다.
+
+```powershell
+node trials/addon-runtime/timber/build.mjs trials/addon-runtime/timber/wood.json "$out\timber" --lab
+node trials/addon-runtime/world.mjs "$out\timber" $lab "$out\timber.mcworld"
+node --test scripts/timber.test.mjs
+```
+
+1. 아래 인수 앞에 매번 `/scriptevent aw:timber `를 붙인다. `ready`는 중심 (0,65,0)에 원목을 매번 복구한다. matrix의 순서는 원래 면, 대상 기본 면, `setType` 문자열, `setType` 객체, `setPermutation`과 `withState`, `setPermutation`과 `resolve`다.
+2. `place log up` 후 조준을 바꾸지 않고 우클릭해 놓고 `equip axe` 후 우클릭, `read`를 실행한다. down, east, west, north, south도 반복한다. south에서 한 번 더 쓰고 읽는다. down은 두 번 모두 준비 시 조준 결과가 없었다. `placed` 이벤트의 위치와 `equip-axe`의 상태로 설치를 판정한다.
+3. `place log west`로 다시 설치해 `equip wrong`과 `equip attach`를 순서대로 시험한다. 매번 우클릭 뒤 읽는다. `place wood north`와 `equip last`, `place wood east`와 `equip creative`도 같은 순서로 시험한다.
+4. `break log east`, `break stripped_log west`, `break wood north`, `break stripped_wood south`, `break planks`, `break mosaic`을 차례로 실행한다. 각각 철제 도끼로 직접 캐고 3틱 뒤의 `ground`가 찍힐 때까지 기다린다.
+5. `craft log 4`, `craft log 1`, `craft stripped_log 1`, `craft wood 1`, `craft stripped_wood 1`, `craft stripped_log 4`, `craft planks 4`로 준비한다. 매번 제작대를 열고 재료를 한 칸 또는 2×2에 나눠 놓는다. 결과를 꺼내 단축 슬롯에 넣고 닫은 뒤 `read`로 전 슬롯을 검사한다. `playerCraftRecipe` 로그는 없었다. 재료만 남은 세 시도도 기록하고 새 재료로 다시 시도했다.
+6. `place log down`을 한 번 더 실행하고 설치 전에도 `read`를 호출했다. 설치 후 철제 도끼를 650ms 눌러 손상도가 1인지 확인했다. `gallery` 실행 후 `/fill -25 64 14 25 83 14 gray_concrete`, `/camera @s set minecraft:free pos 0.5 73 -8 facing 0.5 66 0.5`로 촬영했다. `/camera @s clear`와 `/hud @s reset`으로 복구한다.
+
+`AW timber` 91행은 종료 뒤 콘텐츠 로그와 일치했고 오류는 없었다. 조준을 수정하기 전의 예비 월드는 집계에서 뺐다. 별도 출력 폴더에 `--lab`을 빼고 생성한 두 팩으로 또 하나의 월드를 만들었다. 돌 바닥 위 (0,65,0)에 `/setblock 0 65 0 grove:rosewood_log ["minecraft:block_face"="east"]`로 놓고 서바이벌에서 북쪽 면에 철제 도끼를 한 번 썼다. `/execute if block 0 65 0 grove:rosewood_stripped_log ["minecraft:block_face"="east"] run tellraw @s {"rawtext":[{"text":"rosewood_stripped_log east"}]}`는 성공하고 down 조건은 실패했다. 배포 압축 파일의 실제 가져오기와 영문 UI는 시험하지 않았다.
