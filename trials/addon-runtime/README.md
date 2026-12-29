@@ -2278,3 +2278,36 @@ Windows 정식 1.26.71.1 클래식 UI, 키보드와 마우스, 명령이 켜진 
 왼쪽 입력과 슬라이더는 행 5·6, 오른쪽은 1·2를 쓴다. 화면 배치와 관계없이 응답은 원래 행 순서를 따랐다. 구조 행 0·3·4에는 패킷에서 `null`, 스크립트에서 `undefined`가 들어왔다. 다른 폼에 고정 행을 만든 뒤 숨기기만 한 초기 시험에서는 [입력 하나](../../static/img/design/addon-runtime/twin-signals-solo-direct-edit.jpg)에 6칸 또는 7칸이 돌아왔다. 대상 폼에만 행을 만들자 [한 칸](../../static/img/design/addon-runtime/twin-signals-stable-same-edit.jpg)으로 돌아왔다.
 
 생성기의 `twin`은 배포본과 같은 팩, `scope`는 진단용, `stock`은 리소스 팩 없는 대조군이다. `scope`와 `stock`은 서로 다른 새 월드에서 사용한다. 시험 단어만 입력한다. 세 디렉터리는 각 월드에 붙일 팩과 활성화 목록을 담는다. `node --test scripts/twin-signals.test.mjs`로 생성물과 실측 자료를 대조한다. 터치·패드·다른 언어와 화면 배율·원격 서버는 미측정이다.
+
+## clamp
+
+Windows 정식판 1.26.71.1 로컬, 마우스·키보드, 실험 기능 끔. 월드마다 BP와 RP 한 쌍, 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. **다른 팩이 없는 폐기용 평지에 한 시나리오만** 설치한다. 측정판은 규칙과 플레이어 모드를 바꾸고 X·Z −24…24 Y 63…70 안의 지형을 덮어쓴다. 시연판은 장치를 직접 놓는다.
+
+```sh
+node trials/addon-runtime/clamp.mjs clamp-lab
+node trials/addon-runtime/clamp.mjs clamp-timing --timing
+node trials/addon-runtime/clamp.mjs clamp-cycle --cycle
+node trials/addon-runtime/clamp.mjs Clamp.mcaddon --demo
+node --test scripts/clamp.test.mjs
+```
+
+1. `world.mjs`로 첫 세 시나리오를 각각 새 월드에 설치하고 콘텐츠 로그 파일을 켠다. 첫 번째에서 `/scriptevent aw:clamp all`을 실행해 `[clamp]`의 `done`까지 기다린다. 17가지 동작마다 표식 15개를 새로 설치한다. 수축은 이미 뻗은 피스톤의 돌 위에서 시작한다. `frame-push`와 `frame-pull`의 `snapshot`에서 `build` 순서로 시작과 20틱 뒤의 X를 뺀다. 폭과 높이 0, 중력·충돌을 끈 `first`(1.26.10)와 `pin`(1.26.70)은 밀림 키도 없어 정지했다. 블록 밀림이 있는 `free`는 +1, −1.5만큼 이동했다.
+2. 같은 월드에서 `/scriptevent aw:clamp view frame`을 입력한다. `/scriptevent aw:clamp on`과 `/scriptevent aw:clamp off` 사이에 20틱 이상 기다린다. `view mid`는 바닥에서 0.5 띄우고 `view edge`는 가장자리에 붙인다. `/scriptevent aw:clamp clean`은 HUD와 카메라를 되돌린다. 이 대조판의 복귀 코드는 피스톤에 연결된 출발 칸만 확인한다. [출발 칸만 본 실패 사례](../../static/img/design/addon-runtime/clamp/source-only.png)에서 되당긴 초록 표식이 중앙을 벗어났다.
+3. 두 번째 월드에서 `/scriptevent aw:timing run`을 실행해 `[clock]`을 읽는다. 수평 네 방향 확장·수축 중 콜백 안의 즉시 복귀는 네 번 0.5가 남았다. 1·2·6틱 뒤 한 번씩 돌린 세 대조는 각각 여덟 번 모두 중앙으로 돌아왔다. 틀이 사라지거나 네 칸 멀어진 표식과 삭제된 표식은 복구하지 않았다.
+4. 세 번째 월드의 `/scriptevent aw:cycle run`은 `[cycle]`에 네 방향 두 왕복을 기록한다. 도착 칸과 피스톤 머리도 포함한 시연용 코드다. 복귀 52번은 모두 1틱 뒤에 일어났다. 돌 위 높이 대조는 +X 확장에서 0.049일 때 한 칸, 0.050일 때 정지했다. [측정 기록](results/clamp.json)의 `trial`, `timingLog`, `cycleLog`는 각각 1,011행, 381행, 683행으로 현장 확인을 포함한다.
+5. 시연판 내부 두 팩을 변경 없이 별도 새 월드에 활성화했다. Y 64 바닥에서 아래를 실행하고 전원을 20틱 이상 유지한다. 주황색은 밀려 나가고 초록색은 한 틱 뒤 복귀한다. 마지막 줄로 전원을 끄고 저장해 다시 연 뒤 마지막 두 줄을 반복한다. 세 측정판과 시연판의 콘텐츠 오류는 0건이다. OS 파일 가져오기, 수직 피스톤과 원격 서버는 미측정이다.
+
+```text
+/setblock 0 64 0 sticky_piston ["facing_direction"=4]
+/setblock 1 64 0 stone
+/setblock 1 65 0 aw:frame
+/summon aw:cl_free 1.5 65 0.5 0 0
+/setblock 0 64 2 sticky_piston ["facing_direction"=4]
+/setblock 1 64 2 stone
+/setblock 1 65 2 aw:frame
+/summon aw:cl_keep 1.5 65 2.5 0 0
+/fill -1 64 0 -1 64 2 redstone_block
+/fill -1 64 0 -1 64 2 air
+```
+
+[생성기](clamp.mjs) · [복귀 코드](clamp.js) · [표식 대조](clamp-lab.js) · [복귀 시점](clamp-timing.js) · [반복과 높이](clamp-cycle.js) · [화면 14장](../../static/img/design/addon-runtime/clamp) · [피스톤 판독](../../native-notes/addon-runtime/clamp.md)

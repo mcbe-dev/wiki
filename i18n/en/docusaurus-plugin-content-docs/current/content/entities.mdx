@@ -508,7 +508,41 @@ Direct stone contact displaced the actor to the side (+Z) in 4 of 34 runs per en
 
 `{code}` Candidate search expands the box by 0.2 on both sides of X and Z. With the overlap check on, touching faces alone do not qualify. [Pack generation and positions by tick](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pushlab)
 
-Shulker boxes, piston retraction, attack knockback, diagonal placement and real remote players remain untested.
+The piston tests above covered extension. Shulker boxes, attack knockback, diagonal placement and real remote players remain untested.
+
+### Keeping a marker inside a fixed block above a piston
+
+**If a decoration never needs block pushing, omit [`minecraft:pushable_by_block`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_block?view=minecraft-bedrock-stable) and center the marker inside the block with gravity and collision off.** Setting [`minecraft:movable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_movable?view=minecraft-bedrock-stable) to `immovable` protects the frame block. Configure the entity inside separately. If the model needs to sit lower, adjust its visual offset independently of the entity origin.
+
+`{measured}` Windows release 1.26.71.1, local, experiments off, stable `@minecraft/server` 2.12.0. A sticky piston moved the stone beneath a zero-width, zero-height marker inside an immovable frame. Extension was toward +X, retraction toward −X. For each leg we spawned a fresh marker directly above the stone's starting position and measured the change in X after 20 ticks.
+
+| Marker configuration | Extension | Retraction |
+| --- | ---: | ---: |
+| Both push components omitted, entity format 1.26.10 or 1.26.70 | 0 | 0 |
+| Block pushing enabled, level with the stone surface | +1 | −1.5 |
+| Block pushing enabled, 0.01 inside the leading edge | +0.5 | −1 |
+| Block pushing enabled, 0.5 above the surface | 0 | 0 |
+
+We could not reproduce half a block of drift from moving the floor with both push components omitted. A finer +X extension sweep with block pushing enabled moved the marker one block at 0.049 above the surface and left it still at 0.050. The [native path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/clamp.md) also shows a search region extending 0.05 above the top face. Different sizes, gravity and directions of contact need separate checks.
+
+**If the marker needs block pushing, avoid removing it immediately on [`exited_block_event`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inside_block_notifier?view=minecraft-bedrock-stable).** The marker was already outside during the piston event and the instant-despawn control was gone the next tick. In [`pistonActivate`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/pistonactivateafterevent?view=minecraft-bedrock-stable), use [`getAttachedBlocksLocations()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpistoncomponent?view=minecraft-bedrock-stable) to check above both ends of the block's path as well as the piston arm. Checking only the starting cell left the marker half a block off center when pulling the stone back.
+
+| Return method | Eight combinations of four horizontal directions and two piston phases |
+| --- | --- |
+| Once inside the callback | Four combinations displaced the marker another 0.5 block. |
+| Once after 1, 2 or 6 ticks in separate controls | Each control finished at home in all eight combinations. |
+
+| Demo before extension | After extension |
+| --- | --- |
+| ![The green and orange markers each sit in the center of a frame.](/img/design/addon-runtime/clamp/demo-off.png) | ![Both stones moved forward. Green returned to its frame while orange followed the stone.](/img/design/addon-runtime/clamp/demo-on.png) |
+
+The [example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/clamp.js) saves the dimension, original position and frame type at spawn. At 1, 3 and 6 ticks after activation it looks up the same ID and returns the marker only if the frame remains and the marker is within two blocks. This excerpt selects the cells to inspect.
+
+import Clamp from '@site/src/examples/Clamp.mdx';
+
+<Clamp />
+
+In two round trips per direction with the same markers, all 52 corrections happened at the one-tick check. The demo also completed a round trip after saving and reopening the world. The code still allows a brief exit and cannot distinguish a replacement frame of the same type at the same location. Vertical pistons, remote servers and rapid clocks remain untested. [Build and reproduction commands](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#clamp) · [2,075 logged rows](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/clamp.json)
 
 ### A checkpoint that stops a walking player
 
@@ -552,7 +586,7 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 
 ### Pushing, physics
 
-- One report says a passenger on top of a moving block followed it without a push component. In the test above only direct contact with the head or stone moved an unconfigured actor. A proposed recovery is to check `world.afterEvents.pistonActivate` and `piston.getAttachedBlocksLocations()` and teleport back to a saved position. We did not test that recovery. `{single report}`
+- See [recovering a displaced marker inside a fixed block](#keeping-a-marker-inside-a-fixed-block-above-a-piston) for the piston controls. The earlier extension table covers direct contact with a regular entity.
 - One report says removing `minecraft:projectile` stopped water from moving a projectile but broke entity collision and animation. The same reporter had partial success with `stick_in_ground` and did not give the settings. `{single report}`
 - Drift is due to vertical inertia. There are `minecraft:friction_modifier` and `uses_uniform_air_drag` but no liquid drag component and no XZ deceleration component.
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
