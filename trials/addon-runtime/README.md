@@ -2097,3 +2097,11 @@ Windows 정식판 1.26.71.1 x64, 키보드·마우스, 클래식 UI, 로컬 명�
 - 결과 파일의 `screens.hidden`은 로컬 옵션 `gfx_hidehud`다. `root`, `content`, `follow`, `mirror`, `card`는 숨긴 요소를 제외한 UI 트리에서 확인했다. 글자는 JPEG에서 읽었고 `center: null`은 화면 중앙을 채점하지 않은 컷이다. `rows.hidden`과 `rows.forced`는 서버가 읽은 값이다. `AW-WAY` 기록의 `-later`는 4틱 뒤 재조회다. 패킷 번호는 각 캡처 안에서만 비교한다. 원격 서버, 다른 UI 팩, 터치와 컨트롤러에는 별도 실측이 필요하다.
 
 `node --test scripts/waypoint.test.mjs`로 생성 파일, 코드 발췌, 바인딩 위치, 패킷과 화면, 서버 조회를 확인한다.
+
+## reel
+
+[Reel](reel/README.md) compares animated texture variations on a vanilla RP override and a custom block. From the root, `node trials/addon-runtime/reel/build.mjs gem reel-gem` generates a resource-only diamond block example. Use `signal` in a separate output folder for a custom block whose color is selected on player placement. The `stock` and `custom` diagnostic walls intentionally contain invalid outer indices, so use separate disposable worlds.
+
+On Windows retail 1.26.71.1 a single weighted list with three `atlas_tile_variant` entries under the same `atlas_tile` animated all three colors. A single strip with the variant omitted animated every position with the same image. Advancing `atlas_index` gave errors at 1 and 2. The two walls kept the same colors through same-place rebuilding and rejoining. Player-chosen states survived a rejoin too but rerolled on replacement.
+
+[Results](results/reel.json) · [27 captures](../../static/img/rendering/reel/) · [Native notes](../../native-notes/addon-runtime/reel.md) · `node --test scripts/reel.test.mjs`

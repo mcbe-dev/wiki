@@ -356,3 +356,7 @@
 ## waypoint
 
 [F1로 HUD를 숨길 때 제목과 13개 요소가 갈리는 지점](waypoint.md)
+
+## reel
+
+[플립북은 어느 변종에 기록되는가](reel.md)

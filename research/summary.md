@@ -39,7 +39,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | 분야 | 전체 | 본문 | 검사 행 | 실측 | 네이티브 참조 | 같은 행 | 검토 | 충돌 |
 |---|---|---|---|---|---|---|---|---|
 | [팩과 버전](reports/basics.md) | 16 | 15 | 1036 | 53 | 7 | 3 | 48 | 11 |
-| [블록](reports/blocks.md) | 14 | 5 | 709 | 61 | 10 | 5 | 25 | 5 |
+| [블록](reports/blocks.md) | 14 | 5 | 710 | 61 | 10 | 5 | 25 | 5 |
 | [아이템과 제작](reports/items.md) | 28 | 5 | 797 | 79 | 3 | 1 | 28 | 9 |
 | [엔티티](reports/entities.md) | 75 | 4 | 1129 | 96 | 15 | 2 | 39 | 11 |
 | [Script API와 명령](reports/scripting.md) | 17 | 13 | 1853 | 102 | 12 | 3 | 123 | 7 |
@@ -47,7 +47,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2739 | 86 | 18 | 3 | 105 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
-| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1947 | 200 | 35 | 14 | 109 | 14 |
+| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1968 | 201 | 36 | 14 | 109 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 347 | 29 | 3 | 0 | 12 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 316 | 21 | 6 | 0 | 20 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
@@ -72,7 +72,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [PocketMine-MP 플러그인의 아이템과 폼](../docs/server/index.mdx) | 0 | 0 | 17 | BDS와 다른 아이템 등록 및 폼 응답을 작은 플러그인으로 비교한다. |
 | [Nukkit 계열 플러그인 호환성](../docs/server/index.mdx) | 0 | 0 | 8 | Nukkit과 PowerNukkitX에 같은 동작을 구현하고 빌드별 차이를 적는다. |
 | [Geyser에서의 팩과 입력 차이](../docs/server/server-software.mdx) | 0 | 0 | 30 | 같은 메뉴의 팩 적용과 선택 결과를 브리지 유무에 따라 비교한다. |
-| [팩 제거와 재설치 뒤 저장 데이터](../docs/scripting/dynamic-properties-and-storage.mdx) | 0 | 0 | 11 | 복제 월드에서 원래 UUID와 새 UUID의 읽기 결과 및 복구 절차를 정리한다. |
+| [팩 제거와 재설치 뒤 저장 데이터](../docs/scripting/dynamic-properties-and-storage.mdx) | 0 | 0 | 12 | 복제 월드에서 원래 UUID와 새 UUID의 읽기 결과 및 복구 절차를 정리한다. |
 | [복수 팩 호환성 검사](../docs/guides/pack-delivery-debugging.mdx) | 0 | 1 | 17 | 플레이어 정의, UI 변경, 텍스처가 겹칠 때 순서별 승자와 병합 범위를 정리한다. |
 | [관전자 시점의 애니메이션 동기화](../docs/guides/rider-animation.mdx) | 0 | 0 | 2 | 3인칭 자기 화면과 원격 관찰 결과를 같은 틱 기준으로 비교한다. |
 | [인벤토리 메뉴의 재접속 복구](../docs/server-ui/inventory-menus.mdx) | 0 | 0 | 0 | 테스트 월드에서 닫기와 재접속 뒤 UI 표시와 서버의 확정 상태를 대조한다. |

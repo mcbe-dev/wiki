@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Narrow decoder for each unscaled 1700 x 900 game capture.
-function sample(bytes) {
+export function sample(bytes) {
   const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
   const c = bytes[25] === 2 ? 3 : bytes[25] === 6 ? 4 : 0;
   if (bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a' || w !== 1700 || h !== 900 ||
