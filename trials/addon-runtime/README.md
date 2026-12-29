@@ -1619,3 +1619,18 @@ node --test scripts/facets.test.mjs
 2. `/tp @e[type=facet:mode] 19.5 65 7.5`로 앞 모델을 치운다. 같은 좌표와 각도로 `plus_cube`, `plus_smooth`, `plus_flat`, `plus_split` 등을 하나씩 소환하고 치운다. `night_` 행은 접두사를 떼고 `/time set midnight`에서 측정했다. 다른 행은 정오다.
 3. [세 점 삼각형](results/screens/facets/plus_tri3.png)과 [마지막 꼭짓점을 반복한 네 칸 삼각형](results/screens/facets/plus_triangles.png)을 비교한다. [측정 코드](facets/measure.mjs)는 저장한 1920×1034 화면의 지정 영역 PNG를 재계산한다. 세 면 안쪽 총 21,504픽셀에서 큐브와 면별 법선 메시의 RGB가 정오와 자정 모두 일치했다. 화면 크기와 투영이 다르면 먼저 사각형이 각 면 안에 있는지 확인한다.
 4. 촬영 후 `/camera @s clear`, `/hud @s reset`으로 돌아온다. 생성물 중 `facets.mcaddon`은 같은 BP·RP를 압축한 자체 예제다. 실측은 풀린 팩으로 했고 모바일·다른 그래픽 모드·어태처블은 확인하지 않았다.
+
+## trident-jab
+
+[생성기](trident-jab.mjs) · [공격 필터](trident-jab.js) · [시험장](trident-jab-lab.js) · [조건별 기록](results/trident-jab.json) · [화면](../../static/img/design/addon-runtime/trident-jab) · [네이티브 대조](../../native-notes/addon-runtime/trident-jab.md)
+
+**바로 쓰는 예제**는 `node trials/addon-runtime/trident-jab.mjs TridentJab.mcaddon --demo`로 만든다. BP와 RP를 모두 켜고 `/give @s trident`로 받는다. 공격하면 0.46초짜리 찌르기가 재생되고 사용을 길게 누르면 투척 자세가 된다. 플레이어·삼지창 정의를 교체하지 않는다. 보이는 동작을 바꾸며 피해나 사거리, 재공격 간격을 설정하지 않는다. 내부 팩 그대로 별도 월드에서 1인칭과 3인칭 공격·투척, `/enchant @s loyalty 3` 후 복귀와 다음 공격을 확인했다. 별도 삼지창에 `/enchant @s riptide 3`을 걸고 비가 내리는 동안 공격한 뒤 사용을 길게 눌렀다 놓으니 맞은편 벽까지 이동했다. 운영체제의 가져오기 화면은 시험하지 않았다.
+
+**실측**은 Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 없이 한 쌍의 팩과 `@minecraft/server` 2.12.0에서 했다. 새 폐기용 월드에서만 재현한다. 바닥·벽, 주손과 1번 칸, 카메라, HUD, 시간·날씨·규칙, 모드와 위치가 바뀐다.
+
+1. `node trials/addon-runtime/trident-jab.mjs jab-lab`으로 만들고 이 절의 두 팩만 활성화한다. `/scriptevent aw:jab start` 후 `/scriptevent aw:jab jab fp`처럼 모드·시점·조건을 지정하고 매번 1초 이상 기다린다. `fp`는 1인칭, `tp`는 3인칭 정면, `side`는 고정한 측면 자유 카메라다. `base`는 기본 삼지창, `jab`은 자체 클립, `stick`과 `spear`는 필터 대조다.
+2. `base side cow`와 `jab side cow`에서 각각 새 성체 소를 한 번 공격한다. `cow`를 `target`으로 바꿔 더 먼 소에 사용을 길게 누른 뒤 던진다. 첫 두 조건에서 각각 피해 9, 뒤의 두 조건에서 각각 8이 찍혔다. 1인칭과 반복 측정을 합쳐 근접 5번·투사체 7번이다. `jab side mine`에서 흑요석을 캐자 `Mine` 5번에 자체 클립 호출은 0이었다. `jab side switch`는 공격 뒤 2틱에 막대기로 바꾼다. `jab fp target`과 `jab side target`에서 공중 공격 뒤 곧바로 사용을 눌렀다 놓은 두 표본은 사용 시작까지 각각 4틱이었다. 던진 삼지창이 모두 소에 맞았다. 공격을 다섯 번 연속 입력한 표본에서도 재생 뒤 기본 자세로 돌아갔다. 캡처는 서로 다른 순간이다.
+3. **오류를 내는 대조**는 새 월드에서 분리한다. 창을 들기 전에 `vanilla fp`와 `vanilla side`로 삼지창을 한 번씩 휘두른다. 이 경로만 기본 창 클립을 `playAnimation`으로 직접 호출한다. 미정의 변수는 시점별 5개와 2개로, 프레임마다 반복된 로그 줄 수는 공격 수가 아니다. 다른 새 월드에서 `spear side`로 먼저 한 번 공격한 뒤 같은 두 조건을 시험한다. 새 변수 오류는 없었지만 철 창과 같은 자세는 나타나지 않았다. 두 대조는 각도 조정용 클립이 추가된 초기 팩의 해당 호출만 발췌했다. 최종 `jab` 시험 및 별도 축약 팩을 실행한 세션에는 콘텐츠 오류가 없었다.
+4. **RP만 둔 대조**는 `node trials/addon-runtime/trident-jab.mjs jab-marker --rp`로 만든다. 새 생존 월드에 이 RP만 켠다. `/give @s trident`를 받은 뒤 공중 공격, 흑요석 채굴, 사용을 길게 눌러 투척을 비교한다. `minecraft:trident` 어태처블 하나가 기본 형상과 동작을 이름으로 참조한다. 사용 중이 아닐 때 소유자의 `v.attack_time`으로 `pole`을 회전·확대하는 표시가 공격과 채굴 모두에 보였다. 팔은 휘둘렀다. 마지막 RP 단독 실행에서는 새 콘텐츠 로그 파일이 만들어지지 않아 화면만 근거로 남겼다. 이 비교 팩은 축약 예제와 겹쳐 쓰지 않는다.
+
+다른 플레이어의 화면, 터치 입력, 다른 모델·애드온과의 호환성은 측정하지 않았다. `node --test scripts/trident-jab.test.mjs`로 필터, 문서 코드, 압축 파일, 로그와 그림을 검사한다.

@@ -264,3 +264,7 @@
 ## facets
 
 [엔티티 메시의 법선과 삼각형](facets.md)
+
+## trident-jab
+
+[삼지창의 공격 출처와 창 태그](trident-jab.md)

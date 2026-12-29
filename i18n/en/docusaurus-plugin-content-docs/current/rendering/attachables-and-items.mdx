@@ -89,6 +89,36 @@ Two clips set identical poses on `body`, `leftArm`, `rightArm` and `rightItem` a
 
 **Damage and input counts.** Each of five single attacks on an adult cow dealt 4 damage. In one eight-press series per duration in air, 0.05 s and 0.3 s each produced eight `Attack` events. Two seconds produced two. Event counts alone cannot establish the damage interval. Walking, swimming, other player packs, touch and remote play remain untested. [Frame pairs and tick log](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arm-pose) `{measured}`
 
+## A trident jab
+
+import TridentJab from '@site/src/examples/TridentJab.mdx';
+
+**To jab on attack and keep the throw**, check for both `minecraft:trident` and `EntitySwingSource.Attack` in `playerSwingStart`. Play a short custom clip once on the player. This worked without replacing the item, player definition or animation controllers in a local survival world on Windows stable 1.26.71.1 with `@minecraft/server` 2.12.0. `{measured}`
+
+| Separate samples during air attacks | First person | Third person front | Fixed side camera |
+| --- | --- | --- | --- |
+| Default | ![Broad face of the trident](/img/design/addon-runtime/trident-jab/base-fp.png) | ![Points raised in front view](/img/design/addon-runtime/trident-jab/base-front.png) | ![Bent arm with the points raised](/img/design/addon-runtime/trident-jab/base-side.png) |
+| Custom clip | ![Narrow head pointing into the scene](/img/design/addon-runtime/trident-jab/jab-fp.png) | ![Right hand and points extending toward the camera](/img/design/addon-runtime/trident-jab/jab-front.png) | ![Arm and trident extended together](/img/design/addon-runtime/trident-jab/jab-side.png) |
+
+**Why does calling the spear clip alone give a different result?** The [sample player definition](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/entity/player.entity.json) calculates spear attack angles and offsets only when the main hand has the `minecraft:is_spear` tag. Changing just the [controller condition](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/animation_controllers/player.animation_controllers.json) leaves that calculation gated. The iron spear had the tag and the trident did not. Before ever holding a spear, the player called `animation.player.first_person.melee_spear_attack` and `animation.player.melee_spear_attack` on a trident in the corresponding views. The log listed five and two undefined variables respectively. In a different world, attacking with the iron spear first left no new errors, but the trident still did not show the same jab. A modified vanilla controller was not tested. `{measured}`
+
+**With a resource pack alone**, a test attachable for `minecraft:trident` rotated and enlarged `pole` whenever `c.owning_entity -> v.attack_time` was positive outside use. The marker appeared both [on an air attack](/img/design/addon-runtime/trident-jab/marker-side.png) and [while mining obsidian](/img/design/addon-runtime/trident-jab/marker-mine.png). The arm still swung. This progress value alone did not isolate attacks. Another pack defining the trident attachable may conflict. `{measured}`
+
+<details>
+<summary>Attack filter and 0.46-second player clip</summary>
+
+<TridentJab />
+
+</details>
+
+`v.is_first_person` selects separate arm and hand transforms. The four bones using `override_previous_animation` may briefly hide other poses. The stop expression checks the main hand, item use and clip completion. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trident-jab.mjs) with `--demo` packages these scripts and the clip with two manifests. Activate both packs and run `/give @s trident`.
+
+- Both the default and custom motions yielded 9 damage on adult cows in melee and 8 on projectile hits. Some damage events were a tick apart from swing start. Clip length cannot establish reach or hit timing. `{measured}`
+- Mining, stick attacks and iron spear attacks did not call the custom clip. Switching to a stick two ticks after attacking cleared the pose. When use began four ticks after attacking, the throw pose appeared in [first person](/img/design/addon-runtime/trident-jab/quick-fp.png) and [from the side](/img/design/addon-runtime/trident-jab/quick-side.png). Both projectiles hit the cow. `{measured}`
+- In the small demo the player [recovered a Loyalty III trident](/img/design/addon-runtime/trident-jab/loyal-back.png) and [jabbed again](/img/design/addon-runtime/trident-jab/loyal-jab.png). [Using Riptide III in rain](/img/design/addon-runtime/trident-jab/rain-use.png) moved the player [to the opposite wall](/img/design/addon-runtime/trident-jab/rain-end.png). Remote observers, touch input and other player models remain untested. `{measured}`
+
+[Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#trident-jab) · [Input and damage log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/trident-jab.json) · [Native notes on tags and swing sources](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trident-jab.md)
+
 ## Bows and crossbows
 
 - Custom crossbow and bow first-person animations depend on the item identifier. The identifier must be exactly `crossbow` (`ns:crossbow` works but adding a suffix breaks it) and it is hard-coded. Mojang later fixed 2 of 3 ranged weapon bugs.
