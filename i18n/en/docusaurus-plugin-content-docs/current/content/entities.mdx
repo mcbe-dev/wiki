@@ -289,7 +289,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - For targeting through walls set `"must_see": false` and a large `max_dist`, and to keep chasing also set `must_reach`. The range is limited by `minecraft:follow_range` (default 16, and the vanilla zombie's random 16~48 is hardcoded). `within_radius` must follow the simulation distance, and a `must_see_forget_duration` that is too large can break targeting. If it cannot see beyond 10~12 blocks, add `follow_range` and `move_towards_target`.
 - Speed is decided by `minecraft:movement` (the value is multiplied) and the `speed_multiplier` of melee_attack. The speed multiplier inside `nearest_attackable_target` has no effect.
 - Filters for tag-based targeting accept only hardcoded tag values. You cannot exclude by changing properties, so use a `has_tag` filter, scripts or `hurt_on_condition`. There is no native team target support.
-- To prevent allies from attacking each other, use `is_family` + `not` in the `behavior.hurt_by_target` filter. Group aggro (zombified piglin style) is `minecraft:angry` (`broadcast_anger`). There is a report that `broadcast_anger`/`broadcast_range`/`broadcast_targets` did not work in format 1.26.20.
+- Exclude allies from retaliation with the family filter in `behavior.hurt_by_target`. Handle [incoming melee damage](#gate-melee-damage-by-both-target-families) separately. Group aggro (zombified piglin style) is `minecraft:angry` (`broadcast_anger`). There is a report that `broadcast_anger`/`broadcast_range`/`broadcast_targets` did not work in format 1.26.20.
 - The `target_distance` filter is evaluated only when a target already exists, so it cannot be used to narrow the selection range of `nearest_attackable_target`. The same kind is not excluded automatically, empty `filters` aim at everything, and villagers that were only given an attack fight each other. To keep raiders from targeting allies, exclude them in the filter.
 - To ignore a player with a tag, put a `has_tag` + `"operator": "!="` filter in targeting and the same filter in `behavior.stop_attacking_if_target_invalid` (subject target) too. `area_attack` works the same way. Even with a mask, mobs already aiming keep attacking, and a setup that used two `entity_types` entries to change aggro distance by armor gave unstable results.
 - To limit group anger to its own kind, use `"broadcast_targets": ["family"]`. `minecraft:angry` also needs a priority and filters.
@@ -333,6 +333,39 @@ In this script-free example orange attacked first and cyan second. The basic sen
 Windows retail 1.26.71.1 local flat world, experiments off, one BP/RP pair, entity format and minimum engine 1.26.70. The 60 automated rounds used `@minecraft/server` 2.12.0. Both attackers were custom mobs. Two real players, projectile attribution and remote servers remain untested.
 
 [Script-free demo and steps](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#switchyard) · [Per-round contact log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/switchyard.json) · [Goal filter registration](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/switchyard.md)
+
+import Pact from '@site/src/examples/Pact.mdx';
+
+### Gate melee damage by both target families
+
+A guard chases a bandit who is targeting a villager. To prevent damage in either direction until the bandit turns on the guards, **check the current targets of both the victim and the attacker.** Retaliation filters choose whom to chase. They cannot cancel a blow already in progress.
+
+1. Declare a boolean `aw:focus` property under each mob's `description.properties`, initially `false`. The demo also shows this state on an antenna, so it enables `client_sync`.
+2. Use `minecraft:environment_sensor` to run `aw:lit` when `has_target` is true and `is_family` with `subject: target` matches the rival family. Run `aw:off` if either condition fails. Only fire the event when the property needs to change.
+3. This entry from amber's `minecraft:damage_sensor.triggers` blocks the hit. Use `aw_amber` for the rival family on blue. The demo uses the `aw:block` event to display a cross. Other families and damage causes fall outside this rule and need their own handling.
+
+<Pact />
+
+| Condition for accepting a hit | Observation |
+| --- | --- |
+| Victim has any target | With `has_target` alone, hits went through even when both mobs targeted the neutral actor. |
+| Victim targets this attacker | With `is_target` on `damager`, only the targeted one of the two blue actors could hurt amber. |
+| Victim targets this attacker's family | With `is_family` on `target`, either blue actor could hurt amber. |
+| Both target the opposing family | Checking both `aw:focus` values blocked damage in both directions when one actor targeted neutral. This permits multiple actors per faction, so it cannot establish a one-to-one duel. |
+
+With real melee enabled only on amber, blue blocked 43 hits while targeting neutral. After switching to amber, blue took nine hits and went from 100 to 82 health. It blocked another eight hits after switching back. `{measured}`
+
+**For an immediate ceasefire, apply `pact_hold` first.** Changing the eligibility tags alone still let hits through on the change tick and the next. All sampled gaps from two ticks onward blocked them. In the reverse transition the samples through tick five were blocked and those from tick seven were accepted. These are sample times, not a fixed delay. All 27 trials with one or both participants tagged blocked damage, including nine that tested both directions on the very tick of tagging. Check both targets before removing the tag. `{measured}`
+
+| Only one targets a rival | Both target rivals | Same targets, on hold |
+| --- | --- | --- |
+| ![Only amber has an antenna and both show a cross](/img/design/addon-runtime/pact/pactd-blocked.png) | ![Both have antennas and cyan plus signs](/img/design/addon-runtime/pact/pactd-hit.png) | ![Both antennas stay on and both hits are blocked](/img/design/addon-runtime/pact/pactd-hold.png) |
+
+In the script-free demo, run `/function pact/start`, wait for the amber antenna and run `/function pact/test`. Use `/function pact/both`, wait for both antennas and test again. Repeat after `/function pact/hold`. The antenna shows current focus. A × indicates the last hit was blocked and a + that it was allowed.
+
+Windows retail 1.26.71.1 in a local flat world with experiments off and one BP/RP pair. Minimum engine and entity format 1.26.70. The comparison runs used `@minecraft/server` 2.12.0 for instrumentation. Projectiles, explosions, player combat and dedicated servers remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pact) · [Hit records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pact.json) · [Target checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pact.md) · [Damage sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) · [Target identity](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_target?view=minecraft-bedrock-stable)
 
 ### Attack modes and special attacks
 

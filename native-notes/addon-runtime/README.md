@@ -312,3 +312,7 @@
 ## trail-note
 
 [PC에서 기본 인벤토리 위에 실제 폼 열기](trail-note.md)
+
+## pact
+
+[목표가 있는지와 누구를 노리는지 구별하기](pact.md)

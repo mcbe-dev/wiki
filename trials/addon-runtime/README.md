@@ -1873,3 +1873,39 @@ Windows 정식판 1.26.71.1, 로컬 서바이벌 평지, 실험·멀티플레이
 ### 수치 읽기
 
 결과의 `rows`는 스크립트 282행이다. `pairs`는 이 중 28개 요청과 선택·취소 기록, `starter`는 예제 팩의 6개 요청이다. 수신 요청 34개, 발신 응답 패킷 35개다. `packetGroups` 한 묶음 안에서만 패킷 순번을 비교한다. `bytes`는 캡처 도구가 보고한 길이다. 첫째는 요청, 나머지는 순서대로 응답이다. 길이로 선택 번호를 판정하지 않았다. 로그의 슬롯은 1부터, 아이템 패킷의 슬롯은 0부터 센다. `actionBars`와 `stack`은 두 번째와 세 번째 실행에서 필요한 필드만 골랐다. `observations`는 눈으로 확인한 화면과 입력 순서다. 한 월드 안에서도 명령이 전달되는 시점에 따라 응답이 구간 표시보다 먼저 들어올 수 있다. 단축키와 마우스가 다른 창에도 전달되는 범위, 운영체제 커서 포획, 물리 마우스 직접 입력, 터치, 게임패드, 원격 서버는 미검증이다.
+
+## pact
+
+[진영 간 근접 피해](../../docs/content/entities.mdx#gate-melee-damage-by-both-target-families) · [측정값](results/pact.json) · [네이티브 판정](../../native-notes/addon-runtime/pact.md)
+
+Windows 정식판 1.26.71.1 로컬 평지 크리에이티브, 명령 허용, 실험 기능 끔. BP·RP 한 쌍을 적용한 별도의 새 월드에서 각각 시험한다. 최소 엔진과 엔티티 형식은 1.26.70이다. 네 변형은 엔티티 ID를 공유한다. 함께 켜지 않는다.
+
+```sh
+node trials/addon-runtime/pact.mjs PactPair.mcaddon
+node trials/addon-runtime/pact.mjs PactLab lab
+node trials/addon-runtime/pact.mjs PactTiming timing
+node trials/addon-runtime/pact.mjs PactHold hold
+node --test scripts/pact.test.mjs
+```
+
+### 스크립트 없는 예제
+
+1. 예제의 BP·RP를 켜고 트인 평지에서 +Z를 본다. `/function pact/start`는 24칸 안의 `aw_pact`를 정리한 뒤 주황색, 청록색, 중립 개체를 소환한다. 이때 주황색만 상대 진영을 노린다. 시험에서는 `/tp @s 0.5 -60 -5.5 0 0`에서 시작했다.
+2. `/function pact/test`는 양방향으로 각각 피해 2를 시도한다. 안테나는 상대 진영을 노리는 상태다. ×는 마지막 차단, +는 마지막 허용이다. `both`로 변경한 뒤 두 안테나를 확인하고 `test`를 반복한다. 명령 앞에는 각각 `/function pact/`를 붙인다.
+3. `hold`, `test`, `resume`, `test` 순서로 결과를 확인한다. `none`은 양쪽 목표 후보를 모두 빼고 `one`은 초기 목표 후보를 복원한다. `melee`는 주황색에게 실제 근접 행동을 붙인다. 이동한 뒤 `both`와 `hold`를 비교하고 `clear`로 끝낸다. 측정값의 `demo.screens` 행은 사진 이름 뒤에 실행한 함수가 순서대로 나온다. 한 장면은 마지막 명령 뒤의 모습만 보여 준다.
+4. 이 월드의 `AddActor`로 세 개체를 확인했다. 정리 전까지 이들의 `ActorEvent` 중 유형 2는 주황색 2건과 청록색 8건이었다. 공격 동작과 피격을 구분한다. 체력은 아래 별도 계측 월드에서만 읽었다.
+
+### 계측 월드
+
+폴더 출력의 두 팩과 월드 팩 목록을 해당 새 월드에 적용한다. `@minecraft/server` 2.12.0을 사용한다. 평지 바닥의 윗면이 Y=-60인 곳에서 위 좌표에 서고 `[pact]` 출력의 `done`을 확인한 뒤 다음 명령을 실행한다.
+
+- `lab`에서 아래 두 명령을 차례로 실행한다. a는 주황색, b는 청록색, c는 같은 청록 진영의 다른 개체, x는 중립이다. `bx`는 주황색이 b를, 청록색이 x를 노리게 한다. 공격 순서의 `ab`는 a가 b를 공격한다는 뜻이다. 66회에 걸쳐 각각 네 번의 피해 요청을 대조한다. `manual.commands`는 같은 월드에서 `/scriptevent aw:pact ` 뒤에 붙이는 별도 수동 시험이다. `drive`부터는 AI 공격이다. 직접 요청과 합산하지 않는다.
+- `timing`에서 `/scriptevent aw:timing measure 2`를 실행한다. 후보 변경과 피해 시도의 간격을 0·1·2·3·5·7·10·11·15·20틱으로 바꿔 두 차례씩 측정한다. 0은 같은 콜백에서 처리한다.
+- `hold`에서 `/scriptevent aw:hold measure`를 실행한다. 태그 없음, 주황색, 청록색, 양쪽에 휴전 태그를 붙인 네 조건과 목표 후보 세 조건을 대조한다. 0·1·15틱에 각각 시험하고 첫 피해 시도 18틱 뒤 휴전 해제와 피해를 같은 틱에 실행한다. `eachHealth`는 양쪽에서 똑같이 확인한 개별 체력이다. 각 행의 신호 시점은 후보를 바꾼 틱 기준이다.
+
+```text
+/scriptevent aw:pact series open,closed,other,has ba,xx,nn ab,ba,xa,ca
+/scriptevent aw:pact series family,exact,actor,focus,mirror,twin,acquired,direct,flag ba,xx,bx,xa,ca,nn ab,ba,xa,ca
+```
+
+이 구성은 한 진영에 여럿이 속하는 교전용이다. 일대일 상대의 식별이나 발사체의 소유자 비교는 다루지 않는다.

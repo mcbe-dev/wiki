@@ -289,7 +289,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 벽 너머 타기팅은 `"must_see": false`와 큰 `max_dist`, 계속 쫓게 하려면 `must_reach`도 설정한다. 범위는 `minecraft:follow_range`로 제한된다(기본 16, 바닐라 좀비는 16~48 무작위가 하드코딩). `within_radius`는 시뮬레이션 거리를 따라야 하고, `must_see_forget_duration`이 너무 크면 타기팅이 깨질 수 있다. 10~12블록 밖을 못 보면 `follow_range`와 `move_towards_target`을 추가한다.
 - 속도는 `minecraft:movement`(값이 곱해짐)와 melee_attack의 `speed_multiplier`로 정한다. `nearest_attackable_target` 안의 speed multiplier는 효과가 없다.
 - 태그 기반 타기팅의 필터는 하드코딩된 태그 값만 받는다. 속성을 바꿔 제외할 수 없으니 `has_tag` 필터, 스크립트, `hurt_on_condition`을 쓴다. 네이티브 팀 타깃 지원은 없다.
-- 아군끼리 공격 방지는 `behavior.hurt_by_target` 필터에 `is_family` + `not`을 쓴다. 무리 어그로(좀비 피글린식)는 `minecraft:angry`(`broadcast_anger`)다. format 1.26.20에서는 `broadcast_anger`/`broadcast_range`/`broadcast_targets`가 동작하지 않았다는 보고가 있다.
+- 반격 대상에서 아군을 빼려면 `behavior.hurt_by_target`에서 아군 진영을 제외한다. [실제 근접 피해 차단](#gate-melee-damage-by-both-target-families)은 따로 설정한다. 무리 어그로(좀비 피글린식)는 `minecraft:angry`(`broadcast_anger`)다. format 1.26.20에서는 `broadcast_anger`/`broadcast_range`/`broadcast_targets`가 동작하지 않았다는 보고가 있다.
 - `target_distance` 필터는 타깃이 이미 있어야 평가되므로 `nearest_attackable_target`의 선택 범위를 줄이는 데 쓸 수 없다. 같은 종류는 자동으로 제외되지 않고, 빈 `filters`는 모든 것을 노리며, 공격만 준 주민끼리는 서로 싸운다. 약탈 몹이 아군을 노리지 않게 하려면 필터에서 제외한다.
 - 태그가 있는 플레이어를 무시하려면 `has_tag` + `"operator": "!="` 필터를 타기팅에 두고, 같은 필터를 `behavior.stop_attacking_if_target_invalid`(subject target)에도 둔다. `area_attack`도 같은 방식이다. 마스크를 써도 이미 노리던 몹은 계속 공격하고, 방어구에 따라 어그로 거리를 바꾸려 `entity_types` 항목을 두 개 둔 구성은 결과가 불안정했다.
 - 무리 분노를 자기 종류로 제한하려면 `"broadcast_targets": ["family"]`를 쓴다. `minecraft:angry`에도 priority와 필터가 필요하다.
@@ -333,6 +333,39 @@ import Switchyard from '@site/src/examples/Switchyard.mdx';
 Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP·RP 한 쌍, 엔티티 형식과 최소 엔진 1.26.70. 자동 시험은 `@minecraft/server` 2.12.0으로 60회 진행했다. 공격자 두 명은 커스텀 몹이다. 실제 플레이어 두 명, 투사체의 소유자 판정, 원격 서버는 확인하지 않았다.
 
 [스크립트 없는 예제와 시험 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#switchyard) · [회차별 반격 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/switchyard.json) · [목표 조건 등록](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/switchyard.md)
+
+import Pact from '@site/src/examples/Pact.mdx';
+
+### 두 진영이 서로를 노릴 때만 피해 주고받기
+
+경비병은 도적을 쫓지만 도적은 주민을 노린다. 이때 둘 사이의 피해를 막으려면 **피해를 받는 쪽과 공격하는 쪽의 목표를 함께 확인한다.** 반격 AI에서 상대를 제외해도 이미 발생한 공격의 피해까지 취소되지는 않는다.
+
+1. 각 몹의 `description.properties`에 기본값이 `false`인 불리언 `aw:focus`를 선언한다. 예제는 안테나에도 표시하므로 `client_sync`를 켠다.
+2. `minecraft:environment_sensor`에서 `has_target`이 참이고 `subject: target`이 상대 진영의 `is_family`를 통과하면 `aw:lit`으로 속성을 켠다. 두 조건 중 하나라도 깨지면 `aw:off`로 끈다. 현재 속성값이 바뀔 때만 각각의 이벤트를 호출한다.
+3. 아래는 주황색의 `minecraft:damage_sensor.triggers`에서 차단을 맡는 항목이다. 청록색에는 진영 이름을 `aw_amber`로 바꿔 넣는다. `aw:block`은 차단 표시를 켜는 예제 이벤트다. 두 진영 외의 공격자와 다른 피해 원인은 이 조건을 통과하지 않아 별도로 처리해야 한다.
+
+<Pact />
+
+| 허용할 조건 | 관찰한 차이 |
+| --- | --- |
+| 피격자가 어떤 목표든 갖고 있음 | `has_target`만 보면 둘 다 중립을 노려도 피해가 통했다. |
+| 피격자가 공격자 본인을 노림 | `is_target`의 주체를 `damager`로 지정하자 두 청록색 중 실제 목표 한 개체의 공격만 통했다. |
+| 피격자가 공격자의 진영을 노림 | `is_family`와 `target`을 쓰면 같은 진영에 속한 다른 청록색도 공격할 수 있었다. |
+| 둘 다 상대 진영을 노림 | 양쪽의 `aw:focus`를 검사했다. 한쪽이 중립을 노리면 양방향 모두 차단됐다. 같은 진영에 여러 마리가 있으면 서로를 정확히 지목한 쌍까지 가려내지는 못한다. |
+
+주황색만 실제 근접 공격을 하게 두자 청록색이 중립을 노릴 때 43회 차단됐다. 청록색이 주황색으로 목표를 바꾸자 9회 맞아 체력이 100에서 82로 줄었다. 중립으로 돌리자 이후 8회도 막혔다. `{실측}`
+
+**즉시 휴전하려면 먼저 `pact_hold`를 붙인다.** 목표 후보 태그만 바꾼 틱과 바로 다음 틱에는 이전 허용 상태로 피해가 들어갔다. 2틱 이후에 시험한 간격에서는 막혔다. 반대로 상호 교전으로 바꾼 경우 5틱까지의 표본은 차단, 7틱부터의 표본은 허용이었다. 이 간격을 고정 대기 시간으로 쓰지 않는다. 어느 한쪽 또는 양쪽에 태그를 적용한 27회 모두 피해가 막혔다. 그중 9회는 태그를 붙인 틱에 양쪽으로 피해를 요청했다. 양쪽 목표를 확인한 뒤 태그를 제거한다. `{실측}`
+
+| 한쪽만 상대를 노림 | 양쪽이 상대 진영을 노림 | 같은 상태에서 휴전 |
+| --- | --- | --- |
+| ![주황색에만 안테나가 있고 양쪽에 차단 표시](/img/design/addon-runtime/pact/pactd-blocked.png) | ![양쪽 안테나와 청록색 더하기](/img/design/addon-runtime/pact/pactd-hit.png) | ![안테나는 유지되고 양쪽 모두 차단](/img/design/addon-runtime/pact/pactd-hold.png) |
+
+스크립트 없는 예제에서 `/function pact/start`를 실행하고 주황색 안테나가 보이면 `/function pact/test`를 실행한다. `/function pact/both`로 양쪽 안테나가 켜진 뒤 다시 시험한다. `/function pact/hold` 후에도 반복한다. 안테나는 현재 목표 조건, ×와 +는 각각 마지막 차단과 허용을 나타낸다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP·RP 한 쌍, 최소 엔진과 엔티티 형식 1.26.70. 비교 실험은 `@minecraft/server` 2.12.0으로 계측했다. 발사체와 폭발, 플레이어 간 전투, 전용 서버는 확인하지 않았다.
+
+[예제 제작과 재현 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pact) · [피해 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pact.json) · [목표 판정 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pact.md) · [피해 센서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) · [목표 개체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_target?view=minecraft-bedrock-stable)
 
 ### 공격 모드와 특수 공격
 
