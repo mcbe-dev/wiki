@@ -135,6 +135,47 @@ const slot = inv.getSlot(1);
 slot.nameTag = "이름 변경";
 ```
 
+## 붙어 있는 큰 상자에서 짝 찾기
+
+**같은 높이에서 맞닿은 54칸짜리 상자를 모으고, 짝이 하나로 정해질 때만 좌표를 안내한다.** [블록 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockinventorycomponent?view=minecraft-bedrock-stable)의 [`container.size`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable#size)는 단일 상자에서 27, 큰 상자의 어느 쪽에서 읽어도 54다. 짝 좌표를 반환하는 속성은 안정 `@minecraft/server` 2.12.0에 없다. 같은 블록에서 새로 얻은 `container`끼리 비교해도 이번에는 `===`가 거짓이었다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔. 마우스로 누른 칸과 이웃이 같은 내용인지 비교하면 모두 빈 상자에서는 구분할 수 없다. [시연용 열쇠](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twins.js)는 슬롯을 읽거나 쓰지 않는다. 별도 시험 월드에서만 판정 뒤 첫 칸과 마지막 칸에 이름 붙인 표식을 넣고, 같은 표식 두 개가 보인 상대를 기록한 뒤 같은 틱에 원상 복구했다.
+
+| 배치와 조작 | 슬롯 공유와 용량 |
+| --- | --- |
+| 빈 상자 여섯 칸을 X가 커지는 순서로 두기 | 1↔2, 3↔4, 5↔6. 중간의 2와 3은 서로 다른 상자다. |
+| 모든 슬롯에 돌 한 개씩 넣은 네 칸 | 1↔2, 3↔4. 두 상자 모두 [54칸이 찼다](/img/design/addon-runtime/twins/full-screen.png). |
+| 네 칸의 가운데 둘을 먼저 두기 | 27, 54, 54, 27. 가운데만 짝이다. |
+| 여섯 칸 중 3을 클릭해 파괴하고 다시 놓기 | 파괴 직후 같은 틱에 4는 27. 재설치한 틱에 3과 4가 다시 54였다. |
+| 다른 여섯 칸에서 3과 6을 차례로 제거 | 4와 5가 서로 붙어 있어도 20틱 뒤와 재입장 후 모두 27이었다. |
+
+| 열쇠로 세 번째 칸 확인 | 세 번째 칸을 부순 뒤 네 번째 확인 |
+| --- | --- |
+| ![생존 월드에서 3 64 2의 짝으로 4 64 2가 표시됐다.](/img/design/addon-runtime/twins/survey.jpg) | ![시험 월드에서 남은 4 64 2는 27칸이다.](/img/design/addon-runtime/twins/single.png) |
+
+1. 누른 곳부터 X와 Z의 양 방향으로 **같은 종류**의 54칸 블록을 따라간다. 일반 상자와 함정 상자는 따로 센다. 읽을 수 없는 이웃이나 [로드되지 않은 청크](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded)를 만나면 보류한다. 예제는 묶음당 최대 16칸까지 탐색한다.
+2. 각 칸에 수평으로 붙은 후보의 번호를 `edges`에 넣는다. 한 칸이 이웃 한 칸과 짝을 이룬다고 가정하면, 후보가 하나인 칸은 그 상대와 연결해야 한다. 두 칸을 제외하고 반복한다. 끝까지 정하지 못하면 묶음 전체를 보류한다. 코드의 번호는 0부터다.
+
+import Twins from '@site/src/examples/Twins.mdx';
+
+<Twins />
+
+3. [열쇠를 들고 누르면](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerinteractwithblockbeforeevent?view=minecraft-bedrock-stable) 상자 열기를 취소한다. 3틱 뒤 다시 읽어 결과가 같을 때만 두 좌표 또는 27칸을 표시한다. X 15와 16에 걸친 큰 상자에서 동서로 각각 멀어지니 한쪽 청크만 읽혀도 보이는 절반은 50틱 뒤까지 54였다. 두 번 모두 돌아온 틱에는 한쪽만 읽혔고 다음 틱에 양쪽을 읽었다.
+
+초기 19개 배치의 124칸 가운데 좌표를 표시할 수 있었던 84칸은 모두 공유 상대와 맞았다. 6칸은 단일, 16칸은 후보가 남았고 18칸은 탐색 상한을 넘겼다. 이 상한과 3틱은 예제에서 정했다.
+
+### 방향까지 같은 2×2 상자
+
+빈 상자 네 칸을 북쪽을 보게 두니 X축으로 두 쌍이 됐다. 다른 네 칸은 서쪽을 보게 놓아 Z축으로 짝지은 뒤 `setPermutation`으로 모두 북쪽을 보게 했다. [`getAllStates()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getallstates)에는 모두 `facing_direction: 2`와 `minecraft:cardinal_direction: north`가 있었고 크기와 빈 칸 수도 54로 같았다. **두 번째 배치는 저장 직전까지 Z축으로 슬롯을 공유했다.** 같은 방향과 크기만으로 짝을 알아낼 수 없는 경우다. 외형도 어긋났다.
+
+| 저장 전 | 월드를 다시 연 뒤 |
+| --- | --- |
+| ![왼쪽은 연결 뒤 방향을 바꿔 모델이 어긋난 네 칸이고 오른쪽은 원래의 두 쌍이다.](/img/design/addon-runtime/twins/rotated.png) | ![왼쪽만 작은 상자 네 개로 나뉘었다. 오른쪽은 그대로다.](/img/design/addon-runtime/twins/reopened.png) |
+
+다시 여니 방향을 바꾼 네 칸이 각각 27칸으로 분리됐고 [실제로 연 화면](/img/design/addon-runtime/twins/small-screen.png)도 세 줄이었다. [저장 코드](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twins.md)에서 짝 좌표를 별도로 다루는 것을 확인했다. 좌표 안내용 추정을 아이템 이동이나 상자 삭제의 근거로 쓰지 않는다. 원격 서버와 동시 조작은 미측정이다.
+
+[시연 팩과 재현 명령](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#twins) · [측정 기록 170행](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twins.json) · [2×2에서 보류한 화면](/img/design/addon-runtime/twins/defer.jpg)
+
 ## 커스텀 컴포넌트
 
 커스텀 컴포넌트는 블록·아이템 JSON에 이름으로 붙이고, 그 이름에 해당하는 스크립트 이벤트 함수를 `system.beforeEvents.startup`에서 등록해 연결하는 방식이다. 공식 문서는 이것을 "JSON 기반 설정과 스크립트의 결합"이라 설명한다. 이벤트 함수는 상태가 없고, 인자로 어느 블록(또는 아이템)에 대한 호출인지 알려 준다(출처: ms-learn, `creator/Documents/scripting/custom-components.md`).
@@ -366,7 +407,7 @@ import TargetLink from '@site/src/examples/TargetLink.mdx';
 
 - **`Container` 메서드**: `getItem`, `setItem`, `getSlot`, `addItem`(타입은 `addItem(itemStack: ItemStack): ItemStack | undefined`로 다 넣지 못한 나머지를 돌려준다. 가득 차면 나머지를 `spawnItem`으로 떨군다 `{코드}`(출처: npm-minecraft-server 2.11.0). 가득 찬 상자에 돌 5개를 넣으면 돌 5개, 1칸에 2개만 남은 상자에 흙 5개를 넣으면 흙 3개가 돌아왔다 `{실측}`(2026-12-07 Windows 1.26.65)), `transferItem`(아래 상자 대조 참고), `swapItems(i, j, container)`(갑옷/보조손 제외), `emptySlotsCount`(빈 슬롯 개수), `find`/`findLast`/`contains`(ItemStack을 받으며 `contains`의 수량과 이름 비교는 아래 대조 참고; 커스텀 양조 물약에서 실패 보고)라 보통 슬롯 루프 + typeId 비교(`while (slot--) inv.getSlot(slot)`). 여러 스택에 걸친 N개 제거도 수동 루프. 컨테이너 규칙 오류로 `setItem`이 throw할 수 있어 try/catch. 내구도를 바꾼 사본을 setItem해 지울 수 없는 아이템이 생긴 미해결 보고.
 - **가상 컨테이너(virtual container, 2026-11 프리뷰)**: 커스텀 통 같은 컨테이너를 만드는 프리뷰 API. 보고된 한계는 호퍼 미지원, 비교기 동작이 바닐라와 다름, 모바일에 상호작용 버튼이 뜨지 않음. stable 반영은 "Drop 4"와 묶여 있고 날짜는 미정이며, 12월 릴리스에 들어온다는 말은 `{미검증}`이다. Preview 26.70.24의 가상 컨테이너는 실시간으로 갱신되고 아이템을 끌어 넣고 뺄 수 있으며 `virtual_container_screen.json`으로 꾸민다. 아이템 잠금은 그 화면 안에서도 플레이어 인벤토리 쪽에서만 동작한다. 26.70.24 changelog는 가상 컨테이너가 메모리에만 있다고 적는다. `world.virtualContainerManager`에는 `create`밖에 없어서 월드를 다시 열면 이전 컨테이너를 다시 얻을 방법이 없다. 남길 내용은 동적 속성 등에 따로 저장한다(`{실측}`(2026-12-07, 26.70 빌드가 남아 있지 않아 Windows 프리뷰 27.0.20에서 측정)). Java식 상자 메뉴는 `world.virtualContainerManager.create({ size: 27, title })`로 만들고 `setItem`으로 버튼 아이템을 채운 뒤 `open(player)`로 연다. 버튼은 `world.afterEvents.virtualContainerItemChange`(`player`, `slot`, `itemStack`, `beforeItemStack`, `container`)에서 처리한다. 누른 칸에는 `event.container.setItem(slot, newItem)`으로 새 ItemStack을 다시 넣고 플레이어의 `EntityComponentTypes.CursorInventory` 컴포넌트를 `clear()`한다. `beforeItemStack`이 `undefined`면 플레이어가 아이템을 넣은 것이므로 `player.addItem`으로 돌려주고 칸을 비운다. `scriptEventReceive`에서 여는 동작하는 예가 공유됐다.
-- **블록 컨테이너**: `block.getComponent('minecraft:inventory').container`(상자, 통, 화로, 제련 가속 가능; 많은 블록 스캔은 틱당 제한). 큰 상자는 크기 54(단일 27)이지만 어느 이웃인지는 알 수 없으니 슬롯 0에 고유 마커(무작위 DP/lore) 후 이웃 확인(같은 마커면 오탐), 또는 `sibling` 방향 상태를 가진 커스텀 상자. 루트는 슬롯 0부터 채워지므로 분산은 직접. 블록 복사 시 상자 내용·표지판 텍스트는 별도 복사. 플레이어가 상자를 열어 둔 동안 스크립트로 그 상자 컨테이너에 아이템을 넣으면 플레이어가 아이템을 옮길 수 없게 된다는 보고가 있다 `{단일 보고}`.
+- **블록 컨테이너**는 `block.getComponent('minecraft:inventory')?.container`로 읽는다(상자, 통, 화로, 제련 가속 가능). 많은 블록 스캔은 틱당 제한한다. [큰 상자 짝을 추정할 때](#pairing-adjacent-double-chests)는 실제 상자에 검사용 아이템을 쓸 필요가 없다. 커스텀 상자라면 `sibling` 방향 상태를 직접 관리할 수도 있다. 루트는 슬롯 0부터 채워지므로 분산은 직접. 블록 복사 시 상자 내용·표지판 텍스트는 별도 복사. 플레이어가 상자를 열어 둔 동안 스크립트로 그 상자 컨테이너에 아이템을 넣으면 플레이어가 아이템을 옮길 수 없게 된다는 보고가 있다 `{단일 보고}`.
 - **세계 생성 상자 루트 후킹 불가**: 플레이어가 놓은 상자는 `playerInteractWithBlock` + DP, 또는 `single_block_feature`로 `may_attach_to.bottom: [chest]`인 투명 블록을 함께 배치해 상호작용 시 읽기(새 청크에서만). 이미 생성된 콘텐츠는 새 애드온의 영향을 받지 않는다.
 - **컨테이너 UI 강제 열기 불가**(상자/화로/엔티티 인벤토리, 어떤 UI가 열려 있는지도 모름): 우회는 플레이어 위치에 인벤토리 엔티티(아이템을 들고 있지 않으면 제거; 내용은 플레이어 DP에 JSON), 상자 마인카트, 플레이어 앞으로 텔레포트하는 투명 엔티티(옛 Rubedo 방식은 렉), Herobrine Chest-UI 같은 상자형 폼, 커스텀 서버 소프트웨어의 가짜 인벤토리. 76칸 숨은 컨테이너 엔티티를 상자 UI로 쓰는 설계는 커서·드롭·스폰·피격 이벤트를 모두 처리해야 버튼 아이템 복제를 막을 수 있다(엔티티 인벤토리 크기는 생성 후 고정). 인벤토리 안 가짜 버튼: 텍스처 없는 아이템 + 이름(호버) + `entityContainerOpened/Closed`, `playerInventoryItemChange`, `entityItemDrop`, `cursor_inventory` 폴링.
 - **제작**: stable에는 제작 이벤트·크래프팅 그리드 아이템 감지가 없고(JSON UI는 `#item_id_aux`로 볼 수 있음), 제작 중 재료 아이템의 DP와 lore도 읽을 수 없다. 프리뷰 `2.13.0-beta.1.26.70-preview.21`에 `RecipeCraftingContext.getInputItem`이 있고, `BlockRecipeCraftingComponent` + `PlayerCraftRecipeAfterEvent`로 재료 도구의 내구도를 유지하는 아이디어가 나왔다 `{미검증}`. 인벤토리 변경 diff, 결과물을 더미 아이템으로 두고 교체하는 방식. 레시피 검증/관리 API가 없으니 bedrock-samples recipes 파싱(바닐라 레시피 파일이 전부는 아님), "Recipe Registry"/"Bedrock Registry" 애드온, 재귀 제작 트리 github.com/Efficient123/recursive-crafting(객체 키 조회, 순환 가드), Crafter에 `replaceitem`으로 넣고 레드스톤으로 결과를 읽는 런타임 방법(5~10틱, 공유 레시피는 실패). 레시피는 이름/lore를 매칭할 수 없고 아이템 태그만(예: `minecraft:coals`). 커스텀 제작대는 `crafting_table` 블록 컴포넌트 + 태그(3x3만), 커스텀 화로는 엔티티 상자 우회. 바닐라 화로/제작대의 제작·제련 이벤트 없음.

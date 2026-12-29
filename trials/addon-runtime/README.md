@@ -2336,3 +2336,33 @@ Windows 정식 1.26.71.1, 클래식 UI, 키보드와 마우스, 로컬 크리에
 첫 `edit_box`를 `generated_form` 바로 뒤에 두고 `always_listening`을 켰다. 부모만 감추면 다른 폼의 응답도 달라졌다. 입력칸에 직접 `#visible`과 `#enabled`를 연결했고 두 번째 칸은 필요한 폼에서만 생성한다. 주요 대조군은 기록의 `variants`를 본다.
 
 출력 폴더의 `ink`는 배포본, `trace`는 진단용, `stock`은 행동 팩 대조군이다. 월드용 폴더를 따로 쓸 때는 각각 다른 새 월드에 적용한다. 진단용에는 예제 단어만 쓴다. `node --test scripts/first-ink.test.mjs`로 구조, 기록과 파일을 검사한다. 터치 키보드, 패드, 한글 조합 입력, 원격 서버는 미측정이다.
+
+## twins
+
+Windows 정식판 1.26.71.1 로컬, 마우스·키보드, 실험 기능 끔, 월드마다 BP와 RP 한 쌍. 최소 엔진 1.26.70, 안정 `@minecraft/server` 2.12.0. 측정판과 시연판을 서로 다른 새 평지에 설치한다. **측정판은 폐기용 크리에이티브 월드에서만 실행한다.** X −5…24, Z −7…20, Y 63…65에 바닥과 상자를 놓고 규칙과 모드를 바꾸며 플레이어를 이동시킨다. 재현 중 실제 아이템을 보관하지 않는다.
+
+```sh
+node trials/addon-runtime/twins.mjs twins-lab
+node trials/addon-runtime/twins.mjs Twins.mcaddon --demo
+node --test scripts/twins.test.mjs
+```
+
+1. `world.mjs`로 `twins-lab`을 설치하고 콘텐츠 로그 파일을 켠다. `/scriptevent aw:twins run`을 한 번만 실행해 `[twins]`의 `suite`, `done`을 기다린다. 이 절의 짧은 인수는 모두 `/scriptevent aw:twins ` 뒤에 붙인다. `layout`은 블록 위치와 배치 순서를 0부터 세며 `steady`는 20틱 이상 지난 초기 판정, 빈 칸 수, 표식을 함께 읽은 상대 번호와 복구 확인이다. `empty/api`는 전체 블록 상태, 구성 요소 ID, 같은 칸과 옆 칸에서 새로 얻은 `container`의 `===` 결과를 기록한다. 둘 다 거짓이었다.
+2. [측정판](twins-lab.js)은 먼저 좌표를 추정하고 직접 놓은 상자의 슬롯 0과 맨 끝에 이름 붙인 에메랄드를 넣어 양쪽이 두 표식을 공유하는지 확인한 뒤 같은 틱에 되돌린다. 비어 있거나 돌 하나씩만 넣은 초기 조건을 다시 검사했다. `steady`의 19개 배치 124칸에서 84칸은 짝 좌표가 맞고, 6칸은 단일 상자였다. 후보가 남은 16칸과 16개 상한을 넘긴 18칸은 좌표를 내지 않았다. `inward`는 가운데 둘부터, `reverse`는 반대쪽부터 놓았다. `broken`은 인덱스 2와 5를 순서대로 없앴다. 그 사이에 남은 3과 4는 붙어 있어도 둘 다 27칸이었다.
+3. `aim 2`, `aim 3`으로 X 2와 3을 향한 뒤 받은 열쇠로 우클릭한다. 중간의 두 칸은 각각 1과 4를 가리켰다. `aim 3`에서 좌클릭해 빈 상자를 부수고 `aim 4`에서 열쇠를 쓴다. 4가 [27칸](../../static/img/design/addon-runtime/twins/single.png)으로 보인다. `/replaceitem entity @s slot.hotbar 0 chest`, `/tp @s 3.5 64 -0.5 0 28` 뒤 바닥을 우클릭해 상자를 놓는다. `/replaceitem entity @s slot.hotbar 0 aw:twin_key` 후 `aim 4`에서 [다시 3과 연결](../../static/img/design/addon-runtime/twins/restored.png)됐다. 파괴·설치 각각 같은 틱에 용량이 바뀌었다.
+4. `west`가 끝나면 `east`를 실행한다. 관찰자가 이동할 때마다 35틱 기다린다. 각 방향의 `done`을 확인한다. Z 8, X 13…18의 세 쌍 중 X 15와 16 사이가 청크 경계다. 관찰자가 X −56과 88에 있을 때 한쪽 청크만 읽혔고 50틱 더 기다려도 보이는 쪽은 54였다. `home0`까지 한쪽만 읽혔으며 두 번 모두 `home1`에서 양쪽을 읽었다. 이동 거리는 로드 범위에 따라 다를 수 있다.
+5. `/tp @s 21.5 64 6.5 0 31`과 `/tp @s 21.5 64 10.5 0 31`에서 2×2 묶음에 열쇠를 쓴다. 둘 다 보류한다. `/tp @s 2.5 64 3.5 0 51`에서는 열쇠로 확인한 뒤 빈손 우클릭으로 돌이 가득 든 [큰 상자](../../static/img/design/addon-runtime/twins/full-screen.png)를 연다. `read`로 전 배치를 기록한다. `view`와 `clear`는 첫 줄 카메라를 설정하고 지운다.
+6. `grids`를 한 번 실행한 뒤 저장하고 다시 연다. `grids`와 `read`를 재실행한다. `grids`는 네 칸이 모두 54칸짜리 빈 상자인 시험용 묶음에만 표식을 넣는다. [저장 전](../../static/img/design/addon-runtime/twins/rotated.png) `gridX`와 `gridZ`는 같은 북쪽 상태지만 각각 X와 Z축으로 짝이 달랐다. `gridZ`는 처음에 서쪽을 보게 놓은 뒤 `setPermutation`으로 네 칸을 북쪽으로 돌렸다. [재입장 뒤](../../static/img/design/addon-runtime/twins/reopened.png) 원래 북향인 묶음만 짝을 유지했다. 방향을 바꾼 네 칸은 개별 27칸이라 `loaded-skip`이 찍혔다. `turn`에서는 방향을 바꾼 한 쌍만 분리됐다.
+
+시연용 `Twins.mcaddon`의 [열쇠](twins.js)는 아이템을 읽거나 쓰지 않는다. 내부 두 팩을 변경 없이 새 월드에서 활성화하고 평평한 Y 64에서 아래 명령을 썼다. 마지막 이동 전과 후에 한 번씩 열쇠로 우클릭한다. [첫 화면](../../static/img/design/addon-runtime/twins/survey.jpg)은 3과 4의 좌표를, [두 번째](../../static/img/design/addon-runtime/twins/defer.jpg)는 보류 안내를 보였다. 이 도구는 좌표 안내에만 사용한다. 두 월드의 콘텐츠 오류는 0건이다. OS 파일 가져오기와 원격 동시 사용은 미확인이다.
+
+```text
+/tp @s 3.5 64 -0.5 0 21
+/fill 1 64 2 6 64 2 chest ["minecraft:cardinal_direction"="north"]
+/fill 8 64 2 9 64 3 chest ["minecraft:cardinal_direction"="north"]
+/give @s aw:twin_key
+/gamemode survival @s
+/tp @s 8.5 64 -0.5 0 21
+```
+
+[생성기](twins.mjs) · [측정 기록 170행](results/twins.json) · [화면 17장](../../static/img/design/addon-runtime/twins) · [짝 포인터와 저장 좌표 판독](../../native-notes/addon-runtime/twins.md)
