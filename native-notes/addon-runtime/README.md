@@ -352,3 +352,7 @@
 ## lasso
 
 [수평 벡터에서 끌어당기는 힘까지](lasso.md)
+
+## waypoint
+
+[F1로 HUD를 숨길 때 제목과 13개 요소가 갈리는 지점](waypoint.md)

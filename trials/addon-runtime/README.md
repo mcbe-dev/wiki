@@ -2069,3 +2069,31 @@ Use a new output path each time. The variants share pack IDs. Test one per world
 3. C (`lab`). Repeat with immediate interaction cancellation and deferred slot, target and cooldown checks. The double presses in C5, C7 and C11 use `set ray 2` in Survival, `set ray 4` in Creative, and `set ray 4` in Survival. Use `/scriptevent aw:lasso clean` to remove remaining test actors and the test column. Compare C3's two successful uses with B1. The separate D run used the default pack with no logging or test commands.
 
 The JSON keeps the original round numbers within each run. The first position sample after the second call of C3 has a new time origin. The [screenshots](../../static/img/design/addon-runtime/lasso/) come from D. Touch, controllers, BDS, concurrent interaction handlers and remote multiplayer remain open.
+
+## waypoint
+
+Windows 정식판 1.26.71.1 x64, 키보드·마우스, 클래식 UI, 로컬 명령 허용, 멀티플레이와 실험 기능 끔. 매니페스트 2, 엔진 하한 `[1,26,70]`. `relay`는 평지 생존에 행동·리소스 팩 한 쌍과 안정 `@minecraft/server` 2.12.0을, `way`는 일반 지형 크리에이티브에 리소스 팩 하나를 썼다. [생성기](waypoint.mjs) · [관측 코드](waypoint-probe.js) · [측정값](results/waypoint.json) · [네이티브 분석](../../native-notes/addon-runtime/waypoint.md) · [검사](../../scripts/waypoint.test.mjs)
+
+### 연습판과 비교판
+
+`node trials/addon-runtime/waypoint.mjs waypoint-demo`를 저장소 루트에서 실행한다. 새 출력 폴더의 `Waypoint.mcpack`은 `way`의 리소스 팩만 담았다. 비교판은 별도 연습 월드에 `relay`를 적용한다. 실측에서는 두 월드에 각각 파일을 직접 넣었다. 가져오기 화면은 시험하지 않았다. F1은 시험 도구로 실제 키 동작을 보냈고 숨긴 동안 플레이어 명령을 직접 제출했다. 채팅을 열어 다른 화면으로 덮는 경로는 대조하지 않았다.
+
+- 연습판은 `/title @s title WP:Acacia Hill`로 [목적지 카드](../../static/img/design/addon-runtime/waypoint-ridge.jpg)를 만들고 [F1](../../static/img/design/addon-runtime/waypoint-sunset.jpg) → `/title @s title WP:Blue Creek` → [목적지 변경](../../static/img/design/addon-runtime/waypoint-creek.jpg) → `/title @s title Dusk` → [F1 해제](../../static/img/design/addon-runtime/waypoint-normal.jpg) 순이다. 가운데 제목을 `clear`해도 [카드는 남았다](../../static/img/design/addon-runtime/waypoint-cleared.jpg). F1을 누르고 `WP:OFF`를 보낸 뒤 풀자 [카드는 꺼졌다](../../static/img/design/addon-runtime/waypoint-disabled.jpg). 다시 Acacia Hill을 보내고 나갔다 [재입장](../../static/img/design/addon-runtime/waypoint-rejoin.jpg)하면 카드가 없었다. [다시 보내자](../../static/img/design/addon-runtime/waypoint-replay.jpg) 보였다.
+- 비교판은 `root_panel` 안과 `hud_content`의 형제 패널에 각각 `LIVE`(always), `EDGE`(라벨 자체의 visibility_changed), `PIN`(새 WP: 제목일 때만 저장 패널이 보이도록 전환)을 그린다. 아래 `Root`는 바깥에서 안쪽 저장값을 보여 준다. 아래 `Copy`는 바깥의 저장값을 보되 자체 표시만 `#hud_visible`로 바꾼다. `pilot`은 같은 저장 기능에 초기 레이아웃을 쓴 별도 대조다. 가운데 제목의 상단을 가려서 최종판에서는 높이를 줄이고 `Copy`를 추가했다.
+- 대조할 때 `/title @s times 0 6000 0` 뒤 `WP:DOCK`을 보낸다. F1을 누른 뒤 차례로 `/title @s title WP:HILL`, `/scriptevent aw:way send-WP:BAY`, `/title @s title Rain`을 보낸다. 화면이 바뀔 시간을 주고 하나씩 보낸다. `send-`는 스크립트가 `setTitle`로 1200틱, `flash-`는 20틱 유지하도록 요청한다. [입력 전](../../static/img/design/addon-runtime/waypoint-dock.jpg) → [HILL](../../static/img/design/addon-runtime/waypoint-hill.jpg) → [BAY](../../static/img/design/addon-runtime/waypoint-bay.jpg) → [Rain](../../static/img/design/addon-runtime/waypoint-rain.jpg) → [복귀](../../static/img/design/addon-runtime/waypoint-return.jpg)를 대조한다.
+
+| 최종 비교판 입력 | 수신 패킷 번호 | 화면 |
+| --- | --- | --- |
+| 숨긴 동안 HILL, BAY, Rain | 2729, 2926, 3009 | 안쪽 PIN은 DOCK, 바깥 PIN은 BAY. 복귀 시 Copy도 BAY였다. LIVE와 안쪽 EDGE는 Rain, 바깥 EDGE는 빈칸이었다. |
+| 다시 숨기고 `send-WP:WEST` 후 복귀 | 3602 | [양쪽 PIN 모두 WEST](../../static/img/design/addon-runtime/waypoint-west-back.jpg) |
+| `send-WP:LAKE` 후 숨긴 상태에서 `/title @s clear` | 4382, 4447 | 복귀 시 [가운데 LAKE](../../static/img/design/addon-runtime/waypoint-clear-back.jpg). 복귀 후 다시 지우면 [LIVE만 남고 가운데 글자는 사라짐](../../static/img/design/addon-runtime/waypoint-clear-visible.jpg) |
+| F1 중 `send-WP:WOOD`와 `erase-when-hidden` | 8952, 8992 | `setTitle("")` 후에도 [복귀 시 가운데 WOOD](../../static/img/design/addon-runtime/waypoint-post-api.jpg). HOME 대조의 `erase-back`은 복귀 뒤 다시 지웠다. |
+| 20틱 유지 뒤 복귀 | 4013, 6144 | [PEAK](../../static/img/design/addon-runtime/waypoint-peak-back.jpg)는 가운데에도, [RIDGE](../../static/img/design/addon-runtime/waypoint-short-release.jpg)는 라벨에만 있었다. 촬영 시점과 보임 전환 차이를 고정된 지연으로 해석하지 않는다. |
+
+### F1과 요소별 숨김
+
+- 비교판에서 `/hud @s hide hotbar` → F1 → `/hud @s reset hotbar`를 시험했다. 스크립트의 `getHiddenHudElements`는 [5]를 반환했고 F1로 숨긴 상태에서도 같았다. 복원 명령 후에는 F1이 여전히 켜져도 빈 배열이었다. `SetHud` 번호 2373과 2609다.
+- `/scriptevent aw:way hide-pair`와 `show-pair`는 각각 조준점과 단축바를 함께 숨기거나 기본값으로 돌린다. `SetHud` 3456과 3834 사이에는 F1 전후 [4, 5]였다. [/hud @s hide](../../static/img/design/addon-runtime/waypoint-all.jpg)와 `/hud @s reset`(7299와 7676) 사이에는 0–12였다. 요소별 `isForcedHidden` 결과와 숨김 목록은 초기 22행과 최종 78행 모두 일치했다. 연습 월드 밖에서는 기존 숨김을 일괄 초기화하지 않는다.
+- 결과 파일의 `screens.hidden`은 로컬 옵션 `gfx_hidehud`다. `root`, `content`, `follow`, `mirror`, `card`는 숨긴 요소를 제외한 UI 트리에서 확인했다. 글자는 JPEG에서 읽었고 `center: null`은 화면 중앙을 채점하지 않은 컷이다. `rows.hidden`과 `rows.forced`는 서버가 읽은 값이다. `AW-WAY` 기록의 `-later`는 4틱 뒤 재조회다. 패킷 번호는 각 캡처 안에서만 비교한다. 원격 서버, 다른 UI 팩, 터치와 컨트롤러에는 별도 실측이 필요하다.
+
+`node --test scripts/waypoint.test.mjs`로 생성 파일, 코드 발췌, 바인딩 위치, 패킷과 화면, 서버 조회를 확인한다.

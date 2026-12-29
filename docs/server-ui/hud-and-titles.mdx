@@ -57,7 +57,59 @@ d.updateSubtitle("바뀐 부제목");           // 이후 부제목만 갱신
 d.setHudVisibility(HudVisibility.Hide, [HudElement.PaperDoll, HudElement.Armor]);
 ```
 
-HUD 요소 숨기기(`SetHud`)는 바닐라 HUD만 숨긴다. **리소스팩이 HUD에 더한 요소는 남는다** `{기록}` (출처: 비공개 조사).
+`SetHud`로 단축바를 숨겨도 예제의 두 패널은 남았다. F1에 반응하는 범위는 패널의 위치와 바인딩에 따라 달랐다. `{실측}`
+
+import Waypoint from '@site/src/examples/Waypoint.mdx';
+
+## F1로 HUD를 숨겨도 목적지를 기억하기
+
+**값을 저장하는 패널은 `hud_content`에 둔다.** 글자를 그리는 쪽만 선택한다. F1에 맞춰 감추려면 라벨을 `root_panel`에 넣거나 라벨의 부모에 `#hud_visible`을 연결한다. 사용자가 원해서 F1 중에도 읽을 안내라면 라벨 역시 `hud_content`의 독립된 자식으로 둔다.
+
+![F1로 단축바를 숨긴 상태에서 오른쪽 위에 남은 Blue Creek 목적지 카드](/img/design/addon-runtime/waypoint-creek.jpg)
+
+**리소스 팩 하나로 실행하기**
+
+1. 저장소 루트에서 의존성을 설치한 뒤 `node trials/addon-runtime/waypoint.mjs waypoint-demo`를 실행한다. 새 폴더의 `Waypoint.mcpack`을 가져와 명령을 허용한 연습 월드에 적용한다. 이 팩은 F1 중에도 카드를 보여 준다.
+2. `/title @s title WP:Acacia Hill`로 [목적지](/img/design/addon-runtime/waypoint-ridge.jpg)를 보낸 다음 F1을 누른다. `/title @s title WP:Blue Creek`으로 바꾸고 `/title @s title Dusk`를 보낸다.
+3. F1을 풀면 [가운데는 Dusk, 카드는 Blue Creek](/img/design/addon-runtime/waypoint-normal.jpg)이다. `/title @s clear`로 일반 제목을 지워도 [카드는 남는다](/img/design/addon-runtime/waypoint-cleared.jpg). 카드 자체는 `/title @s title WP:OFF`로 끈다. 월드를 나갔다 들어오면 저장이 풀리므로 현재 목적지를 다시 보낸다.
+
+스크립트를 쓰는 월드에서는 `player.onScreenDisplay.setTitle("WP:Blue Creek")`으로도 보낼 수 있다. `WP:`는 이 팩의 예약 접두사다. 일반 제목과 같은 채널을 사용하므로 알림과 목적지를 같은 틱에 겹쳐 보내지 않는다. 예제는 짧은 이름을 위한 한 줄 카드다.
+
+**같은 제목인데 저장값이 갈린 이유** `{실측}`
+
+비교판은 [바닐라 HUD](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3640)의 `root_panel` 안쪽과 그 형제에 같은 수신기를 하나씩 뒀다. `LIVE`는 `#hud_title_text_string`을 계속 읽고, `EDGE`는 `visibility_changed`로 라벨 자체가 숨거나 나타날 때 읽는다. `PIN`은 `WP:`로 시작하고 이전 값과 다른 제목이 올 때만 보임 상태를 바꿔 복사한다. 표에서는 `WP:`를 생략했다.
+
+| 보낸 순서 | 오른쪽 LIVE | 안쪽 PIN | 바깥 PIN |
+| --- | --- | --- | --- |
+| [처음 DOCK](/img/design/addon-runtime/waypoint-dock.jpg) | DOCK | DOCK | DOCK |
+| F1을 누르고 [명령으로 HILL](/img/design/addon-runtime/waypoint-hill.jpg) | HILL | DOCK | HILL |
+| [스크립트로 BAY](/img/design/addon-runtime/waypoint-bay.jpg) | BAY | DOCK | BAY |
+| [일반 제목 Rain](/img/design/addon-runtime/waypoint-rain.jpg) | Rain | DOCK | BAY |
+| F1 해제 | Rain | DOCK | BAY |
+| 다시 숨긴 뒤 WEST만 보내고 [해제](/img/design/addon-runtime/waypoint-west-back.jpg) | WEST | WEST | WEST |
+
+![F1 해제 뒤 왼쪽 PIN에는 DOCK, 오른쪽 PIN과 왼쪽 아래 Copy에는 BAY가 보인다](/img/design/addon-runtime/waypoint-return.jpg)
+
+숨긴 동안에도 HILL, BAY, Rain 세 문구 모두 클라이언트에 도착했다. 오른쪽 아래 `Root`는 안쪽 저장값을 바깥에서 읽었다. 해제할 때 안쪽 `EDGE`는 최신 제목 Rain을 읽었고 계속 보이던 바깥 `EDGE`는 처음의 빈칸이었다. 안쪽에만 저장하면 돌아올 때 최신 제목은 읽어도 그 앞의 목적지를 놓칠 수 있다. **왼쪽 아래 `Copy`는 F1 때 숨겨졌다가 바깥 패널이 저장한 BAY로 돌아왔다.**
+
+[생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/waypoint.mjs)에서 첫 객체는 저장 패널이다. 두 번째 객체는 `Copy`를 감싸는 별도 패널의 `bindings` 배열에 넣는 항목이다. 이 패널의 라벨은 `source_control_name`으로 저장 패널의 `#saved`를 읽는다. 저장 패널 자체에 두 번째 항목을 붙이지 않는다.
+
+<Waypoint />
+
+**서버에서 F1을 알 수 있을까?** `{실측}` 아래에서 F1을 눌렀다 풀어도 [두 조회 함수](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/screendisplay?view=minecraft-bedrock-stable)의 결과가 같았다. `getHiddenHudElements()`의 목록과 `isForcedHidden`이 참인 번호는 매번 일치했다.
+
+| 요소를 숨긴 방법 | 조회한 번호 | F1을 누르기 전 화면 |
+| --- | --- | --- |
+| 지정 없음 | 없음 | 기본 HUD와 두 패널 |
+| `/hud @s hide hotbar` | 5 | [단축바만 숨김](/img/design/addon-runtime/waypoint-bar.jpg) |
+| 스크립트로 조준점·단축바 숨김 | 4, 5 | [조준점과 단축바 숨김](/img/design/addon-runtime/waypoint-pair.jpg) |
+| `/hud @s hide` | 0–12 | [가운데 제목과 두 패널은 남음](/img/design/addon-runtime/waypoint-all.jpg) |
+
+[명령](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable)이나 스크립트로 숨긴 요소와 클라이언트의 F1 상태는 따로 관리된다. 두 조회로 F1을 판별할 수 없었다. 복원할 때는 자신이 숨긴 요소만 대상으로 삼는다.
+
+**지운 제목이 다시 보일 때** HUD를 보는 상태에서 [제목 지우기](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/title?view=minecraft-bedrock-stable)나 `setTitle("")`를 쓰면 가운데 글자가 사라져도 `LIVE`는 마지막 문자열이었다. F1 중에 지우고 풀었을 때는 [명령의 LAKE](/img/design/addon-runtime/waypoint-clear-back.jpg)와 [스크립트의 WOOD](/img/design/addon-runtime/waypoint-post-api.jpg)가 가운데 다시 보였다. 그래서 카드에는 자체 종료 신호를 둔다. [F1 중 보낸 OFF](/img/design/addon-runtime/waypoint-off.jpg)는 [해제 뒤에도](/img/design/addon-runtime/waypoint-disabled.jpg) 유지됐다.
+
+Windows 정식판 1.26.71.1, 로컬 클래식 UI, 키보드·마우스, 실험과 멀티플레이 끔. 비교판은 평지 생존에서 행동·리소스 팩 한 쌍과 `@minecraft/server` 2.12.0을, 연습판은 일반 지형 크리에이티브에서 리소스 팩만 썼다. 채팅 입력 중의 HUD 덮임, 터치·컨트롤러, 다른 팩과 원격 서버는 별도 검증이 필요하다. [재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#waypoint) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waypoint.json) · [네이티브 분석](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waypoint.md)
 
 ## HUD 전송 대기열 구현
 
@@ -578,7 +630,7 @@ Radar Lab 예제는 코스 이미지 위에서 참가자 좌표를 갱신하거�
 3. 늘 떠 있어야 하는 글은 타이틀이 아니라 사이드바 스코어보드나 액션바에 싣는다.
 4. 같은 글의 스코어보드 줄은 합쳐지므로 `§r` 같은 보이지 않는 꼬리로 구분한다.
 5. 부제목에서 값을 꺼낼 때는 `$subtitle_text` 변수를 쓰거나, 바인딩이면 `property_bag` 기본값과 `binding_condition: "always"`를 둔다. 숫자 한 글자 플래그는 글자로 쓴다.
-6. `SetHud`로 바닐라 HUD를 숨겨도 팩이 더한 요소는 남는다.
+6. `SetHud`로 바닐라 요소를 숨겨도 추가 패널은 남을 수 있다. [F1과 조회 결과](#keeping-titles-while-the-hud-is-hidden)를 구분한다.
 
 ## 10. 예제: 접두사가 맞을 때만 HUD 라벨 보이기
 

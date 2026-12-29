@@ -42,9 +42,9 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [블록](reports/blocks.md) | 14 | 5 | 709 | 61 | 10 | 5 | 25 | 5 |
 | [아이템과 제작](reports/items.md) | 28 | 5 | 797 | 79 | 3 | 1 | 28 | 9 |
 | [엔티티](reports/entities.md) | 75 | 4 | 1129 | 96 | 15 | 2 | 39 | 11 |
-| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1853 | 101 | 12 | 3 | 123 | 7 |
-| [JSON UI](reports/json-ui.md) | 59 | 41 | 3426 | 90 | 105 | 6 | 130 | 3 |
-| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2709 | 82 | 17 | 3 | 105 | 3 |
+| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1853 | 102 | 12 | 3 | 123 | 7 |
+| [JSON UI](reports/json-ui.md) | 59 | 41 | 3426 | 91 | 105 | 6 | 130 | 3 |
+| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2739 | 86 | 18 | 3 | 105 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1947 | 200 | 35 | 14 | 109 | 14 |

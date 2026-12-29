@@ -174,7 +174,7 @@ sources:
 - **반투명 상자 없애기**: `setTitle(text, {fadeInDuration:0, stayDuration:0, fadeOutDuration:0})` 또는 `/title @s times 0 0 0`으로 반투명 배경 깜빡임을 없앤다. 반대로 `stayDuration` 0이면 아무것도 안 보였다며 10 이상을 권하는 보고도 있다(표시용 vs 데이터용 차이로 보임). 기본 타이틀 배경은 `"hud_title_text/title_frame/title_background": {"texture":"textures/ui/transparent_background"}`로도 숨길 수 있다(진행바의 검은 깜빡임도 해결).
 - **원본 타이틀 숨기기**: `hud_title_text/title_frame`(그리고 `subtitle_frame`)이나 `hud_title_text/title_frame/title`에 `modifications`로 `#visible` 바인딩 `((#text - 'hp:') = #text)`를 넣는다(`source_control_name: "title"`). 여러 prefix를 쓰면 `(#text - 'bar:' - 'utl:' = #text)`처럼 `and` 대신 `-`를 연결한다. 아예 쓰지 않으려면 `"root_panel/hud_title_text_area": {"ignored": true}`나 `"hud_title_text": {"ignored": true}`를 준다. 그래도 `#hud_title_text_string`은 계속 쓸 수 있다.
 - **같은 tick 다중 전송**: 한 tick에 여러 개 보내면 마지막 것만 남거나 일부가 버려진다. 한 사용자는 20 tick보다 빨리 갱신하면 불안정했다. 해결: 큐를 두고 tick마다 하나씩 보내거나(`runTimeout(index)`), title과 subtitle에 나눠 보내거나, 한 문자열로 묶어 UI에서 나눈다(`playerStats-16|10|7|36|2000`). 필드를 고정 길이로 패딩(`\t`, `.padEnd(100,"\t")`, `|`)한 뒤 `- '\t'`로 떼면 추출이 쉽다.
-- **HUD가 가려졌을 때**: 인벤토리, 채팅, 폼, F1 등으로 HUD가 가려져도 title/actionbar는 계속 처리된다. 무거운 바인딩이 있으면 처리가 밀려 몇 초에서 약 1분까지 멈춘다. 해결: 갱신 주기를 2~4 tick으로 늘리거나, 화면에 `render_game_behind`/`force_render_below`를 주어 HUD를 계속 렌더하거나, data_control을 `hud_content`에 넣는다.
+- **HUD가 가려졌을 때** 인벤토리, 채팅, 폼, F1 중에도 title/actionbar가 처리되고 무거운 바인딩에서 몇 초에서 약 1분까지 지연됐다는 보고가 있다. 제안된 완화책은 2–4틱 간격으로 갱신하기, `render_game_behind`나 `force_render_below`로 HUD를 계속 그리기, 저장 패널을 `hud_content`에 두기다. F1에서 [마지막 방법을 실측](../server-ui/hud-and-titles.mdx#keeping-titles-while-the-hud-is-hidden)했다.
 - **긴 타이틀 렉**: 1만 자 타이틀도 사용자 바인딩을 줄이자 괜찮았다. 렉의 원인은 무거운 UI 바인딩이다.
 - **알려진 버그**: `#hud_title_text_string`/`setTitle`로 렌더하면 몹 상태 효과 바가 안 보인다(두 명 재현, 미해결). 차원 이동 뒤 title 기반 HUD 값 캐시가 갱신되지 않은 사례도 있다.
 
@@ -218,7 +218,7 @@ sources:
 ### 기본
 - **요소 추가**: `"root_panel": {"modifications": [{"array_name":"controls","operation":"insert_front","value":[{"test1@hud.test1":{}}]}]}`. 텍스트 요소 타입은 `text`가 아니라 `label`이다. `label`은 `texture`를 받지 않으니 image/panel을 쓴다. 라벨 크기는 `["default","default"]`면 여러 줄 타이틀이 보이고 `["100%","default"]`면 줄바꿈된다. wiki: `json-ui/add-hud-elements`.
 - **텍스트 배경**: 이미지를 부모로, 라벨을 자식으로 두고 이미지에 `"size":["100%cm + 6px","100%cm + 6px"]`를 준다.
-- **F1 동작**: F1을 누르면 `root_panel`이 숨겨진다. HUD를 숨겨도 보여야 하는 오버레이는 토글되는 hud 패널 밖에 둔다. 모든 GUI를 숨기는 버튼은 F1 button mapping으로 만든다.
+- **F1 동작** F1은 `root_panel`을 숨겼다. `hud_content`의 독립된 형제는 계속 보였고 여기에 `#hud_visible`을 연결한 쪽은 숨겨졌다. 제목은 계속 들어와도 `root_panel` 안의 저장 패널은 중간값을 놓칠 수 있다. [두 저장값 비교](../server-ui/hud-and-titles.mdx#keeping-titles-while-the-hud-is-hidden) `{실측}`. F1 매핑으로 숨김 버튼을 만드는 방법은 별도 보고다.
 - **Safe zone 밖**: 화면 요소에 직접 `insert_front`/`insert_back`하거나 safezone을 무시하는 `screen_bg_content`를 쓴다.
 - **다른 화면 위에서 HUD 유지**: 화면 정의에 `"render_only_when_topmost": false, "load_screen_immediately": true, "low_frequency_rendering": true, "render_game_behind": true, "force_render_below": true, "cache_screen": false`를 준다. pause 화면에서 HUD를 보이려면 `pause_screen` 요소에 `"force_render_below": true`를 주거나 hud_screen에 `render_only_when_topmost: false`를 준다. 몹 효과 화면은 `force_render_below: true`로 투명하게 해서 HUD를 보이게 한다.
 - **화면 간 제어**: 다른 화면이 열리면 HUD 요소 렌더가 멈춘다(인벤토리 애니메이션 중 actionbar 표시가 이상해지는 원인). 요소를 제어하는 toggle은 그 요소와 같은 화면에 있어야 한다. 화면을 가로지르는 "제어판"은 화면마다 자기 옵션 패널을 둔다. 커스텀 버튼으로 커스텀 화면을 열 수는 없다(button id가 하드코딩).

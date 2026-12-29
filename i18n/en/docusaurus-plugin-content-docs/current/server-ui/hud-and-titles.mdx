@@ -57,7 +57,59 @@ d.updateSubtitle("Updated subtitle");           // afterwards, only the subtitle
 d.setHudVisibility(HudVisibility.Hide, [HudElement.PaperDoll, HudElement.Armor]);
 ```
 
-Hiding HUD elements (`SetHud`) hides only the vanilla HUD. **Elements a resource pack added to the HUD remain** `{record}` (Source: private research).
+Both example panels stayed visible after `SetHud` hid the hotbar. Their response to F1 depended on placement and bindings. `{measured}`
+
+import Waypoint from '@site/src/examples/Waypoint.mdx';
+
+## Keeping titles while the HUD is hidden
+
+**Keep the panel that stores the value in `hud_content`.** Choose where to draw the text separately. To respect F1, place the label in `root_panel` or bind its parent to `#hud_visible`. For guidance the player wants to keep on screen during F1, put the label in a separate child of `hud_content` too.
+
+![The Blue Creek waypoint remains in the top right with the hotbar hidden by F1](/img/design/addon-runtime/waypoint-creek.jpg)
+
+**Try it with a single resource pack**
+
+1. After installing dependencies at the repository root, run `node trials/addon-runtime/waypoint.mjs waypoint-demo`. Import `Waypoint.mcpack` from the new folder and enable it in a practice world with commands allowed. This pack keeps the card visible during F1.
+2. Send a [destination](/img/design/addon-runtime/waypoint-ridge.jpg) with `/title @s title WP:Acacia Hill` and press F1. Change it with `/title @s title WP:Blue Creek`, then send `/title @s title Dusk`.
+3. Press F1 again to see [Dusk in the center and Blue Creek on the card](/img/design/addon-runtime/waypoint-normal.jpg). `/title @s clear` removes the regular title and [leaves the card](/img/design/addon-runtime/waypoint-cleared.jpg). Use `/title @s title WP:OFF` to hide the card itself. Resend the destination after rejoining the world because the stored value is lost.
+
+In a scripted world you can also send `player.onScreenDisplay.setTitle("WP:Blue Creek")`. The pack reserves the prefix `WP:`. It shares the title channel with notifications, so keep those and destination updates on separate ticks. The single-line card is intended for short names.
+
+**Why the two panels remembered different destinations** `{measured}`
+
+The comparison put identical receivers inside `root_panel` and in a sibling panel in the [stock HUD](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3640). `LIVE` reads `#hud_title_text_string` continuously. `EDGE` uses `visibility_changed` on the label itself. `PIN` changes the visibility of a storage panel to copy a title only when it starts with `WP:` and differs from the stored value. The table omits the prefix.
+
+| Input sequence | Right LIVE | Inner PIN | Outer PIN |
+| --- | --- | --- | --- |
+| [Start at DOCK](/img/design/addon-runtime/waypoint-dock.jpg) | DOCK | DOCK | DOCK |
+| Hide with F1 and [send HILL by command](/img/design/addon-runtime/waypoint-hill.jpg) | HILL | DOCK | HILL |
+| [Send BAY by script](/img/design/addon-runtime/waypoint-bay.jpg) | BAY | DOCK | BAY |
+| [Regular title Rain](/img/design/addon-runtime/waypoint-rain.jpg) | Rain | DOCK | BAY |
+| Restore with F1 | Rain | DOCK | BAY |
+| Hide again, send only WEST and [restore](/img/design/addon-runtime/waypoint-west-back.jpg) | WEST | WEST | WEST |
+
+![After F1 the left PIN says DOCK and the right PIN and lower left Copy both say BAY](/img/design/addon-runtime/waypoint-return.jpg)
+
+All three titles HILL, BAY and Rain reached the client while the HUD was hidden. The bottom right `Root` label read the inner stored value from outside. On restoring the HUD, the inner `EDGE` read the latest title Rain. The outer `EDGE` had stayed visible and remained blank. An inner store can recover the latest title but miss the preceding destination. **The lower left `Copy` hid with F1 and came back showing BAY from the outer store.**
+
+In the [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/waypoint.mjs), the first object below is the storage panel. The second is one entry in the `bindings` array of a separate panel around `Copy`. Its label uses `source_control_name` to read `#saved` from the store. Keep that second binding off the store itself.
+
+<Waypoint />
+
+**Can the server detect F1?** `{measured}` For each row, toggling F1 left [both queries](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/screendisplay?view=minecraft-bedrock-stable) unchanged. `getHiddenHudElements()` always returned the same indices for which `isForcedHidden` was true.
+
+| How elements were hidden | Indices reported | Before pressing F1 |
+| --- | --- | --- |
+| No override | None | Stock HUD and both panels |
+| `/hud @s hide hotbar` | 5 | [Only the hotbar hidden](/img/design/addon-runtime/waypoint-bar.jpg) |
+| Script hides crosshair and hotbar | 4, 5 | [Crosshair and hotbar hidden](/img/design/addon-runtime/waypoint-pair.jpg) |
+| `/hud @s hide` | 0–12 | [Centered title and both panels still visible](/img/design/addon-runtime/waypoint-all.jpg) |
+
+The [command](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable) and script overrides were independent of the client's F1 setting. Neither query identified F1. When restoring the HUD, target only the elements your code hid.
+
+**When cleared titles return** With the HUD visible, [clearing a title](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/title?view=minecraft-bedrock-stable) or calling `setTitle("")` removed the centered text. `LIVE` still read the last string. After clearing while hidden and restoring with F1, [LAKE from the command trial](/img/design/addon-runtime/waypoint-clear-back.jpg) and [WOOD from the script trial](/img/design/addon-runtime/waypoint-post-api.jpg) appeared in the center again. This is why the card has an explicit off signal. [Sending OFF while hidden](/img/design/addon-runtime/waypoint-off.jpg) kept the card hidden [after restoring the HUD](/img/design/addon-runtime/waypoint-disabled.jpg).
+
+Windows release 1.26.71.1, local Classic UI, keyboard and mouse, experiments and multiplayer off. The comparison used one behavior/resource pack pair and `@minecraft/server` 2.12.0 on flat Survival. The practice pack used one resource pack in Creative on normal terrain. Chat covering the HUD, touch, controllers, other pack stacks and remote servers need separate tests. [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#waypoint) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waypoint.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waypoint.md)
 
 ## Implementing a HUD send queue
 
@@ -578,7 +630,7 @@ When carrying item runtime ID x 65536 in the title's subtitle to draw an icon, t
 3. Put text that must always be shown on the sidebar scoreboard or the action bar, not the title.
 4. Scoreboard lines with the same text are merged, so tell them apart with an invisible tail such as `§r`.
 5. When taking a value out of the subtitle, use the `$subtitle_text` variable, or, for a binding, give it a `property_bag` default and `binding_condition: "always"`. Write one-digit numeric flags as letters.
-6. Even if you hide the vanilla HUD with `SetHud`, elements the pack added remain.
+6. Added panels can remain visible when `SetHud` hides vanilla elements. Check [F1 and the query results](#keeping-titles-while-the-hud-is-hidden) separately.
 
 ## 10. Example: showing a HUD label only when the prefix matches
 
