@@ -131,8 +131,38 @@ An example that gives a random size per spawn. `??` is null coalescing and `;` s
 - Use `math.mod(a, b)` for a remainder. See [Molang operators and invalid tokens](./molang.mdx#freezes-and-crashes).
 - Seamless rotation: Use `math.mod(query.anim_time * 360, 360)` on one Y rotation keyframe (720 to make it faster). A keyframe loop going from 0 to 360 jumps because the end and start angles differ.
 - Property-based smooth bone rotation: In pre-animation get `t.old_rotation` with `q.bone_orientation_trs(bone)` (needs `queryable_geometry`, a special coordinate system) and use `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time)`. The property range is 0~360. `q.bone_orientation_trs().r.y` is limited to -90~90 (Euler), so a full 360-degree rotation also needs z changed.
-- Random `loop_delay`: A `loop_delay` using a random variable becomes random only once after an update. Alternatives are `override_previous_animation` with a longer `animation_length`, or causing a flicker with a random loop timer in the behavior.
+- For random waits, sample before each action as in [occasional head turns during idle](#occasional-head-turns-during-idle).
 - Easing and snapping: Per-axis easing within one bone channel is not supported. If Blockbench keyframes snap to 0.833 and so on, change the animation snap setting (double-click the animation). In humanoid animations, position keyframes on the head and arms break the pose, so delete position keys.
+
+import OwlGlance from '@site/src/examples/OwlGlance.mdx';
+
+## Occasional head turns during idle
+
+To glance around while the body keeps moving, **run the body loop alongside a separate head controller**. In the client entity's `animations` map, bind `idle` to the body and wing loop, `cycle` to the controller below, and `glance` to a `loop: false` animation rotating only the `head` bone from 0° to 65° and back over 1.4 seconds.
+
+1. Set `scripts.initialize` to `["v.pause = math.random(0.6, 3.2);"]` and `scripts.animate` to `["idle", "cycle"]`.
+2. On each return to `idle`, sample the next wait in seconds. `q.state_time` measures time spent in that state. To repeat one interval per actor, omit only `on_entry`.
+3. Keep just the head clip in `turn` so its completion test excludes the looping body. Check angle composition and priority separately when another track such as look tracking drives the same bone.
+
+<OwlGlance />
+
+![Only the right owl turns its head while all three bodies keep moving](/img/design/addon-runtime/glance-right.png)
+
+In a local world on Windows retail 1.26.71.1, initializing only in `on_entry` caused one undefined `variable.pause` error on the initial transition check per spawn in two attempts. Adding `initialize` cleared the error. With the body loop running for 43 seconds, 158 frames remained after excluding initial rotation interpolation. The beak moved over nine pixels left of its reference in **1, 1 and 53 frames** for a saved `loop_delay`, a freshly evaluated `loop_delay` and the controller above. The controller showed 11 groups of consecutive samples. Observed starts were about 2.47–4.51 seconds apart. The chest marker also spanned about 11 vertical pixels both during turns and while facing forward. `{measured}`
+
+### Check how often the delay runs
+
+The first two rows in the [diagnostic frame](/img/design/addon-runtime/glance-owb32.png) count `loop_delay` evaluations and passes of the 0.25-second timeline key. The last two show `q.anim_time` at evaluation and the delay returned, both in hundredths of a second.
+
+| Delay returned | Evaluations | Timeline hits |
+| --- | ---: | ---: |
+| 0 | 1,693 | 21 |
+| 0.45 seconds | 61 | 2 |
+| Random 0.6–3.2 seconds | 18 | 1 |
+
+These are simultaneous readings about 32 seconds after the spawn command in the second run. While the random column's timeline count stayed at one, the delay changed from 2.29 to 2.92 seconds. Fixed delays were affected too. Neither one random draw for the actor nor one evaluation per loop describes these readings. `{code}` The playback path checks a completion flag and computes the delay before wrapping the playhead. The [method and five packs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#glance) include two runs using wait states instead.
+
+Samples can miss motion between frames. Cross-device phase alignment, off-screen progression and conflicts with another animation writing to the same bone remain untested.
 
 ## Spawn animation and commands
 

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { owlFiles, owlTexture } from './owl-files.mjs';
 import { ochreFiles, ochreVariants } from './ochre-files.mjs';
 import { gateEffects } from './gate-effects.mjs';
 import { relayEffects, relayEntities } from './relay-effects.mjs';
@@ -192,6 +193,27 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const glanceRp = uuid('glance/rp');
+  for (const variant of ['glance', 'glancefixed', 'glanceclean', 'glancecycle', 'glancemeter']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/glance');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial glance', description: 'Idle head turn comparison', uuid: glanceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('glance/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_glance.png'),
+      owlTexture());
+    const bp = pack(root, 'glance', 'glance', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = owlFiles(variant);
+    for (const folder of ['entity', 'models/entity', 'animations', 'animation_controllers']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/glance/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: glanceRp, version }]);
   const ochreBp = uuid('ochre/bp'), ochreRp = uuid('ochre/rp');
   for (const variant of [...ochreVariants, 'ochreinspect', 'ochrepack']) {
     const inspect = variant === 'ochreinspect';

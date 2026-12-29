@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { owlFiles } from '../trials/addon-runtime/owl-files.mjs';
+import { headTurns } from '../trials/addon-runtime/owl-turns.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -4372,4 +4374,79 @@ test('ochre replays each grid, separates the registry and checks saved chunks', 
   const sample = survey('BDS-ochre');
   assert.throws(() => decodeMeadow(sample.slice(2)), /Incomplete/);
   assert.throws(() => decodeMeadow([...sample, sample[1]]));
+});
+
+test('glance keeps the body running and makes only the head clip finite', () => {
+  const { rp } = owlFiles('glancecycle');
+  const clips = rp['animations/owl.animation.json'].animations;
+  const graph = rp['animation_controllers/owl.controller.json'].animation_controllers;
+  const angular = clips['animation.aw.once'];
+  assert.equal(clips['animation.aw.idle'].loop, true);
+  assert.deepEqual(Object.keys(angular.bones), ['head']);
+  assert.equal(angular.loop, false);
+  assert.equal(angular.animation_length, 1.4);
+  const client = (data, name) => data['entity/' + name + '.entity.json']['minecraft:client_entity'].description;
+  for (const mode of ['sampled', 'looped', 'state']) {
+    const { scripts, animations } = client(rp, mode);
+    assert.deepEqual(scripts.animate, ['idle', 'cycle']);
+    assert.equal(scripts.initialize[0], 'v.pause = ' + (mode === 'looped' ? '1.4' : 'math.random(0.6, 3.2)') + ';');
+    assert.equal(animations.glance, 'animation.aw.once');
+    const { idle, turn } = graph[animations.cycle].states;
+    assert.deepEqual(idle.on_entry, mode === 'state' ? scripts.initialize : undefined);
+    assert.deepEqual(idle.transitions, [{ turn: 'q.state_time >= v.pause' }]);
+    assert.deepEqual(turn, { animations: ['glance'], transitions: [{ idle: 'q.all_animations_finished' }] });
+  }
+  const raw = owlFiles('glance').rp, clean = owlFiles('glanceclean').rp;
+  assert.equal(client(raw, 'state').scripts.initialize, undefined);
+  client(raw, 'state').scripts.initialize = ['v.pause = math.random(0.6, 3.2);'];
+  assert.deepEqual(raw, clean);
+  const fixed = owlFiles('glancefixed').rp['animations/owl.animation.json'].animations;
+  assert.deepEqual(['sampled', 'looped', 'once'].map(k => fixed['animation.aw.' + k].loop_delay), [undefined, 1.4, 0.45]);
+  const counter = owlFiles('glancemeter').rp['animations/owl.animation.json'].animations;
+  for (const key of ['sampled', 'looped', 'once']) {
+    const clip = counter['animation.aw.' + key];
+    assert.match(clip.loop_delay, /v\.calls = v\.calls \+ 1/);
+    assert.deepEqual(clip.timeline, { '0.25': ['v.hits = v.hits + 1;'] });
+  }
+});
+
+test('glance reproduces beak groups, chest ranges and simultaneous counter readings', () => {
+  const rows = result('glance');
+  const keys = rows.filter(x => x.series);
+  assert.deepEqual(keys.map(x => x.series), [...'abcdefg']);
+  assert.deepEqual(keys.filter(x => x.excluded).map(x => x.series), ['c']);
+  for (const item of keys) {
+    const { frames } = rows.find(r => r.data === item.series);
+    assert.equal(frames.length, item.total);
+    assert.equal(frames.at(-1)[1], item.end);
+    const stats = [0, 1, 2].map(i => headTurns(frames, i));
+    assert.equal(stats[0].maxGap, item.maxGap);
+    assert.equal(stats[0].maxRequest, item.maxRequest);
+    assert.equal(stats[0].count, item.usable);
+    assert.deepEqual(stats.map(s => s.samples), item.turned);
+    assert.deepEqual(stats.map(s => s.onset.length), item.groups);
+    assert.deepEqual(stats.map(s => s.missing), [0, 0, 0]);
+    assert.deepEqual(stats.map(s => [s.activeY, s.neutralY]), item.chest);
+    assert.deepEqual(stats.map(s => s.intervals.length ? [Math.min(...s.intervals), Math.max(...s.intervals)] : []), item.ranges);
+  }
+  assert.deepEqual(keys[3].turned, [108, 1, 3]);
+  for (const n of [0, 1, 4]) {
+    assert.deepEqual(keys[n].groups.slice(0, 2), [0, 0]);
+    assert.ok(keys[n].groups[2] > 5);
+  }
+  for (const n of [5, 6]) {
+    assert.ok(keys[n].groups.every(k => k >= 6));
+    assert.ok(keys[n].chest.flat().every(([a, b]) => b - a >= 9));
+  }
+  for (const run of ['A', 'B']) {
+    const panels = rows.filter(r => r.run === run && r.display);
+    assert.equal(panels.length, 8);
+    for (const { values } of panels.slice(1)) {
+      assert.deepEqual(values.slice(0, 2).map(a => a[3]), [0, 45]);
+      assert.ok(values[2][3] >= 60 && values[2][3] <= 320);
+      assert.ok(values.every(a => a[0] > a[1]));
+    }
+  }
+  assert.deepEqual(rows.find(r => r.display === 'glance-owb32').values,
+    [[1693, 21, 19, 0], [61, 2, 76, 45], [18, 1, 13, 85]]);
 });

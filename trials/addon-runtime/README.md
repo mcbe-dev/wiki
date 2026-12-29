@@ -1261,3 +1261,41 @@ node --input-type=module -e "import {summarizeTrail} from './trials/addon-runtim
 - `ochreseed`는 **새 폐기용 월드 전용**이다. `/scriptevent aw:ochrestamp place`로 첫 구역에만 청크 16곳에 각각 [에메랄드 블록](results/ochre-before-mark.png)을 하나씩 놓는다. [코드](ochre-mark.js)는 4칸 표본 사이의 공기 위치 Y=180만 쓴다. 이 장면에 보이는 표식은 카메라 시야에 제한되므로 개수는 읽기 로그로 판정한다. 다른 구역에 가지 말고 저장·종료한다.
 - 종료한 월드의 복사본에 `ochreinspect`를 적용한다. Windows에서는 `world.mjs`의 `--copy-db`로 닫힌 실험 월드에서 생성했다. 별도 BDS에서는 닫힌 서버의 level.dat과 db를 새 폴더로 복사하고 팩 및 두 월드 팩 목록을 교체했다. `/scriptevent aw:ochrestamp read` 뒤 `/scriptevent aw:ochre run`을 실행한다. [상공](../../static/img/design/addon-runtime/ochre-after-mark.png) · [지표](results/ochre-after-view.png) · [하늘](results/ochre-after-sky.png) · [다른 구역](results/ochre-after-river.png).
 - 두 플랫폼 모두 표식 16개가 남았고 첫 구역의 새 ID는 0, 다른 구역은 206이었다. 별도 대조로 조사만 한 BDS 복사본은 417곳, 조사·촬영한 Windows 월드를 BDS에 복제한 경우는 385곳이 새 ID였다. 이 두 회차에는 청크별 저장 확인 표식이 없다. 방문이나 일시 로딩만으로 영구 저장 여부를 판정하지 않는다.
+
+## glance
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 치트 켬, `@minecraft/server` 2.12.0. 같은 월드에 변형을 겹치지 않는다. [팩 정의](owl-files.mjs) · [소환 스크립트](glance.js) · [수치와 오류 개수](results/glance.json) · [지연 분기](../../native-notes/addon-runtime/glance.md)
+
+### 예제 실행
+
+- `glancecycle` BP와 RP의 한 쌍을 선택한다. 평평하고 빈 곳에서 `/scriptevent aw:owl start`로 3마리를 소환하고 남쪽(+Z)을 본다. 왼쪽은 한 번 뽑은 대기, 가운데는 1.4초, 오른쪽은 대기 상태에 다시 들어갈 때마다 0.6~3.2초를 뽑는다. 같은 세션에서 `start`를 다시 실행하면 이전 셋을 교체하고 `stop`으로 제거한다. 시험용 액터 참조는 재접속을 넘어 저장하지 않는다.
+- 재측정할 때에는 새 시험용 평지에 `/fill -24 -63 12 24 -36 12 black_concrete`, `/fill -2 -55 -2 2 -55 2 smooth_stone`으로 배경과 발판을 만든다. `/tp @s 0.5 -54 0.5 0 0`, `/camera @s set minecraft:free pos 0.5 -52.5 0.5 rot 0 0`, `/hud @s hide all` 뒤 소환하고 `/tp @s 0.5 -54 -1.5 0 0`으로 물러난다. 끝나면 `/camera @s clear`와 `/hud @s reset`으로 되돌린다.
+- 1.4초 동안 머리만 0°, 65°, 65°, 0°로 움직이는 키를 0, 0.25, 1.05, 1.4초에 두었다. 몸통은 1초 주기로 상하로 움직이며 날개를 흔든다. `glance`는 오른쪽 대기 상태의 첫 전환 시 정의되지 않은 `variable.pause` 오류를 소환마다 하나씩 남기는 대조군이다. `glanceclean`은 이 개체의 `scripts.initialize`만 추가했다. `glancefixed`의 세 동작은 모두 루프이고 지연은 생략, 1.4초, 0.45초다.
+
+### 촬영과 판독
+
+[부리와 가슴](owl-read.py)은 620×334 PNG에서 주황색과 청록색의 픽셀 중심을 읽는다. 촬영 시작은 소환 명령 뒤 카메라에서 플레이어를 옮긴 직후다. [집계](owl-turns.mjs)의 입력은 `[요청 ms, 응답 ms, 왼쪽, 가운데, 오른쪽]`이며 각 열은 `[부리 X, 가슴 Y]`다. 초기 회전 보간 1.6초를 빼고, 기준 X(150.5, 309.5, 468.5)보다 9픽셀 넘게 왼쪽이면 고개를 돌린 표본으로 셌다. 연속한 양성 표본이 2장 이상이고 요청 간격이 각각 520ms 이하일 때 한 구간이다. 시작은 첫 양성 요청 시각이다. 스크린샷별 좌표와 구간 집계를 보존하고 원본 화면은 아래에 일부를 골라 남겼다.
+
+| 회차 | 구성 | 촬영 전체 / 분석 | 고개를 돌린 화면 수(왼쪽·가운데·오른쪽) | 연속 구간 | 최대 요청 간격 |
+| --- | --- | ---: | --- | --- | ---: |
+| A | glance | 193 / 186 | 1·2·71 | 0·0·14 | 1,125ms |
+| B | 다시 소환 | 190 / 183 | 1·2·71 | 0·0·15 | 4,937ms |
+| D | glancefixed | 132 / 126 | 108·1·3 | 19·0·0 | 2,528ms |
+| E | glanceclean | 165 / 158 | 1·1·53 | 0·0·11 | 416ms |
+| F | glancecycle | 206 / 199 | 99·89·67 | 21·19·14 | 467ms |
+| G | 다시 소환 | 172 / 165 | 50·74·65 | 11·15·13 | 3,812ms |
+
+C는 지연 대조군의 예비 측정으로 한 요청에 10.169초가 걸려 표에서 뺐다. E에서 오른쪽의 관측 시작 간격은 2,472~4,511ms, F에서 왼쪽은 2,192~2,565ms, 오른쪽은 2,283~4,510ms였다. F와 G의 세 열 모두 고개를 돌린 화면과 나머지 화면 각각에서 가슴 Y 범위가 약 177~188이었다. 화면 간격과 부리 판정 때문에 한 동작이 나뉘거나 누락될 수 있다. 표에 있는 구간 수는 전체 재생 횟수나 난수 분포 추정치로 쓰지 않는다.
+
+[D027 · 7059–7315](results/glance-nodefer.png) · [E012 · 3118–3357](results/glance-entry.png) · [E016 · 4108–4350](results/glance-return.png) · [F114 · 28651–29060](results/glance-neutral.png) · [F079 · 19743–19980](results/glance-left.png) · [F029 · 7268–7502](results/glance-middle.png) · [F017 · 4273–4499](results/glance-three.png) · [G042 · 11281–11499](results/glance-respawn.png) · [F047 · 11762–11998](../../static/img/design/addon-runtime/glance-right.png)
+
+### 반복 지연식 계수
+
+`glancemeter`는 `start_delay` 2.4초를 두고 지연식이 반환할 값을 각각 0, 0.45, 0.6~3.2초로 정했다. 위에서 아래로 지연식 실행 수, 0.25초 타임라인 통과 수, 지연식에서 읽은 `q.anim_time`, 반환 지연이다. 아래 두 줄은 100을 곱해 반올림했다. 모두 하위 네 자리이며 `pre_animation`에서 표시할 숫자를 계산한다. [판독기](owl-digits.py)에 1200×646 PNG를 넘긴다.
+
+| 회차 | 요청–응답(ms) 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A | [3005–3290](results/glance-owm3.png) | [5017–5495](results/glance-owm5.png) | [7011–7430](results/glance-owm7.png) | [10016–10290](results/glance-owm10.png) | [15005–43403](results/glance-owm15.png) | [43409–73658](results/glance-owm20.png) | [73665–103656](results/glance-owm26.png) | [103662–133693](results/glance-owm32.png) |
+| B | [3013–3273](results/glance-owb3.png) | [5002–5260](results/glance-owb5.png) | [7008–7251](results/glance-owb7.png) | [10007–10280](results/glance-owb10.png) | [15015–15258](results/glance-owb15.png) | [20015–20364](results/glance-owb20.png) | [26014–27267](results/glance-owb26.png) | [32014–32259](../../static/img/design/addon-runtime/glance-owb32.png) |
+
+소환 명령 반환부터 잰 벽시계 시간이다. A 후반부는 응답이 크게 지연돼 화면 안의 카운터끼리만 비교한다. B의 네 번째 화면은 375/6, 14/1, 4/1이며 마지막은 1693/21, 61/2, 18/1이다. 오른쪽의 반환 지연은 두 번째 화면의 2.29초에서 네 번째 2.92초로 바뀌었고 두 경우 모두 타임라인은 1이다. 계수식을 제거한 D와 함께 해석한다.
