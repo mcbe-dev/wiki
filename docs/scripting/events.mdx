@@ -343,6 +343,36 @@ import HoldTag from '@site/src/examples/HoldTag.mdx';
 
 `{문서}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable)에는 `Jump`와 `Sneak`만 있다. 터치의 웅크리기는 길게 눌러도 1틱 이하로 보고되므로 손가락을 뗀 시점을 추적할 수 없다. 모바일 터치와 원격 서버는 실측하지 않았다. [재현 절차와 틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD 처리기와 스크립트 조회 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
 
+## 구르기, 장애물 넘기, 벽 오르기
+
+`{실측}` Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 생존 월드와 `@minecraft/server` 2.12.0, 자체 BP·RP 한 쌍을 사용했다. `/give @s aw:grip 1`로 지급한 아이템을 주 손에 들고, 발판 가운데 멈춰 수평으로 동서남북 중 한 방향을 본다. 스태미나 6으로 시작한다. 키보드로 측정했다.
+
+| 지형과 입력 | 이동과 소모량 | 실측 화면 |
+| --- | --- | --- |
+| 평지에서 웅크리기 | 10틱 동안 앞으로 두 칸 구르고 2 소모 | ![파란 발판에서 흰 발판으로 구르는 중](/img/design/addon-runtime/foothold/roll-act.png) |
+| 바로 앞 한 칸 장애물에서 점프 | 16틱 동안 건너편까지 두 칸 이동하고 3 소모 | ![장애물 위를 통과하는 중](/img/design/addon-runtime/foothold/vault-act.png) |
+| 바로 앞 높이 두 칸 벽에서 점프 | 14틱 동안 한 칸 전진해 벽 위에 서고 4 소모 | ![두 칸 벽 위에서 종료](/img/design/addon-runtime/foothold/climb-end.png) |
+
+**버튼 하나당 동작을 한 번만 시작한다.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)의 `Pressed`만 모으고, 첫 입력에서 두 틱 지난 뒤 한 동작을 선택한다. 같은 틱에 점프와 웅크리기가 들어오자 점프를 우선한 코드가 장애물 넘기 한 번만 실행했다. 웅크리기를 1.9초 유지했을 때도 구르기는 한 번이었다. [터치의 웅크리기 입력](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable#sneak)은 짧게 들어올 수 있어 키를 놓는 시점까지의 길이에 의존하지 않았다.
+
+| 이동 중 재입력 | 끝난 지 6틱 뒤 재입력 | 남은 스태미나 1로 벽 오르기 |
+| --- | --- | --- |
+| ![busy 표시](/img/design/addon-runtime/foothold/roll-next.png) | ![cooldown 표시](/img/design/addon-runtime/foothold/roll-cooldown.png) | ![stamina 표시](/img/design/addon-runtime/foothold/low-energy.png) |
+| 새 동작 없음 | 14틱 중 8틱 남아 거절 | 4가 필요해 거절 |
+
+이동을 처음 한 틱에만 비용을 차감한다. 마지막 이동이 끝나고 80틱 뒤에 1을 회복하고 그다음부터는 20틱마다 1씩 채운다. 시험에서 넘기 직후 1이던 값은 80, 100, 120, 140, 160틱 뒤 차례대로 2부터 6까지 올랐다. 이 숫자들은 예제의 규칙이다. 상태는 플레이어별로 분리하며 나가거나 스크립트를 다시 불러오면 사라진다.
+
+**입력 시점에 발이 이미 떠 있을 수 있다.** 같은 틱에 두 버튼을 누른 경우 `Jump`가 도착할 때 발의 Y는 64.42, 판정할 때는 65.001이었다. 두 틱 이내의 마지막 지상 좌표를 기준으로 [발판과 머리 위 공간](./entities-and-components.mdx#check-the-path-before-teleporting)을 검사한다. 거절해도 기본 점프는 이어질 수 있다.
+
+| 폭 한 칸 벽 가장자리 | 옆 칸도 같은 높이인 벽 | 이동 중 착지점이 막힘 |
+| --- | --- | --- |
+| ![발이 걸치는 쪽에 지지가 없어 거절](/img/design/addon-runtime/foothold/edge-stop.png) | ![두 칸 폭의 벽 위에 착지](/img/design/addon-runtime/foothold/edge-pass.png) | ![막힌 칸 앞에서 중단](/img/design/addon-runtime/foothold/close-stop.png) |
+| X=0.76에서 `edge`로 거절 | 같은 X에서 Y=66까지 오름 | 구르기 중 세 번째 이동 후 Z=1.1에서 중단 |
+
+첫 이동 전과 이후 매 틱에 경로를 다시 확인하고, `tryTeleport`로 한 지점씩 옮긴다. 아이템을 바꿨을 때는 두 번째 이동 지점에서 멈췄다. 중단해도 이미 이동한 거리와 쓴 스태미나는 유지한다. `playAnimation`은 자세만 바꾼다. 구르면서 한 칸 틈을 통과하거나, 세 칸 이상 되는 벽을 계속 타거나, 추락 피해를 상쇄하는 기능은 없다. 원격 멀티플레이와 터치 조작은 미측정이다.
+
+[이동 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [경로 판정](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [예제 만들기와 실측 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.

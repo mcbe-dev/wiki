@@ -11,6 +11,8 @@ sources:
   - lkd-space
 ---
 
+import Foothold from '@site/src/examples/Foothold.mdx';
+
 ## 엔티티와 플레이어
 
 `Entity`는 월드 안의 모든 개체이고 `Player`는 그 하위 클래스다. 엔티티의 기능은 컴포넌트로 나뉘어 `entity.getComponent("minecraft:health")`처럼 접근하며, 컴포넌트가 없으면 `undefined`다. 2.x에서는 엔티티가 무효(`isValid === false`)일 때 `getComponent`가 예외를 던지므로 지연 실행 안에서는 `isValid`를 먼저 확인한다(출처: ms-learn, `v2-overview.md`).
@@ -39,6 +41,35 @@ for (const skeleton of overworld.getEntities({ type: "minecraft:skeleton" })) {
 ```
 
 엔티티를 제거하고 한 틱 뒤, 방어구 거치대에서 `isValid`는 `false`였고 `id`와 `typeId`는 여전히 읽혔다. `location`, `nameTag`, `dimension`은 각각 `InvalidEntityError`를 던졌다. 엔티티를 나중에 다시 사용할 때는 유효성을 다시 확인한다. [Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable).
+
+## 텔레포트 전에 경로 검사하기
+
+플레이어의 돌진이나 구르기를 만들 때 `tryTeleport`가 `true`를 반환해도 앞이 뚫려 있거나 발밑이 안전하다는 보장은 없다. 출발점부터 도착점까지 발판과 몸이 들어갈 공간을 먼저 검사한다. [공식 문서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#tryteleport)는 블록과 겹치면 이동이 실패할 수 있다고 설명하며 [`checkForBlocks`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable#checkforblocks)는 이동 후의 블록을 대상으로 한다.
+
+`{실측}` Windows 정식판 1.26.71.1의 로컬 생존 월드에서 실험 기능을 끄고 BP·RP 한 쌍과 `@minecraft/server` 2.12.0을 사용했다. 발 위치 `(0.5, 64, 0.5)`에서 `(0.5, 64, 2.5)`로 이동할 때 도착점의 주황색 콘크리트 높이를 바꿨다. 각 시도 직후 반환값과 좌표를 읽고 같은 틱에 출발점으로 돌렸다.
+
+| 도착점에 둔 블록 | 플레이어 | 갑옷 거치대 | 돼지 |
+| --- | --- | --- | --- |
+| 없음 | 성공 | 성공 | 성공 |
+| 발 위치 Y=64 | 성공 | 거절 | 거절 |
+| 머리 높이 Y=65만 | 성공 | 거절 | 성공 |
+| Y=64–65 두 칸 | 성공 | 거절 | 거절 |
+| Y=66만 | 성공 | 성공 | 성공 |
+
+`checkForBlocks: true` 단독, `keepVelocity: false` 추가, 같은 차원을 `dimension`으로 지정한 경우 모두 위 결과였다. 성공은 `true`와 Z=2.5, 거절은 `false`와 Z=0.5였다. 플레이어는 자유 카메라로 아이템을 들었을 때와 카메라를 해제하고 빈손일 때 모두 성공했다. `checkForBlocks: false` 또는 옵션 생략 시에는 표의 모든 조합이 성공했다. [이 빌드의 네이티브 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/foothold.md)에서도 플레이어로 해석되는 경로는 블록 검사 호출을 건너뛴다.
+
+**12틱 뒤에는 어디에 있을까?** 별도 대조에서는 플레이어를 돌려놓지 않았다. `checkForBlocks: true`와 `keepVelocity: false`를 함께 썼고 네 경우 모두 즉시 `true`였다.
+
+| 두 칸 벽 너머 | 두 칸 벽 안 | 발판 한 칸 제거 | 머리 높이에만 블록 |
+| --- | --- | --- | --- |
+| ![벽 건너의 흰 칸에 선 플레이어](/img/design/addon-runtime/foothold/probe-through.png) | ![주황 벽 안에 옮긴 뒤 옆으로 밀린 플레이어](/img/design/addon-runtime/foothold/probe-inside.png) | ![착지점에서 한 칸 내려간 플레이어](/img/design/addon-runtime/foothold/probe-float.png) | ![공중 블록 아래 엎드린 플레이어](/img/design/addon-runtime/foothold/probe-head.png) |
+| Z=2.5 유지 | Z=1.5에서 2.207 또는 2.257로 밀림 | Y=64에서 63으로 하강 | 발 좌표 유지, 엎드린 자세 |
+
+[구르기·넘기·벽 오르기](./events.mdx#roll-vault-and-climb) 예제는 아래 함수로 안전하게 통과할 수 있는 직선 구간만 고른다. `read(x, y, z)`는 `dimension.getBlock({ x, y, z })?.typeId`를 반환하고 `start`는 지상에 있던 발 좌표다. `axis`에는 `player.getViewDirection()`을 전달한다. 판정 결과가 `roll`, `vault`, `climb` 중 하나일 때만 이동을 시작한다. 읽기 실패나 예외가 나면 중단한다.
+
+<Foothold />
+
+검사 폭은 이 예제에서 정한 중심 좌우 0.38칸이다. 앞뒤로는 블록 중심에서 0.1칸 안에 서야 한다. 반 블록, 울타리, 액체와 미등록 블록을 모두 거절하며 다른 엔티티와의 충돌은 검사하지 않는다. 원격 서버, 다른 빌드, 청크를 넘는 장거리 이동은 확인하지 않았다. [틱별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [재현 방법](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
 
 ## ItemStack과 컨테이너
 
@@ -232,7 +263,7 @@ import TargetLink from '@site/src/examples/TargetLink.mdx';
 #### 이동, 회전, 텔레포트
 
 - **플레이어 회전은 `setRotation`/`lookAt`으로 안 된다**(클라이언트가 덮어씀; x만 되고 y는 안 된다는 보고, 2026-03-30 미수정). `player.teleport(loc, { rotation: {x, y} })`(도 단위) 또는 `{ facingLocation }`. 비플레이어는 `setRotation`이 되돌아가거나 늦게 동기화되므로 매 틱 재적용하거나 클라이언트 동기 속성 + 애니메이션. 엔티티가 반쯤 돌아간 채 멈추는 미해결 보고가 있고, X 회전은 틱마다 10도씩 0으로 돌아가고(5틱 뒤 0) Y는 남는다. AI 없는 엔티티와 갑옷 거치대도 같고, 1.26.65와 27.0.20 프리뷰가 같았으므로 26.70.23에서 고쳐졌다는 보고는 틀렸다 `{실측}`(2026-12-07). 3D 회전은 애니메이션으로만 가능하다. 매 틱 텔레포트로 플레이어를 얼릴 때는 카메라 입력 권한도 끈다. 시점 고정 대안: `camera.setCamera("minecraft:free", {location, rotation})` + `inputpermission set @s camera disabled`.
-- **텔레포트**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})`(플레이어에 `keepVelocity` 미지원 보고와 레일 엔티티용 keep-velocity `tryTeleport` 보고 공존), `tryTeleport(loc, {checkForBlocks})`는 boolean(블록과 겹치면 실패). 대상 위치는 발 위치. 스크립트 텔레포트는 클라이언트에서 부드럽게 보간된다(커맨드는 끊김). 차원 간 회전 미적용 보고. 언로드 청크로의 텔레포트(특히 다른 차원의 ticking area)는 엔티티 제거 위험(~2026-07-28 수정). BDS 1.26.31.1에서 `Player#teleport()`가 킥을 유발, 1.26.44.3에서 수정(`tryTeleport`는 무관).
+- **텔레포트**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})`(플레이어에 `keepVelocity` 미지원 보고와 레일 엔티티용 keep-velocity `tryTeleport` 보고 공존), `tryTeleport(loc, {checkForBlocks})`는 boolean을 반환한다. [블록과 겹치는 경우는 플레이어와 다른 엔티티가 다르게 동작했다](#check-the-path-before-teleporting). 대상 위치는 발 위치. 스크립트 텔레포트는 클라이언트에서 부드럽게 보간된다(커맨드는 끊김). 차원 간 회전 미적용 보고. 언로드 청크로의 텔레포트(특히 다른 차원의 ticking area)는 엔티티 제거 위험(~2026-07-28 수정). BDS 1.26.31.1에서 `Player#teleport()`가 킥을 유발, 1.26.44.3에서 수정(`tryTeleport`는 무관).
 - **입력 권한**: `player.inputPermissions.setPermissionCategory(InputPermissionCategory.Jump|Movement|Camera, false)`(`/inputpermission` 대체). 매 틱 설정하면 이동 desync(끊김)가 생기므로 변경 시에만 설정. 자유 카메라 중에도 `getRotation`은 마우스를 따라 바뀌므로, 멈추려면 `Camera`를 끈다. `camera.clear()`는 이 권한을 되돌리지 않으니 직접 다시 켠다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **시선/좌표 계산**: `getHeadLocation()`(실제 카메라보다 ~0.1 낮음), `getViewDirection()`, 앞 지점 `location + viewDir * d`. 방향에서 회전: `yaw = atan2(-x, z)*180/π`, `pitch = atan2(y, hypot(x,z))*180/π` 또는 `{x: -asin(v.y)*180/PI, y: atan2(-v.x, v.z)*180/PI}`. 회전에서 방향: `x=-sin(yaw)cos(pitch), y=-sin(pitch), z=cos(yaw)cos(pitch)`. 로컬 `^ ^ ^`: forward = viewDir, left = normalize(-z,0,x), up = cross(left, forward); Minecraft의 `^`는 +x가 *왼쪽*이라 right 벡터를 뒤집어야 한다. 비플레이어 몹의 수평 `getViewDirection`/`getRotation`은 스폰·이동·피격 시에만 갱신(수직은 실시간). 축 규약: 북쪽 -Z, 동쪽 +X, yaw 0 = 남쪽(+Z). `Block.north()`는 -Z. jaylydev 문서의 `Direction` enum 설명은 남북이 뒤바뀌어 있다(문서 오류).
 - **히트스캔 탄 퍼짐**: 투사체 없이 퍼지게 하려면 시선 벡터의 각 축에 퍼짐 계수를 곱한 난수를 더하거나 곱한 뒤 그 벡터로 레이캐스트한다. 실제 투사체는 `ProjectileShootOptions`의 `uncertainty`를 쓴다 `{단일 보고}`.

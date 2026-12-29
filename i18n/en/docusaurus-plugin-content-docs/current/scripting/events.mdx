@@ -343,6 +343,36 @@ Configuring the HUD as a menu to accept mouse clicks also suppressed the regular
 
 `{docs}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable) lists only `Jump` and `Sneak`. Touch Sneak reports a press of one tick or less even when held, so it cannot tell you when the finger lifts. Mobile touch and remote servers remain untested. [Procedure and tick logs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD handlers and the script query](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
 
+## Roll, vault and climb
+
+`{measured}` We used Windows release 1.26.71.1, a local Survival world with experiments off, `@minecraft/server` 2.12.0 and one custom BP/RP pair. Run `/give @s aw:grip 1`, hold the item in the main hand, stand still in the middle of a tile and look horizontally along a cardinal direction. Stamina starts at 6. We used keyboard input.
+
+| Terrain and input | Movement and cost | In-game capture |
+| --- | --- | --- |
+| Sneak on level ground | Roll forward two blocks over 10 ticks for 2 | ![Rolling from the blue tile to the white tile](/img/design/addon-runtime/foothold/roll-act.png) |
+| Jump facing an adjacent one-block obstacle | Vault two blocks forward over 16 ticks for 3 | ![Passing over the obstacle](/img/design/addon-runtime/foothold/vault-act.png) |
+| Jump facing an adjacent two-block wall | Move forward one block onto the wall over 14 ticks for 4 | ![Standing on top of the two-block wall](/img/design/addon-runtime/foothold/climb-end.png) |
+
+**Start a move once per press.** Collect only `Pressed` events from [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable). Choose one move two ticks after the first press. When both buttons arrived in the same tick the code prioritized Jump and performed just one vault. Holding Sneak for 1.9 seconds also produced a single roll. The code does not depend on the time until release because [Sneak on touch devices](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable#sneak) can be brief.
+
+| Another press during the roll | Another press six ticks after the roll | Climb attempt with 1 stamina |
+| --- | --- | --- |
+| ![busy on the action bar](/img/design/addon-runtime/foothold/roll-next.png) | ![cooldown on the action bar](/img/design/addon-runtime/foothold/roll-cooldown.png) | ![stamina on the action bar](/img/design/addon-runtime/foothold/low-energy.png) |
+| No second move | Rejected with 8 of 14 ticks left | Rejected because climbing costs 4 |
+
+Charge once on the first successful step. Recover 1 stamina 80 ticks after the move ends and 1 every 20 ticks thereafter. After the vault, stamina rose from 1 to 2, 3, 4, 5 and 6 at offsets 80, 100, 120, 140 and 160 ticks. These timings belong to this example. Each player has separate state that clears on leaving or reloading the script.
+
+**The player's feet may already be off the ground.** In the simultaneous input test the feet were at Y=64.42 when `Jump` arrived and Y=65.001 at decision time. Use the last grounded position from within two ticks to [check the floor and headroom](./entities-and-components.mdx#check-the-path-before-teleporting). Rejecting a move can still leave the ordinary jump in progress.
+
+| Edge of a one-block-wide wall | Same wall extended sideways | Landing blocked during movement |
+| --- | --- | --- |
+| ![Missing support on one side](/img/design/addon-runtime/foothold/edge-stop.png) | ![Landing atop a wider wall](/img/design/addon-runtime/foothold/edge-pass.png) | ![Stopping before the new block](/img/design/addon-runtime/foothold/close-stop.png) |
+| Rejected as `edge` at X=0.76 | Reached Y=66 at the same X | Stopped at Z=1.1 after three roll steps |
+
+Check the route before starting and again each tick, moving one point at a time with `tryTeleport`. Switching items stopped the move after two steps. An interruption preserves both the distance already covered and the cost already paid. `playAnimation` changes the pose. The example cannot roll through a one-block opening, scale a wall three or more blocks high or cancel fall damage. Remote multiplayer and touch controls remain untested.
+
+[Movement code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [Route checks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [Build the example and reproduce the trial](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
 ## Community notes
 
 Below are details and pitfalls of event and combat behavior gathered from the community research.

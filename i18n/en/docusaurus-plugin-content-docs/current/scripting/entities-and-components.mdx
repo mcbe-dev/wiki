@@ -11,6 +11,8 @@ sources:
   - lkd-space
 ---
 
+import Foothold from '@site/src/examples/Foothold.mdx';
+
 ## Entities and players
 
 `Entity` is every individual in the world and `Player` is its subclass. An entity's features are divided into components and accessed like `entity.getComponent("minecraft:health")`, and if the component is absent it is `undefined`. In 2.x, `getComponent` throws an exception when the entity is invalid (`isValid === false`), so check `isValid` first inside deferred execution (Source: ms-learn, `v2-overview.md`).
@@ -39,6 +41,35 @@ for (const skeleton of overworld.getEntities({ type: "minecraft:skeleton" })) {
 ```
 
 One tick after removing an armor stand, `isValid` returned `false` and `id` and `typeId` remained readable. `location`, `nameTag`, and `dimension` each threw `InvalidEntityError`. Check validity again before reusing an entity on a later tick. [Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable).
+
+## Check the path before teleporting
+
+When building a dash or roll, check the floor and body clearance from start to finish. A `true` result from `tryTeleport` does not guarantee a clear route or even a place to stand. [Entity.tryTeleport](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#tryteleport) lists block intersection as a possible reason for failure. [`checkForBlocks`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable#checkforblocks) concerns blocks at the destination.
+
+`{measured}` We tested Windows release 1.26.71.1 in a local Survival world with experiments off, one BP/RP pair and `@minecraft/server` 2.12.0. We moved each subject from feet position `(0.5, 64, 0.5)` to `(0.5, 64, 2.5)` while varying the height of orange concrete at the destination. Each attempt recorded the return value and coordinates immediately, then reset the subject in the same tick.
+
+| Blocks at destination | Player | Armor stand | Pig |
+| --- | --- | --- | --- |
+| None | Moved | Moved | Moved |
+| Feet at Y=64 | Moved | Rejected | Rejected |
+| Only at head height Y=65 | Moved | Rejected | Moved |
+| Two blocks at Y=64–65 | Moved | Rejected | Rejected |
+| Only at Y=66 | Moved | Moved | Moved |
+
+We saw the same results with `checkForBlocks: true` alone, with `keepVelocity: false` added, and with `dimension` set to the current dimension. Moves returned `true` with Z=2.5 and rejections returned `false` with Z=0.5. The player moved in both setups, holding the item with a free camera and empty-handed after clearing the camera. With `checkForBlocks: false` or no options, every entry in the table moved. In [this build's native code](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/foothold.md), the apparent player branch skips the block check.
+
+**Where was the player 12 ticks later?** In a separate control we left the player at the destination. All four calls with `checkForBlocks: true` and `keepVelocity: false` immediately returned `true`.
+
+| Beyond a two-block wall | Inside the wall | Missing floor block | Block at head height |
+| --- | --- | --- | --- |
+| ![Player standing on the white tile beyond the wall](/img/design/addon-runtime/foothold/probe-through.png) | ![Player displaced sideways after entering the wall](/img/design/addon-runtime/foothold/probe-inside.png) | ![Player one block below the target](/img/design/addon-runtime/foothold/probe-float.png) | ![Player lying flat under the floating block](/img/design/addon-runtime/foothold/probe-head.png) |
+| Stayed at Z=2.5 | Pushed from Z=1.5 to 2.207 or 2.257 | Fell from Y=64 to 63 | Same feet position, prone |
+
+The [roll, vault and climb](./events.mdx#roll-vault-and-climb) example uses this function to select a straight route. `read(x, y, z)` returns `dimension.getBlock({ x, y, z })?.typeId`. Use the last grounded feet position as `start` and pass `player.getViewDirection()` to `axis`. Move only if the result is `roll`, `vault` or `climb`. Stop if the read fails or throws.
+
+<Foothold />
+
+The example checks 0.38 blocks on either side of center. Along the travel axis the player must start within 0.1 blocks of the cell center. It rejects slabs, fences, liquids and all unlisted blocks. It does not check collisions with other entities. Remote servers, other builds and long moves across chunks remain untested. [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
 
 ## ItemStack and containers
 
@@ -232,7 +263,7 @@ Keep other commands from writing to `picked`. Atomic execution of the multi-comm
 #### Movement, rotation, teleport
 
 - **Player rotation does not work with `setRotation`/`lookAt`** (the client overwrites it; a report that only x works and y does not, unfixed on 2026-03-30). `player.teleport(loc, { rotation: {x, y} })` (in degrees) or `{ facingLocation }`. For non-players, `setRotation` reverts or syncs late, so reapply every tick or use a client-synced property + animation. There is an unresolved report that an entity stops half turned, and a report that X rotation returns to 0 by 10 degrees each tick (0 after 5 ticks) while Y stays. Entities without AI and armor stands behave the same, and 1.26.65 and Preview 27.0.20 matched, so the report of a fix in 26.70.23 was wrong `{measured}` (2026-12-07). 3D rotation is possible only with animation. When freezing a player with a teleport every tick, also turn off camera input permission. View-lock alternative: `camera.setCamera("minecraft:free", {location, rotation})` + `inputpermission set @s camera disabled`.
-- **Teleport**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})` (a report that `keepVelocity` is unsupported on players and a report of a keep-velocity `tryTeleport` for rail entities coexist), `tryTeleport(loc, {checkForBlocks})` is a boolean (fails if it overlaps a block). The target position is the feet position. A script teleport is smoothly interpolated on the client (commands stutter). A report that rotation is not applied across dimensions. Teleporting into an unloaded chunk (especially a ticking area of another dimension) risks removing the entity (fixed ~2026-07-28). In BDS 1.26.31.1 `Player#teleport()` caused a kick, fixed in 1.26.44.3 (`tryTeleport` is unaffected).
+- **Teleport**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})` (a report that `keepVelocity` is unsupported on players and a report of a keep-velocity `tryTeleport` for rail entities coexist), `tryTeleport(loc, {checkForBlocks})` returns a boolean. [Block intersection behaved differently for players and other entities](#check-the-path-before-teleporting). The target position is the feet position. A script teleport is smoothly interpolated on the client (commands stutter). A report that rotation is not applied across dimensions. Teleporting into an unloaded chunk (especially a ticking area of another dimension) risks removing the entity (fixed ~2026-07-28). In BDS 1.26.31.1 `Player#teleport()` caused a kick, fixed in 1.26.44.3 (`tryTeleport` is unaffected).
 - **Input permissions**: `player.inputPermissions.setPermissionCategory(InputPermissionCategory.Jump|Movement|Camera, false)` (replaces `/inputpermission`). Setting it every tick causes movement desync (stutter), so set it only on change. `getRotation` keeps following the mouse during a free camera, so turn `Camera` off to stop it. `camera.clear()` does not restore the permission, so turn it back on yourself `{measured}` ([measurement record](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **Look/coordinate computation**: `getHeadLocation()` (~0.1 lower than the real camera), `getViewDirection()`, and a point ahead `location + viewDir * d`. Rotation from direction: `yaw = atan2(-x, z)*180/PI`, `pitch = atan2(y, hypot(x,z))*180/PI` or `{x: -asin(v.y)*180/PI, y: atan2(-v.x, v.z)*180/PI}`. Direction from rotation: `x=-sin(yaw)cos(pitch), y=-sin(pitch), z=cos(yaw)cos(pitch)`. Local `^ ^ ^`: forward = viewDir, left = normalize(-z,0,x), up = cross(left, forward); in Minecraft's `^`, +x is *left*, so the right vector must be flipped. For non-player mobs, the horizontal `getViewDirection`/`getRotation` update only on spawn, movement and being hit (vertical is real time). Axis convention: north -Z, east +X, yaw 0 = south (+Z). `Block.north()` is -Z. The `Direction` enum description in the jaylydev documentation has north and south swapped (a documentation error).
 - **Hitscan bullet spread**: For spread without projectiles, add (or multiply) a random value scaled by a spread factor to each axis of the view direction vector, then raycast with the new vector. Real projectiles use the `uncertainty` field of `ProjectileShootOptions` `{single report}`.

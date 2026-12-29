@@ -240,3 +240,7 @@
 ## sightmark
 
 [시계판의 청크 경계와 카메라 상자, 벽 뒤의 표식](sightmark.md)
+
+## foothold
+
+[이동 전에 충돌을 검사하는 대상과 발판 판정](foothold.md)
