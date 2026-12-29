@@ -4313,6 +4313,11 @@ test('ochre replays each grid, separates the registry and checks saved chunks', 
   const { decodeMeadow, compareMeadow } = await import('../trials/addon-runtime/biome-grid.mjs');
   const { ochreFiles, ochreVariants } = await import('../trials/addon-runtime/ochre-files.mjs');
   const rows = result('ochre');
+  for (const [name, part] of [['MeadowFiles', 'bp'], ['MeadowClient', 'rp']]) {
+    const text = readFileSync(new URL('../src/examples/' + name + '.mdx', import.meta.url), 'utf8');
+    const example = JSON.parse(text.trim().split(/\r?\n/).slice(1, -1).join('\n'));
+    assert.deepEqual(example, ochreFiles('ochre')[part]);
+  }
   const survey = name => rows.filter(r => r.survey === name);
   const check = name => {
     const run = rows.find(r => r.run === name || r.saved === name);
