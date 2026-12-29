@@ -2,6 +2,7 @@
 // Counters live in the save, timers in the session.
 const sum=a=>a.reduce((x,y)=>x+y,0);
 const reached=g=>g.stars ? 3 : g.zone;
+export function totalDepth(g) { return sum(g.depth); }
 // Pressing an unfinished goal shows the hint "how" and opens the panel "tab".
 const kinds={
   mine:{how:"mine",value:g=>g.hits},
@@ -10,17 +11,20 @@ const kinds={
   burst:{how:"burst",value:g=>g.bursts},
   comet:{how:"comet",value:g=>g.comets},
   relic:{how:"relic",tab:1,value:g=>sum(g.records)},
+  depth:{how:"depth",tab:1,value:totalDepth},
   mission:{how:"mission",tab:1,value:g=>g.missions},
   research:{how:"research",tab:2,value:g=>sum(g.modules)},
   planet:{how:"planet",tab:0,value:reached},
   star:{how:"star",tab:0,value:g=>g.stars},
   talent:{how:"talent",tab:3,value:g=>sum(g.talents)}
 };
+// A save stores the index of its current goal, so new goals go to the end.
 export const goals=[
   ["mine",5,1],["drone",1,1],["streak",5,1],["relic",1,2],["planet",1,2],["burst",1,1],["research",1,2],["comet",1,2],
   ["planet",2,4],["streak",10,3],["mission",3,3],["planet",3,5],["comet",5,3],["relic",5,4],["streak",20,4],["burst",10,5],
   ["star",1,8],["talent",1,6],["relic",12,10],["research",12,10],["streak",30,12],
-  ["star",5,12],["comet",50,15],["star",10,20],["star",15,25],["star",20,30]
+  ["star",5,12],["comet",50,15],["star",10,20],["star",15,25],["star",20,30],
+  ["star",30,30],["depth",10,20],["streak",40,25],["star",40,35],["star",60,40],["star",80,45],["star",99,60],["depth",40,60]
 ].map(([kind,need,chips])=>({...kinds[kind],need,chips}));
 // Contracts fill the card between the long goals from this index on, each counted from the moment it is dealt.
 export const contractsFrom=21;
@@ -32,33 +36,42 @@ export const contracts=[
 ];
 export const skipPrice=5;
 export const talents=["linger","golden","comets","longburst","headstart","voyage"];
-export const talentMax=3;
+export const talentMax=5;
+export const talentPrice=n=>n<3 ? 1 : 3;
+const spent=n=>n<=3 ? n : 3+3*(n-3);
+// Each star has a nature that favours one source of dust. The next nature is chosen with the next star.
+export const natures=["calm","storm","comet","streak"];
+export const turnPrice=20;
+const natured=(g,name)=>g.stars>0 && natures[g.nature]===name;
+export const nextNature=(g,turn)=>(g.nature+1+turn)%natures.length;
 export const chargeFull=100;
 export const swapPrice=10;
 export const depthMax=15;
 export const allSeals=7;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
 export const freshProgress=()=>({goal:0,talents:talents.map(()=>0),comets:0,bursts:0,charge:0});
-export const freshDepth=()=>({worn:-1,depth:[0,0,0,0],vow:0,seals:0,deal:null});
+export const freshDepth=()=>({worn:-1,depth:[0,0,0,0],vow:0,seals:0,deal:null,nature:0});
 export function checkProgress(g) {
   return inRange(g.goal,goals.length) && inRange(g.comets,1e10) && inRange(g.bursts,1e10) && inRange(g.charge,chargeFull) &&
     Array.isArray(g.talents) && g.talents.length===talents.length && g.talents.every(n=>inRange(n,talentMax)) && starPoints(g)>=0 &&
-    (g.worn===-1 || (inRange(g.worn,3) && g.records[g.worn]===3)) && inRange(g.vow,3) && inRange(g.seals,allSeals) &&
+    (g.worn===-1 || (inRange(g.worn,3) && g.records[g.worn]===3)) && inRange(g.vow,3) && inRange(g.seals,allSeals) && inRange(g.nature,natures.length-1) &&
     Array.isArray(g.depth) && g.depth.length===4 && g.depth.every(n=>inRange(n,depthMax)) &&
     (g.deal===null)===(g.goal<contractsFrom) && (g.deal===null || (inRange(g.deal?.k,contracts.length-1) && inRange(g.deal.from,Number.MAX_SAFE_INTEGER)));
 }
-export const starPoints=g=>g.stars-sum(g.talents);
+export const starPoints=g=>g.stars-sum(g.talents.map(spent));
 export const mastered=g=>g.talents.every(n=>n===talentMax);
+export const learnable=g=>g.talents.some(n=>n<talentMax && talentPrice(n)<=starPoints(g));
 export const comboMs=g=>4000+1000*g.talents[0];
-export const surgeRate=g=>10+4*g.talents[0]+(g.worn===3 ? 15 : 0);
+export const surgeRate=g=>(10+4*g.talents[0]+(g.worn===3 ? 15 : 0))*(natured(g,"streak") ? 2.5 : 1);
 export const goldRate=g=>2+g.talents[1];
-export const cometMs=g=>24000-4000*g.talents[2];
-export const cometSeconds=g=>g.worn===2 ? 120 : 30;
+export const cometMs=g=>24000-4000*Math.min(3,g.talents[2])-2000*Math.max(0,g.talents[2]-3);
+export const cometSeconds=g=>(g.worn===2 ? 120 : 30)*(natured(g,"comet") ? 2 : 1);
+export const autoRate=g=>(g.worn===0 ? 2 : 1)*(natured(g,"calm") ? 1.5 : 1);
 export const burstMs=g=>8000+2000*g.talents[3];
 export const headStart=g=>3*g.talents[4];
 export const awayHours=g=>8+4*g.talents[5];
 export const cargoSeconds=g=>45+30*g.talents[5];
-export const burstRate=3;
+export const burstRate=g=>(g.worn===1 ? 4 : 3)*(natured(g,"storm") ? 2 : 1);
 export const bursting=(u,now)=>now<u.burst;
 export function addCharge(g,n) { g.charge=Math.min(chargeFull,g.charge+n*(g.worn===1 ? 2 : 1)); }
 export function deal(g,k) { g.deal={k,from:g[contracts[k].count]}; }
@@ -81,7 +94,7 @@ export const earnedSeals=g=>g.vow ? g.seals|1<<(g.vow-1) : g.seals;
 export const doubleStar=(seals,vow)=>vow===3 && (seals>>2&1)===1;
 export const nextStars=(g,maxStars)=>Math.min(maxStars,g.stars+(doubleStar(g.seals,g.vow) ? 2 : 1));
 export function vowChoices(g,maxStars) {
-  if(!g.stars) return [0];
+  if(!g.stars || (nextStars(g,maxStars)===maxStars && earnedSeals(g)===allSeals)) return [0];
   if(g.stars<maxStars) return [0,1,2,3];
   const open=[1,2,3].filter(k=>!(earnedSeals(g)>>(k-1)&1));
   return open.length ? open : [0];

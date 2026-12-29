@@ -2,13 +2,14 @@ import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
 import {createCanvas} from "@napi-rs/canvas";
-import {aura,cells,clouds,globe,palettes,ring,sheets} from "./planet.mjs";
+import {aura,cells,clouds,globe,lights,palettes,ring,sheets} from "./planet.mjs";
 const out="build/rp/textures/starwell/";
 if(fs.existsSync("build")) fs.rmSync("build",{recursive:true});
 fs.mkdirSync(out,{recursive:true});
 let seed=314159;
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
 const ink="#0b102b", white="#fff9dd", white2="#ffffff", mint="#62f5d1", sun="#ffbe54";
+const bayer=(x,y)=>[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5][(y&3)*4+(x&3)]/16;
 function paint(name,w,h,fn) {
   const a=createCanvas(w,h),c=a.getContext("2d");
   c.imageSmoothingEnabled=false;
@@ -43,6 +44,7 @@ const save=(name,canvas)=>{ fs.writeFileSync(out+name+".png",canvas.toBuffer("im
 const globes=palettes.map((_,i)=>save("globe"+i,globe(i)));
 const layers={cloud:save("cloud",clouds()),ring:save("ring0",ring(false))};
 save("ring1",ring(true));
+save("lights",lights());
 save("aura",aura());
 // The distributed 16 px sprites are copied without resampling.
 for(const file of fs.readdirSync("assets")) if(file.endsWith(".png")) fs.copyFileSync("assets/"+file,out+file);
@@ -108,8 +110,67 @@ paint("prism",16,16,(c,b)=>{
 paint("mist",340,191,(c,b)=>{
   for(let y=0;y<191;y++) for(let x=0;x<340;x++) {
     const v=Math.sin(x*.021+y*.034)+.7*Math.sin(x*.047-y*.061+2)+.45*Math.sin(x*.09+y*.12+4)+.25*Math.sin(x*.19-y*.17);
-    const level=Math.floor(v*2.1+[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5][(y&3)*4+(x&3)]/16-1.1);
-    if(level>0) b("#ffffff"+["12","1e","2b"][Math.min(2,level-1)],x,y);
+    const level=Math.floor(v*2.1+bayer(x,y)-1.1);
+    if(level>0) b("#ffffff"+["1c","2e","42"][Math.min(2,level-1)],x,y);
+  }
+});
+paint("neb",320,180,(c,b)=>{
+  for(let y=0;y<180;y++) for(let x=0;x<320;x++) {
+    const u=x+14*Math.sin(y*.05+1),v=y+11*Math.sin(x*.037+3);
+    const cloud=Math.sin(u*.019+v*.041+1)+.6*Math.sin(u*.053-v*.037+4)+.4*Math.sin(u*.083+v*.107)+.25*Math.sin(u*.17-v*.21+2);
+    const level=Math.floor(cloud*1.9+bayer(x,y)-.9);
+    if(level>0) b("#ffffff"+["30","58","88"][Math.min(2,level-1)],x,y);
+  }
+});
+for(const size of [20,14,8]) paint("moon"+size,size,size,(c,b)=>{
+  const mid=(size-1)/2,craters=[[-.35,-.2,.22],[.2,.3,.26],[.25,-.45,.16],[-.2,.5,.14]];
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+    const u=(x-mid)/(size/2),v=(y-mid)/(size/2);
+    if(Math.hypot(u,v)>1) continue;
+    const lit=-.6*u-.7*v+bayer(x,y)*.3,dent=craters.some(([a,e,r])=>Math.hypot(u-a,v-e)<r) ? 1 : 0;
+    b(["#39405f","#5d6787","#8f9ab8","#c3cce0","#eef2ff"][Math.max(0,Math.min(4,Math.floor(2.1+lit*2.4)-dent))],x,y);
+  }
+});
+paint("redsun",24,24,(c,b)=>{
+  for(let y=0;y<24;y++) for(let x=0;x<24;x++) {
+    const r=Math.hypot(x-11.5,y-11.5);
+    if(r<7.5) b(r<3.5?"#fff289":r<5.8?"#ffb54e":"#f1783c",x,y);
+    else if(r<11.8 && bayer(x,y)>(r-7.5)/4.6) b("#ff5a4a99",x,y);
+  }
+});
+paint("aurora",90,26,(c,b)=>{
+  for(let x=0;x<90;x++) {
+    const top=7+4*Math.sin(x*.09)+2*Math.sin(x*.23+1),height=11+4*Math.sin(x*.31+2);
+    const side=Math.min(1,x/14,(89-x)/14);
+    for(let y=0;y<26;y++) {
+      const t=(y-top)/height;
+      if(t<0 || t>1 || bayer(x,y)>(1-t)*side*(.75+.25*Math.sin(x*.8))) continue;
+      b(t<.18?"#e8fff4":t<.55?"#62f5d1":"#a98bff",x,y);
+    }
+  }
+});
+paint("nova",48,48,(c,b)=>{
+  for(let y=0;y<48;y++) for(let x=0;x<48;x++) {
+    const u=Math.abs(x-23.5),v=Math.abs(y-23.5),long=Math.max(u,v),short=Math.min(u,v),near=Math.abs(u-v)/1.4,far=(u+v)/1.4;
+    const ray=Math.max(1-long/24-short*.3,.72-far/22-near*.26,1-Math.hypot(u,v)/10);
+    if(ray>.02) b(ray>.5?white:ray>.24?"#ffe359":"#ff922c",x,y);
+  }
+});
+paint("socket",22,22,(c,b)=>{
+  for(let y=0;y<22;y++) for(let x=0;x<22;x++) {
+    const u=x-10.5,v=y-10.5,r=Math.hypot(u,v);
+    if(r<9) b(r>=8 && u+v>4 ? "#4a5f8a" : "#0a102699",x,y);
+    else if(r<10.5 && (x+y)%2===0) b("#0a102666",x,y);
+  }
+});
+paint("pip3",24,6,(c,b)=>{
+  for(let i=0;i<3;i++) for(let y=0;y<5;y++) for(let x=0;x<5;x++)
+    if(Math.abs(x-2)+Math.abs(y-2)<3) b(white2,i*8+1+x,y);
+});
+paint("star5",60,8,(c,b)=>{
+  for(let i=0;i<5;i++) for(let y=0;y<7;y++) for(let x=0;x<7;x++) {
+    const u=Math.abs(x-3),v=Math.abs(y-3);
+    if(u*v===0 || u+v<3) b(white2,i*12+2+x,y);
   }
 });
 paint("halo",46,46,(c,b,g)=>{g(23,23,23,"#ffc930dd");for(let i=0;i<80;i++){

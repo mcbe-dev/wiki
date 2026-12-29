@@ -115,8 +115,8 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
   assert.ok(JSON.stringify(tree[prefix+"playView"]).includes("@starwell."+prefix+"gearView"));
   const factories=tree[prefix+"playView"].controls.flatMap(Object.values).map(node=>node.controls?.[0]?.v?.factory?.name);
   for(const lane of lanes) assert.ok(factories.includes("sw_impact"+lane));
-  for(let i=0;i<4;i++) {
-    const fly=ui["fly"+i];
+  for(let i=0;i<8;i++) {
+    const fly=ui["fly"+i%4];
     assert.ok(fly.from[0]*fly.to[0]<0 && fly.duration===crossingMs/1000);
     assert.ok(Math.hypot(...fly.from)*2/fly.duration<40);
     const stack=tree[prefix+"cross"+i].controls[0].n0;
@@ -125,7 +125,7 @@ for(const [tree,prefix] of [[stable,""],[virtual,"v_"]]) {
     assert.equal(spacer.collection_index,startSlot);
     assert.equal(spacer.bindings[1].target_property_name,"#size_binding_y_absolute");
     const mover=stack.controls[1].n1.controls[0].n0;
-    assert.ok(mover.anims.includes("@starwell.fly"+i));
+    assert.ok(mover.anims.includes("@starwell.fly"+i%4));
     assert.ok(JSON.stringify(mover).includes("button.container_auto_place"));
     const parts=mover.controls.flatMap(Object.values);
     assert.ok(parts.every(c=>!c.texture || c.texture==="textures/ui/White"));
@@ -174,7 +174,7 @@ const spun=new Map();
   }
   Object.values(o).forEach(collect);
 })(ui);
-assert.equal(spun.size,palettes.length+3);
+assert.equal(spun.size,palettes.length+4);
 for(const [texture,chains] of spun) {
   const {width,height}=pngjs.PNG.sync.read(Buffer.from(addon["rp/"+texture+".png"]));
   assert.ok(Math.max(width,height)<=2048,texture);

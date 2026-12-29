@@ -120,6 +120,20 @@ export function globe(k) {
     dot(p[terrain[k]({...s,glow:s.glow-dim})],x,y);
   }));
 }
+export function lights() {
+  const spec=sheets.globe;
+  const sites=Array.from({length:30},(_,i)=>{
+    const lat=hash(i,1,7)*1.6-.8,lon=hash(i,2,7)*2*Math.PI,r=Math.sqrt(1-lat*lat);
+    return [r*Math.cos(lon),lat,r*Math.sin(lon)];
+  });
+  return sheet(spec,spec.size[1]*spec.rows,(dot,phase)=>onSphere(phase*Math.PI,(x,y,s)=>{
+    if(s.glow>.15 || s.d>.93) return;
+    const d=Math.min(...sites.map(site=>Math.hypot(...site.map((v,i)=>v-s.q[i]))));
+    if(d<.035) dot("ffffff",x,y);
+    else if(d<.075) dot("c0c0c0",x,y);
+    else if(d<.12 && (x+y)%2===0) dot("c0c0c088",x,y);
+  }));
+}
 export function clouds() {
   const spec=sheets.cloud;
   return sheet(spec,spec.size[1]*spec.rows,(dot,phase)=>{

@@ -1,5 +1,5 @@
 // Archive and field trials. Time arguments are milliseconds in the same clock as the save.
-import {cargoSeconds,depthMax,swapPrice} from "./progress.js";
+import {cargoSeconds,depthMax,swapPrice,totalDepth} from "./progress.js";
 export const relics=["relic.0","relic.1","relic.2","relic.3"];
 export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"];
 export const tips=["hint.0","hint.1","hint.2","hint.3"];
@@ -32,11 +32,12 @@ export function mirror(g,u) {
 }
 export const correct=(g,u)=>mirror(g,u) ? 5-u.target : u.target;
 export function expire(g,u,now) {
-  if(!u.trial || now<u.trial.end) return;
+  if(!u.trial || now<u.trial.end) return false;
   u.trial=null;
   u.waiting=0;
   u.note=u.t("timeout");
   u.combo=0;
+  return true;
 }
 function relocate(g,u,rand) {
   const choices=(g.zone>=2?[1,2,3,4]:[0,1,2,3,4]).filter(i=>i!==u.target);
@@ -63,7 +64,7 @@ export function hitTrial(g,u,hit,i,rand) {
     award(g,u,g.zone,chips);
     if(t.deep && g.depth[g.zone]<depthMax) {
       g.depth[g.zone]++;
-      u.note=u.t("deeper",g.depth[g.zone],chips);
+      u.note=u.t("deeper",g.depth[g.zone],chips,totalDepth(g));
     }
     u.target=(i+1+Math.floor(rand()*4))%5;
     return "travel";

@@ -4,9 +4,9 @@ import {controls,spot} from "./controls.js";
 import dictionary from "./dictionary.js";
 import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
-import {budget,challenges,digChips,duration,expire,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
-import {burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,doubleStar,earnedSeals,goalState,mastered,nextStars,sealed,starPoints,talentMax,talents,vowed} from "./progress.js";
-import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,impactFields,levelText,maxLevel,maxStars,message,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,start,tick,tools,vowPrice} from "./game.js";
+import {budget,challenges,digChips,duration,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
+import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowPrice} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -90,7 +90,7 @@ function render(s,now) {
     cache[i]=text;
     if(factoryKeys.includes(i)) s.refresh=refreshTicks;
   };
-  expire(g,u,now);
+  settle(g,u,now);
   const n=combo(u,now), last=g.zone===sectors.length-1;
   set(15,fmt(g.dust)+refreshMark(s.refresh));
   set(16,t("rate",rateText(g))); set(17,t("power",fmt(power(g))));
@@ -115,7 +115,7 @@ function render(s,now) {
     const max=g.levels[j]===maxLevel;
     set(27+j,t(tools[j])+"  "+levelText(g,j));
     const {count,total}=order(g,j,bulkModes[u.bulk]);
-    set(44+j,preview(g,j,t,count));
+    set(44+j,vowed(g,j) ? t("vowedline") : preview(g,j,t,count));
     set(30+j,vowed(g,j)?t("vowed"):max?"MAX":fmt(total));
     if(!max && !vowed(g,j) && g.dust>=total) affordable+=1<<j;
   }
@@ -123,17 +123,19 @@ function render(s,now) {
   set(97,t("bulk."+u.bulk));
   const counts={36:g.hits,124:g.best,37:g.total,117:g.comets,119:g.bursts,128:g.missions};
   for(const id of Object.keys(counts)) set(Number(id),fmt(counts[id]));
-  const born=nextStars(g,maxStars),earned=earnedSeals(g);
+  const born=nextStars(g,maxStars),earned=earnedSeals(g),closed=g.stars<maxStars && vowChoices(g,maxStars).length===1;
+  const nature=k=>t("nature",t("nature."+k),t("gift."+k)),natureLine=g.stars ? nature(g.nature) : "";
   set(38,g.stars===maxStars ? t("sealrun") : t(mastered(g) ? "boost" : "boostpoint",g.stars+1,born+1,born-g.stars));
-  set(116,!g.stars ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
-    t(doubleStar(earned,u.pick) ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1]),Math.round(vowPrice[u.pick]*100)));
-  set(118,g.vow ? t("vownow",t("vow."+g.vow)) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length));
+  set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+t(u.turn ? "turnpaid" : "turnask",turnPrice*(u.turn || 1)));
+  set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
+    t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain",t(tools[u.pick-1]),Math.round(vowPrice[u.pick]*100)));
+  set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
   const direction=s.open ? comet(u,now,Math.random,cometMs(g)) : -1;
   set(63,u.flightHeight);
-  set(47,direction+1);
+  set(47,direction<0 ? 0 : direction+(u.rare ? 5 : 1));
   set(48,now<u.accentUntil ? u.accent : "idle");
   const flight=g.flight,z=g.zone;
   set(60,t(challenges[z]));
@@ -146,27 +148,34 @@ function render(s,now) {
   set(68,flight ? (now>=flight.end?t("home"):t("remaining",Math.ceil((flight.end-now)/1000))) : t("idle"));
   set(69,flight ? Math.min(100,Math.max(0,Math.ceil((flight.end-now)/flight.duration*100))) : 100);
   set(70,t("chips",g.chips));
-  for(let i=0;i<4;i++) set(71+i,g.records[i]+" / 3");
+  const cut=(n,of)=>100-Math.round(n/of*100);
+  for(let i=0;i<4;i++) set(71+i,cut(g.records[i],3));
   for(let j=0;j<3;j++) {
     set(75+j,t(implants[j])+"  +"+g.modules[j]*25+"%");
     set(78+j,g.modules[j]===moduleMax?"MAX":t("cost",modulePrice(g,j)));
   }
-  set(81,g.records[z]===3 ? t("depth",g.depth[z],trialChips(g)) : t("goal",t(relics[z]),g.records[z]));
+  set(81,g.records[z]===3 ? t("depth",g.depth[z],trialChips(g),totalDepth(g)) : t("goal",t(relics[z]),g.records[z]));
   set(86,g.records[z]===3 ? t("scan",digChips(g,z)) : t("dig"));
   set(87,t("cargo",cargoSeconds(g)));
   set(82,t(flight && now>=flight.end ? "return" : "explore"));
-  set(83,g.worn<0 && g.records.includes(3) ? t("wearhint") : t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
+  set(83,g.worn<0 && g.records.includes(3) ? t("wearhint") :
+    natureLine || t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
   set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
     flight && g.records[flight.zone]===3 ? t("fullreward",digChips(g,flight.zone)) : t("relicreward"));
-  for(let k=0;k<talents.length;k++) set(106+k,g.talents[k]+" / "+talentMax);
+  for(let k=0;k<talents.length;k++) set(106+k,cut(g.talents[k],talentMax));
   set(112,mastered(g) ? t("mastered") : t("points",starPoints(g)));
   set(113,t("stars",g.stars,g.stars+1));
   const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
-  const lit={d1:g.levels[0]>0,o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,
-    t1:starPoints(g)>0 && !mastered(g),y0:!g.stars,y1:g.stars>0,x1:!!u.trial,f1:!!flight && now>=flight.end,
+  const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,u1:g.levels[1]>=9,
+    t1:learnable(g),y0:closed,y1:!closed,x1:!!u.trial,f1:!!flight && now>=flight.end,
     m9:research.some(Boolean)};
-  for(const j of [0,1,2]) lit["m"+j]=research[j];
-  for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; lit["v"+j]=u.pick===j; lit["s"+j]=j>0 && (earned>>(j-1)&1)===1; }
+  [1,9,19,30].forEach((level,k)=>{ lit["d"+(k+1)]=g.levels[0]>=level; });
+  g.talents.forEach((level,k)=>{ lit["q"+k]=level<talentMax && talentPrice(level)>1; });
+  for(const j of [0,1,2]) {
+    lit["m"+j]=research[j]; lit["h"+j]=nearMilestone(g,j) && !vowed(g,j);
+    lit["w"+j]=vowed(g,j); lit["z"+j]=!vowed(g,j) && g.levels[j]===maxLevel;
+  }
+  for(const j of [0,1,2,3]) { lit["k"+j]=g.records[j]>0; lit["e"+j]=g.worn===j; lit["i"+j]=g.records[j]===3 && g.worn!==j; lit["v"+j]=u.pick===j; lit["s"+j]=j>0 && (earned>>(j-1)&1)===1; }
   for(let j=1;j<=5;j++) lit["n"+j]=pips>=j;
   set(85,[0,1,2,3,4].map(i=>crystal(u,i,now)[0]+i).join("")+Object.keys(lit).filter(k=>lit[k]).join(""));
   set(13,g.zone); set(59,u.tab); set(12,u.menu);
@@ -215,19 +224,36 @@ function connect(p) {
   catch { lock.restore(p); p.sendMessage(t("invalid")); return; }
   // The economy starts with the first press, not with the first visit to the title.
   if(g.total===0 && !g.stars) g.time=now;
-  const income=Math.floor(tick(g,now)), u=start(g,t);
-  if(income>0) u.note=t("away",fmt(income));
+  const u=start(g,t);
   for(const old of p.dimension.getEntities({type:ID})) {
     if(![...sessions.values()].some(s=>s.box?.id===old.id)) old.remove();
   }
   const saved=lock.acquire(p);
-  const s={box:null,player:p,g,u,cache:[],open:false,age:0,anchor:p.location,saved,title:"ready",refresh:0,queue:[],dimension:p.dimension.id};
+  const s={box:null,player:p,g,u,cache:[],open:false,age:0,anchor:p.location,saved,title:"ready",refresh:0,queue:[],heard:null,dimension:p.dimension.id};
   sessions.set(p.id,s);
   save(s);
   requestScreen(s);
 }
 
-const sound={mine:"random.orb",perfect:"random.orb",surge:"random.levelup",buy:"random.levelup",travel:"beacon.activate",deny:"note.bass",menu:"random.click"};
+const sound={mine:"random.orb",perfect:"random.orb",chain:"note.chime",bank:"note.bell",surge:"random.levelup",buy:"random.pop",
+  travel:"beacon.activate",born:"random.totem",deny:"note.bass",menu:"random.click"};
+const pitches={chain:1.2,buy:1.2};
+// Report the dust earned while the clock ran without the play screen.
+function welcomeBack(s,now) {
+  const {g,u}=s,gone=now-g.time,income=Math.floor(tick(g,now));
+  if(gone<60000 || income<1) return;
+  u.waiting=0;
+  u.note=gone>awayHours(g)*3600000 ? u.t("awaymax",fmt(income),awayHours(g)) : u.t("away",fmt(income));
+  hold(u,now,4000);
+}
+// Announce what starts on its own: a comet, a finished goal or a returned ship.
+function cue(s) {
+  const flying=s.cache[47]!=="0",ready=["f1","r1"].filter(k=>s.cache[85].includes(k)).length,before=s.heard;
+  s.heard=s.u.menu ? null : {flying,ready};
+  if(!before || !s.heard) return;
+  if(flying && !before.flying) s.player.playSound("firework.twinkle",{volume:.25});
+  else if(ready>before.ready) s.player.playSound("note.pling",{volume:.25});
+}
 function update(s) {
   const {box,player:p,g,u}=s;
   if(!p.isValid || (box && !box.isValid) || p.dimension.id!==s.dimension) return finish(p.id);
@@ -246,6 +272,7 @@ function update(s) {
   }
   const now=Date.now(), c=box && bag(box);
   let changed=false;
+  if(u.menu!==3 && now-g.time>=60000) welcomeBack(s,now);
   for(const i of c?taken(c,s.last):s.queue.splice(0)) {
     if(!c) {
       if(!s.last.includes(i)) continue;
@@ -264,6 +291,7 @@ function update(s) {
       u.trial=null;
       u.combo=0;
       u.burst=0;
+      u.waiting=0;
       u.note=u.t("resumed");
       clearEffects(u);
       if(s.mode==="virtual") {
@@ -276,12 +304,16 @@ function update(s) {
     }
     if(event) {
       changed=true;
-      p.playSound(sound[event],{volume:.4,pitch:event==="perfect"?1.1+u.combo%5*.16:1});
+      p.playSound(sound[event],{volume:.4,pitch:event==="perfect"?1.1+u.combo%5*.16:pitches[event]??1});
     }
   }
   if(u.menu===3) return;
   if(s.refresh>0) s.refresh--;
-  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); automate(g,u,now); render(s,now); }
+  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); automate(g,u,now); render(s,now); cue(s); }
+  if(u.late) {
+    u.late=false;
+    p.playSound(sound.deny,{volume:.4});
+  }
   if(changed || s.age%100===0) save(s);
 }
 world.afterEvents.playerSpawn.subscribe(({player})=>{
@@ -309,7 +341,8 @@ function enterGame(s) {
     if(s.g.total===0 && !s.g.stars) s.g.time=now;
     s.u.first=now;
   }
-  tick(s.g,now);
+  welcomeBack(s,now);
+  s.heard=null;
   // Keep the opaque HUD behind the chest during the client's opening animation.
   s.refresh=refreshTicks*2;
   render(s,now);

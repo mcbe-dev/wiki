@@ -1,5 +1,5 @@
 import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial} from "./exploration.js";
-import {addCharge,allSeals,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,earnedSeals,freshDepth,freshProgress,goalState,goldRate,headStart,nextStars,sealed,skipPrice,starPoints,surgeRate,talentMax,talents,vowChoices,vowed} from "./progress.js";
+import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,earnedSeals,freshDepth,freshProgress,goalState,goldRate,headStart,mastered,natures,nextNature,nextStars,sealed,skipPrice,starPoints,surgeRate,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
 // Rates are per real second. Keep fractional production across saves.
 export const sectors = [
   {name:"zone.0", goal:2000, factor:1},
@@ -27,21 +27,28 @@ export function read(data,now) {
   if (g.v===2) Object.assign(g,freshProgress(),{v:3});
   if (g.v===3) Object.assign(g,freshDepth(),{v:4});
   if (g.v===4 && g.goal>=contractsFrom && g.deal===null) deal(g,0);
+  g.nature??=g.stars%natures.length;
   if (g.v!==4 || !checkArchive(g) || !Array.isArray(g.levels) || g.levels.length!==3 ||
       !g.levels.every(n=>valid(n,maxLevel)) || !valid(g.zone,sectors.length-1) ||
       !valid(g.stars,maxStars) || !checkProgress(g) || !valid(g.time,Number.MAX_SAFE_INTEGER) ||
       ![g.dust,g.total,g.best,g.hits].every(v=>Number.isFinite(v) && v>=0)) throw Error("Unknown save");
   g.time=Math.min(g.time,now);
   if(g.flight) g.flight.end=Math.min(g.flight.end,now+g.flight.duration);
+  if(finished(g)) g.vow=0;
   return g;
 }
-function mult(g) { return sectors[g.zone].factor * (1+g.stars) * (1+g.levels[2]*.5); }
-export function rate(g) { const d=g.levels[0]; return (1+d*(d+2))*mult(g)*(1+.25*g.modules[0])*(g.worn===0 ? 2 : 1); }
+function mult(g) { return sectors[g.zone].factor * (1+g.stars) * (1+g.levels[2]*.5) * (1+totalDepth(g)/100); }
+// The drone and the lens gain half again at every tenth displayed level.
+export const milestoneStep=10, milestoneRate=1.5;
+const milestones=level=>Math.floor((1+level)/milestoneStep);
+const milestoneGain=level=>milestoneRate**milestones(level);
+export const nearMilestone=(g,i)=>i<2 && g.levels[i]<maxLevel && milestones(g.levels[i]+1)>milestones(g.levels[i]);
+export function rate(g) { const d=g.levels[0]; return (1+d*(d+2))*milestoneGain(d)*mult(g)*(1+.25*g.modules[0])*autoRate(g); }
 export function rateText(g) {
   const r=rate(g);
-  return r<100 ? String(r) : fmt(r);
+  return r<100 ? String(Math.round(r*10)/10) : fmt(r);
 }
-export function power(g) { const l=g.levels[1]; return Math.round((3+l*(l+3))*mult(g)*(1+.25*g.modules[1])); }
+export function power(g) { const l=g.levels[1]; return Math.round((3+l*(l+3))*milestoneGain(l)*mult(g)*(1+.25*g.modules[1])); }
 const costAt=(i,level)=>Math.ceil([12,24,80][i]*[1.68,1.72,2.06][i]**level);
 export function cost(g,i) { return costAt(i,g.levels[i]); }
 // The largest mode buys what the balance covers. Every mode offers at least one level.
@@ -56,9 +63,9 @@ export function order(g,i,mode=1) {
   }
   return {count,total};
 }
-export const priceGrowth=2.6;
+export const priceGrowth=3.2;
 // Voyages cost less under a vow in proportion to how much the locked tool is missed.
-export const vowPrice=[1,1,.7,.25];
+export const vowPrice=[1,1,.4,.15];
 export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowPrice[g.vow]); }
 // The last star can be repeated only to win the seals that are still missing.
 export const finished=g=>g.stars===maxStars && g.seals===allSeals;
@@ -93,8 +100,21 @@ export function preview(g,i,t,count=1) {
 // starts with + or - becomes an operator, so each value starts with P or _.
 export const lanes="ABCDE", impactWidth=8, amountWidth=9, idleImpact="_".repeat(impactWidth-1);
 export function start(g,t) { return {t,tab:0,trial:null,target:g.hits%5, combo:0, end:0, menu:0,
-  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0, prism:null, pick:0, nextAuto:0, skipUntil:0,
-  accent:"idle", accentUntil:0, nextComet:0, cometEnd:0, direction:-1, flightHeight:16}; }
+  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0, prism:null, pick:0, turn:0, nextAuto:0, skipUntil:0,
+  hold:0, quietUntil:0, late:false,
+  accent:"idle", accentUntil:0, nextComet:0, cometEnd:0, direction:-1, flightHeight:16, rare:false}; }
+// A result line stays while crystals are pressed. Every hit already shows its amount on the planet.
+export const holdMs=2500;
+export function hold(s,now,ms=holdMs) { s.hold=now+ms; }
+export function settle(g,s,now) {
+  if(!expire(g,s,now)) return;
+  accent(s,"D",now);
+  hold(s,now);
+  s.late=true;
+}
+// Screens that replace a button under the pointer ignore the second press of a double press.
+const quiet=(s,now)=>{ s.quietUntil=now+doubleTapMs; };
+const guarded=i=>i===11 || i===53 || i===54 || (i>=100 && i<100+talents.length);
 export function impactFields(s,now) {
   let keys="",amounts="";
   for(let j=0;j<lanes.length;j++) {
@@ -127,7 +147,7 @@ function cashIn(g,s,i,now) {
   impact(s,i,"viol",n,now);
   accent(s,"V",now);
   s.note=s.t("banked",streak,fmt(n));
-  return "surge";
+  return "bank";
 }
 function impact(s,i,tint,n,now) {
   const j=s.cursor, pulse=s.impacts[j]?.pulse===1 ? 0 : 1;
@@ -142,13 +162,14 @@ function aim(s,i,now,rand) {
   s.prism={at:plain[Math.floor(rand()*plain.length)],end:now+prismMs};
 }
 // Start the clock when the play view can actually create the moving button.
-export const crossingMs=3600, flightRange=16;
+export const crossingMs=3600, flightRange=16, rareChance=1/8, rareRate=5;
 export function comet(s,now,rand=Math.random,every=24000) {
-  if(!s.first || s.menu) return -1;
+  if(!s.first || s.menu || s.trial) return -1;
   if(now>=(s.nextComet || s.first+8000)) {
     // Pick uniformly among the other headings and draw a fresh vertical offset.
     s.direction=s.direction<0 ? Math.floor(rand()*4) : (s.direction+1+Math.floor(rand()*3))%4;
     s.flightHeight=Math.floor(rand()*(2*flightRange+1));
+    s.rare=rand()<rareChance;
     s.cometEnd=now+crossingMs;
     s.nextComet=now+every;
   }
@@ -173,9 +194,10 @@ function claim(g,s,now) {
   } else if(!goal.contract) {
     if(goal.tab!==undefined && !s.trial) s.tab=goal.tab;
     s.note=s.t("how."+goal.how);
+    hold(s,now);
     return "menu";
   } else {
-    if(now>=s.skipUntil) { s.skipUntil=now+skipMs; s.note=s.t("skipask",skipPrice); return "menu"; }
+    if(now>=s.skipUntil) { s.skipUntil=now+skipMs; s.note=s.t("skipask",skipPrice); hold(s,now,skipMs); return "menu"; }
     if(now<s.skipUntil-skipMs+doubleTapMs) return "";
     if(g.chips<skipPrice) { s.note=s.t("needchips",skipPrice-g.chips); return "deny"; }
     g.chips-=skipPrice;
@@ -194,35 +216,49 @@ function overcharge(g,s,now) {
   g.bursts++;
   s.prism=null;
   s.burst=now+burstMs(g);
-  s.note=s.t("overcharged",burstRate);
+  s.note=s.t("overcharged",burstRate(g));
   accent(s,"B",now);
   return "travel";
 }
 function rebirth(g,s,now) {
   const {v,time,dust,levels,zone,...kept}=g,seals=earnedSeals(g),won=seals!==g.seals;
-  Object.assign(g,fresh(now),kept,{stars:nextStars(g,maxStars),seals,vow:s.pick});
+  Object.assign(g,fresh(now),kept,{stars:nextStars(g,maxStars),seals,vow:s.pick,nature:nextNature(g,s.turn),chips:g.chips-turnPrice*s.turn});
   g.levels=[0,1,2].map(k=>k<2 && !vowed(g,k) ? headStart(g) : 0);
-  Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:3,note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t("reborn",g.stars+1)});
-  accent(s,"B",now);
-  return "travel";
+  const choose=starPoints(g)>0 && !mastered(g);
+  Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:choose ? 3 : 0,
+    note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t(choose ? "reborn" : "rebornonly",g.stars+1)});
+  quiet(s,now);
+  accent(s,"N",now,1500);
+  return "born";
+}
+// Turning past the last nature or past the available chips returns to the free one.
+function turnNature(g,s) {
+  const next=s.turn+1;
+  if(!s.turn && g.chips<turnPrice) return "deny";
+  s.turn=next<natures.length && g.chips>=turnPrice*next ? next : 0;
+  return "menu";
 }
 const tabKeys=[49,50,51,95],vowKeys=[114,125,126,127];
 function learn(g,s,k,now) {
-  if(g.talents[k]===talentMax) { s.note=s.t("maxresearch"); return "deny"; }
-  if(starPoints(g)<1) { s.note=s.t("needstars"); return "deny"; }
+  if(g.talents[k]===talentMax) { s.note=s.t("max"); return "deny"; }
+  const short=talentPrice(g.talents[k])-starPoints(g);
+  if(short>0) { s.note=starPoints(g) ? s.t("needpoints",short) : s.t("needstars"); return "deny"; }
   g.talents[k]++;
   s.note=s.t("learned",s.t("talent."+k));
   accent(s,"L"+k,now);
-  return "buy";
+  return "surge";
 }
+const lasting=new Set(["deny","surge","bank","travel","born"]);
 export function act(g,s,i,now,rand=Math.random) {
   const result=press(g,s,i,now,rand);
   if(result==="deny") accent(s,"D",now);
+  if(lasting.has(result) && !s.waiting) hold(s,now);
   return result;
 }
 function press(g,s,i,now,rand) {
   tick(g,now);
-  expire(g,s,now);
+  settle(g,s,now);
+  if(now<s.quietUntil && guarded(i)) return "";
   if (i===9) { clearEffects(s); s.menu=s.menu ? 0 : 1; return "menu"; }
   if (s.menu===1 && i===10) return "exit";
   if (s.menu===1 && i===14) return "options";
@@ -232,6 +268,7 @@ function press(g,s,i,now,rand) {
     s.pick=pick;
     return "menu";
   }
+  if (s.menu===2 && i===129) return g.stars ? turnNature(g,s) : "deny";
   if (s.menu===2 && i===11 && g.zone===sectors.length-1 && g.dust>=price(g) && g.records[g.zone]>0 && !g.flight?.kind && !finished(g))
     return rebirth(g,s,now);
   if (s.menu) return "";
@@ -242,9 +279,9 @@ function press(g,s,i,now,rand) {
   if (i===96 && s.tab===0) { s.bulk=(s.bulk+1)%bulkModes.length; return "menu"; }
   if (i>=100 && i<100+talents.length && s.tab===3) return learn(g,s,i-100,now);
   if (i>=49) {
-    if(i===52 && !s.trial) { s.burst=0; s.prism=null; }
+    if(i===52 && s.tab===1 && !s.trial) { s.burst=0; s.prism=null; s.cometEnd=0; }
     const result=explore(g,s,i,now,rate(g),rand);
-    if(result==="surge") accent(s,"H",now);
+    if(result==="surge") { quiet(s,now); accent(s,"H",now); }
     if(result==="buy" && i>=120) accent(s,"K"+(i-120),now);
     if(result==="buy" && i>=56 && i<=58) accent(s,"M"+(i-56),now);
     return result;
@@ -255,8 +292,9 @@ function press(g,s,i,now,rand) {
     accent(s,"C",now);
     g.comets++;
     addCharge(g,25);
-    s.note=s.t("caught",fmt(give(g,cometSeconds(g)*rate(g))));
-    return "surge";
+    const n=give(g,cometSeconds(g)*(s.rare ? rareRate : 1)*rate(g));
+    s.note=s.rare ? s.t("caughtrare",rareRate,fmt(n)) : s.t("caught",fmt(n));
+    return s.rare ? "travel" : "surge";
   }
   if (i<0 || i>8) return "";
   if (i<5) {
@@ -268,18 +306,18 @@ function press(g,s,i,now,rand) {
     s.end=now+comboMs(g);
     if (hit && !s.trial) aim(s,i,now,rand);
     const surge=hit && s.combo%5===0;
-    const n=give(g,power(g)*(hit ? surge ? surgeRate(g) : goldRate(g) : 1)*(boosted?burstRate:1));
+    const n=give(g,power(g)*(hit ? surge ? surgeRate(g) : goldRate(g) : 1)*(boosted?burstRate(g):1));
     if(!boosted) addCharge(g,hit?5:1);
     g.best=Math.max(g.best,s.combo);
     g.hits++;
     impact(s,i,tint,n,now);
-    s.note=surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
+    if(now>=s.hold) s.note=surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
     if(s.trial) {
       const result=hitTrial(g,s,hit,i,rand);
       if(result==="travel") accent(s,"B",now);
       return result;
     }
-    return surge ? "surge" : hit ? "perfect" : "mine";
+    return surge ? "chain" : hit ? "perfect" : "mine";
   }
   if(s.tab!==0) return "";
   const k=i-5;
@@ -288,9 +326,10 @@ function press(g,s,i,now,rand) {
   if(i===8 && !g.records[g.zone]) {
     s.tab=1;
     s.note=s.t("earn");
+    quiet(s,now);
     return "menu";
   }
-  if(i===8 && s.trial) { s.tab=1; s.note=s.t("finishtrial"); return "deny"; }
+  if(i===8 && s.trial) { s.tab=1; quiet(s,now); s.note=s.t("finishtrial"); return "deny"; }
   if(i===8 && g.zone===3 && g.flight?.kind) { s.tab=1; s.note=s.t("claimfirst"); return "deny"; }
   if(i===8 && g.zone===sectors.length-1 && finished(g)) { s.note=s.t("complete"); return "deny"; }
   const batch=i<8 ? order(g,k,bulkModes[s.bulk]) : null;
@@ -301,15 +340,19 @@ function press(g,s,i,now,rand) {
   }
   if (batch) {
     g.dust-=needed;
+    const passed=k<2 ? milestones(g.levels[k]+batch.count)-milestones(g.levels[k]) : 0;
     g.levels[k]+=batch.count;
     accent(s,"U"+k,now);
-    s.note=s.t("upgrade",s.t(tools[k]),levelText(g,k));
-    return "buy";
+    s.note=passed ? s.t("milestone",s.t(tools[k]),levelText(g,k),Math.round(milestoneRate**passed*100)/100) :
+      s.t("upgrade",s.t(tools[k]),levelText(g,k));
+    return passed ? "surge" : "buy";
   }
   if (g.zone===sectors.length-1) {
     clearEffects(s);
     s.pick=vowChoices(g,maxStars)[0];
+    s.turn=0;
     s.menu=2;
+    quiet(s,now);
     return "menu";
   }
   g.dust-=needed;

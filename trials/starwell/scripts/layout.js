@@ -6,14 +6,14 @@ export const pages=[
   [70,52,53,54,55,60,61,62,64,65,66,67,68,69,81,84,86,87],
   [70,56,57,58,71,72,73,74,75,76,77,78,79,80,83,120,121,122,123],
   [100,101,102,103,104,105,106,107,108,109,110,111,112,113],
-  [10,11,14,36,37,38,114,125,126,127,116,117,118,119,124,128]
+  [10,11,14,36,37,38,114,125,126,127,116,117,118,119,124,128,129,130]
 ];
 export const virtualIndex=new Map(common.map((id,i)=>[id,i]));
 for(const page of pages) page.forEach((id,i)=>virtualIndex.set(id,common.length+i));
 export const startSlot=53;
 virtualIndex.set(63,startSlot);
 export const pageIndex=(menu,tab)=> menu?4:tab;
-export const inputs=[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58,91,93,95,96,100,101,102,103,104,105,114,120,121,122,123,125,126,127];
+export const inputs=[0,1,2,3,4,5,6,7,8,9,10,11,14,42,43,49,50,51,52,53,54,55,56,57,58,91,93,95,96,100,101,102,103,104,105,114,120,121,122,123,125,126,127,129];
 export const MARK="starwell:input/v1",TAG="§b§w§3§a§9";
 export const eventIn="starwell:vc_request",eventOut="starwell:vc_reply";
 export function decodeEvent(message) {
