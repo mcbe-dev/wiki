@@ -5,6 +5,10 @@ sidebar_position: 8
 sources: [bedrock-wiki, ms-learn, bedrock-samples, private-research]
 ---
 
+import Chime from '@site/src/examples/Chime.mdx';
+import ChimeEvents from '@site/src/examples/ChimeEvents.mdx';
+import ChimeDefinition from '@site/src/examples/ChimeDefinition.mdx';
+
 # 사운드
 
 이 페이지의 바탕은 Bedrock Wiki(커밋 0930b39)와 Microsoft Learn(a9fd1c0)이고, 마지막 절은 커뮤니티 조사의 사운드 관련 단편이다.
@@ -150,6 +154,47 @@ RP/sounds.json
 ```
 
 측정: 맵 소리를 `spawn`, `hurt` 이벤트에 걸고 자막으로 확인하려 했으나 변형 자막이 뜨지 않았다. 로그에는 오류가 없었다. 변형이 실제로 소리를 바꾸는지는 재지 못했다 `{실측}`.
+
+## 엔티티를 사용했는데 소리만 안 날 때
+
+문이 열리는데 소리만 안 나면 **상호작용이 성공했는지**와 **소리 이름을 어떻게 해석하는지**를 따로 확인한다. 금고가 열리는 소리는 `"play_sounds": ["vault.open_shutter"]`로 시험한다. 여기에는 게임이 아는 사운드 이벤트 이름이 들어간다. 직접 만든 `aw.chime`을 연결하려면 RP 루트의 `sounds.json`에서 **이 엔티티의 해당 이벤트**에 연결한다.
+
+**BP · `minecraft:interact.interactions[0]`**
+
+<Chime />
+
+**RP · `sounds.json`**
+
+<ChimeEvents />
+
+**RP · `sounds/sound_definitions.json`**
+
+<ChimeDefinition />
+
+`RP/sounds/aw_chime.ogg`와 `texts/ko_KR.lang`의 `subtitles.aw.chime=종이 울린다`를 준비한다. BP에서 `aw:press`는 표시등 속성을 뒤집는다. 자막을 켠 스크립트 없는 예제에서 종을 네 번 누르면 매번 같은 자막이 나오고 표시등은 켜짐과 꺼짐을 번갈아 보였다. `{실측}`
+
+![직접 만든 종을 한 번 눌렀을 때 청록색 표시등과 종이 울린다 자막](/img/design/addon-runtime/chime-demo-1.jpg)
+
+### 이름과 경로를 바꿔 비교하기
+
+| 입력 | 관찰한 결과 |
+| --- | --- |
+| `play_sounds`에 `vault.open` 또는 `aw.chime` | 상호작용과 `aw:press`는 성공했다. `LevelSoundEvent` 이름은 `undefined`였고 자막이 없었다. `vault.open`을 배열로 감싸도 같았다. |
+| `play_sounds`에 `vault.open_shutter` | 문자열과 한 원소 배열 모두 매핑 전에는 금고 자막이 떴다. [공식 예제의 배열 형식](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable)을 쓴다. |
+| 이벤트 액션 [`play_sound.sound`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/play_sound?view=minecraft-bedrock-stable)에 `vault.open` | 유효한 `sound`가 필요하다는 콘텐츠 오류가 남았다. `vault.open_shutter`는 매핑에 따라 금고나 종 자막이 떴다. |
+| `Dimension.playSound`에 `vault.open` 또는 `aw.chime` | 같은 RP에서 두 이름을 직접 정의하고 각각 호출하면 `PlaySound`와 서로 다른 커스텀 자막을 확인할 수 있었다. |
+
+`on_interact`만 뺀 대조군에서도 `before`와 `after`가 기록됐고 `milk`에 연결한 종 자막이 떴다. 반대로 `play_sounds`와 스크립트에서 동시에 재생하면 한 번 클릭해도 소리 패킷이 두 개 왔다. 한 경로만 선택한다. `{실측}`
+
+### 클릭 자체가 안 잡히는 경우
+
+두 월드에서 124번 클릭했다. 상호작용 전후 이벤트가 모두 잡힌 81회 중 `aw:press`는 79회였다. 나머지 두 번은 위에서 `on_interact`를 생략했다. 전후 이벤트가 아예 없을 때는 거리를 줄여 본다. 시선 검색의 최대 거리를 7로 두면 124회 모두 엔티티가 잡혔다.
+
+정면에서 수평으로 조준하고, 플레이어 발 위치부터 **크기를 적용한 충돌 상자 앞면**까지의 간격을 바꿨다. 서바이벌에서는 2.9999블록에서 성공하고 3.0에서 실패했다. 크리에이티브에서는 5.69에서 성공하고 5.70에서 실패했다. 너비 1에 `scale` 3과 투명화 효과를 적용하고 `renders_when_invisible`을 켠 경우에도 서바이벌 2.999와 크리에이티브 5.69에서 상호작용과 금고 자막을 모두 확인했다. 이 배치에서 시선 검색의 `distance` 값은 위 간격보다 0.1 작았다. `{실측}`
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 월드마다 BP·RP 한 쌍, 최소 엔진 1.26.70, 엔티티 형식 1.21.90, 계측용 `@minecraft/server` 2.12.0. 패킷과 한국어 자막으로 판별했다. 실제 출력 음량, 비스듬한 조준, 모바일과 원격 플레이는 확인하지 않았다.
+
+[재현 절차와 스크립트 없는 종 만들기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#chime) · [클릭별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chime.json) · [이벤트 이름 변환](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chime.md)
 
 ## 바닐라 사운드 교체
 

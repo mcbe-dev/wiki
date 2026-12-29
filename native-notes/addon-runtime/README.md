@@ -280,3 +280,7 @@
 ## hand-lens
 
 [손에 든 아이템의 ID, 태그와 컴포넌트](hand-lens.md)
+
+## chime
+
+[상호작용에서 직접 만든 소리 연결하기](chime.md)

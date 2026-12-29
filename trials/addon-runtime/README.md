@@ -1692,3 +1692,22 @@ python -B trials/addon-runtime/hand-lens/measure.py
 2. `demo`는 서버 모듈 2.12.0이다. 앞쪽 +Z와 위쪽에 10블록을 비워 두고 `/scriptevent lens:board show`로 판을 만든다. 청록은 Molang, 노랑은 BP의 자기 장비 검사, 보라는 새 스택에서 반환된 스크립트 객체다. [원본 PNG](../../static/img/content/hand-lens/board.png)에서 99개 표시를 읽는 마지막 명령은 Pillow가 필요하다. 판을 치울 때 `/scriptevent lens:board clear`를 실행한다.
 3. 플레이어가 결과표의 11가지 장비 조합을 직접 들고 `/scriptevent lens:board read`로 양손을 확인한다. 커스텀 엔티티의 스크립트 장비 컴포넌트가 없어 판에는 `replaceitem`과 `hasitem`을 사용했다. 아이템마다 같은 타입의 새 스택으로 읽은 내용과 실제 플레이어가 든 스택을 별도로 대조했다.
 4. `invalid`는 RP `scripts.initialize`에서 후보 쿼리 4개를 거부하는 로그를 확인한다. `older`는 BP 엔티티 형식만 1.21.120으로 바꾼다. 마지막 두 단계는 배포본을 만들지 않는다. 각 로그는 종료 후 확인했다.
+
+## chime
+
+[금고와 종의 실험 팩](chime.mjs) · [실험용 계측](chime-lab.js) · [클릭 기록](results/chime.json) · [화면](results/screens/chime) · [네이티브 대조](../../native-notes/addon-runtime/chime.md)
+
+```sh
+node trials/addon-runtime/chime.mjs CounterBell.mcaddon
+node trials/addon-runtime/chime.mjs bell-world
+node trials/addon-runtime/chime.mjs bell-lab-a a
+node trials/addon-runtime/chime.mjs bell-lab-b b
+node --test scripts/chime.test.mjs
+```
+
+2026-12-29 Windows 정식판 1.26.71.1, 로컬 평지 월드 3개, 명령 허용, 실험 기능 끔, 각 월드에 한 쌍만 적용했다. 생성기는 새 폴더에 월드용 BP·RP와 두 활성 목록만 쓴다. A와 B의 팩 UUID가 겹치므로 별도 시험 월드를 사용한다. 배포용 파일은 별도 UUID를 쓴다. [직접 합성한 종소리](chime.ogg)는 44.1 kHz, 0.53초, 659.25·986·1586 Hz의 감쇠 사인파를 합친 모노 Vorbis다.
+
+1. **시연**에는 스크립트가 없다. 자막을 켜고 빈손으로 탁 트인 평지에서 `/tp @s ~ ~ ~ 0 0`, `/summon aw:counter_bell ~ ~ ~3 0 0`을 실행한다. 정면에서 앞 자막이 사라진 뒤 다음 클릭을 한다. 네 번 모두 종 자막이 뜨고 청록색 불은 [켜짐](../../static/img/design/addon-runtime/chime-demo-1.jpg)과 [꺼짐](../../static/img/design/addon-runtime/chime-demo-2.jpg)을 반복한다. 실측은 생성한 월드 폴더에서 진행했고 OS의 파일 가져오기 화면은 시험하지 않았다.
+2. **A와 B**는 `@minecraft/server` 2.12.0을 사용한다. 한국어 자막을 켜고 `/tp @s 0.5 -60 0.5 0 0`, `/scriptevent aw:bell set bare 3`을 차례로 실행한다. 로그의 `ready`가 나온 다음 빈손으로 한 번 사용한다. 420ms 뒤 화면을 남기고 `/scriptevent aw:bell check`로 상태를 읽는다. 매번 새 엔티티를 부른다. 각 행의 `mode`, `actor`, `z`가 게임 모드와 `set`의 두 인수다. `/scriptevent aw:bell off`로 마지막 엔티티를 치운다.
+3. A의 `custom`은 의도한 잘못된 `play_sound.sound` 대조다. A의 표시등은 반대쪽을 향하므로 이벤트와 속성으로 판정한다. B에서 `bare`, `own`, `array`를 비교하고 별도로 `/scriptevent aw:bell ref vault.open`, `/scriptevent aw:bell ref aw.chime`, `/scriptevent aw:bell ref vault.open_shutter`를 실행한다. `pair`에서는 `milk`와 스크립트 재생이 한 번씩 들어온다.
+4. 클릭 전후 이벤트와 `aw:press`는 게임 틱으로, 소환과 상호작용 트랜잭션·사운드는 수신 순번으로 기록했다. 두 시계는 직접 빼지 않는다. 다음 소환 전까지 같은 종류와 좌표를 맞춘다. 직접 재생과 강제 이벤트는 124회에서 제외했다. `results/chime.json`의 `imaging`에 자막과 표시등의 측정 범위가 있다. 거리는 정면 간격으로 해석하고, 음량과 다중 플레이로 확장하지 않는다.
