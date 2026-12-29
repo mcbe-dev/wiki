@@ -220,3 +220,7 @@
 ## fluid-lanes
 
 [옆과 위의 원천, 수로의 낙차와 낙하 뒤 수위](fluid-lanes.md)
+
+## holdtag
+
+[HUD에 표시되는 눌림과 플레이어 입력, 태그 유지](holdtag.md)

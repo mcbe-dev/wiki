@@ -304,6 +304,45 @@ For contact, read `damagingEntity` and `hitEntity` from `entityHitEntity`. To co
 
 Eye height in other poses, mobile touch controls, remote server ordering and a maximum input rate remain untested.
 
+import HoldTag from '@site/src/examples/HoldTag.mdx';
+
+### Keep a tag only while a button is held
+
+**To charge a skill while the player holds Jump, read the existing Jump input.** Place this code in the behavior pack's `scripts/main.js`. It assigns `aw_jump` to Jump and `aw_sneak` to Sneak. Remove one line from `bindings` if you only need one button. The usual jump and sneak actions still work.
+
+<HoldTag />
+
+Check `player.hasTag("aw_jump")` when applying the effect. Tags can survive a save. Clear them on spawn and check each online player every tick, writing only when the tag disagrees with the input. Reserve these two names for this pack to avoid overwriting another pack's changes.
+
+**Try it in a new world.** With the wiki dependencies installed, run `node trials/addon-runtime/holdtag.mjs hold-demo`. Open the resulting `hold-demo/HoldTag.mcpack` and enable just that behavior pack. The action bar should show `Jump ON` while you hold Jump and `Jump OFF` after release. If you already use the action bar, remove the import of `holdtag-meter.js` from `main.js`. This starter pack keeps the existing HUD.
+
+| Holding the usual Jump key | After release |
+| --- | --- |
+| ![The action bar shows only Jump on](/img/design/addon-runtime/holdtag-starter.jpg) | ![The action bar shows both tags off](/img/design/addon-runtime/holdtag-off.jpg) |
+
+`{measured}` Windows release 1.26.71.1, local Creative, experiments off, stable `@minecraft/server` 2.12.0. The screenshots above use the behavior pack alone. Separate test worlds used one behavior pack and one HUD resource pack to record both tags and button states every tick.
+
+| Input | Observation |
+| --- | --- |
+| Jump down, Sneak down, Jump up, Sneak up | Jump only → both → Sneak only → both off |
+| Open the inventory while holding a key | Each key tested separately sent `Released` before key-up. The tag stayed off when closing the inventory with the key still down. |
+| Save and leave while holding Sneak, release the key and rejoin | `aw_sneak` was still present before the first update. The script removed it on the same tick. |
+| Tap Jump six times | Six press events produced five tagged intervals. One press and release landed in the same tick. |
+
+To count brief taps, subscribe to [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) and handle each event with `button === InputButton.Jump` and `newButtonState === ButtonState.Pressed`. [`getButtonState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getbuttonstate) gives the state at the time of the query.
+
+#### Can a custom HUD button send the same signal?
+
+`{measured}` A mouse click on a HUD button mapping `button.menu_select` to `button.jump` showed the blue pressed state and green underline. The player input event count was zero and both tags stayed off. `button.sneak` and a custom ID gave the same result. Buttons on the same screen switched the selected hotbar slot from 1 to 8 to 5. The underline means the UI saw that event at least once.
+
+| Jump key during gameplay | Clicking Jump on a HUD configured as a menu |
+| --- | --- |
+| ![The Jump key turns the Jump tag on](/img/design/addon-runtime/holdtag-control.jpg) | ![The Jump button is blue with the tag still off](/img/design/addon-runtime/holdtag-click.jpg) |
+
+Configuring the HUD as a menu to accept mouse clicks also suppressed the regular Jump and Sneak inputs. We repeated the test on a **HUD with working gameplay keys**. Mapping the number 2 to `button.jump` lit the underline alone. The actual Jump key turned on the tag in the same world. A slot change cannot tell you when the player released a button.
+
+`{docs}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable) lists only `Jump` and `Sneak`. Touch Sneak reports a press of one tick or less even when held, so it cannot tell you when the finger lifts. Mobile touch and remote servers remain untested. [Procedure and tick logs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD handlers and the script query](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
+
 ## Community notes
 
 Below are details and pitfalls of event and combat behavior gathered from the community research.
@@ -378,7 +417,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### Input and click detection
 
-- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton` has only Jump and Sneak (no WASD, attack or sprint), and auto jump does not fire. `InputButton.Sneak` on touch is a 1-tick pulse. It does not fire while the inventory screen is open, and a Jump input does not guarantee an actual jump.
+- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton` has only Jump and Sneak (no WASD, attack or sprint), and auto jump does not fire. A Jump input does not guarantee an actual jump. See [release on inventory entry and touch limits](#keep-a-tag-only-while-a-button-is-held).
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()` (Vector2 x,y; it updates even when input permissions block movement, so it is useful for drone/mount control), `lastInputModeUsed`. `getButtonState(InputButton.Jump)` was `Pressed` while the key was held even with the `Movement` and `Jump` permissions off `{measured}` ([measurement record](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **The Identify Block (pick block) key** cannot be read as an input from scripts.
 - **State properties**: `isSneaking`, `isSprinting` (read-only, useless when movement is disabled), `isJumping` (true while climbing scaffolding), `isOnGround`, `isFalling`, `isClimbing` (ladders only), `isInWater`, `isGliding` (read-only), `isSleeping`. The only sneak event is `entityStartSneaking` (added ~2026-05, no stop), so polling every tick is also cheap enough. There is no sleep start event (poll `isSleeping`).

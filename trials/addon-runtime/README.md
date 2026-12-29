@@ -1388,3 +1388,31 @@ node --test scripts/fluid-lanes.test.mjs
 - `fed`와 `stopped`는 옆만, 위만, 옆과 바로 위, 옆과 두 칸 위, 옆과 바로 위에 바닥 구멍을 더한 경우다. 각 문자열은 서쪽·바로 위·가운데·바로 아래 순이며 `-`는 측정 대상 밖이다. 120틱 공급하고 두 공급원을 같이 지워 160틱 후 판독한다. 세 번째 조합에서 산성액은 원본 `008-` → `...-`, 보완판 `000-` → `1.0-`였다. 보완판과 물은 이 조합에서만 새 원천이 남았다.
 - 좌우 낙차까지의 거리는 `legend.dropsWestEast` 순서이며 0은 낙차 없음이다. `first`는 처음 20틱 동안 한 틱 간격으로 읽은 첫 도달 시점과 좌우 두 칸이다. `top` 8개 문자열은 원천 좌우 일곱 칸과 가운데를 서쪽부터 읽은 값이다. `below`는 좌우 낙차 아래다. `distance`가 붙은 행은 윗단의 수평 거리 1 또는 7, 낙하 세 칸, 바닥 옆 여덟 칸이다. 단계는 16진수 한 자리로 기록해 `f`는 15다. 물은 실제 `liquid_depth`, 커스텀 액체는 배치된 블록의 역할과 대조한 스크립트 수위다.
 - `spread`는 160틱 후, `empty`는 위 원천을 지운 뒤 240틱 후, `repeat`는 다시 부은 뒤 160틱 후다. [수로](../../static/img/content/custom-fluid/lanes.jpg)와 [폭포](../../static/img/content/custom-fluid/falls.jpg)는 원본 재주입 뒤의 화면이다. 입장한 두 월드의 시작 틱을 각각 빼면 59행 중 산성액의 `fed`와 `stopped`만 다르다. 이 배치에서는 양동이, BDS, 모바일, 멀티플레이를 시험하지 않았다.
+
+## holdtag
+
+Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플레이 끔, `@minecraft/server` 2.12.0, 엔진 하한 1.26.70. [태그 처리](holdtag.js) · [상태 표시](holdtag-meter.js) · [팩 생성기](holdtag.mjs) · [관측기](holdtag-probe.js) · [첫 갱신 전 검사](holdtag-first.js) · [입력·태그·이벤트 기록](results/holdtag.json) · [네이티브 판독](../../native-notes/addon-runtime/holdtag.md) · [기록 검사](../../scripts/holdtag.test.mjs)
+
+`node trials/addon-runtime/holdtag.mjs "$out/holdtag"`를 새 경로에 실행한다. 처음 써 볼 때는 **HoldTag.mcpack**만 가져와 새 월드에서 행동 팩을 켠다. [점프 키를 눌렀을 때](../../static/img/design/addon-runtime/holdtag-starter.jpg)와 [놓은 뒤](../../static/img/design/addon-runtime/holdtag-off.jpg)를 비교한다. 이 두 화면은 같은 파일을 월드에 직접 포함한 `starter`에서 얻었다. `.mcpack` 가져오기 화면은 시험하지 않았다. `holdtag-meter.js`는 2틱마다 액션바를 쓴다. 표시가 필요 없으면 그 파일의 import를 뺀다.
+
+### 시험용 월드와 기록 읽기
+
+키를 재배치하거나 메뉴로 바꾸는 실험 RP는 전용 월드에서만 쓴다. 위의 `world.mjs` 절차에 `"$out/holdtag/hud"` 같은 조건 폴더를 지정한다. 네 조건은 모두 BP 하나와 RP 하나다. `hud`는 숫자 키 1–6 매핑을 교체하고 `pointer`는 추가로 `should_steal_mouse: false`를 준다. `early`는 `hud`에서 버튼 위치를 내리고 첫 갱신 전 관측기를 더한다. `menu`는 `early`에 `should_steal_mouse: false`, `is_showing_menu: true`, `absorbs_input: true`를 함께 준다. 네 조건 모두 `always_accepts_input: true`다. 설정 하나씩의 효과는 분리하지 않았다.
+
+각 입력 전 `/scriptevent aw:hold native-jump`처럼 기록 이름을 주고, 입력 뒤 `/scriptevent aw:hold stop`으로 닫는다. `read`는 즉시 한 행을 추가하고 `dump`는 모아 둔 행을 채팅으로 보낸다. 이 실험은 Bedrock MCP의 키·마우스·가상 패드 입력과 채팅창을 열지 않는 명령 전송을 사용했다. 직접 시험할 때도 키를 누른 상태에서 채팅창을 열면 입력 조건이 달라진다. 화면 전환 중의 `read`는 생략하고 시작·종료 사이의 틱 기록을 보거나 별도 명령 블록을 쓴다.
+
+- `inputs`와 `tags`의 두 자리는 점프·웅크리기 순이다. `1`은 Pressed 또는 태그 있음이다. `samples`는 [첫 틱, `입력/태그/0부터 센 칸`, 연속 틱 수]로 묶었다. 31구간의 1,595틱에서 갱신 뒤 두 비트가 모두 입력과 일치했다. `button`은 `playerButtonInput`의 전환이고 `slot`은 `playerHotbarSelectedSlotChange`다. `stop`의 `events`는 버튼 전환만 센다.
+- 종료 후 `AW-HOLD` 콘텐츠 로그 163행과 채팅 수신 기록을 맞췄다. 갱신 전 `before` 4행은 파일에만 남겼고 나머지 159행은 일치했다. `active`는 저장하고 나간 월드의 BP·RP ID 순이며 `null`은 RP가 없는 경우다. 여러 월드의 틱은 서로 비교하지 않는다.
+
+### 키와 HUD 버튼 대조
+
+1. `hud`에서 숫자 4를 눌러 8번 칸으로 바뀌는지 보고, 2·3·1을 길게 눌렀다 놓는다. 각각 `button.jump`, `button.sneak`, `button.aw_hold` 밑줄은 켜지지만 버튼 이벤트는 0회였다. 숫자 6은 인벤토리를 열었다. `early`에서도 [실제 점프 키](../../static/img/design/addon-runtime/holdtag-control.jpg), [숫자 2](../../static/img/design/addon-runtime/holdtag-global.jpg), [숫자 4](../../static/img/design/addon-runtime/holdtag-bar.jpg) 순서로 대조했다. 초록 밑줄은 UI가 대상 ID를 받은 이력이다. 손을 뗀 뒤에도 남았다.
+2. `pointer`에서 8번 칸 버튼과 Jump를 차례로 마우스로 누르면 주황 hover만 보였고 선택은 그대로였다. 숫자 4는 선택을 바꿨다. `menu`에서는 마우스로 Slot 8 → [Jump](../../static/img/design/addon-runtime/holdtag-click.jpg) → Sneak → [Custom](../../static/img/design/addon-runtime/holdtag-custom.jpg) → Slot 5 순으로 눌렀다. 파란 pressed 상태와 밑줄, 1 → 8 → 5번 칸 전환을 확인했다. 가운데 세 번의 이벤트는 모두 0회였다. 이 메뉴 설정에서는 일반 점프·웅크리기 키도 이벤트가 없었고 Bag 클릭 후 밑줄은 켜졌지만 HUD가 유지됐다.
+3. `hud`에서 Space, Shift, 두 키 겹치기와 Windows 가상 패드 A·B를 시험했다. 단독 입력마다 Pressed와 Released가 하나씩 왔다. 겹치기는 `00 → 10 → 11 → 01 → 00`이었다. `brief`는 10·15·20·25·30·35ms를 요청해 540ms씩 간격을 뒀다. 32,229틱에는 두 이벤트가 모두 왔지만 상태와 태그는 모두 `00`이었다. 이 수치를 물리 키의 감지 시간으로 해석하지 않는다.
+4. `inv-jump`와 `inv-sneak`에서 키 누름 → E로 연 인벤토리 → 키 놓음 → Esc로 복귀 순서로 매 단계 `read`를 보냈다. `held-inv-*`는 열린 동안 키를 떼지 않고 복귀한 뒤 놓았다. 네 번 모두 열기 전만 해당 태그가 있었고 창을 연 뒤 첫 판독에서 사라졌다. 창 안에서 새로 두 키를 누른 `in-menu`도 이벤트가 없었다.
+
+### 저장된 태그 제거
+
+`hud`에서는 점프를 누른 채, `early`에서는 웅크리기를 누른 채 저장하고 나갔다. 메인 메뉴에서 키를 놓고 같은 월드를 열었다. 이어 별도 고장 재현으로 각 월드의 `/scriptevent aw:hold seed`를 실행하고 다시 저장·재입장했다. 이 명령은 해당 세션에만 갱신 뒤 두 태그를 강제로 붙인다. 초보용 팩에는 없다.
+
+`early`에서 첫 재입장의 27,845틱과 강제 저장 후 재입장의 28,270틱을 비교한다. 갱신 전 `before`에서 각각 `01`, `11`이었고 같은 틱의 `first`에서 이미 `00`이었다. 두 번 모두 `spawn` 관측도 그 다음이었다. 이 순서에서 매 틱 비교만으로 먼저 지워졌고, 스폰 콜백 단독의 효과는 측정하지 않았다. `hud`는 사전 관측기가 없어 복귀 후 꺼짐까지만 확인했다. 종료 순간에 해제 이벤트가 항상 온다거나 저장 전 태그가 지워진다고 가정하지 않는다. 모바일 터치·원격 서버·실제 다중 접속은 미검증이다.

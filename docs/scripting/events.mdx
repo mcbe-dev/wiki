@@ -304,6 +304,45 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 
 다른 자세의 눈높이, 모바일 터치, 원격 서버에서의 이벤트 순서와 초당 입력 상한은 확인하지 않았다.
 
+import HoldTag from '@site/src/examples/HoldTag.mdx';
+
+### 버튼을 누르는 동안만 태그 붙이기
+
+**점프 키를 누를 때만 충전하려면 기존 점프 입력을 읽는다.** 아래 코드를 행동 팩의 `scripts/main.js`에 넣으면 점프에 `aw_jump`, 웅크리기에 `aw_sneak`가 붙는다. 한 가지만 쓰려면 `bindings`에서 다른 줄을 지운다. 기본 점프·웅크리기 동작도 그대로 작동한다.
+
+<HoldTag />
+
+효과를 줄 때 `player.hasTag("aw_jump")`로 검사한다. 기존 태그가 남을 수 있어 스폰 시 지우고, 매 틱 접속한 각 플레이어의 입력과 태그가 다를 때만 고친다. 두 이름은 이 팩 전용으로 쓴다. 다른 팩도 같은 태그를 바꾸면 서로 덮어쓴다.
+
+**새 월드에서 확인하기.** 위키 저장소에서 의존성을 설치한 뒤 `node trials/addon-runtime/holdtag.mjs hold-demo`를 실행한다. 새로 생긴 `hold-demo/HoldTag.mcpack`을 열어 행동 팩 하나만 활성화한다. 점프 키를 누르면 액션바에 `Jump ON`, 놓으면 `Jump OFF`가 뜬다. 다른 액션바가 있다면 `main.js`에서 `holdtag-meter.js`를 불러오는 줄을 뺀다. 이 초보용 팩은 기존 HUD를 유지한다.
+
+| 기본 점프 키를 누르는 중 | 키를 놓은 뒤 |
+| --- | --- |
+| ![점프 태그만 켜진 액션바](/img/design/addon-runtime/holdtag-starter.jpg) | ![두 태그가 모두 꺼진 액션바](/img/design/addon-runtime/holdtag-off.jpg) |
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 크리에이티브, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 위 화면은 행동 팩만 켠 월드다. 별도 시험 월드에서는 행동 팩 하나와 HUD 리소스 팩 하나를 켜고 매 틱 두 태그와 버튼 상태를 함께 기록했다.
+
+| 입력 | 관찰한 결과 |
+| --- | --- |
+| 점프 → 웅크리기 → 점프 해제 → 웅크리기 해제 | 점프만 → 둘 다 → 웅크리기만 → 둘 다 꺼짐 |
+| 누른 채 인벤토리 열기 | 두 키를 따로 시험했다. 키를 놓기 전에 `Released`가 왔다. 계속 누른 채 창을 닫아도 태그는 꺼져 있었다. |
+| 웅크린 채 저장하고 나간 뒤 키를 놓고 재입장 | 첫 갱신 직전에 `aw_sneak`가 남아 있었다. 같은 틱에 입력과 맞춰 지웠다. |
+| 점프를 짧게 6번 누르기 | 눌림 이벤트는 6회, 태그가 켜진 구간은 5개였다. 한 번은 같은 틱에 눌림과 해제가 모두 왔다. |
+
+짧은 탭도 세려면 [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)을 구독해 `button === InputButton.Jump`이고 `newButtonState === ButtonState.Pressed`일 때 한 번 처리한다. [`getButtonState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getbuttonstate)는 조회 시점의 값이다.
+
+#### 직접 만든 HUD 버튼도 같은 신호를 보낼까?
+
+`{실측}` HUD의 `button.menu_select`를 `button.jump`에 연결한 버튼을 마우스로 눌렀다. 파란 눌림 표시와 초록 밑줄이 나타났지만 플레이어 입력 이벤트는 0회였고 태그도 꺼져 있었다. `button.sneak`와 임의 ID도 같았다. 같은 화면의 핫바 버튼으로는 실제 선택이 1 → 8 → 5번 칸으로 바뀌었다. 밑줄은 해당 UI 이벤트를 한 번 받았다는 표시다.
+
+| 게임에서 점프 키를 누른 경우 | 메뉴로 설정한 HUD에서 Jump를 클릭한 경우 |
+| --- | --- |
+| ![점프 키를 눌러 Jump ON 표시](/img/design/addon-runtime/holdtag-control.jpg) | ![HUD의 Jump가 파란색이고 태그는 OFF](/img/design/addon-runtime/holdtag-click.jpg) |
+
+마우스 클릭을 받으려고 HUD를 메뉴로 설정하자 일반 점프·웅크리기 키도 잡히지 않았다. 그래서 **게임 키가 작동하는 HUD에서도** 숫자 2를 `button.jump`로 보냈다. 밑줄만 켜졌고 같은 월드의 실제 점프 키에서는 태그가 켜졌다. 핫바 칸 변경은 버튼을 놓은 시점을 알려 주지 않는다.
+
+`{문서}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable)에는 `Jump`와 `Sneak`만 있다. 터치의 웅크리기는 길게 눌러도 1틱 이하로 보고되므로 손가락을 뗀 시점을 추적할 수 없다. 모바일 터치와 원격 서버는 실측하지 않았다. [재현 절차와 틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD 처리기와 스크립트 조회 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.
@@ -378,7 +417,7 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 
 #### 입력과 클릭 감지
 
-- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. 터치의 `InputButton.Sneak`는 1틱 펄스. 인벤토리 화면이 열려 있는 동안에는 발생하지 않고, Jump 입력이 실제 점프를 보장하지도 않는다.
+- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. Jump 입력은 실제 점프를 보장하지 않는다. [인벤토리를 여는 순간의 해제와 터치 입력의 제한](#keep-a-tag-only-while-a-button-is-held)을 구분한다.
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`. `Movement`와 `Jump` 권한을 꺼도 `getButtonState(InputButton.Jump)`는 누르는 동안 `Pressed`였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
