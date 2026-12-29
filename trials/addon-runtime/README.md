@@ -1299,3 +1299,36 @@ C는 지연 대조군의 예비 측정으로 한 요청에 10.169초가 걸려 �
 | B | [3013–3273](results/glance-owb3.png) | [5002–5260](results/glance-owb5.png) | [7008–7251](results/glance-owb7.png) | [10007–10280](results/glance-owb10.png) | [15015–15258](results/glance-owb15.png) | [20015–20364](results/glance-owb20.png) | [26014–27267](results/glance-owb26.png) | [32014–32259](../../static/img/design/addon-runtime/glance-owb32.png) |
 
 소환 명령 반환부터 잰 벽시계 시간이다. A 후반부는 응답이 크게 지연돼 화면 안의 카운터끼리만 비교한다. B의 네 번째 화면은 375/6, 14/1, 4/1이며 마지막은 1693/21, 61/2, 18/1이다. 오른쪽의 반환 지연은 두 번째 화면의 2.29초에서 네 번째 2.92초로 바뀌었고 두 경우 모두 타임라인은 1이다. 계수식을 제거한 D와 함께 해석한다.
+
+## clockface
+
+Windows 정식판 1.26.71.1 로컬과 같은 버전의 Windows BDS, 실험 기능 끔, 치트 켬, `@minecraft/server` 2.12.0. 클라이언트 한 대와 동일 계정으로 순서대로 접속했다. 각 팩은 별도 평지에서 측정했다. [원시 수치와 타임라인](results/clockface.json) · [정적 판독](../../native-notes/addon-runtime/clockface.md)
+
+### 시간을 비교하는 표시판
+
+1. `clockface`에서 [표시판](clock-files.mjs)과 [스크립트](clockface.js)를 사용한다. [glance](#glance)의 배경·발판·맑은 낮·카메라 조건을 쓴다. `/tp @s 0.5 -54 0.5 0 0`으로 자리를 잡고 `/scriptevent aw:clock add`를 약 6초 간격으로 두 번 실행한다. `/execute as @e[type=aw:clock_board] at @s run tp @s ~ ~ ~ 180 0`으로 정면을 맞춘 뒤 `/tp @s 0.5 -54 -1.5 0 0`으로 물러난다. BDS에서는 접속자 1명을 대상으로 콘솔에서 플레이어 명령을 `execute as @a at @s run` 뒤에 보냈다. 인증과 허용 목록이 켜진 로컬 전용 서버를 사용했다.
+2. `/scriptevent aw:clock read`로 `aw:value`와 `aw:latch`를 같은 틱에 쓰고 4틱 뒤 속성을 읽었다. RP는 첫 프레임 또는 latch 변경 시 `q.time_stamp`, `round(q.life_time × 20)`, `round(q.time_of_day × 24000)`, 받은 정수(전송 틱)를 위에서 아래로 고정한다. 각 줄은 하위 다섯 자리다. 이 실험에서 전송 틱은 100,000 미만이다. [7세그먼트 판독](clock-read.py)은 opencv-python으로 1200×646 원본의 각 위치를 읽는다.
+3. A에서 낮밤 진행을 끄고 정오를 두 번 읽은 뒤 `/time set midnight`, `/time add 2400`, 낮밤 진행 켜기·끄기를 비교했다. 게임을 재시작하고 B, 같은 프로세스에서 월드를 다시 열고 C를 쟀다. C3 뒤 카메라를 풀고 X=1024.5로 이동해 약 13초 이상 기다린 뒤 돌아왔다. D에서는 BDS에 접속하고 두 개체를 새로 소환했다. D3 직전 자정으로, D4 직전 정오로 바꿨다. 서버를 유지한 채 두 번 더 접속했다. 각 환경의 마지막에는 `/scriptevent aw:clock clear`를 실행해 남은 표시판이 0인지 확인했다.
+
+| 회차 | 환경 | 화면 | 전송 틱 − 클라이언트 표시 |
+| --- | --- | --- | ---: |
+| A | 로컬 첫 진입 | [a1](results/clock-a1.png) · [a2](results/clock-a2.png) · [a3](results/clock-a3.png) · [a4](results/clock-a4.png) · [a5](results/clock-a5.png) · [a6](results/clock-a6.png) | 26,933 |
+| B | 프로세스 재시작 | [b0](results/clock-b0.png) · [b1](results/clock-b1.png) · [b2](results/clock-b2.png) · [b3](results/clock-b3.png) · [b4](results/clock-b4.png) | 28,424 |
+| C | 같은 프로세스의 월드 재진입 | [c0](results/clock-c0.png) · [c1](results/clock-c1.png) · [c2](results/clock-c2.png) · [c3](results/clock-c3.png) · [c4back](results/clock-c4back.png) · [c5](results/clock-c5.png) · [c6](results/clock-c6.png) | 30,039 |
+| D | BDS 첫 접속 | [d1](results/clock-d1.png) · [d2](results/clock-d2.png) · [d3](results/clock-d3.png) · [d4](results/clock-d4.png) · [d5](../../static/img/design/addon-runtime/clock-d5.png) | 30,375 |
+| E | 같은 BDS 재접속 | [e0](../../static/img/design/addon-runtime/clock-e0.png) · [e1](../../static/img/design/addon-runtime/clock-e1.png) · [e2](results/clock-e2.png) · [e3](results/clock-e3.png) · [e4](results/clock-e4.png) | 32,008 |
+| F | 같은 BDS 세 번째 접속 | [f0](results/clock-f0.png) · [f1](results/clock-f1.png) · [f2](results/clock-f2.png) · [f3](results/clock-f3.png) · [f4](results/clock-f4.png) · [f5](results/clock-f5.png) | 32,904~32,905 |
+
+전체 34장에서 두 개체의 첫 줄은 일치했다. 새 전송 29회에서 두 개체의 마지막 줄도 해당 전송 틱과 일치했다. B0, C0, C4back, E0, F0은 새 읽기 전 화면이므로 차이를 계산하지 않는다. 일주기 수치는 `(day + 6000) % 24000`과 비교했다. A5는 일주기 진행 중 전송보다 1 앞섰고 나머지 28개는 같았다. A1의 두 생존 시간 차이는 136, D1은 121이었다. 재접속 후 첫 화면에서는 둘이 같았다. 접속별 차이는 관측값이며 상수 보정이나 지연 시간으로 일반화할 수 없다.
+
+BDS 준비 중 기본 모듈 설정을 빠뜨려 스크립트를 불러오지 못한 복사본은 제외했다. 새 복사본에서 첫 연결은 클라이언트의 Door 화면에서 중단됐다. 클라이언트를 다시 시작한 뒤 D~F를 측정했다. 게임 오류 없이 끝난 세 접속의 로그에서 표시판 명령 응답 17건을 확인했다. 독립된 두 계정의 동시 관측은 하지 않았다.
+
+### 한 바퀴를 나눈 두 바늘
+
+`twodials`의 [스크립트](twodials.js)와 [RP·BP 정의](dial-files.mjs)는 오버월드 전용이다. `/scriptevent aw:dial start`로 남쪽에 시계를 놓고 `step`, `smooth`, `hold`, `resume`을 차례로 같은 명령의 인자로 사용한다. `stop`은 주변 20블록 안의 이 시험용 시계만 제거한다. `start`도 같은 범위의 이전 시계를 교체한다. 모드는 주변에만 적용한다. 서버는 로드된 시험 시계의 정수 단계를 20틱 경계에서 계산한다. 생성·재개·모드 변경·정지 때에도 정수를 쓴다. `hold`는 마지막 정수에 멈춘다. 스크립트 로그의 `settled`는 3틱 뒤라 경계를 넘으면 다음 값일 수 있다.
+
+- 주황은 `q.time_stamp`, 청록은 동기화한 `aw:step`이다. 청록은 `smooth`일 때 새 숫자를 받을 때마다 소수 진행량을 0으로 되돌리고 다음 숫자가 오기 전까지 최대 한 칸만 더 진행한다. 표시 숫자 자체는 정수다. 오래 끊기면 멈추고, 늦게 받은 값이 바뀌면 위치가 튈 수 있다.
+- `stb`, `smb`는 각각 BDS의 계단식과 보간 16장씩, `wrb`는 재접속 후 59 → 0 경계 19장이다. `stl`, `sml`은 로컬 16장과 11장이다. [숫자·각도 판독](dial-read.py)은 12시에서 시계 방향으로 끝점의 각도를 잰다. [집계](dial-series.mjs)는 인접한 각도 차이를 −180° 이상 180° 미만으로 접고 0.1° 미만 변화를 정지로 센다. 촬영 요청과 응답 시각은 각 회차 시작부터 ms 단위다. 예비 모델은 바늘 방향이 반대로 표시돼 회전 부호를 바꾼 뒤 재측정했다.
+- BDS에서 청록 바늘의 정지 구간은 계단식 15쌍 중 10쌍, 보간 15쌍 중 0쌍이다. 경계 회차의 첫 요청이 약 1초 걸려 56 다음은 58이었다. 59와 0의 전후 표본을 따로 남겼다. 58로 멈춘 채 재접속하니 주황만 48에서 1로 바뀌었다. 아래는 선별한 화면이다.
+
+[dial-bd0](results/clock-dial-bd0.png) · [dial-bd1](results/clock-dial-bd1.png) · [dial-bd2](results/clock-dial-bd2.png) · [dial-bd3](../../static/img/design/addon-runtime/clock-dial-bd3.png) · [dial-be0](../../static/img/design/addon-runtime/clock-dial-be0.png) · [dial-be1](results/clock-dial-be1.png) · [dial-stb000](results/clock-dial-stb000.png) · [dial-stb001](results/clock-dial-stb001.png) · [dial-stb002](results/clock-dial-stb002.png) · [dial-smb000](results/clock-dial-smb000.png) · [dial-smb001](results/clock-dial-smb001.png) · [dial-smb002](results/clock-dial-smb002.png) · [dial-wrb007](results/clock-dial-wrb007.png) · [dial-wrb008](results/clock-dial-wrb008.png)

@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { clockFiles } from '../trials/addon-runtime/clock-files.mjs';
+import { dialFiles } from '../trials/addon-runtime/dial-files.mjs';
+import { dialSeries } from '../trials/addon-runtime/dial-series.mjs';
 import { owlFiles } from '../trials/addon-runtime/owl-files.mjs';
 import { headTurns } from '../trials/addon-runtime/owl-turns.mjs';
 import assert from 'node:assert/strict';
@@ -4449,4 +4452,74 @@ test('glance reproduces beak groups, chest ranges and simultaneous counter readi
   }
   assert.deepEqual(rows.find(r => r.display === 'glance-owb32').values,
     [[1693, 21, 19, 0], [61, 2, 76, 45], [18, 1, 13, 85]]);
+});
+
+test('clockface samples actor time and synced steps on the same frame across six entries', () => {
+  const { bp, rp } = clockFiles();
+  const props = bp['board.json']['minecraft:entity'].description.properties;
+  assert.equal(props['aw:value'].client_sync, true);
+  assert.equal(props['aw:latch'].client_sync, true);
+  const lines = rp['entity/board.entity.json']['minecraft:client_entity'].description.scripts.pre_animation;
+  assert.equal(lines.filter(s => s.includes('v.sample ?')).length, 4);
+  assert.match(lines.at(-1), /v\.saved = q\.property/);
+  const rows = result('clockface');
+  const records = rows.filter(r => r.id);
+  const by = id => records.find(r => r.id === 'clock' + id);
+  assert.equal(records.length, 34);
+  assert.deepEqual(records.filter(r => !r.event).map(r => r.id), ['clockb0', 'clockc0', 'clockc4back', 'clocke0', 'clockf0']);
+  const offsets = new Map();
+  for (const r of records) {
+    const [a, b] = r.values;
+    assert.deepEqual([a[1], b[1]], r.age);
+    for (const [stamp, , day, tick] of [a, b]) assert.deepEqual([stamp, day, tick], [r.stamp, r.day, r.synced]);
+    if (!r.event) continue;
+    const { send, settled, latch, values } = r.event;
+    assert.equal(send.tick % 100000, r.synced);
+    assert.equal(send.tick - r.stamp, r.diff);
+    assert.equal((r.day - send.day - 6000 + 24000) % 24000, r.dayDelta);
+    assert.ok(r.dayDelta === 0 || r.id === 'clocka5' && r.dayDelta === 1);
+    assert.equal(settled.tick - send.tick, 4);
+    assert.deepEqual(values.map(a => a.slice(1)), [[latch, r.synced], [latch, r.synced]]);
+    const session = r.id[5];
+    if (!offsets.has(session)) offsets.set(session, new Set());
+    offsets.get(session).add(r.diff);
+  }
+  assert.deepEqual(Array.from(offsets, ([k, v]) => [k, ...v]), [
+    ['a', 26933], ['b', 28424], ['c', 30039], ['d', 30375], ['e', 32008], ['f', 32904, 32905]
+  ]);
+  assert.deepEqual(['d5', 'e0', 'e1'].map(id => [by(id).stamp, by(id).synced]), [[1220, 31595], [27, 31595], [193, 32201]]);
+  assert.deepEqual(['c3', 'c4back'].map(id => [by(id).stamp, by(id).age[0]]), [[904, 899], [1217, 1]]);
+});
+
+test('clockface dial hand angles distinguish the stepped and interpolated trial', () => {
+  const { bp, rp } = dialFiles();
+  const props = bp['dials.json']['minecraft:entity'].description.properties;
+  assert.deepEqual(props['aw:step'].range, [0, 59]);
+  assert.ok(Object.values(props).every(v => v.client_sync));
+  const model = rp['animations/dials.animation.json'].animations['animation.aw.dials'];
+  assert.equal(model.bones.hand1.rotation[2], '6 * v.cyan');
+  const expr = rp['entity/dials.entity.json']['minecraft:client_entity'].description.scripts.pre_animation;
+  assert.ok(expr.some(s => s.includes('math.min(1, v.fraction + q.delta_time)')));
+  const rows = result('clockface');
+  for (const { actions } of rows.filter(r => r.setup === 'twodials')) {
+    for (const { tick, phase, mode, settled } of actions) {
+      assert.equal(phase, Math.floor(tick / 20) % 60);
+      if (mode === 'hold') assert.deepEqual(settled[0].slice(0, 2), [phase, true]);
+      if (mode === 'stop') assert.deepEqual(settled, []);
+    }
+  }
+  const saved = rows.filter(r => r.series);
+  assert.deepEqual(saved.map(r => r.series), ['stb', 'smb', 'wrb', 'stl', 'sml']);
+  for (const { series, orange, cyan } of saved) {
+    const sample = rows.filter(r => r.sample?.startsWith('dial' + series));
+    assert.deepEqual(dialSeries(sample, 0), orange);
+    assert.deepEqual(dialSeries(sample, 1), cyan);
+    if (series.startsWith('st')) {
+      assert.ok(cyan.maxDistanceFromMark < 0.6);
+      assert.ok(cyan.stationary >= 10);
+    } else assert.ok(cyan.min > 0 && cyan.max < 9);
+  }
+  const pair = s => rows.find(r => r.png === 'dial' + s + '.png').dials;
+  assert.deepEqual(['bd3', 'be0'].map(s => pair(s).map(d => d[0])), [[48, 58], [1, 58]]);
+  assert.deepEqual(['wrb007', 'wrb008'].map(s => pair(s)[1]), [[59, 359.39], [0, 1.15]]);
 });

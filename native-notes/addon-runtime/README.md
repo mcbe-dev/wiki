@@ -208,3 +208,7 @@
 ## glance
 
 [고개 동작에 반복 지연과 대기 상태를 썼을 때의 차이](glance.md)
+
+## clockface
+
+[세션 시각과 액터 생존 시간, 동기화한 단계 비교](clockface.md)

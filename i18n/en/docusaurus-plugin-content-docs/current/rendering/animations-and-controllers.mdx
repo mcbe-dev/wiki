@@ -126,7 +126,7 @@ An example that gives a random size per spawn. `??` is null coalescing and `;` s
 - In `scripts.initialize` and `scripts.pre_animation`, keep each assignment and its final `;` in one string. On Windows release 1.26.71.1, both `["v.a=10 +", "20;"]` and `["v.a=40", ";"]` raised a missing terminator error in the first string in both locations. A later string cannot finish the expression. See the [Molang syntax summary](./molang.mdx#syntax-summary). `{measured}`
 - If the timer does not advance, use `q.delta_time` instead of `q.anim_time`. `/playanimation` is hardly usable for random sizes, so define it in the client entity's `animations` and `scripts.animate`.
 - Breathing idle: Put `math.cos(query.life_time * 120) * 10` (speed 120, amplitude 10) in a separate loop animation and separate it from the limb animations.
-- `q.time_stamp` is not the same for every player. Entities animating on one client stay in sync, but the value differs per client, so do not use it for animations that several players must see in the same phase `{single report}`.
+- [Timing a slow animation](#timing-a-slow-animation) compares `q.time_stamp`, actor age and a server step.
 - Animation speed: `anim_time_update: "query.anim_time + query.delta_time * 1.05"` (`query.ground_speed` is possible instead of a constant).
 - Use `math.mod(a, b)` for a remainder. See [Molang operators and invalid tokens](./molang.mdx#freezes-and-crashes).
 - Seamless rotation: Use `math.mod(query.anim_time * 360, 360)` on one Y rotation keyframe (720 to make it faster). A keyframe loop going from 0 to 360 jumps because the end and start angles differ.
@@ -163,6 +163,41 @@ The first two rows in the [diagnostic frame](/img/design/addon-runtime/glance-ow
 These are simultaneous readings about 32 seconds after the spawn command in the second run. While the random column's timeline count stayed at one, the delay changed from 2.29 to 2.92 seconds. Fixed delays were affected too. Neither one random draw for the actor nor one evaluation per loop describes these readings. `{code}` The playback path checks a completion flag and computes the delay before wrapping the playhead. The [method and five packs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#glance) include two runs using wait states instead.
 
 Samples can miss motion between frames. Cross-device phase alignment, off-screen progression and conflicts with another animation writing to the same bone remain untested.
+
+import SessionDials from '@site/src/examples/SessionDials.mdx';
+
+## Timing a slow animation
+
+**Use `q.time_stamp` for actors on one screen. Send a phase from the server if a late joiner needs the same step.** Use `q.life_time` for motion that starts separately as actors appear. Use `q.time_of_day` for a sunlight cycle. Freezing or setting daylight affects that clock.
+
+One Windows retail 1.26.71.1 client observed a local world and a matching Bedrock Dedicated Server (BDS). The two actors spawned at different ticks. The resource pack displayed their age as `round(q.life_time × 20)`. The last column shows the last `system.currentTick` received through an integer property with `client_sync: true`. Each display shows the low five digits. `{measured}`
+
+| Condition | `q.time_stamp` on both | Age, left · right | Last server value |
+| --- | ---: | --- | ---: |
+| First local read | 389 | 141 · 5 | 27,322 |
+| Before leaving the area locally | 904 | 899 · 899 | 30,943 |
+| Back from 1,024 blocks away | 1,217 | 1 · 1 | 30,943 |
+| [Before leaving BDS](/img/design/addon-runtime/clock-d5.png) | 1,220 | 656 · 535 | 31,595 |
+| [Reconnected to the same server](/img/design/addon-runtime/clock-e0.png) | 27 | 24 · 24 | 31,595 |
+| [Next property change](/img/design/addon-runtime/clock-e1.png) | 193 | 190 · 190 | 32,201 |
+
+The stored 31,595 on reconnect predates the new session. Wait for an update before treating it as current. Across 14 fresh samples over three connections to one running server, the sending tick minus the displayed `q.time_stamp` was 30,375, 32,008 and 32,904–32,905 ticks respectively. A constant offset would fail across sessions.
+
+`{code}` The query converts a 64-bit value from the actor's context to single precision. At 16,777,216 the next integer can round to the same value. Sending a small phase computed on the server avoids rounding a large tick count for a long-running effect.
+
+### Drive a cycle in 60 server steps
+
+Use the first object below as `description.properties` in the BP entity. Call `writeStep(board, system.currentTick)` at spawn or resume and at each 20-tick boundary. For this model, use `6 * q.property('aw:step')` on the hand's Z rotation when viewed from the front. One cycle is 1,200 server ticks. Its wall time can differ from 60 seconds.
+
+<SessionDials />
+
+![The local hand at 48 with the server step held at 58](/img/design/addon-runtime/clock-dial-bd3.png)
+
+![After reconnecting the server hand still reads 58 and the local hand reads 1](/img/design/addon-runtime/clock-dial-be0.png)
+
+In the [two-dial pack and readings](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#clockface), orange uses the client query and cyan follows the server. Reconnecting while held changed orange from 48 to 1. Cyan stayed at 58. In `smooth` mode the fraction resets on a new step and accumulates `q.delta_time` up to one second between steps. In a 16-frame BDS series the first three angles for the same cyan digit pair 46 were 276.71°, 278.44° and 280.22°. A separate series crossed 59 → 0 at 359.39° → 1.15°. Interpolate within one step to avoid a long reverse turn toward zero.
+
+An earlier single report described different phases across devices. This test used consecutive connections from one account. Simultaneous independent devices, high latency and the reference point across server restarts remain untested. Use interpolation for presentation. Keep rewards and timing decisions on the server.
 
 ## Spawn animation and commands
 

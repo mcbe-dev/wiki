@@ -12,7 +12,7 @@
 
 **완료 기준**  동일 모델에서 쿼리와 variable.is_first_person을 서로 다른 본에 연결한다. 카메라 전환·리로드 전후와 파일 형식별 결과를 기록한다.
 
-[molang.mdx L638](../../docs/rendering/molang.mdx#L638) · [animations-and-controllers.mdx L181](../../docs/rendering/animations-and-controllers.mdx#L181)
+[molang.mdx L638](../../docs/rendering/molang.mdx#L638) · [animations-and-controllers.mdx L216](../../docs/rendering/animations-and-controllers.mdx#L216)
 
 ## 본문 근거 신호
 

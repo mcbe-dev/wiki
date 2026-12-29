@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { dialFiles } from './dial-files.mjs';
+import { clockFiles } from './clock-files.mjs';
 import { owlFiles, owlTexture } from './owl-files.mjs';
 import { ochreFiles, ochreVariants } from './ochre-files.mjs';
 import { gateEffects } from './gate-effects.mjs';
@@ -193,6 +195,48 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const twodialsRp = uuid('twodials/rp');
+  scenario('twodials', root => {
+    const rp = join(root, 'resource_packs/twodials');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial twodials', description: 'Session and server dials', uuid: twodialsRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('twodials/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_twodials.png'),
+      owlTexture());
+    const bp = pack(root, 'twodials', 'twodials', {}, undefined, version, '2.12.0', [{ uuid: twodialsRp, version }], [1, 26, 70]);
+    const files = dialFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/twodials/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: twodialsRp, version }]);
+  const clockfaceRp = uuid('clockface/rp');
+  scenario('clockface', root => {
+    const rp = join(root, 'resource_packs/clockface');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial clockface', description: 'Clock comparison', uuid: clockfaceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('clockface/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_clockface.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const bp = pack(root, 'clockface', 'clockface', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = clockFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/clockface/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: clockfaceRp, version }]);
   const glanceRp = uuid('glance/rp');
   for (const variant of ['glance', 'glancefixed', 'glanceclean', 'glancecycle', 'glancemeter']) scenario(variant, root => {
     const rp = join(root, 'resource_packs/glance');
