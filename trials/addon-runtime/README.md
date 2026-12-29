@@ -1600,3 +1600,22 @@ node --test scripts/disc-label.test.mjs
 5. `key`는 ID의 뒷부분을 아틀라스와 설명 키에 사용한 대조다. `atlas`는 record_lava_chicken과 개별 설명, `file`은 실제 PNG 경로와 공통 이름을 바꿨다. `release`는 BP 없이 RP만 넣고 서바이벌에서 `/give @s minecraft:music_disc_lava_chicken`, `/give @s minecraft:music_disc_13`, `/give @s minecraft:music_disc_cat`을 실행했다. [적용 결과](../../static/img/content/disc-label/release.jpg) · [세 음반](../../static/img/content/disc-label/release-row.jpg)
 
 종료 뒤 활성 목록과 파일 해시 200개를 대조했다. `AW disc-label` 139행이 게임 내 메시지와 일치했다. `edge`, `modern`, `modern-icon`에서 각각 Item 오류 한 건이 기록됐다. 준비 단계에서 별도 예비 월드를 사용했고, 키 선택 직후 너무 빨리 읽어 앞 슬롯이 남은 값은 본 실험에 합치지 않았다. 재생, 영문 화면과 압축 파일 가져오기는 시험하지 않았다.
+
+## facets
+
+[엔티티 메시의 면별 법선](../../docs/rendering/models-and-geometry.mdx#keep-hard-edges-on-a-mesh) · [생성기와 변환 도구](facets/README.md) · [측정값과 명령](results/facets.json) · [판독 분기](../../native-notes/addon-runtime/facets.md)
+
+Windows 정식판 1.26.71.1, 로컬 평지 크리에이티브, 실험 기능 끔, 명령 허용, BP·RP 한 쌍. 스크립트는 없다. `$lab`은 종료한 실험용 평지 월드다. 재현 명령은 블록과 규칙을 바꾸므로 새 월드만 사용한다.
+
+```powershell
+node trials/addon-runtime/facets/build.mjs "$out\facets"
+node trials/addon-runtime/world.mjs "$out\facets" $lab "$out\facets.mcworld"
+node trials/addon-runtime/facets/harden.mjs "$out\facets\resource_packs\facets\models\entity\smooth.geo.json" "$out\fixed.geo.json" body
+node trials/addon-runtime/facets/measure.mjs
+node --test scripts/facets.test.mjs
+```
+
+1. [기록](results/facets.json)의 `commands`를 위에서부터 카메라 설정까지 실행한다. `/summon facet:mode 0.5 65 0.5 30 0`으로 쿼리 결과를 확인한다. 보라색이 나왔다. 읽은 옵션은 `graphics_mode` 2, `gfx_smoothlighting` 1이며 그래픽 설정은 바꾸지 않았다.
+2. `/tp @e[type=facet:mode] 19.5 65 7.5`로 앞 모델을 치운다. 같은 좌표와 각도로 `plus_cube`, `plus_smooth`, `plus_flat`, `plus_split` 등을 하나씩 소환하고 치운다. `night_` 행은 접두사를 떼고 `/time set midnight`에서 측정했다. 다른 행은 정오다.
+3. [세 점 삼각형](results/screens/facets/plus_tri3.png)과 [마지막 꼭짓점을 반복한 네 칸 삼각형](results/screens/facets/plus_triangles.png)을 비교한다. [측정 코드](facets/measure.mjs)는 저장한 1920×1034 화면의 지정 영역 PNG를 재계산한다. 세 면 안쪽 총 21,504픽셀에서 큐브와 면별 법선 메시의 RGB가 정오와 자정 모두 일치했다. 화면 크기와 투영이 다르면 먼저 사각형이 각 면 안에 있는지 확인한다.
+4. 촬영 후 `/camera @s clear`, `/hud @s reset`으로 돌아온다. 생성물 중 `facets.mcaddon`은 같은 BP·RP를 압축한 자체 예제다. 실측은 풀린 팩으로 했고 모바일·다른 그래픽 모드·어태처블은 확인하지 않았다.

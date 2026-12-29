@@ -260,3 +260,7 @@
 ## disc-label
 
 [음반의 아이템 ID, 그림 키와 공통 이름](disc-label.md)
+
+## facets
+
+[엔티티 메시의 법선과 삼각형](facets.md)
