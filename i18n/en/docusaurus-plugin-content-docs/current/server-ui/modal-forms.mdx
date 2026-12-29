@@ -225,7 +225,7 @@ A dropdown returns the index, not the chosen text. If you keep the options array
 
 ### Response: `formValues`
 
-`ModalFormResponse.formValues` is `(boolean | number | string | undefined)[]`, holding the values from top to bottom in the order the controls were added. Receive them into variables with destructuring.
+`ModalFormResponse.formValues` has type `(boolean | number | string | undefined)[]`. Read the values in the order the rows were added to the form. [Twin Signals](../guides/reskin-server-form.mdx#twin-signals) placed rows 5 and 6 on the left and 1 and 2 on the right. The reply still listed 1 and 2 first. Check cancellation, array length and element types before using the values.
 
 ```js
 const form = new ModalFormData()
@@ -244,6 +244,8 @@ form.show(player).then((r) => {
 On Windows 1.26.70.3, a form with a toggle, header, label, divider, and dropdown in that order was actually submitted. The response’s `formValues` serialized to `[false,null,null,null,0]`. In that submission, the label and divider occupied array indices 2 and 3, respectively. Check your version and form layout with `console.warn(JSON.stringify(r.formValues))`.
 
 Version compatibility note. Old documentation examples use positional arguments such as `slider(label, min, max, step, default)` and pass a boolean directly as in `toggle(label, true)`. In the current 2.x signature, the last argument is an options object as in the table above (Source: the two examples in ms-learn and bedrock-wiki differ).
+
+For the [second two-column submission on Windows 1.26.71.1](/img/design/addon-runtime/twin-signals-final-right-result.jpg), positions 0, 3 and 4 were `null` in the response packet and `undefined` in the script. Inspect `r.formValues?.map(v => v === null ? "null" : typeof v)` before serializing the array to see the difference. Hidden controls with fixed indices meant for a different form can add trailing positions. The [conditional layout example](../guides/reskin-server-form.mdx#twin-signals) checks the reply length of a one-input form too.
 
 ### Value validation
 

@@ -2263,3 +2263,18 @@ node --test scripts/waycar.test.mjs
 [Build the packs and reproduce the channels](riser/README.md) · [Observations](results/riser.json) · [Visual controls](../../static/img/rendering/riser/) · [Native trace](../../native-notes/addon-runtime/riser.md)
 
 Windows retail 1.26.71.1, separate flat local Creative worlds, no experiments. The `step` pair provides one script-free rotating stair. We placed it in four directions and filled each one by bucket. In every case the high side stayed dry. The `bench` pair uses `@minecraft/server` 2.12.0 and tests 20 isolated crosses, including three oak stair states and an empty control. Use the full water rule in each permutation. Turning the model alone kept the original stop list. A no-reaction stair accepted a moving source through an open face, while a blocking stair could still release water placed inside it. A separate post control showed clipping working even though the lower side of the two-box stair still appeared blue. Run `node --test scripts/riser.test.mjs` to check the pairs, fixture and captures. The `duplicate` stage is intentionally malformed and is not the example to distribute.
+
+## twin-signals
+
+[한국어](../../docs/guides/reskin-server-form.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/guides/reskin-server-form.mdx) · [폼 값 읽기](../../docs/server-ui/modal-forms.mdx) · [생성기](twin-signals.mjs) · [스크립트](twin-signals.js) · [실측](results/twin-signals.json) · [네이티브](../../native-notes/addon-runtime/twin-signals.md) · [검사](../../scripts/twin-signals.test.mjs)
+
+Windows 정식 1.26.71.1 클래식 UI, 키보드와 마우스, 명령이 켜진 로컬 크리에이티브 평지에서 확인했다. 실험과 멀티플레이는 껐다. `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0을 사용했다.
+
+1. 저장소 루트에서 의존성을 설치하고 `node trials/addon-runtime/twin-signals.mjs signal-demo`를 실행한다. 출력 경로는 새 폴더여야 한다. `signal-demo/TwinSignals.mcaddon`을 가져와 연습용 월드에서 행동 팩과 리소스 팩을 켠다.
+2. `/scriptevent aw:twin open`으로 [편집기](../../static/img/design/addon-runtime/twin-signals-final-start.jpg)를 연다. 왼쪽을 `Rose`와 3으로 바꾸고 `Save both`를 누른다. 다시 열어 오른쪽만 `Echo`와 9로 바꿔 저장한다. `/scriptevent aw:twin read`로 [결과](../../static/img/design/addon-runtime/twin-signals-final-right-result.jpg)를 확인한다.
+3. 양쪽을 바꾼 뒤 Esc로 닫거나 `X1`처럼 허용하지 않은 이름을 넣고 제출한다. 두 쌍 모두 이전 값이 남는다. 이름은 영문자 1–8개, 수치는 0–10의 정수다. 월드를 나갔다 돌아오면 기본값 `Pine`과 2, `Lake`와 8로 초기화된다.
+4. 같은 명령 끝의 `open`을 `same`이나 `solo`로 바꾸면 입력칸 하나를 연다. `plain`은 한 열로 된 일곱 행이다. 기본 제출 버튼을 유지한 상태로 제목과 제출 문구가 모두 지정한 값일 때만 팩토리로 두 열을 생성했다. 두 문구를 똑같이 쓰는 다른 팩은 구별하지 못한다.
+
+왼쪽 입력과 슬라이더는 행 5·6, 오른쪽은 1·2를 쓴다. 화면 배치와 관계없이 응답은 원래 행 순서를 따랐다. 구조 행 0·3·4에는 패킷에서 `null`, 스크립트에서 `undefined`가 들어왔다. 다른 폼에 고정 행을 만든 뒤 숨기기만 한 초기 시험에서는 [입력 하나](../../static/img/design/addon-runtime/twin-signals-solo-direct-edit.jpg)에 6칸 또는 7칸이 돌아왔다. 대상 폼에만 행을 만들자 [한 칸](../../static/img/design/addon-runtime/twin-signals-stable-same-edit.jpg)으로 돌아왔다.
+
+생성기의 `twin`은 배포본과 같은 팩, `scope`는 진단용, `stock`은 리소스 팩 없는 대조군이다. `scope`와 `stock`은 서로 다른 새 월드에서 사용한다. 시험 단어만 입력한다. 세 디렉터리는 각 월드에 붙일 팩과 활성화 목록을 담는다. `node --test scripts/twin-signals.test.mjs`로 생성물과 실측 자료를 대조한다. 터치·패드·다른 언어와 화면 배율·원격 서버는 미측정이다.

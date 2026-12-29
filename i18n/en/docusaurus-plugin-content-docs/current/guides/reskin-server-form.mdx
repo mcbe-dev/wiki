@@ -6,6 +6,7 @@ sources: [private-research, repo-guide, bedrock-samples, bedrock-wiki, ms-learn,
 ---
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
+import TwinSignals from '@site/src/examples/TwinSignals.mdx';
 
 The script decides the text and the number of buttons of a server form, and the client's vanilla `ui/server_form.json` decides how it looks. When a resource pack inserts one router into this file, it can draw only the forms whose title carries a marker as its own screen and leave every other form in the vanilla look.
 
@@ -15,7 +16,7 @@ The script decides the text and the number of buttons of a server form, and the 
 | --- | --- | --- |
 | Draw an `ActionFormData` button list as a grid, shop or tab screen | Fits. Five wiki examples worked in game with this setup | - |
 | Open a list of a few hundred to 2000 buttons | Fits. A 2-column grid drew up to 2000 (COL-49) | From 3000 up the cells were drawn on top of each other. Split pages on the server |
-| Change the look of a `ModalFormData` input form | Possible, but the wiki has no modal form reskin example checked in game `{inferred}` | If the rows need no new look, leave vanilla `custom_form` as it is |
+| Change the look of a `ModalFormData` input form | [Twin Signals](#twin-signals) rearranges two text input and slider pairs into columns `{measured}` | Keep the original row numbers and create the extra controls only for the intended form. |
 | Change the look of a `MessageFormData` confirmation window | Does not fit. There is a record that the confirmation window (`modal`) does not take the `long_form` and `custom_form` themes and appears as a light default window (no measurement conditions kept) | Send it as an `ActionFormData` with two buttons |
 | Values must keep changing on the open screen | Does not fit. A form cannot change values after it opens; it has to be sent again | A chest screen ([Chest UI](../server-ui/chest-ui.mdx)) or a HUD channel |
 | A checkbox multi-select row is needed | The Script API has no `multiselect` | Several toggles from a script; a server that sends form JSON itself can use the `multiselect` row ([multiselect](../server-ui/multiselect.mdx)) |
@@ -305,9 +306,58 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 - The rows are the `custom_form` collection with length `#custom_form_length`, and the row kinds are `label`, `toggle`, `slider`, `step_slider`, `dropdown`, `input`, `header`, `divider` and `multiselect` (COL-09).
 - The engine gives row values through bindings: label and header `#custom_text`, toggle `#custom_toggle_state`, slider `#custom_slider_text` and `#custom_slider_value`, dropdown `#custom_dropdown_length` and `#custom_radio_text`, input `#custom_input_text` and `#custom_placeholder_text`, tooltip `#custom_tooltip_text`. A row template must have the same bindings as vanilla (HOST-11).
 - The submit button has `$pressed_button_name: "button.submit_custom_form"` and the text `#submit_text` (HOST-11).
-- Do not place sliders statically. Let the row factory create a slider only when there is a slider row. A hidden slider still asserts when it is created (HOST-12, COL-10).
+- Prevent unrelated forms from creating fixed inputs and sliders. The hidden slider assertion did not reproduce on Windows 1.26.70.3 (HOST-12, COL-10). In 1.26.71.1 [hidden rows lengthened the reply](#twin-signals).
 - If you replace the `custom_form` row factory with your own, put `multiselect` in its `control_ids`. Without it that row is not drawn (HOST-47).
-- `formValues` has one place per row in row order, and a label's place is `null` (COL-20). A `multiselect` place is an array of chosen indexes, and `null` when nothing is chosen (HOST-46).
+- Each row has a position in the JSON reply. A label's position was `null` on the wire (COL-20) and `undefined` in the script trial below. In raw JSON, `multiselect` gives an array of chosen indices or `null` for no selection (HOST-46).
+
+### Twin Signals
+
+**You can place text fields and sliders independently.** Use the [row's original position](../server-ui/modal-forms.mdx#5-modalformdata-input-form) as its `collection_index`. Blue is on the left and Amber on the right. The script adds Amber first.
+
+![A blue text field and slider on the left with an amber pair on the right](/img/design/addon-runtime/twin-signals-final-start.jpg)
+
+**Try the example**
+
+1. Install the repository dependencies. Run `node trials/addon-runtime/twin-signals.mjs signal-demo` at the root. Import `TwinSignals.mcaddon` from the new folder. Enable both packs in a new practice world with commands on. No experiments are required.
+2. Enter `/scriptevent aw:twin open`. Change the left tag to `Rose` and its slider to 3. Press `Save both`. [Editing the left side](/img/design/addon-runtime/twin-signals-final-left-edit.jpg) left [`Pine` and 2 intact](/img/design/addon-runtime/twin-signals-final-left-result.jpg).
+3. Open the same form and [set only the right side to `Echo` and 9](/img/design/addon-runtime/twin-signals-final-right-edit.jpg). Save and check with `/scriptevent aw:twin read`. The example keeps both pairs per player for the current play session.
+4. [Edit both pairs](/img/design/addon-runtime/twin-signals-final-cancel.jpg) and close with Esc. [The previous values return](/img/design/addon-runtime/twin-signals-final-retained.jpg). This example accepts 1–8 ASCII letters per tag and integer levels from 0 to 10. An [invalid tag such as `X1`](/img/design/addon-runtime/twin-signals-final-bad-edit.jpg) leaves [both saved pairs intact](/img/design/addon-runtime/twin-signals-final-rejected.jpg).
+
+In the distributed example, [edits to both columns](/img/design/addon-runtime/twin-signals-ship-edit.jpg) [survived a visit to another form](/img/design/addon-runtime/twin-signals-ship-retained.jpg). [Rejoining the world](/img/design/addon-runtime/twin-signals-ship-rejoin.jpg) restored the defaults. With just the behavior pack, the [standard single-column form](/img/design/addon-runtime/twin-signals-stock-full.jpg) returned the same seven positions and the [single input](/img/design/addon-runtime/twin-signals-stock-short-edit.jpg) returned one.
+
+| Zero-based row | Form methods | On screen | `formValues` on the second submission |
+| --- | --- | --- | --- |
+| 0 | `header` | Amber heading | `undefined` |
+| 1, 2 | `textField`, `slider` | Right | `"Echo"`, `9` |
+| 3, 4 | `divider`, `label` | Gap and Blue heading | `undefined`, `undefined` |
+| 5, 6 | `textField`, `slider` | Left | `"Rose"`, `3` |
+
+The pack supplies its own colored banners and gap. [Swapping the 0 and 10 endpoints](/img/design/addon-runtime/twin-signals-reverse-edit.jpg) updated the intended rows. When moving or removing structural rows from the [source form](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformdata?view=minecraft-bedrock-stable), update the fixed indices and [response](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformresponse?view=minecraft-bedrock-stable) decoder together. The second response packet contained `[null,"Echo",9,null,null,"Rose",3]`. The three empty positions were `undefined` in JavaScript. Serializing the whole array with `JSON.stringify` writes both cases as `null`.
+
+**How the UI and script fit together**
+
+- Reuse the [stock row templates](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/server_form.json#L276). Reference `@server_form.custom_input` and `@server_form.custom_slider` directly under each column with `collection_name: "custom_form"`. Keep the stock submit button.
+- Insert a small factory at the front of `custom_form_scrolling_content`. When the joined title and submit text equal `Twin Signals 7|Save both`, set `#collection_length` to 1 to create the columns and hide the original list. Use 0 and show the original list for other forms. See the [full UI](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twin-signals.mjs) and [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twin-signals.js).
+- With inherited binding conditions, [the fields looked empty before interaction](/img/design/addon-runtime/twin-signals-idle-b.jpg) inside the factory. Submitting without touching them still returned their values. Set the two labels, text content, placeholder and slider value to bind with `always`. Shortening the [label that overlapped when reopening at 10](/img/design/addon-runtime/twin-signals-key-settled.jpg) kept [both endpoints readable](/img/design/addon-runtime/twin-signals-final-long.jpg).
+
+The excerpts show the left column without its banner and the response check. Create this column only inside the matching form. Use indices 1 and 2 for the right column.
+
+<TwinSignals />
+
+**Check other forms too**
+
+A separate form asked for one input. We entered `Test` and submitted. Creating fixed rows first and hiding them left [one visible input](/img/design/addon-runtime/twin-signals-solo-direct-edit.jpg) but added trailing empty positions. The packet and script agreed on each length.
+
+| Hidden controls on the other title | Response length |
+| --- | --- |
+| Only inputs at 1 and 5 | 6 |
+| Only sliders at 2 and 6 | 7 |
+| All four | 7 |
+| Create the extra controls only for their own form | 1 |
+
+An initial layout used separate comparisons for the title and submit text joined by `and`. It [also created columns above a single input](/img/design/addon-runtime/twin-signals-same-overlaid.jpg). The final layout binds both strings to local names, joins them and compares once. `/scriptevent aw:twin same` opens a form with [only the title in common](/img/design/addon-runtime/twin-signals-stable-same-edit.jpg). `solo` [shares neither string](/img/design/addon-runtime/twin-signals-stable-solo-edit.jpg). `plain` has [only the submit caption in common](/img/design/addon-runtime/twin-signals-stable-plain.jpg). [Scrolling down and submitting](/img/design/addon-runtime/twin-signals-stable-scroll.jpg) returned the same seven positions. Another pack using the same two strings can still match. Use the pair to select a layout and validate submitted data on the server.
+
+Tested on Windows release 1.26.71.1, Classic UI, local Creative, `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. Touch, controllers, other languages and scales, and separate multiplayer accounts were not tested. [Trial records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twin-signals.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twin-signals.md)
 
 ## Common mistakes
 
@@ -328,7 +378,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 | On Windows the client freezes when the list opens | An expression divides a string by a number | `(#v - 0)` before dividing (EXP-49, EXP-16) |
 | A marker passed through a variable does not match | Quotes put inside the variable value | An unquoted value (BND-33) |
 | The body label in the router window is empty | `#form_text` is not readable under `main_screen_content` | Send the value as a button |
-| A hidden slider of another screen asserts | Sliders placed statically | Create them only when there is a slider row (HOST-12) |
+| One input returns unexpected trailing entries | Hidden fixed-index controls were created | Match the title and submit caption before creating the columns. See [Twin Signals](#twin-signals). |
 | The `multiselect` row of a modal form is missing | Your row factory's `control_ids` has no `multiselect` | Add the `multiselect` key (HOST-47) |
 | The same form piles up several times | A form is sent on every item use event | Add a cooldown or a check for an open form |
 | The form does not show and is canceled at once | Another UI such as chat is open (`UserBusy`) | Reopen at intervals of a few ticks |

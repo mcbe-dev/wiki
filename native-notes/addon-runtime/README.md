@@ -392,3 +392,7 @@
 ## riser
 
 [물에 잠긴 계단과 막힌 면](riser.md)
+
+## twin-signals
+
+[모달 폼을 두 열에 배치하고 다른 폼의 응답 길이 지키기](twin-signals.md)
