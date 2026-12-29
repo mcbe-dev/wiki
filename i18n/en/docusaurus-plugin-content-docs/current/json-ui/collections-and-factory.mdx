@@ -39,6 +39,28 @@ Collections and factories are the mechanism by which JSON UI draws **lists whose
   "control_ids": { "long_form": "@my.long_form", "custom_form": "@my.custom_form" } }
 ```
 
+import PresentGrid from '@site/src/examples/PresentGrid.mdx';
+
+### Show just one or three usable slots in a gift box
+
+**Set `container_type` to `container` and `inventory_size` to 1 or 3 in the BP entity's `minecraft:inventory` first.** Quick move can still put items into slots hidden by a resource pack.
+
+`{measured}` In a local world on Windows release 1.26.71.1 we opened 11 capacities from 1 to 54. Classic UI drew 27 slots for all of them by default. `$container_size` matched the actual capacity every time. Both one and three slots set `$container_rows_1`, so compare the capacity to tell them apart.
+
+To apply the layout to all one- and three-slot containers on this Classic screen, use the following in the RP's `ui/chest_screen.json`. Each cell measures 18×18. Other sizes keep the original nine columns and three rows.
+
+<PresentGrid />
+
+![The three-slot inventory shows a single empty slot between the apples and gold, with no extra rows of slots.](/img/design/addon-runtime/present-fit3.png)
+
+**To target specific names**, set `"$gift_name": "$container_title"` on `small_chest_panel` (FILE-28). Change the first condition to `"(($container_size = 1) and ($gift_name = 'Small Present'))"` and use 3 and `Big Present` for the second. Reading the title directly in the expression left both gifts at 27 slots. A substring check on the copy also shrank `Small Present Plus` to one. When a 27-slot inventory with the same name displayed just one slot, gamepad Y sent two diamonds to the **hidden second slot**. They remained there [after reopening](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/present-aliasreopen.png).
+
+**For Pocket UI**, first set `"$gift_size": "$container_size"` and `"$gift_title": "$container_title"` on `chest.small_chest_screen`. The `pocket_containers.small_chest_panel` in `ui/pocket_containers.json` assigns 27 to the size again. Use `variables` on that panel to set `$container_size` to 1 or 3 only when both values match. See `giftdual` together with `pocketPresent` in the [generator for both files](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/present-ui.mjs).
+
+![The Pocket layout has 36 player slots on the left and three gift slots with carrots, coal and redstone on the right.](/img/design/addon-runtime/present-touch3.png)
+
+The script-free example needed `minecraft:nameable` to match titles set with `/summon`. See [ways to name the entity](../content/entities.mdx#inventory). At all three scales on both profiles the pack showed one and three slots and left a 27-slot namesake alone. The player inventory on the left in Pocket kept its 36 slots. We ran the [creation and reopening tests](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present) on Windows. Phone touch input and remote servers remain untested.
+
 ### The Bedrock Wiki explanation (Dynamic Content Generation)
 
 The Bedrock Wiki (`bedrock-wiki` 0930b39) explains factories and grids this way. The original (CC BY 4.0) is reproduced as is. It is the basic usage of `#collection_length`, the `control_ids` array, `#maximum_grid_items` and `grid_position` that this document uses. The wiki examples use the HUD title string (`#hud_title_text_string`) as material.

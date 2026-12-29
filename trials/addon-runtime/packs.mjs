@@ -12,6 +12,7 @@ import { pinScreen, pinHud, xyHud, xyMap } from './title-pin.mjs';
 import { alphaChest } from './alpha-chest.mjs';
 import { valleyChest, positionProbe } from './valley-chest.mjs';
 import { valleyTextures } from './valley-textures.mjs';
+import { presentUi, pocketPresent } from './present-ui.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -1634,6 +1635,77 @@ export function generate(out) {
       }
       return [];
     }, [{ pack_id: id, version }]);
+  }
+  for (const name of ['giftbase', 'giftvars', 'giftalias', 'giftfit', 'giftmatch', 'giftbare', 'giftkit', 'giftdual']) {
+    const rp = uuid(name + '/rp');
+    const demo = ['giftkit', 'giftbare', 'giftdual'].includes(name);
+    const sizes = demo ? [1, 3, 27] : [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54];
+    scenario(name, root => {
+      const dependencies = [{ uuid: rp, version }];
+      let bp;
+      if (demo) {
+        const dir = join(root, 'behavior_packs/present');
+        mkdirSync(dir, { recursive: true });
+        bp = { pack_id: uuid(name + '/bp'), version };
+        json(join(dir, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki trial ' + name, description: 'Gift inventories', uuid: bp.pack_id,
+            version, min_engine_version: [1, 26, 70] },
+          modules: [{ type: 'data', uuid: uuid(name + '/data'), version }],
+          dependencies
+        });
+      } else {
+        bp = pack(root, 'present', 'present', { sizes, mode: name }, undefined, version, '2.12.0', dependencies, [1, 26, 70]);
+      }
+      const dir = join(root, 'resource_packs/present');
+      const actors = join(root, 'behavior_packs/present/entities');
+      for (const p of [actors, join(dir, 'entity'), join(dir, 'models/entity')]) mkdirSync(p, { recursive: true });
+      json(join(dir, 'manifest.json'), {
+        format_version: 2,
+        header: { name: 'Wiki trial ' + name, description: 'Gift inventories', uuid: rp, version, min_engine_version: [1, 26, 70] },
+        modules: [{ type: 'resources', uuid: uuid(name + '/resources'), version }]
+      });
+      json(join(dir, 'models/entity/present.geo.json'), {
+        format_version: '1.12.0', 'minecraft:geometry': [{
+          description: { identifier: 'geometry.aw.present', texture_width: 64, texture_height: 32,
+            visible_bounds_width: 2, visible_bounds_height: 2, visible_bounds_offset: [0, 0.5, 0] },
+          bones: [{ name: 'box', pivot: [0, 0, 0], cubes: [
+            { origin: [-7, 0, -7], size: [14, 11, 14], uv: [0, 0] },
+            { origin: [-8, 11, -8], size: [16, 3, 16], uv: [0, 0] }
+          ] }]
+        }]
+      });
+      if (name !== 'giftbase') {
+        mkdirSync(join(dir, 'ui'));
+        const ui = demo && name !== 'giftdual' ? 'giftmatch' : name;
+        json(join(dir, 'ui/chest_screen.json'), presentUi(ui, sizes));
+        if (name === 'giftdual') json(join(dir, 'ui/pocket_containers.json'), pocketPresent());
+      }
+      for (const inventory_size of sizes) {
+        const identifier = 'aw:present_' + inventory_size;
+        json(join(actors, 'present_' + inventory_size + '.json'), {
+          format_version: '1.21.90', 'minecraft:entity': {
+            description: { identifier, is_spawnable: false, is_summonable: true },
+            components: {
+              ...(demo && name !== 'giftbare' ? { 'minecraft:nameable': {} } : {}),
+              'minecraft:inventory': { container_type: 'container', inventory_size, private: false, can_be_siphoned_from: false },
+              'minecraft:collision_box': { width: 1, height: 1 },
+              'minecraft:physics': { has_gravity: false, has_collision: false },
+              'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+              'minecraft:damage_sensor': { triggers: { cause: 'all', deals_damage: 'no' } },
+              'minecraft:health': { value: 1, max: 1 }
+            }
+          }
+        });
+        json(join(dir, 'entity/present_' + inventory_size + '.entity.json'), {
+          format_version: '1.10.0', 'minecraft:client_entity': { description: {
+            identifier, materials: { default: 'entity_alphatest' }, textures: { default: 'textures/blocks/gold_block' },
+            geometry: { default: 'geometry.aw.present' }, render_controllers: ['controller.render.default']
+          } }
+        });
+      }
+      return [bp];
+    }, [{ pack_id: rp, version }]);
   }
   const rp = uuid('forms/rp');
   const combinations = Object.keys(overlaps).flatMap(role => ['A' + role, role + 'A']);

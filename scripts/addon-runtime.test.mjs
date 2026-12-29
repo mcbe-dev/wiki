@@ -3656,3 +3656,92 @@ test('cursor samples retain the missed center, layer order, item controls and ga
   assert.deepEqual(rows.filter(r => r.phase === 'check').map(r => r.title), ['FLOOR_ITEM', 'APPLE_3', 'ALL_3_SAFE']);
   assert.equal(rows.filter(r => r.phase === 'gamepad' && r.variant === 'guard').length, 15);
 });
+
+test('gift inventories keep BP capacity separate from Classic and Pocket display limits', t => {
+  const root = scratch(t);
+  generate(root);
+  const bp = (pack, ...parts) => read(root, pack, 'behavior_packs', 'present', ...parts);
+  const rp = (pack, ...parts) => read(root, pack, 'resource_packs', 'present', ...parts);
+  const screen = pack => rp(pack, 'ui', 'chest_screen.json');
+  const example = readFileSync(new URL('../src/examples/PresentGrid.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(example.split('```')[1].slice(4)), screen('giftfit'));
+  for (const pack of ['giftbare', 'giftkit', 'giftdual']) {
+    const manifest = bp(pack, 'manifest.json');
+    const resources = rp(pack, 'manifest.json').header;
+    assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+    assert.deepEqual(manifest.dependencies, [{ uuid: resources.uuid, version: resources.version }]);
+    for (const size of [1, 3, 27]) {
+      const entity = bp(pack, 'entities', 'present_' + size + '.json')['minecraft:entity'];
+      assert.equal(entity.components['minecraft:inventory'].inventory_size, size);
+      assert.equal(Object.hasOwn(entity.components, 'minecraft:nameable'), pack !== 'giftbare');
+    }
+  }
+  assert.deepEqual(screen('giftbare'), screen('giftkit'));
+  const ui = screen('giftdual');
+  assert.equal(ui.small_chest_screen.$gift_size, '$container_size');
+  assert.equal(ui.small_chest_screen.$gift_title, '$container_title');
+  const grid = ui.small_chest_grid;
+  assert.equal(grid.$slots, 27);
+  assert.equal(grid.maximum_grid_items, '$slots');
+  assert.deepEqual(grid.variables.map(v => v.$cells), [[1, 1], [3, 1]]);
+  const pocket = rp('giftdual', 'ui', 'pocket_containers.json').small_chest_panel;
+  assert.deepEqual(pocket.variables.map(v => v.$container_size), [1, 3]);
+  for (const [i, name] of ['Small Present', 'Big Present'].entries()) {
+    const n = [1, 3][i];
+    assert.equal(grid.variables[i].requires, "(($container_size = " + n + ") and ($gift_name = '" + name + "'))");
+    assert.equal(pocket.variables[i].requires, "(($gift_size = " + n + ") and ($gift_title = '" + name + "'))");
+  }
+});
+
+test('gift screens retain the hidden transfer, name controls and both profile round trips', () => {
+  const rows = result('present');
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  assert.equal(Object.keys(by).length, 94);
+  assert.equal(rows.flatMap(r => r.actions).length, 185);
+  assert.equal(rows.flatMap(r => r.states).length, 108);
+  assert.equal(rows.flatMap(r => r.requests ?? []).length, 41);
+  const images = rows.flatMap(r => [r.checkPng, ...r.actions.map(a => a.png)]).filter(Boolean);
+  assert.equal(images.length, 78);
+  assert.equal(new Set(images).size, images.length);
+  for (const png of images) {
+    const folder = ['present-fit3.png', 'present-touch3.png'].includes(png) ?
+      'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + png, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+  }
+  for (const row of rows) {
+    assert.equal(row.screen, 'small_chest_screen');
+    assert.ok(row.states.every(s => s.drops === 0));
+    if (row.states.length) assert.equal(row.states.at(-1).event, 'read ' + row.key);
+    if (row.profile === 'pocket') {
+      if (row.key.startsWith('pocket')) assert.equal(row.slots, null);
+      else assert.equal(row.inventoryShown, 36);
+    }
+  }
+  for (const n of [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54]) {
+    const row = by['vars' + n];
+    assert.equal(by['base' + n].slots.length, 27);
+    assert.equal(row.content.size, n);
+    assert.equal(row.slots.length, 27);
+    assert.deepEqual(row.probes, ['size_' + n, 'rows_' + Math.ceil(n / 9)]);
+  }
+  assert.deepEqual([by.bare1.nameSelector, by.kit1.nameSelector], [false, true]);
+  assert.deepEqual([by.alias27.slots.length, by.alias27.content.size], [1, 27]);
+  assert.deepEqual(by.alias27.requests[0].to, [7, 1]);
+  assert.deepEqual(by.aliasreopen.content.items[1], [1, 2]);
+  assert.deepEqual(by.aliasreopen.states.at(-1).items[1], [1, 'diamond', 2]);
+  assert.deepEqual(by.fit3.requests.map(r => r.to), [[7, 1], [29, 9]]);
+  for (const key of ['matchwide', 'matchswap', 'matchsuffix', 'dualchest', 'touchchest',
+    'touchsuffix', 'touchswap', 'prescan1', 'prescan3', 'prescan27']) assert.equal(by[key].slots.length, 27);
+  for (const prefix of ['dual', 'dualmed', 'dualmin', 'touch', 'touchmed', 'touchmin']) {
+    for (const n of [1, 3, 27]) {
+      const row = by[prefix === 'dual' && n === 27 ? 'dualwide' : prefix + n];
+      assert.equal(row.slots.length, n);
+      assert.equal(row.content.size, n);
+    }
+  }
+  const filled = [[0, 3], [1, 4], [2, 5]];
+  assert.deepEqual(by.dual3reopen.content.items, filled);
+  assert.deepEqual(by.touchback.content.items, [[0, 3], [2, 5]]);
+  assert.deepEqual(by.touchfinal.content.items, filled);
+});

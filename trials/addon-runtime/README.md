@@ -1028,3 +1028,39 @@ Windows 정식판 1.26.71.1, 로컬 평지 월드, 실험·멀티플레이·LAN 
 7. `drag`에서는 첫 칸에서 누르고 [그림에서 떼자](results/skystrip-dragrelease.png) 두 개는 첫 칸, [한 개는 커서](results/skystrip-dragafter.png)에 남았다. [합쳐서](results/skystrip-dragjoin.png) 세 개를 다시 집고 그림 안에서 왼쪽과 오른쪽으로 [각각 누른 채 이동](results/skystrip-dragart.png)한 뒤 [둘째 칸에 넣었다](results/skystrip-dragput.png). 프레임 바깥까지 클릭을 막아 주는 구성은 아니다.
 
 [네이티브 입력 경로](../../native-notes/addon-runtime/skystrip.md) · [이전 상자 투명도 대조](#alphatest)
+
+## present
+
+Windows 정식판 1.26.71.1, 한국어, 1920×1034. 실험과 멀티플레이를 끈 독립적인 평지 월드 8개에서 각 BP와 RP 한 쌍만 사용했다. [원자료](results/present.json)에는 창 열기 94회, UI 조회 185회, 스크립트 상태 108개와 아이템 이동 요청의 동작 41개가 있다. 창 번호는 월드마다 다시 시작한다. 좌표는 클라이언트 픽셀의 왼쪽 위 x, y, 너비, 높이다. `content`는 그 창에서 처음 받은 InventoryContent의 슬롯 수와 비어 있지 않은 [인덱스, 수량]이다. `states`는 서버 스크립트의 생성 직후, 변경, 닫은 뒤 명시적 조회 기록이다. 중간 변화는 3틱 간격으로 표본을 얻었다.
+
+### 스크립트 없는 예제로 시작하기
+
+`giftdual` 월드에서 다음 명령을 한 줄씩 실행한다. 땅 높이를 y=63으로 맞추고 각 상자를 정면에서 우클릭한다. 첫째와 둘째에 넣은 물건을 확인하려면 화면을 닫고 다시 연다. [팩 생성](packs.mjs) · [화면 생성](present-ui.mjs)
+
+```mcfunction
+/summon aw:present_1 "Small Present" 0.5 64 3.5
+/summon aw:present_3 "Big Present" 4.5 64 3.5
+/summon aw:present_27 "Small Present" 8.5 64 3.5
+/setblock 12 65 3 chest
+```
+
+- `giftbare`의 [이름 없는 창](results/present-bare1.png)에서는 `@e[type=aw:present_1,name="Small Present"]`가 [일치하지 않았다](results/present-barename.png). 여기에 `minecraft:nameable`을 넣은 `giftkit`에서는 [일치했다](results/present-kitname.png). 첫 대조군은 처음 생성할 때 팩 이름이 giftkit이었다. 재현용 생성기는 이 대조군의 식별자를 giftbare로 분리했다.
+- `giftkit`은 클래식에서 [한 칸](results/present-kit1reopen.png)과 [세 칸](results/present-kit3reopen.png)이 맞지만 포켓의 [오른쪽은 27칸](results/present-prescan3.png)이었다. `pocket1/3/27/read`는 클래식 컨트롤만 찾았으므로 칸 수를 기록하지 않았다. `prescan`에서 새로 열고 `pocket_ui_container_item`을 좌우로 나누어 셌다.
+- `giftdual`은 작은 상자 화면에서 받아 둔 제목과 용량을 포켓 패널에서도 비교한다. [클래식](results/present-dual3reopen.png)과 [포켓](../../static/img/design/addon-runtime/present-touch3.png)에서 GUI 배율 오프셋 0, −1, −2로 반복했다. 양쪽 모두 1칸과 3칸만 줄고, [이름이 같은 27칸](results/present-touch27.png)과 [일반 상자](results/present-touchchest.png)는 27칸이었다. 포켓 왼쪽에는 매번 36칸이 남았다. [이름 뒤에 Plus](results/present-touchsuffix.png)를 붙이거나 [작은 이름을 3칸에](results/present-touchswap.png) 쓰면 기본 27칸이다. 이름이 달라져도 줄여야 한다면 용량만 검사한다.
+- 클래식에서 첫 상자에 다이아몬드 2개, 둘째에 당근 3개, 석탄 4개, 레드스톤 5개를 차례로 넣었다. 포켓에서 가운데 석탄을 마우스로 왼쪽 첫 칸에 [옮기고](results/present-touchoutafter.png) [다시 연 뒤](results/present-touchback.png) 돌려놨다. [마지막으로 열었을 때](results/present-touchfinal.png) 수신 목록은 다시 3, 4, 5였다. `touch`는 Windows 포켓 프로필을 가리킨다. 실제 터치 기기는 포함하지 않았다.
+
+### 실제 용량, 제목과 빠른 이동을 따로 보기
+
+다음 다섯 팩은 `@minecraft/server` 2.12.0을 쓴다. [계측 스크립트](present.js)는 각 경우에 플레이어 인벤토리를 비우고 앞서 만든 상자를 교체한다. **빈 인벤토리로 시작하는 일회용 시험 월드에서만 실행한다.** `/scriptevent aw:present 3 big ends`를 보내고 우클릭한다. 닫은 뒤 `/scriptevent aw:present read vars3`처럼 고유한 꼬리표를 붙인다. `ends`는 0번에 사과, 자리가 있으면 마지막에 금괴, 용량이 22보다 크면 21번에 에메랄드를 둔다. `empty`는 빈 상자다. 이름은 `Entity.nameTag`에 썼고 이 팩들에는 `nameable`이 없다.
+
+| 팩 | 바꾼 조건 | 관측 |
+| --- | --- | --- |
+| giftbase | 기본 UI. 용량 1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54 | [1칸](results/present-base1.png)부터 [54칸](results/present-base54.png)까지 모두 작은 상자 27칸. 실제 범위를 벗어난 [두 번째](results/present-base1check.png)와 [네 번째](results/present-base3reject.png) 칸 클릭에서 그 칸으로 넣는 요청이 없었다. |
+| giftvars | 같은 11개 용량에서 크기와 행 플래그를 표시. 제목을 식에 직접 넣어 부분 일치 검사 | [3칸](results/present-vars3.png)은 1행, [10칸](results/present-vars10.png)은 2행, [54칸](results/present-vars54.png)은 6행. 숫자와 올림한 행 수는 전부 맞았지만 제목 조건으로 줄어든 격자는 없었다. |
+| giftalias | 부모에 복사한 제목으로 부분 일치 검사 | [3칸](results/present-alias3.png)은 맞았다. [Small Present Plus](results/present-aliassuffix.png)와 같은 이름의 27칸도 1칸으로 줄었다. |
+| giftfit | 크기만 비교 | [이름이 다른 3칸](results/present-fitplain.png)과 [동명의 27칸](results/present-fitwide.png)도 실제 크기에 맞았다. |
+| giftmatch | 복사한 이름이 같고 크기도 맞을 때만 적용 | [3칸](results/present-match3.png)과 [이름이 바뀐 3칸](results/present-matchswap.png)이 다르다. [동명의 27칸](results/present-matchwide.png)은 유지됐다. |
+
+게임패드 Y로 핫바 인덱스 5의 다이아몬드 2개를 보내면 3칸 상자는 [비어 있던 1번](results/present-fit3y.png)을 채웠고, 다음 당근은 [플레이어 인벤토리 9번](results/present-fit3full.png)으로 갔다. `giftalias`에서 `27 small ends`로 열어 같은 동작을 하자 [한 칸만 보이는 상태](results/present-alias27y.png)에서도 요청은 28/5에서 7/1로 갔다. [다시 열었을 때](results/present-aliasreopen.png) 수신 목록과 서버의 1번에 다이아몬드 2개가 남았다. 요청의 숫자 쌍은 컨테이너 종류와 0부터 센 인덱스다. `shift`는 키를 누르고 마우스 입력을 보낸 기록으로, 커서로 집는 요청이 나와 빠른 이동의 근거에서 제외했다.
+
+[네이티브 크기와 제목 변수, 그리드 읽기](../../native-notes/addon-runtime/present.md)

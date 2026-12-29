@@ -148,3 +148,7 @@
 ## skystrip
 
 [마우스 추종, 버튼의 호버 전환과 상자 밖 클릭](skystrip.md)
+
+## present
+
+[엔티티 보관함의 실제 크기와 화면에 그린 칸 수](present.md)
