@@ -1711,3 +1711,32 @@ node --test scripts/chime.test.mjs
 2. **A와 B**는 `@minecraft/server` 2.12.0을 사용한다. 한국어 자막을 켜고 `/tp @s 0.5 -60 0.5 0 0`, `/scriptevent aw:bell set bare 3`을 차례로 실행한다. 로그의 `ready`가 나온 다음 빈손으로 한 번 사용한다. 420ms 뒤 화면을 남기고 `/scriptevent aw:bell check`로 상태를 읽는다. 매번 새 엔티티를 부른다. 각 행의 `mode`, `actor`, `z`가 게임 모드와 `set`의 두 인수다. `/scriptevent aw:bell off`로 마지막 엔티티를 치운다.
 3. A의 `custom`은 의도한 잘못된 `play_sound.sound` 대조다. A의 표시등은 반대쪽을 향하므로 이벤트와 속성으로 판정한다. B에서 `bare`, `own`, `array`를 비교하고 별도로 `/scriptevent aw:bell ref vault.open`, `/scriptevent aw:bell ref aw.chime`, `/scriptevent aw:bell ref vault.open_shutter`를 실행한다. `pair`에서는 `milk`와 스크립트 재생이 한 번씩 들어온다.
 4. 클릭 전후 이벤트와 `aw:press`는 게임 틱으로, 소환과 상호작용 트랜잭션·사운드는 수신 순번으로 기록했다. 두 시계는 직접 빼지 않는다. 다음 소환 전까지 같은 종류와 좌표를 맞춘다. 직접 재생과 강제 이벤트는 124회에서 제외했다. `results/chime.json`의 `imaging`에 자막과 표시등의 측정 범위가 있다. 거리는 정면 간격으로 해석하고, 음량과 다중 플레이로 확장하지 않는다.
+
+## night-ferry
+
+Windows 정식판 1.26.71.1, 명령 허용 로컬 평지, 실험·멀티플레이 끔, 매니페스트 2, 엔진 하한 `[1,26,70]`, 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. [생성기](night-ferry.mjs) · [대화](night-ferry.js) · [관측기](night-ferry-probe.js) · [기록](results/night-ferry.json) · [네이티브](../../native-notes/addon-runtime/night-ferry.md) · [검사](../../scripts/night-ferry.test.mjs)
+
+### 바로 실행하기
+
+`node trials/addon-runtime/night-ferry.mjs "$out/ferry"`를 새 경로에서 실행한다. `NightFerry.mcaddon`은 플레이어용 행동 팩과 리소스 팩 한 쌍이다. `ferry`가 배포용, `decklab`이 관찰용이다. 위의 `world.mjs`로 새 월드마다 한 쌍만 넣었다. 생성된 배포 파일 내부와 세 번째 실행의 월드 속 팩 파일을 비교했다. 가져오기 화면은 시험하지 않았다. 물과 부두는 배경으로 따로 만들었으며 작동에는 필요 없다.
+
+1. 플레이어가 [채팅에서](../../static/img/design/addon-runtime/night-ferry-command.jpg) `/scriptevent aw:ferry open`을 실행한다. [오른쪽](../../static/img/design/addon-runtime/night-ferry-start.jpg)에서 [가운데](../../static/img/design/addon-runtime/night-ferry-rest.jpg)로 들어오는 동안 웅크리면 [취소](../../static/img/design/addon-runtime/night-ferry-cancel.jpg)된다. 중단 명령은 `/scriptevent aw:ferry cancel`이다.
+2. 다시 열고 80틱 뒤 [폼](../../static/img/design/addon-runtime/night-ferry-form.jpg)에서 첫째와 둘째를 각각 선택해 [항구](../../static/img/design/addon-runtime/night-ferry-lantern.jpg)와 [등대](../../static/img/design/addon-runtime/night-ferry-route.jpg)를 확인한다. 셋째나 Esc도 시험한다. 입력 권한만 잠그며 실제 항로 이동은 없다.
+3. 도입부에 [인벤토리](../../static/img/design/addon-runtime/night-ferry-busy.jpg)를 열어 80틱 이후 닫는다. [초기판에 겹친 그림](../../static/img/design/addon-runtime/night-ferry-stale.jpg)을 [최종판에서는 지웠다](../../static/img/design/addon-runtime/night-ferry-cleared.jpg). 곧바로 `/title @s title Welcome back`을 실행해 [일반 제목](../../static/img/design/addon-runtime/night-ferry-welcome.jpg)도 확인한다.
+
+### 관찰용 월드
+
+**권한을 바꾸는 실험 명령은 다른 기능이 없는 폐기용 `decklab` 월드에서만 쓴다.** 플레이어가 `/scriptevent aw:deck prior`처럼 마지막 인수를 바꿔 호출한다. `normal`은 검사 권한 모두를 켜는 대조군 준비용이다. 이 명령과 로그 출력은 배포용에 없다.
+
+- `prior`는 Camera·MoveLeft·Jump만 끈다. `open`은 앞의 `aw:ferry`로 호출한다. 폼을 닫은 뒤 또는 `UserBusy` 뒤 값을 확인해 `01101011111`인지 본다. `normal`로 초기화하고 `group`(Movement만 끄기), `lateral`(LateralMovement만 끄기)을 한 번에 하나씩 시험한다. 각 조건에서 이동과 시점을 다시 확인한다.
+- 위 세 조건 및 기본값에서 `/tp @s 0.5 -60 0.5 0 0`으로 자리를 맞췄다. 이 좌표는 시험용 평지의 지면 높이에 맞춘 것이다. 서바이벌에서 W 또는 왼쪽을 약 640ms 누르고 시점을 함께 돌렸다. 각 구간 앞뒤에 `free-pre`, `free-post` 등으로 표시했다. 점프는 약 200ms 눌렀고 키를 놓은 직후 `mid` 위치도 읽었다. `reset` 실행의 첫 자유 이동은 좌표와 시점이 그대로여서 원인을 판정하지 않았다. `free-repeat-post`와 `released-repeat-post`는 둘 다 `[-0.578,-60,3.071]`, `held-repeat-post`는 `[0.5,-60,0.5]`였다.
+- `short`는 15틱에 폼을 열고 120틱에 권한을 복원한다. [만료 뒤 남은 폼](../../static/img/design/addon-runtime/night-ferry-timeout.jpg)을 클릭해 `late`만 생기는지 본다. 기본은 각각 80틱과 1,200틱이다. 도입부 중 저장하고 나가는 첫 시험에만 `long`(600틱 도입부)을 썼다. 이후 두 번은 기본 도입부에서 나갔다. 폼을 띄운 채 메뉴로 돌아가는 경우에는 `UserClosed`가 먼저 왔다.
+- `prior` 후 도입부에서 저장하고 재입장하면 세 번 모두 `before-spawn`에 표식 22가 남았고 권한은 이미 전부 켜져 있었다. 이어 `recovered`에서 표식을 지웠다. 로컬 월드 종료 때 `leave` 행이 없었다. 원격 이탈 이벤트와 강제 종료는 미검증이다. 스폰 전후의 기록으로 장기 잠금 복원을 보장하지 않는다.
+
+### 기록 읽기
+
+`initial`은 217행, `blank`는 140행, `reset`은 202행이다. 세 번 모두 종료 후 `AW-FERRY` 로그를 확인했다. `initial`에서 첫 등대 선택만 크리에이티브, 이후 동작과 다른 두 실행의 관측은 서바이벌이다. `/scriptevent aw:deck dump`로 보낸 기록 중 `change`를 제외한 수신 71·59·87행도 로그에 같은 순서로 있었다. 입력 권한 이벤트 `change`의 `detail`은 범주 번호와 활성 여부다. `bits`는 `controls`의 순서대로 켜짐 1, 꺼짐 0이다. `mask`는 시작 때 켜져 있던 첫 여섯 항목의 복원 표시다. 비어 있으면 `null`이다.
+
+`initial`은 도입 중단 때만 공백 제목을 보냈다. `blank`는 폼 충돌과 오류에도 한 틱 공백을 보냈다. 이때 이후 일반 제목도 너무 빨리 사라졌다. 최종 `reset`은 종료 때 `title @s reset`을 추가해 기본 시간으로 돌아간다. 다른 제목의 맞춤 시간까지 보존할 수는 없다.
+
+`packets`의 `blankLab`, `blankStarter`, `resetStarter`는 해당 조건에서 수신한 `UpdateClientInputLocks.Locks`다. 세 번째 배포용 조건은 등대 → 웅크리기 → 인벤토리 → 항구 순이었다. `resetTitles`는 이 네 대화와 중간의 일반 제목에 해당하는 `SetTitle`의 동작 번호, 텍스트, 세 시간 값이다. `images`는 `static/img/design/addon-runtime/night-ferry-<img>.jpg`와 연결한다. `cabin`은 1920×1034 클라이언트에서 캡처 직후 별도로 읽은 패널의 X·Y·너비·높이다. 화면과 좌표 조회는 같은 프레임이 아니다.

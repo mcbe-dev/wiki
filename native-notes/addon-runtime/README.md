@@ -284,3 +284,7 @@
 ## chime
 
 [상호작용에서 직접 만든 소리 연결하기](chime.md)
+
+## night-ferry
+
+[대화가 잠근 입력만 돌려주기](night-ferry.md)

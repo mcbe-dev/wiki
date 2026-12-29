@@ -59,6 +59,42 @@ world.afterEvents.playerLeave.subscribe(({ playerId }) => lastUse.delete(playerI
 
 If you need to respect pausing, use `system.currentTick`, and if you need real time, use `Date.now()`. To show the remaining time, do not store a value that is lowered every tick; subtract `system.currentTick` from the end tick.
 
+import FerryPermissions from '@site/src/examples/FerryPermissions.mdx';
+
+## Let players choose a route and regain control after a moving dialogue
+
+`{measured}` **Draw the opening line on the HUD. Open a server form for the choice 80 ticks later.** Night Ferry is a short conversation about two routes from a pier. We tested with a keyboard and mouse in a local flat world on Windows release 1.26.71.1, experiments off, stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0.
+
+1. After installing the wiki dependencies, run `node trials/addon-runtime/night-ferry.mjs my-ferry`. Open the new `my-ferry/NightFerry.mcaddon` and enable both packs in a fresh world with commands enabled. We tested the same files embedded in a world. The pier in the background is scenery and is not part of the pack.
+2. As the player, enter `/scriptevent aw:ferry open` in [chat](/img/design/addon-runtime/night-ferry-command.jpg). Try walking forward and turning as [the panel appears](/img/design/addon-runtime/night-ferry-from-chat.jpg). Press Sneak during this introduction to [cancel](/img/design/addon-runtime/night-ferry-cancel.jpg).
+3. Start again and wait for [three choices](/img/design/addon-runtime/night-ferry-form.jpg). The first two display the [harbor](/img/design/addon-runtime/night-ferry-lantern.jpg) or the [lighthouse](/img/design/addon-runtime/night-ferry-route.jpg) on the action bar. The third option and Esc also return control. The example never teleports players or grants rewards.
+
+| Entering from the right | At rest |
+| --- | --- |
+| ![The ferry icon and dialogue slide in over the pier](/img/design/addon-runtime/night-ferry-start.jpg) | ![The same panel in the center](/img/design/addon-runtime/night-ferry-rest.jpg) |
+
+The resource pack shows a panel attached to `hud_title_text_factory` when the title is exactly `Night Ferry`. The icon and text move together inside the panel. The animation runs in seconds. A behavior pack timer [opens the form](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable#show) in game ticks. Their relative timing can change if the game slows down.
+
+### Restore only the permissions this conversation disabled
+
+Read six [input permissions](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerinputpermissions?view=minecraft-bedrock-stable) at the start. Save the ones that were enabled in one number. Its first bit represents the camera, the next four represent individual directions and the last represents jumping. Here are the save and restore functions from the [full script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/night-ferry.js). Never call `lock` a second time during a conversation.
+
+<FerryPermissions />
+
+`{measured}` In Survival, we reset position and rotation, held W for about 0.64 seconds and turned the camera. Before the conversation and after canceling it, Z went from 0.5 to about 3.07 and yaw changed by 24.6°. Both stayed at their starting values during the introduction. **We still received `Jump` press and release events with jumping disabled.** Height stayed at -60. After cancellation a fresh jump reached about -58.75. Receiving the event alone cannot establish that a player jumped.
+
+| Situation | Outcome and handling |
+| --- | --- |
+| Camera, MoveLeft and Jump were already disabled | The saved number was 22. All three stayed disabled after Esc or `UserBusy`. We could move forward. Moving left and turning still failed. |
+| Only `Movement` or `LateralMovement` was disabled | `MoveForward` read as enabled. After the dialogue we could turn but could not move forward. Leave group permissions alone. |
+| [Inventory](/img/design/addon-runtime/night-ferry-busy.jpg) stayed open during the handoff | The form returned `UserBusy` and permissions recovered. Initially, [the panel overlapped the cancellation message](/img/design/addon-runtime/night-ferry-stale.jpg) when we closed inventory. A one-tick blank title [removed the panel](/img/design/addon-runtime/night-ferry-cleared.jpg). [Resetting title times](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/title?view=minecraft-bedrock-stable) also kept the [next title](/img/design/addon-runtime/night-ferry-welcome.jpg) visible. |
+| Reply arrived late | The example restores permissions 1,200 ticks after the start. In a shortened 120-tick test [the form stayed open](/img/design/addon-runtime/night-ferry-timeout.jpg). A late click belonged to the expired visit and picked no route. Esc can close the screen. |
+| Saved and quit during the introduction | On rejoining, all 11 checked permissions were enabled before recovery ran. The saved number 22 remained. The spawn handler cleared it. A feature that needs a lasting restriction must handle rejoining itself. |
+
+The script tracks one visit object per player ID to reject duplicate starts and stale responses. Use `/scriptevent aw:ferry cancel` to interrupt it. Inventory and damage remain possible. `title reset` uses default times, so custom timings set by another pack are lost. If two packs change the same permission during the dialogue, the script cannot tell who owns the lock. Coordinate those changes in one place. Touch, remote players and abrupt termination remain untested.
+
+[Trials and records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#night-ferry) · [Permission reads and lock packets](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/night-ferry.md)
+
 ## Community notes
 
 Below are pattern recipes, a table of known limits and workarounds, and unresolved questions gathered from the community research.
