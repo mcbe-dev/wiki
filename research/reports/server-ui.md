@@ -23,7 +23,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 86 |
-| 네이티브 참조 | 18 |
+| 네이티브 참조 | 19 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 35 |
 | 바닐라 표기 | 3 |
@@ -33,8 +33,8 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 25 |
 | 실측과 환경 언급 | 32 |
-| 재현 자료 경로 | 190 |
-| 추가 확인 후보 | 105 |
+| 재현 자료 경로 | 198 |
+| 추가 확인 후보 | 106 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -64,7 +64,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [guides/reskin-server-form](../../docs/guides/reskin-server-form.mdx) | 2 | 3 | 0 | 1 | 0 | 0 |
 | [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 7 | 4 | 6 | 0 | 0 |
 | [server-ui/hud-and-titles](../../docs/server-ui/hud-and-titles.mdx) | 2 | 11 | 2 | 12 | 1 | 2 |
-| [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 25 | 1 | 6 | 0 | 0 |
+| [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 25 | 2 | 7 | 0 | 0 |
 | [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 5 | 2 | 3 | 0 | 0 |
 | [server-ui/multiselect](../../docs/server-ui/multiselect.mdx) | 2 | 7 | 0 | 4 | 0 | 0 |
 | [server-ui/reskinning-server-forms](../../docs/server-ui/reskinning-server-forms.mdx) | 1 | 3 | 2 | 7 | 0 | 0 |
@@ -93,7 +93,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - guides/reskin-server-form ([352](../../docs/guides/reskin-server-form.mdx#L352), [357](../../docs/guides/reskin-server-form.mdx#L357))
 - server-ui/chest-ui ([83](../../docs/server-ui/chest-ui.mdx#L83), [157](../../docs/server-ui/chest-ui.mdx#L157), [171](../../docs/server-ui/chest-ui.mdx#L171), [188](../../docs/server-ui/chest-ui.mdx#L188), [202](../../docs/server-ui/chest-ui.mdx#L202), [246](../../docs/server-ui/chest-ui.mdx#L246))
 - server-ui/hud-and-titles ([312](../../docs/server-ui/hud-and-titles.mdx#L312), [334](../../docs/server-ui/hud-and-titles.mdx#L334), [351](../../docs/server-ui/hud-and-titles.mdx#L351), [382](../../docs/server-ui/hud-and-titles.mdx#L382), [541](../../docs/server-ui/hud-and-titles.mdx#L541), [552](../../docs/server-ui/hud-and-titles.mdx#L552), [561](../../docs/server-ui/hud-and-titles.mdx#L561), [577](../../docs/server-ui/hud-and-titles.mdx#L577), [604](../../docs/server-ui/hud-and-titles.mdx#L604), [624](../../docs/server-ui/hud-and-titles.mdx#L624), [732](../../docs/server-ui/hud-and-titles.mdx#L732), [756](../../docs/server-ui/hud-and-titles.mdx#L756))
-- server-ui/inventory-menus ([203](../../docs/server-ui/inventory-menus.mdx#L203), [205](../../docs/server-ui/inventory-menus.mdx#L205), [295](../../docs/server-ui/inventory-menus.mdx#L295), [324](../../docs/server-ui/inventory-menus.mdx#L324), [377](../../docs/server-ui/inventory-menus.mdx#L377), [420](../../docs/server-ui/inventory-menus.mdx#L420))
+- server-ui/inventory-menus ([134](../../docs/server-ui/inventory-menus.mdx#L134), [241](../../docs/server-ui/inventory-menus.mdx#L241), [243](../../docs/server-ui/inventory-menus.mdx#L243), [333](../../docs/server-ui/inventory-menus.mdx#L333), [362](../../docs/server-ui/inventory-menus.mdx#L362), [415](../../docs/server-ui/inventory-menus.mdx#L415), [458](../../docs/server-ui/inventory-menus.mdx#L458))
 - server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115), [174](../../docs/server-ui/modal-forms.mdx#L174), [176](../../docs/server-ui/modal-forms.mdx#L176))
 - server-ui/multiselect ([75](../../docs/server-ui/multiselect.mdx#L75), [138](../../docs/server-ui/multiselect.mdx#L138), [145](../../docs/server-ui/multiselect.mdx#L145), [146](../../docs/server-ui/multiselect.mdx#L146))
 - server-ui/reskinning-server-forms ([132](../../docs/server-ui/reskinning-server-forms.mdx#L132), [199](../../docs/server-ui/reskinning-server-forms.mdx#L199), [237](../../docs/server-ui/reskinning-server-forms.mdx#L237), [286](../../docs/server-ui/reskinning-server-forms.mdx#L286), [389](../../docs/server-ui/reskinning-server-forms.mdx#L389), [460](../../docs/server-ui/reskinning-server-forms.mdx#L460), [510](../../docs/server-ui/reskinning-server-forms.mdx#L510), [579](../../docs/server-ui/reskinning-server-forms.mdx#L579))

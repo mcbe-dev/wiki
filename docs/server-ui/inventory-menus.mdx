@@ -95,6 +95,44 @@ sources: [private-research, bedrock-samples, bedrock-wiki, repo-jsonui-tester, r
 - 팩을 켜고 끄는 설정을 둔다. 바닐라 칸 템플릿을 바꾸므로 화면이 이상하면 끈다(표식은 이름에 남아도 보이지 않는다).
 - 새 배지를 늘리려면 번호, `front_N.png`, 팩의 식 두 곳을 같이 늘린다. 텍스처는 9-슬라이스 `.json`을 두고 PNG를 바꿔도 된다.
 
+import Parcel from '@site/src/examples/Parcel.mdx';
+
+## 개인 인벤토리에 빠른 이동 스위치 넣기
+
+**한 번만 옮길 때는 Shift를 누른 채 클릭한다.** 여러 묶음을 계속 옮기려면 마우스로 누를 칸마다 `button.menu_select`를 `button.container_auto_place`에 연결할 수 있다. Parcel의 스위치는 이 버튼 36개의 표시 여부를 바꾼다. 창을 다시 열면 OFF로 시작한다.
+
+![단축바 첫 칸으로 조각 7개를 옮긴 뒤 민트색 밑줄과 ON이 보이는 모습](/img/design/addon-runtime/parcel-forward.jpg)
+
+**먼저 시험해 보기**
+
+1. 저장소 루트에서 의존성을 설치하고 `node trials/addon-runtime/parcel.mjs parcel-demo`를 실행한다. 새 폴더의 `Parcel.mcpack`을 가져와 새 연습 월드에 리소스 팩만 켠다. PC 클래식 UI와 서바이벌로 시작한다. 별도의 행동 팩이나 실험 기능이 필요 없다.
+2. 단축바에 빈칸을 남기고, 위쪽 세 줄에 옮길 묶음을 둔다. 커서에 물건이 없는 상태에서 인벤토리 아래 **Quick move**를 누른다. **ON과 민트색 밑줄을 모두 확인**하고 묶음을 마우스 왼쪽 버튼으로 누른다. 단축바에서 다시 누르면 위쪽으로 간다. 어느 빈칸으로 돌아갈지는 게임이 정한다.
+3. 밑줄이 없으면 클릭하기 전에 [커서에 든 물건](/img/design/addon-runtime/parcel-split.jpg)을 먼저 칸에 놓는다. OFF에서 [왼쪽 클릭](/img/design/addon-runtime/parcel-held.jpg)은 묶음을 집는다. 평소의 끌기나 더블 클릭이 필요할 때는 OFF를 쓴다.
+
+**[리소스 팩 소스](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/parcel.mjs)에서 바꾸는 곳**
+
+- `ui/inventory_screen.json`의 `crafting.player_inventory`에 `modifications`로 패널 한 개를 추가한다. [기본 칸](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/inventory_screen.json#L118)은 그대로 두고, [격자 위치](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5850)에 맞춰 `collection_panel` 두 개를 겹친다. 아래 중앙 기준으로 인벤토리는 162×54, y −26이고 단축바는 162×18, y −5다.
+- 두 패널에는 형제 토글 `aw_parcel_switch`의 `#toggle_state`와 전역 `#inventory_selected_item`을 연결한다. 측정한 빈 커서 값은 **−1**이다. 0으로 검사한 첫 시험에서는 스위치만 켜지고 버튼은 숨은 채였다. ON이어도 물건을 집으면 버튼이 잠시 사라져 기본 칸에 놓을 수 있다.
+- 각 버튼은 패널의 직속 자식이다. 한 칸의 크기는 18×18이고 `collection_index`는 각각 `inventory_items` 0–26, `hotbar_items` 0–8이다. `collection_details`도 같은 컬렉션을 가리킨다. 위쪽 첫 칸은 화면에서 0, 스크립트의 플레이어 인벤토리에서 9다. 아래 첫 칸은 양쪽 모두 0이다.
+
+첫 코드는 패널의 표시 조건이고, 둘째는 위쪽 첫 칸 버튼에서 색과 상태 그림을 생략한 부분이다.
+
+<Parcel />
+
+**Windows 정식 1.26.71.1에서 확인한 범위**
+
+| 조작 | 실제 변화 |
+| --- | --- |
+| 기본 UI에서 Shift에 배정된 입력을 누른 채 클릭 | 자수정 조각 7개가 9 → 0으로 이동했다. 게임패드로 그 칸에 포커스를 주고 Y를 누르자 0 → 9로 돌아왔다. |
+| ON에서 왼쪽 클릭 | 같은 양방향 이동이 확인됐다. [막대기 12개](/img/design/addon-runtime/parcel-merge.jpg)는 기존 61개에 3개를 더하고 빈칸에 9개를 놓았다. 한 패킷에 요청 두 건이 들어 있었다. |
+| ON에서 오른쪽 클릭 | 벽돌 3개 중 2개를 집었다. 커서에 든 상태로 OFF → ON을 눌러도 2개가 남았다. 원래 칸에 놓아 3개가 되자 밑줄이 돌아왔다. |
+| [단축바에 자리가 없을 때](/img/design/addon-runtime/parcel-blocked.jpg) | 합칠 곳도 없어 이동 요청이 없었다. 마지막 칸을 비운 뒤 다시 누르자 조각 7개가 그 칸으로 갔다. |
+| 창 닫기와 월드 재입장 | [이동 결과는 남고 스위치는 OFF](/img/design/addon-runtime/parcel-rejoin.jpg)였다. 크리에이티브의 전체 아이템 탭에는 스위치가 없었다. |
+
+기본 비교와 측정용 월드에서는 `@minecraft/server` 2.12.0으로 [실제 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable)와 [커서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playercursorinventorycomponent?view=minecraft-bedrock-stable)를 읽어 이동 요청과 대조했다. [리소스 팩 단독](/img/design/addon-runtime/parcel-rp-quick.jpg) 월드에서도 양방향 이동을 확인했다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcel.json) · [입력 경로와 대조 조건](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcel.md)
+
+이 스위치는 개인 인벤토리의 왼쪽 클릭을 빠른 이동으로 바꾼다. 새 단축키를 등록하거나 대상 칸을 지정하지 않는다. 갑옷·제작 칸과 상자는 범위 밖이다. 격자를 옮기는 리소스 팩과 함께 쓰면 **보이는 칸과 눌리는 칸이 어긋날 수 있다**. 작은 화면·다른 UI 배율, 터치·포켓 UI, 스위치를 켠 채 하는 게임패드 조작과 원격 서버는 검증하지 않았다.
+
 ## 큰 상자에 칸을 더 그리면 저장 공간도 늘어날까?
 
 **바닐라 큰 상자는 54칸이다.** 클래식 JSON UI에서 마지막 두 칸을 다른 자리에 다시 배치하려면 `large_chest_panel`에 `container_items`를 쓰는 `common.container_item`을 추가하고 `collection_index`를 52와 53으로 지정한다. 인덱스는 0부터 시작한다. 두 위치에서 같은 아이템을 조작하게 된다.

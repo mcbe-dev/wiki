@@ -95,6 +95,44 @@ Insert the controls into both with `insert_front`. The layers are slot backgroun
 - Provide a setting to turn the pack on and off. It changes the vanilla slot template, so turn it off if the screen looks wrong (the markers remain in the names but are invisible).
 - To add a new badge, extend the number, `front_N.png` and the pack's two expressions together. For the texture, you can keep the 9-slice `.json` and swap the PNG.
 
+import Parcel from '@site/src/examples/Parcel.mdx';
+
+## Adding a quick move switch to the player inventory
+
+**For a single move, hold Shift and click.** For a run of transfers, map `button.menu_select` to `button.container_auto_place` on each clickable slot. Parcel's switch shows or hides 36 buttons. It starts OFF each time you open the inventory.
+
+![Seven shards in the first hotbar slot after a click, with mint marks and the switch ON](/img/design/addon-runtime/parcel-forward.jpg)
+
+**Try it first**
+
+1. Install the repository dependencies and run `node trials/addon-runtime/parcel.mjs parcel-demo` from the root. Import `Parcel.mcpack` from the new folder. Activate just this resource pack in a fresh practice world. Start in Survival with the Classic UI on PC. The example needs no behavior pack or experiments.
+2. Leave space in the hotbar and put a stack in the upper three rows. With the cursor empty, click **Quick move** below the inventory. Check for **both ON and the mint marks**, then left-click the stack. Click it in the hotbar to send it back. The game chooses the destination, which can differ from the original slot.
+3. If the marks disappear, put down [anything on the cursor](/img/design/addon-runtime/parcel-split.jpg) first. With the switch OFF a [left click](/img/design/addon-runtime/parcel-held.jpg) picks up the stack. Use OFF for ordinary dragging or double clicks.
+
+**How the [resource pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/parcel.mjs) works**
+
+- Append one panel to `crafting.player_inventory` in `ui/inventory_screen.json` with `modifications`. Keep the [stock slots](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/inventory_screen.json#L118) underneath and align two `collection_panel` controls with the [grids](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5850). Both use the bottom center. The inventory is 162×54 at y −26 and the hotbar is 162×18 at y −5.
+- Bind both panels to `#toggle_state` on the sibling `aw_parcel_switch` and to the global `#inventory_selected_item`. An empty cursor returned **−1**. Testing for 0 in the first trial turned on the switch but left the buttons hidden. Even with the switch ON, picking up an item hides the buttons until the cursor is empty. The stock slots handle placement.
+- Each 18×18 button is a direct child of its panel. Set `collection_index` to 0–26 for `inventory_items` and 0–8 for `hotbar_items`. Bind `collection_details` to the same collection. The first upper slot is 0 in the UI and 9 in the script inventory. The first hotbar slot is 0 in both.
+
+The first excerpt shows the panel's visibility condition. The second shows the first upper button with its state graphics omitted.
+
+<Parcel />
+
+**Windows release 1.26.71.1 observations**
+
+| Input | Result |
+| --- | --- |
+| Stock UI with the action bound to Shift held during a click | Seven amethyst shards moved from 9 to 0. Focusing that cell on a gamepad and pressing Y sent them from 0 back to 9. |
+| Left click with the switch ON | The same transfers worked both ways. Of [12 sticks](/img/design/addon-runtime/parcel-merge.jpg), 3 joined a stack of 61 and 9 went to an empty slot. The single packet carried two requests. |
+| Right click with the switch ON | The cursor picked up 2 of 3 bricks. Switching OFF and ON left both on the cursor. The marks returned after placing the two bricks back. |
+| [No room in the hotbar](/img/design/addon-runtime/parcel-blocked.jpg) | With no place to merge either, there was no move request. Freeing the last slot and clicking again sent the seven shards there. |
+| Closing and rejoining | [The moved stack persisted and the switch opened OFF](/img/design/addon-runtime/parcel-rejoin.jpg). The switch was absent on the Creative all-items tab. |
+
+In the stock and instrumented worlds, a read-only `@minecraft/server` 2.12.0 probe compared the [inventory](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable) and [cursor](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playercursorinventorycomponent?view=minecraft-bedrock-stable) against the requests. Both directions also worked with the [resource pack alone](/img/design/addon-runtime/parcel-rp-quick.jpg). [Trial record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcel.json) · [Input routes and controls](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcel.md)
+
+The switch changes primary clicks in the personal inventory only. It does not register a new shortcut or choose a destination. Armor, crafting and chests are outside the example. Another pack that moves the grid could **separate the visible slot from its click target**. Smaller screens, other UI scales, touch, Pocket UI, gamepad operation with the switch ON and remote servers remain untested.
+
 ## Does drawing extra slots expand a double chest?
 
 **A vanilla double chest has 54 slots.** To mirror the last two slots elsewhere in Classic JSON UI, add `common.container_item` controls using `container_items` to `large_chest_panel` and set their `collection_index` values to 52 and 53. Indices start at zero. Both views manipulate the same items.

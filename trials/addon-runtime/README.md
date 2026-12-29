@@ -2134,3 +2134,20 @@ node --test scripts/quiver.test.mjs
 3. 직접 조작은 `/scriptevent aw:mag put meter manual` 뒤 `/scriptevent aw:mag load 26 1`로 한 발 장전한다. `put fire last`나 `put meter last` 직후 `load 26 0`을 넣어 마지막 화살을 회수한다. 입력과 사격 틱은 달라질 수 있다. `put meter block`이면 60틱에 벽을 치운다. `/scriptevent aw:mag check`와 `/scriptevent aw:mag stop`으로 기록·종료한다. `/camera @s clear`와 `/hud @s reset` 뒤 월드를 폐기한다.
 
 [생성기](quiver.mjs) · [관찰 코드](quiver-lab.js) · [781행 기록](results/quiver.json) · [네이티브 판독](../../native-notes/addon-runtime/quiver.md) · [촬영](../../static/img/design/addon-runtime/quiver)
+
+## parcel
+
+[한글 설명](../../docs/server-ui/inventory-menus.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/inventory-menus.mdx) · [팩 생성기](parcel.mjs) · [관찰 코드](parcel-probe.js) · [측정값](results/parcel.json) · [네이티브 대조](../../native-notes/addon-runtime/parcel.md) · [재검사](../../scripts/parcel.test.mjs)
+
+1. 저장소 루트에서 `node trials/addon-runtime/parcel.mjs parcel-demo`를 실행한다. 새 폴더에 리소스 팩 단독 `Parcel.mcpack`과 `parcel`, `observe`, `plain` 세 구성이 생긴다. 독립 팩은 서바이벌 연습 월드에서 사용한다. 관찰용 `plain`은 행동 팩만, `observe`는 같은 읽기 전용 행동 팩과 최종 UI를 함께 쓴다. 각각 새 로컬 월드로 분리하고 실험 기능과 멀티플레이를 끈다. Windows 정식 1.26.71.1, 클래식, 1920×1034, GUI 480×259, 키보드와 마우스, 관찰 팩은 `@minecraft/server` 2.12.0이다.
+2. 명령을 허용한 빈 연습 월드에서 `@s`에게 다음 물건을 `keep`으로 넣는다. 예를 들어 `/replaceitem entity @s slot.inventory 0 keep minecraft:amethyst_shard 7`이다. `slot.inventory`의 0, 8, 9, 26에 순서대로 자수정 조각 7, 벽돌 3, 막대기 12, 석영 9를 둔다. `slot.hotbar`의 1, 2에 구리 주괴 5, 막대기 61을 둔다. 실제 플레이어 인벤토리에서 위쪽 첫 칸은 9, 단축바 첫 칸은 0이다.
+3. `plain`에서 왼쪽 클릭, 제자리 놓기, Shift를 누른 채 클릭, 게임패드로 해당 칸에 포커스를 주고 Y를 비교한다. `observe`에서는 ON과 민트색 밑줄을 확인한 다음 위와 아래의 같은 묶음을 차례로 누른다. 마우스 클릭은 별도 입력과 한 번씩 나누었다. 창을 유지한 채 명령을 보낼 수 있는 시험 도구에서 `/scriptevent aw:parcel forward`처럼 서로 다른 영문 소문자·숫자·하이픈 단계명을 보내면 3틱 뒤 칸과 커서를 읽는다. 일반 플레이에서는 커서에 든 상태를 눈으로 확인한다. 화면을 닫고 나서 읽은 값은 그 순간의 대조군으로 쓸 수 없다.
+4. 막대기 12개를 왼쪽 버튼으로 눌러 합치기, 벽돌 3개를 오른쪽 버튼으로 눌러 2개 집기, 커서에 든 채 OFF/ON, 원래 칸에 놓기, 석영을 이동하고 되돌리기를 확인한다. 비어 있는 단축바 3–8에만 같은 명령의 `keep minecraft:dirt 64`를 사용한다. 조각을 누른 뒤 단축바 8을 비우고 다시 누른다. 창을 닫고 다시 열기, 저장 후 재입장, `parcel` 단독 월드 양방향 클릭도 확인한다.
+5. [요청과 관찰 기록](results/parcel.json)에서 `requests`의 `id`는 같은 클라이언트 세션 안에서 응답과 짝지었다. `rows`의 `slots`는 실제 칸, 아이템 경로, 수량이다. `cursor`는 물건 경로와 수량 또는 `null`이다. `node --test scripts/parcel.test.mjs`로 패킷의 이동을 재생해 단계별 칸과 대조하고 자료·코드 일치를 검사한다.
+
+| 조건 | 실측 |
+| --- | --- |
+| 일반 클릭, Shift 입력, 게임패드 Y | 기본 클릭은 커서로 갔다. 설정의 Shift 코드 16과 그 키에 배정된 동작은 바로 이동했다. 시험 도구에서 별도 좌우 키 코드와 `shift`라는 별칭은 커서로 갔다. 포커스를 준 뒤 Y로 역방향 이동했다. |
+| 첫 조건식과 수정본 | `prelim`은 0으로 검사해 ON이어도 집기만 됐다. 임시 숫자 라벨에서 빈 커서 −1을 확인했다. 최종식의 [직접 이동](../../static/img/design/addon-runtime/parcel-forward.jpg)은 인벤토리 27칸과 단축바 9칸의 버튼으로 처리했다. [독립 팩](../../static/img/design/addon-runtime/parcel-rp-quick.jpg)에서도 왕복했다. |
+| 합치기와 보류 | [12개 중 3+9](../../static/img/design/addon-runtime/parcel-merge.jpg)는 1패킷 2요청이다. [벽돌을 집은 동안](../../static/img/design/addon-runtime/parcel-split.jpg) 버튼 36개가 숨고 원래 칸에 돌아갔다. [합칠 자리도 없으면](../../static/img/design/addon-runtime/parcel-blocked.jpg) 이동 요청이 없었다. |
+| 창 수명과 한계 | [재입장](../../static/img/design/addon-runtime/parcel-rejoin.jpg)하면 조각 7개는 단축바 8에 남고 스위치는 OFF였다. 시험 중 첫 보조 클릭 한 번은 무응답이었고 스위치를 눌러도 OFF인 경우도 있었다. ON과 밑줄 확인 후 다시 측정했다. 터치·포켓 UI, 다른 GUI 배율, ON에서 게임패드, 원격 서버는 미측정이다. |
