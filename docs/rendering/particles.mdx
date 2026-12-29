@@ -126,6 +126,35 @@ Windows 정식판 1.26.71.1 로컬, 실험 꺼짐, 파티클 형식 1.10.0. 부�
 
 수치는 1,100×592 화면 두 장 사이의 중심 이동량이다. [화면과 좌표](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#nozzle) · [형식과 상한 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/nozzle.md). 액터에 묶인 방출기의 이동과 상한을 생략한 상태의 장기 메모리 사용량은 이 실험에서 재지 않았다.
 
+import TrailSample from '@site/src/examples/TrailSample.mdx';
+
+### 트레일이 끊길 때와 메모리가 늘 때
+
+**일정한 간격으로 흔적만 남기려면 애니메이션에서 `steady` 방출기를 한 번 시작한다.** 아래는 60초 동안 이동하는 액터에 쓴 `aw:vapour_direct`의 `components` 일부다. 방출 시간은 동작의 길이에 맞추고, 한 점이 남는 시간으로 꼬리 길이를 조절한다. 일정한 속도라면 초당 2점 × 1.25초로 액터당 대략 2~3점이다. 급히 방향을 바꾸면 점이 겹친다.
+
+<TrailSample />
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 꺼짐, 파티클 1.10.0. 액터 8개가 같은 속도로 움직였다. 금색 부모 입자가 0.08초 뒤 만료될 때 `particle` 이벤트로 청록색 자식을 요청하는 구성도 시험했다.
+
+- **처음부터 안 보일 때** 자식의 `minecraft:emitter_rate_manual`을 빈 객체로 두면 `max_particles` 필수 필드 오류가 났다. 이 경우 상한을 생략해도 정상 발동한다는 전제부터 확인해야 한다. 상한 8에선 같은 위치에 청록색 점이 보였다.
+- **처음에만 보일 때** 한 번 시작한 루프 부모 아래에서 자식 방출기의 `active_time`이 0.25초면 약 0.86초에 8점, 2.61초에는 0점이었다. 입자 수명 `max_lifetime`은 1.25초로 두고 자식의 활성 시간만 70초로 늘리면 약 4.7초에도 16점이 보였다. 화면에서 분리된 색 영역의 수다.
+
+![자식 활성 시간 0.25초에서 회색 액터만 보이는 화면](/img/design/addon-runtime/vapour-short.png)
+
+![자식 활성 시간 70초에서 회색 액터 뒤에 이어지는 청록색 점](/img/design/addon-runtime/vapour-long.png)
+
+**종료 후 메모리**도 같은 프로세스에서 비교했다. 각 행은 1,200틱 실행 말기 / 액터 제거 후의 전용 메모리 변화량(MiB)이다. 명령 후 50초와 85초부터 각각 9초간 측정한 중앙값에서, 명령 직전 9초의 중앙값을 뺐다. 첫 회는 표 위에서 아래로, 둘째 회는 반대로 진행했다.
+
+| 효과 | 정순 | 역순 |
+| --- | --- | --- |
+| 끄기 | +0.3 / +0.6 | +0.3 / +0.5 |
+| 짧은 부모를 반복 시작 | 0 / -0.5 | -0.7 / +0.1 |
+| 루프 부모를 반복 시작 | +5.9 / +3 | +2.9 / +0.3 |
+| 한 번 시작한 steady + 자식 | -1.7 / -0.7 | +0.6 / +0.9 |
+| 한 번 시작한 steady 단독 | +0.1 / +0.5 | -0.3 / +1.7 |
+
+루프 부모를 반복한 조건은 두 번 모두 실행 중에 메모리가 늘었지만, 제거 후 증가폭은 순서에 따라 달랐다. 입자를 꺼도 전용 메모리는 변했다. 스크립트로 센 남은 액터 수는 매번 0이었다. 이 결과만으로 **장기 누수나 방출기 회수 시점을 판정할 수 없다**. 원래 제보의 팩, 장시간 플레이, FPS와 모바일은 확인하지 않았다. [시간별 전용 메모리와 작업 집합](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#vapour) · [필수 키와 수명 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vapour.md).
+
 ## 시계는 넷이다 (Particle Jester 정리)
 
 (출처: particle-jester, MIT. 저장소는 게임 실측을 하지 않았다.)
@@ -215,7 +244,7 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - 파티클별 값: 방출기 하나에서 파티클마다 다른 값(크기)은 파티클 수명에 데이터를 인코딩한다(veka 제안). 오프셋 트릭: `emitter_initialization.creation_expression "v.i = 0;"`과 `v.i`를 증가시키는 `emitter_shape_point.offset` 식. `creation_expression` 카운터나 `particle_initialization.per_render_expression`으로 `emitter_shape_point.offset`을 파티클별로 주는 것은 예상대로 되지 않았다는 보고가 있다. Windows 1.26.65.1(2026-11-19)에서는 카운터가 동작했다: `emitter_initialization`의 `creation_expression`에 `v.spawn_counter = 0;`, `per_update_expression`에 `v.size_counter = 0;`을 두고, `emitter_shape_point.offset` 식이 `v.spawn_counter`를, 빌보드 `size` 식이 `v.size_counter`를 1씩 올려 번호로 쓰자 즉시 방출한 8개가 0.6 간격으로 놓이고 크기가 차례로 커졌다. 2초 뒤에도 크기가 그대로였다([기록](../design/content-rendering-claims.mdx#4-particles)). `particle_initialization.per_render_expression`에서 이미터 카운터를 올려 번호로 쓰면 모든 파티클이 같은 값을 읽어 함께 커졌다. `max_lifetime` 식(`v.index = v.index + 1; return 2 + v.index * 2;`)은 파티클마다 한 번 평가되어 다섯 파티클이 서로 다른 수명을 받았고, 크기 식에서 `v.particle_lifetime`으로 다시 읽혔다. 수명은 32비트 실수로 읽혀 `1200100159`에 묶은 마지막 값 159가 96이 됐으므로, 묶은 정수는 16777216 아래로 둔다. 빌보드 크기 식은 JSON 순서와 관계없이 `particle_appearance_tinting` 색 식보다 먼저 계산되어, 색 식에서 바꾼 변수는 다음 프레임의 크기에 쓰인다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). 방출기 식 안의 `loop(5, {...})`와 `break`도 동작했다([실측 기록](../design/content-rendering-claims.mdx#4-particles)). 엔티티 애니메이션이 방출한 파티클 안의 `q.property('...')`와 `query.can_fly`는 방출한 엔티티의 값이었다: 속성 8이고 `can_fly`가 없는 엔티티는 큰 빨간 파티클, 속성 2이고 `minecraft:can_fly`가 있는 엔티티는 작은 파란 파티클을 냈다([기록](../design/content-rendering-claims.mdx#4-particles)).
 - 강제 만료: `particle_lifetime_expression.expiration_expression`에서 수를 비교한다. 예: `MolangVariableMap`으로 `variable.particle_count = 2`를 주고 생성하면 `q.effect_emitter_count < q.effect_particle_count`가 참이 된다. 같은 조건으로 `emitter_lifetime_expression.expiration_expression`도 추가해야 이미터가 파티클과 함께 끝난다. 플레이어별 파티클(`player.spawnParticle`)이면 만료가 단순하다. `query.any_tag`는 엔티티 `/tag`가 아니라 아이템·블록 태그를 조회하므로 만료 트리거로 쓸 수 없다.
 - 카메라·LOD 쿼리: Windows 1.26.65.1 클라이언트에는 `q.distance_to_camera`라는 쿼리가 없고, 카메라 거리 쿼리로 등록된 이름은 `q.distance_from_camera`다 `{코드}`. 파티클에서 `q.rotation_to_camera(...)`는 안 된다는 보고가 있다. 만료식으로 `q.lod_index(10,20) == 1`은 됐지만 `q.lod_index(10) >= 1`은 안 됐고 `q.distance_from_camera > 50`은 즉시 만료됐다. 파티클의 `query.position`은 FPS와 관계없이 40 Hz로 갱신되고 `query.log`는 Windows 1.26.65.1에도 등록돼 있지만, 실행 함수가 인자를 그대로 돌려줄 뿐 콘텐츠 로그에 남기지 않는다 `{코드}`. `q.camera_rotation`이 1인칭에서 0이라는 보고도 있다. Windows 1.26.65.1에서 파티클 안 `q.camera_rotation(1)`은 1인칭과 3인칭 모두 0이었다. `q.distance_from_camera`는 색 식에서 `> 3`이 참이었고(값이 3보다 크다는 것까지만 확인), 같은 거리에서 만료식 `q.distance_from_camera > 50`을 준 파티클은 바로 사라졌다. 코드에서는 이 값이 만료식을 평가하기 전에 같은 컨텍스트에서 채워지므로 "만료식 평가 때 값이 비어 있다"는 설명은 틀렸고, 기준점이 카메라인지는 확정하지 못했다 `{코드}`. 후속 실측에서 만료식 `q.distance_from_camera < 6`은 거리 9와 13에서 살아남고 2와 5에서 사라져 실제 거리와 맞았지만, `>` 계열 식(`> 6`, `> 60`, `6 < q.distance_from_camera`)은 모든 거리에서 파티클이 보이지 않아 `<` 결과만 설명된다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#4-particles)).
-- **트레일의 메모리 사용량** — `emitter_rate_manual`에 `max_particles`를 명시하고 필요한 수부터 시험한다. [수동 방출](#manual-emission-and-child-events)에서 확인한 2,000점은 이 환경의 표시 상한이다. 값을 생략한 트레일에서 메모리가 늘고 FPS가 회복되지 않았다는 제보만으로 방출기 삭제 여부를 판단할 수 없다.
+- **트레일의 메모리 사용량** — `max_particles` 오류가 없는지 확인한 뒤 [입자를 끈 같은 동작](#gaps-and-memory-use-in-particle-trails)과 비교한다.
 - 사운드: 파티클 이벤트는 바닐라 사운드 이벤트만 쓸 수 있고, 파티클에서 새(커스텀) 사운드를 재생하는 것은 지원되지 않는다(MCPE-101714). 커스텀 사운드가 필요하면 스크립트로 재생한다. 클라이언트 측 틱당 생성 확률, 변수로 정하는 파티클 수명 질문은 답이 없었다.
 
 ## 렌더링 특성과 기법

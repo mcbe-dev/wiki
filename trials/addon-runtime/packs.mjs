@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { trailEffects, trailEntities } from './trail-effects.mjs';
 import { nozzleEffects } from './nozzle-effects.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -188,6 +189,31 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const vapourRp = uuid('vapour/rp');
+  for (const variant of ['vapour', 'vapourbad']) scenario(variant, root => {
+    const includeInvalid = variant === 'vapourbad';
+    const rp = join(root, 'resource_packs/vapour');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial vapour', description: 'Particle controls', uuid: vapourRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('vapour/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_vapour.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(trailEffects(includeInvalid))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'vapour', 'vapour', { includeInvalid }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = trailEntities(includeInvalid);
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/vapour/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: vapourRp, version }]);
   const nozzleRp = uuid('nozzle/rp');
   scenario('nozzle', root => {
     const rp = join(root, 'resource_packs/nozzle');

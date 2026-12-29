@@ -1185,3 +1185,30 @@ hud @s hide all
 - `999`, `1000`, `1001`, `1500`, `1999`, `2000`, `2001`, `2400`을 각 한 번씩 사용한다. 순서는 로그의 `trial: 3`을 따른다. 부모는 초당 400, 최대 동시 450, 수명 0.25초로 6초간 방출한다. 만료 때마다 같은 위치에 Manual 자식을 요청한다. [2,400 반복 중](results/nozzle-active.png)과 [반복 후](results/nozzle-retest.png), [수명 종료](results/nozzle-end.png)를 비교한다. 조작과 촬영에 걸린 시간은 기기에 따라 달라진다.
 
 [색 영역 판독](particle-spots.py)은 OpenCV 5.1.0의 BGR 범위와 8방향 연결 영역 5픽셀 이상을 사용했다. 저장소 루트에서 `python trials/addon-runtime/particle-spots.py static/img/design/addon-runtime/nozzle-2400.png`처럼 실행한다. `XY`는 중심 x, y, 면적 순이다. `afterMs`는 호출을 보낸 도구가 돌아온 뒤 촬영 요청부터 응답까지의 대략적인 구간이다. 게임 시계와 일치하지 않으며 첫 월드에서는 명령 뒤 약 420ms를 더 기다린 후 기준 시각을 잡았다. 화면에 없는 점을 메모리에서 해제됐다고 판정하지 않는다.
+
+## vapour
+
+[효과와 애니메이션](trail-effects.mjs) · [측정 스크립트](vapour.js) · [기록](results/vapour.json) · [네이티브](../../native-notes/addon-runtime/vapour.md)
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 꺼짐, `@minecraft/server` 2.12.0. 별도 새 월드에 `vapourbad` 또는 `vapour`의 BP·RP 한 쌍만 적용한다. 두 시나리오는 팩 ID가 같으므로 함께 쓰지 않는다. 제보의 원본 파일은 확보하지 못해 동작 요소별로 새 팩을 작성했다. 월드 준비, 고정 카메라, 호출 전후 플레이어 위치 및 복구는 [nozzle](#nozzle)을 따른다. `/gamerule doweathercycle false`와 `/weather clear`로 날씨를 고정한다. `/scriptevent aw:trail direct 160`처럼 조건과 길이를 지정한다. 처리 중 다음 요청은 무시한다. 청록색 점과 작은 금색 점은 [색 영역 판독](particle-spots.py)으로 구분했다.
+
+| 조건 | 애니메이션 | 부모 | 청록색 점 |
+| --- | --- | --- | --- |
+| control | 0.5초 반복 | 회색 액터만 | 없음 |
+| finite | 0.5초 반복 | Instant 1개, 활성 0.25초 | Manual 8, 활성 0.25초 |
+| omitted | finite와 동일 | 동일 | Manual 빈 객체. 의도적인 오류 |
+| loop | 0.5초 반복 | Instant 1개, 0.5초 루프 | Manual 8, 활성 0.25초 |
+| single | 한 번 | loop와 동일 | Manual 8, 활성 0.25초 |
+| long | 한 번 | loop와 동일 | Manual 8, 활성 70초 |
+| steady | 한 번 | 초당 2개, 상한 8, 활성 70초 | Manual 8, 활성 70초 |
+| direct | 한 번 | 초당 2개, 상한 8, 활성 70초 | 처음부터 청록색이며 자식 없음 |
+
+- 160틱 예비 시험의 첫 월드에서 `finite`, `omitted`, `single`, `loop`, `single`을 실행했다. `omitted`에서 발생한 콘텐츠 오류는 기록의 `diagnostic`에 있다. 동일한 시점에 [생략](results/vapour-omitted.png)과 [짧은 자식](../../static/img/design/addon-runtime/vapour-short.png)은 같은 화면이었다. `single`을 다시 실행하니 [초기](results/vapour-early.png)에 점이 나타나고 [2.61초 부근](results/vapour-gap.png)에 끊겼다. `afterMs`는 호출 응답 후 촬영 요청과 응답 사이의 범위다.
+- 두 번째 월드에서는 오류가 나는 정의를 빼고 `long`, `steady`, `direct`를 160틱씩 확인했다. 이후 회차마다 5조건을 각각 1,200틱 실행했다. 앞쪽 회차의 `direct`에서 비가 보였다. `v3`에서는 자리 비움 안내도 떴다. 측정 중 스크린샷을 네 번씩 찍은 `v2`와 `v3`은 예비 기록으로 남겼다. [비가 온 화면](results/vapour-rain.png)과 [제거 뒤 화면](results/vapour-empty.png)을 포함했다. 다른 시험 서버가 실행된 시간도 이 예비 구간에만 겹친다.
+- 비교 표의 `v4`와 `v5`는 날씨를 맑음으로 고정한 같은 월드와 프로세스에서 각각 정순과 역순으로 실행했다. 조건마다 시작 전에 카메라 입력과 점프로 자리 비움 안내를 해제했다. 비교 중에는 스크린샷을 찍지 않았다. 8개 액터가 X축을 따라 152틱 주기로 왕복한다. 스크립트는 종료 시 액터를 지우고 같은 종류의 잔여 수를 기록한다. 입자는 이 수에 포함되지 않는다.
+- 새 조건마다 [sample-trail.ps1](sample-trail.ps1)을 게임 PID와 `-Seconds 120`으로 시작하고 약 20초 뒤 이벤트를 보낸다. `samples`의 각 행은 명령 응답 기준 경과 ms, 프로세스 전용 KiB, 작업 집합 KiB, 첫 표본 이후 누적 CPU ms다. `dispatchMs`는 응답 대기 시간이다. `PrivateMemorySize64`와 `WorkingSet64`는 프로세스 전체 값이다. 격리된 방출기의 메모리나 프레임 속도를 재지 않는다.
+- [trail-summary.mjs](trail-summary.mjs)는 [-9, 0), [5, 14), [50, 59), [85, 94)초 구간의 중앙값을 사용한다. 시작 전 수치를 빼고 1,024로 나눠 MiB로 환산한 두 열은 전용 메모리와 작업 집합 순이다. 같은 프로세스가 계속 실행됐으므로 앞 실행의 캐시나 할당기 보유분이 남을 수 있다.
+
+```sh
+node --input-type=module -e "import {summarizeTrail} from './trials/addon-runtime/trail-summary.mjs'; import fs from 'node:fs'; for (const r of JSON.parse(fs.readFileSync('trials/addon-runtime/results/vapour.json'))) if (r.samples && r.measured) console.log(r.round, r.mode, summarizeTrail(r.samples))"
+```

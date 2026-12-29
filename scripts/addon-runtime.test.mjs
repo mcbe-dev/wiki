@@ -11,6 +11,8 @@ import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-ru
 import { planCity } from '../trials/addon-runtime/city-plan.mjs';
 import { mergePlayer, parsePlayer } from '../trials/addon-runtime/player-merge.mjs';
 import { clientPlayer, serverPlayer } from '../trials/addon-runtime/weave-layers.mjs';
+import { trailEffects } from '../trials/addon-runtime/trail-effects.mjs';
+import { summarizeTrail } from '../trials/addon-runtime/trail-summary.mjs';
 import { nozzleEffects } from '../trials/addon-runtime/nozzle-effects.mjs';
 import { partition, snapshots } from '../trials/addon-runtime/snapshots.mjs';
 import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
@@ -4198,4 +4200,39 @@ test('nozzle resolves event targets and checks direct, manual, instant and veloc
   assert.ok(picture('active').gold > 0 && picture('active').aqua > 1000);
   assert.equal(picture('retest').aqua, 2000);
   assert.equal(picture('end').aqua + picture('end').gold, 0);
+});
+
+test('vapour separates required fields, particle life, emission windows and the two process counters', () => {
+  const fx = trailEffects(), invalid = trailEffects(true), rows = result('vapour');
+  assert.ok(!fx.vapour_omitted_mark);
+  assert.deepEqual(invalid.vapour_omitted_mark.particle_effect.components['minecraft:emitter_rate_manual'], {});
+  assert.match(rows.find(r => r.diagnostic).diagnostic, /max_particles.*required field does not exist/);
+  const child = k => fx['vapour_' + k + '_mark'].particle_effect.components;
+  for (const mode of ['single', 'long']) {
+    assert.equal(child(mode)['minecraft:emitter_rate_manual'].max_particles, 8);
+    assert.equal(child(mode)['minecraft:particle_lifetime_expression'].max_lifetime, 1.25);
+    assert.equal(child(mode)['minecraft:emitter_lifetime_once'].active_time, mode === 'single' ? 0.25 : 70);
+  }
+  const shot = label => rows.find(r => r.png === 'vapour-' + label + '.png');
+  assert.deepEqual(['finite', 'omitted', 'early', 'gap', 'short', 'long'].map(k => shot(k).aqua), [24, 0, 8, 0, 0, 16]);
+  const runs = rows.filter(r => r.samples);
+  const forward = ['control', 'finite', 'loop', 'steady', 'direct'];
+  const pair = [...forward, ...forward.toReversed()];
+  assert.deepEqual(runs.map(r => r.mode), [...pair, ...pair]);
+  assert.deepEqual(runs.filter(r => r.measured).map(r => r.mode), pair);
+  const stops = rows.filter(r => r.duration === 1200 && r.done);
+  assert.equal(stops.length, runs.length);
+  for (const [i, r] of runs.entries()) {
+    assert.equal(stops[i].mode, r.mode);
+    assert.equal(stops[i].ticks, 1200);
+    assert.equal(stops[i].removed, 8);
+    assert.equal(stops[i].remaining, 0);
+    assert.equal(r.samples.length, r.measured ? 121 : 119);
+    assert.equal(r.images.length, r.measured ? 0 : 4);
+    assert.equal(r.measured, ['v4', 'v5'].includes(r.round));
+    const recomputed = summarizeTrail(r.samples);
+    for (const [field, values] of Object.entries(recomputed)) assert.deepEqual(r[field], values);
+  }
+  assert.throws(() => summarizeTrail([]), /Missing samples/);
+  assert.throws(() => summarizeTrail([[1, 2, 3, 4], [1, 2, 3, 4]]), /Invalid/);
 });
