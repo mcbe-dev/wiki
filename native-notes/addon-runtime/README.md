@@ -244,3 +244,7 @@
 ## foothold
 
 [이동 전에 충돌을 검사하는 대상과 발판 판정](foothold.md)
+
+## menu-icons
+
+[고정된 이름과 바인딩된 아이템 렌더러의 적용 시점](menu-icons.md)

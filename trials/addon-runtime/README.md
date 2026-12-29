@@ -1519,3 +1519,20 @@ Windows 정식판 1.26.71.1 로컬 생존 월드, 실험 기능 모두 끔, `@mi
 4. `inside`, `through`, `float`, `head`는 각각 벽 안, 벽 너머, 바닥 없는 곳, 머리 높이 블록 아래로 6틱 뒤 직접 이동한다. 각 20틱 이상 기다린다. 두 차례씩 시도했다. `direct`의 참과 `settled`의 12틱 뒤 좌표를 구분한다. [벽 안](../../static/img/design/addon-runtime/foothold/probe-inside.png) · [머리 높이](../../static/img/design/addon-runtime/foothold/probe-head.png) · [머리 높이 차단](../../static/img/design/addon-runtime/foothold/occupied.png) · [바닥 차단](../../static/img/design/addon-runtime/foothold/pit-stop.png) · [착지점 없음](../../static/img/design/addon-runtime/foothold/stage-gap.png) · [위가 막힘](../../static/img/design/addon-runtime/foothold/stage-roof.png)
 5. `panel free`, `panel clear`, `panel stand`, `panel pig`를 차례로 실행하고 각 80틱 이상 기다린다. 9가지 배치마다 5개 옵션을 같은 틱에 시험하고 즉시 출발점으로 되돌린다. 두 플레이어 조건은 각각 아이템을 든 자유 카메라와 카메라를 해제한 빈손이다. 다른 대상은 갑옷 거치대와 돼지다. 마지막에 `stop`으로 카메라와 HUD를 복원한다. 지형과 게임 규칙은 복원하지 않는다.
 6. 월드와 게임 종료 후 `node trials/addon-runtime/foothold-read.mjs <콘텐츠-로그> <새-출력.json>`으로 `[grip]` 행만 보존한다. 각 행은 틱, 장면, 이벤트, 추가 값, 마지막에 플레이어 발 X·Y·Z 세 값이다. `stop`은 사유, 이동 횟수, 남은 스태미나를 기록한다. `panel`은 배치, 목표 열 Y=64–68의 블록 유무, 5개 `[반환값, 대상의 즉시 Z]` 쌍을 기록한다. 순서는 `checkForBlocks: true`와 `keepVelocity: false`, `checkForBlocks: true` 단독, `checkForBlocks: true`와 현재 차원, `checkForBlocks: false`, 옵션 생략이다. `node --test scripts/foothold.test.mjs`로 입력 핸들러, 보호 조건, 기록된 좌표, 180회 옵션 판정과 8개 지연 대조를 확인한다. 이 빌드와 로컬 월드에서 관측한 결과로, 원격 서버나 다른 버전은 확인하지 않았다.
+
+## menu-icons
+
+[아이템 ID로 메뉴 아이콘 고르기](../../docs/server-ui/chest-ui.mdx) · [매핑과 폼 소스](menu-icons/README.md) · [결과](results/menu-icons.json) · [그리기 경로](../../native-notes/addon-runtime/menu-icons.md)
+
+Windows 정식 1.26.71.1 한국어 로컬 평지 월드, 실험 기능 끔, 명령 사용, BP·RP 한 쌍. 파일 형식과 엔진 하한 1.26.70, `@minecraft/server` 2.12.0, `@minecraft/server-ui` 2.0.0 요청 후 로그에서 2.4.0으로 승격. `$vanilla`는 설치된 기본 RP 폴더이며 `$lab`은 종료한 실험용 평지 월드다.
+
+```powershell
+node trials/addon-runtime/menu-icons/build.mjs $vanilla "$out\quarry"
+node trials/addon-runtime/world.mjs "$out\quarry" $lab "$out\quarry.mcworld"
+node --test scripts/menu-icons.test.mjs
+```
+
+1. `/scriptevent aw:icons list`는 ItemTypes와 BlockTypes에서 이름을 확인한다. 아래 명령도 같은 접두어를 쓴다.
+2. `checks`는 문 위쪽 텍스처, 광석 윗면, 돌의 0번 텍스처를 보인다. 오른쪽 렌더러에 사과 초기값을 놓고 이름을 바인딩한다. 그 렌더러의 속성을 읽은 왼쪽 ID와 실제 그림을 비교한다. 세 번째 행을 눌렀다. [대조 화면](../../static/img/server-ui/menu-icons-checks.jpg)
+3. `table`은 원래 파일 경로와 고정 이름, 빈 이름에 바인딩한 그림을 비교한다. 매번 열어 0부터 세어 4, 0, 1, 2, 3, 5, 6, 7행을 선택했다. `reverse`는 같은 폼의 입력만 뒤집고 2행을 눌렀다. `plain`은 일반 액션 폼에서 2행과 스크롤 후 5행을 선택했다. [정순](../../static/img/server-ui/menu-icons-table.jpg) · [역순](results/screens/menu-icons-reverse.jpg) · [일반](results/screens/menu-icons-plain.jpg) · [스크롤](results/screens/menu-icons-plain-end.jpg)
+4. 종료 후 `AW menu-icons`와 UI 오류를 대조했다. A에서는 표 제목이 `Quarry / Icons`, B에서는 `quarry_icons`였다. 둘 다 라우터의 `('#' + #title_text)`와 대응하는 키를 썼다. UI 오류는 각각 11회에 11건, 3회에 3건이었다. C에서 키와 식의 접두어만 `#menu_`로 바꾸자 같은 3회에 오류가 없었다. D는 대조표를 더한 현재 팩으로 12회 모두 오류가 없었다. 테이블의 스크린샷, UI 트리 좌표와 전체 응답은 D 기준이다. ZIP 포장 수정을 거친 배포본은 실험에 사용한 19개 파일과 해시가 일치했다. 파일 가져오기는 확인하지 않았다.

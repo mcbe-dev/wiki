@@ -57,6 +57,7 @@ this.#buttonArray.splice(Math.max(0, Math.min(slot, this.slotCount - 1)), 1, [
 </Excerpt>
 
 import ChestConfirmLayout from '@site/src/examples/ChestConfirmLayout.mdx';
+import MenuIcon from '@site/src/examples/MenuIcon.mdx';
 
 ### 1.3 A blank confirmation after a large chest
 
@@ -132,6 +133,42 @@ The lower 16 bits of `#item_id_aux` are the data value (0~32767), and adding 327
 ### 2.5 Difference from vanilla constants
 
 The `property_bag` constants of vanilla `beacon_screen.json` are netherite ingot 48627712 (742 x 65536), emerald 25427968 (388), diamond 17301504 (264), gold 17432576 (266), iron 17367040 (265). They are old numeric IDs. A number of 257 or more written in a `property_bag` is read as an old ID on world entry and rewritten to the current number, so the vanilla beacon screen draws them right (ANI-51). Values put in through bindings are not rewritten, so they must be current numbers. In the Chest-UI 26.40 table, 264 is cod, 388 is sugar cane and 742 is a purple harness.
+
+### 2.6 Menu icons from item IDs
+
+If an oak stair button shows a plank pattern, you sent **one face texture**. Pass a 2D image path to `button(text, iconPath)` on a standard action form. To show the stair shape in a short list, give each JSON UI `inventory_item_renderer` a fixed item name and show it on matching rows. This [comparison pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/menu-icons) runs independently of Chest-UI.
+
+![PATH shows planks and an ore side. FIXED shows stairs and a cube with a distinct ore top. Every cell in BOUND is blank.](/img/server-ui/menu-icons-table.jpg)
+
+| Input | Image in PATH | Shape in FIXED |
+| --- | --- | --- |
+| Apple, custom gem | `textures/items/apple`, `textures/items/quarry_cut` | Same 2D icons |
+| Acacia door | `textures/items/door_acacia` | Item icon of a whole door |
+| Diamond block, oak stairs, custom ore | Block face, oak planks, ore side | Cube, stairs, ore cube with visible top |
+| Stone | Question mark because the index among seven candidates was unspecified | Stone cube |
+| Missing name | Question mark | No prebuilt control |
+
+**Finding a path.** Give the [mapper](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/menu-icons/map.mjs) a list of IDs and unpacked packs. For `quarry:sunstone` it reads `quarry_gem` from the BP's `minecraft:icon` and finds `textures/items/quarry_cut` in the RP's `textures/item_texture.json`. For blocks it selects a face from `minecraft:material_instances` or the RP's `blocks.json`, then looks up the key in `terrain_texture.json`. A path found only in the installed `contents.json` is marked `listed`. A loose file is marked `file`. The apple was a filename guess that we checked in game. `{installed}` `{measured}`
+
+```sh
+node trials/addon-runtime/menu-icons/map.mjs requests.json --rp vanilla --rp myRP --bp myBP
+```
+
+Use an array of ID strings or objects such as `{"id":"minecraft:stone","index":0}` in `requests.json`. Choose a face with `face` or supply your own image path with `icon`. Unresolved entries carry a `reason`. Acacia was the only door tested. Supply explicit icons for other doors. We have not verified the full versioned pack stack or automatic coverage of all IDs.
+
+**Showing the item shape.** Send the exact ID as the button text and put the following control in the RP's `form_buttons` cell. Each of eight rows has seven prebuilt controls for registered names. Only the matching control is visible. Keep the list small because the control count grows with rows times candidates.
+
+<MenuIcon />
+
+Reversing the button order kept the pictures with their IDs. We clicked all eight rows in normal order and checked the returned index and ID. These selections do not grant items. `{measured}`
+
+![ALT shows the upper door, the ore top and stone at index zero. NO AUX is blank and SEED shows only apples. READBACK is the name read from each renderer.](/img/server-ui/menu-icons-checks.jpg)
+
+- **BOUND** bound the button text to an empty `#item_name`. All eight cells stayed blank. **SEED** started with the apple name. A sibling label read eight different IDs back from those renderers, yet all eight pictures were apples.
+- **NO AUX** omitted `#item_id_aux` from FIXED. The UI tree showed seven controls with bounds but no images appeared. The [definition and rendering paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/menu-icons.md) look up a name next to the numeric key when reading definitions and read a number on the rendering side. `{code (binary)}`
+- **ALT** explicitly uses `textures/blocks/door_acacia_upper`, showing only the top half. The ore uses `face: "up"` and the stone uses `index: 0`.
+
+We tested one BP/RP pair in a local world on Windows release 1.26.71.1 with Korean UI and experiments off. The server module was 2.12.0. The log showed the requested server UI module 2.0.0 promoted to 2.4.0. The final pack logged no content errors in 12 form selections. Other UI packs, mobile, BDS and multiplayer remain untested. [Controls and results](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/menu-icons.json) `{measured}`
 
 ## 3. Changes in the numeric item ID table `{verified}`
 
