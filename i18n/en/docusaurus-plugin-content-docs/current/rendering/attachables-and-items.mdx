@@ -2,7 +2,7 @@
 title: Attachables and item rendering
 description: The structure of attachables that attach 3D items to the hand and body, bindings, positioning, bows and crossbows, armor, glint, particles, item texture size
 sidebar_position: 2
-sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook]
+sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook, ms-learn]
 ---
 
 # Attachables and item rendering
@@ -55,11 +55,39 @@ To turn a vanilla item into a 3D model, use the vanilla attachable identifier (f
 
 ## Swinging and attack animation
 
-- Format 1.10 items (not attachables) swing normally, but with large attachables the player attack animation moves the arm and makes the swing look strange.
-- A way without editing `player.entity`: in first person, release the model binding, place it directly, and animate when `c.owning_entity->v.attack_time > 0`.
-- Or edit `animation.player.first_person.attack_rotation` to `query.equipped_item_any_tag('slot.weapon.mainhand','tag') ? 0 : normal`, or cancel it the opposite way in the attachable (conflicts with the Actions & Stuff pack).
-- `variable.attack_time` cannot be used in attachable animations, so make it public in `player.entity.json` and use `c.owning_entity->variable.attack_time`.
-- For the player pose while holding a weapon, edit the player animation controller with `q.is_item_name_any('slot.weapon.mainhand','<id>')`.
+import ArmPose from '@site/src/examples/ArmPose.mdx';
+
+**To shorten the default swing for one custom item, put `"minecraft:swing_duration": { "value": 0.05 }` in its BP `components`.** We left all vanilla player files intact. Mining Fatigue can bring the motion back. For more control over the arm under that effect, see the equipped pose below.
+
+The test used Windows release 1.26.71.1 in local Survival with experiments off, one BP and one RP, item format 1.26.70 and stable `@minecraft/server` 2.12.0. The [component reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_duration?view=minecraft-bedrock-stable) describes a visual duration in seconds for attacks and mining, starting with item format 1.21.120. We measured attacks only.
+
+**Reading progress.** In the attachable, `"v.phase = c.owning_entity -> v.attack_time;"` in `scripts.pre_animation` worked without editing the player. Reading `v.attack_time` directly on the attachable raised an unknown variable error. Setting `v.attack_time = 0;` in `parent_setup` still allowed the arm to move. `{measured}`
+
+To catch even a brief pulse, the tip stayed orange if the attachable read `v.phase > 0` on any frame. One trial already showed orange before the input. We set it aside and repeated after switching to another item. Each cell covers one valid air swing per duration and view. `{measured}`
+
+| Duration | No effect, first person and front third person | Mining Fatigue I, both views |
+| --- | --- | --- |
+| 0 s, 0.05 s | Stayed cyan | Turned orange |
+| 0.1 s, 0.3 s | Turned orange | Untested |
+
+In the [native update path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/arm-pose.md), progress returns to zero when the incremented integer counter reaches the duration. A one-tick duration leaves no positive intermediate count. The branch corresponding to Mining Fatigue I adds two ticks. `{code}`
+
+**Playing a clip on attack.** With a short swing, `v.attack_time > 0` can miss the trigger. Check the item and source in the [swing start event](../scripting/events.mdx#detecting-attacks-in-the-air-and-against-entities) and drive the player’s right arm with its own keyframes. Here are the trial item, subscription and clip. The [trial generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/arm-pose.mjs) also includes both manifests and the colour probe on the held model.
+
+<ArmPose />
+
+The arm lifted sideways in third person. The tip crossed the right edge of the first-person view. Adjust the two angles separately for your model. Switching items during this 0.85-second clip remains untested. `{measured}`
+
+**Holding or replacing a pose while equipped.** Leave a positive interval if you want to use swing progress. We stretched the swing to two seconds to see the motion clearly. Six ticks after equipping, we called `player.playAnimation` once with a looping clip, controller `aw_pose`, `blendOutTime` 0 and stop expression `!q.is_item_name_any('slot.weapon.mainhand','aw:post_lock')` for the lock item. Use `v.is_first_person` on the player and `c.is_first_person` on the attachable. The six ticks were setup time for this test.
+
+| Same model during an attack | First person | Front third person |
+| --- | --- | --- |
+| `lock` overrides the pose | ![Orange tip stays low on the right](/img/design/addon-runtime/arm-pose/lock-fp-air-hit.png) | ![Right arm points down](/img/design/addon-runtime/arm-pose/lock-tp-air-hit.png) |
+| `sweep` adds a new path | ![Tip shifts up and left](/img/design/addon-runtime/arm-pose/sweep-fp-air-hit.png) | ![Arm reaches out sideways](/img/design/addon-runtime/arm-pose/sweep-tp-air-hit.png) |
+
+Two clips set identical poses on `body`, `leftArm`, `rightArm` and `rightItem` and differed only in `override_previous_animation`. Between the idle and attack samples in 460 × 345 third-person crops, the white collar moved about 119 pixels with the additive clip and 9 with the override. Some movement remained. The `sweep` variant uses `math.sin(180 * v.attack_time)` to move the arm in first person and turn it in third person. On these longer swings the tip shows orange only while progress is positive. Switching from `lock` to another slot under Mining Fatigue I restored the normal swing in both views. `{measured}`
+
+**Damage and input counts.** Each of five single attacks on an adult cow dealt 4 damage. In one eight-press series per duration in air, 0.05 s and 0.3 s each produced eight `Attack` events. Two seconds produced two. Event counts alone cannot establish the damage interval. Walking, swimming, other player packs, touch and remote play remain untested. [Frame pairs and tick log](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arm-pose) `{measured}`
 
 ## Bows and crossbows
 

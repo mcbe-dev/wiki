@@ -22,10 +22,10 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 171 |
-| 네이티브 참조 | 27 |
+| 실측 표기 | 176 |
+| 네이티브 참조 | 28 |
 | 두 신호가 같은 행 | 13 |
-| 코드 표기 | 74 |
+| 코드 표기 | 75 |
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
@@ -33,8 +33,8 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 추론 표기 | 17 |
 | 실측과 버전 언급 | 69 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 88 |
-| 추가 확인 후보 | 96 |
+| 재현 자료 경로 | 92 |
+| 추가 확인 후보 | 98 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -44,7 +44,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [design/pack-art](../../docs/design/pack-art.mdx) | 0 | 4 | 0 | 3 | 0 | 0 |
 | [design/portal-clipping](../../docs/design/portal-clipping.mdx) | 0 | 6 | 2 | 11 | 0 | 1 |
 | [design/render-layers](../../docs/design/render-layers.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 1 | 25 | 4 | 16 | 1 | 2 |
+| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 2 | 30 | 5 | 18 | 1 | 2 |
 | [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 1 | 2 | 1 | 0 |
 | [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
@@ -69,7 +69,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - design/pack-art ([58](../../docs/design/pack-art.mdx#L58), [75](../../docs/design/pack-art.mdx#L75), [123](../../docs/design/pack-art.mdx#L123))
 - design/portal-clipping ([17](../../docs/design/portal-clipping.mdx#L17), [85](../../docs/design/portal-clipping.mdx#L85), [119](../../docs/design/portal-clipping.mdx#L119), [142](../../docs/design/portal-clipping.mdx#L142), [161](../../docs/design/portal-clipping.mdx#L161), [162](../../docs/design/portal-clipping.mdx#L162), [163](../../docs/design/portal-clipping.mdx#L163), [164](../../docs/design/portal-clipping.mdx#L164), [165](../../docs/design/portal-clipping.mdx#L165), [171](../../docs/design/portal-clipping.mdx#L171), [172](../../docs/design/portal-clipping.mdx#L172))
 - design/render-layers ([57](../../docs/design/render-layers.mdx#L57))
-- rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [128](../../docs/rendering/attachables-and-items.mdx#L128), [130](../../docs/rendering/attachables-and-items.mdx#L130), [147](../../docs/rendering/attachables-and-items.mdx#L147), [165](../../docs/rendering/attachables-and-items.mdx#L165), [180](../../docs/rendering/attachables-and-items.mdx#L180), [195](../../docs/rendering/attachables-and-items.mdx#L195), [210](../../docs/rendering/attachables-and-items.mdx#L210), [250](../../docs/rendering/attachables-and-items.mdx#L250), [273](../../docs/rendering/attachables-and-items.mdx#L273), [307](../../docs/rendering/attachables-and-items.mdx#L307), [338](../../docs/rendering/attachables-and-items.mdx#L338), [342](../../docs/rendering/attachables-and-items.mdx#L342), [344](../../docs/rendering/attachables-and-items.mdx#L344), [370](../../docs/rendering/attachables-and-items.mdx#L370), [400](../../docs/rendering/attachables-and-items.mdx#L400))
+- rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [79](../../docs/rendering/attachables-and-items.mdx#L79), [90](../../docs/rendering/attachables-and-items.mdx#L90), [156](../../docs/rendering/attachables-and-items.mdx#L156), [158](../../docs/rendering/attachables-and-items.mdx#L158), [175](../../docs/rendering/attachables-and-items.mdx#L175), [193](../../docs/rendering/attachables-and-items.mdx#L193), [208](../../docs/rendering/attachables-and-items.mdx#L208), [223](../../docs/rendering/attachables-and-items.mdx#L223), [238](../../docs/rendering/attachables-and-items.mdx#L238), [278](../../docs/rendering/attachables-and-items.mdx#L278), [301](../../docs/rendering/attachables-and-items.mdx#L301), [335](../../docs/rendering/attachables-and-items.mdx#L335), [366](../../docs/rendering/attachables-and-items.mdx#L366), [370](../../docs/rendering/attachables-and-items.mdx#L370), [372](../../docs/rendering/attachables-and-items.mdx#L372), [398](../../docs/rendering/attachables-and-items.mdx#L398), [428](../../docs/rendering/attachables-and-items.mdx#L428))
 - rendering/block-ghosts ([22](../../docs/rendering/block-ghosts.mdx#L22), [68](../../docs/rendering/block-ghosts.mdx#L68))
 - rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [48](../../docs/rendering/block-rendering.mdx#L48), [57](../../docs/rendering/block-rendering.mdx#L57))
 - rendering/depth-and-stencil ([25](../../docs/rendering/depth-and-stencil.mdx#L25), [29](../../docs/rendering/depth-and-stencil.mdx#L29), [52](../../docs/rendering/depth-and-stencil.mdx#L52), [93](../../docs/rendering/depth-and-stencil.mdx#L93))

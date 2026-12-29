@@ -224,3 +224,7 @@
 ## holdtag
 
 [HUD에 표시되는 눌림과 플레이어 입력, 태그 유지](holdtag.md)
+
+## arm-pose
+
+[아이템별 휘두름 길이와 플레이어 공격의 진행도](arm-pose.md)
