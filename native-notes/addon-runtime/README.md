@@ -272,3 +272,7 @@
 ## pack-toggle
 
 [매니페스트 토글을 찾는 이름과 적용 범위](pack-toggle.md)
+
+## stride-hold
+
+[보행 클립의 시간을 그대로 돌려줄 때](stride-hold.md)

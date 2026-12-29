@@ -136,6 +136,49 @@ An example that gives a random size per spawn. `??` is null coalescing and `;` s
 
 import OwlGlance from '@site/src/examples/OwlGlance.mdx';
 
+## Pausing and resuming a stride
+
+import StrideHold from '@site/src/examples/StrideHold.mdx';
+
+**Keep the walk clip active and pause its clock.** When the [synced entity property](https://learn.microsoft.com/en-us/minecraft/creator/documents/introductiontoentityproperties?view=minecraft-bedrock-stable) `aw:held` is true, return `q.anim_time` unchanged from [`anim_time_update`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/actor_animation.v1.8.0?view=minecraft-bedrock-stable). Add `q.delta_time` only when walking again. Returning zero seeks to the start. `hold_on_last_frame` applies when a clip reaches the end. `{code}`
+
+```json
+{
+  "anim_time_update": "q.property('aw:held') ? q.anim_time : q.anim_time + q.delta_time"
+}
+```
+
+To advance only while moving, put the speed check inside the time expression too. With `aw:march` on, the actor walks in place. Turning it off with `aw:track` advances the clip only above a speed of 0.01. The hold takes priority. Substitute your leg bones for `near` and `far`. The diagnostic `marker` is optional.
+
+<details>
+<summary>Fields to merge into the BP entity and a four-second RP walk clip</summary>
+
+<StrideHold />
+
+</details>
+
+| From left, leave the state, zero weight, hold the clock | Frame |
+| --- | --- |
+| After the same hold signal | ![Left and middle stand straight while the right actor holds its stride](/img/design/addon-runtime/stride-hold/comparison-held.png) |
+| On resuming | ![Only the left marker starts back near the beginning](/img/design/addon-runtime/stride-hold/comparison-resume.png) |
+
+In a local world on Windows stable 1.26.71.1, green shows the hold signal, pink tracks the walk clock and yellow moves independently. In two frames at each of three pauses the held marker and both shoes kept the same horizontal centers to 0.1 pixel while the yellow lamp moved. When following a stick, the actor kept a similar pose [during the hold](/img/design/addon-runtime/stride-hold/walking-held.png) and [a little later](/img/design/addon-runtime/stride-hold/walking-later.png), yet X changed by about 1.01 blocks between the hold and resume log rows. **Pausing the pose leaves movement AI running.** `{measured}`
+
+### How long should the pose survive?
+
+| Clock | Exit and return to the walk state while held | Leave and reopen the world |
+| --- | --- | --- |
+| Clip `q.anim_time` | Start | Start |
+| `v.walk` accumulated separately in client `pre_animation` | Restored | Start |
+| Server integer `aw:step` driving the stride from the outset | Restored | Restored |
+
+![After state re-entry the server step at left and the client variable in the middle restored the pose](/img/design/addon-runtime/stride-hold/state-return.png)
+
+- **For a state change**, set `v.walk = 0;` in client `initialize` and run `v.walk = q.property('aw:held') ? v.walk : math.mod(v.walk + q.delta_time, 4);` in `pre_animation`. Use `v.walk` for the clip's `anim_time_update`. Without a hold, this clock keeps advancing as long as the expression runs, even while the clip is hidden.
+- **For a saved pose**, the [server example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stride-hold.js) advances a `client_sync` integer from 0 to 79, one step per tick, and stops incrementing during a hold. The clip reads `q.property('aw:step') * 0.05`. Step 30 survived [world re-entry](/img/design/addon-runtime/stride-hold/world-return.png) and step 37 survived [restarting the game](/img/design/addon-runtime/stride-hold/restart-held.png). This has tick resolution. Reading a client's arbitrary frame back on the server, sync costs for crowds and remote views were not tested. `{measured}`
+
+The [example generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stride-hold.mjs) includes both models with `--demo`. Use `/summon aw:stride_clock ~ ~ ~` or `/summon aw:stride_saved ~ ~ ~`, then alternate `/event entity @e[family=aw_walker] aw:hold` with `aw:resume`. The first model uses BP events and RP expressions to pause. The second stores steps with `@minecraft/server` 2.12.0. [Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#stride-hold) · [Logs and screen coordinates](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stride-hold.json) · [Native time update](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/stride-hold.md)
+
 ## Occasional head turns during idle
 
 To glance around while the body keeps moving, **run the body loop alongside a separate head controller**. In the client entity's `animations` map, bind `idle` to the body and wing loop, `cycle` to the controller below, and `glance` to a `loop: false` animation rotating only the `head` bone from 0° to 65° and back over 1.4 seconds.

@@ -1661,3 +1661,16 @@ Windows 정식판 1.26.71.1, 로컬 크리에이티브 평지, 실험·멀티플
 첫 실행은 팩 아이콘이 없고 `missing`에서만 이벤트를 정의했다. 두 번째 실행은 아이콘과 예외 처리 및 상수 대조 이벤트를 추가했다. 설정 이름·표시식·전달 스크립트는 유지했다. `missing`의 RP 오류는 각각 4107행, 195행이었다. 이 횟수는 노출 시간에 따라 달라진다.
 
 첫 실행 종료 뒤 `global_resource_pack_settings.json`에 두 RP의 `aw:display`가 각각 `true`였다. 같은 사용자가 같은 팩 ID를 넣은 다른 새 월드를 여니 `lamp`와 `duetlab` 모두 [RP가 켜진 상태](../../static/img/design/addon-runtime/pack-toggle-lamp-new.jpg)로 시작했다. 모든 RP를 기본값으로 돌린 두 번째 종료 후 해당 기록은 없었고, `duet` 월드의 `world_behavior_pack_settings.json`에만 `aw:beacon`이 `false`로 남았다. 이는 시험한 한 사용자의 로컬 설정 범위다. 다른 기기, 원격 서버, 여러 사용자 간 적용은 확인하지 않았다.
+
+## stride-hold
+
+[생성기](stride-hold.mjs) · [서버 단계](stride-hold.js) · [시험장](stride-hold-lab.js) · [표식 판독](stride-hold-read.py) · [135행·38장 좌표](results/stride-hold.json) · [네이티브 대조](../../native-notes/addon-runtime/stride-hold.md)
+
+**축약 예제.** `node trials/addon-runtime/stride-hold.mjs StrideHold.mcaddon --demo`로 만든다. BP와 RP를 모두 적용한 빈 월드에서 `/summon aw:stride_clock -1 64 0.5 -90 0`과 `/summon aw:stride_saved 2 64 0.5 -90 0`으로 두 모델을 부른다. 좌표는 평평한 바닥 높이에 맞춘다. `/event entity @e[family=aw_walker] aw:hold`로 정지하고 끝을 `aw:resume`으로 바꿔 이어 걷는다. `@e[type=aw:stride_clock]`으로 한 모델만 골라도 된다. `aw:hide`와 `aw:show`는 걷기 클립이 있는 상태를 나갔다 돌아온다. `clock`은 시각을 그대로 돌려주고 `saved`는 서버가 직접 진행시키는 0~79단계를 읽는다. 후자만 매 틱 속성 갱신이 필요하다. 내부 파일 그대로 별도 월드에서 소환과 위 명령들을 확인했다. 운영체제 가져오기 화면은 미측정이다.
+
+**실측.** Windows 정식판 1.26.71.1 로컬 생존, `@minecraft/server` 2.12.0, 실험 기능 없이 이 두 팩만 사용했다. `node trials/addon-runtime/stride-hold.mjs stride-lab`으로 시험용 폴더를 만든다. 폐기용 월드에서만 쓴다. 원점 근처의 바닥·벽, HUD·카메라·주손·위치·모드·게임 규칙을 변경한다. `/scriptevent aw:stride start`를 보낸 뒤 다음 단계는 같은 앞부분에 인자를 붙인다. 화면 왼쪽이 X가 큰 방향이다.
+
+1. `compare` 이후 걷는 도중 `hold`, 잠시 뒤 `resume`. 왼쪽은 걷기 상태에서 벗어나고 가운데는 `blend_weight`가 0이 된다. 둘은 서 있는 자세로 돌아갔다. 오른쪽만 `anim_time_update`가 `q.anim_time`을 그대로 반환해 걷던 자세를 유지했다. 초록은 정지, 분홍은 보행 시각, 노랑은 별도로 움직이는 표시등이다.
+2. `clocks` 후 `hold` → `hide` → `show`. 왼쪽의 서버 단계와 가운데 `pre_animation`에서 별도 누적한 `v.walk`만 같은 위치로 돌아왔다. 다시 `clocks`로 새로 소환해 `hold`, `check`를 하고 저장·종료 후 같은 월드에서 `return`으로 카메라를 맞춘다. 왼쪽의 서버 단계 30만 복원됐다. `resume`하면 세 모델 모두 걷는다. 정지 후 `seek 37`처럼 왼쪽 모델의 0~79단계를 직접 지정할 수도 있다. 프로세스를 종료했다가 다시 열어도 37단계였다. 별도 `hold`·`resume`을 반복해 11·30·48단계일 때 각 두 장을 읽었다. 오른쪽 모델에서 분홍 표식과 두 신발의 X 중심은 매 쌍 0.1픽셀 단위까지 같았고 노란 표시등 Y가 변했다. 서버 단계는 왼쪽 모델 값이며 세 모델이 동일 프레임에 맞춰진다는 뜻은 아니다.
+3. `move clock` 후 `go`로 막대기를 들어 걷게 한다. `hold`와 `resume`의 기록 사이 X는 -1.281에서 -0.267로 변했다. `stop`으로 막대기를 치운다. `move speed`와 `move distance`에 각각 `go` → 약 8초 뒤 `stop`을 반복한다. 둘 다 시각은 `q.modified_distance_moved * 0.8`이다. 전자는 속도 0.01 이하에서 빈 상태로 돌아가 다리가 내려갔고 후자는 계속 평가해 멈춘 보폭이 남았다. 각각의 종점은 다르다.
+4. `python trials/addon-runtime/stride-hold-read.py static/img/design/addon-runtime/stride-hold`에 NumPy와 Pillow가 필요하다. 출력과 결과 파일의 `pixels`를 비교한다. `node --test scripts/stride-hold.test.mjs`는 두 팩·문서 코드·단계 갱신·캡처와 로그를 검사한다. 네트워크 동기화 비용, 다수 개체, 다른 관전자 화면은 미측정이다.
