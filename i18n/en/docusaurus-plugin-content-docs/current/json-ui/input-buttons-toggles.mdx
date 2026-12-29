@@ -75,6 +75,28 @@ The final pack showed the intended view at all 189 centers across three GUI scal
 
 [Top left](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [Bottom right](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [Stack and input comparisons](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). With gamepad directional input, focus moved between slots and the image stayed centered. Mobile touch and Pocket UI remain untested.
 
+import FoldSlots from '@site/src/examples/FoldSlots.mdx';
+
+### Collapse the first 22 slots when a chest opens
+
+**Keep all 27 cells and set a visibility condition on each.** Initially only indices 22–26 are visible. Press `+ 22` to reveal indices 0–26. Close and reopen the chest to return to five cells. Each visible slot keeps its original index and position.
+
+![The bottom right of the chest shows five paper stacks with counts from 23 through 27.](/img/design/addon-runtime/folded-bothclassic.png)
+
+1. Insert a regular `toggle` named `fold_switch` at the **front** of `controls` on `small_chest_panel_top_half`. Set `toggle_default_state` to `false`. The initial pack placed it after the grid and logged one unresolved control reference.
+2. Set `grid_item_template` on `small_chest_grid` to `chest.fold_cell`. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/folded-chest.mjs) uses this template and button only when the capacity is 27 and the copied title is `Store Room`. See the [gift box example](./collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) for copying the title.
+3. The snippet below defines **the cell**. Get its index with `collection_details` (COL-26), then write the toggle's `#toggle_state` into `#fold_expanded` on the cell. Show the cell if expanded or its index is above 21. Put the control name `fold_switch` in `source_control_name`. The toggle's `toggle_name` is a separate setting.
+
+<FoldSlots />
+
+`{measured}` In a local world on Windows release 1.26.71.1, omitting `collection_details` left **zero cells** when collapsed and 27 when expanded. The regular toggle returned to its default on reopening (INP-58). A control with the default set to `true` reopened with 27 cells even after closing it collapsed. In Classic UI, switching between mouse and gamepad also restored the default while the screen stayed open.
+
+In Pocket UI use a cell derived from `common.pocket_ui_container_item` only when `$pane_collection` on `pocket_containers.inventory_grid` is `container_items` for the selected chest. This kept all 36 player slots on the left and the last five cells of the grid on the right. The number of columns depends on the available width and scale.
+
+![Pocket UI retains all 36 player slots. The five remaining container cells on the right span two rows.](/img/design/addon-runtime/folded-bothpocket.png)
+
+**Collapsed slots can still receive items.** Mouse clicks at the positions of hidden indices 0 and 21 sent no move request. Gamepad Y on the same layout put two diamonds [in hidden slot 0](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folded-foldquicksee.png). For a real five-slot limit, set capacity in the BP. The [test steps and packs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#folded) were verified on Windows. Touch input and remote servers are untested.
+
 ### The Bedrock Wiki explanation (Buttons and Toggles) and button_mappings
 
 Below is the original "Buttons and Toggles" of the Bedrock Wiki (`bedrock-wiki` 0930b39) (CC BY 4.0). It shows how to make toggles and buttons with vanilla templates, a content button that shows hover text, and playing an animation by button ID.

@@ -1064,3 +1064,33 @@ Windows 정식판 1.26.71.1, 한국어, 1920×1034. 실험과 멀티플레이를
 게임패드 Y로 핫바 인덱스 5의 다이아몬드 2개를 보내면 3칸 상자는 [비어 있던 1번](results/present-fit3y.png)을 채웠고, 다음 당근은 [플레이어 인벤토리 9번](results/present-fit3full.png)으로 갔다. `giftalias`에서 `27 small ends`로 열어 같은 동작을 하자 [한 칸만 보이는 상태](results/present-alias27y.png)에서도 요청은 28/5에서 7/1로 갔다. [다시 열었을 때](results/present-aliasreopen.png) 수신 목록과 서버의 1번에 다이아몬드 2개가 남았다. 요청의 숫자 쌍은 컨테이너 종류와 0부터 센 인덱스다. `shift`는 키를 누르고 마우스 입력을 보낸 기록으로, 커서로 집는 요청이 나와 빠른 이동의 근거에서 제외했다.
 
 [네이티브 크기와 제목 변수, 그리드 읽기](../../native-notes/addon-runtime/present.md)
+
+## folded
+
+Windows 정식판 1.26.71.1, 한국어, 1920×1034. 실험과 멀티플레이를 끈 평지 월드 5개에서 BP와 RP 한 쌍씩 시험했다. [원자료](results/folded.json)는 창 열기 52회, UI 조회 158회, 서버 상태 59개, 이동 요청의 동작 13개와 스크린샷 80장을 담는다. `content`와 `states`의 형식은 [선물 상자](#present)와 같다. `actions[].rects`는 보이는 셀의 클라이언트 픽셀 좌표다. `visible`은 같은 배율과 같은 프로필로 펼친 27개 셀의 위치에 대응시킨 인덱스다. 접힌 상태에서는 포켓의 UI 조회에서 숨은 칸을 요청해도 다섯 칸만 반환돼 보이는 순서로 다시 번호를 매기지 않았다. 포켓에서 다섯 칸의 종이 수량과 22번 이동 요청도 확인했다.
+
+### 스크립트 없는 예제
+
+`giftstore`만 적용한 시험 월드에 `/summon aw:store_27 "Store Room" 0.5 64 3.5`로 소환한다. 발밑이 y=63인 평지에서 `/tp @s 0.5 64 0.5 0 14`로 바라보고 우클릭한다. 이름은 대소문자와 공백까지 맞춘다. [생성기](folded-chest.mjs)가 상자 화면용 `foldedChest`와 포켓용 `foldedPocket`을 만든다.
+
+1. [접힌 상태](results/folded-storefirst.png)에서 핫바 인덱스 5의 다이아몬드 두 개를 보이는 첫 칸에 넣는다. 펼쳐서 핫바 6의 당근 세 개를 맨 앞에 넣는다. [전체 화면](results/folded-storefirstaway.png)에서 인덱스 0과 22가 채워진다.
+2. [다시 열면](results/folded-storereopen.png) 다이아몬드만 보인다. [펼치면](results/folded-storereopensee.png) 당근도 남아 있다. 포켓의 [접힌 화면](results/folded-storepocket.png)과 [펼친 화면](results/folded-storepocketsee.png)에서도 확인한다. GUI 배율 오프셋 0, −1, −2에서 두 프로필을 대조한다.
+3. [다른 이름](results/folded-storesuffix.png)과 [일반 상자](results/folded-storechest.png)에는 토글이 없다. 포켓에서 [일반 상자](results/folded-storepchest.png)를 열어도 오른쪽 27칸, 왼쪽 36칸이다. 이 방법은 **이름과 용량**을 검사하므로 두 값이 같은 다른 보관함에도 적용될 수 있다.
+
+### 조건과 입력을 바꾼 대조군
+
+나머지 네 팩은 `@minecraft/server` 2.12.0을 사용한다. [계측 스크립트](present.js)가 상자와 플레이어 소지품을 재설정하므로 **일회용 월드의 빈 플레이어로만** 실행한다. `/scriptevent aw:present 27 folded full`로 0~26번 칸에 종이 1~27개를 넣는다. `27 folded open`은 0~21번을 비운다. 매번 창을 닫고 `/scriptevent aw:present read foldstart`처럼 다른 꼬리표로 서버 상태를 읽는다.
+
+| 팩 | 바꾼 곳 | 결과 |
+| --- | --- | --- |
+| giftfold | 클래식 격자 뒤에 토글 삽입 | [5칸](results/folded-foldstart.png)에서 [27칸](results/folded-foldstartshow.png)으로 전환되지만 첫 열기에 `fold_cell`이 `fold_switch`를 찾지 못했다는 UI 오류 1건. [포켓](results/folded-foldpocket.png)은 그대로 27칸 |
+| giftboth | 클래식 격자 앞에 토글 삽입, 포켓은 헤더에 추가 | [클래식](../../static/img/design/addon-runtime/folded-bothclassic.png)과 [포켓](../../static/img/design/addon-runtime/folded-bothpocket.png) 모두 5→27→5→27, 다시 열면 5. 두 번째 월드에서 해당 오류 없음 |
+| giftmissing | 셀의 `collection_details` 제거 | [0칸](results/folded-missing.png)과 [27칸](results/folded-missingswitch.png)으로 바뀌고 [다시 열면 0칸](results/folded-missingagain.png) |
+| giftexpand | 기본값 `true` | [접은 뒤](results/folded-expandshut.png) 닫아도 [27칸으로 다시 열림](results/folded-expandagain.png) |
+
+- `giftfold`에서 0번과 21번 자리를 누른 뒤 22번을 눌렀다. 처음 두 클릭은 슬롯 이동 요청이 없었고 [23개 묶음](results/folded-foldreopenaway.png)은 7/22에서 커서를 거쳐 28/0으로 갔다. 펼치고 21번의 [22개를 집어 접은 뒤](results/folded-foldmovehide.png) 빈 22번에 넣었다. [다시 연 결과](results/folded-foldmovedshow.png)와 마지막 스크립트 기록 모두 21번이 비고 22번에 22개였다.
+- 같은 팩에서 마지막 다섯 칸만 채웠다. [핫바 5번에 포커스](results/folded-foldquickd3.png)를 두고 [게임패드 Y](results/folded-foldquicky.png)를 누른 요청은 28/5에서 7/0으로 향했다. [펼쳐 확인](results/folded-foldquicksee.png)한 뒤 다시 닫고 열었다. [0번 다이아몬드](results/folded-foldaftersee.png)는 수신 목록과 서버 기록에도 두 개였다.
+- `giftboth`의 포켓 화면에서 0번과 21번 자리를 누르고 22번을 플레이어 쪽으로 [옮긴 뒤](results/folded-bothcarryout.png) 다시 열어 집었다. 펼치고 접은 뒤 [원래 칸에 놓고](results/folded-bothreturnaway.png) [재확인](results/folded-bothback.png)했다. 양방향 모두 7/22와 12/0 사이를 커서를 거쳐 이동했다. [배율 −1](results/folded-bothmed.png)과 [−2](results/folded-bothmin.png)에서도 수량 23~27만 보였다.
+- 클래식에서 게임패드 방향키로 [토글에 포커스](results/folded-bothmixtarget.png)를 주고 [A로 펼친 뒤](results/folded-bothmixa.png) 약 1.8초 [그대로 뒀다](results/folded-bothmixidle.png). 클릭 없이 [마우스를 움직이자](results/folded-bothmixback.png) 5칸으로 돌아갔다. 반대로 [마우스로 펼치고 포인터만 옮긴 상태](results/folded-bothreverseaway.png)는 27칸이지만 [방향키를 누르면](results/folded-bothreversepad.png) 5칸이었다. `giftexpand`에서 [접고 포인터를 옮긴 뒤](results/folded-expandagainaway.png) [방향키를 눌렀을 때](results/folded-expandagainpad.png)는 27칸이었다. 입력을 바꿔도 상태가 유지된다고 가정하지 않는다.
+
+[네이티브 인덱스와 기본 상태](../../native-notes/addon-runtime/folded.md) · [일반 토글 대조](#retain)

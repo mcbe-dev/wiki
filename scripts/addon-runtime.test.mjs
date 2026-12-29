@@ -3745,3 +3745,98 @@ test('gift screens retain the hidden transfer, name controls and both profile ro
   assert.deepEqual(by.touchback.content.items, [[0, 3], [2, 5]]);
   assert.deepEqual(by.touchfinal.content.items, filled);
 });
+
+test('folded chest keeps slot addressing on the container side of both layouts', t => {
+  const root = scratch(t);
+  generate(root);
+  const ui = (id, file = 'chest_screen') =>
+    read(root, 'gift' + id, 'resource_packs', 'present', 'ui', file + '.json');
+  const classic = ui('store'), pocket = ui('store', 'pocket_containers');
+  assert.deepEqual(classic, ui('both'));
+  assert.deepEqual(pocket, ui('both', 'pocket_containers'));
+  const changes = screen => screen.small_chest_panel_top_half.modifications[0];
+  const sw = screen => changes(screen).value[0].fold_switch;
+  assert.equal(changes(ui('fold')).operation, 'insert_back');
+  assert.equal(changes(classic).operation, 'insert_front');
+  assert.equal(sw(classic).toggle_default_state, false);
+  assert.equal(sw(ui('expand')).toggle_default_state, true);
+  const cell = 'fold_cell@chest.chest_grid_item';
+  const code = readFileSync(new URL('../src/examples/FoldSlots.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(code.split('```')[1].slice(4))[cell], classic[cell]);
+  assert.deepEqual(pocket['fold_cell@common.pocket_ui_container_item'], classic[cell]);
+  assert.deepEqual(ui('missing')[cell].bindings, classic[cell].bindings.slice(1));
+  assert.equal(classic[cell].bindings[0].binding_collection_name, 'container_items');
+  assert.equal(classic[cell].bindings[1].source_control_name, 'fold_switch');
+  assert.equal(classic[cell].bindings[2].target_property_name, '#visible');
+  assert.equal(classic.small_chest_grid.variables[0].requires,
+    "(($container_size = 27) and ($fold_title = 'Store Room'))");
+  assert.equal(pocket.inventory_grid.variables[0].requires,
+    "($fold_active and ($pane_collection = 'container_items'))");
+  const bp = join(root, 'giftstore', 'behavior_packs', 'present');
+  const manifest = read(bp, 'manifest.json');
+  assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+  const actor = read(bp, 'entities', 'present_27.json')['minecraft:entity'];
+  assert.equal(actor.description.identifier, 'aw:store_27');
+  assert.equal(actor.components['minecraft:inventory'].inventory_size, 27);
+  assert.ok(actor.components['minecraft:nameable']);
+});
+
+test('folded controls keep the last five original positions, reset on input changes and accept hidden quick moves', () => {
+  const rows = result('folded'), actions = rows.flatMap(r => r.actions);
+  const all = Array.from({ length: 27 }, (_, i) => i);
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  const lengths = key => by[key].actions.map(a => a.visible.length);
+  assert.equal(Object.keys(by).length, 52);
+  assert.equal(actions.length, 158);
+  assert.equal(rows.flatMap(r => r.states).length, 59);
+  assert.equal(rows.flatMap(r => r.requests ?? []).length, 13);
+  const images = actions.map(a => a.png).filter(Boolean);
+  assert.equal(images.length, 80);
+  assert.equal(new Set(images).size, images.length);
+  for (const png of images) {
+    const folder = ['folded-bothclassic.png', 'folded-bothpocket.png'].includes(png) ?
+      'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + png, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+  }
+  const key = row => [row.profile, ...row.gui, ...row.grid].join('/');
+  const refs = new Map();
+  for (const row of rows) {
+    for (const a of row.actions) if (a.visible?.length === 27) refs.set(key(row), a.rects);
+  }
+  for (const row of rows) {
+    if (row.profile === 'pocket') assert.equal(row.inventoryShown, 36);
+    if (row.states.length) assert.equal(row.states.at(-1).event, 'read ' + row.key);
+    assert.ok(row.states.every(s => s.drops === 0));
+    if (!row.button) {
+      assert.equal(row.stockSlots, 27);
+      continue;
+    }
+    assert.equal(row.content.size, 27);
+    for (const action of row.actions) {
+      const visible = action.visible.length === 27 ? all : row.pack === 'giftmissing' ? [] : all.slice(22);
+      assert.deepEqual(action.visible, visible);
+      assert.deepEqual(action.rects, visible.map(i => refs.get(key(row))[i]));
+    }
+  }
+  for (const id of ['bothclassic', 'bothpocket', 'storemedium', 'storecompact', 'storepmed', 'storepmin']) {
+    assert.deepEqual(lengths(id), [5, 27, 5, 27]);
+  }
+  for (const id of ['storereopen', 'storepocketre', 'storemediumre', 'storecompactre', 'storepmedre', 'storepminre']) {
+    assert.equal(lengths(id)[0], 5);
+    assert.deepEqual(by[id].content.items, [[0, 3], [22, 2]]);
+  }
+  assert.deepEqual(lengths('missing'), [0, 27, 0, 27]);
+  assert.deepEqual(lengths('expandagain'), [27, 5, 5, 27, 27]);
+  assert.deepEqual(lengths('bothmix').slice(-3), [27, 27, 5]);
+  assert.deepEqual(lengths('bothreverse'), [5, 27, 27, 5]);
+  assert.deepEqual(by.foldreopen.requests.map(a => a.from), [[7, 22], [59, 0]]);
+  assert.deepEqual(by.foldmove.requests.map(a => a.to), [[59, 0], [7, 22]]);
+  assert.deepEqual(by.foldmoved.content.items[21], [22, 22]);
+  assert.deepEqual(by.foldquick.requests.map(a => a.to), [[7, 0]]);
+  assert.deepEqual(by.foldafter.content.items[0], [0, 2]);
+  assert.deepEqual(by.foldafter.states.at(-1).items[0], [0, 'diamond', 2]);
+  assert.deepEqual(by.bothcarry.requests.map(a => a.to), [[59, 0], [12, 0]]);
+  assert.deepEqual(by.bothreturn.requests.map(a => a.to), [[59, 0], [7, 22]]);
+  assert.deepEqual(by.bothback.content.items[22], [22, 23]);
+});

@@ -13,6 +13,7 @@ import { alphaChest } from './alpha-chest.mjs';
 import { valleyChest, positionProbe } from './valley-chest.mjs';
 import { valleyTextures } from './valley-textures.mjs';
 import { presentUi, pocketPresent } from './present-ui.mjs';
+import { foldedChest, foldedPocket } from './folded-chest.mjs';
 
 function uuid(label) {
   const hex = createHash('sha256').update('mcbe-wiki-runtime-v1/' + label).digest('hex');
@@ -1636,10 +1637,11 @@ export function generate(out) {
       return [];
     }, [{ pack_id: id, version }]);
   }
-  for (const name of ['giftbase', 'giftvars', 'giftalias', 'giftfit', 'giftmatch', 'giftbare', 'giftkit', 'giftdual']) {
+  const folding = ['giftfold', 'giftmissing', 'giftexpand', 'giftboth', 'giftstore'];
+  for (const name of ['giftbase', 'giftvars', 'giftalias', 'giftfit', 'giftmatch', 'giftbare', 'giftkit', 'giftdual', ...folding]) {
     const rp = uuid(name + '/rp');
-    const demo = ['giftkit', 'giftbare', 'giftdual'].includes(name);
-    const sizes = demo ? [1, 3, 27] : [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54];
+    const demo = ['giftkit', 'giftbare', 'giftdual', 'giftstore'].includes(name);
+    const sizes = name === 'giftstore' ? [27] : demo ? [1, 3, 27] : [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54];
     scenario(name, root => {
       const dependencies = [{ uuid: rp, version }];
       let bp;
@@ -1678,11 +1680,12 @@ export function generate(out) {
       if (name !== 'giftbase') {
         mkdirSync(join(dir, 'ui'));
         const ui = demo && name !== 'giftdual' ? 'giftmatch' : name;
-        json(join(dir, 'ui/chest_screen.json'), presentUi(ui, sizes));
+        json(join(dir, 'ui/chest_screen.json'), folding.includes(name) ? foldedChest(name) : presentUi(ui, sizes));
         if (name === 'giftdual') json(join(dir, 'ui/pocket_containers.json'), pocketPresent());
+        if (name === 'giftboth' || name === 'giftstore') json(join(dir, 'ui/pocket_containers.json'), foldedPocket());
       }
       for (const inventory_size of sizes) {
-        const identifier = 'aw:present_' + inventory_size;
+        const identifier = (name === 'giftstore' ? 'aw:store_' : 'aw:present_') + inventory_size;
         json(join(actors, 'present_' + inventory_size + '.json'), {
           format_version: '1.21.90', 'minecraft:entity': {
             description: { identifier, is_spawnable: false, is_summonable: true },
