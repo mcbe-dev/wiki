@@ -344,3 +344,7 @@
 ## retaliation
 
 [피격 몹이 실제로 반격하는 상대](retaliation.md)
+
+## lumen
+
+[Vibrant Visuals와 Fancy에서 빛나는 결정 파티클](lumen.md)

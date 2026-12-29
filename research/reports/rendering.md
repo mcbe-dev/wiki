@@ -34,7 +34,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 실측과 버전 언급 | 74 |
 | 실측과 환경 언급 | 64 |
 | 재현 자료 경로 | 135 |
-| 추가 확인 후보 | 108 |
+| 추가 확인 후보 | 109 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -59,7 +59,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [rendering/render-masks](../../docs/rendering/render-masks.mdx) | 0 | 6 | 0 | 2 | 1 | 2 |
 | [rendering/sounds](../../docs/rendering/sounds.mdx) | 2 | 25 | 1 | 8 | 0 | 1 |
 | [rendering/textures-and-atlases](../../docs/rendering/textures-and-atlases.mdx) | 1 | 7 | 1 | 6 | 0 | 0 |
-| [rendering/vibrant-visuals-and-rtx](../../docs/rendering/vibrant-visuals-and-rtx.mdx) | 2 | 5 | 1 | 4 | 0 | 0 |
+| [rendering/vibrant-visuals-and-rtx](../../docs/rendering/vibrant-visuals-and-rtx.mdx) | 2 | 5 | 1 | 5 | 0 | 0 |
 | [rendering/vv-settings](../../docs/rendering/vv-settings.mdx) | 2 | 1 | 0 | 3 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
@@ -84,5 +84,5 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - rendering/render-masks ([65](../../docs/rendering/render-masks.mdx#L65), [119](../../docs/rendering/render-masks.mdx#L119))
 - rendering/sounds ([106](../../docs/rendering/sounds.mdx#L106), [135](../../docs/rendering/sounds.mdx#L135), [195](../../docs/rendering/sounds.mdx#L195), [256](../../docs/rendering/sounds.mdx#L256), [297](../../docs/rendering/sounds.mdx#L297), [298](../../docs/rendering/sounds.mdx#L298), [312](../../docs/rendering/sounds.mdx#L312), [361](../../docs/rendering/sounds.mdx#L361))
 - rendering/textures-and-atlases ([36](../../docs/rendering/textures-and-atlases.mdx#L36), [76](../../docs/rendering/textures-and-atlases.mdx#L76), [90](../../docs/rendering/textures-and-atlases.mdx#L90), [93](../../docs/rendering/textures-and-atlases.mdx#L93), [126](../../docs/rendering/textures-and-atlases.mdx#L126), [140](../../docs/rendering/textures-and-atlases.mdx#L140))
-- rendering/vibrant-visuals-and-rtx ([27](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L27), [45](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L45), [104](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L104), [118](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L118), [251](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L251))
+- rendering/vibrant-visuals-and-rtx ([27](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L27), [45](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L45), [104](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L104), [118](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L118), [215](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L215), [251](../../docs/rendering/vibrant-visuals-and-rtx.mdx#L251))
 - rendering/vv-settings ([58](../../docs/rendering/vv-settings.mdx#L58), [77](../../docs/rendering/vv-settings.mdx#L77), [104](../../docs/rendering/vv-settings.mdx#L104), [121](../../docs/rendering/vv-settings.mdx#L121), [130](../../docs/rendering/vv-settings.mdx#L130), [131](../../docs/rendering/vv-settings.mdx#L131), [147](../../docs/rendering/vv-settings.mdx#L147))

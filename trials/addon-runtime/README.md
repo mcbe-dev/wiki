@@ -2037,3 +2037,11 @@ node --test scripts/retaliation.test.mjs
 4. `contact`는 명중 출처, `hurt`는 피해 원인과 두 귀속 필드, `acquired`는 대상 획득 때 저장한 값, `melee`는 빨간 경비병의 실제 근접 공격이다. 이후의 `entityAttack` 피해도 함께 읽는다. 일반 탄만 제거해도 사수에게 반격하지 않았다. `aw:focus`는 계속 유효한 대상인지 알려 주지 않는다.
 
 시연판은 스크립트가 없다. `Retaliation.mcaddon` 안의 BP와 RP를 그대로 새 월드에 적용하고 평지에서 `/summon aw:ret_sentry 3.5 64 0.5 90 0` 뒤 `/summon aw:ret_gun_flake -3.5 64 0.5 -90 0`으로 시험했다. 바닥에 맞춰 두 Y를 조정한다. `gun_flake`를 `gun_dart` 또는 `gun_tip`으로 바꿔 한 쌍씩 관찰한다. 셋 다 빨간 경비병이 피해를 받았고 `gun_flake`·`gun_tip`에서만 사수에게 접근해 반격했다. OS의 파일 가져오기 경로는 확인하지 않았다. [정적 판독](../../native-notes/addon-runtime/retaliation.md) · [기록](results/retaliation.json) · [촬영](../../static/img/design/addon-runtime/retaliation)
+
+## lumen
+
+[Build and run Lumen](lumen/README.md) to compare the same 48 particles under Vibrant Visuals and Fancy. `node trials/addon-runtime/lumen/build.mjs sparks lumen-demo` creates a standalone RP with six effects. The separate `room`, `paths` and `noflag` labs use a BP and RP in fresh, disposable Creative worlds. The labs share UUIDs. Each starts with `/scriptevent lumen:room build` and leaves the room in place.
+
+On Windows retail 1.26.71.1 a matching texture set with MER emission 255 made all four tested materials bright in a closed VV room. A misnamed set or a loose MER image without the set left them dim. Without the RP's `pbr` declaration, the sign showed Fancy despite the game option still reading 2. All 48 center colors matched the Fancy run. A single sprite produced bloom while sampled block light stayed zero. Adding a light block changed the first three levels to 15, 14 and 13.
+
+[Measurements](results/lumen.json) · [Native notes](../../native-notes/addon-runtime/lumen.md) · [26 captures](../../static/img/rendering/lumen/) · `node --test scripts/lumen.test.mjs`

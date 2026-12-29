@@ -241,7 +241,7 @@ import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
 - UV의 `texture_width`와 `texture_height`는 좌표계일 뿐 PNG 픽셀 수와 같을 필요가 없다. 픽셀로 바꿀 때 가로는 `PNG 너비 / 선언 너비`, 세로는 `PNG 높이 / 선언 높이`를 곱한다.
 - 직선 `step_UV`는 다음 줄로 넘어가지 않는다. 격자 아틀라스는 식으로 칸을 고르거나 띠를 여러 개 쓴다. 칸 번호 `i`에서 `u = (i % 열수) * 칸너비`, `v = floor(i / 열수) * 칸높이`다.
 - 틴트는 텍스처 RGB에 곱해진다. 빨간 그림에 파란 틴트를 주면 거의 검게 된다. 색을 바꿔 쓸 텍스처는 흰색으로 그린다.
-- 재질: `particles_alpha`는 투명을 잘라 내고(컷아웃), 부드러운 반투명은 `particles_blend`, 빛나는 겹침은 가산 재질(`particles_add`)이다. 왜곡 효과에는 블렌드 모드 "exclusion"이 있다. 파티클 머티리얼은 매우 제한적이고 평평한(언릿) 파티클 머티리얼이 없다. 필요하면 엔티티를 쓰거나, fog가 고르게 적용되도록 큐브 대신 파티클 구를 만든다. `particles_add`는 `entity_beam_additive`의 파티클판이다. 글로우는 가산 머티리얼에서 나오고 주변을 밝히지 않으며, 반투명 텍스처에서는 스프라이트 안에서만 빛난다. 파티클 커스텀 머티리얼은 블렌드 모드와 컬링만 부분적으로 먹는다.
+- 재질: `particles_alpha`는 투명을 잘라 내고(컷아웃), 부드러운 반투명은 `particles_blend`, 빛나는 겹침은 가산 재질(`particles_add`)이다. 왜곡 효과에는 블렌드 모드 "exclusion"이 있다. 파티클 머티리얼은 매우 제한적이고 평평한(언릿) 파티클 머티리얼이 없다. 필요하면 엔티티를 쓰거나, fog가 고르게 적용되도록 큐브 대신 파티클 구를 만든다. `particles_add`는 `entity_beam_additive`의 파티클판이다. 가산 합성으로 만든 밝은 겹침과 [VV에서 발광 텍스처에 생기는 블룸](#crystal-particles-in-vibrant-visuals-and-fancy)은 따로 확인한다. 파티클 커스텀 머티리얼은 블렌드 모드와 컬링만 부분적으로 먹는다.
 - 양면 파티클: 머티리얼 파일 이름은 정확히 `particles.material`이어야 하고(아니면 "material invalid"), `"particles_twoface_alpha:particles_alpha": {"+states":["DisableCulling"]}`처럼 정의해 `basic_render_parameters.material`에서 참조한다. `particles_blend`도 같은 방식이다. `emitter_transform_xz` 파티클이 아래에서 안 보인 원인도 뒷면 컬링이었다. `particles_alpha`와 `particles_opaque`에서 `emitter_transform_xy`는 +z 쪽, `emitter_transform_yz`는 +x 쪽에서만 보여서, 이 모드들로 정육면체를 만들려면 양면 머티리얼이 필요하다. `particles_blend`는 따로 정의하지 않아도 양쪽에서 보였다([기록](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1).
 - 예제 충격파는 링을 텍스처 반지름의 0.85 지점에 그렸기 때문에 크기 식을 `0.85`로 나눴다. 나누지 않으면 8블록이어야 할 링이 6.8블록으로 보였다.
 
@@ -374,7 +374,7 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - 한계: 파티클은 벽 너머로 보일 수 없고, 시뮬레이션 거리 밖에서 렌더링되지 않으며, 텍스트를 넣을 수 없다(이름이 있는 엔티티나 떠 있는 텍스트를 쓴다). 카메라를 향하지 않는 떠 있는 텍스트·빌보드는 미해결이다. 파티클 머티리얼에서 `"-defines": ["ENABLE_FOG"]`로 fog를 없애는 것은 안 됐고 fog는 파티클도 물들인다. 파티클 렌더 거리는 엔티티의 약 두 배다. 파티클은 월드에 영향을 줄 수 없으니 로직은 엔티티가 맡는다. 벽 너머로 보여야 하면 엔티티를 쓴다(Mojang 맵도 같은 방식).
 - 3D 모양 파티클: 파티클은 3D 지오메트리를 쓸 수 없어 면마다 파티클 하나가 필요하다는 답(2026-03, 2026-06)이 있었고, 2026-10에는 Molang 변수로 회전·크기가 바뀌는 큐브를 파티클 하나로 그려 먼 3D 모델에 쓰는 시연이 나왔다. Molang만으로 블록 텍스처 파티클(엔티티 1개, 한 면)을 그린 예도 있고 성능은 이미터 수에 좌우된다. 엔티티를 로케이터 없이 로컬 위치와 수식으로 따라가게 할 수도 있다.
 - 비와 날씨: 비는 파티클이고 바닐라 비 파티클은 samples에 없으며 감지할 수 없다. 커스텀 비는 충돌로 땅 높이에서 튀길 수 있다(엔티티 위는 제외). 빗줄기와 튀김을 두 파티클로 나누거나 바닐라 튀김 이벤트로 물결을 만든다. Wildlifecraft의 비 렉은 8틱마다 650개와 이중 땅 검사(클라이언트) 때문이었다. 가짜 날씨는 스크립트로 플레이어 근처에 바이옴별 큰 파티클을 띄운다.
-- VV: 디퍼드 렌더링 비용은 [VV 설정 파일](./vv-settings.mdx)의 성능 절을 본다. VV에서 파티클은 조명을 무시할 수 없고 조명 컴포넌트를 빼거나 발광 PBR 텍스처를 쓰면 부분적으로 해결된다. "빛 강화" 파티클 머티리얼은 VV에서 반대로 동작한다. 파티클 텍스처에 MER 파일을 주면 VV에서 빛난다(2026-03). VV의 바닐라 파티클 글로우(불꽃 등)는 하드코딩이고 커스텀 파티클용 문서화된 방법이 없다고 했다. 발광 파티클은 VV에서 빛을 내지 않고 블룸만 낸다. 가산 블렌드 파티클은 VV를 켜면 보기 나쁘고, 알파로 만든 발광은 VV에서 발광하지 않는다는 보고가 있다 `{단일 보고}`. `particle_appearance_tinting`에 `query.spellcolor`를 쓰면 색상이 틀어진다(빨강이 자홍, 답 없음). VV에서 커스텀 파티클 머티리얼이 가까이서만 보였다는 보고와, 로케이터에서 생성한 파티클이 VV에서 Fancy와 다른 위치에 나온다는 보고가 있다(미해결, `{단일 보고}`).
+- VV의 디퍼드 렌더링 비용은 [VV 설정 파일](./vv-settings.mdx)의 성능 절을 본다. MER을 넣으면 빛난다는 보고와 알파 재질에서는 발광하지 않는다는 보고가 있었다 `{단일 보고}`. [두 모드를 대조한 결과](#crystal-particles-in-vibrant-visuals-and-fancy)에는 알파 재질이 밝아진 조건과 실패한 파일 배치를 함께 남겼다. `particle_appearance_tinting`에 `query.spellcolor`를 쓰면 색상이 틀어진다(빨강이 자홍, 답 없음). VV에서 커스텀 파티클 머티리얼이 가까이서만 보였다는 보고와, 로케이터에서 생성한 파티클이 VV에서 Fancy와 다른 위치에 나온다는 보고가 있다(미해결, `{단일 보고}`).
 - 빔: 텍스처가 긴 아주 긴 2D 파티클 하나, +45/-45도로 돌리고 늘린 교차 파티클 두 개, 또는 모델을 쓴다. 방향 있는 빔 파티클은 `v.dir_x/y/z`로 `emitter_shape_point` 오프셋을 주고 `facing_camera_mode: direction_z`, `custom_direction [v.dir_z, 0, -v.dir_x]`를 쓴다. `emitter_local_space` rotation true는 빔을 비틀고, 스크립트로 생성하면서 MolangVariableMap으로 회전을 넘길 수도 있다. x와 z에 같은 랜덤 값을 쓰자 3중 빔 아티팩트가 사라졌다. 블록 외곽선 같은 단일 파티클 선 렌더러로는 `gfx:line`이 있다.
 - 트레일: 초당 파티클을 더 많이 만들고 더 천천히 줄여 틈을 메우거나(성능 비용) 애니메이션 루프에서 프레임마다 생성한다.
 - 가짜 그림자: 아래로 아주 빠르게 움직이고 충돌을 켠 파티클로 땅에 붙는 클라이언트 그림자를 흉내 낸다(가장자리가 어색하다).
@@ -383,6 +383,56 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - Snowstorm: 표준 파티클 편집기다(snowstorm.app). 미리보기는 게임이 거부하는 것도 받아들이고, 스크립트로 정의한 변수는 해석하지 못하며, JSON에 주석이 있으면 로드에 실패할 수 있다. 3.3(2026-11-04)에서 blend·additive 그리기 순서와 update expression 평가 순서가 고쳐졌다. 일부 Blockbench 버전에서는 Snowstorm 파티클이 깨지고 로케이터 방향이 뒤집혔다. Blockbench는 파티클을 미리 보여 줄 뿐 파티클 편집기가 아니다. 편집기 목록은 [모델링과 텍스처 도구](../tools/modeling.mdx)를 본다.
 - 블록 파티클: 블록은 바닐라가 이미 내는 것 외의 파티클을 리소스 팩만으로 낼 수 없다. 생존 모드에서 방벽을 보이게 하려면 방벽 블록 안에서만 보이는 파티클로 흉내 낸다.
 - `{실측}` `emitter_shape_entity_aabb`는 엔티티의 충돌 박스와 `minecraft:scale`을 따라 방출 범위가 바뀐다(0.3x0.3, 2x3, scale 4 엔티티에서 확인). 머티리얼 `+samplerStates`로 `textureWrap: Repeat`를 준 파티클은 기본 머티리얼과 같아서 UV 반복 빔은 이 방법으로 안 된다. `player.spawnParticle`로 띄운 정지 파티클은 `max_lifetime`만큼 남지만 차원 이동과 재접속에서 사라진다 ([기록](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering), 2026-12-07 Windows 1.26.65).
+
+### Vibrant Visuals와 Fancy에서 빛나는 결정 파티클
+
+**커스텀 입자 한 장으로도 Vibrant Visuals(VV)에서 블룸이 생겼다.** 닫힌 방에서 결정이 밝게 보이게 하려면 VV용 텍스처 세트의 발광값을 올린다. Fancy에서도 어둠 속에 밝게 남기려면 `minecraft:particle_appearance_lighting`을 뺀다. 벽과 바닥에도 실제 광량이 필요하면 광원을 따로 둔다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 두 그래픽 모드를 대조했다. [자체 예제 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/lumen)에서 `sparks`를 고르면 RP만 만든다. 적용 후 어두운 빈 공간에서 +Z를 보고 `/particle lumen:ember ~ ~2 ~3`을 실행한다. 상대 좌표라서 바라보는 방향과 무관하게 Z가 3칸 늘어난 곳에 16초 동안 나타난다.
+
+1. RP의 `manifest.json` 최상위에 `"capabilities": ["pbr"]`를 넣는다. [공식 안내](https://learn.microsoft.com/en-us/minecraft/creator/documents/vibrantvisuals/vvresourcepacks?view=minecraft-bedrock-stable)의 `min_engine_version`은 1.21.120 이상이다. 이 예제에서는 `[1, 26, 70]`을 썼다.
+2. `textures/particle/lumen_hot.png`와 같은 폴더에 다음 JSON을 둔다. [MER](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/texturesetsreference/texturesetsconcepts/texturesetsintroduction?view=minecraft-bedrock-stable)는 금속성·발광·거칠기 순서다. `color`는 확장자를 뺀 이름이고, 파티클 쪽 `texture`는 경로를 포함한다.
+
+import LumenParticle from '@site/src/examples/LumenParticle.mdx';
+
+<LumenParticle />
+
+**그대로 넣어도 변화가 없다면** 효과가 실제로 읽는 PNG와 세트의 이름을 맞춘다. 세 번째 행처럼 `color`만 맞추고 세트의 파일명을 다르게 둬도 효과가 사라졌다.
+
+| `textures/particle/`에 둔 파일 | 닫힌 방의 VV |
+| --- | --- |
+| `lumen_hot.png`와 `lumen_hot.texture_set.json` | 배열 `[0,255,0]`만으로 밝아짐 |
+| 색 PNG와 세트, 세트에서 참조한 RGB MER 이미지 | 밝아짐 |
+| `lumen_mismatch.png`와 `lumen_mismatch_other.texture_set.json` | `color`는 `lumen_mismatch`여도 어두움 |
+| `lumen_unlinked.png`와 `lumen_unlinked_mer.png` | 세트 없이 이미지 두 장만 두면 어두움 |
+
+[경로 대조](/img/rendering/lumen/paths-bloom0.png)의 앞 다섯 열은 차례로 `textures/particle`, 그 하위 폴더, `textures/particles`, `textures/entity`, 세트 형식 1.16.100이다. 다섯 열 모두 밝았다. 끝 두 열이 위의 실패 사례다.
+
+**설정값도 화면과 대조한다.** 같은 팩에서 `pbr` 선언만 뺀 월드는 게임 옵션 `graphics_mode`가 2로 남아 있었지만 [표지판에 F가 떴다](/img/rendering/lumen/noflag-matrix.png). 48개 입자의 중심색도 모두 Fancy 실측과 같았다.
+
+**같은 입자 48개를 두 모드에서 비교했다.** 왼쪽 표지판은 렌더 컨트롤러의 `q.graphics_mode_is_any`로 골랐다. D는 `deferred`, F는 `fancy`다. 위부터 `particles_alpha`, `particles_blend`, `particles_add`, `particles_opaque`가 두 줄씩 있다. 각 쌍의 윗줄은 [조명 컴포넌트](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponents/minecraftparticle_appearance_lighting?view=minecraft-bedrock-stable)를 빼고 아랫줄은 넣었다.
+
+- 가로 여섯 열은 세트 없음, MER 0, MER 발광 255 배열, 같은 값의 RGB 파일, MERS `[0,255,0,0]`, MER `[0,255,255]`다.
+- VV에서 블룸을 끄고 맨 위 줄의 중심 9×9픽셀을 읽었다. 발광 0과 255의 평균 RGB가 각각 `(17,11,4)`, `(248,173,82)`였다. [단계별 대조](/img/rendering/lumen/vv-ramp.png)에서도 발광 15·64·128·255의 화면 초록 채널이 132·153·169·195로 달랐다. 이 조건에서 15를 상한으로 볼 수 없다.
+- Fancy에서는 MER 열끼리 차이가 없었다. `particles_alpha`의 윗줄은 여섯 칸 모두 `(240,164,76)`, 아랫줄은 `(23,16,7)`이었다.
+
+![VV에서 블룸을 껐을 때 여덟 줄 모두 오른쪽 네 열이 밝다](/img/rendering/lumen/vv-matrix-bloom0.png)
+
+![Fancy에서는 네 재질 모두 조명 컴포넌트를 생략한 윗줄이 밝다](/img/rendering/lumen/fancy-matrix.png)
+
+**광량과 화면 번짐을 따로 확인한다.** `room`은 안정 `@minecraft/server` 2.12.0으로 같은 위치에서 [`Block.getLightLevel()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getlightlevel)을 읽는다. 표는 입자를 만들기 직전과 36틱 뒤에 두 번 읽은 값이다. 입자 한 개를 남겨 두고 블룸을 0에서 1로 바꾸자 입자 중심에서 오른쪽 135픽셀 떨어진 벽의 화면 RGB가 `(15,14,13)`에서 `(104,81,43)`으로 변했다. 바닥의 같은 부분도 `(14,15,15)`에서 `(47,38,24)`로 바뀌었다.
+
+| 닫힌 방 | 중심 | 벽 앞 | 바닥 위 |
+| --- | --- | --- | --- |
+| [입자만, 블룸 0](/img/rendering/lumen/ember-bloom0.png) · [블룸 1](/img/rendering/lumen/ember-bloom1.png) | 0 | 0 | 0 |
+| [같은 위치에 광원 블록 15](/img/rendering/lumen/lamp.png) | 15 | 14 | 13 |
+| [입자와 광원 블록 15](/img/rendering/lumen/lit-bloom1.png) | 15 | 14 | 13 |
+
+![입자 한 장의 블룸이 벽과 바닥 위에 보이지만 블록 밝기는 모두 0이다](/img/rendering/lumen/ember-bloom1.png)
+
+바닥까지 비추는 고정 장식에는 비어 있는 자리에 `minecraft:light_block_15`를 두는 방법이 있다. 텍스처 안에 그린 후광은 [블룸을 꺼도 남는다](/img/rendering/lumen/vv-parade-bloom0.png). [RP만 넣은 여섯 가지 예제](/img/rendering/lumen/sparks.png)의 오른쪽 두 표본은 각각 `particles_add` 한 장과 같은 위치에 겹친 여섯 장이다. 겹치면 가운데가 흰색에 가까워진다.
+
+[광량 로그와 픽셀 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lumen.json) · [코드에서 확인한 조명과 PBR 입력](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lumen.md) · 화면 RGB는 이 장면의 값이다. 다른 플랫폼, RTX, 다른 팩과의 중첩은 확인하지 않았다.
 
 ## 카메라 거리로 옅어지는 파티클
 
