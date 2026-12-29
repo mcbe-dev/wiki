@@ -175,7 +175,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 ### Timers
 
 - `minecraft:timer` is valid only once per entity. Even in another group, the later one overrides the earlier. Workarounds are to use `minecraft:ageable` (`is_baby`) as a second timer or to rebuild it with timeline commands of a BP animation/controller.
-- Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers)
+- Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers) The [format 1.26.70 test](#finding-and-chasing-a-player-90-blocks-away) used an object with identical `min` and `max` even for a fixed time.
 - There is a report that raising an entity's `format_version` to 1.26.70 made the content log demand an object for `time`, and writing a range object such as `"time": { "min": 5, "max": 5 }` instead of `"time": 30.0` fixed it `{single report}`. For newer formats, follow the latest vanilla samples and changelogs over wiki articles.
 - For per-entity proximity handling, do not loop over all entities in scripts. Have the timer in the entity JSON fire an event and check with `dimension.getPlayers({location, maxDistance})`.
 - Despawning after N seconds is done with a timer and an `instant_despawn` group.
@@ -286,7 +286,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - Every `minecraft:behavior.*` needs a `priority`, and lower is higher priority (0 is the highest). A low-priority `look_at_player` can stop an attack. If a sitting entity slides, raise the sit priority above follow/interact. The `probability` 0.05 of `look_at_player` is evaluated every tick, so raise it to 0.5 to make it noticeable.
 - Common causes are the Peaceful difficulty and using `is_player` instead of `is_family` in the target filter.
 - If `nearest_attackable_target` has no `entity_types`, it attacks everything its hitbox touches. To make it not attack players unless provoked, remove player from entity_types and keep `hurt_by_target`. Include/exclude with the filter `is_family`, `subject: other` and `operator` `!=`.
-- For targeting through walls set `"must_see": false` and a large `max_dist`, and to keep chasing also set `must_reach`. The range is limited by `minecraft:follow_range` (default 16, and the vanilla zombie's random 16~48 is hardcoded). `within_radius` must follow the simulation distance, and a `must_see_forget_duration` that is too large can break targeting. If it cannot see beyond 10~12 blocks, add `follow_range` and `move_towards_target`.
+- `must_see` determines whether the target must be visible. `must_reach` requires a path when enabled. The [90-block trial](#finding-and-chasing-a-player-90-blocks-away) used `must_reach: false` and `melee_attack` for pursuit. Check `max_dist`, `minecraft:follow_range` and chunk activity when a distant target drops. Older reports describe a random 16–48 block range for vanilla zombies, problems at high `must_see_forget_duration` and a suggestion to add `move_towards_target`. This trial did not test those reports.
 - Speed is decided by `minecraft:movement` (the value is multiplied) and the `speed_multiplier` of melee_attack. The speed multiplier inside `nearest_attackable_target` has no effect.
 - Filters for tag-based targeting accept only hardcoded tag values. You cannot exclude by changing properties, so use a `has_tag` filter, scripts or `hurt_on_condition`. There is no native team target support.
 - Exclude allies from retaliation with the family filter in `behavior.hurt_by_target`. Handle [incoming melee damage](#gate-melee-damage-by-both-target-families) separately. Group aggro (zombified piglin style) is `minecraft:angry` (`broadcast_anger`). There is a report that `broadcast_anger`/`broadcast_range`/`broadcast_targets` did not work in format 1.26.20.
@@ -367,6 +367,48 @@ Windows retail 1.26.71.1 in a local flat world with experiments off and one BP/R
 
 [Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pact) · [Hit records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pact.json) · [Target checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pact.md) · [Damage sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) · [Target identity](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_target?view=minecraft-bedrock-stable)
 
+### Finding and chasing a player 90 blocks away
+
+**Give both `entity_types[].max_dist` and `minecraft:follow_range` some margin over 90.** This sentry uses 96 for both and closes in with `melee_attack`. Check that its chunk is ticking first. Use `must_see: false` only if it should acquire targets through walls.
+
+`{measured}` We kept the stock player in a local flat world on Windows retail 1.26.71.1, Normal difficulty, experiments off. The BP entity uses format 1.26.70. These are the movement and attack entries in `components`. The `sentry` variant from the [full pack builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sight) runs without scripts.
+
+import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
+
+<LookoutTarget />
+
+In a fresh flat test world with commands on, start at full health in Creative. Use `/tp @s 8.5 ~ 5.5 0 0` to align with the test strip and [keep the strip ticking](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/tickingarea?view=minecraft-bedrock-stable) with `/tickingarea add ~-5 ~-1 ~-4 ~5 ~4 ~105 sightstrip true`. After it loads, use `/summon sight:chase ~ ~ ~90 0 0`. **The sentry attacks when you switch to Survival.** Switch back to Creative and remove the test area with `/tickingarea remove sightstrip`. Choose a unique name for your area.
+
+In the script-free run, `/testfor @e[type=sight:chase,rm=89,r=91]` found the [blue sentry](/img/content/sight/idle.png) in Creative. After switching to Survival we saw [the orange sentry approach](/img/content/sight/approach.png) and `/testfor @e[type=sight:chase,r=6]` found it within six blocks.
+
+**Separate missing the player, losing the target and standing still.** The `field` pack sets and clears a property with a `has_target` filter in `environment_sensor`. Stable `@minecraft/server` 2.12.0 sampled state and distance every tick. Each row follows a fresh actor that started 90 blocks from a stationary Survival player for 100 ticks.
+
+| Change from the example | Samples with a target | Final distance |
+| --- | --- | --- |
+| None | 96, held after acquisition | 72.792 blocks |
+| Remove only `melee_attack` | 93, held after acquisition | 90 blocks |
+| Lower both `follow_range` fields to 16 | Ten single ticks | 90 blocks |
+| Omit `follow_range` and set `within_radius: 96` | Ten single ticks | 90 blocks |
+
+In two longer runs the original attack setup closed the distance and dealt 1 damage. The first damage events arrived 463 and 470 ticks after spawning. This does not establish whether a single path covered all 90 blocks. The [official fields](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_nearest_attackable_target?view=minecraft-bedrock-stable) describe `within_radius` as a fallback when `follow_range` is absent. That field alone did not keep this target.
+
+![Sentry approaching the player between two yellow stripes ten blocks apart after starting 90 blocks away](/img/content/sight/chase.png)
+
+**Allow for a boundary inside the nominal range.** A stationary sentry with `max_dist: 90` and `follow_range` 96 detected the player 89.985 blocks away on the same floor. It missed at 89.986 and 90. For `max_dist: 16` the change fell between 15.91 and 15.92. With only `follow_range` lowered to 90, a player at 90 triggered single-tick locks. `{code}` Both [candidate and retention checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sight.md) compare distances in three dimensions. Avoid applying a fixed correction from these samples to other mobs.
+
+**When a Survival player goes undetected**, try these controls.
+
+**Check the line of sight.** From left to right the sentries use 16, 96 and 96 with sight checks disabled. All three have a follow range of 96. The outer two stand two blocks off the centerline. Orange means a target. [All three stayed blue at 90 in Creative](/img/content/sight/creative.png) and [all turned orange at 8 in Survival](/img/content/sight/near.png). The first picture below shows Survival at 90 and the second adds a wall between player and sentries.
+
+![Middle and right sentries turn orange at 90](/img/content/sight/far.png)
+
+![Only the right sentry with sight checks disabled turns orange behind the wall](/img/content/sight/wall.png)
+
+- **Try standing upright.** The default setup missed a crouching player at 90 in two 60-tick trials. Adding `target_sneak_visibility_multiplier: 1` to `nearest_attackable_target` found that player in both trials.
+- **Check the chunk.** After removing the seven-chunk ticking area for 120 ticks, a three-second timer finished at 8 blocks but the one at 90 did not. Restoring the area let the distant timer fire and the actor acquire a target. The [timer](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable) used `{"min":3,"max":3}` for `time`. With this format, passing a scalar in the first build caused an object-expected error and the definitions failed to load.
+
+[42 individual trials and simultaneous three-sentry controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sight.json) · Remote servers, detours around difficult terrain and moving players remain untested.
+
 ### Attack modes and special attacks
 
 - Switching between melee/ranged modes changes the `melee_mode`/`ranged_mode` groups with `minecraft:target_nearby_sensor` (`inside_range`, `outside_range`, the `on_inside_range`/`on_outside_range` events) (see blaze, breeze, drowned). Put a guard so that it does not switch in the middle of an attack.
@@ -413,7 +455,7 @@ Windows retail 1.26.71.1 in a local flat world with experiments off and one BP/R
 
 ### Pathfinding
 
-- Vanilla pathfinding range is about 16 blocks. For far routes, put a target or checkpoints that move step by step. `follow_range` does not extend it.
+- Try intermediate targets if a long route stalls. The reported pathfinding range of about 16 blocks does not cap total pursuit. The [flat test](#finding-and-chasing-a-player-90-blocks-away) covered 90 blocks. We did not measure whether `follow_range` changes how far a single path calculation reaches.
 - To make it walk to a destination, spawn an invisible target entity at the destination and make the mob aim at it. Scripts have no pathfinding API. Instead, check obstacles with `if block ^ ^ ^0.25 air` and steer with facing teleports, or give `applyKnockback`/`applyImpulse` along the route.
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.

@@ -175,7 +175,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 ### 타이머
 
 - `minecraft:timer`는 엔티티당 하나만 유효하다. 다른 그룹에 있어도 나중 것이 앞의 것을 덮어쓴다. 우회법은 `minecraft:ageable`(`is_baby`)을 두 번째 타이머로 쓰거나 BP 애니메이션/컨트롤러의 timeline 명령으로 다시 만드는 것이다.
-- 반복 효과: 반복 `minecraft:timer`(time 0.2)의 `time_down_event`가 반경에 효과를 주는 `queue_command`를 실행한다. 무작위 깜빡임 같은 idle은 시간 범위를 무작위로 준 반복 타이머로 만든다. (출처: bedrock-wiki, entities/timers)
+- 반복 효과: 반복 `minecraft:timer`(time 0.2)의 `time_down_event`가 반경에 효과를 주는 `queue_command`를 실행한다. 무작위 깜빡임 같은 idle은 시간 범위를 무작위로 준 반복 타이머로 만든다. (출처: bedrock-wiki, entities/timers) [1.26.70 형식 시험](#finding-and-chasing-a-player-90-blocks-away)에서는 고정 시간도 `min`과 `max`가 같은 객체로 넣었다.
 - 엔티티 `format_version`을 1.26.70으로 올리자 콘텐츠 로그가 `time`에 객체를 요구했고, `"time": 30.0` 대신 `"time": { "min": 5, "max": 5 }`처럼 범위 객체로 쓰니 해결됐다는 보고가 있다 `{단일 보고}`. 새 형식은 위키 문서보다 최신 바닐라 샘플과 변경 기록을 따른다.
 - 엔티티별 근접 처리는 스크립트에서 모든 엔티티를 순회하지 말고, 엔티티 JSON의 timer가 이벤트를 발동하게 해서 `dimension.getPlayers({location, maxDistance})`로 확인한다.
 - N초 후 디스폰은 timer와 `instant_despawn` 그룹으로 한다.
@@ -286,7 +286,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 모든 `minecraft:behavior.*`에 `priority`가 필요하며 낮을수록 우선(0이 최고)이다. 낮은 priority의 `look_at_player`는 공격을 멈추게 할 수 있다. 앉은 엔티티가 미끄러지면 sit priority를 follow/interact보다 높인다. `look_at_player`의 `probability` 0.05는 틱마다 평가되므로 눈에 띄게 하려면 0.5로 올린다.
 - 흔한 원인은 Peaceful 난이도, 타깃 필터에 `is_family` 대신 `is_player`를 쓴 경우다.
 - `nearest_attackable_target`에 `entity_types`가 없으면 히트박스에 닿는 모든 것을 공격한다. 도발당하지 않으면 플레이어를 공격하지 않게 하려면 entity_types에서 player를 빼고 `hurt_by_target`을 남긴다. 필터는 `is_family`, `subject: other`, `operator` `!=`로 포함/제외한다.
-- 벽 너머 타기팅은 `"must_see": false`와 큰 `max_dist`, 계속 쫓게 하려면 `must_reach`도 설정한다. 범위는 `minecraft:follow_range`로 제한된다(기본 16, 바닐라 좀비는 16~48 무작위가 하드코딩). `within_radius`는 시뮬레이션 거리를 따라야 하고, `must_see_forget_duration`이 너무 크면 타기팅이 깨질 수 있다. 10~12블록 밖을 못 보면 `follow_range`와 `move_towards_target`을 추가한다.
+- `must_see`는 표적이 보여야 하는지, `must_reach`는 경로가 있어야 하는지 정한다. [90칸 평지 시험](#finding-and-chasing-a-player-90-blocks-away)에서 `must_reach: false`와 `melee_attack`만으로도 추격했다. 멀리 있는 대상을 놓치면 `max_dist`, `minecraft:follow_range`, 청크 활성 상태부터 확인한다. 기존 보고에는 바닐라 좀비의 16~48칸 무작위 범위, 큰 `must_see_forget_duration`에서의 표적 문제, `move_towards_target` 추가 제안이 있다. 이 세 가지는 이번 시험에서 확인하지 않았다.
 - 속도는 `minecraft:movement`(값이 곱해짐)와 melee_attack의 `speed_multiplier`로 정한다. `nearest_attackable_target` 안의 speed multiplier는 효과가 없다.
 - 태그 기반 타기팅의 필터는 하드코딩된 태그 값만 받는다. 속성을 바꿔 제외할 수 없으니 `has_tag` 필터, 스크립트, `hurt_on_condition`을 쓴다. 네이티브 팀 타깃 지원은 없다.
 - 반격 대상에서 아군을 빼려면 `behavior.hurt_by_target`에서 아군 진영을 제외한다. [실제 근접 피해 차단](#gate-melee-damage-by-both-target-families)은 따로 설정한다. 무리 어그로(좀비 피글린식)는 `minecraft:angry`(`broadcast_anger`)다. format 1.26.20에서는 `broadcast_anger`/`broadcast_range`/`broadcast_targets`가 동작하지 않았다는 보고가 있다.
@@ -367,6 +367,48 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP·RP 한 쌍, �
 
 [예제 제작과 재현 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pact) · [피해 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pact.json) · [목표 판정 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pact.md) · [피해 센서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) · [목표 개체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_target?view=minecraft-bedrock-stable)
 
+### 90칸 떨어진 플레이어를 찾아 추격하기
+
+**평지에서 90칸 떨어진 플레이어를 쫓으려면 `entity_types[].max_dist`와 `minecraft:follow_range`에 모두 여유를 준다.** 아래 경비 로봇은 둘 다 96으로 두고 `melee_attack`으로 다가간다. 먼저 로봇의 청크에서 시간이 흐르는지 확인한다. `must_see: false`는 벽 너머도 표적으로 고를 때만 쓴다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 보통 난이도, 실험 기능 끔. 플레이어 정의를 바꾸지 않았다. BP 엔티티 형식은 1.26.70이다. 다음은 `components` 중 이동과 공격에 쓰는 항목이다. [전체 팩 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sight)의 `sentry`는 스크립트 없이 동작한다.
+
+import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
+
+<LookoutTarget />
+
+시험용 새 평지에서 명령을 켜고 생명력이 충분한 상태로 준비한다. 크리에이티브에서 `/tp @s 8.5 ~ 5.5 0 0`으로 자리 잡은 뒤 `/tickingarea add ~-5 ~-1 ~-4 ~5 ~4 ~105 sightstrip true`로 [시험 구간을 활성화](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/tickingarea?view=minecraft-bedrock-stable)했다. 로딩 뒤 `/summon sight:chase ~ ~ ~90 0 0`으로 소환한다. **서바이벌로 바꾸면 실제로 공격한다.** 확인 뒤 크리에이티브로 돌아가 `/tickingarea remove sightstrip`으로 시험 구간을 해제한다. 활성 구간 이름은 다른 곳과 겹치지 않게 한다.
+
+소환 직후 크리에이티브에서 [파란 로봇](/img/content/sight/idle.png)이 `/testfor @e[type=sight:chase,rm=89,r=91]`에 잡혔다. 서바이벌로 바꾸자 [주황색으로 바뀌어 다가온 로봇](/img/content/sight/approach.png)이 `/testfor @e[type=sight:chase,r=6]`에도 잡혔다.
+
+**못 찾는지, 금방 놓치는지, 이동만 빠졌는지 나눠 본다.** 측정용 `field` 팩은 `environment_sensor`의 `has_target`으로 속성을 켜고 끈다. 안정 `@minecraft/server` 2.12.0이 매 틱 상태와 거리를 읽었다. 아래는 가만히 선 서바이벌 플레이어에게서 90칸 떨어진 새 로봇을 각각 100틱 관찰한 결과다.
+
+| 설정 | 표적이 있던 표본 | 마지막 거리 |
+| --- | --- | --- |
+| 위 예제 | 96회, 처음 잡은 뒤 유지 | 72.792칸 |
+| `melee_attack`만 뺌 | 93회, 처음 잡은 뒤 유지 | 90칸 |
+| `follow_range`의 두 값을 16으로 줄임 | 한 틱씩 10회 | 90칸 |
+| `follow_range`를 빼고 `within_radius: 96` | 한 틱씩 10회 | 90칸 |
+
+같은 공격 설정을 끝까지 두자 두 차례 모두 접근해서 피해 1을 줬다. 소환 후 463틱과 470틱에 첫 피해 이벤트가 왔다. 한 번에 90칸짜리 경로를 계산했는지는 확인하지 않았다. [공식 필드 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_nearest_attackable_target?view=minecraft-bedrock-stable)에는 `within_radius`를 `follow_range`가 없을 때 쓴다고 되어 있다. 이 로봇에서는 그것만으로 표적을 유지하지 못했다.
+
+![90칸 앞에서 출발한 경비 로봇이 열 칸 간격의 마지막 두 노란 선 사이로 다가왔다](/img/content/sight/chase.png)
+
+**거리를 딱 맞추면 놓칠 수 있다.** `max_dist: 90`에 `follow_range` 96인 고정 로봇은 같은 바닥에서 89.985칸은 감지하고 89.986칸과 90칸은 놓쳤다. `max_dist: 16`에서는 15.91칸과 15.92칸 사이에서 갈렸다. `follow_range`만 90으로 낮추면 90칸에서 첫 감지는 했지만 한 틱씩 끊겼다. `{코드}` [후보와 유지 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sight.md)에 세 축의 거리 비교가 있다. 이 두 경계를 다른 몹의 고정 보정값으로 쓰지 않는다.
+
+**서바이벌인데도 보이지 않을 때**는 다음을 구분한다.
+
+**시야를 확인한다.** 왼쪽부터 16칸, 96칸, 시야 검사를 끈 96칸 로봇이다. 세 대 모두 추적 거리는 96이다. 좌우는 중심선에서 2칸 옆이다. 표적을 잡으면 주황색이다. [크리에이티브 90칸에서는 셋 다 파랑](/img/content/sight/creative.png), [서바이벌 8칸에서는 셋 다 주황](/img/content/sight/near.png)이었다. 아래 첫 화면은 90칸, 둘째는 플레이어와 로봇 사이에 벽을 세운 뒤다.
+
+![90칸에서 가운데와 오른쪽 로봇이 주황색이다](/img/content/sight/far.png)
+
+![벽을 세우면 시야 검사를 끈 오른쪽 로봇만 주황색이다](/img/content/sight/wall.png)
+
+- **일어서서 비교한다.** 90칸에서 웅크린 채 두 차례 60틱씩 재면 기본 설정은 표적이 없었다. `nearest_attackable_target`에 `target_sneak_visibility_multiplier: 1`을 넣자 두 번 모두 잡았다.
+- **청크의 활성 상태를 확인한다.** 임시로 활성화한 7개 청크를 해제한 뒤 120틱 동안 8칸 로봇의 3초 타이머는 끝났지만 90칸 쪽은 끝나지 않았다. 다시 활성화하자 먼 로봇도 타이머를 마치고 표적을 잡았다. [타이머](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable)의 `time`은 `{"min":3,"max":3}`으로 지정했다. 이 형식에서 숫자 하나를 준 첫 시도는 객체가 필요하다는 오류로 정의가 거부됐다.
+
+[42개 단독 시험과 세 대 동시 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sight.json) · 원격 서버, 험지 우회와 이동 중인 플레이어는 확인하지 않았다.
+
 ### 공격 모드와 특수 공격
 
 - 근접/원거리 모드 전환은 `minecraft:target_nearby_sensor`(`inside_range`, `outside_range`, `on_inside_range`/`on_outside_range` 이벤트)로 `melee_mode`/`ranged_mode` 그룹을 바꾼다(blaze, breeze, drowned 참고). 공격 도중 바뀌지 않도록 가드를 둔다.
@@ -413,7 +455,7 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, BP·RP 한 쌍, �
 
 ### 길찾기
 
-- 바닐라 길찾기 범위는 약 16블록이다. 먼 경로는 단계별로 옮기는 타깃이나 체크포인트를 둔다. `follow_range`로는 늘지 않는다.
+- 긴 경로에서 막히면 중간 지점으로 표적을 옮겨 본다. 기존에 보고된 약 16칸의 길찾기 범위를 추격 전체의 상한으로 쓰지 않는다. [평지에서는 90칸](#finding-and-chasing-a-player-90-blocks-away)을 쫓아갔다. `follow_range`가 한 번에 계산하는 경로의 길이를 바꾸는지는 측정하지 않았다.
 - 목적지로 걷게 하려면 목적지에 투명 타깃 엔티티를 스폰하고 몹이 그것을 노리게 한다. 스크립트에는 길찾기 API가 없다. 대신 `if block ^ ^ ^0.25 air`로 장애물을 확인하며 facing 텔레포트로 조종하거나 경로를 따라 `applyKnockback`/`applyImpulse`를 준다.
 - 스크립트로 A* 같은 길찾기를 직접 만들 때의 걸림돌: Y축까지 탐색하면 연산이 크게 늘고, 엔티티가 시뮬레이션 거리 밖에서 언로드되면 경로가 끊기며, 메모리에만 둔 경로는 월드를 다시 열면 사라진다. `{단일 보고}`
 - `behavior.move_to_block`은 권장되는 경로/웨이포인트 도구다. 블록을 웨이포인트로 놓고 `on_reach`에서 그룹을 바꿔 다음 블록 종류를 노리게 하며, 최우선순위로 두어 떨림을 막는다. 제한은 다음과 같다.
