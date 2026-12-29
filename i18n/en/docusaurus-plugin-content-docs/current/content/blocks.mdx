@@ -19,6 +19,7 @@ import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceMani
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
 import ToggleAtlasExample from '@site/src/examples/ToggleAtlas.mdx';
 import ToggleScriptExample from '@site/src/examples/ToggleScript.mdx';
+import RiserWest from '@site/src/examples/RiserWest.mdx';
 
 # Blocks
 
@@ -642,7 +643,7 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 
 ### Liquids and snow
 
-- `minecraft:liquid_detection` decides waterlogging and breaking in water. The only liquid kind is water. `on_liquid_touches` is `"blocking"`, `"popped"` or `"no_reaction"`. `stops_liquid_flowing_from_direction` blocks water flow from a specific direction. It ignores transformation rotation (MCPE-234654) and has a flow bug (MCPE-234648).
+- `minecraft:liquid_detection` controls whether the block holds water and what happens on contact. `on_liquid_touches` takes `"blocking"`, `"popped"` or `"no_reaction"`. Earlier reports describe `stops_liquid_flowing_from_direction` ignoring the model rotation (MCPE-234654) and a flow problem (MCPE-234648). The comparison below varies the direction list and the rotation separately.
 
 ```json
 "minecraft:liquid_detection": {
@@ -650,9 +651,50 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 }
 ```
 
-- `use_liquid_clipping` is a known bug that has never worked (MCPE-236319). `minecraft:liquid_clipped` is an item component, and since 26.10, if true on a block placer item it is placed only on water (lily pad style). A seagrass style block needs a tick custom component that checks `isWaterlogged`. No component defines a fluid, but geometry and a script can make [custom fluids that flow like water](./custom-fluids.mdx). Water/powder snow fog and custom cauldron liquids are impossible.
+- `minecraft:liquid_clipped` is an item component, and since 26.10, if true on a block placer item it is placed only on water (lily pad style). A seagrass style block needs a tick custom component that checks `isWaterlogged`. No component defines a fluid, but geometry and a script can make [custom fluids that flow like water](./custom-fluids.mdx). Water/powder snow fog and custom cauldron liquids are impossible.
 - Snowlogging: `"minecraft:precipitation_interactions": {"precipitation_behavior": "snowlogging"}` (the schema name is `snow_log_no_collision`). It must have no collision and was experimental until 1.26.30. To avoid being buried like flowers in snow, use `none`. When buried in snow, containers drop their items and texture variations return to the first value. A custom flower with precipitation behavior snowlogging showed only the first of its `terrain_texture.json` texture variations when placed by a feature, and all three with `none` (looks like a bug but unconfirmed; splitting the variations with permutations was suggested). The snow layer on custom blocks cannot be blocked in worldgen.
 - `detection_rules` is an array, but the 1.26.20 schema supports only water, so minItems/maxItems is 1. Lava logging is said to be planned `{unverified}`. Snowlogging is done with `minecraft:precipitation_interactions`, not `liquid_detection`.
+
+#### Waterlogged steps and blocked faces
+
+A stair can keep the cell behind it dry while the side of its lower tread still looks blue. Check **the neighboring cell** and **the wood surface** separately. Windows retail 1.26.71.1, local flat Creative, no experiments, one BP/RP pair, block format 1.26.70. The comparison pack used stable `@minecraft/server` 2.12.0.
+
+**Block the high side.** The authored step rises toward north. Its base rule lists `["north","down"]`. After a Y rotation of 180°, the north neighbor still stayed dry when only the model was changed. Switching the list to `["south","down"]` moved the dry cell south. At +90°, explicitly listing west moved it west. For a rotatable block, enable `minecraft:cardinal_direction` in `minecraft:placement_direction`. Put the entire matching rule in each rotated entry of `permutations`. This is the west entry in [the single-block example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/riser).
+
+<RiserWest />
+
+| High side | Y rotation | Stop list | Horizontal neighbors at tick 60 |
+| --- | ---: | --- | --- |
+| North | 0° | north, down | South, west and east wet |
+| South | 180° | south, down | North, west and east wet |
+| West | 90° | west, down | North, south and east wet |
+| East | −90° | east, down | North, south and west wet |
+
+Compare [hand placement](/img/rendering/riser/hand-dry.png) and [the same stairs after bucket use](/img/rendering/riser/hand-wet.png). With the script-free example, the player placed the four steps facing north, south, west and east from left to right. Only the high side of each stayed dry. The example does not implement corner joins or upside-down placement.
+
+Start in an isolated cross. Put a solid block under the center and leave four open arms one block long. Walls around the cross prevent water from coming around the corners. The table uses [`setWaterlogged(true)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#setwaterlogged) at the center. A wet arm had `liquid_depth = 1`. A dry arm was air. The test did not measure vertical flow. The [direction query](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#liquidcanflowfromdirection) reads a rule. A permitted direction alone does not establish that liquid is present.
+
+Check what remains after clearing the water. With north blocked, a single southern source wet the center by tick 8. East and west had `liquid_depth` 2 at ticks 24 and 60. Starting with sources at both north and south gave 1 in those outlets. North alone left the center dry. On a second bench we replaced both ordinary and flowing water blocks with air after tick 60. More than ten seconds later [the single-source cross](/img/rendering/riser/drain-south.png) looked dry. In [the two-source cross](/img/rendering/riser/drain-pair.png) water was visible again to the south, west and east. Look at the third step from the left in the third row from the bottom. Blocking one face did not prevent this two-source effect. Evidence after removal is visual only.
+
+**Remove duplicates when merging lists.** We compared `["north","down"]` with [a failing `["north","down","north"]` control](/img/rendering/riser/duplicate-out.png). The content log reported `Detected duplicate direction`. Reading the allowed directions in north, south, west, east, down, up order gave `011101` for the first list and `111111` for the second. Water flowed north and [entered from the north](/img/rendering/riser/duplicate-north.png). A generator can use `[...new Set(directions)]` to avoid losing the entire stop list.
+
+**If water enters from the side**, compare `on_liquid_touches` too. The example uses `no_reaction`. In the single-source test above, the low side admitted water and reached its open sides at depth 2. The high side stayed dry. In the otherwise identical `blocking` control and the tested oak stairs, a single side source left the center dry. They still released water on unblocked sides when filled directly. To make a closed sill, start with the `blocking` control and keep `can_contain_liquid: true` if you need intentional filling. [Liquid detection rules](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_liquid_detection?view=minecraft-bedrock-stable#stops_liquid_flowing_from_direction)
+
+![Isolated crosses, with the dry arm turned separately from the model](/img/rendering/riser/flow-out.png)
+
+South is up in this view. In the bottom row the fourth and fifth stairs both block north. Only the fifth was rotated 180°. The leftmost stair one row higher blocks south. In the script test, `setType("minecraft:water")` on the south arm left even the empty control still dry at tick 60. `setType("minecraft:flowing_water")` reached that center at depth 1. Keep an empty cross beside the test so an inactive source cannot masquerade as a sealed stair.
+
+**If the side looks blue**, consider the entire collision box. The [documented clipping rule](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_liquid_detection?view=minecraft-bedrock-stable#use_liquid_clipping) uses the smallest box enclosing all colliders and a rectangular water surface. The flat lower box and the high half together span a whole cube. A single rectangular cut cannot follow that L-shaped profile. The [format 1.26.0 change](https://learn.microsoft.com/en-us/minecraft/creator/documents/update1.26.0?view=minecraft-bedrock-stable#liquid-detection-updates) switched the default from true to false.
+
+![Clipping off, with dark blue on both sides of the last post](/img/rendering/riser/off.png)
+
+![Clipping on, with sky visible to the right of that post](/img/rendering/riser/on.png)
+
+All six directions were sealed for these two views. The leftmost step's high back stayed orange. The side of its lower tread still showed blue with the value omitted, false and true. At the rightmost post, the right patch changed from blue to the dry sky color only with true. Changing the collider to fit the water can make a player fall through the tread.
+
+In a separate side view, we moved the camera two blocks for each step so it occupied the same screen position. Of 1,883 samples on the dry wood, 403 went blue with clipping off and 399 with it on. The [0.001 model inflation](/img/rendering/riser/spot-micro.png) left 446 blue samples, compared with 103 at 0.03 and 74 at 0.125. Use this as a visual check for one angle. Growing every face can create overlap with a neighboring model. Recheck the neighboring cell after any model change.
+
+[All readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/riser.json) · [How the game checks the sides](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/riser.md) · [Dry and wet side views](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/riser)
 
 ## 13. Redstone
 

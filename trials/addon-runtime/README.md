@@ -2257,3 +2257,9 @@ node --test scripts/waycar.test.mjs
 6. 시연용 `Waycar.mcaddon`의 내부 팩을 변경 없이 별도 생존 월드에 활성화했다. 높이 64인 평지에서 `/summon aw:waycar 0.5 64 0.5 0 0`, `/give @s aw:waypad` 후 빈손 우클릭으로 탄다. 리모컨을 들고 공중 우클릭해 `10 64 0`, 이어서 `0 64 0`으로 왕복했다. 정상 실험판과 시연판 콘텐츠 오류는 각각 0건이다. 시연판에는 언어별 하차 안내와 입력 예시 표시를 더했다. OS 파일 연결 설치, 다른 차원과 여러 실제 플레이어는 미확인이다.
 
 [팩 생성기](waycar.mjs) · [리모컨 코드](waycar.js) · [측정 제어](waycar-lab.js) · [형식 대조](waycar-formats.mjs) · [화면 23장](../../static/img/design/addon-runtime/waycar) · [차량과 좌석 판독](../../native-notes/addon-runtime/waycar.md)
+
+## riser
+
+[Build the packs and reproduce the channels](riser/README.md) · [Observations](results/riser.json) · [Visual controls](../../static/img/rendering/riser/) · [Native trace](../../native-notes/addon-runtime/riser.md)
+
+Windows retail 1.26.71.1, separate flat local Creative worlds, no experiments. The `step` pair provides one script-free rotating stair. We placed it in four directions and filled each one by bucket. In every case the high side stayed dry. The `bench` pair uses `@minecraft/server` 2.12.0 and tests 20 isolated crosses, including three oak stair states and an empty control. Use the full water rule in each permutation. Turning the model alone kept the original stop list. A no-reaction stair accepted a moving source through an open face, while a blocking stair could still release water placed inside it. A separate post control showed clipping working even though the lower side of the two-box stair still appeared blue. Run `node --test scripts/riser.test.mjs` to check the pairs, fixture and captures. The `duplicate` stage is intentionally malformed and is not the example to distribute.
