@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
+import { headingsOf } from './page-checks.mjs';
 import { cases, files, generate, model } from '../trials/addon-runtime/leafmask.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -144,7 +145,11 @@ test('exported samples use head-only render controllers and contain no scripts o
 test('both articles share the cube and link the comparison screenshots', () => {
   for (const root of ['docs/', 'i18n/en/docusaurus-plugin-content-docs/current/']) {
     const doc = read(root + 'rendering/attachables-and-items.mdx');
-    assert.ok(doc.includes('{#grass-on-selected-faces}'));
+    assert.ok(doc.includes('](#grass-on-selected-faces)'));
+    assert.doesNotMatch(doc, /^#{1,6} .*\{#[^}]+\}\s*$/m);
+    if (root.startsWith('i18n/')) {
+      assert.equal(headingsOf(doc).filter(h => h.id === 'grass-on-selected-faces').length, 1);
+    }
     assert.ok(doc.includes('<Leafmask />'));
     assert.ok(doc.includes("c.item_slot == 'head'"));
     for (const picture of readdirSync(gallery)) {
