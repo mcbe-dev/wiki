@@ -2506,3 +2506,20 @@ Windows 1.26.71.1 정식판의 로컬 평지 크리에이티브. 실험 기능�
 - 비교용 `bench`, `dial`, `precision`은 BP와 RP를 모두 쓰고 함수가 방을 채운다. **버려도 되는 빈 월드에서만** 각각 `/function skein/board`, `/function skein/dial`, `/function skein/precision`을 한 번씩 쓴다. `relative_position`은 시작 간격까지 다시 계산해야 한다. 갱신 식이나 위치 식에서 변수를 만들면 여섯 X 위치가 유지됐다. 렌더 식에서 만든 변수는 여섯 점이 같은 끝 위치를 가리켰다.
 - `precision`은 수명 64~255초를 원래 정수와 비교한다. 그대로 읽으면 177칸, 버리면 185칸, `math.floor(v.particle_lifetime + 0.5)`를 쓰면 192칸이 맞았다. 양의 정수 초에만 적용한 결과다.
 - `node --test scripts/skein.test.mjs`로 팩과 화면을 대조한다. 투영 결과는 화면에서 맞춘 추정이다. 정확한 틱, 엔티티를 따라가는 움직임, 다른 그래픽 경로, 모바일과 원격 클라이언트는 시험하지 않았다.
+
+## passlight
+
+Windows 정식판 1.26.71.1 x64, 로컬 평지, 명령 허용, 멀티플레이·실험 기능 끔, 월드별 BP와 RP 한 쌍. 최소 엔진과 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. **측정판은 반드시 버릴 새 월드에서만 사용한다.** X −13…14, Y 63…68, Z −12…16에 바닥과 벽을 놓고 규칙·시간·카메라를 바꾸며, 플레이어를 옮기고 게임 모드·태그·체력을 바꾼다. 시작할 때 장비를 착용하지 않는다. 측정판과 시연판은 서로 다른 월드에 설치한다.
+
+```sh
+node trials/addon-runtime/passlight.mjs passlight-lab
+node trials/addon-runtime/passlight.mjs Passlight.mcaddon --demo
+node --test scripts/passlight.test.mjs
+```
+
+1. `world.mjs`로 측정판을 설치하고 콘텐츠 로그 파일을 켠다. `/scriptevent aw:passlight start`를 한 번 실행한다. 이후 짧은 인수는 모두 `/scriptevent aw:passlight ` 뒤에 붙인다. `/difficulty normal`로 바꾼 뒤 `one 1`, `one 2`, `one 5`를 3초 이상 간격을 두고 실행하면 각각 [태그가 없을 때](../../static/img/design/addon-runtime/passlight/off.png), [취소](../../static/img/design/addon-runtime/passlight/cancel.png), [피해 0](../../static/img/design/addon-runtime/passlight/zero.png) 대조가 된다.
+2. [측정판](passlight-lab.js)에서 `run`은 한 번에 41발이다. `[passlight]`의 `done,1,41`까지 약 1,700틱 기다리며 중간에 움직이지 않는다. 평화로움, 보통, 쉬움, 어려움 순으로 `/difficulty peaceful`, `/difficulty normal`, `/difficulty easy`, `/difficulty hard`를 각각 설정한 뒤 `run`을 실행했다. 이 순서를 한 번 더 반복했다. 1~37은 생존, 38~41은 크리에이티브다. 필요하면 `flush`로 로그 버퍼를 밀고 `clear`로 카메라·태그·장치를 정리하고 크리에이티브로 돌아간다. 바닥이나 규칙, 난이도는 복구하지 않는다.
+3. [기록](results/passlight.json)의 `before`와 `hurt`는 피해자, `hit`는 맞은 대상을 먼저 보여 준다. 보통 2번은 체력 20인 플레이어에게 피격 시도가 두 번 있었고 둘 다 취소한 뒤 체력 40인 표적이 39가 됐다. 5번은 피해 0이 한 번 기록되고 뒤는 40이었다. 3번은 다른 탄, 9번은 속도 0.35, 11·12번은 돌벽, 15·16번은 모든 플레이어를 무시하는 대조다. 17·18번은 비행 중 태그를 바꾸고 19~35번은 화살 런타임을 대조한다. 36·37번은 뒤 표적에도 같은 태그를 줬다. 실제 플레이어 한 명으로 시험했고 다중 사용자 서버는 미측정이다.
+4. **시연판**은 새 월드의 보통 난이도, 생존, 플레이어 한 명, 체력 8 이상, 동서 방향 약 15블록이 비어 있는 평지에서 쓴다. 갑옷을 벗고 바닥에 선 뒤 `/tag @s add aw_passlight`로 표시한다. 동쪽(+X)을 보고 `/scriptevent aw:passlight cancel`을 실행한다. 뒤 표적이 39가 된다. `/scriptevent aw:passlight clear`로 장치를 치우거나 10초 뒤에 `/scriptevent aw:passlight zero`를 실행하면 표적은 40이다. 끝나면 `/tag @s remove aw_passlight`로 표시를 해제한다. 시연 스크립트는 자기 탄만 구별하고 설치한 임시 장치만 정리한다. 지형·모드·난이도·태그를 바꾸지 않는다. 압축한 두 팩을 풀어 새 월드에 직접 설치했다. OS 파일 연결을 통한 가져오기는 미측정이다.
+
+[생성기](passlight.mjs) · [태그 검사](passlight-filter.js) · [시연 스크립트](passlight.js) · [원본 화면](../../static/img/design/addon-runtime/passlight/) · [네이티브 판독](../../native-notes/addon-runtime/passlight.md)

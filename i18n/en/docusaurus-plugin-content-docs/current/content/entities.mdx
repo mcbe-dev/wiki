@@ -812,7 +812,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
 - Reflection: `minecraft:reflect_projectiles` (`azimuth_angle`, `reflection_scale`) did not reflect custom projectiles. There is also the projectile `reflect_on_hurt`.
 - In the shield tests `on_hit.definition_event` fired on the projectile even when the shield rejected damage. There are also reports of it failing to fire on an entity hit. Use the script projectile hit event to check each contact and set a property to pass a result to the RP.
 - A report around August 2026 saw damage jump from about 6 to 100 or more with power above 50. The `power: 1` trials below dealt 3 at two different speeds. High power was not tested. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
-- Arrow knockback is given by a custom projectile or by scripts on hit. To let a tagged player pass through, use a `has_tag` filter in the `player.json` damage_sensor. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
+- Arrow knockback is given by a custom projectile or by scripts on hit. See [shots passing through tagged players](#let-shots-pass-through-tagged-players) for a script example. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
 - There is a report that the behavior of `offset`/`anchor` of `minecraft:projectile` changed after an update. An `offset` inside a group was the cause of ranged mobs dropping out of the air and losing collision. Custom sounds of `minecraft:shooter` are buggy.
 
 ### Direction
@@ -886,6 +886,32 @@ The first example belongs in the shield's `components`. Add `aw_teal` to the sho
 - **Time the effect against actual travel.** We added `definition_event` to a custom projectile with the fireball runtime after 0.3 seconds. It exploded on the target with [automatic fire](/img/design/addon-runtime/shutter/six-auto.png) and on the shield with a [scripted launch at 0.7](/img/design/addon-runtime/shutter/six-ticks.png). With a 0.45-second delay and speeds 0.35, 0.7 and 1.4 it exploded at the shield, target and far wall respectively. It even got through a [nearby stone wall](/img/design/addon-runtime/shutter/early-wall.png) before the effect became active.
 
 `{measured}` Windows retail 1.26.71.1, local Creative, experiments off, entity format 1.26.70 unless noted, stable `@minecraft/server` 2.12.0 in the lab only. We placed the custom shield five blocks from the shooter and the target twelve blocks away. Remote servers and other engine builds are untested. [183 cases](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shutter.json) · [Native type comparisons](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shutter.md)
+
+import Passlight from '@site/src/examples/Passlight.mdx';
+
+### Let shots pass through tagged players
+
+**Check the Survival player's tag when the hit would deal damage and cancel the hurt event.** Let the projectile hit multiple targets and require damage before removing it. Each row below fired one shot on Normal. The player started at 20 health and the rear target at 40.
+
+| Setup | Player | Rear target | What happened to one shot |
+| --- | ---: | ---: | --- |
+| [No tag](/img/design/addon-runtime/passlight/off.png) | 19 | 40 | The player took damage and the shot disappeared. |
+| [Tag and `cancel = true`](/img/design/addon-runtime/passlight/cancel.png) | 20 | 39 | Two attempts to hurt the player were canceled. The rear target took one hit. |
+| [Tag and `damage = 0`](/img/design/addon-runtime/passlight/zero.png) | 20 | 40 | One after-event reported zero damage to the player. The shot stopped there. |
+| Tag and a different projectile | 19 | 40 | The projectile type did not match, so the hit went through on the player. |
+
+Put the first example in the `components` of `aw:passlight_bolt`. This projectile has no runtime ID. The second example belongs in the behavior pack script. Use `/tag @s add aw_passlight` to mark yourself and `/tag @s remove aw_passlight` to clear it. The test left `player.json` unchanged.
+
+<Passlight />
+
+**Try both outcomes** in a new flat world with the [sample pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#passlight). Stand alone facing east in Survival on Normal with at least 8 health and add the tag above. Run `/scriptevent aw:passlight cancel` to see the [target at 39](/img/design/addon-runtime/passlight/demo-cancel.png). Wait ten seconds and run `/scriptevent aw:passlight zero` to see it [stay at 40](/img/design/addon-runtime/passlight/demo-zero.png).
+
+- **When does the tag matter?** Adding the tag two ticks after launch and four ticks before the first contact let the shot reach the target. Removing it at the same time let the shot damage the player. Read the [victim's tag](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#hastag) inside the [before-event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityhurtbeforeevent?view=minecraft-bedrock-stable). Select the shot by `damagingProjectile` in the [damage source](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitydamagesource?view=minecraft-bedrock-stable). With the same owner assigned, `damagingEntity` referred to the shot for a plain custom projectile and to the shooter for an arrow-runtime projectile.
+- **Why might the shot stop?** Dropping `multiple_targets`, adding `remove_on_hit` or setting `destroy_on_hit_requires_damage` to false each prevented a rear hit even with cancellation. [A shot also crossed stone](/img/design/addon-runtime/passlight/no-wall-stop.png) when the wall response was omitted. Keep `stick_in_ground` to stop the shot at a [stone wall](/img/design/addon-runtime/passlight/wall.png).
+- **Filter impact effects separately.** At speed 0.35 one shot produced five [hit events](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) on the same player. Adding `minecraft:player` to `ignored_entities` skipped player hits regardless of the tag.
+- **Start with an untagged player.** After one shot they had 19 health on Easy and Normal and 18.5 on Hard. On Peaceful the shot reached the target without a player hurt before-event, even with no tag. Creative can hide the same distinction.
+
+`{measured}` Windows retail 1.26.71.1, local world, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0. We changed one player's tag across 41 cases per difficulty. Multiple real players in the same lane, remote servers and a `has_tag` sensor override in `player.json` remain untested. [Log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/passlight.json) · [Tag and damage source trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/passlight.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
