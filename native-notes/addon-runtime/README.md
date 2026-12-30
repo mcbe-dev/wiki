@@ -520,3 +520,7 @@
 ## reed
 
 [Inventory number keys, hovered slots and blocking panels](reed.md)
+
+## quietmark
+
+[Repeated contacts, legacy damage and first allowed hits](quietmark.md)

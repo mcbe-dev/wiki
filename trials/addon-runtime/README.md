@@ -2883,3 +2883,15 @@ Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로�
 | fixed | Reed와 같은 RP에 진단 BP만 추가 |
 
 17개 월드에서 확인한 입력 100건 중 84건이 실제 요청을 보내 수락됐다. 16건은 관찰 구간에 요청이 없었다. 원격 서버 정책, 사용자 키 변경과 모바일 조작은 확인하지 않았다.
+
+## quietmark
+
+**측정판은 반드시 폐기용 로컬 평지에서 혼자 실행한다.** Windows 정식판 1.26.71.1, 명령 허용, 실험과 멀티플레이 끔, BP·RP 각 한 개, 안정 `@minecraft/server` 2.12.0. 플레이어 위치·체력·게임 모드·태그, 규칙·시간·날씨·카메라·HUD를 바꾸고 X −14…14, Y 63…75, Z −14…16 일부를 덮는다. 시험 중 방어구나 상태 효과 없는 플레이어는 생존 모드에서 실제 투사체 피해를 받는다. 각 그룹 전에 체력을 채우고 위험 시 피해를 취소한다. 폭발이나 스크립트 피해는 없고 허용 횟수만 센다. 외부 입력과 다른 팩을 끄고 한 작업이 끝나기 전에 다음 명령을 보내지 않는다.
+
+1. `node trials/addon-runtime/quietmark.mjs QuietmarkLab lab`으로 새 폴더를 만들고 두 팩을 적용한다. `/scriptevent aw:quietmark start` 뒤에는 명령의 마지막 단어만 바꾼다. `hold`, `gate`, `train`, `run`, `stop`, `slower` 순서로 그룹을 실행한다. `flush`로 ContentLog의 `[quietmark]` 중 `done` 행을 확인한다. 각 작업은 약 16~70초 걸린다. `primary`는 84그룹 120발이다. `stop`에서는 태그를 읽어 같은 탄의 직접 피해를 취소했다.
+2. 두 번째 정상 측정판은 `node trials/addon-runtime/quietmark.mjs QuietmarkBoundary boundary`로 만든다. 별도 새 월드에서 `start`, `boundary`, `flags`, `cross`, `finish`, `long`, `trace`를 실행한다. `boundary`는 77그룹 77발이다. 44틱까지 관찰한 `long`은 첫 월드 `slower`의 17틱 종료에 걸친 피해를 다시 확인한다. `trace`는 옛 키를 남긴 경우와 뺀 경우, 속도 배율을 각각 네 번 반복한다. 두 정상 측정 월드에서 콘텐츠 오류는 없었다.
+3. 화면용 `/scriptevent aw:quietmark board hold`는 `hold` 뒤에 쓴다. 같은 방식으로 첫 월드는 `gate`·`train`·`run`, 두 번째는 `boundary`·`flags`·`finish`의 기록을 표시한다. 각 작업 후에 바로 해당 비교판을 보였다. 앞쪽 주황 바닥은 순 체력 감소, 연두는 무피해 발동, 청록은 무피해·미발동이다. 비교판의 숫자는 플레이어 실측이다. 촬영용으로 `start` 직후 `/fill -14 64 -4 14 74 -4 gray_concrete`로 배경을 만들고 비교판마다 `/camera @s set minecraft:free pos 0.5 66.25 9.2 facing 0.5 65.58 0.5`로 봤다. 마지막에 `clear`로 카메라·HUD·개체·태그를 정리하고 크리에이티브로 돌아간다. 바닥·벽과 규칙은 남는다.
+4. 선행 월드 두 개의 오류와 기록도 분리해 남겼다. `node trials/addon-runtime/quietmark.mjs QuietmarkDiagnostic diagnostic`에서 `start`·`run`으로 바닐라 런타임의 격리 물리 진단 세 건과 22발을 확인했다. `node trials/addon-runtime/quietmark.mjs QuietmarkTimer timer`는 `start`·`boundary`·`cross`·`finish`로 타이머 형식 오류 세 건과 38발을 기록했다. 각각 다른 전용 평지를 쓴다. 결론에는 두 정상 측정판을 썼다.
+5. `node trials/addon-runtime/quietmark.mjs Quietmark.mcaddon demo`는 시험장을 빼고 스크립트와 무피해 탄 두 개, 입자를 넣는다. 평지에서 생존 모드로 앞뒤를 비운다. `/tag @s add aw_quietmark`로 태그를 붙이고 `/scriptevent aw:quietmark test`로 [첫 접촉](../../static/img/design/addon-runtime/quietmark/shield.png), 마지막 단어를 `line`으로 바꿔 [통과와 바닥 발동](../../static/img/design/addon-runtime/quietmark/line.png)을 확인한다. `ground`는 [바닥만](../../static/img/design/addon-runtime/quietmark/ground.png) 본다. `/tag @s remove aw_quietmark`로 태그를 빼고 다시 `test`를 쓰면 [플레이어에게 발동](../../static/img/design/addon-runtime/quietmark/open.png)한다. 호출한 플레이어와 블록에만 반응하며 발사 간격은 20틱이다.
+
+[정의](quietmark.mjs) · [시험 코드](quietmark-lab.js) · [시연 코드](quietmark.js) · [실측](results/quietmark.json) · [네이티브 판독](../../native-notes/addon-runtime/quietmark.md) · [검사](../../scripts/quietmark.test.mjs)

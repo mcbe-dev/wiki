@@ -1127,6 +1127,33 @@ With the [demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/
 
 [Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#dosemark) · [Launch and input logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/dosemark.json) · [Native conversion and damage paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/dosemark.md)
 
+import Quietmark from '@site/src/examples/Quietmark.mdx';
+
+### Stop repeated hits on tagged players
+
+For a shot that should pass a tagged player and trigger on the ground, **omit `impact_damage` and set `multiple_targets: true` explicitly.** Read the player's tag on contact and remove the shot only when it should trigger. To end the shot on the first contact instead, use `multiple_targets: false` and `"on_hit": { "remove_on_hit": {} }`. Both approaches worked without direct damage. `{measured}`
+
+![Only the left lane, format 1.26.39 with a legacy flag set to false, lost HP. Each lane shows 21 contacts and zero script pulses.](/img/design/addon-runtime/quietmark/flags.png)
+
+One shot traveled at 0.06 toward an unarmored Survival player on Windows retail 1.26.71.1, Normal difficulty, in a local world with natural regeneration and experiments off. The tag suppressed the script effect (`Pulse`) and base damage was zero. Changing the [projectile](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) **entity file format** revealed two separate conditions.
+
+| Check | Observation |
+| --- | --- |
+| Damage conversion before 1.26.40 | In 1.26.39 with `semi_random_diff_damage: false` and no `multiple_targets` or multiplier, one shot produced 21 contacts, five `entityHurt` events and a net loss of 1.94847 HP. Removing the legacy key gave no hurt events. Setting only the multiplier to zero left six. Four more trials with the original flag and no multiplier gave four to six each. Format 1.26.40 gave no damage with the same legacy key. |
+| Multiple targets before 1.26.50 | [Omitting `multiple_targets`](/img/design/addon-runtime/quietmark/boundary.png) gave 21 contacts in 1.21.120, 1.26.39, 1.26.40 and 1.26.49, then one in 1.26.50 and 1.26.70. Explicit `false` gave one and `true` gave 21 in all six formats. These controls kept zero impact damage. |
+
+In 1.26.70, [a multiplier of 1](/img/design/addon-runtime/quietmark/hold.png) with `multiple_targets: true` dealt 0.06 on ticks 10, 20 and 30. [Omitting the damage handler](/img/design/addon-runtime/quietmark/run.png) with `multiple_targets: false` alone left a shot at the same point for 34 contacts with no HP loss. Match by projectile ID to distinguish [a five-shot burst](/img/design/addon-runtime/quietmark/train.png) from repeated contact by a single shot. Check both the event total and net HP change. With the legacy key present, health increased on some ticks even with natural regeneration off.
+
+Put this pass-through definition in `components` on a 1.26.70 entity. The script matches [entity hits](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) and [block hits](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitblockafterevent?view=minecraft-bedrock-stable) by projectile ID. Call `track(shot, pulse)` before `shoot` and supply a `pulse(location, dimension)` callback for your effect. The sample projectile lasts three seconds. A tagged player leaves the entry active. The first permitted hit deletes it before running the callback.
+
+<Quietmark />
+
+[Removing on first contact](/img/design/addon-runtime/quietmark/gate.png) gave zero pulses on tagged players, one on untagged players and one on a direct floor hit. [Allowing passage](/img/design/addon-runtime/quietmark/finish.png) gave three contacts with a tagged player, then one pulse on the floor at tick 7. Without the tag the shot triggered once on the player at tick 3.
+
+**In the demo** stand on flat ground in Survival. Run `/tag @s add aw_quietmark` followed by `/scriptevent aw:quietmark test` to see the [skip marker](/img/design/addon-runtime/quietmark/shield.png). Change the last word of the script event to `line` for [passage and a floor pulse](/img/design/addon-runtime/quietmark/line.png). Remove the tag with `/tag @s remove aw_quietmark` and repeat `test`. The shot [triggers on the player](/img/design/addon-runtime/quietmark/open.png). Use `ground` for a [direct floor pulse](/img/design/addon-runtime/quietmark/ground.png). Allow at least one second between tests. Cyan marks a skipped contact and orange marks an allowed effect. The demo responds only to the caller and blocks. It creates no explosions or splash damage.
+
+[Reproduce Quietmark](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#quietmark) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quietmark.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quietmark.md). The cause in the original pack, earlier game builds and remote multiplayer remain unverified.
+
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ### Ricochet off walls and floors
