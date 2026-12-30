@@ -510,8 +510,8 @@ import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
 - 스크립트로 A* 같은 길찾기를 직접 만들 때의 걸림돌: Y축까지 탐색하면 연산이 크게 늘고, 엔티티가 시뮬레이션 거리 밖에서 언로드되면 경로가 끊기며, 메모리에만 둔 경로는 월드를 다시 열면 사라진다. `{단일 보고}`
 - `behavior.move_to_block`은 권장되는 경로/웨이포인트 도구다. 블록을 웨이포인트로 놓고 `on_reach`에서 그룹을 바꿔 다음 블록 종류를 노리게 하며, 최우선순위로 두어 떨림을 막는다. 제한은 다음과 같다.
   - 약 20블록 안만 감지한다(64는 너무 큼). 목록이 크거나 주변 블록이 많으면 아주 느리다(동굴에서 30~60초). 21개 목록은 실패했다.
-  - 충돌 박스가 `goal_radius`보다 크면 바로 앞에서 멈춘다. 충돌 박스를 줄이고 `custom_hit_test`를 쓰거나 도착 시 컴포넌트를 제거한다.
-  - flower_pot, cauldron, hopper, brewing_stand, cake는 대상이 되지 않았다. 블록 아이템이 없는 커스텀 블록도 실패할 수 있다.
+  - 몸이 커서 앞에서 멈추면 충돌 박스를 줄이고 `custom_hit_test`를 쓰거나 도착 시 컴포넌트를 제거한다. 폭이 `goal_radius`보다 커도 도착하는 경우가 있어 실제 `on_reach`를 확인한다.
+  - 화분·가마솥·호퍼·양조기·케이크는 일반 이름으로 찾지 못했다. 아래의 `tile.minecraft:flower_pot` 표기와 바닥 표식을 비교한다. 블록 아이템이 없는 커스텀 블록도 실패할 수 있다.
   - 아이템과 ID를 공유하는 블록은 `tile.` 접두사(`tile.ns:block`)로 잡히지만 `replace_block_item`을 쓰는 블록은 엔티티가 무시한다(`behavior.avoid_block`도).
   - 태그 형식 `"tags": "q.any_tag('x')"`는 move_to_block에서 문서화되어 있지 않다(`behavior.tempt`의 `items`에서는 최신 버전에서 동작).
   - 수중 엔티티는 y 거리를 키워도 위아래로 잘 움직이지 못한다(육상 몹과 `minecraft:flocking` 물고기는 동작). 임시책은 `goal_radius`를 키우는 것이다. 내비게이션의 breaching이 원인으로 의심돼 껐고(끄면 돌고래가 망가진다는 보고), 드라운드도 물속에서 위로 가는 길찾기에 비슷한 문제가 있다. `{단일 보고}`
@@ -519,6 +519,33 @@ import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost`(높을수록 덜 선택되고 1이 가장 선호), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. iron golem이 쓴다. 이 컴포넌트를 가진 몹은 공격 중에도 비용이 낮은 블록을 벗어나지 않았다는 보고가 두 건 있다.
 - 길찾기 버그와 제한: 1.21.114에서 커스텀 문을 통과하는 길찾기가 실패했고, 흙길 위 길찾기 문제는 MCPE-160960이다. 큰 히트박스 몹이 벽을 따라 움직이는 문제는 해결되지 않았다. 불을 피하게 하려면 내비게이션의 `avoid_damage_blocks`를 쓴다.
 - `navigation.walk.blocks_to_avoid`는 `[{"tags": "query.any_tag('trapdoors')"}]`로 태그 기준 회피가 된다. 블록을 통과하게 하는 것은 불가능하다. `behavior.mount_pathing`은 탄 상태에서도 길을 찾지만 플레이어가 조종하지 않을 때만이다.
+
+import Potpath from '@site/src/examples/Potpath.mdx';
+
+### 화분이나 호퍼 앞까지 이동시키기
+
+화분·양조기·가마솥·호퍼를 직접 찾으려면 엔티티 파일의 `format_version`을 `1.26.0`으로 두고 `target_blocks`에 `tile.minecraft:flower_pot`처럼 **네임스페이스 앞에** `tile.`을 붙인다. 엔티티 형식 `1.26.70`을 유지하려면 대상 한 칸 앞 바닥에 금 블록을 넣어 그쪽으로 유도한다. Windows 정식판 1.26.71.1 로컬 평지에서 두 방법을 스크립트 없는 팩으로 확인했다. `{실측}`
+
+![꽃을 심은 화분 앞에서 도착 이벤트로 청록색이 된 딱정벌레](/img/design/addon-runtime/potpath/petal.png)
+
+아래는 `tp:seek_pot` 컴포넌트 그룹에 넣는 [이동 목표](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_move_to_block?view=minecraft-bedrock-stable)다. 걸어가는 엔티티에 `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:movement`와 물리·점프를 구성했다. 생성 시 그룹을 추가하고 `tp:sit_in_pot`에서 그룹을 빼면서 `minecraft:variant`를 0에서 1로 바꿨다. 이 이벤트는 가까워졌다는 신호다. **화분에 앉히는 동작은 따로 구현해야 한다.**
+
+<Potpath />
+
+| 점검할 부분 | 같은 월드 조건에서 관찰한 결과 |
+| --- | --- |
+| 이름 | `flower_pot`, `minecraft:flower_pot`, `tile.flower_pot`, `minecraft:tile.flower_pot`으로는 도달하지 않았다. 네 종류와 케이크에서 `tile.minecraft:`가 통했다. 금 블록·매끈한 돌 반 블록·책장은 일반 이름으로도 도달했다. |
+| 엔티티 형식 | `tile.minecraft:`로 1.21.120, 1.26.0, 1.26.39에서 도달했다. 1.26.40과 1.26.70도 이동했지만 `Missing referenced asset`이 남아 별도 실험으로 분리했다. 설치할 때의 게임 버전은 같았다. |
+| 블록 상태 | 물이 찬 가마솥과 방향을 바꾼 호퍼에도 도달했다. 시연판은 실제로 양귀비를 심은 화분을 찾았다. `update_bit`만으로 꽃의 유무를 판별하지 않았다. |
+| 길과 거리 | 화분을 3칸 높이의 벽으로 막거나 바닥 속에 내리면 올바른 이름이어도 도착하지 않았다. 한 칸 앞에서 시작하면 눈에 띄는 이동 없이 3틱째 도착했다. |
+| 오프셋 | 반경 0.5에서 가마솥과 호퍼에 `[0, 0, 0]`을 쓰면 수평 거리 1.281까지 접근했지만 150틱 동안 도착하지 않았다. `[0, 0.5, 0]`은 점프 중 도착했다. 폭 0.55, 반경 0.15에서도 수평 거리 0.775에서 발동했다. |
+
+바닥 표식은 `target_blocks`에 `["minecraft:gold_block"]`, `target_offset`에 `[0, 1, 0]`, `goal_radius`에 `0.75`를 쓴다. 가마솥과 호퍼 **바로 아래**에 넣은 금 블록은 두 가지 높이 오프셋에서 모두 실패했다. 한 칸 앞에서 위가 빈 곳을 고른다. 표식 자체를 찾으므로 주변의 다른 금 블록으로도 갈 수 있다.
+
+- 시험판의 [일반 이름](/img/design/addon-runtime/potpath/direct.png)은 오른쪽 금 블록만 도달했다. [접두사를 붙인 경우](/img/design/addon-runtime/potpath/names.png)는 마지막을 케이크로 바꿔도 모두 도달했다. 빨간 바닥은 전진과 도착이 모두 없었고 연두색은 도착한 칸이다.
+- [바로 아래 표식](/img/design/addon-runtime/potpath/middle.png)과 [한 칸 앞 표식](/img/design/addon-runtime/potpath/porch.png)을 비교한다. 시연판에서는 `/summon aw:potpath_beetle`로 [출발](/img/design/addon-runtime/potpath/beetlestart.png)과 [직접 도착](/img/design/addon-runtime/potpath/beetle.png)을 보고 `/summon aw:potpath_guide`로 [표식을 향한 이동](/img/design/addon-runtime/potpath/guide.png)을 본다. 둘 다 30초 뒤 사라진다.
+
+[Potpath 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#potpath) · [4개 월드의 437회 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/potpath.json) · [목표 목록 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/potpath.md). 실험 기능을 끈 로컬 환경에서 움직임과 이벤트를 기록했다. 내부 경로 탐색 큐·다른 몹·원격 서버는 확인하지 않았다.
 
 ### 물, 비행, 수영
 

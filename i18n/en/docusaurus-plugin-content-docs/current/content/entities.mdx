@@ -510,8 +510,8 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.
   - It detects only within about 20 blocks (64 is too large). It is very slow if the list is large or there are many blocks around (30~60 seconds in caves). A list of 21 failed.
-  - If the collision box is larger than `goal_radius`, it stops right in front. Shrink the collision box and use `custom_hit_test`, or remove the component on arrival.
-  - flower_pot, cauldron, hopper, brewing_stand and cake were not targeted. A custom block with no block item can also fail.
+  - If the body gets stuck, try a smaller collision box with `custom_hit_test` or remove the component on arrival. A mob wider than `goal_radius` can still trigger `on_reach`, so check the event.
+  - Flower pots, cauldrons, hoppers, brewing stands and cakes failed with ordinary names. Compare the `tile.minecraft:flower_pot` form and floor markers below. A custom block with no block item can also fail.
   - A block that shares the ID with an item is caught with the `tile.` prefix (`tile.ns:block`), but entities ignore blocks that use `replace_block_item` (also `behavior.avoid_block`).
   - The tag form `"tags": "q.any_tag('x')"` is undocumented in move_to_block (in `items` of `behavior.tempt` it works in the latest version).
   - Aquatic entities barely move along the y axis even with a larger y distance (land mobs and fish with `minecraft:flocking` work). The stopgap is a larger `goal_radius`. Breaching in the navigation component was suspected and turned off (turning it off was reported to break dolphins), and drowned have a similar problem pathing upward underwater. `{single report}`
@@ -519,6 +519,33 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost` (higher is chosen less and 1 is most preferred), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. The iron golem uses it. There are two reports that a mob with this component did not leave low-cost blocks even while attacking.
 - Pathfinding bugs and limits: in 1.21.114 pathfinding through custom doors failed, and the problem of pathfinding on dirt paths is MCPE-160960. The problem of large-hitbox mobs moving along walls is unresolved. To make it avoid fire, use `avoid_damage_blocks` of navigation.
 - `navigation.walk.blocks_to_avoid` avoids by tag with `[{"tags": "query.any_tag('trapdoors')"}]`. Making it pass through blocks is impossible. `behavior.mount_pathing` also finds paths while ridden, but only when the player is not controlling.
+
+import Potpath from '@site/src/examples/Potpath.mdx';
+
+### Move to a flower pot or hopper
+
+To seek flower pots, brewing stands, cauldrons or hoppers directly, use entity `format_version` `1.26.0` and put `tile.` **before the namespace** in `target_blocks`, as in `tile.minecraft:flower_pot`. To keep entity format `1.26.70`, place a gold block in the floor one cell in front of the destination and seek that instead. Both worked in a script-free pack in a local flat world on Windows retail 1.26.71.1. `{measured}`
+
+![A beetle turned cyan in front of a flower pot holding a poppy](/img/design/addon-runtime/potpath/petal.png)
+
+Put this [movement goal](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_move_to_block?view=minecraft-bedrock-stable) in a `tp:seek_pot` component group. The test mob used `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:movement`, physics and a jump component. Add the group at spawn. In `tp:sit_in_pot`, remove the group and change `minecraft:variant` from 0 to 1. The event reports arrival. **Seating the mob inside the pot takes another action.**
+
+<Potpath />
+
+| Check | Result with the same world settings |
+| --- | --- |
+| Name | `flower_pot`, `minecraft:flower_pot`, `tile.flower_pot` and `minecraft:tile.flower_pot` all failed. `tile.minecraft:` worked for all four blocks and cake. Gold blocks, smooth stone slabs and bookshelves also worked with ordinary names. |
+| Entity format | `tile.minecraft:` worked in 1.21.120, 1.26.0 and 1.26.39. In separate trials, 1.26.40 and 1.26.70 still allowed movement but logged `Missing referenced asset`. The game build stayed the same. |
+| State | The mob reached a full water cauldron and a reoriented hopper. The demo reached a pot with a real poppy. The `update_bit` test alone does not establish the presence of a flower. |
+| Route and distance | A three-block-high wall or sinking the pot into the floor prevented arrival with the working name. Starting one block away triggered arrival on tick 3 without appreciable movement. |
+| Offset | At radius 0.5 with `[0, 0, 0]`, the mob approached to 1.281 horizontal blocks from a cauldron or hopper without arriving in 150 ticks. With `[0, 0.5, 0]` it arrived mid-jump. Even at width 0.55 and radius 0.15 the event fired 0.775 horizontal blocks from center. |
+
+For a floor marker, use `["minecraft:gold_block"]` for `target_blocks`, `[0, 1, 0]` for `target_offset` and `0.75` for `goal_radius`. Gold **directly beneath** a cauldron or hopper failed with both vertical offsets tested. Leave air above the marker one cell in front. Other nearby gold blocks can attract this mob too.
+
+- With [ordinary names](/img/design/addon-runtime/potpath/direct.png) only the gold block at right worked. With [the prefix](/img/design/addon-runtime/potpath/names.png) all five worked even after replacing gold with cake. Red floor tiles mark lanes without forward movement or arrival. Lime marks arrival.
+- Compare [gold underneath](/img/design/addon-runtime/potpath/middle.png) and [gold in front](/img/design/addon-runtime/potpath/porch.png). In the demo, `/summon aw:potpath_beetle` shows [departure](/img/design/addon-runtime/potpath/beetlestart.png) and [direct arrival](/img/design/addon-runtime/potpath/beetle.png). Use `/summon aw:potpath_guide` to [seek gold](/img/design/addon-runtime/potpath/guide.png). Both despawn after 30 seconds.
+
+[Reproduce Potpath](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#potpath) · [437 lanes in four worlds](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/potpath.json) · [Goal list analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/potpath.md). The local tests recorded movement and events with experiments off. The internal pathfinding queue, other mobs and remote servers remain unverified.
 
 ### Water, flight, swimming
 

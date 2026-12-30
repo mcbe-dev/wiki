@@ -2836,3 +2836,15 @@ python trials/addon-runtime/handbell-read.py
 5. `offsets`는 예약한 입력 간격, `ticks`는 게임이 실제로 수락한 틱이다. 여덟 번의 빠른 입력 중 상호작용 요청은 네 건이었다. 늦게 수집된 다섯 세트는 `sparse`로 남기고 비교에서 제외했다. 화면의 재생 횟수로 보상이나 거래를 처리하지 않는다. 원격 서버, 터치, 다른 명령 옵션, 화면 밖 개체와 프레임 단위의 끊김은 미검증이다.
 
 `bells/music`은 체험판과 파일 내용이 일치하는 풀린 폴더다. 두 팩 묶음을 동시에 켜지 않는다. 시험 후에는 직접 소환한 시험 개체만 정리한다.
+
+## potpath
+
+**측정판은 전용 폐기용 평지에서만 실행한다.** Windows 정식판 1.26.71.1, 로컬 크리에이티브, 명령 허용, 멀티플레이·실험 끔, 전용 BP·RP 한 쌍, 안정 `@minecraft/server` 2.12.0. X −24…24, Y 63…66, Z −13…22를 비운다. 월드의 바닥·표적·벽, 플레이어 좌표, 카메라와 HUD, 날씨·시간·난이도·게임 규칙이 바뀐다. 지형과 규칙은 복구하지 않는다.
+
+1. `node trials/addon-runtime/potpath.mjs PotpathLab lab`으로 새 폴더를 만들고 두 팩을 적용한다. `/scriptevent aw:potpath start`로 준비한 뒤 같은 명령의 마지막 단어만 바꾼다. 각 작업을 마치고 `flush`로 ContentLog의 `[potpath]` 중 `done` 행을 확인한다. 작업 중 보낸 명령은 무시한다. `clear`는 개체·표적·카메라·HUD를 정리한다. [정의](potpath.mjs) · [기록 코드](potpath-lab.js) · [4개 월드 합계 437회](results/potpath.json)
+2. 첫 월드 `primary`에서는 `run`, `near`, `mark`, `board` 순서로 143건을 기록했다. [일반 이름](../../static/img/design/addon-runtime/potpath/direct.png)의 마지막 금 블록은 양성 대조다. 비교 화면은 `/camera @s set minecraft:free pos 0.5 72.3 12.0 facing 0.5 64 3.5`로 본다. 주황색 개체는 탐색 중이고 청록색은 `tp:sit_in_pot`이 발동한 상태다. 앞쪽 바닥은 전진과 도착이 모두 없으면 빨강, 전진만 하면 노랑, 도착하면 연두색이다.
+3. 두 번째와 세 번째는 **참조 오류가 생기는 입력**을 따로 시험한다. 새 폴더와 새 월드를 각각 사용한다. `node trials/addon-runtime/potpath.mjs PotpathProbe probe`는 `start` 뒤 `probe`로 48건, `node trials/addon-runtime/potpath.mjs PotpathBridge bridge`는 `start` 뒤 `bridge`, `states`, `tagged`로 101건을 기록했다. Json 참조 오류 24건과 16건도 저장했다. 상태값은 개체를 놓기 직전 `block` 행을 사용한다. 양조기 슬롯과 호퍼의 토글은 설정값이 남지 않았다.
+4. 네 번째 월드 `clean`은 1번의 정상 측정판을 사용한다. `start` 뒤 `clean`, `route`, `middle`, `porch`, `names` 순서로 145건을 기록했다. [바로 아래 금 블록](../../static/img/design/addon-runtime/potpath/middle.png), [한 칸 앞 금 블록](../../static/img/design/addon-runtime/potpath/porch.png), [직접 지정](../../static/img/design/addon-runtime/potpath/names.png) 순으로 마지막 세 장을 비교한다. `route`에는 표식 위치만 다른 동일 반경·높이 비교도 있다. 첫 번째와 네 번째 월드의 콘텐츠 오류는 0건이다.
+5. `node trials/addon-runtime/potpath.mjs Potpath.mcaddon demo`는 스크립트 없는 BP·RP만 묶는다. 한 가지 목표만 가까이 놓고 약 6칸 앞에서 `/summon aw:potpath_beetle`로 [이동](../../static/img/design/addon-runtime/potpath/beetlestart.png)과 [도착](../../static/img/design/addon-runtime/potpath/beetle.png)을 본다. [양귀비를 심은 화분](../../static/img/design/addon-runtime/potpath/petal.png)도 가능하다. 표식 방식은 목표 한 칸 앞의 바닥을 금 블록으로 바꾸고 `/summon aw:potpath_guide`를 쓴다. [네 표식](../../static/img/design/addon-runtime/potpath/guide.png)의 예다. 직접 지정은 엔티티 형식 1.26.0, 금 블록은 1.26.70이고 팩의 최소 버전은 둘 다 1.26.70이다. 개체는 30초 뒤 사라진다. 표식은 직접 치운다.
+
+[네이티브 판독](../../native-notes/addon-runtime/potpath.md) · [검사](../../scripts/potpath.test.mjs)

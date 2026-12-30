@@ -508,3 +508,7 @@
 ## handbell
 
 [Finishing a motion under repeated input](handbell.md)
+
+## potpath
+
+[Target names and goal offsets for move_to_block](potpath.md)
