@@ -2929,3 +2929,10 @@ Copy the generated world-relative packs and activation lists into a fresh test w
 - [Writes](jamb-writes.js). After setup, issue each of the eight door item names in the lab order, place the item with a real click and run `run` or `reverse` alternately. Wait for `end` each time. Repeat in reverse item order with the opposite operation order per material. Each pass edits one half, records the candidate and reads back both cells for three state keys, both initial values and both halves. The last step adds redstone immediately after writing closed. The power run isolates that order effect.
 - [Axes](jamb-axes.js). Use the bench placement and `empty`. Run `/scriptevent aw:axes normal` and then `/scriptevent aw:axes reverse`. Wait for the `series` row after each set of 128. The script reuses the bench's ray reader. Each assignment is followed by the observed states three ticks later.
 - [Power](jamb-power.js). Use the bench placement and `empty`. Run `/scriptevent aw:power normal`, `/scriptevent aw:power reverse` and `/scriptevent aw:power long`, waiting for `series` after each. These runs isolate a lower-half close followed by placing a redstone block at (1, −60, 0). Check the actual source block at every poll. The same-tick failure occurred only with an initially open door in this setup. No claim about all neighbor updates, older worlds, remote timing or movement clearance follows from this test.
+
+## tabor
+
+[소환과 순간이동 모션](../../docs/content/entities.mdx#custom-summoning-and-teleport-animations) · [재현과 조작](tabor/README.md) · [화면 판독](results/tabor.json) · [틱 기록](results/tabor-content.txt) · [네이티브](../../native-notes/addon-runtime/tabor.md)
+
+- `node trials/addon-runtime/tabor/build.mjs lantern tabor-demo`의 두 팩을 함께 켠다. `tabor:relay`와 `tabor:dummy`를 9블록 떨어뜨려 소환한다. 순간이동 후 첫 소환 동작이 시작되면 `/event entity @e[type=tabor:relay] tabor:sky`로 다음 주문을 바꾼다. `/event entity @e[family=tabor] tabor:remove`로 치운다.
+- Windows 정식판 1.26.71.1 로컬 평지에서 시전 상태와 주문 색으로 날개 동작을 구분하고, 3초 준비 후 목표 순간이동을 허용했다. 비교판은 지형을 바꾸므로 폐기용 세계에 둔다. `node --test scripts/tabor.test.mjs`로 시간 경계와 116장을 확인한다.

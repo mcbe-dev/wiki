@@ -1400,6 +1400,55 @@ The [after-spawn handler](https://learn.microsoft.com/en-us/minecraft/creator/sc
 - Locking the visual rotation of a mount is calculated with a `-q.body_y_rotation` animation and then `query.movement_direction`, `q.position` and trigonometry. To make the body face like a boat, use `query.ride_body_y_rotation` and `ride_body_x_rotation`, and for truck wheels `query.rider_head_y_rotation(0)` (sign inverted).
 - Fixing the player body while riding is the root bone animation `"-q.body_y_rotation+math.min(math.max(math.mod(q.body_y_rotation - q.ride_body_y_rotation + 540, 360) - 180, -60), 57)"` + `override_previous_animation`. To ride standing, change `query.is_riding` to `query.is_riding&&!query.is_riding_any_entity_of_type('<your:entity>')` in the player animation controller.
 
+### Custom summoning and teleport animations
+
+**Gate the motion with `q.is_casting`, then distinguish the two spells by the active spell colour.** The [`do_casting` field](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_summon_entity?view=minecraft-bedrock-stable) on `minecraft:behavior.summon_entity` affected the casting signal. Registering a clip called `casting` alone did not play it on a custom mob.
+
+`{measured}` Windows retail 1.26.71.1, local flat world, experiments off. The top dot shows the spell colour. The next one is turquoise while casting and blue with a target alone. The wings are animated model bones. A separate script recorded actual children summoned after the mob acquired its dedicated target.
+
+![Eight lanterns on the first cast. A and E remain low, C rises to the middle and D reaches the top](/img/rendering/tabor/cast-day-cast.png)
+
+| Columns | RP wiring | Observation |
+| --- | --- | --- |
+| A and B | Both registered `casting` and `animation.tabor.casting`. Only B connected the alias to `q.is_casting` in `scripts.animate`. | Both summoned. Only B moved. |
+| C and D | `do_casting: true` with `flare` and `crescent` chosen by cast state and colour | Red lowered the wings at middle height. Blue raised them at the top. The two swapped on the [next cast](/img/rendering/tabor/cast-day-next.png). |
+| E and F | `do_casting: false`. E checked casting, F checked `q.has_target`. | Both summoned and changed colour. E stayed still. F kept moving [between casts](/img/rendering/tabor/cast-day-held.png). |
+| G and H | G omitted `do_casting`. H read the next spell's queued property during the cast. | G matched C. H [switched early](/img/rendering/tabor/cast-day-queue.png) to the blue motion while still casting red. |
+
+Set `particle_color` to `[255,72,35,255]` and `[25,145,255,255]` in the two BP `summon_choices`. In the RP `minecraft:client_entity.description` compare the red and blue channels of the [spell colour](../rendering/particles.mdx#matching-spell-particle-colours). This only works if their ordering distinguishes the spells. For identical colours, consider freezing a synchronized property when the attack starts, separate from the next request. That variant was not measured. For summoning alone, remove `fold` and `open` from both places.
+
+import TaborMotion from '@site/src/examples/TaborMotion.mdx';
+
+<TaborMotion />
+
+**To show a wind-up, delay enabling teleportation.** With `minecraft:teleport` already active, the mob had moved on the very tick we logged `minecraft:on_target_acquired`. [`on_teleport_sound`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_teleport?view=minecraft-bedrock-stable) plays after a successful teleport.
+
+1. Declare `tabor:ready` and `tabor:window` as BP boolean properties, initially `false` with `client_sync: true`. On target acquisition, if `target_distance > 5` set `tabor:ready` and add just `tabor:windup`. At five blocks or closer, start summoning directly.
+2. Use the two `component_groups` entries below to enable teleportation only after the timer expires. The first change in position followed the first ready sample by 61 ticks. With `random_teleports: false` and the applicable light or dark chance at 1, the actor could still move without a target. For target-only movement, **zero both lighting chances**.
+
+import TaborWarp from '@site/src/examples/TaborWarp.mdx';
+
+<TaborWarp />
+
+3. Recheck the target in the `tabor:try` entry under `events`. On `minecraft:on_target_escape` remove both groups and clear both properties. Removing the target 60 ticks after acquisition produced both escape and expiry events on the next tick. The filter below kept the window indicator off.
+
+import TaborCheck from '@site/src/examples/TaborCheck.mdx';
+
+<TaborCheck />
+
+4. In `tabor:done` remove the movement group, clear `tabor:window` and start summoning if the target remains. The window marks **permission to move**. Check position if success matters. Compare [the wind-up](/img/rendering/tabor/edge-photo-wait.png) with [the result](/img/rendering/tabor/edge-photo-open.png). At equal height and a threshold of 5, the mob stood still at 4.875 and 5 blocks and moved at 5.125 and 9.
+
+Build `lantern` from the [example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tabor) and enable both packs. On Normal difficulty, face north on flat ground and summon the pair. Run the third command during the first summoning motion after teleportation to change the next spell.
+
+```mcfunction
+/summon tabor:relay ~-5 ~ ~-8 0 0
+/summon tabor:dummy ~4 ~ ~-8 0 0
+/event entity @e[type=tabor:relay] tabor:sky
+/event entity @e[family=tabor] tabor:remove
+```
+
+The last line cleans up. [Tick log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor-content.txt) · [Capture readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tabor.md). Moving targets, slopes, mobile and remote multiplayer latency remain untested.
+
 ### Other animation rules
 
 - Random values inside keyframes are re-evaluated every frame, so store them in a variable and use it. For a random idle, set the transition probability very small. Play death animations/particles on a `query.health` or `!q.is_alive` condition. `look_at_target` works only if there is an attack or target behavior, and for several heads reuse the wither animation.
