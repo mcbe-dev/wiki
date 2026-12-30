@@ -2994,3 +2994,22 @@ Discord #33531. Windows retail 1.26.71.1, stable `@minecraft/server` 2.12.0, exp
 - Two additional **diagnostic-only** modes intentionally produce content errors. `legacy` uses `base` and `old` in a new world. Both 1.16.100 items fail creation before use. Compare `last` on that world. `migrate` uses separate `key`, `event`, `port` and `plain` on 1.26.70. The first three invalid items can generate many repeated missing-icon errors. The log stores each diagnostic once with a count. C1 group 5 manually used `/tag @s add aw_morsel_old` between `plain` and `stop` with no food input to check tag visibility. Remove the tag afterward.
 - `example` builds a world pack directly from the JavaScript in `src/examples/Morsel.mdx`. Put smooth stone at `(-2,63,-2)` and `(-1,63,-2)`, switch to Survival and eat one apple at each location. Verify only the first pad changes. This mode has no script-event setup.
 - Run `node --test scripts/morsel.test.mjs`. Original screenshots are in `static/img/design/addon-runtime/morsel/`. No cross-version or multiplayer claim.
+
+## oriel
+
+[한글](../../docs/content/blocks.mdx#hiding-nested-block-bones) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/content/blocks.mdx#hiding-nested-block-bones) · [생성기](oriel.mjs) · [상호작용](oriel.js) · [진단 스크립트](oriel-lab.js) · [색상 판독](oriel-read.py) · [상태와 패킷 및 로그](results/oriel.json) · [네이티브](../../native-notes/addon-runtime/oriel.md)
+
+```sh
+node trials/addon-runtime/oriel.mjs panes
+node --test scripts/oriel.test.mjs
+python trials/addon-runtime/oriel-read.py
+```
+
+마지막 줄은 Pillow와 NumPy가 있는 환경에서 JPEG 원본을 다시 판독한다. Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 키보드·마우스, 1920×1034. 블록 포맷 1.26.70, 지오메트리 1.21.0, 정식 `@minecraft/server` 2.12.0. 각 팩 쌍을 서로 다른 새 월드에서 단독으로 시험한다.
+
+1. 체험판은 `panes/Oriel.mcaddon`이다. `crest` 폴더의 BP·RP와 동일하다. 생존에서 `/give @s aw:oriel 1`로 받은 창문을 하나 놓고 빈손으로 사용한다. 다섯 칸에서 두 칸, 세 칸, 틀만 남은 상태로 바뀐다. 이때 월드를 나갔다 들어와도 틀만 보인다. 같은 틀을 다시 누르면 다섯 칸으로 돌아온다. 체험판에는 진단용 명령이나 고정 좌표 쓰기가 없다.
+2. 진단용 `posts`에서는 크리에이티브에서 `/tp @s 0.5 -60 0.5 0 2.4`로 이동한다. (0, -59, 3)이 공기여야 시작한다. `/scriptevent aw:oriel show plain`으로 다섯 색을 확인한다. 마지막 인수만 `parent`, `child`, `grand`, `sibling`, `empty`, `chain`, `decouple`, `split`으로 바꿔 비교한다.
+3. 같은 자리에서 `/scriptevent aw:oriel show steps`로 바꾸고 `/scriptevent aw:oriel step 0`부터 15까지 바꾼 뒤 다시 0으로 돌아온다. 네 비트는 분홍·노랑·민트·보라 순이다. 파랑은 유지된다. `/scriptevent aw:oriel show oriel`로 실제 창문을 불러 빈손으로 사용하고 `/scriptevent aw:oriel read check`로 상태를 읽는다. 마지막에는 `/scriptevent aw:oriel remove end`를 실행해 AW-ORIEL 로그의 air 복구를 확인한다.
+4. 오류 대조용 `wrong`에서는 별도 평지 월드의 같은 좌표에서 `/scriptevent aw:oriel show star` 다음에 마지막 인수를 `childstar`, `emptystar`, `global`, `upper`, `none`, `literal`, `casefold` 순으로 바꾼다. 블록 오류 7건을 의도한 시험이다. 실제로 `bank*`라는 뼈가 있는 `literal`에서만 보라가 사라졌다. 끝나면 같은 제거 명령을 쓴다.
+
+월드에 배치한 블록만 확인했다. 아이템, 어태처블, 엔티티 렌더 컨트롤러, 모바일과 원격 플레이는 미확인이다.

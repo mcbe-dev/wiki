@@ -548,3 +548,7 @@
 ## morsel
 
 [Food consumption, completion and item stack snapshots](morsel.md)
+
+## oriel
+
+[Literal bone names and nested block visibility](oriel.md)
