@@ -2855,3 +2855,31 @@ python trials/addon-runtime/handbell-read.py
 
 - `node trials/addon-runtime/gleam/build.mjs beacon gleam-demo`의 BP와 RP를 함께 켠다. `gleam:prism`과 `gleam:dummy`를 소환하고 별이 보일 때 `/event entity @e[type=gleam:prism] gleam:rose`를 실행한다. 아래쪽의 다음 주문 예약이 먼저 분홍으로 바뀐다. `/event entity @e[family=gleam] gleam:remove`로 치운다.
 - Windows 정식판 1.26.71.1 로컬 평지에서 흰 입자에 빨강을 주고 파란 뒤판 위에서 `particles_add`의 자홍과 `particles_blend`의 빨강을 대조했다. 엔티티 형식 4종과 12개 액터의 실제 주문 선택도 기록했다. 비교판은 지형을 바꾸며 로드 실패 대조군이 있다. `node --test scripts/gleam.test.mjs`로 97장을 확인한다.
+
+## reed
+
+[한글](../../docs/json-ui/input-buttons-toggles.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/input-buttons-toggles.mdx) · [생성기](reed.mjs) · [진단 스크립트](reed.js) · [이동 요청과 로그](results/reed.json) · [네이티브](../../native-notes/addon-runtime/reed.md)
+
+```sh
+node trials/addon-runtime/reed.mjs keys
+node --test scripts/reed.test.mjs
+```
+
+Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로컬 평지 생존, 클래식 UI, 마우스와 키보드에서 확인했다. 원래 질문의 팩은 첨부되지 않아 바닐라에서 조건을 하나씩 바꿨다.
+
+1. 새 시험 월드에 `keys/Reed.mcpack`만 적용한다. 인벤토리에서 가방과 핫바의 칸을 서로 다른 아이템으로 채운다. 커서에 아이템을 들지 않은 채 가방의 아이템을 가리키고 4를 눌러 넷째 핫바 칸과 교환한다. 다시 4를 눌러 되돌린다. 수동 시험에서는 1~9 모두 왕복했고 스크립트를 쓰지 않았다.
+2. 이 RP는 `ui/inventory_screen.json`에서 화면의 숫자 4 매핑과 칸 버튼의 호버 매핑을 한 줄씩 다시 넣는다. 범용 복구 도구는 아니다. 다른 숫자 키는 기존 매핑을 사용한다. 같은 입력의 중복이 여럿이면 정리한 뒤 필요한 부분만 합친다.
+3. `keys/ahead`와 `keys/below`는 이 RP와 숫자 4를 지운 RP만 쓰는 새 월드용 묶음이다. `world_resource_packs.json`에서 Reed가 앞이면 4와 5 모두 작동했고 뒤면 4만 안 됐다.
+4. 나머지 각 폴더는 표식 진단용 BP와 RP 한 쌍이다. 별도 새 시험 월드에서 한 쌍만 적용한다. 지면 y=-61이고 주변이 비어 있는 곳에서 `/gamemode survival @s`, `/tp @s 0.5 -60 0.5 0 16`을 실행한다. 36칸이 비었을 때 `/scriptevent aw:reed place`를 실행하면 핫바 3·4번과 가방 22번, 주변에 놓은 상자 13번에 표식이 생긴다. 칸은 0부터 센다. 진단은 `@minecraft/server` 2.12.0을 쓴다.
+5. 가방의 사과 위에서 4 또는 5를 누른다. 변화를 기록하려면 `/scriptevent aw:reed read inv4`를 쓴다. 창을 연 채로 기록하려면 직접 명령 전송이 필요하다. 화면을 닫은 뒤에도 인벤토리 값은 확인할 수 있다. 교환에 성공했으면 같은 키로 되돌린다. 상자에서 금괴를 가리켜 같은 절차를 대조한다. 마지막에는 커서를 비우고 모든 표식을 원위치에 둔 뒤 `/scriptevent aw:reed remove end`로 정리한다. `AW-REED`와 `"removed":true`를 확인한다.
+
+| 표식 진단 | 바꾼 항목 |
+| --- | --- |
+| plain, blind, quiet | UI 변경 없음, 4번 매핑 삭제, 호버 매핑 삭제 |
+| front, later | 4를 다섯째 칸으로 보내는 중복 매핑을 앞이나 뒤에 추가 |
+| paper, shine, glass | 빈 일반 패널, 실제 보이는 반투명 패널, 같은 크기의 버튼 |
+| layer | 일반 패널에 매핑을 붙여 알 수 없는 속성 오류를 확인한 실패 대조군 |
+| speak, empty, small, under | 매핑 있는 입력 패널, 매핑 없는 입력 패널, 모서리 16×16픽셀 입력 패널, 칸 아래 레이어로 낮춘 입력 패널 |
+| fixed | Reed와 같은 RP에 진단 BP만 추가 |
+
+17개 월드에서 확인한 입력 100건 중 84건이 실제 요청을 보내 수락됐다. 16건은 관찰 구간에 요청이 없었다. 원격 서버 정책, 사용자 키 변경과 모바일 조작은 확인하지 않았다.

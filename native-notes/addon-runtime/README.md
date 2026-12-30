@@ -516,3 +516,7 @@
 ## gleam
 
 [Spell data, active colour and particle material comparison](gleam.md)
+
+## reed
+
+[Inventory number keys, hovered slots and blocking panels](reed.md)

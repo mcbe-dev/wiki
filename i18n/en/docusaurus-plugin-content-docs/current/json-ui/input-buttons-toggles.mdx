@@ -427,6 +427,33 @@ Test keyboard and touch separately for unintended default actions. [Trial record
 - On mobile, the only input you can take is `menu_select` (tap) and `menu_cancel` (back), so use keyboard shortcuts only as a supplement to on-screen buttons.
 - To remove the initial hover and keep arrow key movement, leave the buttons as they are and give a small invisible button (no `button_mappings`) a `default_focus_precedence` larger than the buttons (section 6, measured on PC). Giving the buttons a negative value blocked movement in the server form and did not remove the hover in the chest screen.
 
+import Reed from '@site/src/examples/Reed.mdx';
+
+### Fixing number key swaps in the inventory
+
+**A tooltip can appear even when the number key has no slot to act on.** Open the Survival inventory with an empty cursor, hover over an item and try 4 and 5 separately. Check both the contents of the hotbar and which slot is selected.
+
+| Symptom | What to check first |
+| --- | --- |
+| [4 fails](/img/design/addon-runtime/reed-blind-i-inv4.jpg) and [5 works](/img/design/addon-runtime/reed-blind-i-inv5.jpg) | In `crafting.inventory_screen_base`, look for a `button_mappings` row from `button.slot4` to `button.slot_4`. Only the destination has an underscore. |
+| [Highlight and tooltip](/img/design/addon-runtime/reed-quiet-i-inv4.jpg) and [mouse pickup](/img/design/addon-runtime/reed-quiet-i-lift.jpg) work, but 4 and 5 both fail | Check the `pressed` mapping to `button.container_slot_hovered` in `crafting.inventory_container_slot_button`. Keep the slot's collection data. |
+| [No highlight and no click](/img/design/addon-runtime/reed-glass-i-before.jpg) | Look for a button covering the cells. A button receiving `button.menu_select` blocked both actions even with `focus_enabled: false`. A [decorative panel](/img/design/addon-runtime/reed-shine-i-before.jpg) of the same size and layer allowed both. |
+| [4 sends the item to the fifth slot](/img/design/addon-runtime/reed-front-i-inv4.jpg) | Look for duplicate inputs. Appending a mapping from 4 to `button.slot_5` to the same array [kept the fourth slot](/img/design/addon-runtime/reed-later-i-inv4.jpg). Prepending it selected the fifth destination. |
+
+[Vanilla key 4](/img/design/addon-runtime/reed-plain-four.jpg) swapped inventory slot 22 with hotbar slot 3, counting from zero. Removing either the screen's key 4 row or the button's hover row prevented the request. In both packs, [small chest](/img/design/addon-runtime/reed-quiet-c-box4.jpg) slot 13 still swapped with hotbar slot 3. The chest screen uses a separate mapping in `common.inventory_screen_common`.
+
+An [`input_panel` covering the grid](/img/design/addon-runtime/reed-empty-i-before.jpg) blocked hover and click even without a key mapping in this test. With a 16×16-pixel input panel in a corner and a global mapping from 4 to `button.slot_5`, [mouse pickup worked](/img/design/addon-runtime/reed-small-i-lift.jpg) but [both keys sent the apple to the fifth slot](/img/design/addon-runtime/reed-small-i-inv4.jpg). [Lowering the full-size panel from layer 106 to 6](/img/design/addon-runtime/reed-under-i-inv4.jpg) also sent key 4 to the fifth slot. Check coverage and global mappings separately. Placing `button_mappings` on a plain `panel` produced an unknown-property UI error.
+
+Reed reinstates one key 4 row and one hover row on the vanilla definitions. Merge just the relevant part into your pack. Each `remove` deletes the first matching row. Clear extra duplicates first. Replacing the full `button_mappings` array can also remove unrelated shortcuts.
+
+<Reed />
+
+We applied only `Reed.mcpack` from the [example and reproduction steps](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#reed) to a new world. While [hovering over an apple](/img/design/addon-runtime/reed-stand-i-before.jpg), we swapped it into each slot from the [first](/img/design/addon-runtime/reed-stand-i-inv1.jpg) through the [ninth](/img/design/addon-runtime/reed-stand-i-inv9.jpg) and returned it with the same key. All 18 requests succeeded.
+
+We added a second RP that removed just the key 4 row and reversed the order in `world_resource_packs.json`. With [Reed first](/img/design/addon-runtime/reed-ahead-i-inv4.jpg), 4 worked. With [the other pack first](/img/design/addon-runtime/reed-below-i-inv4.jpg), only 4 failed. For a redesigned inventory or a project with several packs, find and merge the definitions actually used by the slots.
+
+Measured on Windows release 1.26.71.1, local flat Survival worlds, experiments off, Classic UI, keyboard and mouse. The earlier server form experiment used a different screen. Here, the selected hotbar index stayed at 0 in the diagnostic readings even as items changed places. Only the diagnostic packs used `@minecraft/server` 2.12.0. We reproduced the symptoms separately because the reported pack was unavailable. Mobile, controllers, remote servers and remapped keys remain untested. [Packets and screenshots](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reed.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reed.md)
+
 ## StarLibV2's client search filter (SLB)
 
 StarLibV2 (`jb-starlibv2`, GPL-3.0) uses a method that filters server form buttons with the text of an input box. Only the technique is rewritten.
