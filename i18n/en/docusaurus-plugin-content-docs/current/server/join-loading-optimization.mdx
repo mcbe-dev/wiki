@@ -163,6 +163,7 @@ flowchart LR
 - **`TextureAtlas` clamps, downscaling, and serial CPU build** (`0x11ec380` → `0x33028a0` → `0x3304460` → **`0x33098c0..0x33119a6`**): `{code}`
   - **`num_mip_levels: 0` is silently clamped UP to `1`**: Both `0x3309972` and `0x4a298d8` execute `cmp eax, 1; adc eax, 0`. `1` means base level (mip 0 only), so `0` does not save work; `4` computes a SIMD mip pyramid (`0x4a29880`) costing `~1.33×` base texel memory and filter work. `padding` defaults to `0` (`+0xf8`). `{code}`
   - **`16,384` px cap & oversized-tile halving loop (`0x330b963`, `0x330bc1d..0x330bd8a`)**: `maxTileDim = max(16, min(deviceMax/2, 16384) - 2 * mipAlign)`. Any `0x68`-B tile group exceeding `maxTileDim` is **NOT split or errored** — both width and height loop `shr ecx, 1; shr eax, 1` until both fit, then sort (`0x3372650`/`0x3372b00`) before packing. `{code}`
+  - **Total-atlas-area overflow auto mip-drop & re-pack (`0x330bf8e` → `0x4a29880..0x4a2a0a9`)**: When mip-chain `used >= budget` (`sum(floor(area / 4^i))`) and `mipLevels >= 2`, the packer performs **automatic `mipLevels--` + padding halving + full re-pack** from `0x4a29aa0` (no multi-page split or error; tile padding also doubles at `w >= 0x2000 || h >= 0x2000`). This explains both blurry mip-drop and extra join-time re-pack CPU cost. `{code}`, `{inferred}`
   - **Two-phase closures**: `0x33098c0` returns a **serial CPU build closure `0x3350940`** (vtable `0x1040d210`, zero internal `TaskGroup` dispatches, calls `0x4a2e290`/`0x4a2aab0` SIMD filter/`0x3355700`) and a **GPU upload closure `0x3355cc0`** (vtable `0x1040d228`, `_createBuildAtlasCallbacks` → `0x4b9af70`). `{code}`
 
 #### 3.1.1 Complete 36-Node DAG Table (+2 Server Nodes) and Critical Path
@@ -319,7 +320,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | `compression-algorithm=snappy` | Vs hardcoded `zlib level=7`: **`785 ms` (`8.6%`) faster p50** at `n=10`, `1.64×` wire bytes (`{measured}`) | Use `snappy` when CPU/burst latency dominates; `zlib` when bandwidth-bound `{inferred}` |
 | **Keep `server-build-radius-ratio=Disabled`** | Any numeric `0.0`–`1.0` hits `0x123714f` forcing `ClientSideGeneration=false` → **`65` → `545` chunks (`8.38×`, `24.69×` bytes)**, spawn **`7.08–7.74 s`** (`{code}`, `{measured}`) | Leave `Disabled` with `client-side-chunk-generation-enabled=true` on vanilla terrain `{inferred}` |
 | `transport-recovery-profile=fast` | Wire `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` (`{code}`, `{measured}`) | Enable `fast` (or `balanced`: `(200, 220, 100, 3000)`) for lossy mobile/Wi-Fi cohorts `{inferred}` |
-| `max-threads >= 4` | Per-tick chunk send budget jumps `20` (`<4`) → `40` (`>=4`) (`{code}`); live `max-threads=2` stalled at `325–370/529` chunks (`7.63 s` spawn) vs `4`/`8`/`16` reaching `529/529` (`4`/`8`: `2.99–4.32 s`) (`{measured}`) | Do not cap below `4` on multiplayer lobbies `{inferred}` |
+| `max-threads >= 4` | Per-tick chunk send budget jumps `20` (`<4`) → `40` (`>=4`); exact **`"Streaming Pool"` (`0xbbff920`) formula (`0xd3d330`): `(ecx-1 < 3) ? 2 : ecx-1` (`1` if `edx<3 \|\| ecx<2`)** — `IO`/`REST`/`LevelDB`/`LevelDBCompaction`=`1`, `Rendering`/`Connected Storage`/`Watchdog`=`0`, `Gameface Layout`=`1` are all hardcoded (`{code}`); live `max-threads=2` stalled at `325–370/529` chunks (`7.63 s` spawn) vs `4`/`8`/`16` reaching `529/529` (`4`/`8`: `2.99–4.32 s`) (`{measured}`) | Do not cap below `4` on multiplayer lobbies `{inferred}` |
 | `block-network-ids-are-hashes=true` | `false` does NOT skip startup FNV-1a-32 (`{code}`), saves only `-7.8 KB` wire (`{measured}`) | Keep `true` for reorder-stable runtime IDs `{inferred}` |
 | `cdn_config.json` + **run `reloadconfig`** | Not read at boot; perm `4` `reloadconfig` populates live `DownloadURL` (`{code}`, `{measured}`) | Always run `reloadconfig` after boot/pack updates; keep fallback `< 50 MiB` for PS consoles `{inferred}` |
 
@@ -380,6 +381,7 @@ Measured in Go on the real captured join burst (`trials/server-join-and-chunks/b
 #### Hidden BDS `server.properties` Levers & Top-5 Packet Gates `{code}`
 
 - **Hidden `server.properties` keys (`0x816fb0..0x81b4f4`, 176 string refs vs 74 shipped)**: `enable-script` (`+0x488`, default `1` — disables script runtime), `server-wakeup-frequency` (`+0x100`, divisor of `1,000,000` µs at `0x7f65d0`), `raknet-joinflood-protection` (`+0x5ea`, default `0`, copied to `NetworkSystemOptions+0x14c8` at `0x7f4f39`), `minecraft-services-timeout` (`+0xe4`, default `60` s, clamped `[0, 600]`), `allow-unconnected-pings` (`+0x5eb`, default `1`), `nethernet-log-level` (`+0x1e0`, default `1`), `http-log-level` (`+0x1e4`, default `2`), `disable-emote-chat` (`+0x5db`), `enable-packet-rate-limiter` (`+0xf4`, default `0`), and `enable-packet-receipt-eventing` (`+0xf5`, default `0`). `{code}`
+- **Live hidden-keys results (`trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`, 16 cases)**: Every tested key was accepted and echoed in `Contents of server.properties: {...}`. Setting `disable-persona=true` + `disable-custom-skins=true` + `disable-emote-chat=true` cut **`PlayerListPacket` from `17,140 B` → `220 B` (`-98.7%` raw)**; `enable-script=false` logged `[INFO] Scripting has been DISABLED` (`wire_in=348,107 B` on a packless world). Cold boot was **`7,271.30 ms`** vs warm **`3,333.44 ms`** (`-54.2%`), and `FeatureRegistryPacket (191)` gated cleanly at **`139,733 B`** (`csgen=true`, `51` chunks, `spawn=2,495.86 ms`) vs **`0 B`** (`csgen=false`, `356` chunks, `spawn=2,809.88 ms`). `{measured}`
 - **Top-5 burst packet gates (`_sendAdditionalLevelData` `0x121ff40..0x1222b8c`)**:
   - `FeatureRegistryPacket (191)` (`139,733 B`): **100% gated on `clientSideGen`** (`0x1222592: cmp [rbp+0x1b67], 0; je 0x12226ab`). Omitting it saves `139.7 KB` raw on custom void/static lobbies, though disabling `csgen` on vanilla BDS triggers the `545`-chunk burst. `{code}`, `{inferred}`
   - `BiomeDefinitionListPacket (122)` (`338,760 B`): **2-slot cached** at `[ServerNetworkHandler + r13*8 + 0x520]` (`0x1221d9d`), indexed by `clientSideGen`. `{code}`
@@ -397,12 +399,11 @@ Measured in Go on the real captured join burst (`trials/server-join-and-chunks/b
 
 - **Unlocated statically**:
   - Single Cartesian-product expansion loop constructing `BlockPermutation` objects (downstream `[+0x228, +0x230)` loops and `65,536` warning are verified).
-  - Total-atlas-area overflow across many small tiles exceeding `16,384 × 16,384` (per-tile-group halving is verified).
-  - PNG decode threading inside `ResourceLoadType::Texture (0x01)` and exact dispatch thread running `0x3350940`.
+  - PNG decode threading inside `ResourceLoadType::Texture (0x01)` and exact dispatch thread running `0x3350940` (`ResourceLoadManager` ctor `0x1b73600` registers nodes onto `[this+0x28]`, not `"Main Thread"`).
   - Stripped concrete RTTI class name of `0x153980CF8` (Windows desktop behavior is resolved as `0x21e410: mov al, 1; ret` → always `100 MiB`).
   - Exact `ClientNetworkHandler` slot indices for `AvailableActorIdentifiersPacket` and `CreativeContentPacket`, plus concrete receive slot for `TransferPacket` (`0x55`) (packet vtables and `10 MiB` cap are verified).
   - Exact intermediate branch mapping `SoundDefinition + 0x5c` (`stream`) to `createSound` (`0x96890e0`) vs `createStream` (`0x9689370`), and usage of `"flipbook-blit-throttle"` (`0x108f9789`, `0` xrefs).
-  - BDS `max-threads` (`+0xc0`) downstream worker-pool sizing formula and internal `HttpClient` concurrency/timeout/initial-retry numeric defaults (retryable HTTP codes, `10 s` fallback, and cache directory are verified).
+  - Internal `HttpClient` concurrency/timeout/initial-retry numeric defaults (retryable HTTP codes, `10 s` fallback, cache directory, and BDS `max-threads` `"Streaming Pool"` formula are verified).
 - **Pending runtime trials (`trials/server-join-and-chunks/`)**:
   - Real-client NEL MCP runs (`A·5` pack modal, `C·19` repeated join matrix, GPU `TextureAtlas`/permutation ms profiling, `.tga` vs `.png` decode timings, `textures_list.json` dir-scan savings, and `0x79f269e` transfer reload-skip timing) remain blocked until `Microsoft.MinecraftUWP_8wekyb3d8bbwe` is registered on the active OS boot. `{needs measurement}`
 
@@ -430,6 +431,7 @@ Measured in Go on the real captured join burst (`trials/server-join-and-chunks/b
 | Spawn-gate ECS components | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 Reference notes and data:
+- `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
 - `native-notes/bedrock-join-speed-architecture-survey.md`
 - `native-notes/client-bds-1-26-71-join-audit-addendum.md`
@@ -441,6 +443,7 @@ Reference notes and data:
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
 - `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`

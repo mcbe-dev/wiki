@@ -26,6 +26,7 @@
 | [bds-1-26-71-packopt-results.json](./bds-1-26-71-packopt-results.json) | `PackOptimizerConfigPath`·AES-256-CFB8 압축 팽창·와이어 전송·`server-build-radius-ratio` 스윕·`cdn_config.json` 라이브 증명 원본 (`{실측}`) |
 | [bds-1-26-71-join-verify.json](./bds-1-26-71-join-verify.json) | `client-throttle-*` `+0x1f4` 복사 버그 와이어 증명·`max-threads`(`2/4/8/16`) 스윕·`snappy` vs `zlib` 1 MiB 팩 전송 원본 (`{실측}`) |
 | [bds-1-26-71-next-level-opt.json](./bds-1-26-71-next-level-opt.json) | `config/commands.json` 효과 검증·`view-distance`(`4/6/8/12`) 스윕·`compression-threshold`(`1..1024`) 스윕·Go `2.49 MB` 버스트 압축 마이크로벤치 원본 (`{실측}`) |
+| [bds-1-26-71-hidden-keys.json](./bds-1-26-71-hidden-keys.json) | 숨겨진 `server.properties` 키 16케이스(`enable-script=false`, `server-wakeup-frequency`, `disable-persona`/`disable-custom-skins`/`disable-emote-chat`, 콜드/웜 기동, `FeatureRegistryPacket(191)` 게이트) 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -254,6 +255,18 @@ Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백)에서 차세�
    - `snappy`: `509,826 B` (`20.47%`, `+55.08%`), 인코드 `2.0472 ms` (`1,159.96 MB/s`), 디코드 `1.0186 ms` (`2,331.30 MB/s`).
    - 단독 `AvailableCommandsPacket` (`406,237 B`): `zlib_7` `88,538 B`(`17.83`/`1.86 ms`), `zlib_4` `93,038 B`(`5.07`/`1.89 ms`), `zlib_1` `110,760 B`(`2.53`/`2.02 ms`), `snappy` `143,170 B`(`0.65`/`0.23 ms`).
    - 정적 버스트 1회 사전 압축에는 `zlib_level_7`이 크기와 클라이언트 디코드 모두에서 `zlib_level_1`을 앞서고, 동적 CPU 병목 트래픽에는 `snappy`(인코드 `25×`, 디코드 `5.1×` 빠름)가 유리하다. `{실측}`
+
+## 실측 완료 (6) — 숨겨진 `server.properties` 키 16케이스 (`bds-1-26-71-hidden-keys.json`)
+
+Windows BDS `1.26.71.1`(루프백 `19532`/`19533`, `online-mode=false`, `emit-server-telemetry=false`)에서 숨겨진 `server.properties` 키 16케이스를 라이브 실측했다. `{실측}`
+
+- **수용·에코**: 테스트한 모든 숨겨진 키(`enable-script`, `server-wakeup-frequency`, `raknet-joinflood-protection`, `minecraft-services-timeout`, `allow-unconnected-pings`, `allow-subclient-login`, `enable-packet-receipt-eventing`, `disable-emote-chat`, `disable-persona`, `disable-custom-skins`)가 BDS 단일 행 JSON 로그 `Contents of server.properties: {...}`에 수용·출력됐다. `{실측}`
+- **`enable-script=false`**: `[INFO] Scripting has been DISABLED` 로그 출력; 기동 `3,235.37 ms`(vs `true` `3,039.38 ms`), 스폰 `2,456.08 ms`(vs `2,520.08 ms`), `wire_in=348,107 B`(팩 없는 월드에서 와이어 크기 변화 미미). `{실측}`
+- **`server-wakeup-frequency`**: `20`→`60`→`100`에서 기동 `3,417.72`/`3,202.72`/`3,270.76 ms`, 스폰 `2,665.11`/`2,554.43`/`2,517.84 ms`(소폭 스폰 개선 추세, 추가 로그 없음). `{실측}`
+- **스킨/이모트 비활성화(`disable-persona=true` + `disable-custom-skins=true` + `disable-emote-chat=true`)**: **`PlayerListPacket`이 `17,140 B`(`baseline_warm`) / `17,142 B`에서 `220 B`로 `-16,920 B` (`-98.7%` raw) 감소**했다(`raw_in=2,560,198 B`, `wire_in=347,982 B`, `StartGame=89,549 B` 변동 없음). `{실측}`
+- **기타 숨겨진 키(`raknet-joinflood-protection`, `minecraft-services-timeout`, `allow-unconnected-pings`, `allow-subclient-login`, `enable-packet-receipt-eventing`)**: 모두 수용·에코, 기동 `3,039–3,349 ms`, 스폰 `2,464–2,564 ms`, `wire_in=348,402–349,535 B`. HTTP 시그널링 `-mode ping`은 `baseline_cold`와 `allow_unconnected_pings_false` 모두 `decode response body: EOF`를 반환했다. `{실측}`
+- **콜드 vs 웜 기동**: `baseline_cold` **`7,271.30 ms`** vs `baseline_warm` **`3,333.44 ms`** (**`-3,937.86 ms` / `-54.2%`**). `{실측}`
+- **`FeatureRegistryPacket (191)` 라이브 게이트**: `client-side-chunk-generation-enabled=true`(`baseline_warm`) → `csgen=True`, **`139,733 B`**, `51` `LevelChunk`, `wire_in=350,622 B`, `raw_in=2,591,966 B`, `spawn=2,495.86 ms`; `false`(`server-build-radius-ratio=Disabled`) → `csgen=False`, **`0 B`**, `356` `LevelChunk`(`+305`), `wire_in=462,900 B`(`+112,278 B`), `raw_in=2,818,465 B`(`+226,499 B`), `spawn=2,809.88 ms`(`+314.02 ms`). `{실측}`
 
 ## 보류 항목 (PENDING)
 

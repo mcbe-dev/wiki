@@ -163,6 +163,7 @@ flowchart LR
 - **`TextureAtlas` 파이프라인 클램프·축소·직렬 실행** (`0x11ec380` → `0x33028a0` → `0x3304460` → **`0x33098c0..0x33119a6`**): `{코드}`
   - **`num_mip_levels: 0`은 `1`로 조용히 상향 클램프된다**: `0x3309972`와 `0x4a298d8` 양쪽 모두 `cmp eax, 1; adc eax, 0`을 실행한다. 여기서 `1`은 기본 레벨(mip 0만)이므로 `0`을 써도 더 빨라지지 않으며, `4`는 SIMD 밉 피라미드(`0x4a29880`)로 약 `1.33×` 텍셀 면적·필터 비용을 쓴다. `padding` 기본값은 `0`(`+0xf8`). `{코드}`
   - **최대 해상도 상한과 초대형 타일 절반 축소 루프 (`0x330b963`, `0x330bc1d..0x330bd8a`)**: `maxTileDim = max(16, min(deviceMax/2, 16384) - 2 * mipAlign)`. 이 크기를 넘는 `0x68 B` 타일 그룹은 **페이지 분할이나 오류 없이 `shr ecx, 1; shr eax, 1` 루프로 가로·세로를 반복 절반 축소**한 뒤 정렬(`0x3372650`/`0x3372b00`)해 패킹한다. `{코드}`
+  - **전체 아틀라스 면적 오버플로 자동 밉드롭·재패킹 (`0x330bf8e` → `0x4a29880..0x4a2a0a9`)**: 밉체인 사용량(`used`)이 예산(`budget = sum(floor(area / 4^i))`) 이상이고 `mipLevels >= 2`이면 **다중 페이지 분할이나 오류 없이 `mipLevels--` + 패딩 절반 축소 + `0x4a29aa0`부터 전체 재패킹**을 수행한다(`w >= 0x2000 || h >= 0x2000`에서 타일 패딩 2배). 이는 아틀라스 초과 시 텍스처가 흐려지는 현상(밉드롭)과 접속 시 추가 재패킹 CPU 비용을 동시에 설명한다. `{코드}`, `{추론}`
   - **2단계 클로저**: `0x33098c0`은 내부 `TaskGroup` 디스패치가 없는 **직렬 CPU 합성 클로저 `0x3350940`**(vtable `0x1040d210`, `0x4a2e290`/`0x4a2aab0` SIMD 필터/`0x3355700` 호출)과 **GPU 업로드 클로저 `0x3355cc0`**(vtable `0x1040d228`, `_createBuildAtlasCallbacks` → `0x4b9af70`) 두 개를 반환한다. `{코드}`
 
 #### 3.1.1 전체 36-노드 DAG 표 (서버 2노드 포함) 및 임계 경로
@@ -319,7 +320,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 | `compression-algorithm=snappy` | `zlib level=7` 고정 대비 `n=10` 동시 접속 `spawn` p50 **`785 ms` (`8.6%`) 단축**, 와이어 `1.64×` (`{실측}`) | CPU·동시 접속 버스트 병목 시 `snappy`, 대역폭 제약 시 `zlib` `{추론}` |
 | **`server-build-radius-ratio=Disabled` 유지** | `0.0`~`1.0` 어떤 숫자든 `0x123714f`에서 `ClientSideGeneration=false` 강제 → **`65` → `545`청크 (`8.38×`, 바이트 `24.69×`)**, 스폰 **`7.08–7.74 s`** (`{코드}`, `{실측}`) | 바닐라 지형 서버는 `Disabled` + `client-side-chunk-generation-enabled=true` 유지 `{추론}` |
 | `transport-recovery-profile=fast` | 와이어 `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` (`{코드}`, `{실측}`) | 손실·지터 큰 모바일/Wi-Fi 접속 비율이 높으면 `fast`(또는 `balanced`: `(200, 220, 100, 3000)`) `{추론}` |
-| `max-threads >= 4` | 틱당 청크 전송 예산 `20`(`<4`) → `40`(`>=4`) (`{코드}`); 라이브 `max-threads=2`는 `325–370/529`청크 정체(`7.63 s` 스폰) vs `4`/`8`/`16` `529/529`청크(`4`/`8` `2.99–4.32 s`) (`{실측}`) | 다중 플레이어 로비에서 `4` 미만으로 제한하지 않기 `{추론}` |
+| `max-threads >= 4` | 틱당 청크 전송 예산 `20`(`<4`) → `40`(`>=4`), **`"Streaming Pool"`(`0xbbff920`) 산정식 `0xd3d330`: `(ecx-1 < 3) ? 2 : ecx-1` (`edx<3 \|\| ecx<2`이면 `1`)** — `IO`/`REST`/`LevelDB`/`LevelDBCompaction`=`1`, `Rendering`/`Connected Storage`/`Watchdog`=`0`, `Gameface Layout`=`1`은 모두 하드코딩 (`{코드}`); 라이브 `max-threads=2`는 `325–370/529`청크 정체(`7.63 s` 스폰) vs `4`/`8`/`16` `529/529`청크(`4`/`8` `2.99–4.32 s`) (`{실측}`) | 다중 플레이어 로비에서 `4` 미만으로 제한하지 않기 `{추론}` |
 | `block-network-ids-are-hashes=true` | `false`로 꺼도 기동 시 FNV-1a-32는 그대로 실행(`{코드}`), 와이어 절감은 `-7.8 KB`뿐(`{실측}`) | 애드온 순서 변경 안정성을 위해 기본값 `true` 유지 `{추론}` |
 | `cdn_config.json` + **`reloadconfig` 실행** | 기동 시 미로드; 권한 `4` `reloadconfig` 실행 후 `DownloadURL` 라이브 송출 확인 (`{코드}`, `{실측}`) | 운영 시작/팩 교체 후 반드시 `reloadconfig` 실행(미실행 시 폴백), PS 콘솔은 `<50 MiB` 고려 `{추론}` |
 
@@ -380,6 +381,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 #### 숨겨진 BDS `server.properties` 레버와 상위 5개 패킷 게이트 `{코드}`
 
 - **숨겨진 `server.properties` 키 (`0x816fb0..0x81b4f4`, 배포판 74개 대비 176개 문자열 참조)**: `enable-script`(`+0x488`, 기본 `1` — 스크립트 런타임 비활성화), `server-wakeup-frequency`(`+0x100`, `0x7f65d0`에서 `1,000,000` µs 제수), `raknet-joinflood-protection`(`+0x5ea`, 기본 `0`, `0x7f4f39`에서 `NetworkSystemOptions+0x14c8`로 복사), `minecraft-services-timeout`(`+0xe4`, 기본 `60` s, `[0, 600]` 클램프), `allow-unconnected-pings`(`+0x5eb`, 기본 `1`), `nethernet-log-level`(`+0x1e0`, 기본 `1`), `http-log-level`(`+0x1e4`, 기본 `2`), `disable-emote-chat`(`+0x5db`), `enable-packet-rate-limiter`(`+0xf4`, 기본 `0`), `enable-packet-receipt-eventing`(`+0xf5`, 기본 `0`). `{코드}`
+- **라이브 숨겨진 키 실측 (`trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`, 16케이스)**: 테스트한 모든 키가 `Contents of server.properties: {...}`에 수용·에코됐다. `disable-persona=true` + `disable-custom-skins=true` + `disable-emote-chat=true` 조합에서 **`PlayerListPacket`이 `17,140 B` → `220 B` (`-98.7%` raw)**로 급감했고, `enable-script=false`는 `[INFO] Scripting has been DISABLED` 로그를 출력했다(팩 없는 월드 `wire_in=348,107 B`). `baseline_cold` 기동은 **`7,271.30 ms`** vs `baseline_warm` **`3,333.44 ms`**(`-54.2%`)였으며, `FeatureRegistryPacket (191)`은 `csgen=true`에서 **`139,733 B`**(`51`청크, `spawn=2,495.86 ms`), `csgen=false`에서 **`0 B`**(`356`청크, `spawn=2,809.88 ms`)로 정확히 게이팅됐다. `{실측}`
 - **상위 5개 버스트 패킷 게이트 (`_sendAdditionalLevelData` `0x121ff40..0x1222b8c`)**:
   - `FeatureRegistryPacket (191)` (`139,733 B`): **`clientSideGen`에 100% 게이팅**(`0x1222592: cmp [rbp+0x1b67], 0; je 0x12226ab`). 커스텀 빈/정적 로비에서는 생략 시 `139.7 KB`를 절감하지만 바닐라 BDS에서는 `545`청크 폭증으로 순손실이다. `{코드}`, `{추론}`
   - `BiomeDefinitionListPacket (122)` (`338,760 B`): `ServerNetworkHandler` **`[+r13*8 + 0x520]` 2슬롯 캐시**(`0x1221d9d`, `clientSideGen` 인덱스). `{코드}`
@@ -397,12 +399,11 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 
 - **정적 분석 미위치**:
   - `BlockType` 상태 곱집합을 `BlockPermutation` 객체로 펼치는 단일 확장 루프(다운스트림 `[+0x228, +0x230)` 순회·경고는 확인됨).
-  - 많은 소형 타일 합계가 `16,384 × 16,384`를 초과할 때의 **전체 페이지 오버플로** 분할/축소 분기(개별 타일 그룹 절반 축소는 확인됨).
-  - `ResourceLoadType::Texture (0x01)` 내부 PNG 디코드 스레딩 및 `0x3350940` 클로저의 정확한 실행 스레드.
+  - `ResourceLoadType::Texture (0x01)` 내부 PNG 디코드 스레딩 및 `0x3350940` 클로저의 정확한 실행 스레드(`ResourceLoadManager` 생성자 `0x1b73600`에서 `[this+0x28]` 큐로 등록됨을 확인).
   - `0x153980CF8`의 스트립된 구체 RTTI 클래스명(Windows 데스크톱 동작은 `0x21e410: mov al, 1; ret` → 항상 `100 MiB`로 확정).
   - `AvailableActorIdentifiersPacket`·`CreativeContentPacket`의 정확한 `ClientNetworkHandler` 슬롯 번호, `TransferPacket`(`0x55`) 구체 수신 핸들러(패킷 vtable 및 `10 MiB` 상한은 확정).
   - `SoundDefinition + 0x5c`(`stream`)에서 `createSound`(`0x96890e0`) vs `createStream`(`0x9689370`)로 분기하는 정확한 중간 지점 및 `"flipbook-blit-throttle"`(`0x108f9789`) 사용처(`0` xrefs).
-  - BDS `max-threads`(`+0xc0`) 하위 워커 풀 산정식 및 내부 `HttpClient` 동시성·타임아웃·초기 재시도 횟수 기본 수치(재시도 HTTP 코드·`10 s` 폴백·캐시 디렉터리는 확정).
+  - 내부 `HttpClient` 동시성·타임아웃·초기 재시도 횟수 기본 수치(재시도 HTTP 코드·`10 s` 폴백·캐시 디렉터리 및 BDS `max-threads` `"Streaming Pool"` 산정식은 확정).
 - **런타임 실측 대기 (`trials/server-join-and-chunks/`)**:
   - 실제 클라이언트 NEL MCP 측정(`A·5` 팩 정책 모달, `C·19` 반복 접속 시간 행렬, GPU `TextureAtlas`/퍼뮤테이션 밀리초 프로파일, `.tga` vs `.png` 디코드 및 `textures_list.json` 스캔 절감 실측, `0x79f269e` 서버 전환 리로드 스킵 시간): 현재 OS에 `Microsoft.MinecraftUWP_8wekyb3d8bbwe`가 등록돼 있지 않아 대기 중이다. `{실측 필요}`
 
@@ -430,6 +431,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 | 스폰 게이트 ECS 컴포넌트 | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 참고 노트 및 데이터:
+- `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
 - `native-notes/bedrock-join-speed-architecture-survey.md`
 - `native-notes/client-bds-1-26-71-join-audit-addendum.md`
@@ -441,6 +443,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
 - `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
