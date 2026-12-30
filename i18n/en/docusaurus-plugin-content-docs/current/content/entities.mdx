@@ -1073,9 +1073,43 @@ Sand still qualified when `target_blocks` specified only clay. With `["minecraft
 - For picking up items, configure the options of `behavior.pickup_items`, inventory and `behavior.equip_item` together, and decide items to exclude with `excluded_items` (query filters possible).
 - Using inventory and equippable slots together broke the display and duplicated items. To lock a slot, put a placeholder item with an item lock. `"*"` in `accepted_items` is invalid.
 - For backpack/chest UIs the common pattern is to use a transparent container entity.
-- Opening/closing the inventory cannot be detected (no event). The interact component overrides opening the inventory. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
+- Opening/closing the inventory cannot be detected (no event). A matching `interact` action can take precedence over inventory opening. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
 - Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
 - For entity inventory titles, **check how the name was set**. The name tag test on Windows 1.26.70.3 (2026-12-10) showed the name only with both `minecraft:nameable` and a name tag `{measured}`. Other cases showed `Unknown`. Item names in the same lang file appeared but `entity.<id>.name` did not supply a title. In a local Windows 1.26.71.1 world, names passed to `/summon` matched the title and name selector only after adding `nameable`. Setting `Entity.nameTag` in script produced a visible title even without that component. [Gift box layout](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [Compare both methods](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
+
+import Caddy from '@site/src/examples/Caddy.mdx';
+
+#### Storing items without taming
+
+**A shared crate can open with just the inventory component.** We set 27 slots, `container_type: "container"` and `can_be_siphoned_from: true`, leaving other inventory settings at their defaults. With no taming or `minecraft:is_chested`, we used an empty hand, [deposited three emeralds in the center](/img/design/addon-runtime/caddy/store.png) and closed the screen. We [reopened the same crate](/img/design/addon-runtime/caddy/reopen.png) and [returned them to the original slot](/img/design/addon-runtime/caddy/return.png). Disable hopper extraction as in the example below if it is unnecessary.
+
+![A regular crate and a crate marked with a stick](/img/design/addon-runtime/caddy/pair.png)
+
+**What to check if the screen stays closed**
+
+| Setting | What happened with 27 slots |
+| --- | --- |
+| `private` and `restrict_to_owner` | A [private crate](/img/design/addon-runtime/caddy/private.png), an [owner-only crate without an owner](/img/design/addon-runtime/caddy/owner.png) and one with both flags stayed closed. Omitting both or setting both to false allowed storage. |
+| `minecraft:interact` | An unconditional interaction added a tag and fired the after event but [did not open the screen](/img/design/addon-runtime/caddy/offer.png). Filtering the action for a stick left empty-hand use free to open the crate. |
+| `minecraft:tameable` | An [untamed crate](/img/design/addon-runtime/caddy/tame.png) opened with no owner restriction. With that restriction, the same actor stayed [closed before taming](/img/design/addon-runtime/caddy/lock.png) and [accepted items after taming with wheat](/img/design/addon-runtime/caddy/wheat.png). |
+| `container_type` | `container`, `inventory` and `minecart_chest` all allowed storage and retrieval through the small chest screen. See [HOST-16](../json-ui/screen-hosts-and-data.mdx) for other screens. |
+
+We ran 12 conditions in both orders. Seven allowed storage in both runs. One more round trip after taming and one in the marked crate brought the total to 16. All 64 move requests received success responses. On one opening a click produced no move request, so we reopened the same crate. Check opening and item transfer separately.
+
+**Configure hopper access and death drops independently.** Two rows of [eight combinations](/img/design/addon-runtime/caddy/bench.png) held five iron ingots per crate. One row had hoppers below it. In both worlds all five moved by tick 50 with siphoning enabled. All five were still inside at tick 180 with siphoning disabled. Private and owner restrictions did not affect that outcome. With `doentitydrops` on, `Entity.kill()` on the other row [dropped five at each of the four non-private positions](/img/design/addon-runtime/caddy/drops.png).
+
+<details>
+<summary>Behavior entity and commands for marking with a stick and opening with an empty hand</summary>
+
+<Caddy />
+
+</details>
+
+The RP changes the lid color using `aw:marked`. The stick remains in hand. Saving and rejoining preserved the [red lid](/img/design/addon-runtime/caddy/reload.png) and [three emeralds in slot 13](/img/design/addon-runtime/caddy/again.png). With the same summon command the title was [Unknown](/img/design/addon-runtime/caddy/untitled.png) without `minecraft:nameable` and [Signal](/img/design/addon-runtime/caddy/named.png) with it.
+
+Windows release 1.26.71.1, local flat worlds, Classic UI, mouse, experiments off. We tested player input in Survival and hoppers and death in Creative. One BP/RP pair used stable `@minecraft/server` 2.12.0 for instrumentation only. Both script-free example crates also allowed transfers. Other players, remote servers and mobile remain untested. `{measured}`
+
+[Build the pack and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [Records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [Flags and opening checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 

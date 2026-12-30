@@ -1073,9 +1073,43 @@ Windows 정식판 1.26.71.1의 실험 기능을 끈 로컬 월드에서 커스�
 - 아이템 줍기는 `behavior.pickup_items`의 옵션, inventory, `behavior.equip_item`을 함께 구성하고, 제외할 아이템은 `excluded_items`(쿼리 필터 가능)로 정한다.
 - inventory와 equippable 슬롯을 함께 쓰면 표시가 깨지고 아이템이 복제됐다. 슬롯을 잠그려면 item lock을 건 자리표시 아이템을 넣는다. `accepted_items`에 `"*"`는 무효다.
 - 백팩/상자 UI는 투명한 컨테이너 엔티티를 쓰는 패턴이 일반적이다.
-- 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). interact 컴포넌트는 인벤토리 열기를 덮어쓴다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
+- 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). 조건이 맞은 `interact` 동작은 인벤토리 열기보다 먼저 처리될 수 있다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
 - 사망 시 인벤토리 드롭은 스크립트로 막을 수 없다(die beforeEvent에서 컨테이너를 쓸 수 없음).
 - 엔티티 인벤토리 제목은 **이름을 설정하는 경로도 함께 확인한다**. Windows 1.26.70.3의 이름표 시험(2026-12-10)에서는 `minecraft:nameable`과 이름표가 모두 있을 때만 이름이 표시됐다 `{실측}`. 나머지는 `알 수 없음`이었다. 같은 lang 파일의 아이템 이름은 보였지만 `entity.<id>.name`은 제목에 쓰이지 않았다. Windows 1.26.71.1 로컬 월드에서 `/summon`으로 지정한 이름은 `nameable`을 추가해야 제목과 이름 선택자에 반영됐다. 반면 스크립트로 `Entity.nameTag`를 설정한 상자는 이 구성 요소 없이도 제목이 보였다. [선물 상자 UI](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [두 방식 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
+
+import Caddy from '@site/src/examples/Caddy.mdx';
+
+#### 길들이지 않은 보관함에 아이템 넣기
+
+**공용 보관함은 `minecraft:inventory`만으로 열 수 있다.** 27칸에 `container_type: "container"`, `can_be_siphoned_from: true`를 주고 나머지 인벤토리 옵션을 생략했다. 길들이기나 `minecraft:is_chested` 없이 맨손으로 열어 단축바의 에메랄드 3개를 [가운데 칸에 넣고](/img/design/addon-runtime/caddy/store.png) 닫았다. [같은 상자를 다시 열어](/img/design/addon-runtime/caddy/reopen.png) [원래 칸에 돌려놓았다](/img/design/addon-runtime/caddy/return.png). 호퍼로 꺼낼 필요가 없으면 아래 예제처럼 호퍼 허용도 끈다.
+
+![일반 보관함과 막대로 표식을 켠 보관함](/img/design/addon-runtime/caddy/pair.png)
+
+**열리지 않을 때 점검할 순서**
+
+| 확인할 곳 | 같은 27칸에서 확인한 동작 |
+| --- | --- |
+| `private`와 `restrict_to_owner` | [비공개](/img/design/addon-runtime/caddy/private.png), [주인 없는 소유자 전용](/img/design/addon-runtime/caddy/owner.png), 둘 다 켠 경우에는 창이 열리지 않았다. 생략하거나 둘 다 끄면 넣고 꺼냈다. |
+| `minecraft:interact` | 조건 없이 태그를 붙이는 상호작용은 사후 이벤트까지 왔지만 [창이 열리지 않았다](/img/design/addon-runtime/caddy/offer.png). 막대를 들었을 때만 실행하도록 걸러 주면 빈손은 보관함을 연다. |
+| `minecraft:tameable` | [길들일 수 있는 상태](/img/design/addon-runtime/caddy/tame.png)에서도 소유자 제한이 없으면 열렸다. 제한을 켠 같은 시험체는 [길들이기 전](/img/design/addon-runtime/caddy/lock.png)에는 열리지 않다가 [밀로 길들인 후](/img/design/addon-runtime/caddy/wheat.png)에는 넣고 꺼냈다. |
+| `container_type` | `container`, `inventory`, `minecart_chest` 세 종류에서 모두 작은 상자 화면으로 넣고 꺼냈다. 다른 화면은 [HOST-16](../json-ui/screen-hosts-and-data.mdx)을 참고한다. |
+
+12조건을 정순과 역순으로 시험했다. 두 번 모두 넣고 꺼낸 7조건에 길들이기 직후 한 번과 표식 상자 한 번을 더해 총 16회 왕복했다. 이동 요청 64건에 모두 성공 응답이 왔다. 한 번은 창이 열려도 클릭에 따른 이동 요청이 없어 같은 상자를 다시 열었다. 열림과 이동 성공은 따로 확인한다.
+
+**호퍼와 사망은 따로 설정한다.** 아래 호퍼가 있는 줄과 사망시키는 줄에 [8조합씩 배치](/img/design/addon-runtime/caddy/bench.png)하고 철 주괴 5개씩 넣었다. 두 월드 모두 호퍼 허용을 켜면 50틱째 5개가 전부 옮겨졌다. 꺼 두면 180틱째에도 5개가 상자에 남았다. 비공개·소유자 제한을 켜도 호퍼 결과는 같았다. `doentitydrops`를 켠 채 `Entity.kill()`로 죽였을 때는 [비공개를 끈 네 곳에서만 5개씩 떨어졌다](/img/design/addon-runtime/caddy/drops.png).
+
+<details>
+<summary>막대로 표식을 바꾸고 맨손으로 여는 예제의 행동 엔티티와 명령</summary>
+
+<Caddy />
+
+</details>
+
+RP가 `aw:marked`에 따라 뚜껑 색을 바꾼다. 막대는 소모되지 않는다. 표식을 켜고 보관한 뒤 저장·종료해도 [빨간 뚜껑](/img/design/addon-runtime/caddy/reload.png)과 [13번 칸의 3개](/img/design/addon-runtime/caddy/again.png)가 남았다. 같은 소환 명령으로 `minecraft:nameable`을 빼면 [알 수 없음](/img/design/addon-runtime/caddy/untitled.png), 넣으면 [Signal](/img/design/addon-runtime/caddy/named.png)이 제목에 표시됐다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 클래식 UI와 마우스, 실험 끔. 생존의 직접 조작과 크리에이티브의 호퍼·사망 시험을 분리했다. BP와 RP 한 쌍, 계측에만 안정 `@minecraft/server` 2.12.0을 썼다. 스크립트를 뺀 두 예제에서도 각각 이동을 확인했다. 다른 플레이어, 원격 서버와 모바일은 미측정이다. `{실측}`
+
+[팩 만들기와 재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [설정값과 열기 판정](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 

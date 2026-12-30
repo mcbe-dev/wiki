@@ -2698,3 +2698,42 @@ python trials/addon-runtime/loupe-read.py
 - Windows 1.26.71.1 정식판 로컬 평지에서 실험 기능을 끄고 한 쌍의 BP·RP를 적용했다. `node trials/addon-runtime/spool/build.mjs ready spool-demo`로 체험판을 빌드한다. `/summon spool:arm ~ ~ ~ 0 0`을 실행하면 두 화살표가 흔들린다. `/event entity @e[type=spool:arm] spool:remove`로 치우거나 약 90초 기다린다.
 - 로케이터에 `emitter_transform_xy`로 붙인 화살표는 뼈를 따라간다. 다른 뼈가 각도를 읽으려면 `pre_animation`에서 첫 조회를 한 차례 미루고 TRS를 변수에 넣어 `.r.z`를 쓴다. `ready`에서 표식 둘이 보인 11장의 각도 차이는 최대 1.9°였다. 효과 키의 `pre_effect_script`에서 같은 TRS를 부르자 애니메이션 컴포넌트 오류가 났다.
 - `probe`, `facing` 및 `syntax`는 **빈 전용 월드에서만** 실행한다. 시험 함수가 지형과 카메라를 바꾼다. `arm`, `early`는 첫 조회의 오류를 남기는 대조군이다. `node --test scripts/spool.test.mjs`가 여섯 변형과 원본 화면 74장을 점검한다. 복합 회전과 다중 지오메트리, 플레이어 1인칭과 원격 환경은 미시험이다.
+
+## caddy
+
+2026-12-30, Windows 정식판 1.26.71.1 x64, 클래식 UI, 키보드와 마우스. 평지 오버월드(발 Y=-60), 명령 허용, 실험·멀티플레이 끔, 다른 팩 없음. 형식 2인 BP·RP 한 쌍, 최저 엔진과 행동 엔티티 형식 1.26.70. 계측 모드만 안정 `@minecraft/server` 2.12.0을 쓴다. 모드끼리 UUID가 같으므로 **매번 별도의 빈 시험 월드**에 한 쌍만 적용한다. 원점 주위의 바닥과 블록, 위치, 모드, 시간, 날씨와 게임 규칙을 변경한다. 지형과 규칙을 복원하지 않는다.
+
+```powershell
+node trials/addon-runtime/caddy.mjs Caddy.mcaddon
+node trials/addon-runtime/caddy.mjs CaddyLab lab
+node trials/addon-runtime/caddy.mjs CaddyBench bench
+node trials/addon-runtime/caddy.mjs CaddyOld untitled
+node trials/addon-runtime/caddy.mjs CaddyDemo demo
+node --test scripts/caddy.test.mjs
+```
+
+**A와 B, 플레이어 조작**. 위의 월드 준비 절차로 `lab` 폴더를 적용한다. 크리에이티브에서 짐과 커서를 비운다. 이후 한 단어로 적은 조작에는 `/scriptevent aw:caddy `를 앞에 붙인다.
+
+1. `setup`이 생존으로 바꾸고 단축바 두 번째 칸(번호 1)에 이름을 붙인 에메랄드 3개를 준다. `original`로 첫 시험체를 소환한다. 각 조건마다 첫 칸을 선택한 채 상자를 맨손으로 한 번 우클릭한다. 빗나갔으면 `/tp @s 0.5 -60 3.5 180 19.2`로 다시 겨눈다.
+2. 열리면 단축바 1 → 커서 → 상자 13(가운데)을 차례로 클릭하고 닫는다. `read`로 확인한 뒤 같은 상자를 다시 열어 역순으로 꺼내고 닫는다. 열리지 않아도 `read`로 확인한다. 상자는 비고 3개 모두 원래 칸으로 돌아와야 다음 시험체를 만들거나 `stop`으로 상자와 표본을 없애고 크리에이티브로 돌아갈 수 있다. `pad`는 내용 로그 버퍼를 밀어내는 빈 행이다.
+3. A는 `original private absent plain owner both inventory minecart chested offer tame lock` 순서다. `original`에는 27칸, 종류 `container`, 호퍼 허용을 지정했다. `absent`는 세 불리언을 생략하고 `plain`은 모두 끈다. `lock`에서 첫 시도를 기록하고 `/give @s wheat 1`로 밀을 받아 우클릭해 길들인다. 다시 빈손으로 넣고 꺼낸다. A는 초기판을 썼다. B의 언어 파일, 표식 조건, 로거 변경 전후에 공통 행동 엔티티 12개 파일은 바이트가 일치했다.
+4. B에서는 `setup` 직후 `signal`, `stick`을 실행하고 막대로 우클릭한다. `empty`로 막대를 치우고 맨손으로 열어 3개를 넣은 채 닫고 월드를 저장·종료한다. 재입장 후 `resume`으로 한 상자를 다시 찾는다. 번호 n은 0으로 돌아간다. [표식](../../static/img/design/addon-runtime/caddy/reload.png)과 [13번 칸](../../static/img/design/addon-runtime/caddy/again.png)을 보고 꺼낸다. 막대를 다시 써서 표식을 끄고 `empty` 후 A의 12조건을 역순으로 실행한다. 이번 `lock`은 길들이지 않는다.
+
+[선별한 기록](results/caddy.json)에서 `a`와 `b`는 스크립트 출력이다. `bag`·`box`는 [칸, 종류, 수, 표본 이름 일치], `cursor`·`hand`는 칸을 뺀 값이다. `hidden`, `owner`, `hopper`는 차례로 private, restrict_to_owner, can_be_siphoned_from 설정값이다. `Use`는 InventoryTransaction에서 행동 종류와 선택 칸을 읽은 것이다. 상호작용 전 이벤트 22/24건과 순서대로 대응시켰다. 한 시도와 다음 시도 사이의 ContainerOpen은 총 16/17건이다. 각 왕복은 28의 1 → 59의 0 → 7의 13과 그 역순의 이동 4건이다. 두 월드에서 각각 32건씩 요청 ID와 응답이 맞고 상태가 0이었다. 에메랄드 이동은 마우스로만 했다.
+
+A에서 처음 `inventory`를 다시 열려던 입력, B에서 재접속 직후 조준이 높았던 입력은 새 상호작용 기록이 없어 세지 않았다. B의 `chested` 재개방 38847에는 이동 요청이 없었고 13번 칸의 3개가 유지됐다. 같은 상자를 다시 열어 꺼냈다. 입력 횟수로 이동 성공률을 계산하지 않는다.
+
+**C와 D, 자동 추출과 사망**. 각각 새 `bench` 월드의 크리에이티브에서 `/scriptevent aw:caddy bench`를 한 번 실행하고 180틱을 기다린다. 8조건에 상자 두 개씩, 각각 13번에 이름 붙인 철 주괴 5개씩 넣는다. 한 줄에만 아래 호퍼를 두고 다른 줄은 10틱에 `Entity.kill()`로 죽인다. `doentitydrops`는 켜져 있다. [배치](../../static/img/design/addon-runtime/caddy/bench.png) · [드롭](../../static/img/design/addon-runtime/caddy/drops.png). `flags`는 위 세 불리언 순서이고 `samples`는 [상자 잔량, 호퍼 양, 상자 Y, 사망 대상 유효 여부, 해당 위치 근처의 표본 드롭 수]다. 절대 틱 t를 빼면 각 14행이 일치했다. 시험품과 호퍼가 남는다.
+
+**E와 F, 스크립트 없는 예제**. 각각 `untitled`, `demo` 폴더를 적용한다. 다음 명령 뒤 막대로 표식을 켜고 세 번째 빈 칸을 선택해 두 상자에서 각각 위 왕복을 한다. E에서 꺼낼 때 이동 요청이 없는 입력을 다시 눌렀다. 각 월드에서 두 번 왕복하고 응답 8개씩을 확인했다.
+
+```mcfunction
+/gamemode survival @s
+/tp @s 0.5 -60 3.5 180 19.2
+/summon aw:caddy_plain "Caddy" -2.5 -60 0.5
+/summon aw:caddy_signal "Signal" ~ ~ ~-3
+/give @s stick 1
+/give @s emerald 3
+```
+
+두 행동 엔티티에서 `minecraft:nameable`만 추가했다. [E](../../static/img/design/addon-runtime/caddy/untitled.png)와 [F](../../static/img/design/addon-runtime/caddy/named.png)의 제목을 비교한다. 배포용 아카이브의 13개 파일은 F에 적용한 팩과 바이트가 같다. 스크립트 없는 월드의 제목과 슬롯은 화면 및 패킷으로 판독했다. 운영체제의 가져오기 화면, 다른 플레이어의 소유권, 다른 UI와 원격 서버는 검증하지 않았다. [네이티브 대조](../../native-notes/addon-runtime/caddy.md)
