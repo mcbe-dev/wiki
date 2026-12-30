@@ -624,7 +624,7 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - 한계: 파티클은 벽 너머로 보일 수 없고, 시뮬레이션 거리 밖에서 렌더링되지 않으며, 텍스트를 넣을 수 없다(이름이 있는 엔티티나 떠 있는 텍스트를 쓴다). 카메라를 향하지 않는 떠 있는 텍스트·빌보드는 미해결이다. 파티클 머티리얼에서 `"-defines": ["ENABLE_FOG"]`로 fog를 없애는 것은 안 됐고 fog는 파티클도 물들인다. 파티클 렌더 거리는 엔티티의 약 두 배다. 파티클은 월드에 영향을 줄 수 없으니 로직은 엔티티가 맡는다. 벽 너머로 보여야 하면 엔티티를 쓴다(Mojang 맵도 같은 방식).
 - 3D 모양 파티클: 파티클은 3D 지오메트리를 쓸 수 없어 면마다 파티클 하나가 필요하다는 답(2026-03, 2026-06)이 있었고, 2026-10에는 Molang 변수로 회전·크기가 바뀌는 큐브를 파티클 하나로 그려 먼 3D 모델에 쓰는 시연이 나왔다. Molang만으로 블록 텍스처 파티클(엔티티 1개, 한 면)을 그린 예도 있고 성능은 이미터 수에 좌우된다. 엔티티를 로케이터 없이 로컬 위치와 수식으로 따라가게 할 수도 있다.
 - 비와 날씨: 비는 파티클이고 바닐라 비 파티클은 samples에 없으며 감지할 수 없다. 커스텀 비는 충돌로 땅 높이에서 튀길 수 있다(엔티티 위는 제외). 빗줄기와 튀김을 두 파티클로 나누거나 바닐라 튀김 이벤트로 물결을 만든다. Wildlifecraft의 비 렉은 8틱마다 650개와 이중 땅 검사(클라이언트) 때문이었다. 가짜 날씨는 스크립트로 플레이어 근처에 바이옴별 큰 파티클을 띄운다.
-- VV의 디퍼드 렌더링 비용은 [VV 설정 파일](./vv-settings.mdx)의 성능 절을 본다. MER을 넣으면 빛난다는 보고와 알파 재질에서는 발광하지 않는다는 보고가 있었다 `{단일 보고}`. [두 모드를 대조한 결과](#crystal-particles-in-vibrant-visuals-and-fancy)에는 알파 재질이 밝아진 조건과 실패한 파일 배치를 함께 남겼다. `particle_appearance_tinting`에 `query.spellcolor`를 쓰면 색상이 틀어진다(빨강이 자홍, 답 없음). VV에서 커스텀 파티클 머티리얼이 가까이서만 보였다는 보고와, 로케이터에서 생성한 파티클이 VV에서 Fancy와 다른 위치에 나온다는 보고가 있다(미해결, `{단일 보고}`).
+- VV의 디퍼드 렌더링 비용은 [VV 설정 파일](./vv-settings.mdx)의 성능 절을 본다. MER을 넣으면 빛난다는 보고와 알파 재질에서는 발광하지 않는다는 보고가 있었다 `{단일 보고}`. [두 모드를 대조한 결과](#crystal-particles-in-vibrant-visuals-and-fancy)에는 알파 재질이 밝아진 조건과 실패한 파일 배치를 함께 남겼다. 빨강이 자홍으로 보인 사례는 [주문 입자의 색](#matching-spell-particle-colours)에서 재질과 배경을 바꿔 재현했다. VV에서 커스텀 파티클 머티리얼이 가까이서만 보였다는 보고와, 로케이터에서 생성한 파티클이 VV에서 Fancy와 다른 위치에 나온다는 보고가 있다(미해결, `{단일 보고}`).
 - 빔: 텍스처가 긴 아주 긴 2D 파티클 하나, +45/-45도로 돌리고 늘린 교차 파티클 두 개, 또는 모델을 쓴다. 방향 있는 빔 파티클은 `v.dir_x/y/z`로 `emitter_shape_point` 오프셋을 주고 `facing_camera_mode: direction_z`, `custom_direction [v.dir_z, 0, -v.dir_x]`를 쓴다. `emitter_local_space` rotation true는 빔을 비틀고, 스크립트로 생성하면서 MolangVariableMap으로 회전을 넘길 수도 있다. x와 z에 같은 랜덤 값을 쓰자 3중 빔 아티팩트가 사라졌다. 블록 외곽선 같은 단일 파티클 선 렌더러로는 `gfx:line`이 있다.
 - 트레일: 초당 파티클을 더 많이 만들고 더 천천히 줄여 틈을 메우거나(성능 비용) 애니메이션 루프에서 프레임마다 생성한다.
 - 가짜 그림자: 아래로 아주 빠르게 움직이고 충돌을 켠 파티클로 땅에 붙는 클라이언트 그림자를 흉내 낸다(가장자리가 어색하다).
@@ -633,6 +633,55 @@ Windows 1.26.70.3의 API 2.6.0에서 `MolangVariableMap`에는 `setColorRGB`와 
 - Snowstorm: 표준 파티클 편집기다(snowstorm.app). 미리보기는 게임이 거부하는 것도 받아들이고, 스크립트로 정의한 변수는 해석하지 못하며, JSON에 주석이 있으면 로드에 실패할 수 있다. 3.3(2026-11-04)에서 blend·additive 그리기 순서와 update expression 평가 순서가 고쳐졌다. 일부 Blockbench 버전에서는 Snowstorm 파티클이 깨지고 로케이터 방향이 뒤집혔다. Blockbench는 파티클을 미리 보여 줄 뿐 파티클 편집기가 아니다. 편집기 목록은 [모델링과 텍스처 도구](../tools/modeling.mdx)를 본다.
 - 블록 파티클: 블록은 바닐라가 이미 내는 것 외의 파티클을 리소스 팩만으로 낼 수 없다. 생존 모드에서 방벽을 보이게 하려면 방벽 블록 안에서만 보이는 파티클로 흉내 낸다.
 - `{실측}` `emitter_shape_entity_aabb`는 엔티티의 충돌 박스와 `minecraft:scale`을 따라 방출 범위가 바뀐다(0.3x0.3, 2x3, scale 4 엔티티에서 확인). 머티리얼 `+samplerStates`로 `textureWrap: Repeat`를 준 파티클은 기본 머티리얼과 같아서 UV 반복 빔은 이 방법으로 안 된다. `player.spawnParticle`로 띄운 정지 파티클은 `max_lifetime`만큼 남지만 차원 이동과 재접속에서 사라진다 ([기록](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering), 2026-12-07 Windows 1.26.65).
+
+### 주문 입자의 색 맞추기
+
+**흰 입자의 빨강이 자홍으로 보이면 먼저 재질과 배경을 바꿔 본다.** 불투명한 빨강을 유지할 때는 흰 텍스처에 `particles_blend`와 알파 1을 쓴다. `particles_add`에서는 파란 배경 성분도 남는다. 이때 색 채널 순서만 바꿔서는 서로 다른 배경에서 같은 빨강을 얻기 어렵다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 실제 `minecraft:behavior.summon_entity` 공격을 일으켰다. 아래 표는 흰색 16×16 텍스처와 주문 색 `[255,0,0,255]`를 쓴 Fancy 화면의 중심 픽셀이다. C·D열은 알파를 128로 바꾼 대조군이다.
+
+| 재질과 입력 | A 검정 뒤판 | B 파랑 뒤판 | D 파랑 뒤판, 반투명 |
+| --- | --- | --- | --- |
+| 3행 `particles_blend` | `#FF0000` | `#FF0000` | `#80007F` |
+| 5행 `particles_add` | `#FF0000` | `#FF00FF` | `#8000FF` |
+| 6행 `particles_alpha` | `#FF0000` | `#FF0000` | `#FF0000` |
+
+![Fancy 비교판. B열의 3·6행은 빨강이고 4·5행은 자홍이다](/img/rendering/gleam/matched-first.png)
+
+왼쪽 아래 F는 Fancy다. 7행처럼 중간 회색 텍스처를 쓰면 A열은 `#800000`으로 어두워졌다. 같은 장면의 [Vibrant Visuals 화면](/img/rendering/gleam/deferred-first.png)은 D 표시가 있고, B열 5행에 파랑이 섞였지만 밝기와 최종 픽셀값은 달랐다. 원래 질문에 팩이 없어 같은 증상을 만드는 한 조건만 확인했다.
+
+**BP 입력과 입자 식의 단위가 다르다.** 엔티티 형식 1.26.70에서 `summon_choices[].particle_color`는 `[255,0,0,255]` 또는 `"#FFFF0000"`으로 빨강을 준다. 배열은 RGBA, 문자열은 `#AARRGGBB`다. [D·E열](/img/rendering/gleam/coding-first.png)에서 `#FF0000FF`는 파랑이었다. `[1,0,0,255]`로 주면 빨강도 255분의 1이다.
+
+- [형식 비교판](/img/rendering/gleam/versions-first.png)은 왼쪽부터 세 칸씩 1.21.50, 1.26.30, 1.26.40, 1.26.70이다. 각 묶음은 `[255,0,0]`, `"#FF0000"`, `[255,0,0,255]` 순이다. 앞 두 형식은 셋 다 소환됐지만 6자리 문자열은 **알파가 0**이었다. 4행은 알파를 회색으로 나타낸다. 뒤 두 형식은 네 값 배열만 소환됐고 나머지는 로드 오류였다. 한 클라이언트에서 팩 최소 엔진 버전을 1.26.70으로 고정해 비교했다.
+- RP 입자 `components` 안에서는 [`q.spellcolor`](./molang.mdx)의 네 멤버를 **이미 0~1인 값 그대로** 쓴다. `"color": "query.spellcolor"` 한 줄은 색상 문자열 오류와 흰색을 냈다. [식 비교판](/img/rendering/gleam/syntax-first.png) 1행은 네 멤버, 2행은 문자열, 5행은 255로 다시 나눈 결과다. 아래 예제는 액터에 연결한 입자용이다.
+
+import GleamLive from '@site/src/examples/GleamLive.mdx';
+
+<GleamLive />
+
+**공격이 끝나도 마지막 색이 남는다.** [동일한 몹의 다음 주문](/img/rendering/gleam/change-flip.png)에 앞서 생성했던 입자까지 바뀌었다. 방출기 생성 시 한 번 복사한 5행은 첫 시전 전의 검정으로 남았다. `do_casting: false`인 오른쪽 여섯 몹도 소환하고 색을 전달했지만 6행의 `q.is_casting` 신호는 켜지지 않았다. `q.is_casting`을 알파로 쓰려면 `particles_blend`처럼 반투명을 지원하는 재질로 확인한다. 이 시험의 `particles_alpha`에서는 알파가 0인 동안에도 불투명한 텍스처가 보였다.
+
+[시전 경계에서 예약을 취소한 화면](/img/rendering/gleam/change-old.png)을 보면 4행의 예약은 모두 원래 색으로 돌아왔다. 하지만 1행의 실제 주문은 H열만 초록으로 돌아갔고 나머지 열은 분홍이었다. 뒤이어 소환된 자식도 초록 주문 1개와 분홍 주문 11개에 해당했다. 이미 시작한 주문을 표시할 때는 예약 속성과 현재 주문 색을 구분한다.
+
+**공격 전에 색을 예약하려면** BP에 `gleam:r`, `gleam:g`, `gleam:b`를 `client_sync: true`인 0~255 정수 속성으로 선언하고 이벤트에서 `set_property`로 바꾼다. 이 값은 아래처럼 한 번 나눈다. 액터 제거와 입자 제거 사이에 `q.property`가 평가될 수 있어 `q.is_alive`로 감쌌다.
+
+import GleamProperties from '@site/src/examples/GleamProperties.mdx';
+
+<GleamProperties />
+
+[스크립트 없는 실습 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/gleam)의 `beacon`을 빌드해 BP와 RP를 함께 켠다. 보통 난이도에서 북쪽을 바라보고 첫 두 명령을 실행한다. 별이 켜진 동안 세 번째 명령을 실행한다.
+
+```mcfunction
+/summon gleam:prism ~ ~ ~-6 0 0
+/summon gleam:dummy ~ ~ ~-10 0 0
+/event entity @e[type=gleam:prism] gleam:rose
+```
+
+![윗불은 현재 주문 색인 청록색이고 아랫불은 예약된 분홍색이다](/img/rendering/gleam/beacon-front-rose.png)
+
+[다음 주문에서 두 불이 모두 분홍색이 되면](/img/rendering/gleam/beacon-front-pink.png) `gleam:reset`으로 되돌린다. 위쪽 별은 시전 여부다. `/event entity @e[family=gleam] gleam:remove`로 정리할 수 있다. 기둥과 표적은 90초 뒤 사라진다.
+
+[실측값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/gleam.json) · [소환 기록과 진단](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/gleam-content.txt) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/gleam.md). 모바일, 멀티플레이, 다른 셰이더 및 색 관리 환경은 확인하지 않았다.
 
 ### Vibrant Visuals와 Fancy에서 빛나는 결정 파티클
 

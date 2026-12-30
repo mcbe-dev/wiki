@@ -512,3 +512,7 @@
 ## potpath
 
 [Target names and goal offsets for move_to_block](potpath.md)
+
+## gleam
+
+[Spell data, active colour and particle material comparison](gleam.md)

@@ -624,7 +624,7 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Limits: Particles cannot be seen through walls, are not rendered outside the simulation distance, and cannot hold text (use a named entity or floating text). Floating text and billboards that do not face the camera are unresolved. Removing fog with `"-defines": ["ENABLE_FOG"]` in a particle material did not work, and fog also tints particles. The particle render distance is about twice the entity one. Particles cannot affect the world, so entities handle logic. If it must be visible through walls, use an entity (Mojang maps do the same).
 - 3D shape particles: There were answers (2026-03, 2026-06) that particles cannot use 3D geometry so one particle per face is needed, and in 2026-10 a demonstration appeared that draws a cube whose rotation and size change through Molang variables with a single particle and uses it for distant 3D models. There is also an example drawing block-textured particles (1 entity, one face) with only Molang, and performance depends on the emitter count. It is also possible to make an entity follow with local position and expressions without a locator.
 - Rain and weather: Rain is particles, the vanilla rain particle is not in samples, and cannot be detected. Custom rain can splash at ground height with collision (excluding above entities). Split streaks and splashes into two particles or make ripples with a vanilla splash event. The rain lag in Wildlifecraft was due to 650 particles every 8 ticks and a double ground check (client). Fake weather uses script to show large per-biome particles near the player.
-- For deferred rendering cost, see the performance section of [VV settings files](./vv-settings.mdx). Earlier reports described both success with MER and a failure to glow with alpha materials `{single report}`. The [two-mode comparison](#crystal-particles-in-vibrant-visuals-and-fancy) shows when an alpha sprite was bright and which texture layouts failed. Using `query.spellcolor` in `particle_appearance_tinting` shifts the hue (red becomes magenta, no answer). There are reports that a custom particle material under VV was visible only up close, and that particles spawned from a locator appear at a different position under VV than on Fancy (unresolved, `{single report}`).
+- For deferred rendering cost, see the performance section of [VV settings files](./vv-settings.mdx). Earlier reports described both success with MER and a failure to glow with alpha materials `{single report}`. The [two-mode comparison](#crystal-particles-in-vibrant-visuals-and-fancy) shows when an alpha sprite was bright and which texture layouts failed. See [spell particle colours](#matching-spell-particle-colours) for a reproduction of red appearing magenta with a specific material and backdrop. There are reports that a custom particle material under VV was visible only up close, and that particles spawned from a locator appear at a different position under VV than on Fancy (unresolved, `{single report}`).
 - Beams: Use a single very long 2D particle with a long texture, two crossed particles rotated +45/-45 degrees and stretched, or a model. A directional beam particle gives the `emitter_shape_point` offset with `v.dir_x/y/z` and uses `facing_camera_mode: direction_z` and `custom_direction [v.dir_z, 0, -v.dir_x]`. `emitter_local_space` rotation true twists the beam, and you can also spawn from script and pass the rotation with MolangVariableMap. Using the same random value for x and z removed the triple beam artifact. For a single-particle line renderer such as block outlines there is `gfx:line`.
 - Trails: Fill gaps by making more particles per second and shrinking them more slowly (a performance cost), or spawn every frame in an animation loop.
 - Fake shadow: A client shadow stuck to the ground is imitated with a particle that moves down very fast with collision on (the edges look awkward).
@@ -633,6 +633,55 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Snowstorm: The standard particle editor (snowstorm.app). The preview accepts things the game rejects, cannot interpret variables defined by script, and loading may fail if the JSON has comments. In 3.3 (2026-11-04), the draw order of blend and additive and the evaluation order of update expressions were fixed. In some Blockbench versions Snowstorm particles broke and locator directions were flipped. Blockbench only previews particles and is not a particle editor. For a list of editors see [Modeling and texture tools](../tools/modeling.mdx).
 - Block particles: Blocks cannot emit particles beyond what vanilla already emits with a resource pack alone. To make barriers visible in survival mode, imitate it with a particle visible only inside barrier blocks.
 - `{measured}` `emitter_shape_entity_aabb` changes its emission range to follow the entity's collision box and `minecraft:scale` (checked on 0.3x0.3, 2x3, and scale-4 entities). A particle given `textureWrap: Repeat` through a material's `+samplerStates` looked the same as with the default material, so a UV-repeating beam does not work this way. Stationary particles spawned with `player.spawnParticle` last for `max_lifetime` but vanish on dimension change and rejoin ([record](../design/addon-technique-ideas.mdx#12-performance-and-more-rendering), Windows 1.26.65, 2026-12-07).
+
+### Matching spell particle colours
+
+**If a red spell looks magenta, check the material and backdrop first.** For a solid red, try a white texture, `particles_blend` and an alpha of 1. With `particles_add` the blue from a blue background remains in the result. Swapping channels alone cannot keep the same red across these backgrounds.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. Real `minecraft:behavior.summon_entity` attacks supplied the colours. Here are centre pixels in Fancy with a white 16×16 texture and `[255,0,0,255]`. Columns C and D use alpha 128.
+
+| Material and input | A over black | B over blue | D over blue, half alpha |
+| --- | --- | --- | --- |
+| Row 3 `particles_blend` | `#FF0000` | `#FF0000` | `#80007F` |
+| Row 5 `particles_add` | `#FF0000` | `#FF00FF` | `#8000FF` |
+| Row 6 `particles_alpha` | `#FF0000` | `#FF0000` | `#FF0000` |
+
+![On the Fancy board column B shows red on rows 3 and 6 and magenta on rows 4 and 5](/img/rendering/gleam/matched-first.png)
+
+The F at bottom left marks Fancy. Switching to a middle-grey texture on row 7 darkened A to `#800000`. The [Vibrant Visuals capture](/img/rendering/gleam/deferred-first.png) shows a D. Blue still contributed to B5 but brightness and the final pixels changed. The original question did not include a pack, so this establishes one way to reproduce the symptom.
+
+**Use different units for BP inputs and particle expressions.** For red in entity format 1.26.70, set `summon_choices[].particle_color` to `[255,0,0,255]` or `"#FFFF0000"`. Arrays are RGBA and strings use `#AARRGGBB`. Compare [D and E](/img/rendering/gleam/coding-first.png). `#FF0000FF` produced blue. An input of `[1,0,0,255]` gives only 1/255 red.
+
+- On the [format board](/img/rendering/gleam/versions-first.png), four groups of three show 1.21.50, 1.26.30, 1.26.40 and 1.26.70 in order. Each group tests `[255,0,0]`, `"#FF0000"` and `[255,0,0,255]`. The first two formats spawned all three actors, but the six-digit string had **zero alpha**. Row 4 shows alpha as grey. The last two formats loaded only the four-value array. The pack minimum stayed at 1.26.70 on one client.
+- In the RP particle's `components`, use the four members of [`q.spellcolor`](./molang.mdx) **as-is in the 0–1 range**. A single `"color": "query.spellcolor"` produced a colour string error and white sprites. On the [expression board](/img/rendering/gleam/syntax-first.png), row 1 uses four members, row 2 uses the single string and row 5 divides by 255 a second time. This example requires an actor-bound effect.
+
+import GleamLive from '@site/src/examples/GleamLive.mdx';
+
+<GleamLive />
+
+**The last colour can outlive the attack.** Existing particles changed with the [next spell on the same mob](/img/rendering/gleam/change-flip.png). Row 5, copied only when the emitter was created, stayed at its pre-cast black. The six actors on the right summoned with `do_casting: false` and supplied colour, yet their `q.is_casting` signal on row 6 remained off. For an alpha driven by `q.is_casting` use a material that supports translucency, such as `particles_blend`. The opaque texture remained visible at zero tint alpha with `particles_alpha` in this test.
+
+[Resetting at a cast boundary](/img/rendering/gleam/change-old.png) restored the queued colours across row 4. On row 1 only column H returned to green. The other eleven stayed pink. The next twelve children confirmed one green choice and eleven pink choices. Keep the queued property separate from the spell in progress.
+
+**To queue a colour before an attack**, define `gleam:r`, `gleam:g` and `gleam:b` as BP integer properties from 0 to 255 with `client_sync: true`. Update them with `set_property` in an event. Divide these values once. The `q.is_alive` guard covers the gap when the actor disappears before the last property evaluation.
+
+import GleamProperties from '@site/src/examples/GleamProperties.mdx';
+
+<GleamProperties />
+
+Build the `beacon` variant of the [script-free example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/gleam) and enable both packs. Face north on Normal difficulty and run the first two commands. Use the third while the star is lit.
+
+```mcfunction
+/summon gleam:prism ~ ~ ~-6 0 0
+/summon gleam:dummy ~ ~ ~-10 0 0
+/event entity @e[type=gleam:prism] gleam:rose
+```
+
+![The upper lens stays turquoise during the current spell and the lower lens previews the queued pink](/img/rendering/gleam/beacon-front-rose.png)
+
+When [both turn pink on a later cast](/img/rendering/gleam/beacon-front-pink.png), trigger `gleam:reset` to switch back. The star indicates casting. Clean up with `/event entity @e[family=gleam] gleam:remove`. Both the lamp and target expire after 90 seconds.
+
+[Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/gleam.json) · [Summons and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/gleam-content.txt) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/gleam.md). Mobile, multiplayer and other shaders or colour-management setups remain untested.
 
 ### Crystal particles in Vibrant Visuals and Fancy
 

@@ -2848,3 +2848,10 @@ python trials/addon-runtime/handbell-read.py
 5. `node trials/addon-runtime/potpath.mjs Potpath.mcaddon demo`는 스크립트 없는 BP·RP만 묶는다. 한 가지 목표만 가까이 놓고 약 6칸 앞에서 `/summon aw:potpath_beetle`로 [이동](../../static/img/design/addon-runtime/potpath/beetlestart.png)과 [도착](../../static/img/design/addon-runtime/potpath/beetle.png)을 본다. [양귀비를 심은 화분](../../static/img/design/addon-runtime/potpath/petal.png)도 가능하다. 표식 방식은 목표 한 칸 앞의 바닥을 금 블록으로 바꾸고 `/summon aw:potpath_guide`를 쓴다. [네 표식](../../static/img/design/addon-runtime/potpath/guide.png)의 예다. 직접 지정은 엔티티 형식 1.26.0, 금 블록은 1.26.70이고 팩의 최소 버전은 둘 다 1.26.70이다. 개체는 30초 뒤 사라진다. 표식은 직접 치운다.
 
 [네이티브 판독](../../native-notes/addon-runtime/potpath.md) · [검사](../../scripts/potpath.test.mjs)
+
+## gleam
+
+[주문 입자의 색 맞추기](../../docs/rendering/particles.mdx#matching-spell-particle-colours) · [재현과 조작](gleam/README.md) · [중심 픽셀](results/gleam.json) · [실제 소환과 진단](results/gleam-content.txt) · [네이티브](../../native-notes/addon-runtime/gleam.md)
+
+- `node trials/addon-runtime/gleam/build.mjs beacon gleam-demo`의 BP와 RP를 함께 켠다. `gleam:prism`과 `gleam:dummy`를 소환하고 별이 보일 때 `/event entity @e[type=gleam:prism] gleam:rose`를 실행한다. 아래쪽의 다음 주문 예약이 먼저 분홍으로 바뀐다. `/event entity @e[family=gleam] gleam:remove`로 치운다.
+- Windows 정식판 1.26.71.1 로컬 평지에서 흰 입자에 빨강을 주고 파란 뒤판 위에서 `particles_add`의 자홍과 `particles_blend`의 빨강을 대조했다. 엔티티 형식 4종과 12개 액터의 실제 주문 선택도 기록했다. 비교판은 지형을 바꾸며 로드 실패 대조군이 있다. `node --test scripts/gleam.test.mjs`로 97장을 확인한다.

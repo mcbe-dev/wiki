@@ -40,6 +40,7 @@ export function writePair(directory, namespace, stage, ids, populate, display = 
           ? [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: script.uuid, version }]
           : []),
       ],
+      ...(type === 'resources' && options.pbr && { capabilities: ['pbr'] }),
       ...(type === 'data' && {
         dependencies: [
           { uuid: ids[0], version },
