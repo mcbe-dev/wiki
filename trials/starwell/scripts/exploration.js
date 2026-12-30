@@ -5,7 +5,7 @@ export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"
 export const tips=["hint.0","hint.1","hint.2","hint.3"];
 export const implants=["auto","manual","speed"];
 export const moduleMax=60;
-export const doubleTapMs=600;
+export const doubleTapMs=600, askMs=3000;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
 export function archive() {
   return {records:[0,0,0,0],chips:0,modules:[0,0,0],flight:null,missions:0};
@@ -74,15 +74,25 @@ export function hitTrial(g,u,hit,i,rand) {
   relocate(g,u,rand);
   return "perfect";
 }
-function wear(g,u,z) {
+function wear(g,u,z,now) {
   const effect=u.t("wear."+z);
   if(g.records[z]<3) { u.note=u.t("needset",effect); return "deny"; }
   if(g.worn===z) { u.note=u.t("worn",effect); return "menu"; }
   if(u.trial) { u.note=u.t("finishtrial"); return "deny"; }
   const cost=g.worn<0 ? 0 : swapPrice;
+  if(cost && (u.askWear!==z || now>=u.askUntil)) {
+    u.askWear=z;
+    u.askUntil=now+askMs;
+    if(g.chips>=cost) {
+      u.hold=u.askUntil;
+      u.note=u.t("wearask",cost);
+      return "menu";
+    }
+  } else if(cost && now<u.askUntil-askMs+doubleTapMs) return "";
   if(g.chips<cost) { u.note=u.t("needchips",cost-g.chips); return "deny"; }
   g.chips-=cost;
   g.worn=z;
+  u.askUntil=0;
   u.note=u.t("worn",effect);
   return "buy";
 }
@@ -117,7 +127,7 @@ export function explore(g,u,i,now,rate,rand) {
       return "surge";
     }
   }
-  if(u.tab===2 && i>=120 && i<=123) return wear(g,u,i-120);
+  if(u.tab===2 && i>=120 && i<=123) return wear(g,u,i-120,now);
   if(u.tab===2 && i>=56 && i<=58) {
     const k=i-56,cost=modulePrice(g,k);
     if(g.modules[k]===moduleMax) { u.note=u.t("maxresearch"); return "deny"; }

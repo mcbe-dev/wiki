@@ -79,15 +79,26 @@ export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**p
 export const finished=g=>g.stars===maxStars && g.seals===allSeals;
 // A sealed tool buys itself while one level costs at most a tenth of the balance and leaves a funded voyage funded.
 export function automate(g,s,now) {
-  if(now<s.nextAuto) return;
+  if(now<s.nextAuto) return false;
   s.nextAuto=now+1000;
+  let bonus=false;
   for(let k=0;k<tools.length;k++) {
     if(!sealed(g,k) || vowed(g,k) || g.levels[k]>=maxLevel || cost(g,k)*10>g.dust) continue;
     const next=cost(g,k),voyage=price(g);
     if(g.dust>=voyage && g.dust-next<voyage) continue;
+    const leap=nearMilestone(g,k);
     g.dust-=next;
     g.levels[k]++;
+    if(leap && !bonus && !s.menu) {
+      bonus=true;
+      if(!s.tab && now>=s.accentUntil) accent(s,"X"+k,now);
+      if(now>=s.hold && !s.waiting && !s.trial) {
+        s.note=s.t("milestone",s.t(tools[k]),levelText(g,k),milestoneRate);
+        hold(s,now);
+      }
+    }
   }
+  return bonus;
 }
 function give(g,n) { g.dust+=n; g.total+=n; return n; }
 export function tick(g,now) {
@@ -108,7 +119,7 @@ export function preview(g,i,t,count=1) {
 // starts with + or - becomes an operator, so each value starts with P or _.
 export const lanes="ABCDE", impactWidth=8, amountWidth=9, idleImpact="_".repeat(impactWidth-1);
 export function start(g,t) { return {t,tab:0,trial:null,target:g.hits%5, combo:0, end:0, menu:0,
-  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0, prism:null, pick:0, turn:0, nextAuto:0, skipUntil:0,
+  impacts:[], cursor:0, first:0, waiting:0, note:t("welcome"), bulk:0, burst:0, prism:null, pick:0, turn:0, nextAuto:0, skipUntil:0, mark:0, askWear:-1, askUntil:0,
   hold:0, quietUntil:0, held:0, late:false,
   accent:"idle", accentUntil:0, nextComet:0, cometEnd:0, direction:-1, flightHeight:16, rare:false}; }
 // A result line stays while crystals are pressed. Every hit already shows its amount on the planet.
@@ -198,7 +209,7 @@ function accent(s,name,now,ms=520) {
 function reveal(g,s,z,before,plain,now) {
   const n=g.records[z];
   if(n===before) accent(s,plain,now,plain==="T" ? 1500 : 520);
-  else accent(s,(n===3 ? "E" : "R")+z,now,1500);
+  else accent(s,g.records.every(r=>r===3) ? "Y3" : (n===3 ? "E" : "R")+z,now,1500);
 }
 const skipMs=3000;
 function claim(g,s,now) {
@@ -224,6 +235,7 @@ function claim(g,s,now) {
   s.skipUntil=0;
   if(goal.contract) deal(g,(g.deal.k+1)%contracts.length);
   else if(++g.goal===contractsFrom) deal(g,0);
+  if(!goal.contract && g.goal===goals.length) accent(s,"Y4",now,1500);
   return goal.done ? "surge" : "menu";
 }
 function overcharge(g,s,now) {
@@ -238,14 +250,17 @@ function overcharge(g,s,now) {
   accent(s,"B",now);
   return "travel";
 }
+const starMarks=[10,25,50];
 function rebirth(g,s,now) {
   const {v,time,dust,levels,zone,...kept}=g,seals=earnedSeals(g),won=seals!==g.seals;
   Object.assign(g,fresh(now),kept,freshRoute(),{stars:nextStars(g,maxStars),seals,vow:s.pick,nature:nextNature(g,s.turn),chips:g.chips-turnPrice*s.turn});
   g.levels=[0,1,2].map(k=>k<2 && !vowed(g,k) ? headStart(g) : 0);
+  const last=finished(g) || (g.stars===maxStars && kept.stars<maxStars);
+  const mark=starMarks.findIndex(n=>kept.stars<n && n<=g.stars);
   Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:learnable(g) ? 3 : 0,
-    note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : s.t("reborn",s.t("nature."+g.nature),s.t("gift."+g.nature))});
+    note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : last ? s.t("ending",maxStars) : s.t("reborn",s.t("nature."+g.nature),s.t("gift."+g.nature))});
   quiet(s,now);
-  accent(s,"N",now,1500);
+  accent(s,last ? "W" : mark<0 ? "N" : "Y"+mark,now,last ? 2600 : 1500);
   return "born";
 }
 // Turning past the last nature or past the available chips returns to the free one.
@@ -341,10 +356,12 @@ function press(g,s,i,now,rand) {
     const surge=hit && s.combo%5===0;
     const n=give(g,power(g)*(hit ? surge ? surgeRate(g) : goldRate(g) : 1)*(boosted?burstRate(g):1));
     if(!boosted) addCharge(g,hit?5:1);
+    if(s.combo===1) s.mark=g.best;
+    const record=hit && !s.trial && s.mark>=prismStep && s.combo===s.mark+1;
     g.best=Math.max(g.best,s.combo);
     g.hits++;
     impact(s,i,tint,n,now);
-    if(surge && now>=s.accentUntil) accent(s,"F"+i,now);
+    if((surge || record) && now>=s.accentUntil) accent(s,"F"+i,now);
     if(s.trial && hit) s.hold=0;
     if(now>=s.hold) s.note=!s.trial && !g.bursts && g.charge===chargeFull ? s.t("how.burst") : surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
     if(s.trial) {
@@ -352,6 +369,7 @@ function press(g,s,i,now,rand) {
       if(result==="travel") reveal(g,s,g.zone,before,"T",now);
       return result;
     }
+    if(record) { s.note=s.t("record",s.combo); return "surge"; }
     return surge ? "chain" : hit ? "perfect" : "mine";
   }
   if(s.tab!==0) return "";

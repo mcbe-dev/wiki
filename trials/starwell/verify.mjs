@@ -194,5 +194,12 @@ for(const [texture,chains] of spun) {
     }
   }
 }
+const covers=(o,x=0,y=0)=>{
+  const cx=x+(o.offset?.[0]??0),cy=y+(o.offset?.[1]??0),[w,h]=o.size??[0,0];
+  return (o.type==="image" && w>=640 && Math.abs(cx)<w/2 && Math.abs(cy)<h/2 ? 1 : 0)+
+    (o.controls??[]).reduce((n,c)=>n+covers(Object.values(c)[0],cx,cy),0);
+};
+assert.deepEqual([0,1,2,3].map(k=>covers(ui["backdrop"+k])),[2,4,4,3]);
+assert.equal(covers(ui.pause),1);
 assert.ok(get("mcaddon").length<1000000);
 console.log("Pack dependencies, textures, touch title, "+inputs.length+" inputs, world and size OK");

@@ -63,7 +63,16 @@ function button(i,x,y,w,h,face,keys=[]) {
 }
 const keys=["menu_cancel","menu_inventory_cancel"];
 const art=(id,w,h)=>img(id,0,0,w,h);
-const sky=[box(ink,0,0,2500,1600),img("sky",0,0,1280,720,1),img("sky",0,0,640,360,2)];
+// Four strips leave out the middle that another layer covers, so a phone does not paint it twice.
+const around=(w,h,holeW,holeH,face)=>{
+  const side=(w-holeW)/2,edge=(h-holeH)/2;
+  return [face(0,-(holeH+edge)/2,w,edge),face(0,(holeH+edge)/2,w,edge),
+    face(-(holeW+side)/2,0,side,holeH),face((holeW+side)/2,0,side,holeH)];
+};
+const farSky=around(1280,720,544,272,(x,y,w,h)=>({...img("sky",x,y,w,h,0),keep_ratio:false,
+  uv:[(x-w/2+640)*.375,(y-h/2+360)*.375],uv_size:[w*.375,h*.375]}));
+const sky=[group(0,0,2500,1600,around(2500,1600,1120,560,(x,y,w,h)=>box(ink,x,y,w,h,0))),
+  group(0,0,1280,720,farSky,1),img("sky",0,0,640,360,2)];
 const sw={namespace:ns,empty:{type:"panel",size:[18,18]}};
 // Chains run entirely on the client. Hold the first value through the delay.
 function motion(id,anim_type,from,to,duration,easing="out_cubic",delay=0) {
@@ -103,7 +112,10 @@ const touch=node=>({...node,ignored:"(not $touch)"});
 const desktop=node=>({...node,ignored:"$touch"});
 const head={binding_name:"#hud_title_text_string",binding_condition:"always"};
 const titleIs=id=>"(#hud_title_text_string = 'SW:"+id+"')";
-const titleMode=(id,items)=>({...group(0,0,...full,items,5),bindings:[head,bind(titleIs(id))]});
+const titled=["launch","options","ready","pause"],zones=[0,1,2,3];
+const titleIn=ids=>"("+ids.map(titleIs).join(" or ")+")";
+const titleMode=(id,items)=>({...group(0,0,...full,items,5),bindings:[head,bind(titleIn(zones.map(k=>id+k)))]});
+const titlePlanets=f=>zones.map(k=>({...f(k),bindings:[head,bind(titleIn(titled.map(id=>id+k)))]}));
 // flip_book reads one row only, so a grid sheet needs one held uv step per cell.
 for(const [name,spec] of Object.entries(sheets)) {
   const steps=cells(spec);
@@ -123,7 +135,7 @@ loop("sway","offset",[-3,0],[3,0],5);
 loop("far","offset",[3,1],[-3,-1],23);
 loop("start","alpha",0,.18,.9);
 const nebula=["1f7f86","a8361f","6a3fae","6f8fd8"];
-const tinted=(color,neb,...veil)=>[...[2,1].map(n=>({...img("sky",0,0,640*n,360*n,0),color:rgb(color)})),...(veil.length ? [box(veil[0],0,0,2500,1600,0,veil[1])] : []),neb];
+const tinted=(color,neb,...veil)=>[...[...farSky,img("sky",0,0,640,360,0)].map(part=>({...part,color:rgb(color)})),...(veil.length ? [box(veil[0],0,0,2500,1600,0,veil[1])] : []),neb];
 const air=(i,alpha)=>({...img("neb",0,0,640,360,0),color:rgb(nebula[i]),alpha});
 const skies=[
   [air(0,.45)],
@@ -184,9 +196,9 @@ sw.pointUp.next="@starwell.pointDown";
 // The client keeps drawing this title below the open game, so the art stops once the game covers it.
 const uncovered=node=>({...node,bindings:[head,bind("(not "+titleIs("cover")+")")]});
 const title=group(0,0,...full,[
-  ...sky,desktop(uncovered(group(0,0,380,210,[planet(0,...planetStart.desktop,3),...titleText]))),
-  touch(uncovered(group(0,0,380,210,[planet(0,...planetStart.touch,3),...mobileText]))),
-  uncovered(group(0,0,380,210,backdrop(0),3)),
+  ...sky,desktop(uncovered(group(0,0,380,210,[...titlePlanets(k=>planet(k,...planetStart.desktop,3)),...titleText]))),
+  touch(uncovered(group(0,0,380,210,[...titlePlanets(k=>planet(k,...planetStart.touch,3)),...mobileText]))),
+  ...titlePlanets(k=>group(0,0,380,210,backdrop(k),3)),
   titleMode("launch",[
     desktop(group(0,0,380,210,[...startFace(83,40,140),label("starwell.start",83,42,140,ink,1,6)])),
     desktop(label("starwell.settingshint",83,66,170,blue,.95)),
@@ -197,7 +209,7 @@ const title=group(0,0,...full,[
   titleMode("pause",[touch(label("starwell.touchpause",83,34,174,gold)),desktop(label("starwell.settingshint",83,34,172,gold)),
     label("starwell.vreturn",83,51,174,teal,.93)])
 ]);
-const titleVisible="("+["launch","options","ready","pause","cover"].map(titleIs).join(" or ")+")";
+const titleVisible=titleIn([...titled.flatMap(id=>zones.map(k=>id+k)),"cover"]);
 sw.launch={...title,layer:78,bindings:[head,bind(titleVisible)]};
 const mod=(array_name,value)=>({modifications:[{array_name,operation:"insert_back",value}]});
 write("hud_screen",{namespace:"hud",
@@ -329,15 +341,26 @@ for(let z=1;z<4;z++) {
   ]);
   for(let k=0;k<2;k++) flashes["Z"+z+k]="arrival"+z;
 }
-sw.nova=group(0,0,380,210,[
+const nova=[
   animate(box("e9dcff",0,0,2500,1600),motion("novaFlash","alpha",.45,0,.35)),
   group(-94,-2,1,1,[ringOut("novaGold",gold,.05),ringOut("novaViolet",violet,.2),
     animate(img("nova",0,0,12,12,3),motion("novaSize","size",[12,12],[96,96],.5,"out_back"),
       motion("novaFade","alpha",1,0,.5,"in_quad",.5)),
-    ...chipMotion.slice(0,8).map(([drift,fall,fade])=>animate(group(0,0,1,1,[animate(img("chip_gold",0,0,7,8),fall)],4),drift,fade))]),
-  ...banner("starwell.birth")
+    ...chipMotion.slice(0,8).map(([drift,fall,fade])=>animate(group(0,0,1,1,[animate(img("chip_gold",0,0,7,8),fall)],4),drift,fade))])
+];
+for(const [key,text] of [["N","birth"],...["stars10","stars25","stars50","relicsall","goalsall"].map((text,k)=>["Y"+k,text])]) {
+  sw["nova"+key]=group(0,0,380,210,[...nova,...banner("starwell."+text)]);
+  for(let k=0;k<2;k++) flashes[key+k]="nova"+key;
+}
+sw.finale=group(0,0,380,210,[
+  animate(box("ffe9b0",0,0,2500,1600),motion("finaleFlash","alpha",.6,0,.9)),
+  group(-94,-2,1,1,[...[gold,teal,violet,red,blue].map((color,k)=>ringOut("finaleRing"+k,color,.05+.4*k)),
+    animate(img("nova",0,0,12,12,3),motion("finaleSize","size",[12,12],[132,132],.7,"out_back"),
+      motion("finaleFade","alpha",1,0,.7,"in_quad",1.5))]),
+  bannerPart("finalePlate",1.6,.25,[plate(ink,0,0,180,21)],1),
+  bannerPart("finaleText",1.5,.12,[box(gold,0,-10,168,1),box(gold,0,10,168,1),label("starwell.complete",0,2,176,gold,1.4)],3)
 ]);
-flashes.N0=flashes.N1="nova";
+flashes.W0=flashes.W1="finale";
 const novaPop=(name,to)=>animate(img("nova",0,0,10,10,2),motion(name+"Size","size",[10,10],[to,to],.3,"out_back"),motion(name+"Fade","alpha",1,0,.28,"in_quad",.14));
 points.slice(0,5).forEach(([x,y],i)=>{
   sw["blast"+i]=group(0,0,380,210,[group(x,y,1,1,[novaPop("blast",64),ringOut("blastRing",gold,.04)])]);
@@ -399,7 +422,7 @@ function tab(j) {
       [plate(panel,0,0,39,20,0),...themed(0,0,39,20,theme=>[plate(theme.fill,0,0,39,20)],-1)]),
     when(59,j,0,0,39,20,[plate("235663",0,0,39,20),box(teal,0,9,33,2,2)],14),
     j===1?live(82,0,1,39,white,.9,18):label("starwell."+["gear","","archive","star"][j],0,1,39,white,.9,18),
-    ...(j?[has(["","f1","m9","t1"][j],15,-6,5,5,[{...box(gold,0,0,4,4),anims:["@starwell.glowUp"]}],19)]:[])
+    has(["r2","f1","m9","t1"][j],15,-6,5,5,[{...box(gold,0,0,4,4),anims:["@starwell.glowUp"]}],19)
   ],10);
 }
 function tile(i,x,y,w,h,c) {

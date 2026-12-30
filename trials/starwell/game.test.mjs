@@ -673,18 +673,25 @@ test("only a complete relic can be worn, the first is free and a swap costs chip
   assert.equal(act(g,u,120,0),"buy");
   assert.equal(rate(g),base[0]*2);
   g.chips=swapPrice-1;
+  const swap=(i,now)=>(act(g,u,i,now),act(g,u,i,now+doubleTapMs));
   assert.equal(act(g,u,122,0),"deny");
+  assert.equal(u.askWear,2);
   g.chips=swapPrice*3;
-  act(g,u,122,0);
+  assert.equal(act(g,u,123,5000),"menu");
+  assert.equal(act(g,u,123,5000+doubleTapMs-1),"");
+  assert.equal(act(g,u,122,6000),"menu");
+  assert.equal(act(g,u,122,9000),"menu");
+  assert.equal(g.chips,swapPrice*3);
+  assert.equal(act(g,u,122,9000+doubleTapMs),"buy");
   assert.equal(rate(g),base[0]);
   assert.equal(cometSeconds(g),base[1]*4);
-  act(g,u,123,0);
+  swap(123,10000);
   assert.equal(surgeRate(g),base[2]+25);
-  act(g,u,121,0);
+  swap(121,11000);
   assert.equal(g.chips,0);
   act(g,u,u.target,0);
   assert.equal(g.charge,10);
-  assert.deepEqual(read(JSON.stringify(g),0),g);
+  assert.deepEqual(read(JSON.stringify(g),g.time),g);
   g.records[1]=2;
   assert.throws(()=>read(JSON.stringify(g),0));
 });
@@ -946,12 +953,15 @@ test("the longest lines stay inside their labels",()=>{
     const wear=longest(t,each("wear",4,k=>k)),natureLines=[0,1,2,3].map(k=>t("nature",t("nature."+k),t("gift."+k)));
     const lines=[
       ...natureLines.flatMap(line=>[[line+"   ·   "+t("seals",3),260,.9],...[1,2,3].map(k=>[line+"   ·   "+t("vow."+k),260,.9])]),
+      ...natureLines.map(line=>[line+"   ·   "+t("done"),260,.9]),
+      [t("ending",maxStars),178,.95],[t("complete"),176,1.4],[t("record",9999),178,.95],
+      [t("wearask",swapPrice),178,.95],...[0,1,2,3].map(k=>[t("weareffect",t("relic."+k),t("wear."+k)),164,.83]),
       [t("worn",wear),178,.95],[t("needset",wear),178,.95],[t("vowwon",tool),178,.95],
       ...[0,1,2,3].map(k=>[t("reborn",t("nature."+k),t("gift."+k)),178,.95]),
       [t("milestone",tool,"Lv. 60",11.39),178,.95],[t("deeper",15,20,60),178,.95],[t("charging",95),178,.95],
       [t("depthup",14,20,60,15),150,.85],[t("depth",15,20,60),150,.85],[t("prism","999.9M"),156,1.12],[t("prismkeep","999.9M"),156,1.12],
       ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",92,tool)+" · "+t(key),272,.92]),
-      ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon"].map(key=>[t(key),176,1.4]),
+      ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon","stars50","relicsall","goalsall"].map(key=>[t(key),176,1.4]),
       ...["wrong","wrongmirror","how.burst","how.comet"].map(key=>[t(key),178,.95]),
       ...["auto","manual","speed"].flatMap(k=>[[t(k)+"  +1500%",97,.89],[t("research",t(k),1500),178,.95]]),[t("cost",98),42,.92],
       ...goals.flatMap((goal,k)=>k<contractsFrom ? [] : [[t("nextgoal",t("goal."+k),goal.need,goal.need),178,.95]]),
@@ -1046,6 +1056,45 @@ test("a relic piece, a full relic and a deeper trial each show their own effect"
   act(g,u,55,51000); assert.match(u.accent,/^R1/);
   g.flight={kind:1,zone:1,duration:1000,end:53000,reward:5};
   act(g,u,55,54000); assert.match(u.accent,/^H/);
+});
+test("automatic levels announce only a tool bonus",()=>{
+  const g={...fresh(0),stars:5,seals:7,dust:1e6,levels:[7,0,0]},u=start(g);
+  assert.equal(automate(g,u,3000),false);
+  assert.equal(u.accent,"idle");
+  assert.equal(automate(g,u,4000),true);
+  assert.match(u.accent,/^X0/);
+  assert.equal(u.note,ko("milestone",ko("tool.0"),"Lv. 10",1.5));
+  Object.assign(g,{levels:[8,0,0]});
+  u.tab=1;u.accent="idle";
+  assert.equal(automate(g,u,5000),true);
+  assert.equal(u.accent,"idle");
+});
+test("star marks, the last star and the last seal show their own effect",()=>{
+  const born=(stars,seals=0,vow=0)=>{
+    const g={...fresh(0),stars,seals,vow,zone:3,records:[1,1,1,1]},u=start(g);
+    g.dust=price(g);
+    act(g,u,8,1000);act(g,u,11,2000);
+    return u.accent.slice(0,-1);
+  };
+  assert.deepEqual([born(0),born(9),born(8,4,3),born(24),born(49),born(97),born(98),born(99,3,3),born(99,1,3)],
+    ["N","Y0","Y0","Y1","Y2","N","W","W","N"]);
+});
+test("the last relic and the last goal show their own banner",()=>{
+  const g={...fresh(0),records:[3,3,3,2],flight:{kind:0,zone:3,duration:1000,end:1000,reward:0}},u=start(g);
+  u.tab=1;act(g,u,55,2000);
+  assert.match(u.accent,/^Y3/);
+  Object.assign(g,{goal:goals.length-1,depth:[10,10,10,10],deal:{k:0,from:0}});
+  act(g,u,91,9000);
+  assert.match(u.accent,/^Y4/);
+  assert.equal(g.goal,goals.length);
+});
+test("a streak record is announced once per streak and never in the first one",()=>{
+  const g={...fresh(0),best:10},u=start(g),seen=[];
+  for(let k=1;k<14;k++) if(act(g,u,u.target,k*500)==="surge") seen.push(u.combo);
+  assert.deepEqual(seen,[11]);
+  assert.equal(u.note,ko("record",11));
+  const h=fresh(0),v=start(h);
+  for(let k=1;k<14;k++) assert.notEqual(act(h,v,v.target,k*500),"surge");
 });
 test("a tool bonus level shows its own effect",()=>{
   const g=fresh(0),u=start(g);

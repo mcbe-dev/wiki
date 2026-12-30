@@ -23,7 +23,7 @@ function marker(i) {
 function showTitle(s,title=s.title) {
   s.title=title;
   lock.sync(s);
-  s.player.onScreenDisplay.setTitle("SW:"+title,{fadeInDuration:0,fadeOutDuration:0,stayDuration:1728000});
+  s.player.onScreenDisplay.setTitle("SW:"+(title==="cover" ? title : title+s.g.zone),{fadeInDuration:0,fadeOutDuration:0,stayDuration:1728000});
 }
 function save(s) {
   if (s.player.isValid) s.player.setDynamicProperty(KEY,JSON.stringify(s.g));
@@ -131,7 +131,7 @@ function render(s,now) {
   set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
     t("vowcost",Math.round((1-vowRate(earned,u.pick))*100),t(tools[u.pick-1]))+" · "+
     t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain"));
-  set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
+  set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : finished(g) ? t("done") : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
@@ -161,7 +161,7 @@ function render(s,now) {
   set(86,g.records[z]===3 ? t("scan",digChips(g,z)) : t("dig"));
   set(87,t("cargo",cargoSeconds(g)));
   set(82,t(flight && now>=flight.end ? "return" : "explore"));
-  set(83,g.worn<0 && g.records.includes(3) ? t("wearhint") :
+  set(83,now<u.askUntil ? t("weareffect",t(relics[u.askWear]),t("wear."+u.askWear)) : g.worn<0 && g.records.includes(3) ? t("wearhint") :
     natureLine || t("summary",g.records.reduce((a,b)=>a+b,0),g.missions));
   set(84,flight?.kind ? t("dustreward",fmt(flight.reward)) :
     flight && g.records[flight.zone]===3 ? t("fullreward",digChips(g,flight.zone)) : t("relicreward"));
@@ -169,7 +169,7 @@ function render(s,now) {
   set(112,mastered(g) ? t("mastered") : t("points",starPoints(g)));
   set(113,t("stars",g.stars,g.stars+1));
   const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
-  const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,u1:g.levels[1]>=9,
+  const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,r2:affordable>7,u1:g.levels[1]>=9,
     t1:learnable(g),y0:closed,y1:!closed,x1:!!u.trial,f1:!!flight && now>=flight.end,
     m9:research.some(Boolean) || (g.worn<0 && g.records.includes(3))};
   // The sun in the sky and on the confirmation screen shows the nature of the star.
@@ -260,13 +260,13 @@ function welcomeBack(s,now) {
   u.note=gone>awayHours(g)*3600000 ? u.t("awaymax",fmt(income),awayHours(g)) : u.t("away",fmt(income));
   hold(u,now,4000);
 }
-// Announce what starts on its own: a comet, a finished goal or a returned ship.
+// Announce what starts on its own: a comet, a finished goal, a returned ship or a funded voyage.
 function cue(s) {
-  const flying=s.cache[47]!=="0",ready=["f1","r1"].filter(k=>s.cache[85].includes(k)).length,before=s.heard;
+  const flying=s.cache[47]!=="0",ready=["f1","r1","r2"].filter(k=>s.cache[85].includes(k)),before=s.heard;
   s.heard=s.u.menu ? null : {flying,ready};
   if(!before || !s.heard) return;
   if(flying && !before.flying) s.player.playSound("firework.twinkle",{volume:.25});
-  else if(ready>before.ready) s.player.playSound("note.pling",{volume:.25});
+  else if(ready.some(k=>!before.ready.includes(k))) s.player.playSound("note.pling",{volume:.25});
 }
 function update(s) {
   const {box,player:p,g,u}=s;
@@ -325,7 +325,7 @@ function update(s) {
   }
   if(u.menu===3) return;
   if(s.refresh>0) s.refresh--;
-  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); automate(g,u,now); render(s,now); cue(s); }
+  if(changed || s.refresh>0 || s.age%4===0) { tick(g,now); if(automate(g,u,now)) p.playSound(sound.buy,{volume:.25,pitch:1.5}); render(s,now); cue(s); }
   if(u.late) {
     u.late=false;
     p.playSound(sound.deny,{volume:.4});
