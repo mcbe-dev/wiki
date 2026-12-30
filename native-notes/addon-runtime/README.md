@@ -552,3 +552,7 @@
 ## oriel
 
 [Literal bone names and nested block visibility](oriel.md)
+
+## azimuth
+
+[Camera replay and key validation](azimuth.md)

@@ -258,6 +258,31 @@ import JambRay from '@site/src/examples/JambRay.mdx';
 - **폼 뒤에서 도는 카메라**: `system.runInterval`에서 매 틱 플레이어 둘레의 위치를 계산해 `player.camera.setCamera("minecraft:free", { location, facingEntity: player, easeOptions: { easeType: EasingType.Linear, easeTime: 0.5 } })`를 부르고 `ActionFormData`를 띄운다. 폼이 닫히면 `system.clearRun`과 `player.camera.clear()`를 부른다. `{단일 보고}`
 - **탑승 카메라**: 스크립트로 카메라를 바꾸려면 실험 카메라 기능이 필요했고, 반복 카메라 커맨드가 `/camera @s clear`를 덮어쓴다. 빠른 탈것을 free 카메라 + 텔레포트로 따라가면 떨림(미해결). 사망 카메라는 제거 불가(즉시 리스폰 + 자체 연출). 인벤토리를 강제로 닫는 깔끔한 방법 없음(피해/차원 변경; `/camera fade`로는 안 닫힘).
 
+#### 카메라 스플라인을 다시 재생할 때
+
+**각도 변수가 바뀌어도 화면이 그대로라면, 먼저 두 재생의 시작 간격을 확인한다.** [`Camera.playAnimation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/camera?view=minecraft-bedrock-stable#playanimation) 호출 직전에 `clear()`를 하고 `minecraft:free`를 다시 설정해도 이전 방향이 남는 경우가 있었다. 다음 요청은 별도로 저장하고 첫 재생이 끝난 뒤에 시작한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 새 로컬 평지, 크리에이티브, 실험 기능 끔, BP 하나, 안정 `@minecraft/server` 2.12.0. A는 5초간 0°를 유지하는 수직 경로다. B에는 두 회전 키 모두 새 각도를 넣었다. 아래 화면의 B와 틱은 스크립트가 보낸 단계와 경과 시간이다. 실제 시선은 북쪽 파랑, 서쪽 연두, 남쪽 빨강, 동쪽 노랑 벽으로 구분했다.
+
+| B를 시작한 시점 | 요청과 화면 대조 |
+| --- | --- |
+| A 시작 40틱 뒤 | 새 경로에 90°를 보냈고 수신한 두 키도 모두 90°였다. [B 시작 86틱 뒤](/img/design/addon-runtime/azimuth/b-fresh-3.png)에도 0°의 파란 벽이었다. [같은 경로 객체](/img/design/addon-runtime/azimuth/b-shared-2.png)를 써도, [지우고 5틱 더 기다려도](/img/design/addon-runtime/azimuth/b-gap-2.png) 관찰한 화면에는 파랑이 남았다. |
+| 99틱 뒤 | [18번 시험](/img/design/addon-runtime/azimuth/b-bound3-2.png)에서 B는 180°였지만 B 시작 48틱 뒤에도 파랑이었다. |
+| 100틱 뒤 | B에 90°를 준 [새 객체](/img/design/addon-runtime/azimuth/b-bound4-2.png)는 연두, [재사용한 객체](/img/design/addon-runtime/azimuth/b-bound20-2.png)는 파랑이었다. 두 화면 모두 B 시작 48틱 뒤다. 이 한 쌍으로 원인을 객체 재사용으로 좁힐 수는 없다. |
+| 120틱 뒤 | [23번 시험](/img/design/addon-runtime/azimuth/b-bound8-2.png)에서 B는 90°였고 연두가 보였다. 시연 팩에서도 마지막 요청이 적용됐다. |
+
+**일반 카메라의 수평 각도와 맞추려면** 여기서는 `180 - yaw`를 한 바퀴 안으로 정리했다. `setCamera`에서 0°는 남쪽, 이 스플라인에서 0°는 북쪽이었다. 네 방향과 중간 각도 여섯 개에서 중앙에 보인 벽이 맞았다. 두 키의 각도가 같으면 위로 이동하는 동안 방향이 고정된다. 회전하려면 키마다 다른 값을 준다.
+
+import Azimuth from '@site/src/examples/Azimuth.mdx';
+
+<Azimuth />
+
+진행률과 회전 모두 첫 키를 0초에 두고 다음 키는 앞 키보다 **0.05초 넘게** 뒤에 둔다. 두 종류 모두 0.05초는 오류가 났고 0.051초는 호출이 통과했다. 이는 스크립트가 값을 받는 조건이다.
+
+[시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#azimuth)은 일반 카메라 각도를 받는다. 위쪽을 세 칸 이상 비우고 `/scriptevent aw:azimuth 0` 실행 직후 마지막 숫자를 180, 90으로 바꿔 두 번 더 실행한다. [대기한 마지막 요청](/img/design/addon-runtime/azimuth/demo-next.png)만 첫 시작 120틱 뒤 [재생됐다](/img/design/addon-runtime/azimuth/demo-second.png). `/scriptevent aw:azimuth stop`으로 카메라와 대기 요청을 지운다. 기존 대기 시간은 유지한다.
+
+120틱은 예제에서 선택한 여유 시간이다. 틱과 화면의 시간은 다를 수 있다. 수신 이후 이전 방향이 남는 내부 원인, 수평 이외 회전, 모바일과 원격 플레이는 미확인이다. [게임 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/azimuth.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/azimuth.md)
+
 #### 디버그 도형과 TextPrimitive
 
 - **`@minecraft/debug-utilities`**(beta 전용): `DebugShape` 하위 클래스(`DebugArrow/Box/Circle/Line/Text`), `new DebugBox(minCorner)` + `bound = {x,y,z}`(크기이지 모서리 아님), `timeLeft`, 소문자 `debugDrawer.addShape(box)`. `location`은 읽기 전용이고 `setLocation()`에 dimension을 안 주면 모든 차원에 렌더되므로 프로토타입 패치로 `location` setter가 `this.dimension`을 보존하게. `rotation`은 비정적 도형(box)에서 동작 안 함, `DebugText.rotation`은 `useRotation = true`로 동작. `visibleTo`(플레이어 배열, 26.0.x changelog). `depthTest`가 블록 뒤 텍스트를 숨기지 못했음. 디버그 선은 `.scale` 무시(두꺼운 선은 여러 줄이라 비쌈), 그래도 엔티티/파티클보다 싼 외곽선 수단. 비주얼 비브런트에서는 디버그 색 무시. Realms에서는 한때 설정 실수로 비활성. 문서: `https://stirante.com/script/debug-utilities/1.0.0-beta.1.26.40-preview.31/classes/DebugText.html`

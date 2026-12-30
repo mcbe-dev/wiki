@@ -258,6 +258,31 @@ Call `remove()` in a writable phase only if `findDoorMarker(dimension, location,
 - **Camera orbiting behind a form**: In `system.runInterval`, compute a position around the player every tick and call `player.camera.setCamera("minecraft:free", { location, facingEntity: player, easeOptions: { easeType: EasingType.Linear, easeTime: 0.5 } })`, then show the `ActionFormData`. When the form closes, call `system.clearRun` and `player.camera.clear()`. `{single report}`
 - **Ride camera**: To change the camera by script, the experimental camera features were needed, and repeated camera commands overwrite `/camera @s clear`. Following a fast mount with a free camera + teleport jitters (unresolved). The death camera cannot be removed (instant respawn + your own presentation). There is no clean way to force-close the inventory (damage/dimension change; `/camera fade` does not close it).
 
+#### Replaying a camera spline
+
+**When the angle changes in script but the view stays put, check how far apart the two starts were.** Calling `clear()` and setting `minecraft:free` again just before [`Camera.playAnimation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/camera?view=minecraft-bedrock-stable#playanimation) sometimes left the old direction visible. Keep the next request separately and start it after the first shot ends.
+
+`{measured}` Windows retail 1.26.71.1, fresh local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. Shot A rises vertically for five seconds at 0°. Shot B has a new angle on both rotation keys. The action bar reports the requested stage and elapsed script ticks. We identified the actual view by the wall in the centre. Blue is north, lime west, red south and yellow east.
+
+| Start of B | Request and visible wall |
+| --- | --- |
+| 40 ticks after A | A fresh path requested 90°. Both received keys also held 90°. [86 ticks into B](/img/design/addon-runtime/azimuth/b-fresh-3.png) the view was still blue, as for 0°. [Reusing the path](/img/design/addon-runtime/azimuth/b-shared-2.png) and [waiting five more ticks after clearing](/img/design/addon-runtime/azimuth/b-gap-2.png) also left blue visible in the sampled frames. |
+| 99 ticks | [Run 18](/img/design/addon-runtime/azimuth/b-bound3-2.png) requested 180° but still faced blue 48 ticks into B. |
+| 100 ticks | Two 90° requests showed lime with a [fresh object](/img/design/addon-runtime/azimuth/b-bound4-2.png) and blue with a [reused one](/img/design/addon-runtime/azimuth/b-bound20-2.png), both 48 ticks into B. This pair alone cannot establish object reuse as the cause. |
+| 120 ticks | [Run 23](/img/design/addon-runtime/azimuth/b-bound8-2.png) requested 90° and showed lime. The demo also applied its last pending request. |
+
+**To match ordinary horizontal yaw**, wrap `180 - yaw` into one revolution in this setup. Zero faced south with `setCamera` and north on this spline. The centre wall matched at four cardinal and six intermediate angles. Equal angles on both keys hold the view steady during the ascent. Use different angles to turn.
+
+import Azimuth from '@site/src/examples/Azimuth.mdx';
+
+<Azimuth />
+
+Start both progress and rotation at zero seconds and leave **more than 0.05 seconds** between adjacent keys. For each kind, 0.05 seconds threw and 0.051 seconds was accepted. This measures validation at the script boundary.
+
+The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#azimuth) accepts ordinary camera yaw. Leave at least three blocks of headroom. Run `/scriptevent aw:azimuth 0` and immediately repeat with 180 and 90. Only the [last pending request](/img/design/addon-runtime/azimuth/demo-next.png) [played](/img/design/addon-runtime/azimuth/demo-second.png) 120 ticks after the first start. `/scriptevent aw:azimuth stop` clears the camera and pending request. The current waiting period still runs out.
+
+The 120 ticks include a margin chosen for this sample. Script ticks and display time can diverge. The cause of the retained direction after receipt, non-horizontal rotations, mobile and remote play remain unverified. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/azimuth.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/azimuth.md)
+
 #### Debug shapes and TextPrimitive
 
 - **`@minecraft/debug-utilities`** (beta only): `DebugShape` subclasses (`DebugArrow/Box/Circle/Line/Text`), `new DebugBox(minCorner)` + `bound = {x,y,z}` (a size, not a corner), `timeLeft`, lowercase `debugDrawer.addShape(box)`. `location` is read-only, and if you do not give `setLocation()` a dimension, it renders in all dimensions, so prototype patch so the `location` setter preserves `this.dimension`. `rotation` does not work on non-static shapes (box), and `DebugText.rotation` works with `useRotation = true`. `visibleTo` (a player array, 26.0.x changelog). `depthTest` could not hide text behind blocks. Debug lines ignore `.scale` (thick lines are several lines, so expensive), but they are still a cheaper outline method than entities/particles. Debug colors are ignored under Vibrant Visuals. Once disabled on Realms because of a settings mistake. Documentation: `https://stirante.com/script/debug-utilities/1.0.0-beta.1.26.40-preview.31/classes/DebugText.html`
