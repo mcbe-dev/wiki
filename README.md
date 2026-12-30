@@ -11,7 +11,13 @@ Build Minecraft Bedrock add-ons and servers with examples you can run. Follow a 
 | [![Kart with countersteering front wheels](static/img/design/motion-kart-drift.png)](https://wiki.mcbe.dev/en/guides/motion-kart/) | [![A slider showing different local and server values](static/img/design/invui/ddui/slider/slider.jpg)](https://wiki.mcbe.dev/en/design/invui/ddui/slider/) | [![Three wing positions showing the delay at the tips](static/img/design/clockwork-bird.png)](https://wiki.mcbe.dev/en/design/clockwork-bird/) |
 | [Source](addons/motion-kart/) · [Pack](https://wiki.mcbe.dev/en/design/gallery/?view=motion-kart) | [Source](addons/inventory-ui-slider/) · [Pack and video](https://wiki.mcbe.dev/en/design/gallery/?view=inventory-ui-slider) | [Source](addons/clockwork-bird/) · [Pack](https://wiki.mcbe.dev/en/design/gallery/?view=clockwork-bird) |
 
-## Try a complete project
+## Play a finished add-on
+
+**[STARWELL](https://wiki.mcbe.dev/en/projects/starwell/)** is a solo idle game drawn with JSON UI. Download a world and play it, then use the technique table to find the page and [source](projects/starwell/) behind each part of the screen. [Finished add-ons](https://wiki.mcbe.dev/en/projects/) are kept apart from the example packs that teach or measure one technique.
+
+[![Four planets in STARWELL](static/img/projects/starwell/planets.jpg)](https://wiki.mcbe.dev/en/projects/starwell/)
+
+## Follow a first example
 
 **[Trail Journal](https://wiki.mcbe.dev/en/design/trail-journal/)** connects a custom item, a server form, player-specific storage and a JSON UI progress display. You can try the result before reading the code.
 

@@ -1,0 +1,74 @@
+---
+title: STARWELL
+description: A solo idle game about mining stardust and collecting relics on four planets. Download a world to start, or follow each part of the screen to its technique and source.
+sidebar_position: 1
+sources: [private-research, repo-guide]
+---
+
+Travel between four planets, tap crystals for stardust, and let drones and probes keep working while you are away. STARWELL is a solo game whose whole screen is drawn with JSON UI. It supports Korean and English.
+
+<ProjectDownload id="starwell" />
+
+![Mining on Dew Garden, Ember Peak, Glass Sea and Polar Ring](/img/projects/starwell/planets.jpg)
+
+The pictures on this page come from test worlds with advanced progress. The worlds you download start from the beginning.
+
+## Getting started
+
+1. Download a file and open it with Minecraft. If you are new, choose the world that **opens by itself**. It uses the Beta APIs, so Minecraft may warn you about an experimental world. To avoid experiments, choose the **no experiments** world.
+2. In the first world the title appears by itself. Press anywhere to start. In the no experiments world, right-click on PC or tap **Open** at the bottom of the screen on mobile.
+3. Press the gold crystals in turn. Five in a row gives a large burst. The goal card at the bottom left tells you what to do next.
+4. To stop, choose **Settings / Save & Quit** in the menu, open the pause screen, then press **Save & Quit**. The pause screen opens with Esc on PC and with the pause button at the top of the screen on mobile. The no experiments world on PC does not have this menu item, so choose **Back to title** and then press Esc.
+
+![Title screen with a planet, a rocket and the start button](/img/projects/starwell/title.jpg)
+
+To continue, open the same world from your world list. Importing the file again creates a new save. The two worlds keep separate progress.
+
+:::caution[Use a dedicated world]
+The packs change the chest and pause screens, touch button images, player mode and game rules. Do not add them to a survival world or a server. Before removing the packs, run `/scriptevent starwell:exit` to restore input and the HUD. The changed game rules and Creative mode stay as they are.
+:::
+
+Apply the add-on file to a new single-player creative flat world and keep at least one inventory slot empty. With the behavior pack **Starwell · Game** and the resource pack **Starwell · Interface**, it opens like the no experiments world. To make it open by itself, also turn on the **STARWELL · Virtual Container** behavior pack and the **Beta APIs** experiment.
+
+## What you do
+
+![Choosing a trial or an unmanned mission in the Explore tab](/img/projects/starwell/explore.jpg)
+
+| Part | Contents |
+| --- | --- |
+| Mining | Gold crystals, streak bursts, violet crystals, passing comets and an 8-second overcharge |
+| Gear | Upgrade the drone, lens and core to level 60. Every tenth level of the drone and lens adds a multiplier |
+| Exploration | Trials with different rules on each planet, plus unmanned digs and cargo runs. Collect the relics to try deeper levels |
+| New stars | Create a star on the fourth planet and start over with faster progress, up to 99 stars |
+| Growth | Worn relics, talents, star traits, routes, vows that lock one tool, and 37 goals |
+
+The [game manual](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/README.md) lists every number and cost (in Korean).
+
+## Techniques used
+
+| Screen or behavior | Method | Pages and source |
+| --- | --- | --- |
+| The title opens by itself | Open a virtual container from the Beta APIs. If the helper pack does not answer, use an invisible container entity in front of the player | [Virtual container](../basics/preview-26-70.mdx#virtualcontainer-267024) · [Ways to open the screen](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [virtual.js](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/virtual.js) |
+| No flash of the hand or sky when the container opens | Keep drawing the HUD title below the container screen and empty its opening animations | HOST-38, HOST-44 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/ui.mjs) |
+| Planets rotate on a fixed pixel grid | Draw 128 surface, 96 cloud and 24 ring frames in advance and step through them with `uv` animations | ANI-33 · [planet.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/planet.mjs) |
+| Changing numbers does not restart effects | Give each effect its own factory key and create its control again only when that key changes | COL-22, COL-23, ANI-12, ANI-37 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/ui.mjs) |
+| Text in newly created controls appears without a long delay | Change one slot every tick for 8 ticks after a factory key changes, so the bindings are read again | BND-07 · [Measurement (in Korean)](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/INVUI.md) · [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/scripts/layout.js) |
+| 54 slots carry the whole state | Join on/off marks in one slot, test each mark with string subtraction in a JSON UI expression, and write only the slots that changed | EXP-12, EXP-59 · [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/scripts/layout.js) |
+| Comets take a different path each time | Combine four movement animations with 33 heights sent by the script | LAY-10 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/ui.mjs) |
+| Buttons, Esc and E | The script reads which button item was moved and puts it back | [Input interception](../design/invui/input-interception.mdx) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/scripts/main.js) |
+| Crosshair and touch hints | Use a panel that follows the cursor, and switch hints and menus with `$touch` | LAY-85, FILE-29 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/ui.mjs) |
+| Production while you are away | Store the time and state in a player dynamic property and calculate the elapsed time on return | [Dynamic properties](../scripting/dynamic-properties-and-storage.mdx) · [game.js](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/scripts/game.js) |
+
+The [development notes](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/INVUI.md) record methods that were dropped, measurements and what was checked in each version (in Korean).
+
+## Tested environments and limits
+
+- Both ways of opening were played with a mouse on Windows 1.26.71.1 `{measured}`. 87 automated tests check the rules, saves and screen layout.
+- Touch controls, frame rate and text size in 2.14.3 have not been checked on Android or iOS.
+- Gamepads, multiplayer, dedicated servers and combinations with other packs have not been tested.
+- A game update that changes the Beta APIs can stop the automatic opening. The game is built to fall back to the container entity in that case.
+- The game reads the save format of earlier versions. Replacing only the packs in a world you are playing has not been tested. Saves played in 2.14.3 may not open in 2.13.0 or earlier.
+
+## License
+
+The code uses the [MIT License](https://github.com/mcbe-dev/wiki/blob/main/LICENSE). The 16 icons were released under the Unlicense, and the pack includes the [list of originals](https://github.com/mcbe-dev/wiki/blob/main/projects/starwell/assets/README.md). The build draws the planets, clouds and backgrounds in code.
