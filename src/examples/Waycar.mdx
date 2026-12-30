@@ -1,0 +1,46 @@
+```js title="scripts/waycar.js"
+export function travel(p, ticket, text) {
+  const now = crew(p);
+  if (!now || now.car.id!==ticket.car.id || now.ids!==ticket.ids) return 'changed';
+  const point = parse(text);
+  if (!point) return 'syntax';
+  const reason = landing(now.car,point);
+  if (reason) return reason;
+  return now.car.tryTeleport(point,{checkForBlocks:true,keepVelocity:false}) ? 'moved' : 'failed';
+}
+```
+
+```js title="scripts/waycar.js"
+async function open(p) {
+  if (!p.isValid || active.has(p.id)) return;
+  const id = p.id;
+  active.add(id);
+  const tell = reason => {
+    observe('result',reason);
+    if (p.isValid) p.onScreenDisplay.setActionBar(messages[reason]);
+  };
+  try {
+    const ticket = crew(p);
+    if (!ticket) { tell('board'); return; }
+    observe('open');
+    const response = await new ModalFormData().title('Waycar')
+      .textField('Destination block X Y Z','Example: 10 64 0')
+      .label('Overworld, up to 48 blocks. Leave 3 blocks of air above a flat 3 x 3 pad.')
+      .submitButton('Move shuttle').show(p);
+    if (response.canceled) { observe('cancel',response.cancelationReason); return; }
+    const text = response.formValues?.[0];
+    observe('submit',text);
+    tell(travel(p,ticket,text));
+  } catch {
+    tell('terrain');
+  } finally {
+    active.delete(id);
+  }
+}
+
+system.beforeEvents.startup.subscribe(({itemComponentRegistry})=>{
+  itemComponentRegistry.registerCustomComponent('aw:open_pad',{
+    onUse({source}) { system.run(()=>open(source)); }
+  });
+});
+```

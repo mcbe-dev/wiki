@@ -2,7 +2,7 @@
 title: "Make a rider follow a kart's bounce and jump"
 description: "Use shared time and properties to keep the rider aligned with a moving kart, then check the result in third person."
 sidebar_position: 27
-sources: [private-research, repo-guide]
+sources: [private-research, repo-guide, ms-learn]
 ---
 
 **To move the rider with the kart in third person**, compute both animations from the same clock and properties. Animating a kart bone alone leaves the seat behind. This technique does not move the physical seat or the first-person camera.
@@ -51,6 +51,86 @@ For a crate or turret riding as a **separate entity**, put [`minecraft:rotation_
 - `{measured}` In `1.26.59`, setting rotation to 45 gave a reported limit of 181 both with the limit omitted and with an explicit 181. The player faced about 0 and 45 degrees respectively on mounting. In this format the seat offset remained visible even with the passenger component. Check this when updating a kart definition or adding an offset to a decoration.
 
 One passenger occupied the seat in the single-seat tests. Unlimited accessories and frame-by-frame alignment for an independent remote observer remain untested. We did not add the passenger component to the player definition.
+
+import Sightline from '@site/src/examples/Sightline.mdx';
+
+## A rider or a head bone
+
+**Use a single model with a `head` bone when only the head needs to turn.** If the passenger needs separate health or behavior, mount it, align its body with the vehicle and add a local scanning angle to the head bone. The seat position in the kart example, `getRotation()`, the rendered body direction and the head bone are separate quantities.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, definitions `1.26.70`, stable `@minecraft/server` 2.12.0. One independent BP/RP pair left the player definitions untouched. Viewed from above, cyan marks the chassis, orange marks the passenger body or the single model's support, green marks the head and red marks the attack target. We read each horizontal angle from the white center. The example acquires a target but deals no damage.
+
+| Target about 45 degrees to the right | Capture | Marker angles |
+| --- | --- | --- |
+| One model, `single` | ![Only the green head points to the target on the right](/img/design/addon-runtime/sightline/top/single-plus.png) | Body 0°, head 44.57° |
+| Separate passenger, `cart` | ![Chassis, passenger and head turn toward the target together](/img/design/addon-runtime/sightline/top/cart-plus.png) | Chassis 44.33°, passenger body 44.48°, head 44.46° |
+| Control adding a difference of vehicle rotations to the head | ![The chassis turns toward the target while the green head points up](/img/design/addon-runtime/sightline/top/query-plus.png) | Chassis 44.11°, head 0.04° |
+
+### Follow a target with the body fixed
+
+`single` adds a group with [`minecraft:body_rotation_blocked`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_blocked?view=minecraft-bedrock-stable) at spawn. `nearest_attackable_target` selects a target and [`look_at_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_target?view=minecraft-bedrock-stable) turns toward it. Acquisition and escape events toggle the `client_sync` boolean `aw:tracking`. These excerpts show the active components and the RP calculation. The [pack generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sightline.mjs) includes the target filter, properties and controller wiring.
+
+<Sightline />
+
+`v.aim` approaches the desired angle each frame. With the target on the left, the body stayed at 0° and the head turned to −44.26°. With a target at 120° the head reached about 74°. Clamping to ±85° in the example does not guarantee that the head reaches either limit. Removing the target brought the head back to 0.32°. After `aw:release` removed the body lock, a target on the right also turned the body to 44.33°.
+
+**If the definition fails to load**, check the `look_at_target` keys. This build rejected `turn_speed_horizontal` and `turn_speed_vertical` as absent from the schema for a `1.26.70` definition. It loaded after removing those two keys. Interpolation in the expression above affects only the rendered pose.
+
+### Align once or keep following
+
+We compared a passenger spawned by [`minecraft:addrider`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable) with and without `minecraft:rotation_locked_to_vehicle`. We set the chassis yaw to 45° in its spawn tick.
+
+| Action | Locked passenger yaw | Ordinary passenger yaw |
+| --- | --- | --- |
+| Immediately after spawning → next tick | 0 → 45° | 0 → 0° |
+| Set passenger yaw to −105° → next tick | −105 → 45° | −105 → −105° |
+| Align the ordinary passenger once with `rider.setRotation(base.getRotation())` and turn the chassis to −65° | −65° next tick | Still 45° after 20 ticks |
+
+To align once, find the intended passenger in `getRiders()` and call the method once. Although the ordinary passenger kept its script yaw, its [rendered body](/img/design/addon-runtime/sightline/top/free-turn.png) pointed at about −13.5°. The [locked passenger](/img/design/addon-runtime/sightline/top/cart-turn.png) pointed at about −64° with the chassis.
+
+**The example prioritizes tracking a target, facing forward in motion, then scanning at rest.** `cart` lets the chassis turn toward the target and keeps the passenger's additional head angle at zero. Adding `q.ride_head_y_rotation - q.ride_body_y_rotation` in the control turned the head back to nearly 0° in world space while the chassis faced the target. Both the vehicle and the passenger reported `getRotation().y` of 0 in this shot. [Native calculation paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sightline.md)
+
+| Scanning at rest | Moving along +Z | Stopped again |
+| --- | --- | --- |
+| ![Head looking to the right](/img/design/addon-runtime/sightline/top/scan-2.png) | ![Markers line up during movement](/img/design/addon-runtime/sightline/top/roll-glide.png) | ![Head looking aside after stopping](/img/design/addon-runtime/sightline/top/post-glide.png) |
+
+Use `/event entity @e[type=aw:sight_cart] aw:scan` to enable idle scanning and `aw:rest` to turn it off. The [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sightline.js) sends the tracking and scanning states and whether horizontal speed exceeds 0.01 to the passenger in the Overworld. With scanning disabled, losing a target returns the head to the current chassis direction. The example does not set the passenger's own attack target or change hit detection.
+
+**A mounted player behaved differently.** On a separate seat we cleared the free camera and used the mouse to turn to 55.43°. The view was still at 55.43° 48 ticks after turning the vehicle to 90°. Calling `setRotation` on the player once read back as 90° immediately and 55.43° next tick. Check seat locks, local player input and decorative passenger rotation separately. Remote observers and other versions remain untested.
+
+[Reproduction and pack generation](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sightline) · [Marker angles](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sightline-angles.json)
+
+import RoverSteer from '@site/src/examples/RoverSteer.mdx';
+
+## Steering independently of view
+
+**To drive straight while looking around, move along the vehicle’s heading and turn only on lateral input.** Keep `minecraft:rideable` with one seat and `minecraft:physics`. Omit the ground and flight controls. Read [movement input](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable) and apply it to the [vehicle’s rotation and velocity](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable). This leaves the rider’s rotation, camera and player definition alone. The vehicle has no `runtime_identifier`.
+
+`{measured}` Windows release 1.26.71.1, local Survival, mouse and keyboard, experiments off, one BP/RP pair and `@minecraft/server` 2.12.0. Starting at (0.5, 64, 0.5) facing +Z on level ground, I held W and looked right. Player yaw ended at 83.1469° in all five runs. Compare the orientation and path. The vehicles have different speeds, so the distances serve only to show where they went.
+
+| Control | Vehicle yaw | Final (X, Z) |
+| --- | ---: | --- |
+| [`input_ground_controlled`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_input_ground_controlled?view=minecraft-bedrock-stable) | 83.1469° | (−8.1868, 12.8905) |
+| [`free_camera_controlled`](/img/design/addon-runtime/rover-steer/free.png) | 83.1469° | (−4.5122, 7.1468) |
+| [`input_air_controlled`, format 1.21.100](/img/design/addon-runtime/rover-steer/old.png) | 83.1469° | (−4.5121, 7.3656) |
+| [No controls](/img/design/addon-runtime/rover-steer/idle.png) | 0° | Stayed at (0.5, 0.5) |
+| Same setup with the script below | 0° | (0.5, 5.3165) |
+
+| Ground control followed the view | The script held the cyan lane |
+| --- | --- |
+| ![The vehicle left the orange starting line and turned toward the left of the frame](/img/design/addon-runtime/rover-steer/ground.png) | ![The driver looks sideways while the cyan nose points down the lane](/img/design/addon-runtime/rover-steer/manual.png) |
+
+The overhead camera was enabled after releasing the controls. Straight ahead is down the image, along the cyan nose. [`free_camera_controlled`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_free_camera_controlled?view=minecraft-bedrock-stable) also followed the driver’s view here. With the old name `input_air_controlled` and the same format `1.26.70` as the other four vehicles, a schema error prevented the vehicle from loading. [Rename and changes to vertical movement](https://www.minecraft.net/en-us/article/the-copper-age---minecraft--bedrock-edition-1-21-111-changelog)
+
+**Try it.** [Build the small demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#rover-steer) and enable both packs. On level ground, run `/summon aw:rover_manual ~ ~ ~3 0 0` and right-click the [orange rear](/img/design/addon-runtime/rover-steer/board.png) with an empty hand. [Look around](/img/design/addon-runtime/rover-steer/demo.png) while holding W. Press and release D, then [drive forward again](/img/design/addon-runtime/rover-steer/demo-turn.png). Sneak to [get off](/img/design/addon-runtime/rover-steer/demo-exit.png).
+
+<RoverSteer />
+
+- W and S gave `input.y` of +1 and −1. A and D gave `input.x` of +1 and −1. D turned the vehicle to [60° before driving forward](/img/design/addon-runtime/rover-steer/steer-right.png), then A to [12° before reversing](/img/design/addon-runtime/rover-steer/steer-left.png). W+D gave (−0.7071, 0.7071), about 2.83° per tick. [Crossing 180°](/img/design/addon-runtime/rover-steer/corner.png) took the heading from 178.4853° to −178.6863° in one tick.
+- The impulse corrects the difference between desired and current horizontal velocity, capped at 0.075 per tick. Releasing forward or reverse brakes the vehicle while mounted. Driving uses no teleports. At the [wall at Z 20](/img/design/addon-runtime/rover-steer/wall.png), the center of the 1.43-wide collision box stopped at Z 19.285. The nose extends beyond the box and can overlap the wall.
+- This ground vehicle seats one. For more seats, choose a single driver before applying input. Water, slopes, remote play, controllers and touch remain untested. For independent wheel angles, see the [drift kart](./motion-kart.mdx).
+
+[Input and position log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/rover-steer.json) · [Component names and script binding](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/rover-steer.md)
 
 ## Adapt the kit
 

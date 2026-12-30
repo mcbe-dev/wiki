@@ -39,8 +39,8 @@ This is a page for finding workarounds starting from a symptom. Evidence and det
 | VV has no rough reflections | A high-resolution random-direction normal map (192x192) |
 | RTX has no entity PBR/overlay textures | Do overlays with another model/render controller, glow with `charged_creeper` + `light_color_multiplier` |
 | Model disappears or is see-through from dithering | Turn it off under Settings > Accessibility, raise the minimum alpha |
-| `emitter_rate_manual` memory leak | Always specify `max_particles` (up to 1000) |
-| Particles cannot read entity variables | client_sync entity property, MolangVariableMap, temp leaking (unstable) |
+| `emitter_rate_manual` cap and reported memory growth | Set `max_particles`. On 1.26.71.1 we observed [2,000 marks per parent](./particles.mdx#manual-emission-and-child-events). An empty manual component [failed to load the effect](./particles.mdx#gaps-and-memory-use-in-particle-trails). Reclamation remains unverified. |
+| Particles cannot read entity variables | [Copy a property at emission or check `q.is_alive` before a live read](./particles.mdx#freeze-a-particle-color-at-launch-or-update-it-in-flight), `MolangVariableMap`. Leaking temp values across events is unstable |
 | Cannot distribute shaders in a resource pack | Replace material.bin, BetterRenderDragon (local only) |
 | Cannot animate item textures | Bone visibility, render controller texture swap, an animated block that cannot be placed |
 | Persona skins turn off when the player client entity is modified | Add min engine version, use the latest file of the installed game |
@@ -190,14 +190,14 @@ This is a page for finding workarounds starting from a symptom. Evidence and det
 - A fix for low-poly mesh models shading smoothly on Fancy (only the face dimming hypothesis exists).
 - The depth-only pass problem where a translucent entity on the water surface erases entities behind it.
 - The problem of a global stencil outline being drawn over the model.
-- The problem of the dyed collar tint bleeding onto the base texture, and the black background of `custom_animated:entity` (USE_UV_ANIM+ALPHA_TEST).
+- A collar tint bleeding onto a low-opacity base texture in the same layer, and the black background of `custom_animated:entity` (USE_UV_ANIM+ALPHA_TEST). See [a collar drawn separately from the body](./render-controllers.mdx#dye-only-a-custom-mob-collar) `{measured}`.
 - The RAM impact of 1200 versus 40 render controllers, and why `query.property('x')==4` does not work in the second render controller.
 - The saddle layer (`Texture.saddle : Texture.empty`) render controller, the custom iron golem transparent texture/variants.
 - How to change an attachable's color with `color`/`overlay_color`.
 - The elytra and cape texture conflict.
 - Floating text/billboards that do not face the camera, the per-tick client-side particle spawn probability, particle lifetime set by a variable.
 - How to set per-particle offsets with `per_render_expression`/`creation_expression`, the spellcolor color conversion of `particle_appearance_tinting`.
-- The RAM leak of custom trail particles (emitters suspected of not being deleted).
+- Report of growing memory use on particle trails. See the [two passes with effects off and on](./particles.mdx#gaps-and-memory-use-in-particle-trails) for a short comparison. The original pack remains untested.
 - Particle custom sound: confirmed unsupported (MCPE-101714). The remaining question is a workaround other than vanilla events.
 - The problem of edits to the maximum shadow distance in `shadow_configuration.pc.json` reverting to 128.
 - The problem of locator particle positions under VV differing from Fancy, and locator particles on the client player model looking like they float.

@@ -141,11 +141,68 @@ Tested on Windows 1.26.65. [Trial record](../design/discovered-techniques.mdx#8-
 - The Blockbench "Meshy" plugin exports meshes as `geo.json` (Bedrock entity format). Meshes are not natively supported so it is not perfect, tri-mesh is not yet properly supported, and poly mesh is planned for deprecation so attachable meshes may become invisible. The Marketplace does not allow polymesh. In skin terminology, "4D" is a custom geometry skin and "5D" is polymesh.
 - Size: 797 models were 83.4 MB, and after VV launched, consoles had trouble joining servers. Minify the JSON, put a group per mesh object (a 1.5 MB model shrank to 787 KB), and update Blockbench (a case in 2026-04 where the export size went from 220 KB to 89 KB).
 - If it is too bright and shiny, turn off "Skip Mesh Normals" in Meshy (when on, normals face up). Turning it off may create odd shadows. Odd mesh entity shadows are fixed with the skip vertex scan option or by flipping normals.
-- Since late 2026-01, low-poly mesh models render with smooth shading on Fancy (normal flat shading on VV and Simple). There is no solution; one person attributes it to face dimming and said the material's `"-defines": ["FANCY"]` turns it off (it is not among the preset materials).
+- A report from late January 2026 describes smooth shading on low-poly meshes on Fancy and flat shading on VV and Simple. One creator suspected face dimming and proposed `"-defines": ["FANCY"]` on a material. `{single report}` The comparison below also covers keeping contrast between faces.
 - Meshes can be used only on entities and attachables and not on blocks (Meshy also imports .obj only to the entity format). There are statements that polymesh is to be deprecated but texture mesh is fine, and that polymesh is supported only without animation and not on the Marketplace. A per-bone poly_mesh tears at joints and has no skin weight deformation. A specific `format_version` may be needed, and there is a case where a format 1.16 mesh was invisible. The author of a converter says display problems were solved by writing every triangle as a quad, splitting the mesh into parts of at most 4,000 triangles, and keeping the full-size texture with padded edges `{single report}`. A creator who built a whole map from poly_mesh entities split it into tiles so that parts do not disappear when the camera turns `{single report}`. Blockbench links animations by bone name, so bones with the same name in different folders conflict.
 - There is no vertex animation. A workaround puts the mesh of every frame into one model and gives each frame its own UV offset, so that one frame is visible and the others fall on transparent pixels. The polygon count grows in proportion to the frame count, so it is expensive `{single report}`. Another suggestion keeps the parts that do not bend as rigid meshes on bones and animates only the joint pieces so that they stretch `{single report}`.
 - One creator draws many blocks with a single entity by choosing the visible blocks with Molang and bitmasks, up to 224 blocks per entity `{single report}`.
 - Importing polymesh JSON into Blender with Mcblend creates `custom_normals` (and `sharp_edge`) attributes that make the shading look inverted. Keep only `position`, `sharp_face` and `UVMap` in Attributes and delete `custom_normals` (Recalculate Outside has no effect). Observed in Blender 4.5.
+
+### Keep hard edges on a mesh
+
+import FacetNormals from '@site/src/examples/FacetNormals.mdx';
+import FacetMaterial from '@site/src/examples/FacetMaterial.mdx';
+import FacetBuild from '@site/src/examples/FacetBuild.mdx';
+
+**If a flat face shows a gradient**, check the middle index in each `[position, normal, UV]` corner of `poly_mesh.polys`. Two faces meeting at a sharp edge can share a position and point to different normals. Give every corner on one flat face the same normal. Keep the original normals where you want a rounded surface.
+
+![A cube, a mesh with gradients from shared corner normals and a mesh with one normal per face, all with the same mint texture](/img/rendering/facets/facets.png)
+
+From left to right, the objects use a cube, a mesh sharing a center-to-corner normal across adjacent faces, and a mesh with an outward normal for each face. All three use `facet_plus`. Here is the **complete value of `poly_mesh`** for the bone in the last model. Position 4 appears as `[4,0,1]` on the first face and `[4,4,0]` on top. Eight positions and six normals suffice. [Geometry 1.12.0 reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/geometry.v1.12.0?view=minecraft-bedrock-stable)
+
+<FacetNormals />
+
+The test used Windows retail 1.26.71.1, a local flat world with experiments off, and one BP/RP pair. Each model occupied the same position in turn with a fixed camera. The table shows the green channel across 21,504 interior pixels on three faces at noon. Ranges give the 5th and 95th percentiles per face. `{measured}`
+
+| Model using `facet_plus` | Left | Right | Top |
+| --- | --- | --- | --- |
+| Cube | 156 | 135 | 201 |
+| Shared normals | 125–174 | 132–174 | 166–174 |
+| 24 distinct position entries, normals still shared | 125–174 | 132–174 | 166–174 |
+| One normal per face | 156 | 135 | 201 |
+| All normals pointing up | 201 | 201 | 201 |
+| Face normals pointing inward | 156 | 135 | 91 |
+
+The face-normal mesh matched the cube at every sampled RGB pixel at noon and midnight. Splitting only the positions gave the same noon capture as the shared-normal mesh. **If just the top looks dark**, check for inward normals. Reversing the corner order alone while retaining the normals did not change the image on this two-sided material.
+
+#### When even the cube is a solid color
+
+Draw a cube with the same texture as a control. In this setup, both the stock `entity_alphatest` and `facet_minus` showed a single shade. Adding these entries to the RP's `materials/entity.material` and selecting `facet_plus` as the client entity's `materials.default` made the differences between normals visible. All variants used `controller.render.default`.
+
+<FacetMaterial />
+
+With `facet_minus`, all three faces read 201 at noon and 63 at midnight. The model still darkened at night. The query `q.graphics_mode_is_any('fancy')` returned true and `'deferred'` returned false, while the numeric `graphics_mode` setting read 2. Check the query and the material separately. We did not switch graphics modes or isolate ambient occlusion.
+
+![Plain mesh, mesh with different texture bands for each face and the same texture with FANCY enabled](/img/rendering/facets/paint.png)
+
+If the highlight can stay on a fixed face, map the top and sides to different color bands. The center model shows the resulting contrast on the stock material. Adding `FANCY` can darken the sides further, as on the right.
+
+#### When triangles leave holes or cross other faces
+
+![Three-corner triangles leave holes on the left, repeating the last corner closes the middle box and quads form the right box](/img/rendering/facets/triangles.png)
+
+The left box used twelve triangles written as `[A,B,C]`. Some faces crossed each other and gaps appeared. **Copy the last position, normal and UV indices together** to form `[A,B,C,C]`. This closed the middle box. At the fixed comparison position its PNG matched the six-quad mesh on the right. This test covers one indexed triangle layout. `{measured}`
+
+#### Converter and sample pack
+
+Run from the repository root with Node.js 22 or newer and the project dependencies. [Builder and converter](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/facets)
+
+<FacetBuild />
+
+The first command produces `facets-out/facets.mcaddon`. Enable the packs in a fresh world and run `/summon facet:plus_smooth` and `/summon facet:plus_flat` a few blocks apart. The second command computes face normals using cross products on the sample's `body` bone and repeats the last corner of each triangle. The new file retains the geometry identifier, so compare the files and replace the original when ready.
+
+Use comment-free JSON for 1.12.0 entity geometry. Omit the last argument to process all mesh bones. Supply consistently outward-wound triangles or planar convex quads. The tool rejects string list modes for `polys` and invalid indices. It cannot infer which side is outside. Recompute normals after changing the positions of a sloped face. In this test, a cube with `rotation: [0,0,30]` tilted the same way as mesh positions rotated −30° around the pivot in the XY plane.
+
+[Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#facets) · [Crops and measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/facets.json) · [Loader branches for three and four corners](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/facets.md). Mobile, attachables, other graphics modes and Marketplace acceptance were outside the test.
 
 ## Cube count and performance
 

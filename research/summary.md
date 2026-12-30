@@ -17,7 +17,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | A · 3 | [JSON UI](reports/json-ui.md) | 같은 네이티브 화면의 길이 갱신과 별도 팩토리 대조 | [06-collections-and-factory.json L469](../rules/06-collections-and-factory.json#L469) |
 | A · 4 | [아이템과 제작](reports/items.md) | 하위 경로·파일 대소문자와 기기별 아이템 순서 | [conflicts.mdx L31](../docs/json-ui/conflicts.mdx#L31) |
 | A · 5 | [서버와 프로토콜](reports/server.md) | 서버 팩 강제와 클라이언트 확인 창 분리 | [server-software.mdx L71](../docs/server/server-software.mdx#L71) |
-| A · 6 | [블록](reports/blocks.md) | 청크를 다시 불러올 때 기계의 생산 시각과 수량 | [blocks.mdx L198](../docs/content/blocks.mdx#L198) |
+| A · 6 | [블록](reports/blocks.md) | 청크를 다시 불러올 때 기계의 생산 시각과 수량 | [blocks.mdx L199](../docs/content/blocks.mdx#L199) |
 | A · 7 | [Script API와 명령](reports/scripting.md) | 연속 채굴 중 보호 상태가 바뀔 때의 보상 | [events.mdx L252](../docs/scripting/events.mdx#L252) |
 | A · 8 | [JSON UI](reports/json-ui.md) | 이미 존재하는 화면 속성 실측을 먼저 연결 | [10-screen-hosts-and-data.json L836](../rules/10-screen-hosts-and-data.json#L836) |
 | B · 9 | [서버 UI와 인벤토리](reports/server-ui.md) | 인벤토리 위젯과 실제 입력 구별 | [slot-dock.mdx L20](../docs/design/invui/slot-dock.mdx#L20) |
@@ -38,30 +38,30 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 
 | 분야 | 전체 | 본문 | 검사 행 | 실측 | 네이티브 참조 | 같은 행 | 검토 | 충돌 |
 |---|---|---|---|---|---|---|---|---|
-| [팩과 버전](reports/basics.md) | 16 | 15 | 1010 | 50 | 6 | 3 | 45 | 11 |
-| [블록](reports/blocks.md) | 14 | 5 | 694 | 59 | 9 | 4 | 24 | 5 |
-| [아이템과 제작](reports/items.md) | 28 | 5 | 748 | 75 | 1 | 0 | 25 | 9 |
-| [엔티티](reports/entities.md) | 75 | 4 | 986 | 78 | 7 | 2 | 26 | 11 |
-| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1766 | 95 | 8 | 3 | 118 | 7 |
-| [JSON UI](reports/json-ui.md) | 59 | 41 | 3426 | 89 | 105 | 6 | 130 | 3 |
-| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2580 | 68 | 11 | 3 | 95 | 3 |
+| [팩과 버전](reports/basics.md) | 16 | 15 | 1036 | 53 | 7 | 3 | 48 | 11 |
+| [블록](reports/blocks.md) | 14 | 5 | 731 | 61 | 11 | 5 | 26 | 5 |
+| [아이템과 제작](reports/items.md) | 28 | 5 | 797 | 79 | 3 | 1 | 28 | 9 |
+| [엔티티](reports/entities.md) | 75 | 4 | 1177 | 99 | 18 | 2 | 41 | 11 |
+| [Script API와 명령](reports/scripting.md) | 17 | 13 | 1910 | 103 | 15 | 3 | 127 | 7 |
+| [JSON UI](reports/json-ui.md) | 59 | 41 | 3427 | 91 | 105 | 6 | 130 | 3 |
+| [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2813 | 87 | 21 | 3 | 108 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 12 | 11 | 879 | 36 | 12 | 0 | 23 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 537 | 9 | 0 | 0 | 5 | 0 |
-| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1809 | 171 | 27 | 13 | 94 | 14 |
-| [애니메이션](reports/animation.md) | 9 | 9 | 258 | 23 | 0 | 0 | 7 | 0 |
-| [파티클](reports/particles.md) | 2 | 2 | 193 | 19 | 0 | 0 | 16 | 2 |
+| [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 1968 | 201 | 36 | 14 | 109 | 14 |
+| [애니메이션](reports/animation.md) | 9 | 9 | 347 | 29 | 3 | 0 | 12 | 0 |
+| [파티클](reports/particles.md) | 2 | 2 | 316 | 21 | 6 | 0 | 20 | 2 |
 | [서버와 프로토콜](reports/server.md) | 12 | 11 | 930 | 83 | 22 | 7 | 27 | 1 |
-| [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 586 | 26 | 0 | 0 | 28 | 4 |
+| [월드 생성과 차원](reports/worldgen.md) | 33 | 5 | 617 | 26 | 1 | 0 | 29 | 4 |
 | [도구와 AI](reports/tools.md) | 11 | 10 | 1156 | 3 | 5 | 0 | 17 | 2 |
-| [공통 색인과 복합 연구](reports/shared.md) | 20 | 7 | 1238 | 26 | 505 | 0 | 33 | 0 |
+| [공통 색인과 복합 연구](reports/shared.md) | 20 | 7 | 1263 | 32 | 509 | 0 | 34 | 0 |
 
 ## 별도 집계
 
 - [원자료 연결](materials.json)에서 네이티브 기록·애드온·실험 키트 안내표 115행을 대조했다. 첫 링크가 없거나 명시한 문서 경로가 사라진 행은 0개다.
-- 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 0쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
+- 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 1쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
 - 규칙 606개 중 실측 표시 582개, 코드와 실측 표시가 모두 있는 규칙 576개, 자체 측정과 클라이언트 분석 짝 573개다. 짝이 없는 33개와 충돌 3개는 서로 다른 기준이다.
 - 시험 90개 중 보류 변형이 있는 ID는 43개다. 보류 267행은 89개 변형의 반복을 포함한다. 정적 판독 근거와 현장 관찰이 모두 부족한 ID는 11개다.
-- 본문 155쪽에서 한계 표현 713행을 찾았다. 이 중 68행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
+- 본문 155쪽에서 한계 표현 784행을 찾았다. 이 중 79행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
 
 ## 독립 안내가 필요한 주제
 
@@ -72,12 +72,12 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [PocketMine-MP 플러그인의 아이템과 폼](../docs/server/index.mdx) | 0 | 0 | 17 | BDS와 다른 아이템 등록 및 폼 응답을 작은 플러그인으로 비교한다. |
 | [Nukkit 계열 플러그인 호환성](../docs/server/index.mdx) | 0 | 0 | 8 | Nukkit과 PowerNukkitX에 같은 동작을 구현하고 빌드별 차이를 적는다. |
 | [Geyser에서의 팩과 입력 차이](../docs/server/server-software.mdx) | 0 | 0 | 30 | 같은 메뉴의 팩 적용과 선택 결과를 브리지 유무에 따라 비교한다. |
-| [팩 제거와 재설치 뒤 저장 데이터](../docs/scripting/dynamic-properties-and-storage.mdx) | 0 | 0 | 11 | 복제 월드에서 원래 UUID와 새 UUID의 읽기 결과 및 복구 절차를 정리한다. |
+| [팩 제거와 재설치 뒤 저장 데이터](../docs/scripting/dynamic-properties-and-storage.mdx) | 0 | 0 | 12 | 복제 월드에서 원래 UUID와 새 UUID의 읽기 결과 및 복구 절차를 정리한다. |
 | [복수 팩 호환성 검사](../docs/guides/pack-delivery-debugging.mdx) | 0 | 1 | 17 | 플레이어 정의, UI 변경, 텍스처가 겹칠 때 순서별 승자와 병합 범위를 정리한다. |
 | [관전자 시점의 애니메이션 동기화](../docs/guides/rider-animation.mdx) | 0 | 0 | 2 | 3인칭 자기 화면과 원격 관찰 결과를 같은 틱 기준으로 비교한다. |
 | [인벤토리 메뉴의 재접속 복구](../docs/server-ui/inventory-menus.mdx) | 0 | 0 | 0 | 테스트 월드에서 닫기와 재접속 뒤 UI 표시와 서버의 확정 상태를 대조한다. |
 | [iOS 터치와 화면 배율](../docs/json-ui/input-buttons-toggles.mdx) | 0 | 0 | 19 | HUD와 컨테이너 입력의 기기별 비교표를 만든다. |
 | [저사양 기기의 장시간 성능](../docs/rendering/vibrant-visuals-and-rtx.mdx) | 0 | 0 | 2 | 동일한 장면의 초기·장시간 프레임 분포를 그래픽 모드별로 남긴다. |
 | [오류 문구에서 원인으로 가는 색인](../docs/basics/loading-and-debugging.mdx) | 0 | 0 | 0 | 로그 원문과 잘못된 입력, 수정 예제, 관련 가이드를 연결한다. |
-| [동시 접속 수에 따른 부하 실험](../docs/server/performance.mdx) | 0 | 0 | 1 | 하드웨어, 플레이어 분산도, 청크 수와 틱 시간을 함께 공개한다. |
-| [기존 월드의 생성 규칙 업데이트](../docs/content/worldgen-and-features.mdx) | 0 | 1 | 7 | 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. |
+| [동시 접속 수에 따른 부하 실험](../docs/server/performance.mdx) | 0 | 0 | 2 | 하드웨어, 플레이어 분산도, 청크 수와 틱 시간을 함께 공개한다. |
+| [기존 월드의 생성 규칙 업데이트](../docs/content/worldgen-and-features.mdx) | 0 | 1 | 8 | 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. |

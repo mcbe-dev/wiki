@@ -17,6 +17,7 @@ import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceMani
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
 import ToggleAtlasExample from '@site/src/examples/ToggleAtlas.mdx';
 import ToggleScriptExample from '@site/src/examples/ToggleScript.mdx';
+import TimberFace from '@site/src/examples/TimberFace.mdx';
 
 행동 팩(BP)의 블록 JSON이 블록의 정체와 동작을 정하고, 리소스 팩(RP)이 텍스처, 모델, 이름을 준다. 블록 기능은 블록 파일의 `format_version`이 연다. manifest의 `min_engine_version`은 블록 기능을 정하지 않는다. 블록에는 JSON UI 같은 규칙 ID가 없으므로 이 가이드는 주제 페이지의 절과 MCPE 번호로 근거를 가리킨다.
 
@@ -200,6 +201,39 @@ BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에
 6. 지오메트리나 텍스처만 바꿨으면 `/reload all`을 쓴다. 블록 JSON, 컴포넌트 등록, 스크립트 구조를 바꿨으면 월드를 나갔다 다시 들어간다.
 7. 누락 레지스트리 경고(`block named X used in a blocks.json file does not exist in the registry`)는 블록 JSON 로드가 실패했거나 팩이 완전히 다시 읽히지 않았다는 뜻이다. 앞의 블록 오류를 먼저 본다.
 8. 충돌 박스는 플레이어를 위에서 떨어뜨려 서는 높이로, 선택 박스는 외곽선으로 본다.
+
+## 목재 한 종류로 블록 여섯 개 만들기
+
+기둥에는 단면이 보이는 원목을, 들보 끝까지 나뭇결을 이어 보이려면 모든 면이 옆면인 목재를 쓴다. [목재 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/timber)의 `wood.json`에서 `id`, 두 언어의 이름, 껍질(`bark`)과 속살(`heart`)의 색을 바꾼다. 색은 각각 어두운 순서부터 다섯 개씩 넣는다.
+
+![자단나무 원목, 껍질 벗긴 원목, 목재, 껍질 벗긴 목재, 판자, 모자이크 순서다. 뒤쪽 기둥과 들보는 나뭇결 방향이 다르고 바닥 중앙은 모자이크다.](/img/content/timber-gallery.jpg)
+
+저장소 루트에서 의존성을 설치한 뒤 새 폴더 이름을 지정한다.
+
+```sh
+node trials/addon-runtime/timber/build.mjs trials/addon-runtime/timber/wood.json ./rosewood-pack
+```
+
+기본 출력인 `grove_rosewood.mcaddon`에 BP와 RP가 들어 있다. 두 팩을 켜고 `/give @s grove:rosewood_log 4`로 시작한다. 같은 종 ID는 다시 생성해도 UUID와 버전이 같다. 다른 수종을 만들려면 ID도 바꾼다. 계측 코드는 `--lab`으로 별도 생성한다.
+
+| 제작대 재료 | 결과 |
+| --- | --- |
+| 원목, 껍질 벗긴 원목, 목재, 껍질 벗긴 목재 중 하나 1개 | 판자 4개 |
+| 원목 4개를 2×2로 놓기 | 목재 3개 |
+| 껍질 벗긴 원목 4개를 2×2로 놓기 | 껍질 벗긴 목재 3개 |
+| 판자 4개를 2×2로 놓기 | 모자이크 4개 |
+
+![껍질 벗긴 원목 네 개의 단면과 제작 결과인 목재 세 개의 윗면을 비교할 수 있다.](/img/content/timber-stripped.jpg)
+
+옆으로 놓은 원목을 벗겼는데 단면이 위로 돌아가면 **교체 전의 설치 면**을 옮긴다. 원목과 껍질 벗긴 원목 양쪽의 `description.traits`에서 `minecraft:placement_position`의 `enabled_states`에 `minecraft:block_face`를 넣고, `@minecraft/server`에서 `BlockPermutation`을 가져온다.
+
+<TimberFace />
+
+여섯 방향을 하나씩 놓고 교체했다. `setType`에 문자열을 주거나 BlockType 객체를 주면 모두 대상의 기본값 `down`이 됐다. 위 코드와 대상의 기본 상태에 `withState`를 쓴 코드는 각각 여섯 방향을 유지했다. 실제로 위와 아래로 설치한 원목은 둘 다 북쪽에서 도끼를 썼지만 결과는 각각 `up`, `down`이었다. [블록 쓰기 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/timber.md)에서도 두 메서드가 받는 상태의 출처가 다르다. `{실측}` `{코드(바이너리)}`
+
+[교체 스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/timber/strip.js)는 도끼를 쓸 때만 상호작용을 가로챈다. `system.run`에서 블록과 손에 든 도구를 다시 확인한다. 곡괭이로는 벗겨지지 않았고 원목에 판자를 붙일 수 있었다. 서바이벌에서 철제 도끼의 손상도는 0에서 1로 올랐다. 이미 벗긴 면을 다시 써도 1이었고, 별도 시료에서 길게 눌러도 1이었다. 손상도 249에서 한 번 더 쓴 도끼는 사라졌고 크리에이티브에서는 0을 유지했다. 예제는 [내구성 마법의 확률](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemdurabilitycomponent?view=minecraft-bedrock-stable)을 적용하지 않는다.
+
+Windows 정식판 1.26.71.1 한국어 로컬 월드, 실험 기능 끔, 블록 형식 1.26.70, 제작법 형식 1.20.10, 서버 모듈 2.12.0에서 확인했다. 철제 도끼로 여섯 종류를 각각 캐자 3틱 뒤 같은 ID의 아이템이 하나씩 있었다. 제작대에서 직접 배치한 열 번 중 일곱 번은 위 수량이 인벤토리에 들어왔고 세 번은 재료가 그대로 남았다. 이 실행에서는 `playerCraftRecipe` 기록이 없어 제작대를 닫은 뒤 인벤토리로 판정했다. 계측 코드가 없는 새 월드에서도 동쪽 원목이 방향을 유지했다. 파일 가져오기, 영문 화면, 모바일, BDS와 멀티플레이는 확인하지 않았다. [실험 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/timber.json) `{실측}`
 
 ## 더 읽을 곳
 

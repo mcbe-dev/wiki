@@ -58,8 +58,8 @@ To make a new fluid, copy the `fluids/acid` folder in the [template source](http
 | --- | --- | --- |
 | `ticks` | 5 | Ticks to spread by one block. Water takes 5, lava in the Overworld 30 |
 | `decay` | 1 | Levels lost per block (1 to 7). Water loses 1, lava in the Overworld 2 |
-| `slopeSearch` | 4 | How far it looks for a way down, in blocks |
-| `isRenewable` | true | Whether two sources make a new source between them |
+| `slopeSearch` | 4 | Extra steps to check after the first neighbor. The default reaches five blocks from a source |
+| `isRenewable` | true | Whether two neighboring sources at the same height can form a source above a supporting block or another source |
 | `light` | 0 | Light level (0 to 15) |
 | `reactions` | `[]` | [Blocks that form when it meets another fluid](#what-forms-when-fluids-meet) |
 | `inside` | `{}` | [Movement, fog and damage inside the fluid](#inside-the-fluid) |
@@ -164,7 +164,7 @@ A block custom component and a script work out the flow. `minecraft:neighbor_cha
 - It spreads sideways in the order west, east, north, south.
 - A cell that is already scheduled is not scheduled again when another neighbor wakes it.
 - Where a falling fluid reaches the ground, the cells beside it get `liquid_depth` 1.
-- With a way down within 4 blocks, it only spreads toward the nearest one.
+- If a drop is in range, water takes the shortest route. Tied directions can both receive water.
 
 Water and acid were placed in the same terrain and compared cell by cell in every tick. There were 12 random scenes, each inside one chunk.
 
@@ -177,6 +177,55 @@ Water and acid were placed in the same terrain and compared cell by cell in ever
 The difference while draining comes from the order in which cells shrink. Vanilla water also changed this order when the same scene was in another chunk.
 
 Working out the flow makes ticks longer. The template handles 64 cells per tick at most and leaves the rest for the next tick. On the test BDS the longest tick was 9ms while one source spread to 180 cells, and 20ms while nine sources spread to 1,596 cells at once. Without the limit the second scene took about 105ms `{measured}`. When many cells move at once the fluid spreads slightly later than water, but the shape at rest is the same.
+
+### Refilling or draining a pool
+
+import FluidRenewal from '@site/src/examples/FluidRenewal.mdx';
+
+For a renewable 2×2 pool, give all four cells a solid floor and put the two sources in **opposite corners**. We compared template 1.3.0 with water in a local world on Windows release 1.26.71.1. The table counts sources in the top four cells after 100 ticks. We read `liquid_depth` 0 for water and the source role encoded by the custom block states. Flowing cells do not count. `{measured}`
+
+| Initial sources and floor | Water | Acid | Cryo fluid |
+| --- | --- | --- | --- |
+| One source, quartz floor | 1 | 1 | 1 |
+| Two in one row, quartz floor | 2 | 2 | 2 |
+| Two in opposite corners, quartz floor | 4 | 4 | 2 |
+| Two in opposite corners, holes under the other two cells | 2 | 2 | 2 |
+| Same holes prefilled with sources of the same fluid | 4 | 4 | 2 |
+
+**Drain one row at a time.** Starting with four sources of water or acid, replacing one with air gave four sources again after 80 ticks. Clearing both cells of a row in the same tick left flowing fluid there and two sources in the opposite row after 80 ticks. Removing those two sources together left all four cells empty after 100 ticks. You can also disable renewal from the start with `isRenewable` set to false, as in cryo fluid. `{measured}`
+
+**One source on the side and one directly overhead** gave different results. Above a quartz floor, water made a new source where the two met. Acid stayed at falling level 8 and drained when both supplies were removed. Even water failed to make a source if the upper source was raised by one block so that only falling water touched the cell from above, or if there was a hole in the floor. `{measured}`
+
+To match water in this layout, replace the line starting with `if (sources >= 2` in `Flow.run` in [`bp/scripts/engine.js`](https://github.com/mcbe-dev/wiki/blob/main/addons/custom-fluid/bp/scripts/engine.js). Here `sources` counts horizontal sources and `above` is the level immediately overhead. Only level 0 counts as a source above. `{code (binary)}`
+
+<FluidRenewal />
+
+The 1.3.0 download does not include this change. In a separate copy with the change, water and acid both retained a central source that flowed sideways 160 ticks after we removed both supplies. Cryo fluid, with renewal disabled, drained. `{measured}`
+
+### Steering flow with a drop
+
+We placed a source in the middle of a straight, one-block-wide channel with seven open cells on each side. **To send water only to the right, put a drop within five blocks on the right and keep any drop on the left farther away.** Both water and acid first reached the following neighboring cells after five ticks. `{measured}`
+
+| Drop on the left | Drop on the right | First direction |
+| --- | --- | --- |
+| None | 4 or 5 blocks | Right |
+| None | 6 blocks | Both |
+| 3 blocks | 4 blocks | Left |
+| 3 blocks | 3 blocks | Both |
+| 5 blocks | 6 blocks | Left |
+| 6 blocks | 5 blocks | Right |
+
+![Gold marks the source and orange the drop. The upper two channels flow only toward the drop five blocks away. The lower two also spread away from the drop six blocks away.](/img/content/custom-fluid/lanes.jpg)
+
+Acid's default `slopeSearch` of 4 counts extra steps after the first neighbor. Water also checks under that first neighbor, then starts counting at 1 for the next cell if the first has a floor. `{code (binary)}`
+
+### Extending a channel seven more blocks below a fall
+
+We let one stream travel one block and another seven blocks before dropping three blocks. For both water and acid, all three falling cells had level 9 in the first stream and 15 in the second. Starting **beside the foot of the fall**, both ran from level 1 to 7 and left the eighth cell dry. The upper and lower channels and falling column were empty 240 ticks after we removed the top source. `{measured}`
+
+![The front channels run seven blocks and the rear channels one before falling. Both water and acid reach the lime markers on the lower level and stop short of the red markers.](/img/content/custom-fluid/falls.jpg)
+
+[Repeat the pool and channel tests](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#fluid-lanes) · [Results and native branches](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fluid-lanes.md). These layouts used commands and scripts to change blocks. Bucket input, BDS, mobile and multiplayer are untested for these layouts.
 
 ### Pouring and filling buckets
 
@@ -272,7 +321,7 @@ Vanilla has separate still and flowing blocks for water and for lava, and the cl
 | New fluid 1 (translucent) | `minecraft:flowing_water` + `liquid_depth` |
 | New fluid 2 (opaque) | `minecraft:flowing_lava` + `liquid_depth` |
 
-`liquid_depth` is 0 for a source and grows with distance up to 7. Falling fluid is 8. The game works out levels and slopes from this value, so no geometry is needed. The server decides which level goes in which block, following the [flow rules](#spreading-like-water).
+`liquid_depth` is 0 for a source and grows with distance up to 7. Falling water adds 8 to the level above, giving 8 through 15. Once falling, it keeps that value. `{code (binary)}` The game works out levels and slopes from this value, so no geometry is needed. The server decides which level goes in which block, following the [flow rules](#spreading-like-water).
 
 ![Front row: levels 0 to 7 of flowing_water and flowing_lava. Back row: flowing_water sharing a block with slabs and with transparent custom blocks](/img/content/custom-fluid/server-levels.jpg)
 

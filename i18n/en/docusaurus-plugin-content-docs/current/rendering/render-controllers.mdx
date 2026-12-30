@@ -215,14 +215,67 @@ The first-person render controller is separate from the third-person one, so def
 
 ## Color and tint
 
-- `overlay_color` (rgba) blends on top and does not affect alpha. `color` is a multiplication including alpha and works only on entities with certain runtime-ids (warden, player and so on) or with materials that support it (dyed parts use the `entity_alpha_color_change` material).
+- `overlay_color` (rgba) blends on top and does not affect alpha. `color` multiplies the channels including alpha and works only on entities with certain runtime IDs (warden, player and so on) or with materials that support it. The collar below uses the `entity_change_color` material and omits `color` from the render controller.
 - Per-entity tint: Drive `overlay_color` with `q.property('ct:r')` and so on (r, g, b, a), define the property in the entity JSON, and set it with script `entity.setProperty("ct:r", 0.5)` (it also works on players by editing `player.json`). A property array also works, as in `"overlay_color": {"r": "array.red[query.property('x')]", ...}`. An overlay expression using `Math.sin` gives a flickering alpha (`a` is a Molang string).
-- In the 1.21.130 showcase, color was changed by swapping textures, not by overlay. The creeper flash is also a render controller overlay color. The problem of the dyed collar tint bleeding onto a low-opacity base texture is unresolved.
+- The 1.21.130 showcase changed color by switching textures. The creeper flash is also a render controller overlay color. A collar tint can bleed onto a low-opacity base texture in the same layer. That case remains open. The example below draws the body and collar separately.
 - **How the state color is picked** `{measured}` `{code}` (Windows 1.26.71.1): the engine picks exactly one color per frame. It uses `is_hurt_color` while the hurt timer runs or the entity is dying, otherwise `on_fire_color` while burning, otherwise `overlay_color`. They are not mixed, so `overlay_color` is not visible during a hit.
 - The red tint on hurt and death is turned off with `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`. Expressions that treat hurt and death separately, the durations and the death tilt are in [Entity death and hurt presentation](../content/entity-death-and-hurt.mdx#red-tint).
 - The burning overlay tint is removed or changed with `"on_fire_color": {"r": ..., "g": ..., "b": ..., "a": ...}` (the fire texture itself is separate).
 - A temp variable that fades `overlay_color` is set in `pre_animation`.
 - Reference documentation: the Microsoft Learn animation render controller documentation.
+
+import BandFinch from '@site/src/examples/BandFinch.mdx';
+import BandFinchPermit from '@site/src/examples/BandFinchPermit.mdx';
+
+### Dye only a custom mob collar
+
+**Draw the collar separately from the body.** Apply a dye material or a selected texture to the collar. Keep the feathers and clasp in the body geometry. Use built-in dyeing if anyone can change the color. To restrict access, check permission in an interaction and save a collar number yourself. Both examples worked with just a behavior pack and a resource pack `{measured}`.
+
+![The two birds after reopening the world. The bird on the left was tamed with seeds and dyed pink. The one on the right used built-in dyeing for cyan.](/img/design/addon-runtime/band-finch-pair.jpg)
+
+**Try it first.** Install the wiki dependencies and run `node trials/addon-runtime/band-finch.mjs bird-demo`. Import `BandFinch.mcaddon` from the new folder and enable its two packs in an empty world. Leave experiments off. Keep the separate probe packs out of this world.
+
+1. In Survival, run `/summon aw:band_finch` and `/give @s cyan_dye 3`. Right-click the bird with the dye. [Red](/img/design/addon-runtime/band-finch-plain-red.jpg) becomes [cyan](/img/design/addon-runtime/band-finch-plain-cyan.jpg). [Using cyan again](/img/design/addon-runtime/band-finch-plain-repeat.jpg) leaves two dyes.
+2. Move aside and run `/summon aw:crest_finch` and `/give @s pink_dye 3`. Try pink on this bird. [Nothing changes while it is wild](/img/design/addon-runtime/band-finch-plain-deny.jpg). Use `/give @s wheat_seeds 3`, [feed it one seed](/img/design/addon-runtime/band-finch-plain-tame.jpg) and try again. The collar [turns pink](/img/design/addon-runtime/band-finch-plain-pink.jpg).
+3. Save and quit with [both birds](/img/design/addon-runtime/band-finch-plain-pair.jpg) nearby. Reopen the same world. [Both colors](/img/design/addon-runtime/band-finch-plain-restored.jpg) and [all three stacks of two](/img/design/addon-runtime/band-finch-plain-rejoin.jpg) persisted.
+
+**Built-in dyeing.** Give the entity [`minecraft:is_dyeable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_dyeable?view=minecraft-bedrock-stable) and start `minecraft:color` at 14. Items use `minecraft:dyeable`. The [official color reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_color?view=minecraft-bedrock-stable) limits its scope to vanilla entities. On Windows release 1.26.71.1, this custom entity changed color and kept it across a save without `runtime_identifier`. Check your target build before relying on it.
+
+These excerpts show part of the BP `minecraft:entity`, part of the RP `minecraft:client_entity.description` and two RP render controllers, in order. The body uses a PNG. The collar uses a shaded light-gray 16×4 TGA with uncompressed 32-bit pixels and alpha 255.
+
+<BandFinch />
+
+If the number changes but the color looks the same, **check the alpha channel**. With `entity_change_color`, the [alpha 0 collar](/img/design/addon-runtime/band-finch-mask-zero-red.jpg) looked almost identical [after blue dye](/img/design/addon-runtime/band-finch-mask-zero-blue.jpg). Setting alpha to 255 with the same RGB made [red](/img/design/addon-runtime/band-finch-native-red.jpg) turn [blue](/img/design/addon-runtime/band-finch-native-blue.jpg). It [stayed blue after rejoining](/img/design/addon-runtime/band-finch-saved-blue.jpg).
+
+In the [red](/img/design/addon-runtime/band-finch-chart-red.jpg) and [light blue](/img/design/addon-runtime/band-finch-chart-sky.jpg) charts, the rows are `entity_alphatest`, `entity_change_color`, `entity_alphatest_change_color` and `wolf` from the top. The columns use alpha 0, 1, 32, 85, 128, 170, 224 and 255 from the left. The last column changed visibly in the bottom three rows. The first column changed visibly in the third row alone. Check each material separately.
+
+**Allow the owner or a designated player.** The crest finch leaves out built-in dyeing. Its [`minecraft:interact`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable) rule checks that the [interacting hand](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable) holds the right dye, the number will change and the player either [owns the bird](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_owner?view=minecraft-bedrock-stable) or has the `aw.tailor` tag. This pack defines that role. An operator can test it with `/tag @s add aw.tailor` and revoke it with `/tag @s remove aw.tailor`. For owner-only access, replace the `any_of` block with the single `is_owner` check.
+
+Here is the BP entry for blue. The [full example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch.mjs) includes the taming groups and the other 15 dyes. The RP uses `entity_alphatest` and `Array.trims[query.property('aw:band')]` to select one collar PNG.
+
+<BandFinchPermit />
+
+![Sixteen crest finch collars, top row 0–7 and bottom row 8–15 from left to right.](/img/design/addon-runtime/band-finch-palette.jpg)
+
+The photo uses spawn events to pose a color chart. The interaction tests used individual right-clicks on a single bird. [One list](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch-art.mjs) generates the dye IDs, events, property values and PNG order. Add `minecraft:` before each name and `_dye` after it for the item ID.
+
+| Index | Left to right |
+| --- | --- |
+| 0–7 | `white`, `orange`, `magenta`, `light_blue`, `yellow`, `lime`, `pink`, `gray` |
+| 8–15 | `light_gray`, `cyan`, `purple`, `blue`, `brown`, `green`, `red`, `black` |
+
+Built-in dyeing returned 0–15 in the same order. The [`is_color`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_color?view=minecraft-bedrock-stable) filter used `light_green` for 5 and `silver` for 8. The internal registration bytes for the dye items ran in reverse order `{code}`.
+
+| Input | Result `{measured}` |
+| --- | --- |
+| Wild, [no tag](/img/design/addon-runtime/band-finch-deny.jpg) → [tag granted](/img/design/addon-runtime/band-finch-allow.jpg) → tag revoked | Blue denied → blue allowed → green denied. Denied attempts kept the dye. |
+| [Tamed without a tag](/img/design/addon-runtime/band-finch-owned-green.jpg) → also tagged | Green and purple each cost one. Repeating green cost nothing. |
+| Save with [black](/img/design/addon-runtime/band-finch-guard-black.jpg) and rejoin | Black 15 and the tamed state persisted. Cyan 9 worked without a tag. |
+| Creative controls | Built-in cyan and restricted light gray changed color without spending dye. |
+
+**Keep the two approaches on separate mobs.** In a control with both, an unprivileged player could change the built-in color. After granting the tag, [one use](/img/design/addon-runtime/band-finch-mix-green.jpg) of green changed only the built-in color to 13. [A second use](/img/design/addon-runtime/band-finch-mix-green2.jpg) set the custom property to 13 as well. Each click spent one dye. The third spent none.
+
+We tested keyboard and mouse in local flat worlds on Windows. We placed the unpacked release files in the world. Only the probes used stable `@minecraft/server` 2.12.0. On a black dye interaction the after event still read 14 and a sample three ticks later read 15. The first rapid sequence missed gray and cyan, so we retested each color individually. Access by another account, simultaneous inputs, mobile, dedicated servers and the import screen remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#band-finch) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/band-finch.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/band-finch.md)
 
 ## Queries without an actor
 

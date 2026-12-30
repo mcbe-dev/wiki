@@ -1,0 +1,29 @@
+```js
+import { InputPermissionCategory as Input } from '@minecraft/server';
+
+/** @typedef {import('@minecraft/server').Player} Player */
+export const marker = 'ferry:restore';
+const fields = [Input.Camera, Input.MoveForward, Input.MoveBackward, Input.MoveLeft, Input.MoveRight, Input.Jump];
+
+/** @param {Player} p */
+function lock(p) {
+  const input = p.inputPermissions;
+  const mask = fields.reduce((bits, c, i) => input.isPermissionCategoryEnabled(c) ? bits | (1 << i) : bits, 0);
+  p.setDynamicProperty(marker, mask);
+  fields.forEach((c, i) => {
+    if (mask & (1 << i)) input.setPermissionCategory(c, false);
+  });
+}
+
+/** @param {Player} p */
+function restore(p) {
+  const mask = p.getDynamicProperty(marker);
+  if (typeof mask !== 'number') return false;
+  const input = p.inputPermissions;
+  fields.forEach((c, i) => {
+    if ((mask & (1 << i)) && !input.isPermissionCategoryEnabled(c)) input.setPermissionCategory(c, true);
+  });
+  p.setDynamicProperty(marker, undefined);
+  return true;
+}
+```

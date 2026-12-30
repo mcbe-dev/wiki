@@ -434,7 +434,82 @@ The proceed button is a button that has `$pressed_button_name: "button.form_butt
 
 - **Form screen animation**: Give `third_party_server_screen` `"$screen_animations": []` and `"$background_animations": []`. If the next form arrived while the window was moving, the two windows appeared overlapping, and a main menu form that closes and reopens flickered.
 - **Background behind a form**: Change `$screen_bg_content` of `third_party_server_screen` (outside the safe zone, not pushed during screen transitions) to draw the frame you want behind the form. If the `#title_text` binding there is set to `once`, it was evaluated before the form content arrived and nothing showed.
-- **The HUD is not drawn behind a form**: While a form is open, the HUD is not drawn. To show the same frame behind the form as well, draw it in the form background too. Vanilla dims the area behind a form with `screen_background` at opacity 0.4 `{record}`.
+- **The default form hides the HUD.** Vanilla dims the area behind a form with `screen_background` at opacity 0.4 `{record}`. Draw a matching frame in the form background, or enable `force_render_below` as in the test below to show the HUD with the form `{measured}`.
+
+import TrailNoteLayer from '@site/src/examples/TrailNoteLayer.mdx';
+import TrailNoteForm from '@site/src/examples/TrailNoteForm.mdx';
+
+### Use Tab on a form button over the HUD on PC
+
+`{measured}` **Open a real form and draw its button over the HUD to accept Tab.** To keep accepting input over inventory, [adjust the screen flags](#the-order-of-opening-inventory-and-the-form-matters). A selection completes one request. To keep walking or use inventory normally, start with the [clock shortcut](#run-one-action-without-a-screen-change).
+
+We compared local Survival flat worlds on Windows release 1.26.71.1 with experiments off, keyboard and mouse, stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. We started at Z 0.5, yaw 0°, hotbar slot 1. These are the final readings for one interval after sending W, a look input and then the 4 key. The moving runs had 14 or 15 samples with nonzero input, so the table compares which controls worked.
+
+| Screen | Z and yaw | Slot | [Response](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformresponse?view=minecraft-bedrock-stable) for the first button |
+| --- | --- | --- | --- |
+| No form | 3.514 / 22.17° | 4 | No request |
+| [Standard form](/img/design/addon-runtime/trail-note-vanilla.jpg) | 0.5 / 0° | 1 | Tab did not submit. A click returned 0 |
+| [Menu with the HUD visible](/img/design/addon-runtime/trail-note-menu.jpg) | 0.5 / 0° | 1 | Tab, Enter and a click each returned 0 |
+| [Same form with only `is_showing_menu` turned off](/img/design/addon-runtime/trail-note-walk.jpg) | 3.298 / 22.17° | 1 | Tab returned 0. A click left the form open |
+| Also enable `should_steal_mouse` | 3.314 / 22.17° | 1 | A click left the form open, then Tab returned 0 |
+
+Attach the shortcut to the first button inside the `form_buttons` stack. Map `button.scoreboard`, also used by the [vanilla HUD](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json), to `button.form_button_click` with `mapping_type` set to `global`. These excerpts from the [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trail-note.mjs) show the screen options and the Tab mapping. The second excerpt belongs inside the button.
+
+<TrailNoteForm />
+
+**Holding W through a screen change required a fresh press.** With the plain HUD we held W and tapped Tab. Z rose from 6.932 to 10.386 between two samples. After submitting a form, it stayed at 3.954. Opening a form with W held changed Z from 4.383 to just 4.385. Releasing and pressing W again took us to 7.4. [A separate shorter walk](/img/design/addon-runtime/trail-note-walk-stride.jpg) shows the coordinates from that submission. We measured look input and button responses through a test tool. We did not measure operating system cursor capture.
+
+#### A loading bar remains in the middle
+
+On the [vanilla base screen](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json), `loading_bars_background` reads `$use_loading_bars` and starts an animation on events such as `screen.exit_push` when another screen covers it. We set `render_only_when_topmost: false` on the HUD and cleared its screen and background animations. Both forms in this pair used `force_render_below: false` and `$use_loading_bars: false`.
+
+| Default HUD loading bars | Only the HUD adds `$use_loading_bars: false` |
+| --- | --- |
+| ![A loading bar in the middle of the form and HUD](/img/design/addon-runtime/trail-note-bars.jpg) | ![The form and HUD remain without the bar](/img/design/addon-runtime/trail-note-quiet.jpg) |
+
+Changing the HUD removed this bar. Tab submitted in both cases. Try the example with `force_render_below: true` on the upper form first. It leaves the HUD file alone.
+
+#### The order of opening inventory and the form matters
+
+- A [standalone HUD button](/img/design/addon-runtime/trail-note-badge.jpg) with the same event name sent no form response. The adjacent [slot 8 control](/img/design/addon-runtime/trail-note-badge-slot.jpg) worked. On the [standalone inventory button](/img/design/addon-runtime/trail-note-bag-local.jpg) neither Tab nor a click submitted a form. The adjacent close control worked.
+- Requesting a form with inventory already open returned [`UserBusy`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/formcancelationreason?view=minecraft-bedrock-stable) on the next tick. Closing inventory did not open it later.
+- When we opened the movement-enabled form first and pressed E to [open inventory](/img/design/addon-runtime/trail-note-walk-bag.jpg), Tab did not submit. E closed inventory and [the original form returned](/img/design/addon-runtime/trail-note-walk-cycle-returned.jpg). Tab then submitted it.
+- Setting `is_showing_menu: false` on the inventory screen itself let us [request a form above it](/img/design/addon-runtime/trail-note-bag-form.jpg). The lower button marked FORM returned selection 0 by Tab or click. The inventory close button underneath did not work. Even after dismissal, E and the close button failed to close inventory. Esc opened pause. Keep this setting out of a published world.
+
+**For a working form button over the standard inventory, open the form first and then press E.** Leave the HUD and inventory files alone. In `third_party_server_screen` above, turn off `should_steal_mouse` and add these three properties.
+
+<TrailNoteLayer />
+
+| While inventory is the top screen | `always_accepts_input: false` | `always_accepts_input: true` |
+| --- | --- | --- |
+| Just after Tab | ![The card remains without a submission](/img/design/addon-runtime/trail-note-below-after.jpg) | ![A mint line appears under the card and the script receives selection 0](/img/design/addon-runtime/trail-note-both-after.jpg) |
+| First row response | Only a fresh Tab after E closed inventory returned 0 | Tab returned 0. In another request, clicking the card at top left also returned 0 |
+
+**A card can outlive its response until inventory closes.** In the second request, we clicked the card, [moved a clock from slot 1 to slot 2](/img/design/addon-runtime/trail-note-both-move.jpg) and pressed Tab. The client sent two response packets for form ID 2. The script received one selection. Pressing E returned to the HUD. With a fresh request we [moved the clock back before answering](/img/design/addon-runtime/trail-note-both-before.jpg) and pressed E. The card remained available for Tab. This example only shows coordinates. For purchases or rewards, check whether the server already processed the request.
+
+We also mounted buttons with `collection_index: 0` and `collection_details` on the [HUD](/img/design/addon-runtime/trail-note-dummy-hud.jpg) and [inventory](/img/design/addon-runtime/trail-note-dummy-bag.jpg). We saw an animated underline but no form request or response. Opening a real form in the same world and pressing Tab returned 0. Verify a submission through the response instead of inferring success from the color of a button.
+
+[Previous R151 and R152 trials](https://github.com/mcbe-dev/wiki/blob/main/native-notes/runtime-trials-1-26-71/r101-160-results.md) also allowed movement with menu mode off and saw no click submission. They reported slot 4 after closing or dismissal with a second Esc. This `walk` layout still had slot 1 after submission. One Esc opened pause and another returned to the form. Layouts and input sequences differed. Avoid depending on a fixed number of Esc presses.
+
+#### Run one action without a screen change
+
+`{measured}` **Hold a clock and press and release Sneak to show your coordinates.** Repeat with a compass to open a standard form with Position, View angle and Back. Only open a menu when you need a choice. The normal Sneak action still takes effect.
+
+1. Install the wiki dependencies and run `node trials/addon-runtime/trail-note.mjs my-trail`. Open the new `my-trail/TrailNote.mcpack` and enable just this behavior pack. Both items are ordinary vanilla items. With commands enabled you can use `/give @s clock` and `/give @s compass`.
+2. Try [coordinates with a clock](/img/design/addon-runtime/trail-note-clock.jpg). Or choose the second row of the [compass menu](/img/design/addon-runtime/trail-note-compass.jpg) to read [your yaw](/img/design/addon-runtime/trail-note-angle.jpg). In the instrumented pack the movement vector stayed nonzero for 23 sampled ticks while we held W and used the clock.
+3. Change slots between pressing and releasing Sneak to cancel. The [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trail-note.js) checks the held item on both edges and clears the pending gesture on a slot change. A canceled form does not reopen automatically.
+
+#### Try the Tab card on its own
+
+`TrailMarker.mcaddon` in the same folder is **only for a separate practice world without other forms**. It changes the entire server form screen. Enabling it with the compass menu or other packs can change their forms too. Enable both packs from this file and allow commands.
+
+As the player, run `/scriptevent aw:pin open` to display the [Tab card](/img/design/addon-runtime/trail-note-pin.jpg). Start walking with W and press Tab to display [your current coordinates](/img/design/addon-runtime/trail-note-pin-response.jpg) on the action bar. The request ends and no position is stored. Open it again for another use. Esc may open pause. The test command `/scriptevent aw:pin cancel` calls [`closeAllForms`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/uimanager?view=minecraft-bedrock-stable) only while waiting for a response. That can also close other forms for the player.
+
+To try the button in inventory, **enable only `TrailOverlay.mcaddon` in a separate practice world**. Use the same `aw:pin` commands. Run `/scriptevent aw:pin open` on the HUD, then press E to open [inventory](/img/design/addon-runtime/trail-note-overlay.jpg). Press Tab once and promptly close inventory with E to see [the coordinates](/img/design/addon-runtime/trail-note-overlay-tab.jpg). The action bar fades. On another request, a click followed closely by E did not send a response. Reopening inventory with E and [clicking separately](/img/design/addon-runtime/trail-note-overlay-click.jpg) sent one. This combination was tested with the Survival inventory at one UI scale.
+
+We ran all three examples by embedding the generated files in worlds. Import screens, direct physical mouse input, touch, gamepads and remote multiplayer remain untested.
+
+[Trial steps and responses](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#trail-note) · [Key registration, screen options and response packets](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trail-note.md)
 
 ## 9. Fixed-width record protocol (BedrockAdvancements)
 

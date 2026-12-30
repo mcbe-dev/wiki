@@ -1,4 +1,12 @@
 import { createHash } from 'node:crypto';
+import { dialFiles } from './dial-files.mjs';
+import { clockFiles } from './clock-files.mjs';
+import { owlFiles, owlTexture } from './owl-files.mjs';
+import { ochreFiles, ochreVariants } from './ochre-files.mjs';
+import { gateEffects } from './gate-effects.mjs';
+import { relayEffects, relayEntities } from './relay-effects.mjs';
+import { trailEffects, trailEntities } from './trail-effects.mjs';
+import { nozzleEffects } from './nozzle-effects.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -187,6 +195,185 @@ export function generate(out) {
     return bps;
   });
   const version = [1, 0, 0];
+  const twodialsRp = uuid('twodials/rp');
+  scenario('twodials', root => {
+    const rp = join(root, 'resource_packs/twodials');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial twodials', description: 'Session and server dials', uuid: twodialsRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('twodials/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_twodials.png'),
+      owlTexture());
+    const bp = pack(root, 'twodials', 'twodials', {}, undefined, version, '2.12.0', [{ uuid: twodialsRp, version }], [1, 26, 70]);
+    const files = dialFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/twodials/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: twodialsRp, version }]);
+  const clockfaceRp = uuid('clockface/rp');
+  scenario('clockface', root => {
+    const rp = join(root, 'resource_packs/clockface');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial clockface', description: 'Clock comparison', uuid: clockfaceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('clockface/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_clockface.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    const bp = pack(root, 'clockface', 'clockface', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = clockFiles();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/clockface/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: clockfaceRp, version }]);
+  const glanceRp = uuid('glance/rp');
+  for (const variant of ['glance', 'glancefixed', 'glanceclean', 'glancecycle', 'glancemeter']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/glance');
+    mkdirSync(rp, { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial glance', description: 'Idle head turn comparison', uuid: glanceRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('glance/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_glance.png'),
+      owlTexture());
+    const bp = pack(root, 'glance', 'glance', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = owlFiles(variant);
+    for (const folder of ['entity', 'models/entity', 'animations', 'animation_controllers']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/glance/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: glanceRp, version }]);
+  const ochreBp = uuid('ochre/bp'), ochreRp = uuid('ochre/rp');
+  for (const variant of [...ochreVariants, 'ochreinspect', 'ochrepack']) {
+    const inspect = variant === 'ochreinspect';
+    const { bp, rp } = ochreFiles(inspect || variant === 'ochrepack' ? 'ochre' : variant);
+    scenario(variant, root => {
+      const packs = [];
+      for (const [type, file, data, key] of [
+        ['data', 'ochre.biome.json', bp, ochreBp],
+        ['resources', 'ochre.client_biome.json', rp, ochreRp]
+      ]) {
+        if (!data) continue;
+        const dir = join(root, type === 'data' ? 'behavior_packs' : 'resource_packs', 'ochre');
+        mkdirSync(join(dir, 'biomes'), { recursive: true });
+        json(join(dir, 'manifest.json'), {
+          format_version: 2,
+          header: { name: 'Wiki ochre meadow ' + type, description: 'Plains in new chunks', uuid: key, version,
+            min_engine_version: [1, 26, 70] },
+          modules: [{ type, uuid: uuid('ochre/' + type + '/mod'), version }]
+        });
+        json(join(dir, 'biomes', file), data);
+        if (type === 'data') packs.push({ pack_id: key, version });
+      }
+      if (variant === 'ochrepack') return packs;
+      packs.push(pack(root, 'ochreprobe', 'ochre', { variant }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      if (inspect) packs.push(pack(root, 'ochrestamp', 'ochre-mark', { write: false }, undefined, version, '2.12.0', [], [1, 26, 70]));
+      return packs;
+    }, rp ? [{ pack_id: ochreRp, version }] : []);
+  }
+  scenario('ochreseed', root => [
+    pack(root, 'ochrestamp', 'ochre-mark', { write: true }, undefined, version, '2.12.0', [], [1, 26, 70])
+  ]);
+  const arcgateRp = uuid('arcgate/rp');
+  for (const variant of ['arcgate', 'arcpack']) scenario(variant, root => {
+    const rp = join(root, 'resource_packs/arcgate');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial arcgate', description: 'Particle controls', uuid: arcgateRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('arcgate/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_arcgate.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(gateEffects(variant === 'arcpack'))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    if (variant === 'arcpack') return [];
+    return [pack(root, 'arcgate', 'arcgate', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: arcgateRp, version }]);
+  const relaydotRp = uuid('relaydot/rp');
+  for (const variant of ['relaydot', 'relayguard']) scenario(variant, root => {
+    const safe = variant === 'relayguard';
+    const rp = join(root, 'resource_packs/relaydot');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial relaydot', description: 'Particle controls', uuid: relaydotRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('relaydot/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_relaydot.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(relayEffects(safe))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'relaydot', 'relaydot', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = relayEntities();
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/relaydot/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: relaydotRp, version }]);
+  const vapourRp = uuid('vapour/rp');
+  for (const variant of ['vapour', 'vapourbad']) scenario(variant, root => {
+    const includeInvalid = variant === 'vapourbad';
+    const rp = join(root, 'resource_packs/vapour');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial vapour', description: 'Particle controls', uuid: vapourRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('vapour/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_vapour.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(trailEffects(includeInvalid))) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    const bp = pack(root, 'vapour', 'vapour', { includeInvalid }, undefined, version, '2.12.0', [], [1, 26, 70]);
+    const files = trailEntities(includeInvalid);
+    for (const folder of ['entity', 'models/entity', 'animations']) mkdirSync(join(rp, folder), { recursive: true });
+    const dir = join(root, 'behavior_packs/vapour/entities');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(files.bp)) json(join(dir, name), data);
+    for (const [name, data] of Object.entries(files.rp)) json(join(rp, name), data);
+    return [bp];
+  }, [{ pack_id: vapourRp, version }]);
+  const nozzleRp = uuid('nozzle/rp');
+  scenario('nozzle', root => {
+    const rp = join(root, 'resource_packs/nozzle');
+    mkdirSync(join(rp, 'particles'), { recursive: true });
+    mkdirSync(join(rp, 'textures'));
+    json(join(rp, 'manifest.json'), {
+      format_version: 2,
+      header: { name: 'Wiki trial nozzle', description: 'Particle controls', uuid: nozzleRp, version, min_engine_version: [1, 26, 70] },
+      modules: [{ type: 'resources', uuid: uuid('nozzle/resources'), version }]
+    });
+    writeFileSync(join(rp, 'textures/aw_nozzle.png'),
+      readFileSync(new URL('../../addons/json-ui-claims/rp/textures/entity/juc/white.png', import.meta.url)));
+    for (const [name, effect] of Object.entries(nozzleEffects())) {
+      json(join(rp, 'particles', name + '.particle.json'), effect);
+    }
+    return [pack(root, 'nozzle', 'nozzle', {}, undefined, version, '2.12.0', [], [1, 26, 70])];
+  }, [{ pack_id: nozzleRp, version }]);
   scenario('journals', root => {
     const bp = pack(root, 'journals', 'journals', {}, undefined, version, '2.12.0', [], [1, 26, 70]);
     const dir = join(root, 'behavior_packs', 'journals', 'scripts');

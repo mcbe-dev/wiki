@@ -34,6 +34,17 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.65** The subpack won for the tested render controllers and textures at matching paths.
 - **Open question** Do missing JSON keys fall back to the root?
 
+### Drive a particle or a model from a pack toggle<RuleAnchor id="tech-pack-toggle" />
+
+[Read the guide](../basics/subpacks-and-capabilities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Reading the RP toggle in UVs changed one active particle from off to on, off and on again. A new world using the same pack ID retained the choice after restart.
+- **Observed · Windows · 1.26.71.1** Reading the BP setting with getPackSettings and relaying it through a synced property displayed all four combinations. A new read kept the original setting after editing the returned object.
+- **Observed · Windows · 1.26.71.1** Changing the BP toggle with a shared name made the RP indicator disagree with its settings screen. Rejoining restored agreement in both directions.
+- **Observed · Windows · 1.26.71.1** A BP-only name queried in the RP logged an invalid setting error. An event querying the setting in BP set&#95;property also failed to register.
+- **Code review · Windows · 1.26.71.1** The RP Molang query and the BP script setting reader use separate paths. An absent key differs from a disabled toggle.
+- **Open question** How do individual RP settings apply to two players on a server?
+
 ### Combine two player definitions<RuleAnchor id="tech-combine-player" />
 
 [Read the guide](../basics/pack-structure.mdx)
@@ -123,6 +134,27 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The block-use path checks two candidates at the position. Tick and interaction have distinct hook bits and event kinds.
 - **Open question** The branch taken by individual missed requests and results on remote servers or touch devices remain unknown.
 
+### Separate blocked water flow from visible water on steps<RuleAnchor id="tech-riser" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** Turning the model alone kept the north side blocked. Rotating the stop list as well left just the high side dry for all four bucket placements.
+- **Observed · Windows · 1.26.71.1** Incoming water crossed the low side with no&#95;reaction. The blocking control and oak steps stopped incoming water but let water out when filled directly.
+- **Observed · Windows · 1.26.71.1** Clipping removed the tint on the right of the post. Of 1,883 side samples on the step, 403 showed the tint with clipping off and 399 with it on.
+- **Observed · Windows · 1.26.71.1** Duplicating north in the stop list allowed all six directions on query. Water also flowed in and out on the north side.
+- **Observed · Windows · 1.26.71.1** After clearing exposed water the south-only channel dried. Water was visible again on three sides in the two-source case.
+- **Code review · Windows · 1.26.71.1** The reaction and six directions are read separately. A duplicate direction clears the entire stop list.
+- **Open question** What changes for vertical flow with an open floor, inverted steps or corners?
+
+### Generate six wood blocks and preserve log orientation<RuleAnchor id="tech-timber" />
+
+[Read the guide](../guides/custom-block-addon.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both setType inputs gave down. With the old face supplied through resolve or withState, setPermutation kept all six directions.
+- **Observed · Windows · 1.26.71.1** Mining each block with an axe dropped one matching item. Ten crafting attempts confirmed seven recipes and left the inputs unchanged three times.
+- **Code review · Windows · 1.26.71.1** The type setters obtain the destination default state while the permutation path supplies an explicit state.
+- **Open question** Do placement and stripping behave the same in English, on mobile, BDS and multiplayer?
+
 ### Connect glass of the same color<RuleAnchor id="tech-connected-glass" />
 
 [Read the guide](../guides/connected-glass.mdx)
@@ -134,6 +166,10 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../content/custom-fluids.mdx) · [custom-fluid](https://github.com/mcbe-dev/wiki/tree/main/addons/custom-fluid)
 
 - **Observed · Windows (Fancy) / BDS · 1.26.71.1** Handling itemUse alone failed to collect the fluid. The template also handles block interaction.
+- **Observed · Windows · 1.26.71.1** On quartz, one side source and one directly overhead left a new water source 160 ticks after both were removed. Acid in 1.3.0 drained. A copy that counted the source above retained an acid source.
+- **Observed · Windows · 1.26.71.1** Water and acid initially chose the east side with the only drop five cells east and both sides with it six cells east. After falling three blocks both spread another seven cells.
+- **Code review · Windows · 1.26.71.1** Water counts a depth of zero immediately above in the source check. Drop cost starts at zero below the first neighbor.
+- **Open question** The channel trials have not been repeated with bucket input, on BDS, mobile or in multiplayer.
 
 ## Items and crafting
 
@@ -252,6 +288,25 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The diagnostic path for an item already overridden by a higher pack bypasses the new registration call.
 - **Open question** Do nested paths and case, remote servers or mobile clients change registration order?
 
+### Retexture and relabel one music disc<RuleAnchor id="tech-disc-label" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** The record&#95;lava&#95;chicken atlas key and item.record&#95;lava&#95;chicken.desc changed only the Lava Chicken icon and description. Editing item.record.name also renamed 13.
+- **Observed · Windows · 1.26.71.1** The legacy record&#95; names failed as direct stack constructor strings and in give for both Lava Chicken and 13. Using the ItemTypes.get result produced the music&#95;disc&#95; stacks.
+- **Observed · Windows · 1.26.71.1** The same 1.10 epic setting and icon change were visible only on the custom item. Disc RP item formats 1.16.100 and 1.21.30 logged load errors.
+- **Code review · Windows · 1.26.71.1** Disc names map to texture keys separately from the RP item version check and legacy rarity field.
+- **Open question** Will this RP distinguish a single disc on mobile devices and in other UI languages?
+
+### Check held-item IDs, tags and components<RuleAnchor id="tech-hand-lens" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** The render controller distinguished main-hand ID and tags in either hand. The BP filter detected custom item damage missing from script, while only script read the registered V2 component.
+- **Observed · Windows · 1.26.71.1** The script-free lamp matched a custom damage item in the player’s main hand. It missed an offhand-only blade and a main-hand iron sword.
+- **Code review · Windows · 1.26.71.1** The inspected Molang registry contained an entity group query and no general item component query. BP registers a separate filter.
+- **Open question** Do older engines, BDS and mobile give the same main-hand filter and script results?
+
 ### Read damage and remaining durability on equipped armor<RuleAnchor id="tech-armor-meter" />
 
 [Read the guide](../content/items.mdx)
@@ -342,7 +397,112 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** On this build the legacy pushable key worked in entity format 1.26.9 and failed to load in 1.26.10.
 - **Observed · Windows · 1.26.71.1** For two 0.6-wide actors, changing target format 1.26.39 to 1.26.40 shifted the default push cutoff from a center distance of 0.800 to 0.600.
 - **Code review · Windows · 1.26.71.1** Pistons look up the block push component. Entity pushes can check strict overlap after the candidate search.
-- **Open question** Retraction, shulker boxes, attacks and remote players remain untested.
+- **Open question** Shulker boxes, attack knockback, diagonal placement and remote players remain untested in this extension trial. A separate fixed-frame marker trial covers retraction.
+
+### Board the selected seat without a menu<RuleAnchor id="tech-seat-choice" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Clicking the rose position on a shared body took the first aqua seat. Separate single-seat mounts let the player board the chosen chair. Occupied seats did not redirect the player.
+- **Observed · Windows · 1.26.71.1** Only the moved body carried its chairs and occupant. Six chairs and two rider links survived restarting the client. Removing one body left the other vehicle’s chairs and occupant.
+- **Code review · Windows · 1.26.71.1** addRider receives the rider. The example provides a separate target with a single slot for each chair.
+- **Open question** How do driving input, simultaneous boarding, partial chunk unloading and destroyed chairs affect the links?
+
+### Lay eggs on submerged floors and on the surface<RuleAnchor id="tech-roe" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** In all four submerged sand trials a custom mob laid the egg at tick 12 and the turtle egg remained waterlogged at tick 240.
+- **Observed · Windows · 1.26.71.1** The dry sand case still qualified when only clay and water were supplied. Both clay and calcite qualified under water with air and water in the material list.
+- **Code review · Windows · 1.26.71.1** The lists start with sand and air, then append the values read from the pack.
+- **Open question** Does this hold for natural breeding, hatching, remote servers and mobile?
+
+### Retaliate against the latest attacker<RuleAnchor id="tech-switchyard" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With hits 38 ticks apart the basic goal and reevaluating a static condition kept attacking the first attacker. Reapplying the retaliation group from a damage sensor switched to the latest attacker.
+- **Observed · Windows · 1.26.71.1** Equal hits 8 or 9 ticks apart produced no second hurt. At gaps of 10 and 11 both counted. Across 14 inline rounds all 50 retaliations after the last confirmed hit went to that attacker.
+- **Observed · Windows · 1.26.71.1** Adding melee 59 ticks after the second hit with a 38-tick gap redirected even the base sentry. At 60 ticks it attacked the first target.
+- **Code review · Windows · 1.26.71.1** The retaliation definition registers entity&#95;types. Eligibility reevaluation and switching to a new attacker were tested separately.
+- **Open question** Do remote servers behave the same with two real players or projectiles?
+
+### Gate melee damage by both target families<RuleAnchor id="tech-pact" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** When both sides targeted neutral, has&#95;target alone allowed damage. is&#95;target checked a single actor while is&#95;family on target checked its family.
+- **Observed · Windows · 1.26.71.1** Requiring both actors to target opposing families blocked damage both ways if only one side qualified. Mutual family engagement allowed damage.
+- **Observed · Windows · 1.26.71.1** Switching the eligible targets of one or both actors still allowed damage on the change tick and the next. All sampled gaps starting at two ticks blocked it.
+- **Observed · Windows · 1.26.71.1** Checking a hold tag on both participants blocked damage in the same tick even with just one tagged actor. After release only mutual family engagement admitted damage.
+- **Code review · Windows · 1.26.71.1** The target-existence and actor-identity predicates are distinct. Damage and side effect modes have separate registrations.
+- **Open question** Do projectiles, explosions and remote multiplayer resolve the same subjects?
+
+### Solid riders and sliding mounts<RuleAnchor id="tech-fender" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With both actors 1.2 blocks wide and centers 1.19 apart, the base slid 2.39 blocks in 240 ticks even with passenger gravity and collision off. With seats at ±1.76 the base stayed still at all five angles tested.
+- **Observed · Windows · 1.26.71.1** A one-block-wide, two-block-high post stopped a walking player 0.8 blocks short of its center only with is&#95;collidable. Setting push&#95;through to 1 preserved the difference.
+- **Code review · Windows · 1.26.71.1** The solid marker and physics flags follow separate registration paths. In-game position samples establish the displacement at each seat offset.
+- **Open question** Do rotated riders match their collision locations on moving or networked platforms?
+
+### A checkpoint that stops a walking player<RuleAnchor id="tech-post" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** The stock player walked through all twelve pillar actors to 8.2 blocks in both modes. Stacking two matching solid blocks stopped the player at 3.2.
+- **Observed · Windows · 1.26.71.1** With an empty pushable&#95;by&#95;entity and a gap of 0.5, values 0, 0.5, 1 and 2 gave first displacements of −0.03536, −0.01768, 0 and +0.03536 blocks.
+- **Code review · Windows · 1.26.71.1** The horizontal push path uses a multiplier of one minus push&#95;through in the measured mode.
+- **Open question** Does a moving guard behave the same for running and jumping on remote servers?
+
+### Finding and chasing a player 90 blocks away<RuleAnchor id="tech-sight" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With both ranges set to 96 and seven chunks active, a melee sentry reached a standing player 90 blocks away and dealt damage after 463 and 470 ticks.
+- **Observed · Windows · 1.26.71.1** A follow range of 16 or omitting it in favor of within&#95;radius 96 gave ten single-tick locks and no movement over 100 ticks at 90 blocks.
+- **Observed · Windows · 1.26.71.1** On this flat lane the sentry with max&#95;dist 90 detected 89.985 blocks and missed 89.986.
+- **Observed · Windows · 1.26.71.1** At 90 blocks the defaults missed the crouching player twice. The sentry acquired that player twice with target&#95;sneak&#95;visibility&#95;multiplier set to 1.
+- **Observed · Windows · 1.26.71.1** With the ticking area removed, only the nearby timer finished in 120 ticks. Restoring the area let the sentry at 90 blocks finish too.
+- **Code review · Windows · 1.26.71.1** Candidate and retention checks use distinct distance paths. They do not establish the path length computed in one request.
+- **Open question** How do a moving player, detours and a remote server change acquisition and pursuit?
+
+### Who the target fights back against<RuleAnchor id="tech-retaliation" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** The sentry retaliated against the shooter of automatic snowball and arrow runtime shots. With a script-assigned owner, the arrow led it to the shooter but the snowball gave no target within 100 ticks.
+- **Observed · Windows · 1.26.71.1** After changing ownership on an AI shot, all three hit events reported the new owner. The sentry hit the plain projectile itself, the original snowball shooter and the new arrow owner.
+- **Code review · Windows · 1.26.71.1** Owner and hit source use distinct bindings. The instant at which ownership is copied remains unknown.
+- **Open question** How do other goals, faction filters or remote servers change attribution and retaliation?
+
+### Spend one arrow per turret shot<RuleAnchor id="tech-quiver" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Checking inventory in projectiles without a default def stopped fire on removal and resumed it on refill. A single arrow still remained through four shots.
+- **Observed · Windows · 1.26.71.1** Debiting the owning turret on arrow spawn spent four shots even with only two hits. Two turrets sharing a target spent three and one from their own inventories.
+- **Code review · Windows · 1.26.71.1** Default ammunition and conditional projectiles take separate paths. The equipment predicate can inspect a container.
+- **Open question** Are counts reliable with same-tick hits, special arrows, owner assignment by another pack and remote use?
+
+### Restore dummy passengers without duplicates after reopening a world<RuleAnchor id="tech-sidecars" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** All eleven returning carts in each world had empty rider lists inside entityLoad. At +1, a boundary cart had one rider in the first world and two in the second.
+- **Observed · Windows · 1.26.71.1** Replenishing during load left both original lamps on the ground. A passenger detached before saving could be reattached by its original ID.
+- **Code review · Windows · 1.26.71.1** Restoring saved links and returning the current passenger list use distinct paths. Timing was measured on reentry.
+- **Open question** In what order do multiple riders of one type, player riders and remote server riders return?
+
+### Keep a marker in place above a moving block<RuleAnchor id="tech-clamp" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** A zero-size marker without gravity, collision or push keys stayed put. With block pushing, independent extension and retraction moved it +1 and −1.5 blocks. A +X sweep separated 0.049 from 0.050 above the stone.
+- **Observed · Windows · 1.26.71.1** Immediate correction left half a block in four of eight cases. Checking source, destination and arm restored the marker on the next tick in all 52 corrections over two cycles per direction.
+- **Code review · Windows · 1.26.71.1** The client code includes a search interval reaching 0.05 above the stone and a separate exit notification.
+- **Open question** Do vertical pistons, remote servers or a rapid clock need different delays?
 
 ## Script API and commands
 
@@ -477,6 +637,27 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** With interaction cancellation enabled, left clicks still broke the chest and door and redstone still opened doors and trapdoors.
 - **Code review · Windows · 1.26.71.1** The local Windows engine copies the initial-input byte to +5C, separately initializes the cancel byte at +88 and reads the result.
 - **Open question** Which exceptions are needed for other items and faces, hoppers, touch or remote clients?
+
+### Keep a tag only while a button is held<RuleAnchor id="tech-hold-tag" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both tags followed gameplay Jump and Sneak. Rejoining cleared a saved Sneak tag on the first check.
+- **Observed · Windows · 1.26.71.1** Clicking Jump, Sneak or a custom ID on the menu HUD lit the controls with zero player button events. Hotbar selection worked and the same menu suppressed gameplay keys.
+- **Observed · Windows · 1.26.71.1** One of six short Jump presses ended in the same tick. State polling missed that press.
+- **Code review · Windows · 1.26.71.1** HUD button mappings and the gameplay input state read by scripts follow separate paths.
+- **Open question** Can press duration and release timing be distinguished on physical touch screens and remote servers?
+
+### Stamina-based rolls, vaults and climbs with path checks<RuleAnchor id="tech-foothold" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Jump and Sneak in one tick triggered one vault. The sample restored one point after 80 ticks and one every 20 ticks thereafter.
+- **Observed · Windows · 1.26.71.1** At X=0.76 the sample rejected an unsupported edge and climbed to Y=66 with side support. Blocking the path stopped an ongoing roll.
+- **Observed · Windows · 1.26.71.1** With checkForBlocks enabled and concrete at the feet, the player moved while an armor stand and a pig were rejected.
+- **Observed · Windows · 1.26.71.1** Above a missing floor the call immediately returned true and the player fell from Y=64 to 63 within 12 ticks.
+- **Code review · Windows · 1.26.71.1** A component check corresponding to players branches around the destination test. The return value precedes subsequent physics updates.
+- **Open question** Do the input and stop conditions work on touch and remote multiplayer?
 
 ### Detect attack swings in air and against entities<RuleAnchor id="tech-attack-swing" />
 
@@ -617,6 +798,58 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** An interrupted first part, a missing part, a same-length edit or a malformed header fell back to the previous generation. Damage to both slots blocked writes.
 - **Code review · Windows · 1.26.71.1** A per-pack lookup returns the world property byte counter. Replacing a value subtracts the old size and adds the key and new value cost.
 - **Open question** Would the latest version survive power loss or concurrent writers?
+
+### Open choices after moving dialogue and restore controls<RuleAnchor id="tech-night-ferry" />
+
+[Read the guide](../scripting/pitfalls.mdx)
+
+- **Observed · Windows · 1.26.71.1** The panel moved to the center and the form opened after 80 ticks. A jump input event arrived while Jump was locked, with no change in height.
+- **Observed · Windows · 1.26.71.1** Existing Camera, MoveLeft and Jump restrictions survived Esc and UserBusy in the same session. Disabling a movement group blocked forward motion even when MoveForward read as enabled.
+- **Observed · Windows · 1.26.71.1** Controls returned on a 120-tick expiry and late selection was ignored. All eleven permissions were enabled before the recovery code on world reload while the saved marker persisted.
+- **Code review · Windows · 1.26.71.1** An individual input permission read is separate from a movement group lock. Received changes were compared with displacement in an integrated world.
+- **Open question** Which restrictions survive a remote disconnect and concurrent changes by a second pack?
+
+### Pull a targeted mob with a lasso<RuleAnchor id="tech-lasso" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two Survival uses on the same target pulled through the item callback first and through entity interaction once it came closer.
+- **Observed · Windows · 1.26.71.1** This item had 19 ticks left on entering onUse. Each of five rapid pairs produced two afterEvents.itemUse callbacks and one onUse.
+- **Observed · Windows · 1.26.71.1** A six-block ray hit at center distance 6.25 and missed at 6.5. Glass occluded the default query. Only the front of two aligned targets moved.
+- **Observed · Windows · 1.26.71.1** For Z −0.8 on a resting target, one call, two matching calls and an opposite second call changed Z by −0.32, −0.48 and +0.16 next tick. At resistance 1 one call produced no motion.
+- **Code review · Windows · 1.26.71.1** The vector wrapper multiplies length by 0.4 and passes retention 0.5. A candidate consumer accounts for resistance and prior horizontal motion.
+- **Open question** Do touch, controller, remote sessions and cancellation by another pack still produce exactly one close pull?
+
+### Dash along keyboard or stick input<RuleAnchor id="tech-pace" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Movement input lacked z. W, A, S and D yielded (0, 1), (1, 0), (0, −1) and (−1, 0). Both attempts to multiply the missing z raised a NaN error.
+- **Observed · Windows · 1.26.71.1** W, A and W+D matched the first step for all 24 yaw-adjusted cases at eight headings. Unrotated forward input at 90 degrees also pushed on Z.
+- **Observed · Windows · 1.26.71.1** On the gamepad path, forward values of 0.5 and 1 changed X by about −0.178 and −0.357 on the first tick. The script capped the force for (−1, 1) at length 0.5.
+- **Code review · Windows · 1.26.71.1** The input wrapper copies eight bytes and the knockback wrapper computes strength from two horizontal components. In-game input and positions establish their direction.
+- **Open question** How do physical stick calibration, touch and remote servers affect these magnitudes and directions?
+
+### Add a second jump or an air dash<RuleAnchor id="tech-hop" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** The first Pressed was already off the ground in all 54 floor starts. Counting both edges triggered a boost on the first release after just one tap.
+- **Observed · Windows · 1.26.71.1** Triple taps on the key and controller paths produced one boost each. After landing another flight could spend a new boost. Three ledge drops yielded none.
+- **Observed · Windows · 1.26.71.1** Additional rise after the second press was 1.269 and 0.046 blocks with a fixed addition. Subtracting current Y speed yielded 0.865 and 0.885 blocks.
+- **Observed · Windows · 1.26.71.1** Air dashes from rest traveled about 4.50 blocks at all eight headings. One run while holding W traveled about 8.00 blocks.
+- **Code review · Windows · 1.26.71.1** The event field spells newButtonState and distinguishes press and release. applyImpulse adds to three existing components.
+- **Open question** How do touch, physical controllers, jump effects, ceilings and remote servers change takeoff and movement?
+
+### Teleport a vehicle and its passengers with a coordinate form<RuleAnchor id="tech-waycar" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Moving the vehicle preserved both links and updated passenger positions the next tick. Moving a passenger directly dismounted just that passenger.
+- **Observed · Windows · 1.26.71.1** A two-block clearance allowed travel but intersected the driver. The form rejected low ceilings and dismounts during entry.
+- **Observed · Windows · 1.26.71.1** On the same build, only the single field boarded a parcel for entity format 1.21.120. Only the array worked for 1.21.130 and the eight tested 1.26 formats.
+- **Code review · Windows · 1.26.71.1** The travel check and rider list can be traced separately. The addrider registration includes both a single field and an array.
+- **Open question** What happens to seats with multiple players, dimension changes and remote servers?
 
 ## JSON UI
 
@@ -889,6 +1122,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows BDS · 1.26.71.1** The dedicated server also has a targeted move path that writes the destination then clears the source.
 - **Open question** Does exactly one tool remain under concurrent access by another account or a forced shutdown?
 
+### Live progress in an open entity chest<RuleAnchor id="tech-sun-kiln" />
+
+[Read the guide](../server-ui/inventory-menus.mdx)
+
+- **Observed · Windows · 1.26.71.1** Reading remaining durability 1–101 from slot 18 updated a single image across 0–100% with the chest open. At 37%, 148 of 400 pixels were visible.
+- **Observed · Windows · 1.26.71.1** 82% survived rejoining. Changing the marker alone to 99 left the saved value at 61. Republishing 61 restored the bar.
+- **Observed · Windows · 1.26.71.1** The bar generated no transfer request for slot 18, while seven shards moved out and back. On the stock grid, a slot-locked marker moved to the player inventory.
+- **Code review · Windows · 1.26.71.1** The current and maximum durability callbacks differ from the image clipping path.
+- **Open question** How do Pocket UI, touch, another chest pack and concurrent remote users affect the display and slot selection?
+
 ### Retain the last HUD value<RuleAnchor id="tech-hud-latch" />
 
 [Read the guide](../guides/hud-server-data.mdx) · [BND-18](../reference/rules/bindings.mdx#bnd-18) · [json-ui-claims](https://github.com/mcbe-dev/wiki/tree/main/addons/json-ui-claims)
@@ -913,6 +1156,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** #offset reads two floats from an array. The two axis properties look up a component enabled by the option and apply values according to the anchor.
 - **Open question** Do the positions and visibility persist on physical mobile clients and with multiple HUD packs?
 
+### Open a 27-slot confirmation from a 54-slot chest<RuleAnchor id="tech-chest-confirm-handoff" />
+
+[Read the guide](../server-ui/chest-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both module pairs left the second form blank with 27 slots disabled in Chest-UI 115d95c. Enabling it let both pairs confirm all four selections, including an immediate handoff.
+- **Observed · Windows · 1.26.71.1** Keeping inventory open returned four busy answers on the first form. Closing after one busy answer allowed the retry to open. Esc on the confirmation returned UserClosed.
+- **Observed · Windows · 1.26.71.1** Across four pairs of forms on 2.x with 27 slots enabled, replacing only three icon expressions with subtraction by zero took the error count from 7,272 to zero.
+- **Code review · Windows · 1.26.71.1** The client skips recursion for ignored children during controls traversal. Expression errors and form responses follow separate paths.
+- **Open question** Handoffs on touch, remote servers or with other UI packs and coverage of all icons and durability values remain open.
+
 ### Transmit a tab selection<RuleAnchor id="tech-tab-number" />
 
 [Read the guide](../server-ui/inventory-menus.mdx) · [inventory-buttons](https://github.com/mcbe-dev/wiki/tree/main/addons/inventory-buttons)
@@ -931,6 +1184,27 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** In seven rows with four buttons, a header, a label and a divider, clicking the last button returned 3 in the response and selection.
 - **Code review · Windows · 1.26.71.1** The current array counts all rows. Clicks read option&#95;index. Both visible and always&#95;when&#95;visible check visibility.
 - **Open question** When can a retained native screen or a different router miss a refresh?
+
+### Separate heart withdrawals from recipe instructions in a book menu<RuleAnchor id="tech-heart-desk" />
+
+[Read the guide](../server-ui/modal-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** Reading the recipe and returning left the balance and inventory unchanged. The token and paper crafted one name tag.
+- **Observed · Windows · 1.26.71.1** A full inventory blocked the debit. An invalid slot restored the balance. Simulated duplicate callbacks and a post-write exception did not grant extra tokens.
+- **Observed · Windows · 1.26.71.1** At 20/20, writing 18 changed only current health and 28 was rejected. The maximum fell from 24 to 20 when Health Boost expired.
+- **Code review · Windows · 1.26.71.1** The slot is checked against the container size before writing. A separate path writes current health.
+- **Open question** Are credits preserved across concurrent remote requests or a server crash immediately after debit?
+
+### Map item IDs to form icons and render blocks in 3D<RuleAnchor id="tech-menu-icons" />
+
+[Read the guide](../server-ui/chest-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** The oak stair texture showed a plank face in a standard form. An item renderer with a fixed name showed stairs.
+- **Observed · Windows · 1.26.71.1** A fixed name plus #item&#95;id&#95;aux 0 displayed seven icons. With the initial name set to apple, all eight stayed apples despite different labels read back.
+- **Observed · Windows · 1.26.71.1** All eight selected indices matched their IDs. Fixed images followed the items when the buttons were reversed.
+- **Observed · Windows · 1.26.71.1** The final pack logged no content errors over twelve selections.
+- **Code review · Windows · 1.26.71.1** Item renderer setup and drawing use separate stages. A separate check detects a lone #.
+- **Open question** Do the same icons work alongside other UI packs, on mobile, BDS or in multiplayer?
 
 ### Check slot and overlay input<RuleAnchor id="tech-slot-input" />
 
@@ -1001,6 +1275,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.70.3** Browse research tabs and pages in an entity menu.
 
+### Keep a mount inventory open from a high seat<RuleAnchor id="tech-loft-box" />
+
+[Read the guide](../design/invui/entity-inventory-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** The high seat opened its container briefly before closing about 0.56 seconds later. Increasing the collision box did not help. Moving the container origin within the block reversed the 5.58 and 5.59 results.
+- **Observed · Windows · 1.26.71.1** Raising the origin three blocks and lowering the model and seat, or placing a separate locker in the seat, let the player transfer seven apples each at the same position.
+- **Observed · Windows · 1.26.71.1** At the same 5.49 offset the keyboard, virtual gamepad and keyboard produced open, closed, open. The virtual pad kept 5.48 open. One result immediately after an input change was inconsistent.
+- **Code review · Windows · 1.26.71.1** A native branch selects 5.7 and 5.6. Block-center distance predictions were compared with the trials. The call chain to container closing remains unconfirmed.
+- **Open question** Do physical controllers, touch, remote servers and moving vehicles follow the same boundary?
+
 ### Use hotbar swaps in a full inventory<RuleAnchor id="tech-hotbar-swap-buttons" />
 
 [Read the guide](../design/invui/hotbar-swap-buttons.mdx) · [hotbar-swap-buttons](https://github.com/mcbe-dev/wiki/tree/main/addons/hotbar-swap-buttons)
@@ -1048,6 +1332,59 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../design/json-ui-performance/field-suite.mdx) · [slot-signal](https://github.com/mcbe-dev/wiki/tree/main/addons/slot-signal)
 
 - **Documentation** Compare the signals produced by slot input.
+
+### Submit a form button over the inventory on PC<RuleAnchor id="tech-trail-note" />
+
+[Read the guide](../server-ui/reskinning-server-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** A single-row form bound to Tab returned 0. Holding W across submission stopped movement until W was pressed again.
+- **Observed · Windows · 1.26.71.1** Opening the form first and enabling always&#95;accepts&#95;input allowed Tab and click submission inside the standard inventory. Opening the inventory first canceled the request with UserBusy on the next tick.
+- **Observed · Windows · 1.26.71.1** Click, moving a clock and Tab produced two response packets for one request. Script saw a single selection.
+- **Observed · Windows · 1.26.71.1** A centered bar remained with loading bars disabled on the form alone. Disabling the HUD bar as well removed it.
+- **Observed · Windows · 1.26.71.1** Releasing Sneak with a clock showed coordinates while walking. Repeating with a compass opened a regular form.
+- **Code review · Windows · 1.26.71.1** Screen input settings and the indexed form button response path were traced separately.
+- **Open question** Do physical pointing devices, other scales, touch, gamepads and remote servers handle input and duplicates the same way?
+
+### Keep the latest waypoint while the HUD is hidden<RuleAnchor id="tech-waypoint" />
+
+[Read the guide](../server-ui/hud-and-titles.mdx)
+
+- **Observed · Windows · 1.26.71.1** After command and script waypoint updates under F1 followed by an ordinary title, storage inside root&#95;panel kept its old value. Independent storage in hud&#95;content retained the latest waypoint.
+- **Observed · Windows · 1.26.71.1** All 100 samples matched across 13 isForcedHidden checks and getHiddenHudElements. Command and script overrides changed them. F1 alone left the readings unchanged.
+- **Observed · Windows · 1.26.71.1** Titles cleared under F1 reappeared in the center on return. A dedicated off signal hid the card. The target was sent again after rejoining.
+- **Code review · Windows · 1.26.71.1** The title, HUD visibility and hotbar bindings follow different branches. Both script queries read from the same 13 element states.
+- **Open question** Does the waypoint survive on Pocket UI, touch, other HUD packs and remote multiplayer?
+
+### Toggle quick move in the player inventory<RuleAnchor id="tech-parcel" />
+
+[Read the guide](../server-ui/inventory-menus.mdx)
+
+- **Observed · Windows · 1.26.71.1** With the toggle on and the cursor empty at −1, 27 bag and nine hotbar slots supported quick move in Classic UI. A resource pack alone moved seven shards from slot 9 to 0 and back.
+- **Observed · Windows · 1.26.71.1** One click split 12 sticks into three and nine. A full hotbar with no compatible stack produced no move request.
+- **Observed · Windows · 1.26.71.1** Hiding the overlay while holding items allowed ordinary placement. Rejoining kept the move and reset the switch.
+- **Code review · Windows · 1.26.71.1** Menu select and auto-place have distinct input registrations. Container auto-place and split pickup have distinct targets.
+- **Open question** Do Pocket UI, touch, other scales, a controller with the switch on and remote servers reach the same slots?
+
+### Show shared progress without using titles or the action bar<RuleAnchor id="tech-harbor-light" />
+
+[Read the guide](../server-ui/hud-and-titles.mdx)
+
+- **Observed · Windows · 1.26.71.1** When the world property changed to 87, the label using its name stayed at its fallback. The score went from 50 to 87 on sync. It also coexisted with a title and action bar.
+- **Observed · Windows · 1.26.71.1** A replacement objective kept its 17 points. Another with matching labels at 19 was decorated, but the script refused writes.
+- **Observed · Windows · 1.26.71.1** A hidden panel widened another board from 104 to 288 pixels. A zero-size parent restored the 104-pixel width.
+- **Observed · Windows · 1.26.71.1** The buoy bars followed 75 and 25 HP at range 12, disappeared at 22 blocks and returned at four.
+- **Code review · Windows · 1.26.71.1** The sidebar uses collections for row names and scores. The boss display reads a separate progress value.
+- **Open question** Do touch, different GUI scales, independent clients and UI pack order change the width or content?
+
+### Arrange modal text fields and sliders in two columns<RuleAnchor id="tech-twin-signals" />
+
+[Read the guide](../guides/reskin-server-form.mdx)
+
+- **Observed · Windows · 1.26.71.1** Rows 5 and 6 appeared to the left of 1 and 2. Replies retained form order. Structural rows were null on the wire and undefined in the script.
+- **Observed · Windows · 1.26.71.1** On a one-input form, hidden fixed text fields produced six positions. Hidden sliders or both types produced seven. Creating them only on match left one.
+- **Observed · Windows · 1.26.71.1** Cancelling or submitting an invalid tag preserved both pairs. Rejoining restored defaults.
+- **Code review · Windows · 1.26.71.1** Client controls address form values by row index. Positions allocated by hidden controls can still appear in a response.
+- **Open question** Do touch, controllers, other scales and languages, or independent clients retain this positioning and response order?
 
 ## Ore UI and DDUI
 
@@ -1114,6 +1451,61 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed** Bamboo appeared at an angle like a stick.
 - **Open question** Does a blaze rod use the same pose?
 
+### Shorten a custom item’s swing or replace its arm motion<RuleAnchor id="tech-arm-pose" />
+
+[Read the guide](../rendering/attachables-and-items.mdx)
+
+- **Observed · Windows · 1.26.71.1** In both views the 0.05 s setting showed no positive phase and 0.1 s did. Mining Fatigue I restored the pulse at 0.05 s.
+- **Observed · Windows · 1.26.71.1** A 0.85 s clip started on attack lifted the arm in third person and took the tip past the right edge in first person.
+- **Observed · Windows · 1.26.71.1** The collar moved about 119 pixels under addition and 9 with the same pose set to override in the third-person samples.
+- **Observed · Windows · 1.26.71.1** Eight air attack inputs produced 8, 8 and 2 Attack events at 0.05, 0.3 and 2 s. Five separate attacks on cows each dealt 4 damage.
+- **Code review · Windows · 1.26.71.1** The swing counter resets when it reaches the integer duration. Status effects can change that duration.
+- **Open question** Does the pose hold while walking or swimming, with other player packs, on touch and for remote viewers?
+
+### Jab with a trident and keep throwing<RuleAnchor id="tech-trident-jab" />
+
+[Read the guide](../rendering/attachables-and-items.mdx)
+
+- **Observed · Windows · 1.26.71.1** Checking the mainhand trident and Attack source together let the first- and third-person jab skip mining, sticks and iron spears.
+- **Observed · Windows · 1.26.71.1** Five melee hits on adult cows dealt 9 each. Seven projectile hits dealt 8 each. The returned Loyalty III trident could jab again, and Riptide III moved the player in rain.
+- **Observed · Windows · 1.26.71.1** Calling the stock spear clips before holding a spear logged five missing variables in first person and two in third person. A resource-only marker driven by owner swing progress also reacted to mining.
+- **Code review · Windows · 1.26.71.1** Equipped item names and tags, the swing source, and time in use follow separate paths.
+- **Open question** Do observers and touch users see the same pose and transitions?
+
+### Track distant markers and let terrain occlude them<RuleAnchor id="tech-sightmark" />
+
+[Read the guide](../rendering/far-entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** At a separation of 70, a five-chunk gap removed the board and a four-chunk gap left it visible. This held at simulation distances 4 and 8.
+- **Observed · Windows · 1.26.71.1** The client retained the board at 57 of 85 probes at simulation distance 4. The 38 shared probes agreed at 8.
+- **Observed · Windows · 1.26.71.1** With a free camera the 0.1-wide board appeared at 72.04 and vanished at 72.06 on axis. It remained visible at offsets of 72 on both axes.
+- **Observed · Windows · 1.26.71.1** At target offset 96 a cap of 64 drew the marker over the wall at 72. With a cap of 128 the wall hid it. A target 1,024 blocks away was also visible at cap 128 without a wall.
+- **Observed · Windows · 1.26.71.1** A single center ray hid the entire marker when the tip cleared the wall. Three rays kept the top section.
+- **Observed · Windows · 1.26.71.1** The emerald block survived with the proxy at head position or two blocks ahead. Raising the proxy by 16 let the player break it from both positions.
+- **Code review · Windows · 1.26.71.1** The draw list builds a box capped at 72 per axis. A separate path processes actor removal.
+- **Open question** Does this marker hold up at low render distances, on mobile and in other players' views and targeting?
+
+### Switch graphics modes and read the active renderer<RuleAnchor id="tech-graphics-switch" />
+
+[Read the guide](../rendering/vibrant-visuals-and-rtx.mdx)
+
+- **Observed · Windows · 1.26.71.1** Enabling switching on the main menu allowed the standard Video settings to change modes in a world. Closing Settings applied the change.
+- **Observed · Windows · 1.26.71.1** The custom and inherited pause controls changed selection indicators but left the renderer unchanged. The Settings button opened Settings.
+- **Observed · Windows · 1.26.71.1** With the saved graphics mode at 2 in both cases, the pbr pack showed VIBRANT and the pack without the declaration showed FANCY.
+- **Observed · Windows · 1.26.71.1** On this keyboard the semicolon entered text in chat, while the active game mode stayed unchanged.
+- **Code review · Windows · 1.26.71.1** The selected mode and permission to switch are separate settings. The Molang query reads the active mode.
+- **Open question** Does this behavior apply on other devices or with touch input?
+
+### Crystal particles in Vibrant Visuals and Fancy<RuleAnchor id="tech-lumen" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** In a closed VV room a matching texture set with MER &#91;0,255,0&#93; or its RGB map brightened all four particle materials. A misnamed set and an orphan map stayed dark.
+- **Observed · Windows · 1.26.71.1** Removing just the pbr declaration left graphics&#95;mode at 2 but displayed F and matched all 48 Fancy centers. In Fancy, omitting the lighting component kept sprites bright without MER.
+- **Observed · Windows · 1.26.71.1** Raising VV bloom from 0 to 1 changed wall RGB 135 pixels from a single particle from (15,14,13) to (104,81,43). Block light stayed zero at all three positions until a light block produced 15, 14 and 13.
+- **Code review · Windows · 1.26.71.1** The lighting adjustment and the texture set MER inputs follow separate paths.
+- **Open question** Do RTX, other platforms or stacked packs produce comparable brightness and bloom?
+
 ### Compute map center and ID<RuleAnchor id="tech-map-center" />
 
 [Read the guide](../rendering/attachables-and-items.mdx) · [map-hud](https://github.com/mcbe-dev/wiki/tree/main/addons/map-hud)
@@ -1141,6 +1533,28 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.65** A file that failed in models/foo rendered in models/entity.
 - **Open question** Are subfolders of models/entity scanned?
+
+### Keep hard edges and intact triangles on an entity mesh<RuleAnchor id="tech-facets" />
+
+[Read the guide](../rendering/models-and-geometry.mdx)
+
+- **Observed · Windows · 1.26.71.1** With FANCY added, splitting positions retained the shared-normal gradient. Face normals matched the cube at all 21,504 sampled pixels at noon and again at midnight.
+- **Observed · Windows · 1.26.71.1** The box with twelve three-corner triangles had gaps. Repeating the final position, normal and UV triplet matched the six-quad PNG.
+- **Observed · Windows · 1.26.71.1** With FANCY removed, the three faces of the flat mesh had equal green values of 201 at noon and 63 at midnight.
+- **Code review · Windows · 1.26.71.1** Mesh corners index positions and normals separately, and the reader branches on the number of corners.
+- **Open question** Do other modes, mobile devices or attachables render the same surfaces and triangles?
+
+### Dye only a custom mob collar<RuleAnchor id="tech-band-finch" />
+
+[Read the guide](../rendering/render-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** A custom mob kept the built-in dye color on its collar across a rejoin, without scripts or a runtime&#95;identifier.
+- **Observed · Windows · 1.26.71.1** An alpha-zero TGA collar barely changed when its index moved from 14 to 11. At alpha 255 the same RGB turned blue.
+- **Observed · Windows · 1.26.71.1** All sixteen entity indices matched the is&#95;color test. Lime was light&#95;green at 5 and light gray was silver at 8.
+- **Observed · Windows · 1.26.71.1** Both a tagged player and a taming owner changed the guarded collar. Meeting both conditions used one dye and repeating a color used none.
+- **Observed · Windows · 1.26.71.1** With both methods on one mob, the built-in color still changed without a tag. Two green dye uses after tagging changed separate fields.
+- **Code review · Windows · 1.26.71.1** The dye item registration bytes were in reverse order from the entity color indices.
+- **Open question** Do concurrent accounts, other graphics modes, touch and dedicated servers behave the same?
 
 ### Cull two bones on connected furniture<RuleAnchor id="tech-rail-culling" />
 
@@ -1191,6 +1605,46 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** No vanilla track interrupted the playMusic loop during about 50 seconds in a local world.
 - **Open question** Does this hold during longer playback, dimension changes or respawn after death?
 
+### Play a custom sound on entity interaction<RuleAnchor id="tech-chime" />
+
+[Read the guide](../rendering/sounds.mdx)
+
+- **Observed · Windows · 1.26.71.1** Mapping the built-in vault.open&#95;shutter event to aw.chime for one entity yielded four bell captions and four light toggles without scripts.
+- **Observed · Windows · 1.26.71.1** In the same RP, vault.open and aw.chime in play&#95;sounds resolved as undefined. Direct script playback produced two distinct captions. Combining paths produced two packets on one click.
+- **Observed · Windows · 1.26.71.1** A ray capped at 7 found all 124 targets, with 81 actual interactions. Frontal gaps of 3.0 in Survival and 5.70 in Creative yielded no interaction.
+- **Code review · Windows · 1.26.71.1** play&#95;sounds converts names to a list of event numbers. The play&#95;sound action checks the same lookup for its failure value and reports an error.
+- **Open question** Do output levels, captions and reach behave the same remotely or on mobile?
+
+### Overlay occasional head turns on a body loop<RuleAnchor id="tech-idle-head-turn" />
+
+[Read the guide](../rendering/animations-and-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** Returning to a wait state after one head clip and resampling the wait gave 53 of 158 frames above a nine-pixel beak displacement after excluding the first 1.6 seconds.
+- **Observed · Windows · 1.26.71.1** A 0.45-second delay expression ran 61 times with two hits on the 0.25-second key. The random delay showed 18 and one in the same frame.
+- **Observed · Windows · 1.26.71.1** Writing the wait only in on&#95;entry produced one undefined-variable error per spawn over two spawns. The run with scripts.initialize logged none.
+- **Code review · Windows · 1.26.71.1** Traced the repeat delay conditional on a completion flag, the state clock and the completion test for clips in the state.
+- **Open question** Cross-device phase, off-screen progression and conflicts on the same bone remain untested.
+
+### Keep animation steps aligned across reconnects<RuleAnchor id="tech-animation-clock-source" />
+
+[Read the guide](../rendering/animations-and-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two actors shared a timestamp on one client. Reconnecting to the running BDS changed q.time&#95;stamp from 1,220 to 27 while the saved integer remained 31,595.
+- **Observed · Windows · 1.26.71.1** After a trip 1,024 blocks away and back, scaled actor age fell from 899 to 1 and q.time&#95;stamp advanced from 904 to 1,217.
+- **Observed · Windows · 1.26.71.1** The held server hand still read 58 on reconnect. With interpolation within each step, two samples across the 59 to 0 boundary read 359.39° and 1.15°.
+- **Code review · Windows · 1.26.71.1** The 64-bit actor timestamp converts to single precision. Actor age and shifted daylight time follow separate paths.
+- **Open question** Concurrent independent devices, high latency and the reference point after server restart remain untested.
+
+### Animate several texture variants of one block<RuleAnchor id="tech-reel" />
+
+[Read the guide](../rendering/textures-and-atlases.mdx)
+
+- **Observed · Windows · 1.26.71.1** In one weighted list all three colors animated with atlas&#95;tile&#95;variant 0, 1 and 2 alone. atlas&#95;index 1 and 2 raised errors for an outer UV count of one.
+- **Observed · Windows · 1.26.71.1** The 160 cells of each vanilla and custom wall retained their color layouts after replacement at the same positions and after rejoining.
+- **Observed · Windows · 1.26.71.1** All ten hand placements with color assigned in beforeOnPlayerPlace persisted after rejoining. Three of four replacements changed color.
+- **Code review · Windows · 1.26.71.1** The flipbook uses distinct outer UV entries and inner variants. A branch selects one variant or visits the whole list.
+- **Open question** How do other platforms, pack stacks, distant mipmaps and items choose and animate variants?
+
 ## Animation
 
 ### Check kart countersteering<RuleAnchor id="tech-kart-steering" />
@@ -1220,6 +1674,25 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The passenger system gates separate yaw and body copies on actor flag 126. Seat data separates key presence from angle.
 - **Open question** Does every turning frame align for an independent remote observer?
 
+### Aim a head independently or align a passenger<RuleAnchor id="tech-sightline" />
+
+[Read the guide](../guides/rider-animation.mdx)
+
+- **Observed · Windows · 1.26.71.1** After mounting with addrider and turning the vehicle to 45°, only the locked rider matched at the next tick. Without locking, a one-time alignment left the script yaw at 45° after a turn to −65°, with the body drawn near −13.5°.
+- **Observed · Windows · 1.26.71.1** For a target about 45° to the right, a single model kept its base at 0° and turned its head to 44.57°. Adding the ride head–body difference to a passenger gave 0.04° on the head while the vehicle faced 44.11°.
+- **Observed · Windows · 1.26.71.1** The head returned to 0.55° during travel and resumed scanning at −12.33° after stopping. A one-shot rotation of 90° for a local mounted player reverted to the mouse-selected 55.43° one tick later.
+- **Code review · Windows · 1.26.71.1** The rider lock, ride head and body rotation queries, and target angle query read distinct inputs.
+- **Open question** Do remote observers see the same orientation, and do the rider and head align at the same time in other builds?
+
+### Steering independently of view<RuleAnchor id="tech-rover-steer" />
+
+[Read the guide](../guides/rider-animation.mdx)
+
+- **Observed · Windows · 1.26.71.1** Looking right to 83.1469° while moving forward turned both built-in controls. Steering from movement input and the chassis angle held yaw 0° and X 0.5.
+- **Observed · Windows · 1.26.71.1** W+D read −0.7071 and 0.7071. Manual steering crossed the 180° boundary and stopped with its center at Z 19.285 against one flat wall.
+- **Code review · Windows · 1.26.71.1** Control component names across formats were checked separately from the script input path.
+- **Open question** Does steering work on slopes, water, remote connections, touch and gamepads?
+
 ### Attach a passenger seat directly to a model bone<RuleAnchor id="tech-seat-bone" />
 
 [Read the guide](../content/entities.mdx) · [rider-link-kit](https://github.com/mcbe-dev/wiki/tree/main/addons/rider-link-kit)
@@ -1231,6 +1704,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../design/clockwork-bird.mdx) · [clockwork-bird](https://github.com/mcbe-dev/wiki/tree/main/addons/clockwork-bird)
 
 - **Observed · Windows · 1.26.71.1** Animate a clockwork bird with delayed wing tips.
+
+### Pause a walking pose and resume mid-stride<RuleAnchor id="tech-stride-hold" />
+
+[Read the guide](../rendering/animations-and-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** Only the active walk clip returning q.anim&#95;time retained its pose. Zero weight and a state exit restored the base pose. The AI advanced about 1.01 blocks while the pose was held.
+- **Observed · Windows · 1.26.71.1** A walk clip continuously reading travel distance kept the last stride at rest. Transitioning to an empty state at low speed removed that pose.
+- **Observed · Windows · 1.26.71.1** The clip clock reset on state re-entry. A client variable survived re-entry but reset on world reload. A synced server step survived world reload at 30 and a fresh client at 37.
+- **Code review · Windows · 1.26.71.1** The current animation time, frame delta and accumulated travel distance are separate inputs.
+- **Open question** Does a remote observer see the same pose, and how costly is step synchronization for large groups?
 
 ### Animate a sword trail<RuleAnchor id="tech-motion-blade" />
 
@@ -1304,6 +1787,54 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** Stone and black concrete hid all three particle materials and their depth variants. All 15 centers remained visible through glass.
 - **Code review · Windows · 1.26.71.1** The client references three base particle materials and handles depth states and depthFunc in general material code.
 - **Open question** Do derived material settings reach particle draw calls?
+
+### Choose a child particle event and verify its manual cap<RuleAnchor id="tech-manual-rate" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** The manual child showed one mark for direct calls and particle events. The instant child showed three for direct calls and emitter events.
+- **Observed · Windows · 1.26.71.1** For the tested manual caps through 1,999, the grid matched the setting. Caps of 2,000, 2,001 and 2,400 each yielded 2,000 marks.
+- **Observed · Windows · 1.26.71.1** With both child shape and initial speed omitted, particle stayed still and particle&#95;with&#95;velocity rose. Explicit zero speed stopped both.
+- **Code review · Windows · 1.26.71.1** Four event types have distinct values. Manual compares against 2,000, while Instant and Steady use separate paths comparing against 1,000.
+- **Open question** What happens with actor movement or long runtimes without an explicit cap?
+
+### Particle trail emission windows and memory after stopping<RuleAnchor id="tech-trail-window" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** An empty manual component raised a required max&#95;particles error. A cap of 8 showed 24 marks with repeated short parents.
+- **Observed · Windows · 1.26.71.1** With one looping parent launch and particles lasting 1.25 s, child windows of 0.25 and 70 s showed 0 and 16 marks near 4.7 s.
+- **Observed · Windows · 1.26.71.1** Eight actors moved for 1,200 ticks and were removed. Process private bytes changed even with effects off.
+- **Code review · Windows · 1.26.71.1** The emitter window and individual particle lifetime use separate fields and virtual calls.
+- **Open question** What happens over longer runs and when are emitters reclaimed?
+
+### Capture actor properties in particles or read them live<RuleAnchor id="tech-particle-property" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** The actor variable yielded the fallback even when copied at the key. A synchronized property captured at the key and a script map retained the initial colors.
+- **Observed · Windows · 1.26.71.1** Only tint and per-update reads tracked the swap. In the world with q.is&#95;alive checks both showed the fallback after removal without property errors.
+- **Code review · Windows · 1.26.71.1** Animation keys, initialization and update expressions and the map have separate paths. q.is&#95;alive takes its false branch when the actor is absent.
+- **Open question** What happens for actors lacking that property or on a remote client?
+
+### Place particle points into rings and patterns with depth<RuleAnchor id="tech-particle-orbits" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Changing only Z turned one column of four side-view regions into eight separated regions in both the script and RP-only cases.
+- **Observed · Windows · 1.26.71.1** The 144-point rings gave 144 cyan regions from the front and 90 from the side. Both decorations appeared with only the RP.
+- **Observed · Windows · 1.26.71.1** With a stationary emitter the point moved both with local position omitted and enabled. Its centers were within two pixels in four frame pairs.
+- **Code review · Windows · 1.26.71.1** Point offsets and parametric motion each evaluate three coordinates. Emitter local position has its own flag.
+- **Open question** What are the limits and costs on mobile and on moving emitters?
+
+### Repeat particles on a moving locator<RuleAnchor id="tech-vane" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** After a four-block move of the mob or bone, particles without local position remained on both sides, while position-enabled particles followed the marker. A 60-second particle kept moving after state exit.
+- **Observed · Windows · 1.26.71.1** With bind&#95;to&#95;actor omitted the controller emitter moved with the mob. Explicit true was rejected in four combinations. False left it at the original location.
+- **Code review · Windows · 1.26.71.1** Controller effect entries, emitter-local space, repeat emission and the survival of individual particles were traced separately.
+- **Open question** Do particles with initial velocity and remote clients behave the same way?
 
 ## Servers and protocols
 
@@ -1395,6 +1926,17 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** On the platform the bare stone name matched seven substrates. Setting stone&#95;type matched plain stone only. One natural location ended with cobblestone above gravel.
 - **Code review · Windows · 1.26.71.1** The noise initializer receives 2345. Fixed grid takes the remainder by the interval width after adding the lower bound and offset.
 - **Open question** How do additional packs affect placement order and generation time?
+
+### Check plains replacement in fresh chunks and client colors<RuleAnchor id="tech-plains-replacement" />
+
+[Read the guide](../content/biomes-and-dimensions.mdx)
+
+- **Observed · Windows / BDS · 1.26.71.1** Registration without a replacement rule produced no sampled custom points. At amounts 0.5 and 1, 245 and 462 of 464 plains samples took the custom ID.
+- **Observed · Windows / BDS · 1.26.71.1** The parser rejected BP format 1.21.100. Formats 1.21.110 and 1.26.30 produced the same replacements.
+- **Observed · Windows · 1.26.71.1** The BP alone replaced the biome and surface. Adding the RP changed the sky. Locate returned coordinates without the probe script.
+- **Observed · Windows / BDS · 1.26.71.1** The 256 points in 16 previously marked chunks matched the baseline. Another 256 first surveyed after adding the packs matched fresh replacement.
+- **Code review · Windows / BDS · 1.26.71.1** Replacement entries and version parsers have separate paths. The Windows client reports biome name lookup failures separately.
+- **Open question** How do other seeds, dimensions or conversion of existing chunks differ?
 
 ### Check runtime biome changes<RuleAnchor id="tech-biome-edit" />
 

@@ -105,7 +105,7 @@ Windows 1.26.65.1에서는 서브팩의 `ui/hud_screen.json`과 `texts/*.lang`�
 ]
 ```
 
-RP에서는 Molang 질의로 읽는다. 렌더 컨트롤러, 애니메이션, 애니메이션 컨트롤러, 파티클, 엔티티 정의 어디서나 된다.
+RP에서는 [설정 종류에 맞는 Molang 쿼리](https://learn.microsoft.com/en-us/minecraft/creator/documents/addons/custompacksettings?view=minecraft-bedrock-stable#accessing-pack-settings-in-game-resource-packs)를 고른다. 아래에서는 파티클 UV와 엔티티 렌더 컨트롤러의 토글을 시험했다.
 
 ```molang
 query.is_pack_setting_enabled('wiki:show_text')
@@ -113,23 +113,72 @@ query.get_pack_setting('wiki:text_scale')
 query.is_pack_setting_selected('wiki:text', 'text_2')
 ```
 
-BP에서는 스크립트로 읽는다. 토글은 불리언, 슬라이더는 숫자, 드롭다운은 선택지 `name` 문자열이다.
+BP에서는 그 BP의 매니페스트에 선언한 값을 스크립트로 읽는다. 다음 예시는 위 세 설정을 BP에 넣고 플레이어가 입장할 때 읽는다. 토글은 불리언, 슬라이더는 숫자, 드롭다운은 선택지 `name` 문자열이다.
 
-```js
-import { world } from "@minecraft/server";
-const settings = world.getPackSettings();
-if (settings["wiki:show_text"] === true) {
-  world.sendMessage(`Scale ${settings["wiki:text_scale"]}, option ${settings["wiki:text"]}`);
-}
-```
+import PackSettingText from '@site/src/examples/PackSettingText.mdx';
+
+<PackSettingText />
+
+import PackToggleParticle from '@site/src/examples/PackToggleParticle.mdx';
+import PackToggleRelay from '@site/src/examples/PackToggleRelay.mdx';
+
+### 토글로 파티클의 그림 바꾸기
+
+**내 화면에서만 바꿀 그림은 리소스 팩(RP)에 토글을 만들고 `q.is_pack_setting_enabled('aw:display')`로 읽는다.** 인수는 토글의 `name`이다. `text`는 설정 화면에 보이는 문구라서 바꿔도 된다.
+
+아래 첫 번째 조각은 RP `manifest.json` 최상위에, 두 번째는 파티클의 `particle_effect.components` 안에 합친다. 64×32 텍스처 위쪽 16픽셀에는 꺼진 그림, 아래쪽 16픽셀에는 켜진 그림을 그린다. 쿼리가 0일 때는 세로 좌표 0, 1일 때는 16을 고른다.
+
+<PackToggleParticle />
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 크리에이티브 월드에서 **RP 하나만** 썼다. 매니페스트 3, `min_engine_version`은 `"1.26.70"`, 파티클 파일은 `"1.10.0"`이었다. [쿼리 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_is_pack_setting_enabled?view=minecraft-bedrock-stable)는 최소 버전으로 1.21.130을 제시한다. 어떤 버전 필드가 그 하한을 결정하는지는 이 실험으로 분리하지 않았다.
+
+1. 위키 저장소에서 의존성 설치 뒤 `node trials/addon-runtime/pack-toggle.mjs my-lights`를 실행한다. `my-lights/PocketLight.mcpack`을 열고 새 월드에서 이 RP와 명령을 켠다.
+2. 빈 평지에서 `/tp @s ~ ~ ~ 0 0` 뒤 `/particle aw:pocket_light ~ ~1.5 ~4`를 실행한다. 180초 동안 보이도록 만든 표지가 앞에 생긴다.
+3. 일시정지 → 설정 → 리소스 팩 → 활성화 → Pocket Light RP → [톱니](/img/design/addon-runtime/pack-toggle-gear.jpg)에서 [Display light](/img/design/addon-runtime/pack-toggle-lamp-toggle.jpg)를 켠다. 게임으로 돌아와 표시를 확인하고 다시 끈다.
+
+| 토글 끔 | 토글 켬 |
+| --- | --- |
+| ![파티클에 RP OFF가 보인다](/img/design/addon-runtime/pack-toggle-lamp-off.jpg) | ![같은 파티클에 RP ON이 보인다](/img/design/addon-runtime/pack-toggle-lamp-on.jpg) |
+
+`emitter_lifetime_once`로 입자를 하나만 만든 경우에도 재소환 없이 `OFF → ON → OFF → ON`으로 바뀌었다. 바뀐 부분은 살아 있는 입자의 UV다. 이미 방출한 입자 수가 다시 계산되는지는 시험하지 않았다. 켜 둔 채 저장하고 다시 입장해 [새로 띄운 파티클](/img/design/addon-runtime/pack-toggle-lamp-rejoin.jpg)도 `ON`이었다. 게임을 완전히 종료하고 같은 팩 ID로 [다른 새 월드에서 띄운 표지](/img/design/addon-runtime/pack-toggle-lamp-new.jpg)도 켜진 상태로 시작했다. `default`가 이전 선택을 덮어쓰지는 않았다.
+
+### 행동 팩의 토글을 모델에 반영하기
+
+월드 규칙으로 쓸 토글은 행동 팩(BP)의 `settings`에 넣고 [`world.getPackSettings()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable#getpacksettings)로 다시 읽는다. 예제는 `aw:beacon`을 기본값 `true`로 둔다. 모델에서 읽을 값은 BP 엔티티의 `description.properties`에 `client_sync`를 켜고 스크립트로 쓴다. 아래는 속성 선언, BP 스크립트, RP 렌더 컨트롤러의 텍스처 배열 인덱스 순이다.
+
+<PackToggleRelay />
+
+`{실측}` 같은 생성기의 `TwinLights.mcaddon`은 RP의 Display light와 BP의 World light를 별도로 보여 준다. 새 월드에 두 팩을 켜고 같은 방향에서 `/summon aw:toggle_board ~ ~ ~4 0 0`을 실행한다. 위의 방법으로 리소스 팩 또는 행동 팩에서 해당 팩의 [톱니](/img/design/addon-runtime/pack-toggle-duet-bp-off-gear.jpg)를 누른다. 관측기를 뺀 예제에서도 [RP를 켜고](/img/design/addon-runtime/pack-toggle-duet-rp-on.jpg) [BP를 끈 뒤](/img/design/addon-runtime/pack-toggle-duet-bp-off.jpg) 저장하자 [재입장한 표지판](/img/design/addon-runtime/pack-toggle-duet-rejoin.jpg)은 위쪽만 켜져 있었다. 이 예제는 오버월드에 로드된 표지만 10틱마다 확인한다. 대형 월드에서는 갱신 대상을 좁힌다.
+
+| 실험용 관측기를 넣은 팩에서 한 일 | 위쪽 RP | 아래쪽 BP | 배열 인덱스 |
+| --- | --- | --- | --- |
+| [처음 소환](/img/design/addon-runtime/pack-toggle-lab-initial.jpg) | 꺼짐 | 켜짐 | 2 |
+| [World light 끄기](/img/design/addon-runtime/pack-toggle-lab-both-off.jpg) | 꺼짐 | 꺼짐 | 0 |
+| [Display light 켜기](/img/design/addon-runtime/pack-toggle-lab-rp-on.jpg) | 켜짐 | 꺼짐 | 1 |
+| 저장하고 재입장 | 켜짐 | 꺼짐 | 1 |
+| [World light 켜기](/img/design/addon-runtime/pack-toggle-lab-both-on.jpg) | 켜짐 | 켜짐 | 3 |
+
+안정판 `@minecraft/server` 2.12.0에서 이 예제의 스크립트가 읽은 키는 `aw:beacon` 하나였다. 반환 객체에서 이 키의 값을 바꿔도 같은 틱에 다시 읽은 설정은 그대로였다. BP 설정을 바꾼 뒤 첫 관측에서 엔티티 속성에는 이전 값이 남아 있었고 이후 갱신된 것을 확인했다.
+
+### 두 팩의 설정 이름이 같으면
+
+`{실측}` **BP와 RP의 설정 이름을 구분한다.** 두 팩에 모두 `aw:beacon`을 쓴 별도 실험에서 처음에는 RP가 꺼지고 BP가 켜졌다. [RP를 켠 뒤](/img/design/addon-runtime/pack-toggle-twins-rp.jpg) BP를 끄자 [두 줄이 모두 꺼졌다](/img/design/addon-runtime/pack-toggle-twins-bp.jpg). RP 설정을 다시 열면 [스위치는 여전히 켜져 있었다](/img/design/addon-runtime/pack-toggle-twins-rp-toggle.jpg). 그대로 닫아도 두 줄이 꺼져 있었고, [월드에 재입장](/img/design/addon-runtime/pack-toggle-twins-rejoin.jpg)하자 위쪽만 다시 켜졌다.
+
+반대도 같았다. RP를 끄고 BP를 켜면 [두 줄 모두 켜졌고](/img/design/addon-runtime/pack-toggle-twins-bp-on.jpg), [RP 스위치는 꺼져 있었다](/img/design/addon-runtime/pack-toggle-twins-rp-off-toggle.jpg). 다시 입장하면 위쪽은 꺼지고 아래쪽은 켜졌다. 이 결과는 동일 키를 썼을 때 화면에 일시적으로 나타난 충돌이다.
+
+BP에만 `aw:beacon`을 둔 대조군에서는 RP가 그 이름으로 토글을 찾지 못했다. BP의 `set_property` 식에서도 같은 쿼리를 해석하지 못해 해당 이벤트가 등록되지 않았다. 토글이 꺼져서 0인 경우와 이름이 틀려 오류가 난 경우를 구별하려면 콘텐츠 로그에서 `not a valid pack setting`과 `Failed to resolve query`를 확인한다.
+
+이 시험은 한 사용자의 로컬 월드에서 진행했다. 원격 서버, 두 사용자 간 설정 분리, 다른 기기에서의 적용은 미확인이다.
+
+[시험 순서와 로그](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pack-toggle) · [쿼리 판독과 이름 충돌](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pack-toggle.md)
 
 ### 커뮤니티 보고
 
 - **설정 타입**: label, toggle, slider(숫자), dropdown(문자열), 그리고 프리뷰의 `multiselect`(2026-08 등장, 최대 20개 토글을 하나로 묶는다고 설명되나 실제로는 dropdown처럼 동작: 버그 또는 미완성). `multiselect`는 26.60 목록에 올랐지만 2026-10에 multiselect 설정이 든 팩의 임포트가 실패한다는 보고가 있다. 설정 개수 한도는 약 32개다(MS 문서). 텍스트 입력은 나올 가능성이 낮다.
-- **읽는 법**: RP Molang `query.is_pack_setting_enabled('ns:id')`(2025-10-29 기준 실험 아님, `get_pack_setting`보다 권장), BP 스크립트 `World.getPackSettings`(베타). 토글은 월드 안에서 attachables·애니메이션·Molang에 영향을 주고 JS 설정도 바꿀 수 있다. 사용 중인 서브팩은 BP에서 감지할 수 없다.
+- 이전에 베타로 소개된 `World.getPackSettings`는 [위의 안정판 실측](#reflect-a-behavior-pack-toggle-in-a-model)에서도 동작했다. 서브팩 선택을 이 API로 읽을 수 있는지는 시험하지 않았다.
 - **설정 이름 로컬라이제이션**: 설정의 이름과 dropdown 선택지에 lang 키를 쓸 수 있다. 정해진 키 규칙은 없고 `pack.setting.<namespace>.<id>.name` 형식이 제안됐다. `{단일 보고}`
-- **파티클에서 설정을 실시간 반영**하려면 `emitter_lifetime_once`(시작 시 1회 평가) 대신 `emitter_lifetime_expression`을 쓴다.
-- **멀티플레이에서는 개별 설정 불가**하고 글로벌 리소스 설정이 우선한다. 클라이언트별 적용 여부는 미해결.
+- 이미터 수명을 바꾸려면 `emitter_lifetime_expression`을 쓰라는 보고가 있다. [살아 있는 입자의 UV](#change-a-particle-texture-with-a-toggle)는 `emitter_lifetime_once`에서도 바뀌었다.
+- 멀티플레이에서 글로벌 리소스 설정이 우선해 개별 설정을 바꿀 수 없었다는 보고가 있다. 클라이언트별 적용 여부는 미해결이다.
 - 문서: https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#settings---manifest-version-3-experimental , https://learn.microsoft.com/en-us/minecraft/creator/documents/addons/custompacksettings?view=minecraft-bedrock-stable . Mojang은 레퍼런스 문서가 자동 갱신되지 않는다고 밝혔다.
 
 ## capabilities

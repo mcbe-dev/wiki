@@ -13,11 +13,11 @@ sources:
 
 # 바이옴과 커스텀 차원
 
-바이옴은 지형 모양을 바꾸지 못하고, 표면 블록, 기후, 태그, 클라이언트 효과(색, 대기)를 정하는 파일이다. 피처와 구조물은 [월드젠](./worldgen-and-features.mdx)에서 다룬다. 근거는 커뮤니티 조사(2025-10~2026-11), MS Learn, Bedrock Wiki(0930b39)다(출처: 비공개 조사). 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
+바이옴 파일은 표면 블록, 기후, 태그와 클라이언트 효과(색, 대기)를 정한다. 지표 재질을 바꿨다고 산맥과 동굴의 형상을 직접 제어할 수 있는 것은 아니다. 피처와 구조물은 [월드젠](./worldgen-and-features.mdx)에서 다룬다. 근거는 커뮤니티 조사(2025-10~2026-11), MS Learn, Bedrock Wiki(0930b39)다(출처: 비공개 조사). 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
 
 ## 핵심 요약
 
-1. 지형 모양은 바이옴 파일로 바꿀 수 없다. 커스텀 바이옴은 `minecraft:replace_biomes`로 바닐라 바이옴 일부를 대체할 뿐이며 오버월드와(2026-05경 수정 이후) 네더만 가능하고 엔드는 불가능하다.
+1. 지형의 기본 형상과 최상단 블록 높이는 구분한다. 커스텀 바이옴은 `minecraft:replace_biomes`로 바닐라 바이옴 일부를 대체할 뿐이며 오버월드와(2026-05경 수정 이후) 네더만 가능하고 엔드는 불가능하다.
 2. 커스텀 차원은 26.30에 실험에서 나왔다. 생성기는 `void`뿐이며 피처 룰과 구조물 세트가 자연 실행되지 않으므로 내용은 스크립트로 배치한다. 26.50부터 BP `dimensions/` JSON 정의도 지원한다.
 3. `/locate`는 지그소 구조물과 커스텀 바이옴만 찾는다.
 
@@ -25,11 +25,11 @@ sources:
 
 ### 형식과 개념
 
-바이옴은 행동 바이옴(BP `biomes/`)과 클라이언트 바이옴(RP `biomes/`) 두 파일로 이뤄진다. 행동 바이옴은 `1.21.110`, 클라이언트/리소스 바이옴은 `1.21.120`을 쓴다(Mojang 최신 샘플 기준, 한 회원은 1.21.120만 동작했다고 함). 옛 1.13.0 클라이언트 바이옴은 `Cannot load client_biome with format_version 1.13.0`으로 실패하고 1.20.70 등은 `[BiomeRegistry] unsupported version: no parser available`이 난다. `format_version must be 1.21.110 or higher` 오류도 있다. 클라이언트 바이옴은 네임스페이스 형식이어야 한다. 다만 바닐라 바이옴을 덮는 클라이언트 바이옴은 `format_version` `1.21.70`과 이름공간 없는 `"identifier": "plains"`로도 읽혀, `fog_identifier`로 건 fog가 평지 월드에 적용됐다([실측 기록](../design/content-rendering-claims.mdx#7-fog-and-biomes), 2026-11-19 Windows 1.26.65.1). 바이옴 스키마는 MS Learn 문서를 기준으로 한다. 클라이언트 바이옴으로 fog를 거는 예제는 [안개와 하늘](../rendering/fog-and-sky.mdx)을 본다.
+생성 규칙은 행동 바이옴(BP `biomes/`)에서, 전용 색과 안개 등은 같은 식별자의 클라이언트 바이옴(RP `biomes/`)에서 정의한다. 기존 샘플의 형식 조합은 BP `1.21.110`, RP `1.21.120`이다. 아래 실측 예제는 BP `1.26.30`도 시험했다. 옛 1.13.0 클라이언트 바이옴은 `Cannot load client_biome with format_version 1.13.0`으로 실패하고 1.20.70 등은 `[BiomeRegistry] unsupported version: no parser available`이 난다. `format_version must be 1.21.110 or higher` 오류도 있다. 클라이언트 바이옴은 네임스페이스 형식이어야 한다. 다만 바닐라 바이옴을 덮는 클라이언트 바이옴은 `format_version` `1.21.70`과 이름공간 없는 `"identifier": "plains"`로도 읽혀, `fog_identifier`로 건 fog가 평지 월드에 적용됐다([실측 기록](../design/content-rendering-claims.mdx#7-fog-and-biomes), 2026-11-19 Windows 1.26.65.1). 바이옴 스키마는 MS Learn 문서를 기준으로 한다. 클라이언트 바이옴으로 fog를 거는 예제는 [안개와 하늘](../rendering/fog-and-sky.mdx)을 본다.
 
 ### replace_biomes
 
-- `minecraft:replace_biomes`가 있어야 커스텀 바이옴이 생성된다. 커스텀 바이옴은 스스로 생성되지 못하고 대체로만 나온다(아무것도 대체하지 않는 바이옴은 불가, 바이옴 + 클라이언트 바이옴 파일 필요). `targets`는 `minecraft:` 접두사가 붙은 바닐라 바이옴 ID여야 한다(태그 불가). 이웃 바이옴 기준 필터(정글 옆 해변만 등)는 없다. 대체는 바이옴/블록 종류만 바꾸고 지형 모양은 유지한다. 바닐라 바이옴 배치를 같은 시드에서 섞거나 대체 외의 방법으로 기본 바이옴을 막을 수 없다("바다만" 시도는 돌만 나옴).
+- `minecraft:replace_biomes`가 있어야 커스텀 바이옴이 생성된다. 목록에 등록만 한 바이옴은 이번 평원에 나타나지 않았다. 새 청크의 대체와 지표 변경은 BP만으로도 확인했다. `targets`는 `minecraft:` 접두사가 붙은 바닐라 바이옴 ID여야 한다(태그 불가). 이웃 바이옴 기준 필터(정글 옆 해변만 등)는 없다. 대체 대상과 표면 설정을 지정할 수 있지만 최상단 블록 높이까지 보존된다고 단정하지 않는다. 바닐라 바이옴 배치를 같은 시드에서 섞거나 대체 외의 방법으로 기본 바이옴을 막을 수 없다("바다만" 시도는 돌만 나옴).
 
 ```json
 "minecraft:replace_biomes": {
@@ -41,6 +41,65 @@ sources:
 
 - 패치 모양: 정사각형이거나 듬성듬성한 대체는 `noise_frequency_scale`(MS 예 25)을 올리고 `amount`를 낮추고 대상을 늘려 해결한다. "청크 경계" 정사각형은 디스크에 저장된 오래된 청크 때문이니 월드를 다시 만든다. 많은 바닐라 바이옴을 대체하면 월드 로딩이 느려진다. `/locate biome`은 반경이 약 500블록으로 제한되니 테스트할 땐 `amount`를 올리거나 멀리 텔레포트하고 콘텐츠 로그에서 실제 로드 실패를 확인한다. 완전히 대체된 바닐라 바이옴은 `/locate biome`이 실패하므로 커스텀 바이옴을 찾는다.
 - 차원: 오버월드와 네더 대체가 된다. 네더 대체는 `"dimension": "minecraft:nether"`, targets `soul_valley`, `basalt_deltas` 등으로 쓰며 2026-05 핫픽스(MCPE-236399) 이후 동작한다. 커스텀 네더 바이옴에는 스크립트나 베타 모듈이 필요 없다. 엔드 커스텀 바이옴은 불가능하다. 비VV 조명에서 엔드 커스텀 바이옴은 오버월드 하늘을 보여 준다(미해결).
+
+import MeadowFiles from '@site/src/examples/MeadowFiles.mdx';
+import MeadowClient from '@site/src/examples/MeadowClient.mdx';
+
+### 새 바이옴이 목록에는 있지만 월드에 보이지 않을 때
+
+**새 일반 월드에서 먼저 확인한다.** BP에 `minecraft:replace_biomes`를 넣어 대상을 지정한다. RP에는 같은 ID로 전용 하늘색 등을 정의한다. 아래 두 파일과 각 팩의 매니페스트만으로 지형이 바뀌었다. 생성에 스크립트나 실험 기능을 쓰지 않았다.
+
+1. 새 월드에 두 팩을 적용하고 시드를 `122871`로 지정한다. 재현 예제는 매니페스트 `min_engine_version`이 `[1, 26, 70]`이다. 바이옴 파일의 형식 번호는 별개다.
+2. 명령을 허용한 크리에이티브에서 `/tp @s -352 75 -352 0 0`으로 이동한다. 주황색 테라코타와 하늘색을 둘 다 확인한다.
+3. `/locate biome aw:ochre_meadow`를 실행한다. 이번 Windows 월드에서 결과는 `-384 63 -384`, 표시 거리는 45블록이었다. 검색 결과 한 점은 경계나 전체 면적을 알려 주지 않는다.
+
+![계측 스크립트 없이 명령이 새 바이옴을 찾은 화면](/img/design/addon-runtime/ochre-locate.png)
+
+<details>
+<summary>실행한 행동·리소스 바이옴 JSON 두 파일</summary>
+
+`BP/biomes/ochre.biome.json`
+
+<MeadowFiles />
+
+`RP/biomes/ochre.client_biome.json`
+
+<MeadowClient />
+
+</details>
+
+**등록과 대체를 따로 확인한다.** Windows 로컬과 Windows 전용 서버(BDS) 정식판 1.26.71.1에서 같은 시드로 매번 새 월드를 만들었다. 측정용 `@minecraft/server` 2.12.0은 64×64 구역 두 곳을 4블록 간격으로 읽었다. Y=74에서 기본 평원은 464곳, 다른 바이옴은 48곳이었다. 마지막 열은 512곳 중 최상단 블록이 주황색 테라코타인 수다.
+
+| 조건 | ID 목록 | 평원에서 새 ID로 | 주황색 |
+| --- | --- | ---: | ---: |
+| 기본 지형 / RP만 / BP 형식 1.21.100 + RP | 없음 | 0 | 0 |
+| BP + RP, 대체 항목 생략 | 있음 | 0 | 0 |
+| BP + RP, 대체량 0.5 | 있음 | 245 | 222 |
+| BP + RP, 대체량 1 | 있음 | 462 | 399 |
+| BP만, 대체량 1 | 있음 | 462 | 399 |
+| BP 형식 1.21.110 + RP, 대체량 1 | 있음 | 462 | 399 |
+
+명시하지 않은 BP 형식은 `1.26.30`, RP 형식은 `1.21.120`이다. 8개 조건에서 두 환경의 좌표별 바이옴 ID(고정 높이·최상단), 최상단 Y와 위아래 블록 쌍이 일치했다. `1.21.100` 행동 파일은 두 환경 모두 `no parser available`이 났다. Windows에서 RP만 쓰거나 BP 판독에 실패하면 `Loaded client biome but no biome with that name exists`가 나므로 먼저 BP 오류와 식별자를 확인한다.
+
+![대체 전의 풀과 흙](/img/design/addon-runtime/ochrebase-view.png)
+
+![대체량 0.5의 같은 지점에서 섞여 보이는 평원과 테라코타](/img/design/addon-runtime/ochrehalf-view.png)
+
+![대체량 1의 같은 지점](/img/design/addon-runtime/ochre-view.png)
+
+`amount: 1`도 이 표본에서 평원 464곳을 모두 새 ID로 만들지 않았다. X=-748, Z=56·60에서 Y=74는 평원에서 강으로 바뀌고 최상단 ID는 계속 강이었다. 전체 512곳에서 최상단의 새 ID는 456곳, 바로 아래가 노란 테라코타인 곳은 438곳이었다. 최상단 Y가 달라진 6곳으로 기반 지형이나 동굴의 변화를 판정할 수 없다. 대체량을 전역 비율로 해석하지 않는다.
+
+**지형이 바뀌고 하늘만 그대로라면** RP를 확인한다. 같은 구도의 하늘 일부에서 측정한 RGB 중앙값은 BP 단독 (145, 188, 255), BP와 RP 동시 적용 (196, 178, 213)이었다. 화면에 합성된 값이므로 입력한 색 코드와 일치할 필요는 없다.
+
+![행동 바이옴만 적용한 주황색 지표와 푸른 하늘](/img/design/addon-runtime/ochrebp-sky.png)
+
+![같은 행동 바이옴에 클라이언트 파일까지 적용한 분홍빛 하늘](/img/design/addon-runtime/ochre-sky.png)
+
+**기존 월드의 네모난 경계**도 확인했다. 평원 한 구역의 16개 청크에 각각 표식을 놓고 저장한 뒤 복제본에 팩을 추가했다. Windows와 BDS에서 표식 16개가 남았고 구역 안 256곳 모두 기본 지형 기록과 일치했다. 그때 처음 조사한 다른 구역은 256곳 모두 새 월드의 대체 결과와 같았다. 단순히 조회한 곳이 전부 저장된다고 가정하면 안 된다. 원래 월드는 보존하고 같은 시드의 새 월드와 비교한다.
+
+![표식이 남은 기존 초록색 구역과 바깥 주황색 지형의 경계](/img/design/addon-runtime/ochre-after-mark.png)
+
+이 결과는 한 시드의 오버월드에서 얻었다. 다른 시드·차원과 기존 청크를 변환하는 방법은 확인하지 않았다. [조건별 기록과 판독기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ochre) · [등록과 버전 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ochre.md).
 
 ### 컴포넌트
 

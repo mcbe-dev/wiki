@@ -18,26 +18,26 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 26 |
-| 네이티브 참조 | 505 |
+| 실측 표기 | 32 |
+| 네이티브 참조 | 509 |
 | 두 신호가 같은 행 | 0 |
-| 코드 표기 | 20 |
+| 코드 표기 | 23 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 0 |
 | 커뮤니티 언급 | 4 |
 | 추론 표기 | 3 |
-| 실측과 버전 언급 | 4 |
-| 실측과 환경 언급 | 6 |
-| 재현 자료 경로 | 18 |
-| 추가 확인 후보 | 33 |
+| 실측과 버전 언급 | 5 |
+| 실측과 환경 언급 | 7 |
+| 재현 자료 경로 | 20 |
+| 추가 확인 후보 | 34 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 20 | 5 | 5 | 1 | 2 |
+| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 26 | 9 | 6 | 1 | 2 |
 | [design/addon-technique-ideas](../../docs/design/addon-technique-ideas.mdx) | 0 | 0 | 1 | 8 | 0 | 0 |
 | [design/boundary-condition-measurements](../../docs/design/boundary-condition-measurements.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [design/content-rendering-claims](../../docs/design/content-rendering-claims.mdx) | 1 | 1 | 0 | 16 | 0 | 1 |
@@ -49,7 +49,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
-- content/custom-fluids ([23](../../docs/content/custom-fluids.mdx#L23), [24](../../docs/content/custom-fluids.mdx#L24), [25](../../docs/content/custom-fluids.mdx#L25), [27](../../docs/content/custom-fluids.mdx#L27), [262](../../docs/content/custom-fluids.mdx#L262))
+- content/custom-fluids ([23](../../docs/content/custom-fluids.mdx#L23), [24](../../docs/content/custom-fluids.mdx#L24), [25](../../docs/content/custom-fluids.mdx#L25), [27](../../docs/content/custom-fluids.mdx#L27), [228](../../docs/content/custom-fluids.mdx#L228), [311](../../docs/content/custom-fluids.mdx#L311))
 - design/addon-technique-ideas ([18](../../docs/design/addon-technique-ideas.mdx#L18), [104](../../docs/design/addon-technique-ideas.mdx#L104), [114](../../docs/design/addon-technique-ideas.mdx#L114), [131](../../docs/design/addon-technique-ideas.mdx#L131), [171](../../docs/design/addon-technique-ideas.mdx#L171), [269](../../docs/design/addon-technique-ideas.mdx#L269), [275](../../docs/design/addon-technique-ideas.mdx#L275), [308](../../docs/design/addon-technique-ideas.mdx#L308))
 - design/boundary-condition-measurements ([48](../../docs/design/boundary-condition-measurements.mdx#L48), [59](../../docs/design/boundary-condition-measurements.mdx#L59))
 - design/content-rendering-claims ([13](../../docs/design/content-rendering-claims.mdx#L13), [18](../../docs/design/content-rendering-claims.mdx#L18), [90](../../docs/design/content-rendering-claims.mdx#L90), [173](../../docs/design/content-rendering-claims.mdx#L173), [174](../../docs/design/content-rendering-claims.mdx#L174), [198](../../docs/design/content-rendering-claims.mdx#L198), [201](../../docs/design/content-rendering-claims.mdx#L201), [245](../../docs/design/content-rendering-claims.mdx#L245), [265](../../docs/design/content-rendering-claims.mdx#L265), [355](../../docs/design/content-rendering-claims.mdx#L355), [369](../../docs/design/content-rendering-claims.mdx#L369), [392](../../docs/design/content-rendering-claims.mdx#L392), [394](../../docs/design/content-rendering-claims.mdx#L394), [397](../../docs/design/content-rendering-claims.mdx#L397), [424](../../docs/design/content-rendering-claims.mdx#L424), [449](../../docs/design/content-rendering-claims.mdx#L449))

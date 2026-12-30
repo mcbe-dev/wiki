@@ -6,6 +6,7 @@ sources: [private-research, repo-guide, bedrock-samples, bedrock-wiki, ms-learn,
 ---
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
+import TwinSignals from '@site/src/examples/TwinSignals.mdx';
 
 서버 폼의 글과 버튼 수는 스크립트가 정하고, 모양은 클라이언트의 바닐라 `ui/server_form.json`이 그린다. 리소스 팩이 이 파일에 라우터 하나를 넣으면 제목에 표식이 있는 폼만 내 화면으로 그리고 나머지 폼은 바닐라 모양으로 둘 수 있다.
 
@@ -15,7 +16,7 @@ import FormRouterExample from '@site/src/examples/FormRouter.mdx';
 | --- | --- | --- |
 | `ActionFormData` 버튼 목록을 격자, 상점, 탭 화면으로 그린다 | 맞다. 위키 예제 다섯 개가 이 구성으로 게임에서 동작했다 | - |
 | 버튼 수백~2000개 목록을 연다 | 맞다. 2열 grid로 2000개까지 그려졌다(COL-49) | 3000개 이상은 칸이 겹쳐 그려졌다. 서버에서 페이지로 나눈다 |
-| `ModalFormData` 입력 폼의 모양을 바꾼다 | 가능하다. 다만 위키에 게임에서 확인한 모달 폼 재스킨 예제는 없다 `{추론}` | 행 모양을 바꿀 필요가 없으면 바닐라 `custom_form`을 그대로 둔다 |
+| `ModalFormData` 입력 폼의 모양을 바꾼다 | [Twin Signals](#twin-signals)는 입력칸과 슬라이더 두 쌍을 두 열로 재배치했다 `{실측}` | 원래 행 번호에 맞춰 배치하고 해당 폼에서만 추가 컨트롤을 만든다. |
 | `MessageFormData` 확인창 모양을 바꾼다 | 맞지 않는다. 확인창(`modal`)은 `long_form`, `custom_form` 테마를 받지 않고 밝은 기본 창으로 뜬다는 기록이 있다(측정 조건은 남지 않음) | 버튼 두 개짜리 `ActionFormData`로 보낸다 |
 | 열린 화면에서 값이 계속 바뀌어야 한다 | 맞지 않는다. 폼은 열린 뒤 값을 바꿀 수 없고 다시 보내야 한다 | 상자 화면([상자 UI](../server-ui/chest-ui.mdx)) 또는 HUD 채널 |
 | 체크박스 다중 선택 행이 필요하다 | Script API에는 `multiselect`가 없다 | 스크립트는 토글 여러 개, 폼 JSON을 직접 보내는 서버는 `multiselect` 행([multiselect](../server-ui/multiselect.mdx)) |
@@ -305,9 +306,58 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 - 행은 컬렉션 `custom_form`, 길이 `#custom_form_length`이고 행 종류는 `label`, `toggle`, `slider`, `step_slider`, `dropdown`, `input`, `header`, `divider`, `multiselect`다(COL-09).
 - 행 값은 엔진이 바인딩으로 준다: 라벨과 머리글 `#custom_text`, 토글 `#custom_toggle_state`, 슬라이더 `#custom_slider_text`와 `#custom_slider_value`, 드롭다운 `#custom_dropdown_length`와 `#custom_radio_text`, 입력 `#custom_input_text`와 `#custom_placeholder_text`, 툴팁 `#custom_tooltip_text`. 행 템플릿은 바닐라와 같은 바인딩을 가져야 한다(HOST-11).
 - 제출 버튼은 `$pressed_button_name: "button.submit_custom_form"`, 글은 `#submit_text`다(HOST-11).
-- 슬라이더는 정적으로 두지 않는다. 슬라이더 행이 있을 때만 행 팩토리가 만들게 한다. 숨긴 슬라이더도 만들어지면 assert를 낸다(HOST-12, COL-10).
+- 다른 폼의 고정 입력칸과 슬라이더가 생성되지 않게 한다. Windows 1.26.70.3에서 숨은 슬라이더의 assert는 재현되지 않았다(HOST-12, COL-10). 1.26.71.1에서는 [숨은 행 때문에 응답 길이가 늘었다](#twin-signals).
 - `custom_form` 행 팩토리를 내 것으로 바꾸면 `control_ids`에 `multiselect`를 넣는다. 빠지면 그 행이 그려지지 않는다(HOST-47).
-- `formValues`는 행 순서대로 한 자리씩이고 라벨 자리는 `null`이다(COL-20). `multiselect` 자리는 고른 번호 배열이고, 하나도 안 고르면 `null`이다(HOST-46).
+- 응답 JSON에는 행마다 한 자리가 있다. 라벨 자리는 JSON에서 `null`이었다(COL-20). 아래 실측에서 해당 자리의 실제 스크립트 값은 `undefined`였다. 원시 `multiselect` 자리는 고른 번호 배열이고 하나도 안 고르면 `null`이다(HOST-46).
+
+### Twin Signals
+
+**입력칸과 슬라이더를 원하는 곳에 따로 둘 수 있다.** `collection_index`에는 [폼에 추가한 행 번호](../server-ui/modal-forms.mdx#5-modalformdata-input-form)를 준다. 이 예제의 왼쪽은 파랑, 오른쪽은 주황이다. 스크립트는 주황 행을 먼저 추가한다.
+
+![파랑 입력칸과 슬라이더가 왼쪽에 있고 주황 한 쌍이 오른쪽에 있는 폼](/img/design/addon-runtime/twin-signals-final-start.jpg)
+
+**직접 해 보기**
+
+1. 저장소 루트에 의존성을 설치한 뒤 `node trials/addon-runtime/twin-signals.mjs signal-demo`를 실행한다. 새 폴더에서 `TwinSignals.mcaddon`을 가져와 명령을 허용한 새 연습 월드에 행동 팩과 리소스 팩을 켠다. 실험 기능은 필요 없다.
+2. `/scriptevent aw:twin open`을 입력한다. 왼쪽 이름을 `Rose`로 고치고 슬라이더를 3으로 옮겨 `Save both`를 누른다. [왼쪽을 바꿔도](/img/design/addon-runtime/twin-signals-final-left-edit.jpg) 오른쪽 `Pine`과 2가 [남았다](/img/design/addon-runtime/twin-signals-final-left-result.jpg).
+3. 같은 명령으로 다시 열고 [오른쪽만 `Echo`와 9로 바꿔 저장한다](/img/design/addon-runtime/twin-signals-final-right-edit.jpg). `/scriptevent aw:twin read`로 확인한다. 게임에 접속해 있는 동안 플레이어별로 두 쌍을 함께 기억한다.
+4. [양쪽을 고친 뒤](/img/design/addon-runtime/twin-signals-final-cancel.jpg) Esc로 닫으면 [마지막 저장값](/img/design/addon-runtime/twin-signals-final-retained.jpg)이 돌아온다. 이름은 영문자 1–8개, 슬라이더는 0–10 사이 정수다. [`X1`처럼 허용하지 않은 이름](/img/design/addon-runtime/twin-signals-final-bad-edit.jpg)이 있으면 두 쌍 모두 [그대로 둔다](/img/design/addon-runtime/twin-signals-final-rejected.jpg). 이름과 수치는 이 예제의 규칙이다.
+
+배포본에서는 [두 열을 편집](/img/design/addon-runtime/twin-signals-ship-edit.jpg)하고 다른 폼을 열었다 돌아와도 [저장값이 남았다](/img/design/addon-runtime/twin-signals-ship-retained.jpg). [월드를 나갔다 돌아오면](/img/design/addon-runtime/twin-signals-ship-rejoin.jpg) 기본값으로 초기화됐다. 행동 팩만 켠 대조군은 [기본 한 열](/img/design/addon-runtime/twin-signals-stock-full.jpg)로 같은 일곱 자리를 제출했고 [단일 입력](/img/design/addon-runtime/twin-signals-stock-short-edit.jpg)은 한 자리였다.
+
+| 0부터 센 행 | 스크립트에서 추가한 항목 | 화면 | 두 번째 제출의 `formValues` |
+| --- | --- | --- | --- |
+| 0 | `header` | 주황 머리글 | `undefined` |
+| 1, 2 | `textField`, `slider` | 오른쪽 | `"Echo"`, `9` |
+| 3, 4 | `divider`, `label` | 간격과 파랑 머리글 | `undefined`, `undefined` |
+| 5, 6 | `textField`, `slider` | 왼쪽 | `"Rose"`, `3` |
+
+색 띠와 간격은 팩이 그린다. 왼쪽 0·오른쪽 10을 [반대로 옮겨도](/img/design/addon-runtime/twin-signals-reverse-edit.jpg) 각자 지정한 행이 갱신됐다. [원래 폼](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformdata?view=minecraft-bedrock-stable)에서 머리글과 설명을 빼거나 옮기면 고정 번호와 [응답](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformresponse?view=minecraft-bedrock-stable) 해석도 함께 고친다. 위 두 번째 제출의 패킷에는 `[null,"Echo",9,null,null,"Rose",3]`이 있었다. 스크립트에서 각 자리를 따로 읽으니 빈 세 자리가 `undefined`였다. 배열 전체를 `JSON.stringify`에 넣으면 둘 다 `null`로 기록된다.
+
+**UI와 스크립트의 연결**
+
+- [기본 행 템플릿](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/server_form.json#L276)을 재사용한다. `collection_name: "custom_form"`인 각 열의 바로 아래에 `@server_form.custom_input`과 `@server_form.custom_slider`를 참조한다. 제출은 기존 버튼이 맡는다.
+- `custom_form_scrolling_content` 앞에 작은 팩토리를 붙인다. 제목과 제출 문구를 합친 값이 `Twin Signals 7|Save both`이면 `#collection_length`를 1로 해 두 열을 만들고 기존 목록은 감춘다. 다른 폼은 0으로 두고 원래 목록을 보여 준다. [전체 UI](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twin-signals.mjs)와 [스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twin-signals.js)에 두 조건이 있다.
+- 팩토리에서 만든 행을 기본 조건으로 읽으니 [클릭 전까지 값이 비어 보였다](/img/design/addon-runtime/twin-signals-idle-b.jpg). 이때 건드리지 않고 제출해도 값은 남아 있었다. 두 라벨과 입력 내용·자리표시자·슬라이더 값의 바인딩을 `always`로 바꿨다. 첫 시도에서 [10을 다시 열 때 겹친 긴 라벨](/img/design/addon-runtime/twin-signals-key-settled.jpg)도 줄여 [양 끝값을 확인했다](/img/design/addon-runtime/twin-signals-final-long.jpg).
+
+아래는 배너를 뺀 왼쪽 열과 응답 검사 함수다. 이 열은 조건에 맞는 폼 안에서만 만들고 오른쪽 열은 인덱스 1, 2를 준다.
+
+<TwinSignals />
+
+**다른 폼까지 확인하기**
+
+입력칸 하나에 `Test`를 넣고 제출했다. 고정 행을 먼저 만든 뒤 숨기면 [겉으로는 입력칸 하나](/img/design/addon-runtime/twin-signals-solo-direct-edit.jpg)여도 뒤에 빈자리가 붙었다. 같은 길이가 패킷과 스크립트 양쪽에서 관찰됐다.
+
+| 다른 제목에서 만든 숨은 행 | 응답 길이 |
+| --- | --- |
+| 입력칸 1, 5만 | 6 |
+| 슬라이더 2, 6만 | 7 |
+| 네 행 모두 | 7 |
+| 필요한 폼에서만 네 행 생성 | 1 |
+
+제목과 제출 문구를 따로 비교해 `and`로 묶은 첫 구현은 [단일 입력 위에도 두 열을 만들었다](/img/design/addon-runtime/twin-signals-same-overlaid.jpg). 최종본에서는 이름을 바꿔 바인딩한 두 문자열을 이어 붙여 한 번 비교한다. `/scriptevent aw:twin same`은 [제목만 같은 폼](/img/design/addon-runtime/twin-signals-stable-same-edit.jpg)이다. `solo`는 [둘 다 다른 폼](/img/design/addon-runtime/twin-signals-stable-solo-edit.jpg), `plain`은 [제출 문구만 같은 원래 한 열](/img/design/addon-runtime/twin-signals-stable-plain.jpg)이다. [아래로 스크롤해 제출](/img/design/addon-runtime/twin-signals-stable-scroll.jpg)하면 같은 일곱 자리를 받았다. 다른 팩이 두 문구를 모두 똑같이 쓰면 구분하지 못한다. 문구 조합은 화면을 고르는 표식으로만 쓰고 제출값은 서버에서 검사한다.
+
+Windows 정식 1.26.71.1, 클래식 UI, 로컬 크리에이티브, `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0으로 확인했다. 터치, 패드, 다른 언어와 배율, 별도 계정 멀티플레이는 검증하지 않았다. [실험 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twin-signals.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twin-signals.md)
 
 ## 자주 틀리는 것
 
@@ -328,7 +378,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 | Windows에서 목록을 열면 클라이언트가 멈춘다 | 문자열을 숫자로 나누는 식 | 나누기 전에 `(#v - 0)` (EXP-49, EXP-16) |
 | 변수로 넘긴 표식이 맞지 않는다 | 변수 값에 따옴표를 넣음 | 따옴표 없는 값 (BND-33) |
 | 라우터 창의 본문 라벨이 빈다 | `#form_text`는 `main_screen_content` 아래에서 읽히지 않는다 | 값을 버튼으로 보낸다 |
-| 다른 화면의 숨은 슬라이더가 assert를 낸다 | 슬라이더를 정적으로 배치 | 슬라이더 행이 있을 때만 만든다 (HOST-12) |
+| 한 칸만 보냈는데 응답 뒤에 빈자리가 붙는다 | 숨은 고정 인덱스 컨트롤이 생성됐다 | 제목과 제출 문구를 확인한 뒤 해당 폼에서만 두 열을 만든다. [Twin Signals](#twin-signals) |
 | 모달 폼의 `multiselect` 행이 빠진다 | 내 행 팩토리 `control_ids`에 `multiselect`가 없다 | `multiselect` 키를 넣는다 (HOST-47) |
 | 같은 폼이 여러 장 쌓인다 | 아이템 사용 이벤트마다 폼을 보냄 | 쿨다운이나 열린 폼 검사를 둔다 |
 | 폼이 뜨지 않고 바로 취소된다 | 채팅 등 다른 UI가 열려 있다(`UserBusy`) | 몇 틱 간격으로 다시 연다 |

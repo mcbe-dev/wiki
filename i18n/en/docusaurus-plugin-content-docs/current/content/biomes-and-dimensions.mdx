@@ -13,11 +13,11 @@ sources:
 
 # Biomes and custom dimensions
 
-A biome is a file that cannot change the terrain shape and decides the surface blocks, climate, tags and client effects (color, atmosphere). Features and structures are covered in [Worldgen](./worldgen-and-features.mdx). The evidence is community research (2025-10~2026-11), MS Learn and the Bedrock Wiki (0930b39) (Source: private research). Verification level marks follow the [legend on the wiki home page](../index.mdx#verification-level-marks).
+Biome files define surface blocks, climate, tags and client effects such as color and atmosphere. Surface changes do not establish control over mountain ranges or caves. Features and structures are covered in [Worldgen](./worldgen-and-features.mdx). The evidence is community research (2025-10~2026-11), MS Learn and the Bedrock Wiki (0930b39) (Source: private research). Verification level marks follow the [legend on the wiki home page](../index.mdx#verification-level-marks).
 
 ## Key summary
 
-1. The terrain shape cannot be changed with biome files. A custom biome only replaces part of a vanilla biome with `minecraft:replace_biomes`, and only the Overworld and (after the fix around 2026-05) the Nether are possible, while the End is not.
+1. Distinguish the underlying terrain shape from the height of the topmost block. A custom biome only replaces part of a vanilla biome with `minecraft:replace_biomes`, and only the Overworld and (after the fix around 2026-05) the Nether are possible, while the End is not.
 2. Custom dimensions left experimental in 26.30. The only generator is `void`, and feature rules and structure sets do not run naturally, so content is placed with scripts. From 26.50, BP `dimensions/` JSON definitions are also supported.
 3. `/locate` finds only jigsaw structures and custom biomes.
 
@@ -25,11 +25,11 @@ A biome is a file that cannot change the terrain shape and decides the surface b
 
 ### Format and concept
 
-A biome consists of two files: the behavior biome (BP `biomes/`) and the client biome (RP `biomes/`). The behavior biome uses `1.21.110` and the client/resource biome uses `1.21.120` (by the latest Mojang samples, and one member said only 1.21.120 worked). An old 1.13.0 client biome fails with `Cannot load client_biome with format_version 1.13.0`, and 1.20.70 and others give `[BiomeRegistry] unsupported version: no parser available`. There is also a `format_version must be 1.21.110 or higher` error. A client biome must be in namespaced form. However, a client biome that overrides a vanilla biome was also read with `format_version` `1.21.70` and an unnamespaced `"identifier": "plains"`, and the fog set through `fog_identifier` was applied to a flat world ([measurement record](../design/content-rendering-claims.mdx#7-fog-and-biomes), 2026-11-19 Windows 1.26.65.1). The biome schema follows the MS Learn docs. For an example that applies fog through a client biome, see [Fog and sky](../rendering/fog-and-sky.mdx).
+Define generation in a behavior biome (BP `biomes/`) and dedicated colors or fog in a client biome (RP `biomes/`) with the same identifier. Earlier samples paired BP `1.21.110` with RP `1.21.120`. The trial below also tested BP `1.26.30`. An old 1.13.0 client biome fails with `Cannot load client_biome with format_version 1.13.0`, and 1.20.70 and others give `[BiomeRegistry] unsupported version: no parser available`. There is also a `format_version must be 1.21.110 or higher` error. A client biome must be in namespaced form. However, a client biome that overrides a vanilla biome was also read with `format_version` `1.21.70` and an unnamespaced `"identifier": "plains"`, and the fog set through `fog_identifier` was applied to a flat world ([measurement record](../design/content-rendering-claims.mdx#7-fog-and-biomes), 2026-11-19 Windows 1.26.65.1). The biome schema follows the MS Learn docs. For an example that applies fog through a client biome, see [Fog and sky](../rendering/fog-and-sky.mdx).
 
 ### replace_biomes
 
-- `minecraft:replace_biomes` is needed for a custom biome to generate. A custom biome cannot generate on its own and appears only as a replacement (a biome that replaces nothing is not possible, and both a biome and a client biome file are needed). `targets` must be vanilla biome IDs with the `minecraft:` prefix (tags are not allowed). There is no filter based on neighboring biomes (such as only a beach next to a jungle). A replacement changes only the biome/block kinds and keeps the terrain shape. You cannot mix the vanilla biome layout on the same seed or block the default biomes by any method other than replacement (an attempt at "ocean only" produced only stone).
+- `minecraft:replace_biomes` is needed for a custom biome to generate. Registration alone produced no replacements in these plains. The BP alone replaced the biome and changed the surface in new chunks. `targets` must be vanilla biome IDs with the `minecraft:` prefix (tags are not allowed). There is no filter based on neighboring biomes (such as only a beach next to a jungle). Defining the replacement and surface materials does not guarantee that the topmost block stays at the same height. You cannot mix the vanilla biome layout on the same seed or block the default biomes by any method other than replacement (an attempt at "ocean only" produced only stone).
 
 ```json
 "minecraft:replace_biomes": {
@@ -41,6 +41,65 @@ A biome consists of two files: the behavior biome (BP `biomes/`) and the client 
 
 - Patch shapes: square or sparse replacements are fixed by raising `noise_frequency_scale` (MS example 25), lowering `amount` and adding more targets. "Chunk border" squares come from old chunks stored on disk, so recreate the world. Replacing many vanilla biomes makes world loading slow. `/locate biome` is limited to a radius of about 500 blocks, so when testing raise `amount` or teleport far away and check real load failures in the Content Log. `/locate biome` fails for a completely replaced vanilla biome, so look for the custom biome.
 - Dimensions: Overworld and Nether replacement work. Nether replacement is written with `"dimension": "minecraft:nether"`, targets `soul_valley`, `basalt_deltas` and so on, and works after the 2026-05 hotfix (MCPE-236399). Custom Nether biomes need no scripts or beta modules. A custom End biome is impossible. With non-VV lighting a custom End biome shows the Overworld sky (unresolved).
+
+import MeadowFiles from '@site/src/examples/MeadowFiles.mdx';
+import MeadowClient from '@site/src/examples/MeadowClient.mdx';
+
+### When the biome is listed but missing from the world
+
+**Start with a fresh world using normal terrain.** Give `minecraft:replace_biomes` a target in the BP. Use the same ID in the RP for a custom sky color and other visual settings. The two files below and their pack manifests changed the terrain without scripts or experiments.
+
+1. Enable both packs in a new world with seed `122871`. The manifests use `min_engine_version` `[1, 26, 70]`. Biome file formats have separate versions.
+2. In Creative with commands enabled, run `/tp @s -352 75 -352 0 0`. Check for both orange terracotta and a change in the sky.
+3. Run `/locate biome aw:ochre_meadow`. In this Windows world it returned `-384 63 -384` with a displayed distance of 45 blocks. A single result cannot tell you the outline or area of the biome.
+
+![The command finds the biome in the world without the survey script](/img/design/addon-runtime/ochre-locate.png)
+
+<details>
+<summary>Both tested biome JSON files for the behavior and resource packs</summary>
+
+`BP/biomes/ochre.biome.json`
+
+<MeadowFiles />
+
+`RP/biomes/ochre.client_biome.json`
+
+<MeadowClient />
+
+</details>
+
+**Test registration and replacement separately.** We created fresh worlds with the same seed in Windows local play and Windows Bedrock Dedicated Server (BDS), both stable 1.26.71.1. A separate `@minecraft/server` 2.12.0 probe sampled two 64×64 areas every four blocks. At Y=74, 464 baseline points were plains and 48 were other biomes. The last column counts orange terracotta as the topmost block across all 512 points.
+
+| Configuration | ID listed | Plains to new ID | Orange |
+| --- | --- | ---: | ---: |
+| Baseline / RP alone / BP format 1.21.100 + RP | No | 0 | 0 |
+| BP + RP, replacement component omitted | Yes | 0 | 0 |
+| BP + RP, amount 0.5 | Yes | 245 | 222 |
+| BP + RP, amount 1 | Yes | 462 | 399 |
+| BP alone, amount 1 | Yes | 462 | 399 |
+| BP format 1.21.110 + RP, amount 1 | Yes | 462 | 399 |
+
+Unless specified, the BP format was `1.26.30` and the RP format was `1.21.120`. Across eight configurations, both environments agreed at every coordinate on the biome ID at fixed height and at the top block, top Y, top block and block immediately below it. Both rejected BP format `1.21.100` with `no parser available`. Windows logged `Loaded client biome but no biome with that name exists` with the RP alone and when BP parsing failed. Check earlier BP errors and match the identifiers first.
+
+![Grass and dirt before replacement](/img/design/addon-runtime/ochrebase-view.png)
+
+![A patchwork of plains and terracotta at amount 0.5](/img/design/addon-runtime/ochrehalf-view.png)
+
+![The same location at amount 1](/img/design/addon-runtime/ochre-view.png)
+
+Even with `amount: 1`, the new ID did not cover all 464 former plains points. At X=-748 and Z=56 or 60 the biome at Y=74 changed from plains to river while the top block stayed in river. Across 512 points, 456 top blocks were in the new biome and 438 had yellow terracotta below them. Six changes in top Y do not establish a change in underlying terrain or caves. Avoid treating amount as a global fraction.
+
+**If the ground changes but the sky stays the same**, check the RP. Median RGB in a patch of sky in matching views was (145, 188, 255) with the BP alone and (196, 178, 213) with both packs. These are final screen colors and need not match the source color exactly.
+
+![Blue sky over orange terrain with the BP alone](/img/design/addon-runtime/ochrebp-sky.png)
+
+![A pink tint with the matching client definition](/img/design/addon-runtime/ochre-sky.png)
+
+**Square boundaries in existing worlds.** We marked 16 chunks in one plains area, saved and enabled the packs on copies. All 16 markers remained on Windows and BDS. All 256 samples there matched the baseline. All 256 points in a second area first surveyed after enabling the packs matched the new world with replacement. Visiting a location does not prove that every chunk was saved. Keep the original and compare with a new world using the same seed.
+
+![A marked green area surrounded by orange terrain](/img/design/addon-runtime/ochre-after-mark.png)
+
+This tested one Overworld seed. Other seeds, other dimensions and methods for converting existing chunks remain unverified. [Measurements and decoder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ochre) · [Registration and version checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ochre.md).
 
 ### Components
 

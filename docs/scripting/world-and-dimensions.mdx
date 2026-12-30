@@ -132,7 +132,7 @@ function fix(hit){ const f = hit.faceLocation;
   return hit; }
 ```
 
-- **엔티티 레이/조회**: `player.getEntitiesFromViewDirection({maxDistance, includeFamilies})`는 `{entity, distance}[]`, `getBlockFromViewDirection({maxDistance})`는 공기면 undefined. `dimension.getEntitiesFromRay`는 0을 반환한 보고가 있어 `getEntities` 볼륨이 더 신뢰성 있음. `EntityRaycastOptions`엔 `minDistance` 없음. 정밀 히트는 캐시한 AABB에 slab 방법(`https://tavianator.com/2022/ray_box_boundary.html`). 시야(FOV) 판정은 시선과 대상 벡터의 내적 vs cos(각도), 가림은 `getBlockFromRay`(`excludeTypes`로 유리 제외). 모바일은 커서 없이 조준하므로 시선 기반 히트 판정은 불안정. 스크립트로 "화면에 보이는지"는 알 수 없음.
+- **엔티티 레이/조회**: `player.getEntitiesFromViewDirection({maxDistance, families: ['mob']})`는 `{entity, distance}[]`, `getBlockFromViewDirection({maxDistance})`는 공기면 undefined. `dimension.getEntitiesFromRay`는 0을 반환한 보고가 있어 `getEntities` 볼륨이 더 신뢰성 있음. `EntityRaycastOptions`엔 `minDistance` 없음. 정밀 히트는 캐시한 AABB에 slab 방법(`https://tavianator.com/2022/ray_box_boundary.html`). 시야(FOV) 판정은 시선과 대상 벡터의 내적 vs cos(각도), 가림은 `getBlockFromRay`(`excludeTypes`로 유리 제외). 모바일은 커서 없이 조준하므로 시선 기반 히트 판정은 불안정. 스크립트로 "화면에 보이는지"는 알 수 없음.
 - **`getEntities(EntityQueryOptions)`**: `type`(하나만), `excludeTypes`(배열; `includeTypes` 없음), `families`(배열, 복수형), `tags`, `excludeTags`, `location` + `maxDistance`(`maxDistance`엔 location 필요), `volume`(부호 있는 변위, 경계 접촉 포함. 아래의 두 칸 문 예시 참조), `closest`. 여러 타입은 `getEntities()` 한 번 + JS Set 필터가 타입별 반복보다 엔진 호출이 적다. `entity.matches({families:['monster']})`. 문서 `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . 한 사용자는 16블록으로 제한됐다고 보고(미해결).
 
 import DoorMarker from '@site/src/examples/DoorMarker.mdx';
@@ -408,7 +408,7 @@ Windows BDS 1.26.65.1, 안정 Script API 2.6.0의 두 격리 월드에서 다음
 
 - float 범위를 JSON에 `[0.0, 1.0]`으로 지정했다. 월드마다 새 엔티티 8개를 소환했으며 `math.random(0, 1)` 기본값은 개체마다 달랐고 고정 대조는 모두 0.5였다. 예비 실행에서 정수 표기 배열은 로더가 float 범위로 받지 않았다.
 - Y=206에서 소환한 중력 활성 사용자 엔티티는 20틱 후 Y=200에 있었고, 중력을 끈 사용자 대조와 바닐라 엔더 수정은 Y=206에 머물렀다. 엔더 수정의 정의를 바꾼 경우는 미측정이다.
-- 돼지에 `applyKnockback({x: 0.4, z: 0}, 0.3)`을 호출하자 다음 틱에 X 약 +0.16, Y 약 +0.30을 기록했다. 0 벡터와 0 수직값을 받은 대조는 움직이지 않았다. 즉시 읽은 속도는 두 조건 모두 0이었다. 이 결과는 안정 API의 입력 형태를 확인한다. [Microsoft Learn의 Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
+- 돼지에 `applyKnockback({x: 0.4, z: 0}, 0.3)`을 호출하자 다음 틱에 X 약 +0.16, Y 약 +0.30을 기록했다. 0 벡터와 0 수직값을 받은 대조는 움직이지 않았다. 즉시 읽은 속도는 두 조건 모두 0이었다. 이 결과는 안정 API의 입력 형태를 확인한다. [두 번 적용할 때와 저항이 있을 때](./events.mdx#pulling-a-mob-with-an-item)도 비교했다. [Microsoft Learn의 Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
 
 전용 월드에 `addons/re12-probes/fixtures/entity-api-controls`를 연결하고 `scriptevent re12:batch`를 실행한다. 원시 기록은 `addons/re12-probes/results/bds-entity-api-controls-1-26-65-1.json`에 있다.
 

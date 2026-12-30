@@ -304,6 +304,177 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 
 다른 자세의 눈높이, 모바일 터치, 원격 서버에서의 이벤트 순서와 초당 입력 상한은 확인하지 않았다.
 
+import HoldTag from '@site/src/examples/HoldTag.mdx';
+
+### 버튼을 누르는 동안만 태그 붙이기
+
+**점프 키를 누를 때만 충전하려면 기존 점프 입력을 읽는다.** 아래 코드를 행동 팩의 `scripts/main.js`에 넣으면 점프에 `aw_jump`, 웅크리기에 `aw_sneak`가 붙는다. 한 가지만 쓰려면 `bindings`에서 다른 줄을 지운다. 기본 점프·웅크리기 동작도 그대로 작동한다.
+
+<HoldTag />
+
+효과를 줄 때 `player.hasTag("aw_jump")`로 검사한다. 기존 태그가 남을 수 있어 스폰 시 지우고, 매 틱 접속한 각 플레이어의 입력과 태그가 다를 때만 고친다. 두 이름은 이 팩 전용으로 쓴다. 다른 팩도 같은 태그를 바꾸면 서로 덮어쓴다.
+
+**새 월드에서 확인하기.** 위키 저장소에서 의존성을 설치한 뒤 `node trials/addon-runtime/holdtag.mjs hold-demo`를 실행한다. 새로 생긴 `hold-demo/HoldTag.mcpack`을 열어 행동 팩 하나만 활성화한다. 점프 키를 누르면 액션바에 `Jump ON`, 놓으면 `Jump OFF`가 뜬다. 다른 액션바가 있다면 `main.js`에서 `holdtag-meter.js`를 불러오는 줄을 뺀다. 이 초보용 팩은 기존 HUD를 유지한다.
+
+| 기본 점프 키를 누르는 중 | 키를 놓은 뒤 |
+| --- | --- |
+| ![점프 태그만 켜진 액션바](/img/design/addon-runtime/holdtag-starter.jpg) | ![두 태그가 모두 꺼진 액션바](/img/design/addon-runtime/holdtag-off.jpg) |
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 크리에이티브, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 위 화면은 행동 팩만 켠 월드다. 별도 시험 월드에서는 행동 팩 하나와 HUD 리소스 팩 하나를 켜고 매 틱 두 태그와 버튼 상태를 함께 기록했다.
+
+| 입력 | 관찰한 결과 |
+| --- | --- |
+| 점프 → 웅크리기 → 점프 해제 → 웅크리기 해제 | 점프만 → 둘 다 → 웅크리기만 → 둘 다 꺼짐 |
+| 누른 채 인벤토리 열기 | 두 키를 따로 시험했다. 키를 놓기 전에 `Released`가 왔다. 계속 누른 채 창을 닫아도 태그는 꺼져 있었다. |
+| 웅크린 채 저장하고 나간 뒤 키를 놓고 재입장 | 첫 갱신 직전에 `aw_sneak`가 남아 있었다. 같은 틱에 입력과 맞춰 지웠다. |
+| 점프를 짧게 6번 누르기 | 눌림 이벤트는 6회, 태그가 켜진 구간은 5개였다. 한 번은 같은 틱에 눌림과 해제가 모두 왔다. |
+
+짧은 탭도 세려면 [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)을 구독해 `button === InputButton.Jump`이고 `newButtonState === ButtonState.Pressed`일 때 한 번 처리한다. [`getButtonState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getbuttonstate)는 조회 시점의 값이다.
+
+#### 직접 만든 HUD 버튼도 같은 신호를 보낼까?
+
+`{실측}` HUD의 `button.menu_select`를 `button.jump`에 연결한 버튼을 마우스로 눌렀다. 파란 눌림 표시와 초록 밑줄이 나타났지만 플레이어 입력 이벤트는 0회였고 태그도 꺼져 있었다. `button.sneak`와 임의 ID도 같았다. 같은 화면의 핫바 버튼으로는 실제 선택이 1 → 8 → 5번 칸으로 바뀌었다. 밑줄은 해당 UI 이벤트를 한 번 받았다는 표시다.
+
+| 게임에서 점프 키를 누른 경우 | 메뉴로 설정한 HUD에서 Jump를 클릭한 경우 |
+| --- | --- |
+| ![점프 키를 눌러 Jump ON 표시](/img/design/addon-runtime/holdtag-control.jpg) | ![HUD의 Jump가 파란색이고 태그는 OFF](/img/design/addon-runtime/holdtag-click.jpg) |
+
+마우스 클릭을 받으려고 HUD를 메뉴로 설정하자 일반 점프·웅크리기 키도 잡히지 않았다. 그래서 **게임 키가 작동하는 HUD에서도** 숫자 2를 `button.jump`로 보냈다. 밑줄만 켜졌고 같은 월드의 실제 점프 키에서는 태그가 켜졌다. 핫바 칸 변경은 버튼을 놓은 시점을 알려 주지 않는다.
+
+`{문서}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable)에는 `Jump`와 `Sneak`만 있다. 터치의 웅크리기는 길게 눌러도 1틱 이하로 보고되므로 손가락을 뗀 시점을 추적할 수 없다. 모바일 터치와 원격 서버는 실측하지 않았다. [재현 절차와 틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD 처리기와 스크립트 조회 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
+
+## 구르기, 장애물 넘기, 벽 오르기
+
+`{실측}` Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 생존 월드와 `@minecraft/server` 2.12.0, 자체 BP·RP 한 쌍을 사용했다. `/give @s aw:grip 1`로 지급한 아이템을 주 손에 들고, 발판 가운데 멈춰 수평으로 동서남북 중 한 방향을 본다. 스태미나 6으로 시작한다. 키보드로 측정했다.
+
+| 지형과 입력 | 이동과 소모량 | 실측 화면 |
+| --- | --- | --- |
+| 평지에서 웅크리기 | 10틱 동안 앞으로 두 칸 구르고 2 소모 | ![파란 발판에서 흰 발판으로 구르는 중](/img/design/addon-runtime/foothold/roll-act.png) |
+| 바로 앞 한 칸 장애물에서 점프 | 16틱 동안 건너편까지 두 칸 이동하고 3 소모 | ![장애물 위를 통과하는 중](/img/design/addon-runtime/foothold/vault-act.png) |
+| 바로 앞 높이 두 칸 벽에서 점프 | 14틱 동안 한 칸 전진해 벽 위에 서고 4 소모 | ![두 칸 벽 위에서 종료](/img/design/addon-runtime/foothold/climb-end.png) |
+
+**버튼 하나당 동작을 한 번만 시작한다.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)의 `Pressed`만 모으고, 첫 입력에서 두 틱 지난 뒤 한 동작을 선택한다. 같은 틱에 점프와 웅크리기가 들어오자 점프를 우선한 코드가 장애물 넘기 한 번만 실행했다. 웅크리기를 1.9초 유지했을 때도 구르기는 한 번이었다. [터치의 웅크리기 입력](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable#sneak)은 짧게 들어올 수 있어 키를 놓는 시점까지의 길이에 의존하지 않았다.
+
+| 이동 중 재입력 | 끝난 지 6틱 뒤 재입력 | 남은 스태미나 1로 벽 오르기 |
+| --- | --- | --- |
+| ![busy 표시](/img/design/addon-runtime/foothold/roll-next.png) | ![cooldown 표시](/img/design/addon-runtime/foothold/roll-cooldown.png) | ![stamina 표시](/img/design/addon-runtime/foothold/low-energy.png) |
+| 새 동작 없음 | 14틱 중 8틱 남아 거절 | 4가 필요해 거절 |
+
+이동을 처음 한 틱에만 비용을 차감한다. 마지막 이동이 끝나고 80틱 뒤에 1을 회복하고 그다음부터는 20틱마다 1씩 채운다. 시험에서 넘기 직후 1이던 값은 80, 100, 120, 140, 160틱 뒤 차례대로 2부터 6까지 올랐다. 이 숫자들은 예제의 규칙이다. 상태는 플레이어별로 분리하며 나가거나 스크립트를 다시 불러오면 사라진다.
+
+**입력 시점에 발이 이미 떠 있을 수 있다.** 같은 틱에 두 버튼을 누른 경우 `Jump`가 도착할 때 발의 Y는 64.42, 판정할 때는 65.001이었다. 두 틱 이내의 마지막 지상 좌표를 기준으로 [발판과 머리 위 공간](./entities-and-components.mdx#check-the-path-before-teleporting)을 검사한다. 거절해도 기본 점프는 이어질 수 있다.
+
+| 폭 한 칸 벽 가장자리 | 옆 칸도 같은 높이인 벽 | 이동 중 착지점이 막힘 |
+| --- | --- | --- |
+| ![발이 걸치는 쪽에 지지가 없어 거절](/img/design/addon-runtime/foothold/edge-stop.png) | ![두 칸 폭의 벽 위에 착지](/img/design/addon-runtime/foothold/edge-pass.png) | ![막힌 칸 앞에서 중단](/img/design/addon-runtime/foothold/close-stop.png) |
+| X=0.76에서 `edge`로 거절 | 같은 X에서 Y=66까지 오름 | 구르기 중 세 번째 이동 후 Z=1.1에서 중단 |
+
+첫 이동 전과 이후 매 틱에 경로를 다시 확인하고, `tryTeleport`로 한 지점씩 옮긴다. 아이템을 바꿨을 때는 두 번째 이동 지점에서 멈췄다. 중단해도 이미 이동한 거리와 쓴 스태미나는 유지한다. `playAnimation`은 자세만 바꾼다. 구르면서 한 칸 틈을 통과하거나, 세 칸 이상 되는 벽을 계속 타거나, 추락 피해를 상쇄하는 기능은 없다. 원격 멀티플레이와 터치 조작은 미측정이다.
+
+[이동 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [경로 판정](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [예제 만들기와 실측 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## 우클릭한 몹을 올가미로 당기기
+
+**아이템 JSON에는 컴포넌트를 연결하고, 조준과 넉백은 행동 팩의 스크립트에서 처리한다.** `player.getEntitiesFromViewDirection({maxDistance: 6})`은 적중 목록을 준다. 거리순으로 첫 항목의 `entity`를 꺼내고, `player.location`에서 `mob.location`을 뺀다. XZ 방향을 단위 길이로 만든 다음 당길 세기를 곱한다. 위쪽 힘은 [`applyKnockback`의 두 번째 인자](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)에 따로 넣는다.
+
+Windows 정식판 1.26.71.1의 로컬 평지에서 실험 기능을 끄고 BP와 RP 한 쌍, 안정판 `@minecraft/server` 2.12.0을 썼다. 아이템 형식은 1.26.70이다. `aw:lasso`의 `components`에 `"aw:cast": {}`, `"minecraft:interact_button": true`, `"minecraft:cooldown": {"category": "aw_lasso", "duration": 1}`을 넣었다. 다음은 이 아이템을 처리하는 스크립트다. 별도 모듈로 두면 진입점에서 `register()`를 한 번만 호출한다.
+
+import Lasso from '@site/src/examples/Lasso.mdx';
+
+<Lasso />
+
+**먼 대상과 가까운 대상은 같은 우클릭이 다른 이벤트로 왔다.** 서바이벌에서 5블록 앞 표적을 당기자 Z가 5.50에서 20틱 뒤 3.08이 됐다. 플레이어는 Z 0.50에 그대로 있었다. 재사용 시간이 끝난 뒤 같은 표적을 다시 우클릭하면 이번에는 `playerInteractWithEntity`가 와서 20틱 뒤 Z 2.29가 됐다. `onUse`만 둔 대조판은 가까워진 표적에서 이 두 번째 당기기를 놓쳤다. 크리에이티브에선 5블록에서도 근접 상호작용이 들어왔다. 고정 거리로 이벤트를 예측하기보다 둘을 받는다.
+
+- 아이템 사용 시 `beforeEvents.itemUse`에서 남은 시간이 0이었고 **`onUse`에 들어오자 이미 19틱**이었다. 여기서 양수이면 돌아가는 검사를 넣으면 첫 사용도 건너뛸 수 있다. 아이템 경로의 빠른 두 번 누르기 다섯 쌍 모두 `afterEvents.itemUse` 두 번에 `onUse` 한 번이었다. 양쪽에서 같은 힘을 또 주지 않는다.
+- 근접 경로에서는 올가미로 몹을 클릭했을 때만 원래 동작을 즉시 취소한다. `system.run`에서 대상과 손에 든 아이템, 남은 시간을 다시 확인하고 20틱을 직접 시작한다. 예약한 작업이 같은 틱에 실행되기도 했다. 두 번 빠르게 누른 두 쌍은 각 한 번만 당겼다. 예제는 이 동안 먹이 주기 같은 기본 상호작용도 막고, 빗나가거나 너무 가까워도 재사용 시간을 쓴다.
+- 표적 중심이 6.25블록 앞에 있어도 [적중 거리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityraycasthit?view=minecraft-bedrock-stable)가 5.77이어서 잡혔다. 6.5에서는 빗나갔다. 유리 뒤 표적은 진단용 `ignoreBlockCollision: true`에서만 보였다. 일렬이면 앞 표적만 당겼다. 예제는 첫 대상이 플레이어이거나 `mob` 패밀리가 아니면 그 뒤를 찾지 않는다.
+
+![올가미 사용 전 노란 선에 있는 세 표적](/img/design/addon-runtime/lasso/lassod-row-before.png)
+![청록색 표적만 흰 선 쪽으로 당겨졌다](/img/design/addon-runtime/lasso/lassod-row.png)
+
+**힘과 이동 거리를 구분한다.** 정지 표적에 수평 `{x: 0, z: -0.8}`, 수직 0.2를 주었다. 호출 직후 속도 조회가 0이어서 다음 틱의 위치 변화를 비교했다.
+
+| 같은 틱의 입력 | 저항 | 다음 틱 Z 변화 |
+| --- | ---: | ---: |
+| 넉백 한 번 | 0 | −0.32 |
+| 넉백 같은 방향 두 번 | 0 | −0.48 |
+| 두 번째 넉백만 반대로 | 0 | +0.16 |
+| 넉백 한 번 | 0.5 / 1 | −0.16 / 0 |
+| `applyImpulse` 한 번 | 0 / 0.5 / 1 | 모두 −0.80 |
+| `applyImpulse` 같은 방향 두 번 | 0 | −1.60 |
+
+이 조건의 저항 0에서는 **이전 수평 속도의 절반과 새 입력의 0.4배**를 더한 값에 맞는다. 수직 힘에 따라 공중에 있는 시간이 달라져 첫 틱 변화가 같아도 총 이동 거리는 달랐다. 예제의 1.6블록 정지선과 최대 세기 1.5는 가까이서 지나치는 일을 줄이기 위해 정한 값이다. `Cast`는 힘을 줬다는 뜻이다. 저항 1인 검은 표적은 그대로였다. 움직이는 동물은 클릭 전에 광선을 벗어나기도 했다.
+
+[재현 순서와 예제 팩 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [틱별 관측](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [수평 힘과 저항 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). 터치, 게임패드, 원격 멀티플레이와 다른 팩의 취소가 겹치는 경우는 미검증이다.
+
+## 이동 키 방향으로 짧게 대시하기
+
+**WASD를 구분할 때는 이동 입력을 읽고, 그 방향으로 밀 때는 플레이어가 보는 수평각까지 적용한다.** [`getMovementVector()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getmovementvector)의 반환형은 [`Vector2`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/vector2?view=minecraft-bedrock-stable)다. 여기서 `x`는 좌우, `y`는 전후다. `movement.z * 0.5`는 없는 값에 수를 곱한다. 실제 두 번의 대조 모두 `NaN` 오류가 났다.
+
+| 키보드 | 입력 x | 입력 y | yaw 0도에서 진행 | yaw 90도에서 진행 |
+| --- | ---: | ---: | --- | --- |
+| W | 0 | 1 | +Z | −X |
+| A | 1 | 0 | +X | +Z |
+| S | 0 | −1 | −Z | +X |
+| D | −1 | 0 | −X | −Z |
+| W+D | −0.707 | 0.707 | −X, +Z | −X, −Z |
+
+표의 오른쪽 두 열은 입력값으로 계산한 방향이다. 왼쪽 A가 양수다. 대각선은 두 성분의 부호를 모두 보고 판단한다. `x === 1`만 검사하면 W+A를 놓친다. W+S 또는 A+D를 동시에 누른 입력은 (0, 0)이었다. 정지 여부에만 관심이 있다면 두 성분으로 길이를 구한다. 이는 캐릭터가 벽에 막히거나 외부 힘으로 떠밀렸는지 판별하는 방법과 다르다.
+
+아이템 컴포넌트의 `onUse({ source })`에서 아래 `step(source)`를 호출한다. 예제 팩에서는 `/give @s aw:pace`로 받은 아이템을 손에 들고 이동 중에 우클릭한다. 멈춰서 사용해도 1초의 재사용 시간을 쓴다. `getRotation().y`는 각도라서 라디안으로 바꾼다. 입력 `y`에 앞 방향을, 입력 `x`에 왼쪽 방향을 곱해 더한 뒤 [`applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)에 보낸다. 위로 드는 힘은 별도로 0.15를 줬다.
+
+import Pace from '@site/src/examples/Pace.mdx';
+
+<Pace />
+
+**단순히 y를 z 자리에 넣으면 왜 옆으로 샐까?** W는 보는 방향과 무관하게 (0, 1)이었다. 이를 그대로 전달하면 항상 +Z에 힘이 생긴다. 아래는 yaw 90도에서 W로 이미 걷던 중 사용한 뒤 첫 틱의 위치 변화다. 순서를 뒤집은 두 번째 대조에서도 반올림한 값이 같았다.
+
+| 방법 | X 변화 | Z 변화 |
+| --- | ---: | ---: |
+| 걷기만 | −0.216 | 0 |
+| x와 y에 0.5만 곱해 X와 Z로 전달 | −0.157 | +0.200 |
+| 수평각을 반영 | −0.357 | 0 |
+
+![연두색 선을 바라보고 전진하면 Z에 양의 힘을 준다](/img/design/addon-runtime/pace/paceb-green.jpg)
+![90도 돌고 같은 전진 입력을 주면 X에 음의 힘을 준다](/img/design/addon-runtime/pace/paceb-blue.jpg)
+
+W, A, W+D를 45도 간격 여덟 방향에서 각각 시험했다. 24회 모두 첫 틱의 수평 이동이 계산한 방향과 맞았다. 시선을 위아래로 약 75도 돌려도 같은 yaw와 입력에서 수평 힘은 같았다. 화면의 X와 Z는 **요청한 힘**이다. 이미 걷고 있으므로 그만큼 이동한다는 뜻은 아니다. 호출 직후의 위치와 속도는 모두 그대로였다. 이동을 확인하려면 뒤따르는 틱도 읽는다.
+
+게임패드 입력 경로에서 90도를 바라보고 전진 0.5와 1을 넣었을 때 첫 틱 X 변화는 약 −0.178과 −0.357이었다. 두 축을 끝까지 준 시험에서는 (−1, 1)도 들어왔다. 이 예제는 길이가 1을 넘을 때만 줄이고, 0.05 미만에서는 힘을 주지 않는다. 약한 입력까지 항상 단위 벡터로 만들면 살짝 기울여도 최대 힘이 나온다.
+
+Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP·RP 한 쌍, 아이템 형식 1.26.70, 안정판 `@minecraft/server` 2.12.0. 93번 준비해 실제 콜백이 온 92회(키보드·마우스 69, 게임패드 입력 23)를 집계했다. 누락된 한 번은 같은 조작을 다시 했다. 게임패드는 도구가 스틱과 트리거 값을 보냈다. 실물 스틱의 보정, 터치, 원격 서버는 미검증이다. [실험과 예제 만들기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [입력과 틱별 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [입력 두 축과 수평 힘의 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
+
+## 이중 점프와 공중 대시를 한 번만 허용하기
+
+**첫 점프에서 손을 뗀 뒤 다시 누른 순간에만 힘을 준다.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)은 누를 때와 뗄 때 모두 왔다. `button === InputButton.Jump`만 보고 3에서 하나씩 빼면 한 번만 눌러도 손을 뗄 때 1이 된다. 4번 실험에서 이 조건으로 힘을 주자 한 번 눌러 2.89칸까지 올랐다. 상태 필드는 `newButtonState`다. 소문자 b를 쓴 `newbuttonState`는 224번 모두 `undefined`였다.
+
+1. 플레이어마다 최근 접지 시점과 첫 누르기를 저장한다. 바닥에서 시작한 54회 모두 첫 `Pressed`가 왔을 때는 이미 `isOnGround`가 거짓이었다. 최근 2틱 안에 바닥에 있었고 Y 속도가 양수라면 그 누르기를 이륙으로 본다. 먼저 바닥에서 눌렀다면 4틱 안에 상승하는지 본다.
+2. 이륙 뒤 같은 비행에서 다음 `Pressed` 하나만 소비한다. `Released`와 세 번째 누르기는 건너뛴다. 한 번 길게 누르면 착지 후 기본 점프가 반복될 수 있지만 추가 점프는 발동하지 않았다. 네 블록 높이에서 걸어 내려와 공중에서 누른 세 번도 건너뛰었다.
+3. 착지하면 다시 준비한다. 버튼마다 타이머를 만들 필요 없이 공통 `runInterval` 하나가 접지를 확인한다. 나가거나 다시 생성되거나 차원이 바뀌면 플레이어의 기록을 지운다.
+
+**같은 시점에 눌러도 힘을 더하는 방식에 따라 높이가 달라진다.** [`applyImpulse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyimpulse)에 항상 Y 0.42를 주면 내려오는 속도부터 상쇄한다. 아래 수치는 두 번째 누르기의 높이에서 이후 가장 높은 표본까지 더 오른 거리다.
+
+| 첫 누르기 이후 | 누를 때 Y 속도 | 항상 0.42 추가 | 0.42에서 현재 Y 속도를 빼고 추가 |
+| --- | --- | --- | --- |
+| 4틱, 상승 중 | +0.08308 | 1.269칸 | 0.865칸 |
+| 9틱, 하강 중 | −0.30154 | 0.046칸 | 0.885칸 |
+
+실험 54–57번에서 시점과 초기 속도를 맞췄다. 보정식의 0.42는 계산에 쓰는 기준이다. 힘을 준 직후 다시 읽은 속도는 47회 모두 호출 전과 같았다. 다음 위치 표본을 확인한다.
+
+| 출발선 | 두 번째 누르기 | 같은 입력으로 대시한 뒤 |
+| --- | --- | --- |
+| ![노란 시작선에 서 있다.](/img/design/addon-runtime/hop/hopc-base.png) | ![같은 자리에서 몸이 한 번 더 올라간다.](/img/design/addon-runtime/hop/hopc-rise.jpg) | ![시작선 왼쪽 도착선까지 이동했다.](/img/design/addon-runtime/hop/hopc-dash.jpg) |
+
+아래 코드를 스크립트 진입점으로 쓰면 바닥에서 `/tag @s add aw:hop_jump`로 켤 수 있다. 그 태그를 지우고 `aw:hop_dash`만 붙이면 두 번째 누르기로 앞을 향해 가속한다. 이 예제의 공중 대시는 시선의 수평각을 쓴다. 정지 상태 여덟 방향에서 착지 후 멈춘 곳까지 약 4.50칸, W를 계속 눌렀던 한 번은 약 8.00칸이었다. 이동 키의 방향을 따르려면 바로 위의 변환식을 쓴다.
+
+import Hop from '@site/src/examples/Hop.mdx';
+
+<Hop />
+
+[시연 팩 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hop.mjs)에는 `/function hop/jump`, `/function hop/dash`, `/function hop/off`가 들어 있다. 팩은 동작을 액션바에 알린다. 배경과 고정 카메라는 촬영용이다.
+
+Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP 하나, 안정판 `@minecraft/server` 2.12.0. 57회에 버튼 이벤트 224개와 위치·속도 표본 2,970개를 기록했다. 게임패드 A 입력 4회 뒤 키 입력으로 돌아와도 마우스를 움직이기 전까지 `lastInputModeUsed`는 Gamepad였다. 실제 터치와 실물 패드, 원격 서버, 점프 강화나 천장과의 충돌은 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#hop) · [입력과 위치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hop.json) · [이벤트 필드와 속도 덧셈](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hop.md)
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사에서 모은 이벤트·전투 동작의 세부와 함정이다.
@@ -373,12 +544,12 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 - **누르고 있기**: `itemStartUse`에서 `runInterval` 시작(Map에 `source.id` 키), `itemStopUse`에서 `clearRun`. 성능상 최선은 시작 틱 저장 후 정지 시 차이 계산. ~2틱 안에 멈추지 않으면 "홀드"로 판정. 계속 쓰는 아이템 트릭: `minecraft:use_modifiers`(큰 `use_duration`, `movement_modifier` 1) + `minecraft:throwable`(긴 draw duration) + `minecraft:projectile`(format 1.21.90) 또는 `minecraft:food` + `use_modifiers`(format 1.26.30). 사용 중 아이템 lore/DP를 계속 바꾸면 `itemStopUse`가 누락된다. `use_modifiers`의 `use_duration` 3600과 `use_animation`만 준 아이템으로도 누를 때 `itemStartUse`, 뗄 때 `itemReleaseUse`와 `itemStopUse`가 왔고, 시작과 정지의 `useDuration` 차이가 누른 틱 수였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **차징 취소**: `world.beforeEvents.itemUse`로 활 발사 취소 가능, `afterEvents.itemStartUse`는 불가. 빈 `world.beforeEvents.itemUse` 리스너만 등록해도 번들 드롭/우클릭이 깨지는 버그(MCPE-222669; 2026-08, 2026-10 재보고). 번들 컴포넌트의 우클릭 상호작용은 이 버그 말고는 취소할 방법이 없다는 보고 `{단일 보고}`. 먹기 취소 API 없음(슬롯 전환/장비 제거 트릭은 desync·삭제 위험).
 - **쇠뇌**: 전용 이벤트 없음, 장전 상태(`minecraft:charged_item`) 비공개. 완료 사용 시 "장전됨"을 기록하고 다음 사용을 발사로 간주(아이템 DP는 슬롯에 되돌려 써야 유지). shooter/throwable 컴포넌트는 스크립트에 비공개.
-- **커스텀 아이템 컴포넌트 `onUse`가 엔티티 조준 시 멈춤**(26.20 이후, `minecraft:interact_button`이 있을 때). 해결: 해당 컴포넌트 제거.
+- **몹을 조준하면 `onUse`가 오지 않는 경우**가 26.20 이후 `minecraft:interact_button`을 둔 아이템에서 보고됐다. 해당 컴포넌트를 빼는 방법도 제안됐다. 1.26.71.1에서는 버튼을 유지하고 [근접 상호작용을 함께 처리](#pulling-a-mob-with-an-item)했다. 거리와 게임 모드에 따라 같은 대상을 겨눠도 들어오는 이벤트가 달랐다.
 - **오프핸드(26.70 실험)**: `player.selectedSlotIndex`는 여전히 0-8이고 오프핸드는 컨테이너 슬롯이 아니라 장비 슬롯이다(equippable의 `EquipmentSlot.Offhand`). 아이템 사용 이벤트, 아이템 커스텀 컴포넌트, `playerSwing`에는 어느 손을 썼는지 알려 주는 속성이 없다. 사용한 아이템이 주손에 있다고 가정하고 주손이나 `selectedSlotIndex` 슬롯에 되돌려 쓰는 스크립트는 아이템이 오프핸드에 있을 때 아이템을 복제할 수 있다. 27.0.20 프리뷰의 beta(2.14.0-beta)는 Entity에 `getItemInHandSlot(handSlot: HandSlot): ItemStack | undefined`와 `setItemInHandSlot(handSlot: HandSlot, itemStack?: ItemStack): void`, 열거형 `HandSlot`(`Mainhand`, `Offhand`)을 더했다. `handSlot: HandSlot` 속성은 `ItemComponentUseEvent`, `ItemComponentUseOnEvent`, `ItemStartUseAfterEvent`, `ItemStopUseAfterEvent`, `ItemCompleteUseAfterEvent`, `ItemReleaseUseAfterEvent`, `BlockComponentPlayerInteractEvent`, `BlockComponentPlayerPlaceBeforeEvent`에 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 26.70 안정판의 `world.beforeEvents.itemUse`는 주손 아이템으로 발생하므로, 여기서 `getEquipmentSlot(EquipmentSlot.Offhand)`를 보고 취소하면 주손 사용까지 취소된다. 27.0.20 프리뷰에서는 `itemUse` before에서 `e.handSlot == HandSlot.Offhand`와 아이템 id를 함께 보면 오프핸드 사용(예: 번들)만 취소된다는 답이 있다 `{단일 보고}`. `getItemInHandSlot`은 한 틱 지연이 필요해 before 이벤트 안에서는 쓸 수 없다는 보고가 있으니 그때는 `event.handSlot`을 쓴다 `{단일 보고}`.
 
 #### 입력과 클릭 감지
 
-- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. 터치의 `InputButton.Sneak`는 1틱 펄스. 인벤토리 화면이 열려 있는 동안에는 발생하지 않고, Jump 입력이 실제 점프를 보장하지도 않는다.
+- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. Jump 입력은 실제 점프를 보장하지 않는다. [인벤토리를 여는 순간의 해제와 터치 입력의 제한](#keep-a-tag-only-while-a-button-is-held)을 구분한다.
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`. `Movement`와 `Jump` 권한을 꺼도 `getButtonState(InputButton.Jump)`는 누르는 동안 `Pressed`였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
@@ -494,9 +665,9 @@ Windows 로컬은 실험을 끄고 소를 공격자로 지정해 피해 4를 요
 
 #### 넉백과 속도
 
-- **`applyKnockback`**: 2.0부터 `entity.applyKnockback({x, z}, verticalStrength)`(VectorXZ에 수평 세기를 곱해 넣음). 옛 4인자 `(dirX, dirZ, horizontal, vertical)`은 "Incorrect number of arguments ... Expected 2, received 4"/no effect(1.21.60 이전 형식). 현재 넉백을 덮어쓰고(누적 안 됨), 공중 타격 넉백엔 `applyImpulse`보다 낫다. 넉백 저항의 영향을 받으므로 대시 같은 이동에는 `applyImpulse`가 맞다. 경로탐색 중 엔티티는 방향을 되돌리므로 경로 컴포넌트 그룹을 잠시 제거.
+- **`applyKnockback`**은 2.0부터 `entity.applyKnockback({x, z}, verticalStrength)`로 호출한다. `VectorXZ`에 수평 세기를 곱해 넣는다. 옛 네 인자 `(dirX, dirZ, horizontal, vertical)`를 쓰면 인자 수 오류가 날 수 있다. [같은 틱에 두 번 적용](#pulling-a-mob-with-an-item)하자 먼저 준 수평 힘의 일부가 남았다. 저항을 반영할지 결정한 뒤 `applyImpulse`와 고른다. 경로 탐색 중인 몹은 다시 방향을 바꿀 수 있다.
 - **`applyImpulse(Vector3)`**: 속도에 더함(누적), 플레이어에도 stable에서 동작. 지상에서 y 성분이 있으면 튀어오를 수 있다. 월드/Realms의 비호스트에게는 서버 위치 보정 때문에 덜컹거림(BDS는 server-authoritative movement 설정 완화). `clearVelocity()`로 속도 제거, `getVelocity()`(`player.velocity` 대체). `applyImpulse`/`shoot` 속도 단위는 블록/틱.
-- **넉백 제거/대체**: 0 넉백으로 덮어쓰기, 속도를 저장하고 `clearVelocity` 후 재적용, 다음 틱 `clearVelocity`, 피격 후 제자리 텔레포트(어색함), entityHitEntity에서 반대 넉백. player.json에 넉백 배율이 생겼다.
+- **넉백 제거와 대체**에 대해 속도를 저장하고 `clearVelocity` 후 재적용하기, 다음 틱에 `clearVelocity` 호출하기, 피격 후 제자리로 이동하기, `entityHitEntity`에서 반대 힘을 주기 등이 제안됐다. 반대 힘을 같은 크기로 한 번 주면 멈춘다고 가정하지 않는다. `player.json`에는 넉백 배율이 추가됐다.
 - **이동 속도**: `getComponent("minecraft:movement").setCurrentValue(v)`(기본 ~0.1, 절대값이며 스프린트·효과가 리셋하므로 매 틱 재적용), `resetToDefaultValue()`, `underwater_movement` 등 attribute 컴포넌트. 속도/느림 효과는 FOV를 바꾼다(카메라 줌 없이 느리게 하는 깔끔한 방법 없음). 문서: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **공중 고정/비행**: 매 틱 텔레포트(가장 쌈), 반대 속도 impulse(끊김), 투명 무중력 엔티티 탑승 + 입력 권한 비활성. 비행 시스템: 태그 게이트 + `applyKnockback`/`applyImpulse` 시선 방향 + 느린 낙하. 엘리트라식 비행 가능(멀티에선 안티치트 영향). `mayfly` API 없음(`ability` 커맨드는 Education 전용). 중력 변경 불가(`minecraft:gravitation_force`는 AI 환각).
 - **낙하 물리** `{코드}`: 다음 틱 수직 속도 = (속도 - 0.08) * 0.98, 종단 속도 약 3.92블록/틱. Better-pm-AC의 물리 상수(중력 0.08, 중력 뒤에 적용하는 항력 0.98)도 같다 (출처: better-pm-ac).

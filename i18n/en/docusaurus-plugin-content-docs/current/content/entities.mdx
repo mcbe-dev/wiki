@@ -89,7 +89,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 5. The value form of `deals_damage` in `damage_sensor` differs by version and reports disagree. Reports also disagree on whether `/kill` can be blocked (there are reports of `min` of `minecraft:health` and damage_sensor `cause: all`, and also an answer that it cannot be blocked).
 6. An attacking mob needs navigation, movement, `follow_range`, a targeting goal, an attack behavior and `minecraft:attack`, all of them. Every `behavior.*` needs a `priority` (lower is higher priority).
 7. Climbing ledges is done with `minecraft:variable_max_auto_step`. `can_climb` does not make it climb walls.
-8. Custom entities are not rendered beyond about 64~70 blocks.
+8. If a distant custom entity vanishes, check [the player chunk and camera position](../rendering/far-entities.mdx#tracking-and-the-camera-box) separately.
 9. Projectiles depend heavily on `runtime_identifier`. When firing from scripts, use `projectile.owner = player` then `shoot()`. Since the 2026-08 stable release projectile damage is proportional to speed.
 10. To override `player.entity.json`, always start from the latest vanilla file of the installed game. The `player.json` of several packs does not merge and only one applies.
 
@@ -175,7 +175,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 ### Timers
 
 - `minecraft:timer` is valid only once per entity. Even in another group, the later one overrides the earlier. Workarounds are to use `minecraft:ageable` (`is_baby`) as a second timer or to rebuild it with timeline commands of a BP animation/controller.
-- Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers)
+- Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers) The [format 1.26.70 test](#finding-and-chasing-a-player-90-blocks-away) used an object with identical `min` and `max` even for a fixed time.
 - There is a report that raising an entity's `format_version` to 1.26.70 made the content log demand an object for `time`, and writing a range object such as `"time": { "min": 5, "max": 5 }` instead of `"time": 30.0` fixed it `{single report}`. For newer formats, follow the latest vanilla samples and changelogs over wiki articles.
 - For per-entity proximity handling, do not loop over all entities in scripts. Have the timer in the entity JSON fire an event and check with `dimension.getPlayers({location, maxDistance})`.
 - Despawning after N seconds is done with a timer and an `instant_despawn` group.
@@ -286,15 +286,128 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - Every `minecraft:behavior.*` needs a `priority`, and lower is higher priority (0 is the highest). A low-priority `look_at_player` can stop an attack. If a sitting entity slides, raise the sit priority above follow/interact. The `probability` 0.05 of `look_at_player` is evaluated every tick, so raise it to 0.5 to make it noticeable.
 - Common causes are the Peaceful difficulty and using `is_player` instead of `is_family` in the target filter.
 - If `nearest_attackable_target` has no `entity_types`, it attacks everything its hitbox touches. To make it not attack players unless provoked, remove player from entity_types and keep `hurt_by_target`. Include/exclude with the filter `is_family`, `subject: other` and `operator` `!=`.
-- For targeting through walls set `"must_see": false` and a large `max_dist`, and to keep chasing also set `must_reach`. The range is limited by `minecraft:follow_range` (default 16, and the vanilla zombie's random 16~48 is hardcoded). `within_radius` must follow the simulation distance, and a `must_see_forget_duration` that is too large can break targeting. If it cannot see beyond 10~12 blocks, add `follow_range` and `move_towards_target`.
+- `must_see` determines whether the target must be visible. `must_reach` requires a path when enabled. The [90-block trial](#finding-and-chasing-a-player-90-blocks-away) used `must_reach: false` and `melee_attack` for pursuit. Check `max_dist`, `minecraft:follow_range` and chunk activity when a distant target drops. Older reports describe a random 16–48 block range for vanilla zombies, problems at high `must_see_forget_duration` and a suggestion to add `move_towards_target`. This trial did not test those reports.
 - Speed is decided by `minecraft:movement` (the value is multiplied) and the `speed_multiplier` of melee_attack. The speed multiplier inside `nearest_attackable_target` has no effect.
 - Filters for tag-based targeting accept only hardcoded tag values. You cannot exclude by changing properties, so use a `has_tag` filter, scripts or `hurt_on_condition`. There is no native team target support.
-- To prevent allies from attacking each other, use `is_family` + `not` in the `behavior.hurt_by_target` filter. Group aggro (zombified piglin style) is `minecraft:angry` (`broadcast_anger`). There is a report that `broadcast_anger`/`broadcast_range`/`broadcast_targets` did not work in format 1.26.20.
+- Exclude allies from retaliation with the family filter in `behavior.hurt_by_target`. Handle [incoming melee damage](#gate-melee-damage-by-both-target-families) separately. Group aggro (zombified piglin style) is `minecraft:angry` (`broadcast_anger`). There is a report that `broadcast_anger`/`broadcast_range`/`broadcast_targets` did not work in format 1.26.20.
 - The `target_distance` filter is evaluated only when a target already exists, so it cannot be used to narrow the selection range of `nearest_attackable_target`. The same kind is not excluded automatically, empty `filters` aim at everything, and villagers that were only given an attack fight each other. To keep raiders from targeting allies, exclude them in the filter.
 - To ignore a player with a tag, put a `has_tag` + `"operator": "!="` filter in targeting and the same filter in `behavior.stop_attacking_if_target_invalid` (subject target) too. `area_attack` works the same way. Even with a mask, mobs already aiming keep attacking, and a setup that used two `entity_types` entries to change aggro distance by armor gave unstable results.
 - To limit group anger to its own kind, use `"broadcast_targets": ["family"]`. `minecraft:angry` also needs a priority and filters.
-- `owner_hurt_target` also needs an attack component. `hurt_by_target` is fixed to the first attacker. How much invisible/sneaking players are ignored is decided by the multiplier of the targeting component.
+- `owner_hurt_target` also needs an attack component. With melee active, `hurt_by_target` can stay on the first attacker. See [how to reset retaliation on damage](#retaliate-against-the-latest-attacker). How much invisible/sneaking players are ignored is decided by the multiplier of the targeting component.
 - Forcing aggro with a command: `damage @s 0 entity_attack entity <target>` (melee only). Giving the player family to a custom entity has a bug where it gets dragged by camels. To reduce player aggro (like invisibility), change the player family in `player.json` or use an armor render trick.
+
+import Switchyard from '@site/src/examples/Switchyard.mdx';
+
+### Retaliate against the latest attacker
+
+To redirect a mob chasing A when B hits it, **put the retaliation goal in its own group**. On `entity_attack` damage, let `minecraft:damage_sensor` remove that group and add it back in the next step of the same event. Keep movement and melee active. This version needs neither a global tag nor a timer.
+
+Merge the following fields inside `minecraft:entity`. Add entries to your existing components, events and groups. Move any fixed `minecraft:behavior.hurt_by_target` into the group. Retain movement, navigation, `minecraft:attack` and `minecraft:behavior.melee_attack` on your mob.
+
+<Switchyard />
+
+Two different entities each dealt 1 point of damage 38 ticks apart. Melee was active before the first hit and both attackers remained alive. We recorded **which entity actually took retaliatory damage**. `{measured}`
+
+| After the second hit | A → B | B → A |
+| --- | --- | --- |
+| Basic retaliation | A | B |
+| Both eligible, `reevaluate_description: true` | A | B |
+| Reevaluate a tag moved to the latest attacker | No further hits | No further hits |
+| Reapply the retaliation group as above | B | A |
+| Script moves the tag, `nearest_attackable_target` scans | B | A |
+
+[`reevaluate_description`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hurt_by_target?view=minecraft-bedrock-stable) checks whether the current target still qualifies. Moving the tag could invalidate that target and stop retaliation. The separate scan used one sentry and a single shared tag. Multiple sentries sharing that tag can overwrite one another's choice.
+
+In all 14 same-event resets with two or more confirmed hits, the sentry struck the latest damaging entity. All 50 retaliatory hits after the last damage went to that attacker. With equal damage, `applyDamage` could return `true` without a second hurt event. We saw only one hurt at gaps of 5, 8 and 9 ticks and both at 10 and 11. Do not extrapolate this boundary to different damage amounts. `{measured}`
+
+**Watch the timing of the control.** Adding melee only after the second hit can redirect even the basic sentry. With hits 38 ticks apart, adding melee 59 ticks after the second hit resulted in retaliation against the second attacker. Waiting 60 ticks resulted in retaliation against the first. This describes the late addition of melee in this setup and does not establish a general scan period. `{measured}`
+
+**When the player hits first**, check the difficulty. A Survival player with Resistance V and a glass backstop punched once with an empty hand. The cyan target dealt the second hit. On Normal, the basic sentry directed all six subsequent attacks at the player, while the reset sentry directed all four at cyan. On Peaceful, both struck only cyan. A hurt signal does not tell us how much health the player lost under resistance. `{measured}`
+
+In this script-free example orange attacked first and cyan second. The basic sentry stayed at orange while resetting the goal redirected it to cyan. Reversing the attack order gave the same first-versus-last pattern. `{measured}`
+
+| Basic sentry | Reset on damage |
+| --- | --- |
+| ![Sentry beside orange, the first attacker](/img/design/addon-runtime/switchyard/swf-first-ab-2.png) | ![Sentry beside cyan, the last attacker](/img/design/addon-runtime/switchyard/swf-last-ab-2.png) |
+
+Windows retail 1.26.71.1 local flat world, experiments off, one BP/RP pair, entity format and minimum engine 1.26.70. The 60 automated rounds used `@minecraft/server` 2.12.0. Both attackers were custom mobs. Two real players, projectile attribution and remote servers remain untested.
+
+[Script-free demo and steps](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#switchyard) · [Per-round contact log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/switchyard.json) · [Goal filter registration](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/switchyard.md)
+
+import Pact from '@site/src/examples/Pact.mdx';
+
+### Gate melee damage by both target families
+
+A guard chases a bandit who is targeting a villager. To prevent damage in either direction until the bandit turns on the guards, **check the current targets of both the victim and the attacker.** Retaliation filters choose whom to chase. They cannot cancel a blow already in progress.
+
+1. Declare a boolean `aw:focus` property under each mob's `description.properties`, initially `false`. The demo also shows this state on an antenna, so it enables `client_sync`.
+2. Use `minecraft:environment_sensor` to run `aw:lit` when `has_target` is true and `is_family` with `subject: target` matches the rival family. Run `aw:off` if either condition fails. Only fire the event when the property needs to change.
+3. This entry from amber's `minecraft:damage_sensor.triggers` blocks the hit. Use `aw_amber` for the rival family on blue. The demo uses the `aw:block` event to display a cross. Other families and damage causes fall outside this rule and need their own handling.
+
+<Pact />
+
+| Condition for accepting a hit | Observation |
+| --- | --- |
+| Victim has any target | With `has_target` alone, hits went through even when both mobs targeted the neutral actor. |
+| Victim targets this attacker | With `is_target` on `damager`, only the targeted one of the two blue actors could hurt amber. |
+| Victim targets this attacker's family | With `is_family` on `target`, either blue actor could hurt amber. |
+| Both target the opposing family | Checking both `aw:focus` values blocked damage in both directions when one actor targeted neutral. This permits multiple actors per faction, so it cannot establish a one-to-one duel. |
+
+With real melee enabled only on amber, blue blocked 43 hits while targeting neutral. After switching to amber, blue took nine hits and went from 100 to 82 health. It blocked another eight hits after switching back. `{measured}`
+
+**For an immediate ceasefire, apply `pact_hold` first.** Changing the eligibility tags alone still let hits through on the change tick and the next. All sampled gaps from two ticks onward blocked them. In the reverse transition the samples through tick five were blocked and those from tick seven were accepted. These are sample times, not a fixed delay. All 27 trials with one or both participants tagged blocked damage, including nine that tested both directions on the very tick of tagging. Check both targets before removing the tag. `{measured}`
+
+| Only one targets a rival | Both target rivals | Same targets, on hold |
+| --- | --- | --- |
+| ![Only amber has an antenna and both show a cross](/img/design/addon-runtime/pact/pactd-blocked.png) | ![Both have antennas and cyan plus signs](/img/design/addon-runtime/pact/pactd-hit.png) | ![Both antennas stay on and both hits are blocked](/img/design/addon-runtime/pact/pactd-hold.png) |
+
+In the script-free demo, run `/function pact/start`, wait for the amber antenna and run `/function pact/test`. Use `/function pact/both`, wait for both antennas and test again. Repeat after `/function pact/hold`. The antenna shows current focus. A × indicates the last hit was blocked and a + that it was allowed.
+
+Windows retail 1.26.71.1 in a local flat world with experiments off and one BP/RP pair. Minimum engine and entity format 1.26.70. The comparison runs used `@minecraft/server` 2.12.0 for instrumentation. Projectiles, explosions, player combat and dedicated servers remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#pact) · [Hit records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pact.json) · [Target checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pact.md) · [Damage sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) · [Target identity](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_target?view=minecraft-bedrock-stable)
+
+### Finding and chasing a player 90 blocks away
+
+**Give both `entity_types[].max_dist` and `minecraft:follow_range` some margin over 90.** This sentry uses 96 for both and closes in with `melee_attack`. Check that its chunk is ticking first. Use `must_see: false` only if it should acquire targets through walls.
+
+`{measured}` We kept the stock player in a local flat world on Windows retail 1.26.71.1, Normal difficulty, experiments off. The BP entity uses format 1.26.70. These are the movement and attack entries in `components`. The `sentry` variant from the [full pack builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sight) runs without scripts.
+
+import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
+
+<LookoutTarget />
+
+In a fresh flat test world with commands on, start at full health in Creative. Use `/tp @s 8.5 ~ 5.5 0 0` to align with the test strip and [keep the strip ticking](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/tickingarea?view=minecraft-bedrock-stable) with `/tickingarea add ~-5 ~-1 ~-4 ~5 ~4 ~105 sightstrip true`. After it loads, use `/summon sight:chase ~ ~ ~90 0 0`. **The sentry attacks when you switch to Survival.** Switch back to Creative and remove the test area with `/tickingarea remove sightstrip`. Choose a unique name for your area.
+
+In the script-free run, `/testfor @e[type=sight:chase,rm=89,r=91]` found the [blue sentry](/img/content/sight/idle.png) in Creative. After switching to Survival we saw [the orange sentry approach](/img/content/sight/approach.png) and `/testfor @e[type=sight:chase,r=6]` found it within six blocks.
+
+**Separate missing the player, losing the target and standing still.** The `field` pack sets and clears a property with a `has_target` filter in `environment_sensor`. Stable `@minecraft/server` 2.12.0 sampled state and distance every tick. Each row follows a fresh actor that started 90 blocks from a stationary Survival player for 100 ticks.
+
+| Change from the example | Samples with a target | Final distance |
+| --- | --- | --- |
+| None | 96, held after acquisition | 72.792 blocks |
+| Remove only `melee_attack` | 93, held after acquisition | 90 blocks |
+| Lower both `follow_range` fields to 16 | Ten single ticks | 90 blocks |
+| Omit `follow_range` and set `within_radius: 96` | Ten single ticks | 90 blocks |
+
+In two longer runs the original attack setup closed the distance and dealt 1 damage. The first damage events arrived 463 and 470 ticks after spawning. This does not establish whether a single path covered all 90 blocks. The [official fields](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_nearest_attackable_target?view=minecraft-bedrock-stable) describe `within_radius` as a fallback when `follow_range` is absent. That field alone did not keep this target.
+
+![Sentry approaching the player between two yellow stripes ten blocks apart after starting 90 blocks away](/img/content/sight/chase.png)
+
+**Allow for a boundary inside the nominal range.** A stationary sentry with `max_dist: 90` and `follow_range` 96 detected the player 89.985 blocks away on the same floor. It missed at 89.986 and 90. For `max_dist: 16` the change fell between 15.91 and 15.92. With only `follow_range` lowered to 90, a player at 90 triggered single-tick locks. `{code}` Both [candidate and retention checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sight.md) compare distances in three dimensions. Avoid applying a fixed correction from these samples to other mobs.
+
+**When a Survival player goes undetected**, try these controls.
+
+**Check the line of sight.** From left to right the sentries use 16, 96 and 96 with sight checks disabled. All three have a follow range of 96. The outer two stand two blocks off the centerline. Orange means a target. [All three stayed blue at 90 in Creative](/img/content/sight/creative.png) and [all turned orange at 8 in Survival](/img/content/sight/near.png). The first picture below shows Survival at 90 and the second adds a wall between player and sentries.
+
+![Middle and right sentries turn orange at 90](/img/content/sight/far.png)
+
+![Only the right sentry with sight checks disabled turns orange behind the wall](/img/content/sight/wall.png)
+
+- **Try standing upright.** The default setup missed a crouching player at 90 in two 60-tick trials. Adding `target_sneak_visibility_multiplier: 1` to `nearest_attackable_target` found that player in both trials.
+- **Check the chunk.** After removing the seven-chunk ticking area for 120 ticks, a three-second timer finished at 8 blocks but the one at 90 did not. Restoring the area let the distant timer fire and the actor acquire a target. The [timer](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable) used `{"min":3,"max":3}` for `time`. With this format, passing a scalar in the first build caused an object-expected error and the definitions failed to load.
+
+[42 individual trials and simultaneous three-sentry controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sight.json) · Remote servers, detours around difficult terrain and moving players remain untested.
 
 ### Attack modes and special attacks
 
@@ -321,7 +434,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 - The `spawn_category` component is not used (the iron golem targets by the family `monster`). (speculative)
 - Raider patrols are spawn rules (the captain and then followers). A custom patrol is made with a `minecraft:patrol_follower` group, `behavior.follow_target_captain` (priority 5, speed_multiplier 0.6, within_radius 64, follow_distance 5) and `minecraft:is_illager_captain` in components. Spawning is `summon custom:mob ~~~ minecraft:promote_to_illager_captain` and `minecraft:spawn_as_patrol_follower`. Raids have the `minecraft:can_join_raid` component and the spawn rule has `mobevent_filter`. Raid waves cannot be edited and spawn groups are not data driven, so adding raiders uses a workaround that spawns extra mobs with `minecraft:spawn_entity` `{single report}`.
 - Sharing the target of summoned mobs: the old `vex_copy_target` is dropped. Digging (sniffer style) is `behavior.random_search_and_dig` (`target_blocks`, `item_table`, `on_*` events).
-- Villager professions `{conflict}`: there is a report that professions are hardcoded so new ones cannot be added, and a 2026-11 answer that workstation assignment is in the villager BP. Villager breeding food is hardcoded, and a custom `behavior.sleep` ignores vanilla beds. For trade randomness see the wandering trader file.
+- Villager professions `{conflict}`: there is a report that professions are hardcoded so new ones cannot be added, and a 2026-11 answer that workstation assignment is in the villager BP. Villager breeding food is hardcoded. One report says that villagers pick up other items added to `minecraft:shareables` but did not breed with them, while bread worked at once `{single report}`. A custom `behavior.sleep` ignores vanilla beds. For trade randomness see the wandering trader file.
 - There is no native way to make a custom villager profession block. Use `move_to_block` + a profession group event and store block positions with scripts. To refresh the trade table you must despawn and respawn. `minecraft:dweller` makes villagers claim beds and workstations. Even one missing comma in a trade table breaks the whole file (`Failed to load trade table`). Map trades use `destination` of the `exploration_map` function (for example `village_taiga`).
 - If mob griefing is off, mobs do not pick up items (behavior change in 1.21.44).
 - Bat-like resting on ceilings without a runtime identifier: reuse the frog's `minecraft:behavior.croak` with filters (for example `duration` 4.5 seconds, `interval` 10 to 20 seconds, and `filters` with `all_of` on `in_water` false and `is_underground` true). A BP animation or animation controller watches `query.is_croaking` and runs commands (for example levitation) that hold the mob in place while it plays the resting animation. It works on ceilings; resting in the middle of a wall needs a script raycast. `{single report}`
@@ -342,7 +455,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 
 ### Pathfinding
 
-- Vanilla pathfinding range is about 16 blocks. For far routes, put a target or checkpoints that move step by step. `follow_range` does not extend it.
+- Try intermediate targets if a long route stalls. The reported pathfinding range of about 16 blocks does not cap total pursuit. The [flat test](#finding-and-chasing-a-player-90-blocks-away) covered 90 blocks. We did not measure whether `follow_range` changes how far a single path calculation reaches.
 - To make it walk to a destination, spawn an invisible target entity at the destination and make the mob aim at it. Scripts have no pathfinding API. Instead, check obstacles with `if block ^ ^ ^0.25 air` and steer with facing teleports, or give `applyKnockback`/`applyImpulse` along the route.
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.
@@ -395,11 +508,85 @@ Direct stone contact displaced the actor to the side (+Z) in 4 of 34 runs per en
 
 `{code}` Candidate search expands the box by 0.2 on both sides of X and Z. With the overlap check on, touching faces alone do not qualify. [Pack generation and positions by tick](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pushlab)
 
-Shulker boxes, piston retraction, attack knockback, diagonal placement and real remote players remain untested.
+The piston tests above covered extension. Shulker boxes, attack knockback, diagonal placement and real remote players remain untested.
+
+### Keeping a marker inside a fixed block above a piston
+
+**If a decoration never needs block pushing, omit [`minecraft:pushable_by_block`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_pushable_by_block?view=minecraft-bedrock-stable) and center the marker inside the block with gravity and collision off.** Setting [`minecraft:movable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_movable?view=minecraft-bedrock-stable) to `immovable` protects the frame block. Configure the entity inside separately. If the model needs to sit lower, adjust its visual offset independently of the entity origin.
+
+`{measured}` Windows release 1.26.71.1, local, experiments off, stable `@minecraft/server` 2.12.0. A sticky piston moved the stone beneath a zero-width, zero-height marker inside an immovable frame. Extension was toward +X, retraction toward −X. For each leg we spawned a fresh marker directly above the stone's starting position and measured the change in X after 20 ticks.
+
+| Marker configuration | Extension | Retraction |
+| --- | ---: | ---: |
+| Both push components omitted, entity format 1.26.10 or 1.26.70 | 0 | 0 |
+| Block pushing enabled, level with the stone surface | +1 | −1.5 |
+| Block pushing enabled, 0.01 inside the leading edge | +0.5 | −1 |
+| Block pushing enabled, 0.5 above the surface | 0 | 0 |
+
+We could not reproduce half a block of drift from moving the floor with both push components omitted. A finer +X extension sweep with block pushing enabled moved the marker one block at 0.049 above the surface and left it still at 0.050. The [native path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/clamp.md) also shows a search region extending 0.05 above the top face. Different sizes, gravity and directions of contact need separate checks.
+
+**If the marker needs block pushing, avoid removing it immediately on [`exited_block_event`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inside_block_notifier?view=minecraft-bedrock-stable).** The marker was already outside during the piston event and the instant-despawn control was gone the next tick. In [`pistonActivate`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/pistonactivateafterevent?view=minecraft-bedrock-stable), use [`getAttachedBlocksLocations()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpistoncomponent?view=minecraft-bedrock-stable) to check above both ends of the block's path as well as the piston arm. Checking only the starting cell left the marker half a block off center when pulling the stone back.
+
+| Return method | Eight combinations of four horizontal directions and two piston phases |
+| --- | --- |
+| Once inside the callback | Four combinations displaced the marker another 0.5 block. |
+| Once after 1, 2 or 6 ticks in separate controls | Each control finished at home in all eight combinations. |
+
+| Demo before extension | After extension |
+| --- | --- |
+| ![The green and orange markers each sit in the center of a frame.](/img/design/addon-runtime/clamp/demo-off.png) | ![Both stones moved forward. Green returned to its frame while orange followed the stone.](/img/design/addon-runtime/clamp/demo-on.png) |
+
+The [example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/clamp.js) saves the dimension, original position and frame type at spawn. At 1, 3 and 6 ticks after activation it looks up the same ID and returns the marker only if the frame remains and the marker is within two blocks. This excerpt selects the cells to inspect.
+
+import Clamp from '@site/src/examples/Clamp.mdx';
+
+<Clamp />
+
+In two round trips per direction with the same markers, all 52 corrections happened at the one-tick check. The demo also completed a round trip after saving and reopening the world. The code still allows a brief exit and cannot distinguish a replacement frame of the same type at the same location. Vertical pistons, remote servers and rapid clocks remain untested. [Build and reproduction commands](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#clamp) · [2,075 logged rows](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/clamp.json)
+
+### A checkpoint that stops a walking player
+
+**Put solid blocks in the doorway for a fixed stop.** An animated guard can stand beside it. Keeping the guard still by itself left the lane open.
+
+None of the twelve posts below used `minecraft:is_collidable`. For an entity-only barrier, see the [solid post control](#solid-riders-and-sliding-mounts). On a separate flat lane a one-block-wide, two-block-high post with this component stopped a walking player 0.8 blocks from its center even with `push_through` set to 1. `{measured}`
+
+`{measured}` In a local world on Windows retail 1.26.71.1 with experiments off, we kept the stock player definition. We placed the marker four blocks down a one-block-wide lane and held forward. Stable `@minecraft/server` 2.12.0 recorded 48 positions per walk. Lateral movement and change in height were both zero throughout.
+
+| Obstacle | Distance walked in Creative and Survival |
+| --- | --- |
+| Empty lane | 8.2 blocks to the end wall |
+| Twelve actor variants, each 1 wide and 2 tall | Past every actor, 8.2 blocks |
+| Two stacked blocks with the same pattern | 3.2 blocks, stopped at the marker |
+
+Both pictures show Creative walks starting on the right. The yellow strip marks the original position. The first marker had gravity and collision enabled in `minecraft:physics`, a `minecraft:push_through` value of 0 and no `minecraft:pushable_by_entity`. The second used two blocks at the same place.
+
+![Actor marker still on the yellow strip, walker at the far left](/img/content/post/actor.png)
+![Walker stopped on the right side of the stacked blocks](/img/content/post/block.png)
+
+**To tune how much an actor moves**, check both settings. We gave the probe an empty `minecraft:pushable_by_entity` object and put a stationary actor of the same width half a block ahead. We measured the probe's first displacement with no walking input.
+
+| `minecraft:push_through` value | Probe movement |
+| --- | --- |
+| Omitted or 0 | 0.03536 blocks away from the other actor |
+| 0.5 | 0.01768 blocks away |
+| 1 | No movement |
+| 2 | 0.03536 blocks toward the other actor |
+
+`{code}` The [default push calculation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/post.md) multiplies a horizontal vector by `1 - value`. Although the [official field description](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_push_through?view=minecraft-bedrock-stable) uses blocks, treating this as the distance a walker may penetrate the marker does not fit the measurements. At 2 the marker also moved toward the approaching player at first. Final positions and timings varied across walks.
+
+The walker also passed through with `push_mode: "none"`, and in default mode with self scale 0, other scale 1 and strength 0.4. We did not test multiplayer, a patrolling guard, sprinting or jumping.
+
+import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
+
+The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/post) in `block` mode supplies this block and the `post_stop` texture without scripts. Run both commands from the same spot in a test world. Leave two vertically adjacent cells clear four blocks along +Z. Check both results because `keep` can skip just one. If players can break the blocks, enforce access permissions separately.
+
+<CheckpointStop />
+
+[Walking paths and actor pair controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/post.json)
 
 ### Pushing, physics
 
-- One report says a passenger on top of a moving block followed it without a push component. In the test above only direct contact with the head or stone moved an unconfigured actor. A proposed recovery is to check `world.afterEvents.pistonActivate` and `piston.getAttachedBlocksLocations()` and teleport back to a saved position. We did not test that recovery. `{single report}`
+- See [recovering a displaced marker inside a fixed block](#keeping-a-marker-inside-a-fixed-block-above-a-piston) for the piston controls. The earlier extension table covers direct contact with a regular entity.
 - One report says removing `minecraft:projectile` stopped water from moving a projectile but broke entity collision and animation. The same reporter had partial success with `stick_in_ground` and did not give the settings. `{single report}`
 - Drift is due to vertical inertia. There are `minecraft:friction_modifier` and `uses_uniform_air_drag` but no liquid drag component and no XZ deceleration component.
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
@@ -412,6 +599,7 @@ Shulker boxes, piston retraction, attack knockback, diagonal placement and real 
 ## 7. Riding (rideable) and seats
 
 - Ground control is `minecraft:input_ground_controlled`, and it uses `seat_count` and `seats[].position` (0,0,0 is the floor). Add seats in JSON, not in Blockbench. Decide what can ride with `min_rider_count/max_rider_count` and `family_types` (if not removed, zombies ride horses). The order of `getRiders` is the same as the seat order.
+- To drive straight while looking around, [steer from vehicle yaw and movement input](../guides/rider-animation.mdx#steering-independently-of-view). On flat ground the vehicle with `minecraft:free_camera_controlled` also turned with the view.
 - To put a mob on a horse, it needs a family that matches the horse's `family_types`, otherwise "riders that did not meet ride conditions" appears. A reference hoglin seat position is `[0, 1.35, -0.2]`.
 - You cannot dismount with an event, so use `/ride ... stop_riding`. Grabbing is done with `/ride ... start_riding ... teleport_rider`. To keep entities out of boats, detect riding with a controller and teleport. There is no filter for minecart pulling, so block wide mobs with `passenger_max_width`.
 - `on_rider_enter_event`/`on_rider_exit_event` go on the `minecraft:rideable` component itself, not inside a `seats` entry (needs about 1.21.100).
@@ -420,21 +608,114 @@ Shulker boxes, piston retraction, attack knockback, diagonal placement and real 
 - To make a rider control the mount, copy the Chicken Jockey code and lock the rider rotation. With `body_rotation_always_follows_head` the mount turns with the rider's gaze. Controlling by a non-player rider is unresolved.
 - A custom mount's rotation jumps when it passes a certain angle (`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle` also jump or are slow). No fix was found.
 - `rider_can_select_entity` lets you hit the mount, so cancel it with a damage sensor. For tall riding entities use `rider_can_interact` and `custom_hit_test`. In survival mode, hits above about 6 blocks of height are not registered.
-- The problem of dismounting when entering water needed the seat to be raised. Reloading the world can dismount, so detect it with a sensor, respawn the dummy and ride again.
-- If a seat is more than about 5.8 blocks from the origin, the entity inventory closes immediately (a distance check, no fix). The problem of a rider's `is_collidable` pushing the mount could not be turned off with `minecraft:physics` either.
+- Raising the seat fixed dismounting in water. If the seat looks empty when reopening the world, [check the saved rider ID first](#restoring-dummy-passengers-after-reopening-a-world).
+- If an elevated seat closes its inventory immediately, check [the origin within its block and the locker placement](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open). In local Survival on Windows 1.26.71.1, the screen closed at seat `[0, 5.3, 2.3]`. Raising the origin three blocks and lowering the seat and model by the same amount allowed item transfers from the same position. `{measured}`
 - For several fixed seats, use a body that has the seats and pre-spawned riding entities. A rotating turret puts a child entity as a rider of the body and puts the player on the turret.
 - To put an entity on a player, use `/ride` and a parrot-line family (`parrot_tame`) or modify `player.json` rideable. Position and rotation are decided by `player.json` rideable. Fish mobs cannot ride other entities (hardcoded). A ridden entity is vulnerable to attacks, tripwires, pistons, pressure plates and flowing water. Riders are not pushed and are not rendered in first person. On 2026-11-15 a parrot-style seat entity was still not visible in first person even after editing `player.entity.json` and the render controller, and the suggested alternative was an attachable (needs an item).
 - To hold a mob in one place, seat it on an invisible seat entity and move the seat back to its spot periodically (every second). Husks, foxes, NPCs, villagers and allays seated this way did not wander. `{measured}` (2026-11-17, Source: repo-guide)
 - Zombie riders: `/ride ... start_riding ... teleport_rider` fails on adult zombies and works only on baby zombies. Only baby piglins ride hoglins. The Camel husk (1.21.130) is summoned with `/summon minecraft:camel_husk ~ ~ ~ ~ ~ minecraft:spawn_with_rider`.
 - Hiding the horse health bar is `/hud @s hide horse_health` (restore with `/hud @s reset horse_health`) or health value=max=min=1. The seat positions of vanilla horses/camels/pigs change only in the behavior file. For the leash position, add a `lead` locator to the model.
 - To keep boats/minecarts from carrying entities, use the warden runtime ID or make the width larger than 1.375.
-- A minecart-style mount is `runtime_identifier: minecraft:minecart` + `minecraft:rail_movement`. On curves, rotate the root bone with an animation to match `q.body_y_rotation` (+90/180/270 offset). For big trains, a script + Bezier spline is recommended.
+- A minecart-style mount is `runtime_identifier: minecraft:minecart` + `minecraft:rail_movement`. On curves, rotate the root bone with an animation to match `q.body_y_rotation` (+90/180/270 offset). For big trains, a script + Bezier spline is recommended. In resource pack animations of the vanilla minecart, `q.modified_distance_moved` and `q.is_moving` reportedly did not respond, neither when it was pushed on the ground nor when it ran on a rail, and no fix was found `{single report}`.
 - WASD control of flying mounts is `minecraft:free_camera_controlled` + animation queries (unresolved), and turning visually to follow the rider's gaze uses `q.rider_head_x_rotation(0)` (the argument is the seat index). Climbing for a controllable spider mount is impossible. A flying mount pattern shared in 2026-11 keeps it in ground movement mode while ridden and gives a levitation or slow falling effect depending on gaze pitch.
 - `can_power_jump` `{conflict}`: there is a report that it caused dismounting on jump and a report that a tank made with it worked.
 - The display of a custom saddle item disappears on rejoin and only `minecraft:saddle` is kept. If the saddle is not visible, check `minecraft:is_saddled` in the BP.
 - For an owner-only tamed mount there is no "rider is the owner" JSON filter, so use scripts. The Happy ghast/ghastling is a moving platform you can ride standing, and you can stand on top with `"minecraft:is_collidable": {}`.
 - The default rider capacity equals the seat count. With `seat_count` 2 and 2 seats `addRider` returned true, true, false, and with 3 seats (`seat_count` 3) up to 3 riders boarded `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). The rider limits are set by the per-seat `min_rider_count`/`max_rider_count`.
 - Seat activation depends on the rider count N. Only seats with `N >= min_rider_count` and `N <= max_rider_count` are used, and existing riders are reassigned. With seats s0 (min 0, max 1), s1 (min 2, max 2) and s2 (min 2, max 2), r1 first sat in s0 `(0,1,0)`, moved to s1 `(0,1,1)` when r2 joined, and r2 took s2 `(0,1,-1)`. The third `addRider` returned false `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13).
+
+import Sidecars from '@site/src/examples/Sidecars.mdx';
+
+### Restoring dummy passengers after reopening a world
+
+**An empty [`getRiders()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable) in [`entityLoad`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityloadafterevent?view=minecraft-bedrock-stable) is too early to justify spawning replacements.** Saved riders can reconnect later with their original IDs. Store each side's ID on the other entity. Later, look up the same passenger with [`world.getEntity(id)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable) and check the reverse link through [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable).
+
+`{measured}` Windows release 1.26.71.1, local, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0. We saved two worlds with twelve carts each and two passenger lamps per cart, then reopened each from the main menu. All eleven returning carts in each world reported zero passengers in their load callbacks. Two carts straddling a chunk boundary had one passenger after one tick and both after five in the first world. Those same layouts had both passengers after one tick in the other world.
+
+| Before saving | Observed after reopening |
+| --- | --- |
+| Standard pair, `persistent` omitted, rider physics disabled, chunk boundary, [`addrider`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable) pair, seats in a group | In the first world, all six carts had both original IDs by tick 5 without intervention. |
+| [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable) on riders only | Both IDs disappeared. Even the `addrider` cart stayed empty. |
+| `transient` on the cart only | The cart disappeared and both saved lamps remained on the ground. |
+| Second lamp dismounted before saving | One rider stayed aboard without repair. A check at tick 40 reattached the original lamp on the other cart. Both original IDs were present at tick 41. |
+| Both seats refilled inside the load callback | Two new IDs occupied the seats. The original two remained on the ground. |
+
+| Four overlapping lamps look like two | After moving only the cart three blocks |
+| --- | --- |
+| ![Only the orange and green lights on top are visible.](/img/design/addon-runtime/sidecars/early-seat.png) | ![The original pair remains on the cyan floor at left while the new pair rides away on the right.](/img/design/addon-runtime/sidecars/early-split.png) |
+
+In the demo, summon one each with `/summon aw:sc_patch -2.5 64 0.5 0 0` and `/summon aw:sc_renew 3.5 64 0.5 0 0`. Adjust Y to the level floor. Dismount the first cart's green lamp with `/ride @e[type=aw:sc_cap] stop_riding`, save and reopen. Both carts regain two lamps. `patch` reattaches only the original detached lamp assigned to it within four blocks. `renew` recreates disposable `transient` lights after loading.
+
+<Sidecars />
+
+The example checks once, 40 ticks after the cart loads. If a saved rider's chunk may still be unavailable, leave that seat alone and check again when the chunk loads. Multiple passengers of the same type, player passengers and remote servers remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sidecars) · [Before and after IDs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sidecars.json) · [Native link reader](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sidecars.md)
+
+### Picking a seat without a menu
+
+Make **each chair a one-seat mount riding the vehicle**. The player boards the chair. [`addRider(rider)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable) takes no seat index. We right-clicked with an empty hand in local Survival on Windows release 1.26.71.1 with one BP/RP pair, `@minecraft/server` 2.12.0 and experiments off. `{measured}`
+
+| Aim | Actual target | Result |
+| --- | --- | --- |
+| [Rose cushion on a single body](/img/design/addon-runtime/seat-choice/bench-aim.png) | Three-seat bench | [First aqua seat](/img/design/addon-runtime/seat-choice/bench.png). A test mob already there moved to the middle. |
+| [Separate rose chair](/img/design/addon-runtime/seat-choice/rose-aim.png) | `aw:seat_rose` | [Rose seat](/img/design/addon-runtime/seat-choice/rose.png). The first two seats can stay empty. |
+| Aqua chair occupied by a mob | `aw:seat_aqua` | [No boarding](/img/design/addon-runtime/seat-choice/busy.png). The player boarded the [orange chair](/img/design/addon-runtime/seat-choice/gold.png) and [stayed there](/img/design/addon-runtime/seat-choice/gold-alone.png) when the mob left. |
+
+1. Give the body's [`minecraft:rideable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rideable?view=minecraft-bedrock-stable) `family_types: ["aw_chair"]` and three seats. Here X is -1.6, 0 and 1.6, Y is 0.375 and Z is 0. A low body collision box, 0.8 wide and 0.35 high, keeps the chairs easy to target.
+2. Each of the three chair types belongs to `aw_chair`, has a box 1.12 wide and 1.02 high and seats one at `[0, 0.475, 0]`. The allowed families are `player` and the test family `aw_guest`. Give the chairs `minecraft:rotation_locked_to_vehicle` so they turn with the body. `Dimension.spawnEntity` required `is_summonable: true` on the chairs.
+3. Attach all three chairs directly to the body received in the spawn event. This needs no click handler or per-tick nearest-vehicle search. Before removal, record the chairs riding that body. On the next run, if the body is gone, eject their occupants and remove just those chairs.
+
+import SeatChoice from '@site/src/examples/SeatChoice.mdx';
+
+<details>
+<summary>Script for assembling and removing the vehicle</summary>
+
+<SeatChoice />
+
+</details>
+
+With [two vehicles side by side](/img/design/addon-runtime/seat-choice/before-turn.png), we turned only the right body by -60° and moved it two blocks along Z. [The aqua chair and player followed](/img/design/addon-runtime/seat-choice/after-turn.png). [Removing the left body](/img/design/addon-runtime/seat-choice/removed.png) left the right seats intact. In a separate setup, [saving](/img/design/addon-runtime/seat-choice/saved.png) and [restarting the game](/img/design/addon-runtime/seat-choice/returned.png) preserved all six chairs and the two occupants' links.
+
+The direct riders on the body are chairs. This example covers passenger selection. Driver input, concurrent clicks by two players, partial chunk unloads and recovery from a destroyed chair are untested. [Generator and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#seat-choice) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/seat-choice.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/seat-choice.md)
+
+import Fender from '@site/src/examples/Fender.mdx';
+
+### Solid riders and sliding mounts
+
+**To keep riders solid, separate their collision boxes from the mount’s box.** We seated two orange posts on the cyan base. [`minecraft:is_collidable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_collidable?view=minecraft-bedrock-stable) lets other mobs collide with the posts. Disabling both `has_collision` and `has_gravity` on the posts under [`minecraft:physics`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_physics?view=minecraft-bedrock-stable) still let them push the base along the floor.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, entity format `1.26.70`, `@minecraft/server` 2.12.0 for logging. The base was 1.2 wide and 0.8 high at (0.5, 64, 0.5). The posts were 1.2 wide and 2 high. Their seats were at X 1.19 and 2.60, both at Y 0.05 and Z 0. This leaves 0.01 blocks of overlap with the first post. We sampled the base’s position and velocity with no external impulse.
+
+| Both physics flags off on the posts | A moment later from the same camera |
+| --- | --- |
+| ![The cyan base starts to leave the center line](/img/design/addon-runtime/fender/slide-early.png) | ![Both posts and the base have moved sideways together](/img/design/addon-runtime/fender/slide-late.png) |
+
+- Even with only the nearer post aboard, the base reached X −0.09 after 60 ticks. With both posts and both rider physics flags off, X reached −0.09 at 60 ticks and −1.89 at 240. Setting `push_through` to 1 or using `push_mode` of `none` under `pushable_by_entity` on the base still gave −0.09 at 60 ticks.
+- With 0.05 blocks of overlap, X velocity was still −0.05 after 60 ticks. With 0.10 blocks of overlap the base had already stopped at X 0.30 by tick 4. **Check a one-time displacement and sustained sliding separately.**
+- Removing `is_collidable` from the posts stopped the base but let a player [walk through](/img/design/addon-runtime/fender/soft.png). Keeping the post height and [disabling both physics flags on the base](/img/design/addon-runtime/fender/no-physics.png) kept it still and the posts blocked the player. Reserve this for a base that needs no floor collision. In a separate control, disabling collision on the base with gravity on let it fall through the floor.
+
+**Check both displacement and obstruction.** The table gives base X after 60 ticks. In every row, walking along +Z toward a post at 0° stopped the player at Z −0.4. The post center was at Z 0.5.
+
+| Change | 0° | 45° |
+| --- | ---: | ---: |
+| [Move the first seat to X 1.21](/img/design/addon-runtime/fender/solid.png) | 0.5 | −0.1888 |
+| [Keep both seats and narrow the base to 1.1](/img/design/addon-runtime/fender/thin.png) | 0.5 | −0.11709 |
+| [Raise both seats above the base to Y 0.85](/img/design/addon-runtime/fender/raised.png) | 0.5 | 0.5 |
+| [Make the base solid too and use seat X ±1.76](/img/design/addon-runtime/fender/brace.png) | 0.5 | 0.5 |
+
+`{inferred}` For horizontal clearance between the boxes, leave more than the sum of the half-widths on at least one axis, X or Z. With two widths of 1.2 and a purely lateral seat offset, the gap between centers along each axis at 45° is `seat distance / √2`. We chose 1.76, above 1.2 × √2. The base stayed put at 0°, 15°, 30°, 45° and 90°. [Walking toward the 45° setup](/img/design/addon-runtime/fender/diagonal.png) stopped the player at Z 0.84451 for a post centered at Z 1.74451. These measurements do not establish an exact contact threshold at every angle or reliable collision in motion.
+
+**For a freestanding post** 1 wide and 2 high, a player [walked through](/img/design/addon-runtime/fender/plain.png) without `is_collidable` and [stopped](/img/design/addon-runtime/fender/gate.png) 0.8 blocks from its center with the component. Adding `push_through` of 1 in both cases gave the same distinction. At width 1.2 the [freestanding](/img/design/addon-runtime/fender/single-solid.png) and [mounted](/img/design/addon-runtime/fender/physics-off.png) posts both stopped the player 0.9 blocks from the center.
+
+**Try it.** The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#fender) runs [`ride @s summon_rider`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/ride?view=minecraft-bedrock-stable) twice without scripts. On level ground use `/summon aw:fender_brace ~ ~ ~3 0 0` to [place the barrier](/img/design/addon-runtime/fender/demo.png), then [walk toward a post](/img/design/addon-runtime/fender/demo-walk.png). For a diagonal placement, [spawn at `45 0`](/img/design/addon-runtime/fender/demo-diagonal.png) from the start. When we [rotated an existing base with `/tp`](/img/design/addon-runtime/fender/demo-turned.png), the visible post and contact point disagreed even with the added rotation components. Use this example for stationary fixtures. Remote worlds and moving platforms remain untested.
+
+<details>
+<summary>Base and post definitions from the demo</summary>
+
+<Fender />
+
+</details>
+
+[Both trial logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fender.json) · [Solid flags and movement collision](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fender.md)
 
 ### Making riders follow a vehicle animation
 
@@ -521,7 +802,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
 - A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
 - Effect of runtime_identifier:
   - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
-  - `minecraft:snowball` fixes block placement interference and parabola problems but breaks other components. Even when `damagingEntity` was the projectile, `projectileHitEntity.source` returned the shooter. There is also a report that snowball was needed so that a mob has aggro only toward the shooter. `{conflict}`
+  - `minecraft:snowball` reportedly fixed block placement interference and trajectory problems but broke other components. The claim that only snowball lets a mob retaliate against the shooter conflicts with [tests of two launch methods](#who-the-target-fights-back-against). `{conflict}`
   - Copying a vanilla fireball copies fireball.json including `"runtime_identifier":"arrow"` and the client entity. A custom dragon fireball that exploded the moment it spawned was fixed with `"runtime_identifier": "minecraft:dragon_fireball"`.
   - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
@@ -548,10 +829,37 @@ proj.owner = player;
 proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 ```
 
-- Compute the direction from `player.getHeadLocation()`/`getViewDirection()`. If the owner is set, the shooter is not hit and mobs have aggro toward the owner. Use `shoot` rather than `applyImpulse`. If a transformed projectile loses momentum, store the velocity and `projectile.shoot()`.
+- Compute the direction from `player.getHeadLocation()`/`getViewDirection()`. Set `owner` to avoid hitting the shooter. [Retaliation](#who-the-target-fights-back-against) also varied by launch method and runtime ID. Use `shoot` to launch. If a transformed projectile loses momentum, store the velocity and call `projectile.shoot()`.
 - A custom projectile created with `dimension.spawnEntity` and fired with `shoot(vector)` flew upward or dropped even with `gravity: 0.0` and `has_gravity: false`, and setting the entity's `runtime_identifier` to snowball made it fly straight. Spawning it at `getHeadLocation()` without a view-direction offset was enough `{single report}`.
 - The `iconcrack` hit particle of a custom projectile shows the wrong atlas texture (not resolved).
 - For spear-like projectiles (javelins), the snowball runtime ID does not persist like a trident and the trident runtime ID breaks other behavior. Work around it with a timer that kills and respawns it about every 30 seconds while it is stuck in the ground.
+
+import Retaliation from '@site/src/examples/Retaliation.mdx';
+
+### Who the target fights back against
+
+**Choose how to launch a custom projectile before choosing a runtime ID for retaliation.** With [`minecraft:shooter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_shooter?view=minecraft-bedrock-stable) and [`ranged_attack`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_ranged_attack?view=minecraft-bedrock-stable), the sentry attacked the shooter for both the snowball and arrow runtime IDs. For a scripted shot, the arrow runtime ID with an explicit [`owner`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityprojectilecomponent?view=minecraft-bedrock-stable) worked. The same script with the snowball runtime ID drew no counterattack.
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off, entity format 1.26.70, recording with `@minecraft/server` 2.12.0. A cyan shooter stood seven blocks from a red sentry with [`hurt_by_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hurt_by_target?view=minecraft-bedrock-stable) and melee attack. The sentry had no other goal to find enemies. Each custom shot below dealt 3 damage with knockback off and `destroy_on_hit: false`. The script called `spawnEntity`, set `owner` to the shooter and called `shoot`.
+
+| Runtime ID of custom shot | Sentry attacked after automatic fire | Sentry attacked after scripted fire |
+| --- | --- | --- |
+| None | Projectile | Projectile |
+| `minecraft:snowball` | Shooter | No target acquired or melee hit within 100 ticks |
+| `minecraft:arrow` | Shooter | Shooter |
+| `minecraft:fireball` | Shooter | Shooter. Also caused fire damage |
+
+| Snowball runtime ID, scripted | Same projectile, automatic |
+| --- | --- |
+| ![The red sentry stays on its starting mark on the right.](/img/design/addon-runtime/retaliation/snow-manual.png) | ![The red sentry has run to the cyan shooter on the left.](/img/design/addon-runtime/retaliation/snow-native.png) |
+
+**`projectileHitEntity.source` alone cannot tell you whom a mob will attack.** Immediately after automatic launch, an `entitySpawn` handler reassigned `owner` to a green bystander. At contact the [hit event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) reported green as `source` and the current `owner` was green for all three shots. [`damageSource.damagingEntity`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitydamagesource?view=minecraft-bedrock-stable) agreed with the eventual melee victim. The plain projectile took the hit itself, the snowball runtime led back to the original shooter, and the arrow runtime led to green. `damagingProjectile` was the shot in all three. Moving the plain projectile sideways and stopping it after impact made the sentry follow and deal 2 damage to it. Removing a plain projectile on impact did not redirect the sentry to the shooter.
+
+**The script-free demo** removes shots on impact. On level ground run `/summon aw:ret_sentry 3.5 64 0.5 90 0` followed by `/summon aw:ret_gun_flake -3.5 64 0.5 -90 0`. Set both Y coordinates to the height of the top surface of the floor. Try one pair at a time. The sentry charged `gun_flake` and `gun_tip` and stayed put for `gun_dart`. Below are the `aw:aim` entry in the shooter's `component_groups` and the complete snowball projectile. The demo adds the group on spawn and removes it on a 1.9-second timer after acquiring a target. For the scripted alternative, disable automatic fire and launch the separate arrow projectile `aw:ret_tip`.
+
+<Retaliation />
+
+When this shooter fired an actual vanilla `minecraft:fireball` on level ground, it hit the floor. Raising the shooter one block yielded an initial hit of 6 credited to the shooter, then blast damage credited to the shot. In an extended run the sentry struck the shooter at tick 119. Keep this case separate from a custom projectile using the same runtime ID. Other mobs' priorities and faction filters, remote servers and other builds remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [Logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
@@ -588,13 +896,46 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - `minecraft:trusting` is a mob stopping its fleeing (ocelot, fox) and `minecraft:tameable` is a player becoming the owner (horse, wolf). `sittable` seems to block inventory interaction of tamed entities (no answer).
 - Going through a transformation (`minecraft:transformation`) loses the taming state and properties and the new entity gets full health. Health is kept only when transforming by group/event, and equipment is kept. The workaround is to fire an event, read the properties in `dataDrivenEntityTriggerEvent` (afterEvent), remove it yourself, spawn it and apply the properties again. An event can be attached with `into: "ns:bull<minecraft:entity_born>"`.
 - Check for a baby with `entity.hasComponent("minecraft:is_baby")`. If a baby grew up but does not enter the breeding state, put adult group adding and baby group removal inside every `randomize` item of the grow event and put the offspring component in the adult group too.
+- Drawing growth stages with a resource pack alone is limited because no Molang query reads the progress of `minecraft:ageable`. On a tadpole `q.life_span` was 0, so it did not give the age. An animation that grows the back legs after 600 ticks of `q.life_time` worked, but it started over when the entity was unloaded and came back. If a behavior pack is possible, store the growth stage in an entity property and read it with `q.property`. `{single report}`
 - Breeding items can also be the string `"breed_items": ["storm:item"]`. `breeds_with` is either an object keyed by mob ID as in the vanilla wolf (`"minecraft:wolf": {}`) or an array with `mate_type`/`baby_type`/`breed_event`. A higher-priority avoid goal can block breeding, so set the breed priority to 0.
 - Several offspring are decided with `spawn_entity` and the breeding event, and when spawning a baby with scripts use `dimension.spawnEntity(typeId, loc, { spawnEvent: "minecraft:entity_born" })`. To use a spawn egg on a parent mob, use `minecraft:spawn_egg_interaction` + `offspring` (bedrock-samples cow.json), and love mode needs `breeds_with`.
-- Laying eggs: an item egg (chicken) is `minecraft:spawn_entity`, and a block egg (turtle/frog) is `minecraft:behavior.lay_egg`. There is a bug where `target_materials_above_block` does not recognize water so eggs cannot be laid in water.
+- For chicken-style egg items use `minecraft:spawn_entity`. For egg blocks such as turtle eggs and frogspawn use `minecraft:behavior.lay_egg`. An earlier report described underwater failures. The next comparison separates the floor from the liquid above it.
 - For loot of baby variants, if `minecraft:ageable` is present the baby loot table may not apply, so put the loot component inside the group. For a custom wolf armor style item, an implementation that decreased an int property on each damage and broke it at 0 worked.
-- A mob that spits out an item when fed uses `on_interact.filters` (`is_family` player, `has_equipment` hand), `use_item`, `swing`, `play_sounds`, `interact_text` and `spawn_items.table` (loot table path) in `minecraft:interact`. The `playerInteractWithEntity` after event fires on custom entities only if `minecraft:interact` exists. The sneaking filter is `is_sneaking`.
+- A mob that spits out an item when fed uses `on_interact.filters` (`is_family` player, `has_equipment` hand), `use_item`, `swing`, [`play_sounds`](../rendering/sounds.mdx#when-an-entity-responds-without-a-sound), `interact_text` and `spawn_items.table` (loot table path) in `minecraft:interact`. The sneaking filter is `is_sneaking`.
+- For built-in dyeing, give the custom mob `minecraft:is_dyeable`. Items use `minecraft:dyeable`. Dyeing a custom bird without `minecraft:interact` fired `world.afterEvents.playerInteractWithEntity` on Windows release 1.26.71.1 `{measured}`. To restrict dyeing to the owner, check permission in a custom interaction and omit built-in dyeing. The [collar example](../rendering/render-controllers.mdx#dye-only-a-custom-mob-collar) compares both approaches.
 - Leash: `on_leash`/`on_unleash` of `minecraft:leashable`. For `on_unleash` to fire when the leash breaks, `on_unleash_interact_only: false` is needed. The default of this value is true (related bugs MCPE-228197, MCPE-166369). A leash that does not drag cannot be made, and a leash cannot be attached during a trade. The trick of detecting movement with a leash knot no longer works.
 - Vanilla breeding produces only one baby. A second color like tropical fish is not supported on custom mobs. An inventory entity that only the owner can open stores the owner ID in dynamic properties and cancels other players' interaction with scripts.
+
+### Laying eggs underwater and on the surface
+
+import RoeGoal from '@site/src/examples/RoeGoal.mdx';
+
+**For submerged turtle eggs, target the floor and include `water` as a material above it.** This entry goes in the BP entity's `component_groups`. Add `roe:one` after breeding and remove it in `roe:laid`. The trial enabled the group directly to isolate laying from breeding.
+
+<RoeGoal />
+
+On Windows retail 1.26.71.1, in a local world with experiments off, a custom mob started in water next to sand. Both depths (one and two blocks) and both values of `allow_laying_from_below` produced `on_lay` at tick 12. The block immediately above the sand became `minecraft:turtle_egg` and still reported `isWaterlogged` at tick 240. With only `air` specified in the one-deep pool, the water stayed put. The earlier report of underwater laying always failing did not reproduce here. `{measured}`
+
+![Two turtle eggs on sand under one block of water](/img/content/roe/submerged.png)
+
+**`["water"]` still allows dry sites.** To exclude survival rules specific to eggs, the next comparison used a gold block as `egg_type`. Rows give the actual block over sand. Columns give `target_materials_above_block`. Unchanged cells had neither an event nor a block change through tick 240.
+
+| Actual block | `["air"]` | `["water"]` | `["lava"]` |
+| --- | --- | --- | --- |
+| Air | Gold | Gold | Gold |
+| Water source | Unchanged | Gold | Unchanged |
+| Calcite | Unchanged | Unchanged | Unchanged |
+
+![Air, water and calcite from top to bottom. Only the first row and the center cell contain gold](/img/content/roe/matrix.jpg)
+
+Sand still qualified when `target_blocks` specified only clay. With `["minecraft:clay", "minecraft:calcite"]` and `["air", "water"]`, both floors qualified under water. This build starts with sand and air and appends pack entries to each list. Do not rely on index-by-index pairing. `{code}` `{measured}`
+
+- **To require submerged eggs**, the [script example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roe/nest.js) omits the laying goal. It checks a chosen cell for a water source over sand and requires a nearby mob in water before placing the egg. The `guard` run rejected a mob on the rim, dry sand and submerged clay. The script calls `roe:laid` itself.
+- **For frogspawn on the surface**, use `minecraft:water` as the target, `air` above it and `minecraft:frog_spawn` as the result. With `allow_laying_from_below: true` and the mob in one of two adjacent sources, spawn appeared over the other at tick 12. A single source showed no placement through tick 240 with the mob in it or on the rim. This does not establish a universal minimum size.
+
+![Frogspawn floats over just one of two adjacent water sources](/img/content/roe/surface.png)
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roe) · [Initial states and results for 54 cases](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roe.json) · [Target and material checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roe.md). The BP entity used format 1.26.70. Observations used `@minecraft/server` 2.12.0. Natural breeding, hatching, BDS, mobile and multiplayer remain untested.
 
 ## 10. Spawn rules, despawn, persistence
 
@@ -628,7 +969,7 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - `minecraft:persistent` blocks despawning (even outside the simulation distance). Summoned mobs do not despawn. Conversely, a naturally spawned mob can vanish in front of you unless you add a despawn with a distance filter.
 - `minecraft:tick_world`: the entity keeps the chunks around it loaded `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Entities were placed more than 3000 blocks from the player through a temporary ticking area, the ticking area was removed, and they were watched for about 100 seconds. An entity with only `minecraft:persistent` became invalid at once and `getEntities` did not find it. Entities with `tick_world` stayed valid, `getEntities` found them, and chunks were loaded up to radius chunks in the +x direction from the entity's chunk (`{}` 2 chunks, radius 4 four chunks, 6 six chunks). The radius range is 2~6, and 1 rejects the whole entity definition with `the input is outside of the accepted range [2, 6]`. The default is 2. `/tickingarea` is limited to 10.
 - `minecraft:despawn` only makes random despawning possible. Instant removal is `minecraft:instant_despawn`. There is a report that `despawn` through a group stopped working in some version and a report that it does not despawn with `/kill`.
-- An entity that disappears when the player leaves is `minecraft:transient` (removed when loaded again and it conflicts with persistent). An entity for wide areas disappears at about 70 blocks and there is no fix.
+- An entity that disappears when the player leaves is `minecraft:transient` (removed when loaded again and it conflicts with persistent). For distant locations try a [marker scaled around the camera](../rendering/far-entities.mdx#letting-walls-hide-a-distant-marker).
 
 ## 11. Inventory, equipment, names, boss bar, loot
 
@@ -643,6 +984,38 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - Opening/closing the inventory cannot be detected (no event). The interact component overrides opening the inventory. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
 - Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
 - For entity inventory titles, **check how the name was set**. The name tag test on Windows 1.26.70.3 (2026-12-10) showed the name only with both `minecraft:nameable` and a name tag `{measured}`. Other cases showed `Unknown`. Item names in the same lang file appeared but `entity.<id>.name` did not supply a title. In a local Windows 1.26.71.1 world, names passed to `/summon` matched the title and name selector only after adding `nameable`. Setting `Entity.nameTag` in script produced a visible title even without that component. [Gift box layout](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [Compare both methods](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
+
+import Quiver from '@site/src/examples/Quiver.mdx';
+
+### A turret that spends one arrow per shot
+
+**To stop when empty**, put `def` only inside the `projectiles` list of [`minecraft:shooter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_shooter?view=minecraft-bedrock-stable). Set [`has_equipment`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable) to `subject: "self"` and `domain: "inventory"` to look for an arrow in the turret's container. A `def` directly under `shooter` supplies a fallback projectile when no entry matches.
+
+**To spend one arrow per shot**, add the script below. The built-in AI handles aiming, line of sight and firing. On a new arrow, identify its turret by [`owner`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityprojectilecomponent?view=minecraft-bedrock-stable) and deduct one from the first arrow stack in its [`container`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable). Clear the [slot](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/containerslot?view=minecraft-bedrock-stable) with `setItem()` when one remains. The script creates no additional projectile. Misses cost an arrow too.
+
+<Quiver />
+
+`{measured}` Windows release 1.26.71.1, local world, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0 for recording and spending arrows. Each turret faced a target seven blocks away for 360 ticks. Seven sticks stayed in the container. Put one arrow in slot 26 at tick 56 and clear that slot at tick 138. Put two arrows in slot 0 at tick 198 and one in slot 5 at tick 285. Slots are zero-based.
+
+| Configuration | Projectiles fired | Arrows left |
+| --- | ---: | ---: |
+| Default arrow `def` only | 16 | 3 |
+| Conditional arrow and default arrow `def` | 16 | 3 |
+| Conditional arrow, snowball as default `def` | 11 arrows, 5 snowballs | 3 |
+| Conditional list only | 11 | 3 |
+| [`fire_at_target`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_fire_at_target?view=minecraft-bedrock-stable) with `filters` | 12 | 3 |
+| [Environment sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_environment_sensor?view=minecraft-bedrock-stable) toggling an attack group | 10 | 3 |
+| Conditional list and debit script | 4 | 0 |
+
+The list alone allowed four shots at ticks 70, 91, 112 and 133 on a single arrow. Removing it stopped firing. After a refill, firing resumed at tick 217. The script spent one each at ticks 68, 215, 236 and 299 with two hits. In separate trials the turret kept all three arrows without a target, and fired at ticks 82, 103 and 124 after a wall came down at tick 60. Two turrets sharing a target spent their own reserves of three and one.
+
+| Three arrows loaded in Survival | Only sticks remain after firing |
+| --- | --- |
+| ![Seven sticks in the first slot of Quiver and three arrows in the last.](/img/design/addon-runtime/quiver/loaded.png) | ![The last slot is empty and all seven sticks remain.](/img/design/addon-runtime/quiver/spent.png) |
+
+**Try the demo** on level ground. Run `/summon aw:q_meter "Quiver" -3.5 64 0.5`, right-click the turret and load regular arrows. Set up a target with `/summon aw:q_mark 3.5 64 0.5 90 0`. Adjust both Y coordinates to the floor surface. Only the `aw_q_mark` family attracts fire. Reloading seven more arrows with the target in place let us watch the count fall while the container stayed open. In a separate world with only the script-free comparison pack, use `/summon aw:q_list "Filter" -3.5 64 0.5` instead. We could take back the last arrow after repeated shots.
+
+The [after-spawn handler](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityspawnafterevent?view=minecraft-bedrock-stable) removes the arrow if it finds no stock. This cannot guarantee cancellation of a hit in the same tick. In one `fire_at_target` control run the last withdrawal and a spawn shared a tick. We have not tested tipped arrow effects, other packs assigning the turret as owner or concurrent remote access. [Generator and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quiver) · [781 log entries](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quiver.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quiver.md)
 
 ### Equipment
 
@@ -689,7 +1062,7 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - Random attack animation: controller `pre_animation: ["variable.attack_rand = math.die_roll_integer(1, 0, 2);"]`, an `attack_selector` state, a `query.is_delayed_attacking && variable.attack_rand == N` transition, and it returns to idle if `!query.is_delayed_attacking`. For walk variants, put an intermediate state that sets a variable with `math.random` on entry.
 - There is no native hit animation. `query.hurt_time` has a value only with the warden runtime ID and on vehicles, so watch for a health drop or use `playAnimation` ([hurt signal](./entity-death-and-hurt.mdx#hurt-signal)). Ranged charging is `query.is_charged`/`q.is_charging`, and in scripts `entity.hasComponent(EntityComponentTypes.IsCharged)`. Sneaking is `query.is_sneaking`.
 - There is no "running" query. `query.ground_speed` is speed, not direction, and is hard to trust. Tell forward/backward apart with `query.movement_direction` or a combination of tags/properties/scripts. To turn off the movement animation during knockback, `query.is_moving` is better.
-- To make a walk animation stop at the last pose, update anim_time with `query.modified_distance_moved / <n>` and wrap it in a `query.modified_move_speed > 0.01` state. Stretch and shrink with the speed using `anim_time_update` (for example `q.modified_distance_moved * 0.08`).
+- To keep the last stride on stopping, leave the walk clip active and drive `anim_time_update` with distance. The [actor that kept evaluating](/img/design/addon-runtime/stride-hold/distance-stop.png) `q.modified_distance_moved * 0.8` stopped with its legs apart. With the same expression confined to a `q.modified_move_speed > 0.01` state, [switching to an empty state](/img/design/addon-runtime/stride-hold/speed-stop.png) restored the base pose. The factor 0.8 was a test value. To pause while still moving, [hold the walk clock](../rendering/animations-and-controllers.mdx#pausing-and-resuming-a-stride). `{measured}`
 - A crawling motion changes the collision box with scripts, or uses an RP-only controller that detects the block one cell above and a 1-block-high collision box. For landing detection, have an animation controller fire fall/landing script events.
 
 ### Gaze, rotation
@@ -723,7 +1096,7 @@ The example assumes straight flight at constant speed between hits, with zero gr
 
 ## 13. Render distance, dithering, shadows, hitboxes
 
-- Render distance: custom entities are not rendered beyond about 64~72 blocks and this value cannot be raised. Ways to draw farther are in [Drawing entities at long distance](../rendering/far-entities.mdx). Rendering is tied to whether the hitbox is in view. For a large model that disappears when behind you, enlarge `visible_bounds_width/height/offset` in the geometry description. A ticking area and `should_update_bones_and_effects_offscreen` do not help. The same answer appeared again in 2026-11. A very large entity disappears even with a bigger `visible_bounds`. `{community confirmed}`
+- Ordinary custom entities are subject to both player tracking and per-axis camera limits. Ways to draw farther are in [Drawing entities at long distance](../rendering/far-entities.mdx). Rendering is tied to whether the hitbox is in view. For a large model that disappears when behind you, enlarge `visible_bounds_width/height/offset` in the geometry description. A ticking area and `should_update_bones_and_effects_offscreen` do not help. The same answer appeared again in 2026-11. A very large entity disappears even with a bigger `visible_bounds`. `{community confirmed}`
 - Far decoration technique: one entity follows the player and holds many models, and an animation places each model at world coordinates, corrected by the player position. Because the entity always stays near the player, large decorations render beyond entity distance culling (about 4 chunks). It was described as the method a 15th anniversary map used. `{single report}`
 - ender dragon runtime ID: a custom entity with `runtime_identifier` `minecraft:ender_dragon` is not visible from farther away `{measured}`(Windows 1.26.70.3, 2026-12-10). Placed next to a plain entity with the same model (scale 6) and moving away in 20-block steps, both were visible up to 60 blocks and disappeared together from 80 blocks. The ender dragon class is a global actor, exempt from the distance limit, but the render part of that flag is added only when the namespace of the identifier is `minecraft` `{code}`([why](../rendering/far-entities.mdx#why-entities-vanish)). An entity that redefines the `minecraft:ender_dragon` identifier itself in the BP and RP stayed visible at 75 and about 115 blocks, while a plain entity with the same model was not visible at 75 `{measured}`(Windows 1.26.71.1, 2026-12-16). The redefined dragon still breaks blocks around it and damages entities it touches. Alternatives for far visibility are replacing the vanilla ender dragon client entity and switching the model with a float property and render controller, keeping a proxy entity near the player, or switching distant planets to particles as LOD (particles are visible from far away). A trick of keeping a transparent ender dragon alongside was also shared. Tricks that try far rendering with other runtime IDs broke the entity.
 - Proxy method versus ender dragon method `{conflict}`: the side that prefers the proxy entity method (used for air balloons in a Marketplace map) says the ender dragon method makes the real dragon in the End look and behave wrong and sometimes vanish. The other side says the ender dragon method spreads the effect more evenly and reaches tens of thousands of blocks. At a render distance of 80 chunks the dragon was visible at 1,000 blocks and not at 1,500, and a proxy scaled about the camera was visible for a target 29,000 blocks away `{measured}`(Windows 1.26.71.1, 2026-12-25)([comparison](../rendering/far-entities.mdx)).
@@ -790,7 +1163,7 @@ The example assumes straight flight at constant speed between hits, with zero gr
 - Interaction: events of `minecraft:interact` must be defined in `events`. When a real player interacts with a custom `minecraft:interact` entity, both the `playerInteractWithEntity` before and after events fire `{measured}`(Windows 1.26.70.3, 2026-12-10). after fires only when an interaction actually happens: an empty-handed click on a cow fires only before, and holding wheat fires both. The 2026-11-12 report that it "did not fire on a custom entity" did not reproduce. A simulated player's `interactWithEntity` runs the interact event but does not fire these script events (BDS 1.26.70.3, 2026-12-10). If one entity has several interaction points, split them with a ray-box intersection check.
 - Script-driven combat animations use `hold_on_last_frame`, animations longer than the cooldown and combo frames, and go out of sync depending on ping. Cache `getPlayers()` results in a Map.
 - To show an animation to only some players, play a 0-scale or outline animation with `entity.playAnimation(name, { players: [...] })`.
-- Scripts cannot drive animation controllers directly. Use the `stopExpression`/controller option of `playAnimation` or the way (FMBE style) where a variable set by a script is read in pre-animation Molang. A method that worked was `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + a random controller name per call to push variables into the attachable (the property method has about 1 tick of delay). The server `player.playAnimation` moves only third person. Vanilla first-person animations cannot be changed or triggered by scripts.
+- Scripts cannot drive animation controllers directly. Use the `stopExpression`/controller option of `playAnimation` or the way (FMBE style) where a variable set by a script is read in pre-animation Molang. A method that worked was `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + a random controller name per call to push variables into the attachable (the property method has about 1 tick of delay). An earlier report saw motion only in third person with server-side `player.playAnimation`. In a [separate Windows 1.26.71.1 test](../rendering/attachables-and-items.mdx#swinging-and-attack-animation), a custom clip branching on `v.is_first_person` also moved the first-person arm. The test did not establish whether scripts can directly invoke or edit a vanilla first-person clip.
 - Passing data from the BP to attachables/RP is `player.setProperty(...)` or the Molang attachable `scripts.parent_setup: "t.bp_x = v.bp_x ?? 1;"` and `pre_animation: ["v.rp_x = t.bp_x ?? 1;"]`. The property method breaks compatibility with other player animation packs.
 - Grabbing mechanics teleport the grabbed player to the hand position every tick with `system.runInterval` or put them on a dummy and animate. Telekinesis uses `applyImpulse` for entities, and for blocks puts them inside an entity and scales it with animation.
 - The hit position/direction is detected with a hitbox entity (expensive), the relative position of `projectileHitEntity`, or entityHurt + position comparison. The gaze direction method fails with touch players, and the vector between the attacker and victim positions works.

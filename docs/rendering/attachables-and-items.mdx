@@ -2,7 +2,7 @@
 title: 어태처블과 아이템 렌더링
 description: 3D 아이템을 손과 몸에 붙이는 어태처블의 구성, 바인딩, 위치 맞추기, 활·석궁, 갑옷, 광택, 파티클, 아이템 텍스처 크기
 sidebar_position: 2
-sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook]
+sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide, bedrock-notebook, ms-learn]
 ---
 
 # 어태처블과 아이템 렌더링
@@ -55,11 +55,69 @@ Windows 1.26.70.3에서 마법이 부여되지 않은 `handpositive:cyan_grip` 1
 
 ## 휘두르기와 공격 애니메이션
 
-- 포맷 1.10 아이템(어태처블 아님)은 정상적으로 휘두르지만 대형 어태처블은 플레이어 공격 애니메이션이 팔을 움직여 이상하게 휘두른다.
-- `player.entity`를 고치지 않는 방법: 1인칭에서 모델 바인딩을 풀고 직접 배치한 뒤 `c.owning_entity->v.attack_time > 0`일 때 애니메이션한다.
-- 또는 `animation.player.first_person.attack_rotation`을 `query.equipped_item_any_tag('slot.weapon.mainhand','tag') ? 0 : normal`로 고치거나, 어태처블에서 반대로 상쇄한다(Actions & Stuff 팩과 충돌).
-- `variable.attack_time`은 어태처블 애니메이션에서 쓸 수 없으니 `player.entity.json`에서 public으로 만들고 `c.owning_entity->variable.attack_time`을 쓴다.
-- 무기를 든 플레이어 자세는 플레이어 애니메이션 컨트롤러를 `q.is_item_name_any('slot.weapon.mainhand','<id>')`로 고친다.
+import ArmPose from '@site/src/examples/ArmPose.mdx';
+
+**특정 아이템의 기본 휘두름을 줄이려면 그 아이템의 BP `components`에 `"minecraft:swing_duration": { "value": 0.05 }`를 넣는다.** 바닐라 플레이어 파일을 바꾸지 않고 시험했다. 채굴 피로가 있으면 기본 동작이 다시 나타날 수 있다. 그때도 팔 자세를 제어하려면 아래의 장착 중 재생 방법을 쓴다.
+
+Windows 정식판 1.26.71.1 로컬 서바이벌, 실험 기능 끔, 전용 BP와 RP 한 쌍, 아이템 형식 1.26.70, 안정 `@minecraft/server` 2.12.0에서 비교했다. [공식 컴포넌트 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_duration?view=minecraft-bedrock-stable)은 초 단위로 공격과 채굴의 표시 시간을 설정하며 최소 아이템 형식은 1.21.120이라고 설명한다. 실측은 공격에 한정했다.
+
+**진행도 읽기.** 어태처블의 `scripts.pre_animation`에 `"v.phase = c.owning_entity -> v.attack_time;"`을 넣었다. 플레이어 파일을 편집하지 않아도 읽혔다. 어태처블에서 `v.attack_time`만 읽은 대조군은 미정의 변수 오류를 냈다. `parent_setup`에서 `v.attack_time = 0;`을 써도 팔은 움직였다. `{실측}`
+
+짧은 동작을 놓치지 않도록 한 프레임이라도 `v.phase > 0`을 읽으면 지팡이 끝을 주황색으로 유지했다. 입력 전부터 주황색이던 한 건은 제외하고 다른 아이템을 거친 뒤 다시 쟀다. 아래 결과는 각 조건과 시점당 유효한 허공 공격 한 번이다. `{실측}`
+
+| 설정 시간 | 효과 없음, 1인칭과 3인칭 정면 | 채굴 피로 I, 두 시점 |
+| --- | --- | --- |
+| 0초, 0.05초 | 주황색으로 바뀌지 않음 | 주황색으로 바뀜 |
+| 0.1초, 0.3초 | 주황색으로 바뀜 | 미시험 |
+
+[네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/arm-pose.md)에서 진행도는 증가한 정수 카운터가 길이에 도달하면 0으로 돌아간다. 길이가 1틱이면 양수 중간값이 없다. 채굴 피로 I에 해당하는 분기는 2틱을 더한다. `{코드}`
+
+**공격할 때 한 번 재생하기.** 짧은 설정에서는 `v.attack_time > 0`으로 교체 동작을 시작하기 어렵다. [공격 시작 이벤트](../scripting/events.mdx#detecting-attacks-in-the-air-and-against-entities)에서 주손 아이템과 출처를 검사한 뒤 플레이어의 오른팔에 독립된 키프레임을 준다. 아래는 실험용 아이템과 동작, 구독 부분이다. [시험 팩 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/arm-pose.mjs)에는 두 manifest와 색을 읽는 손 모델도 있다.
+
+<ArmPose />
+
+위 예에서는 팔이 3인칭에서 옆으로 올라갔고 1인칭에서는 지팡이 끝이 오른쪽 가장자리를 넘었다. 모델에 맞춰 두 회전량을 따로 조정한다. 0.85초 동안 아이템을 바꿨을 때 남은 동작은 시험하지 않았다. `{실측}`
+
+**장착 중 자세를 유지하거나 교체하기.** 진행도를 활용하려면 양수 구간을 남긴다. 동작을 구별하기 위해 2초로 늘린 시험에서, 장착 6틱 뒤 `player.playAnimation`을 한 번 호출해 `loop: true`인 클립을 미리 걸었다. `controller`는 `aw_pose`, `blendOutTime`은 0, 종료 식은 `!q.is_item_name_any('slot.weapon.mainhand','aw:post_lock')`이다. 시점 구분은 플레이어 클립에서 `v.is_first_person`, 어태처블에서 `c.is_first_person`을 쓴다. 6틱은 이 시험의 준비 시간이다.
+
+| 같은 모형의 공격 중 화면 | 1인칭 | 3인칭 정면 |
+| --- | --- | --- |
+| `lock`으로 기본 자세 덮기 | ![오른쪽 아래에 남은 주황색 지팡이](/img/design/addon-runtime/arm-pose/lock-fp-air-hit.png) | ![아래로 향한 오른팔](/img/design/addon-runtime/arm-pose/lock-tp-air-hit.png) |
+| `sweep`으로 별도 궤적 주기 | ![왼쪽 위로 이동한 지팡이](/img/design/addon-runtime/arm-pose/sweep-fp-air-hit.png) | ![옆으로 올라간 오른팔](/img/design/addon-runtime/arm-pose/sweep-tp-air-hit.png) |
+
+`body`, `leftArm`, `rightArm`, `rightItem`에 같은 자세를 넣고 `override_previous_animation`만 바꿨다. 460×345로 잘라 읽은 3인칭 화면에서 공격 전후 흰 띠 중심은 더하기 방식에서 약 119픽셀, 덮어쓰기에서 약 9픽셀 이동했다. 완전히 고정되지는 않았다. `sweep`은 여기에 `math.sin(180 * v.attack_time)`으로 1인칭의 위치와 3인칭의 오른팔 각도를 바꾼다. 이 두 클립의 주황색은 현재 진행도가 양수인 동안만 보인다. 채굴 피로 I에서 `lock`을 들었다가 다른 칸으로 바꾸자 두 시점에서 다시 기본 휘두름이 보였다. `{실측}`
+
+**피해와 입력 횟수.** 소를 한 번씩 친 다섯 조건에서 모두 피해 4가 기록됐다. 허공에 여덟 번씩 누른 한 세트에서 0.05초와 0.3초는 각각 `Attack` 8회, 2초는 2회였다. 이벤트 횟수로 연속 피해의 간격을 정할 수 없다. 걷기·수영 중 같은 본을 쓰는 동작, 다른 플레이어 팩, 터치와 원격 플레이는 확인하지 않았다. [시점별 화면과 틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#arm-pose) `{실측}`
+
+## 삼지창의 근접 찌르기
+
+import TridentJab from '@site/src/examples/TridentJab.mdx';
+
+**삼지창을 던지는 기능을 유지하면서 공격할 때만 앞으로 찌르려면** `playerSwingStart`에서 `minecraft:trident`와 `EntitySwingSource.Attack`을 함께 검사한다. 그때 플레이어에게 직접 만든 짧은 클립을 한 번 재생한다. 기본 아이템, 플레이어 정의, 애니메이션 컨트롤러를 교체하지 않고 Windows 정식판 1.26.71.1 로컬 생존 월드와 `@minecraft/server` 2.12.0에서 확인했다. `{실측}`
+
+| 공중 공격 중 서로 다른 표본 | 1인칭 | 3인칭 정면 | 측면 고정 카메라 |
+| --- | --- | --- | --- |
+| 기본 | ![넓은 면이 보이는 삼지창](/img/design/addon-runtime/trident-jab/base-fp.png) | ![창끝이 위로 올라간 정면](/img/design/addon-runtime/trident-jab/base-front.png) | ![팔이 굽고 창끝이 올라간 측면](/img/design/addon-runtime/trident-jab/base-side.png) |
+| 별도 클립 | ![화면 안쪽을 향한 좁은 창끝](/img/design/addon-runtime/trident-jab/jab-fp.png) | ![오른손과 창끝이 카메라 쪽으로 나온 정면](/img/design/addon-runtime/trident-jab/jab-front.png) | ![팔과 삼지창이 함께 앞으로 뻗은 측면](/img/design/addon-runtime/trident-jab/jab-side.png) |
+
+**창 클립만 부르면 왜 달라질까?** [공식 플레이어 예시](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/entity/player.entity.json)는 주손의 `minecraft:is_spear` 태그가 있어야 창 공격용 각도와 위치를 계산한다. [컨트롤러의 재생 조건](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/animation_controllers/player.animation_controllers.json)만 넓혀도 이 계산은 따로 남는다. 실제로 `minecraft:iron_spear`에는 태그가 있었고 삼지창에는 없었다. 창을 든 적이 없는 월드에서 삼지창에 `animation.player.first_person.melee_spear_attack`과 `animation.player.melee_spear_attack`을 시점별로 직접 호출하자 미정의 변수가 각각 5개와 2개 기록됐다. 철 창으로 먼저 공격한 다른 월드에서는 오류가 다시 찍히지 않았지만 같은 찌르기 자세는 보이지 않았다. 컨트롤러를 직접 수정한 팩은 시험하지 않았다. `{실측}`
+
+**리소스 팩만 쓸 때**는 `minecraft:trident` 어태처블에 `c.owning_entity -> v.attack_time`이 양수이고 사용 중이 아닐 때 `pole`을 크게 돌리는 표식을 넣었다. [공중 공격](/img/design/addon-runtime/trident-jab/marker-side.png)과 [흑요석 채굴](/img/design/addon-runtime/trident-jab/marker-mine.png) 양쪽에서 표시가 보였고 팔의 휘두름도 남았다. 이 진행도만으로는 공격을 구분하기 어렵다. 같은 삼지창 어태처블을 제공하는 다른 팩과 충돌할 수도 있다. `{실측}`
+
+<details>
+<summary>공격만 거르는 스크립트와 0.46초짜리 플레이어 클립</summary>
+
+<TridentJab />
+
+</details>
+
+`v.is_first_person`에 따라 팔과 손의 좌표를 따로 잡았다. `override_previous_animation`이 적용되는 네 뼈에는 다른 자세도 잠시 가려질 수 있다. 종료 식은 주손 교체, 아이템 사용 시작과 클립 종료를 검사한다. [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trident-jab.mjs)에 `--demo`를 주면 이 스크립트와 클립, 두 manifest로 예제를 만든다. 두 팩을 켜고 `/give @s trident`로 받는다.
+
+- 기본과 교체 동작에서 성체 소를 때렸을 때 모두 피해 9, 던져 맞혔을 때 모두 8이었다. 공격 시작과 피해가 한 틱 차이인 경우도 있었다. 동작 길이로 사거리나 명중 시점을 정할 수 없다. `{실측}`
+- 채굴, 막대기 공격, 철 창 공격에는 새 클립이 호출되지 않았다. 공격 2틱 뒤 막대기로 바꾸면 자세가 풀렸다. 4틱 뒤 사용을 시작한 시험에서도 [1인칭](/img/design/addon-runtime/trident-jab/quick-fp.png)과 [측면](/img/design/addon-runtime/trident-jab/quick-side.png)에서 투척 자세가 보였고 실제 투사체가 소에 맞았다. `{실측}`
+- 축약 예제에서는 충성 III로 [되돌아온 삼지창](/img/design/addon-runtime/trident-jab/loyal-back.png)으로 [다시 찔렀고](/img/design/addon-runtime/trident-jab/loyal-jab.png), 비 속에서 급류 III를 [사용한 뒤](/img/design/addon-runtime/trident-jab/rain-use.png) [맞은편 벽까지 이동했다](/img/design/addon-runtime/trident-jab/rain-end.png). 원격 관전자, 터치 입력과 다른 플레이어 모델은 확인하지 않았다. `{실측}`
+
+[재현 방법](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#trident-jab) · [입력·피해 로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/trident-jab.json) · [태그와 입력 출처의 네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trident-jab.md)
 
 ## 활과 석궁
 
