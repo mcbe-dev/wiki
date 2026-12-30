@@ -556,3 +556,7 @@
 ## azimuth
 
 [Camera replay and key validation](azimuth.md)
+
+## joint
+
+[Block connection policy and the current four directions](joint.md)
