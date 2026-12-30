@@ -22,16 +22,16 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 171 |
-| 네이티브 참조 | 29 |
-| 두 신호가 같은 행 | 13 |
-| 코드 표기 | 74 |
+| 실측 표기 | 172 |
+| 네이티브 참조 | 33 |
+| 두 신호가 같은 행 | 14 |
+| 코드 표기 | 86 |
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 71 |
-| 추론 표기 | 17 |
-| 실측과 버전 언급 | 69 |
+| 추론 표기 | 19 |
+| 실측과 버전 언급 | 70 |
 | 실측과 환경 언급 | 60 |
 | 재현 자료 경로 | 88 |
 | 추가 확인 후보 | 94 |
@@ -44,7 +44,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [design/pack-art](../../docs/design/pack-art.mdx) | 0 | 4 | 0 | 3 | 0 | 0 |
 | [design/portal-clipping](../../docs/design/portal-clipping.mdx) | 0 | 6 | 2 | 11 | 0 | 1 |
 | [design/render-layers](../../docs/design/render-layers.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 1 | 25 | 4 | 16 | 1 | 2 |
+| [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 1 | 26 | 8 | 16 | 1 | 6 |
 | [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 1 | 2 | 1 | 0 |
 | [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |

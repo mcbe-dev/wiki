@@ -63,6 +63,10 @@
 | [block-ghost.md](./block-ghost.md) | 블록을 반투명하거나 물들여 그리는 방법의 실측 기록 (Windows 1.26.71.1), 시험 팩 `addons/block-ghost/` |
 | [bds-client-1-26-71-worldgen-and-blend.md](./bds-client-1-26-71-worldgen-and-blend.md) | Windows BDS·클라이언트 1.26.71.1 — `docs/rendering/molang.mdx`, `docs/content/worldgen-and-features.mdx`, `docs/rendering/materials-and-shaders.mdx` (`q.noise` 시드 `2345` 패리티, `ScatterParams`, 후처리 3×3 청크 경계, `material-blend` 7바이트 리팩터링 및 `alphaSrc`/`alphaDst` 무시) |
 | [custom-fluid.md](./custom-fluid.md) | `docs/content/custom-fluids.mdx`, 애드온 `addons/custom-fluid/` (Windows 1.26.71.1, 헤엄치기는 1.26.65) |
+| [client-1-26-71-attachables-and-hand-transforms.md](./client-1-26-71-attachables-and-hand-transforms.md) | Windows 클라이언트 1.26.71.1 — `docs/rendering/attachables-and-items.mdx` (`ItemInHandRenderer` 1P 변환 스택·왼손 미러링, `ModelPart::translateToMatrix` Z→Y→X 오일러 순서, `ItemDisplayContext` 10항목 기본 변환 표, 3P `rightitem`/`leftitem` 폴백, `q.item_slot_to_bone_name` FNV-1 매핑, `.rdata` 히트박스 상수) |
+| [vanilla-1-26-71-attachables-reference-table.md](./vanilla-1-26-71-attachables-reference-table.md) | Windows 클라이언트 1.26.71.1 — `docs/rendering/attachables-and-items.mdx` (바닐라 어태처블 86종 + `offhand_parity` 5종 목록, 스티브·알렉스 17본 큐브 지오메트리 및 그립 좌표, 활·석궁·방패·삼지창·망원경·창·겉날개·갑옷·`player_firstperson` 정확한 변환값, AI 빠른 참조표) |
+| [vanilla-1-26-71-armor-geometry-table.md](./vanilla-1-26-71-armor-geometry-table.md) | Windows 클라이언트 1.26.71.1 — `docs/rendering/attachables-and-items.mdx` (`geometry.player.armor.*` / `humanoid.armor.*` 11개 추가 본 차이, `vanilla_1.19.80` 레깅스 `inflate` `0.5 → 0.49` Z-fighting 수정, `geometry.elytra` 날개, `armor_offset.*` 페르소나 로케이터, `parent_setup` 레이어 숨김 변수) |
+| [attachables-wiki-gap-audit.md](./attachables-wiki-gap-audit.md) | `docs/rendering/attachables-and-items.mdx` 공백 점검 (기존 문서와 바닐라·Blockbench·커뮤니티 규칙 대조, 본 대소문자 규칙, AI 실패 유형 및 보완 절 권고) |
 
 ## 서버·프로토콜
 

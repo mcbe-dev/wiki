@@ -405,3 +405,234 @@ Windows 1.26.71.1에서 조건별 3회 측정했다. 같은 ID의 지도를 들�
 - 투명 아이템 액자는 리소스 팩에 빈 아이템 액자 텍스처를 넣는다.
 - 투척·잔류 포션 텍스처의 가장자리에 픽셀이 있으면 그 행에 가로줄이 생긴다.
 - 아웃라인과 인챈트 광택을 함께 유지하는 방법, 어태처블 스텐실은 [머티리얼과 셰이더](./materials-and-shaders.mdx)의 스텐실 절을 본다.
+
+## 변환 수식과 오일러 순서 (Client 1.26.71.1)
+
+Windows 클라이언트 1.26.71.1(`Minecraft.Windows.exe`)의 역어셈블 근거는 `native-notes/client-1-26-71-attachables-and-hand-transforms.md`, 바닐라 리소스 팩 추출표는 `native-notes/vanilla-1-26-71-attachables-reference-table.md`, 기존 문서 공백 점검은 `native-notes/attachables-wiki-gap-audit.md`에 모아 두었다.
+
+### 1인칭 카메라 공간 vs 3인칭 본 공간
+
+4×4 행렬은 열 우선(column-major) 레이아웃(`col0=X`, `col1=Y`, `col2=Z`, `col3=T`)이며 스택 연산은 오른쪽 곱셈(`M = M * op`)이다. 모델 픽셀과 월드/블록 단위의 변환 상수는 `0.0625f`(`1/16`)다 `{코드}`.
+
+- **1인칭 카메라 공간 (`ItemInHandRenderer`, `0x05CD9710..0x05CDE6BD`)** `{코드}`: 플레이어 골격의 팔 본이 아니라 카메라 공간에서 직접 행렬을 쌓는다.
+  1. 스윙 평행이동: `translate(side * -0.4 * f1, +0.2 * f2, -0.2 * f3)` (`side = +1` 오른손, `-1` 왼손)
+  2. 기본 1P 오프셋: `translate(side * +0.56, -0.52, -0.72)`
+  3. 장착 높이 오프셋: `translate(0, -0.6 * (1.0 - equipHeight), 0)`
+  4. 오른손 기본 요(yaw): `rotateY(+45°)` (`0.78539819 rad`)
+  5. 스윙 회전: `rotateY(side * -20° * sin(...))`, `rotateZ(side * -20° * sin(...))`, `rotateX(-80° * sin(...))`
+  6. 균일 1P 아이템 스케일: `scale(0.4, 0.4, 0.4)`
+  7. `ItemDisplayTransforms::getDefault(1)` (`firstperson_righthand`) 적용
+  8. `minecraft:fishing_rod` 특수 처리: `rotateY(180°)` (`3.1415927 rad`) 추가 반전
+- **3인칭 본 공간 (`0x05EF0F1F` / `0x05EF2E1D`)** `{코드}`: 액터 골격의 `rightitem`(`0x13926AB8`) 또는 `leftitem`(`0x13926AF0`) 본 행렬(stride `0xF0`, `bone + 0x40..0x7F`)을 복사한 뒤 평행이동 열(`col3`)에만 `0.0625`를 곱해 현재 `MatrixStack`에 오른쪽 곱한다. `rightitem` 본이 없으면 `ModelPart::translateToMatrix`(`scale = 0.0625`)로, 모델 파트도 없으면 하드코딩 폴백 `translate(-0.125, +0.4375, 0.0)` (`(-2, +7, 0)` px)으로 떨어진다.
+- **1P와 3P가 같은 변환을 쓰면 깨지는 이유** `{추론}`: 3P는 `rightitem`/`leftitem` 본 피벗 기준 픽셀 좌표인 반면 1P는 이미 카메라 공간 `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)` 위에 얹힌다. `c.is_first_person` 분기 없이 하나만 쓰면 화면 밖으로 뜨거나 근평면(near plane)을 파고든다.
+
+### ModelPart 오일러 회전 순서와 왼손 미러링
+
+`ModelPart::translateToMatrix(Matrix&, float scale)` (`0x02FD01C0`)는 `translate(pos * 0.0625)`를 적용한 뒤 다음 사원수(quaternion)를 만든다 `{코드}`.
+
+```text
+q = q_z(rz) * q_y(ry) * q_x(rx)
+R = R_z(rz) * R_y(ry) * R_x(rx)
+```
+
+열 벡터 기준 `v' = R_z(rz) * (R_y(ry) * (R_x(rx) * v))` — **내재적(intrinsic) Z→Y→X / 외재적(extrinsic) X→Y→Z** 순서다. 로컬 X축이 가장 먼저 회전하고, 그다음 Y, 마지막으로 Z가 회전한다 `{코드}`.
+
+오른손(`main_hand`) 1P 변환을 왼손(`off_hand`)으로 대칭(YZ 평면 `x -> -x`)할 때의 부호 규칙은 다음과 같다 `{코드}`.
+
+| 변환 성분 | 오른손 (`main_hand`) | 왼손 (`off_hand`) | 부호 규칙 |
+| --- | --- | --- | --- |
+| 기본 1P 오프셋 `translate` | `(+0.56, -0.52, -0.72)` | `(-0.56, -0.52, -0.72)` | **`tx` 반전** |
+| 스윙 이동 `X` | `-0.4 * sin(...)` | `+0.4 * sin(...)` | **`tx` 반전** |
+| 스윙 이동 `Y` / `Z` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | **`ty`, `tz` 유지** |
+| 스윙 회전 `rotateY` / `rotateZ` | `-20° * sin(...)` / `-20° * sin(...)` | `+20° * sin(...)` / `+20° * sin(...)` | **`ry`, `rz` 반전** |
+| 스윙 회전 `rotateX` | `-80° * sin(...)` | `-80° * sin(...)` | **`rx` 유지** |
+
+요약: 오른손→왼손 미러링은 **`tx`, `ry`, `rz`만 부호를 뒤집고 `ty`, `tz`, `rx`는 유지**한다 `{추론}`.
+
+### ItemDisplayContext 기본 변환 표 (C++ 0x07AEF290 / 0x07AEF580)
+
+`ItemDisplayTransforms::getDefault(DisplayContext)`가 초기화하는 10개 항목의 C++ 하드코딩 행렬 연산이다(블록 JSON 기본값과는 레이어가 다르다) `{코드}`.
+
+| Enum | JSON 이름 | 기본 행렬 연산 | 정확한 상수 |
+| ---: | --- | --- | --- |
+| `0` | `gui` | `Identity` | — |
+| `1` | `firstperson_righthand` | `rotateY(-45°)` | `-0.78539819 rad` |
+| `2` | `firstperson_lefthand` | `Identity` (호출자가 미러링) | — |
+| `3` | `thirdperson_righthand` | `rotateX(+90°) * rotateZ(+180°)` | `+1.5707964 rad`, `+3.1415927 rad` |
+| `4` | `thirdperson_lefthand` | `translate(+0.125, 0, 0) * rotateX(+90°) * rotateZ(+180°)` | `tx = +0.125f` (`+2 px`) |
+| `5` | `ground` | `0x07AEF580`: `translate(0, -0.1875, 0)`; `0x07AEF290`: `translate(0, 0, -0.1875)` | `-0.1875f` (`-3 px`) |
+| `6` | `fixed` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
+| `7` | `head` | `rotateX(+180°) * rotateY(+180°) * scale(0.625, 0.625, 0.625)` | `3.1415927 rad`, `0.625f` (`5/8`) |
+| `8` | `embedded` | `Identity` | — |
+| `9` | *(테이블 9번 슬롯)* | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
+
+### query.item_slot_to_bone_name 매핑과 본 대소문자 규칙
+
+`query.item_slot_to_bone_name` 핸들러(`0x0199FE20`)는 64비트 FNV-1 해시(offset `0xCBF29CE484222325`, prime `0x00000100000001B3`)로 **딱 두 개의 비교만** 수행한다 `{코드}`.
+
+| 입력 슬롯 문자열 | 입력 FNV-1 해시 | 반환 본 이름 | 반환 FNV-1 해시 |
+| --- | --- | --- | --- |
+| `"main_hand"` | `0xEF6FF81E3179CD3E` | `"rightitem"` | `0x35397D324D54C8C4` |
+| `"off_hand"` | `0x5D4C22812BA3AF8C` | `"leftitem"` | `0x1CF3FDCBB0AB92F7` |
+| *(그 외 `"head"`, `"torso"`, `"body"`, `"legs"`, `"feet"` 등)* | *(변경 없음)* | *(입력 문자열 그대로 반환)* | *(변경 없음)* |
+
+등록된 장비 슬롯 식별자 7개(`0x07BB9592..0x07BB969E`)는 `slot.weapon.mainhand`, `slot.weapon.offhand`, `slot.armor.head`, `slot.armor.chest`, `slot.armor.legs`, `slot.armor.feet`, `slot.armor.body`다 `{코드}`.
+
+**본 대소문자 규칙 (`native-notes/attachables-wiki-gap-audit.md`)**: 바인딩 표현식에서 반환되는 본 이름은 소문자(`rightitem`, `leftitem`, `head`, `body`)로 통일한다. 1.26.71.1 갑옷 칸 바인딩에 `'rightArm'`, `'leftLeg'`처럼 대문자를 넣으면 `binding expression returned a bone name that doesn't exist` 오류가 나며, 팔다리를 따라 움직일 조각은 바인딩을 생략하고 플레이어 지오메트리와 같은 이름·피벗의 본에 넣는다 `{실측}`.
+
+## 플레이어 히트박스와 스티브·알렉스 17본 큐브 지오메트리
+
+### 히트박스 크기와 C++ .rdata 상수
+
+| 상태 | `(width, height)` (블록) | 근거 위치 |
+| --- | --- | --- |
+| 서기(기본) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` + C++ `.rdata` `0x10460580` `{코드}` |
+| 수영 / 기어가기 / 활공 | `(0.6, 0.6)` | C++ `.rdata` `0x104604F0` `{코드}` |
+| 수면 | `(0.2, 0.2)` | C++ `.rdata` `0x10460508` `{코드}` |
+
+시각 모델의 머리 꼭대기는 `y = 32.0 px`(2.0블록, `hat` 외곽 `32.5 px`)이지만 서기 충돌 상자는 `1.8`블록(`28.8 px`)이다.
+
+### 스티브 (geometry.humanoid.custom, 4×12×4 팔)
+
+`vanilla_1.21.90/models/entity/humanoid.custom.geo.json` 기준 (`visible_bounds`: width `1`, height `2`, offset `[0, 1, 0]`, `16 px = 1 block`).
+
+| 본 | 부모 | `pivot` | `mirror` | 큐브 `origin` | 큐브 `size` | `uv` | `inflate` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `root` | — | `[0.0, 0.0, 0.0]` | — | — | — | — | — |
+| `waist` | `root` | `[0.0, 12.0, 0.0]` | — | — | — | — | — |
+| `body` | `waist` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 16]` | — |
+| `head` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[0, 0]` | — |
+| `hat` | `head` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[32, 0]` | `0.5` |
+| `cape` | `body` | `[0.0, 24, 3.0]` | — | — | — | — | — |
+| `jacket` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 32]` | `0.25` |
+| `rightArm` | `body` | `[-5.0, 22.0, 0.0]` | — | `[-8.0, 12.0, -2.0]` | `[4, 12, 4]` | `[40, 16]` | — |
+| `rightSleeve` | `rightArm` | `[-5.0, 22.0, 0.0]` | — | `[-8.0, 12.0, -2.0]` | `[4, 12, 4]` | `[40, 32]` | `0.25` |
+| `rightItem` | `rightArm` | `[-6, 15, 1]` | — | — | — | — | — |
+| `leftArm` | `body` | `[5.0, 22.0, 0.0]` | — | `[4.0, 12.0, -2.0]` | `[4, 12, 4]` | `[32, 48]` | — |
+| `leftSleeve` | `leftArm` | `[5.0, 22.0, 0.0]` | — | `[4.0, 12.0, -2.0]` | `[4, 12, 4]` | `[48, 48]` | `0.25` |
+| `leftItem` | `leftArm` | `[6.0, 15.0, 1.0]` | — | — | — | — | — |
+| `rightLeg` | `root` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 16]` | — |
+| `rightPants` | `rightLeg` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 32]` | `0.25` |
+| `leftLeg` | `root` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[16, 48]` | — |
+| `leftPants` | `leftLeg` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 48]` | `0.25` |
+
+### 알렉스 (geometry.humanoid.customSlim, 3×12×4 슬림 팔)
+
+`vanilla/models/mobs.json` 기준. 스티브와 다른 값은 **굵게** 표시했다.
+
+| 본 | 부모 | `pivot` | `mirror` | 큐브 `origin` | 큐브 `size` | `uv` | `inflate` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `root` | — | `[0.0, 0.0, 0.0]` | — | — | — | — | — |
+| `waist` | `root` | `[0.0, 12.0, 0.0]` | — | — | — | — | — |
+| `body` | `waist` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 16]` | — |
+| `head` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[0, 0]` | — |
+| `hat` | `head` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[32, 0]` | `0.5` |
+| `cape` | `body` | **`[0.0, 24, -3.0]`** | — | — | — | — | — |
+| `jacket` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 32]` | `0.25` |
+| `rightArm` | `body` | **`[-5.0, 21.5, 0.0]`** | — | **`[-7.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[40, 16]` | — |
+| `rightSleeve` | `rightArm` | **`[-5.0, 21.5, 0.0]`** | — | **`[-7.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[40, 32]` | `0.25` |
+| `rightItem` | `rightArm` | **`[-6, 14.5, 1]`** | — | — | — | — | — |
+| `leftArm` | `body` | **`[5.0, 21.5, 0.0]`** | — | **`[4.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[32, 48]` | — |
+| `leftSleeve` | `leftArm` | **`[5.0, 21.5, 0.0]`** | — | **`[4.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[48, 48]` | `0.25` |
+| `leftItem` | `leftArm` | **`[6, 14.5, 1]`** | — | — | — | — | — |
+| `rightLeg` | `root` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 16]` | — |
+| `rightPants` | `rightLeg` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 32]` | `0.25` |
+| `leftLeg` | `root` | `[1.9, 12.0, 0.0]` | **`True`** | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[16, 48]` | — |
+| `leftPants` | `leftLeg` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 48]` | `0.25` |
+
+### 손바닥·그립 좌표 계산 (스티브 vs 알렉스)
+
+| 항목 (모델 픽셀, 발바닥 = `(0, 0, 0)`) | 스티브 (`4×12×4` 팔) | 알렉스 (`3×12×4` 슬림 팔) |
+| --- | --- | --- |
+| `rightArm` X 범위 (중심) | `[-8.0, -4.0]` (중심 **`-6.0`**) | `[-7.0, -4.0]` (중심 **`-5.5`**) |
+| `rightArm` Y 범위 (바닥) | `[12.0, 24.0]` (바닥 **`12.0`**) | `[11.5, 23.5]` (바닥 **`11.5`**) |
+| `rightArm` Z 범위 (중심) | `[-2.0, +2.0]` (중심 **`0.0`**) | `[-2.0, +2.0]` (중심 **`0.0`**) |
+| `rightItem` 피벗 | **`[-6.0, 15.0, 1.0]`** | **`[-6.0, 14.5, 1.0]`** |
+| 팔 바닥 대비 그립 Y 오프셋 | `+3.0 px` (`15.0 - 12.0`) | `+3.0 px` (`14.5 - 11.5`) |
+| 팔 X 중심 대비 그립 X 오프셋 | **`0.0 px`** (정중앙) | **`-0.5 px`** (바깥쪽 편심) |
+| 팔 Z 중심 대비 그립 Z 오프셋 | **`+1.0 px`** | **`+1.0 px`** |
+| `leftItem` 피벗 / X 중심 오프셋 | **`[+6.0, 15.0, 1.0]`** / **`0.0 px`** | **`[+6.0, 14.5, 1.0]`** / **`+0.5 px`** |
+| `rightItem` → 팔 바닥 중심 델타 | `[0.0, -3.0, -1.0]` | `[+0.5, -3.0, -1.0]` |
+| `leftItem` → 팔 바닥 중심 델타 | `[0.0, -3.0, -1.0]` | `[-0.5, -3.0, -1.0]` |
+
+## 바닐라 1.26.71.1 어태처블·무기 1P/3P 변환 참조표
+
+### AI 복사·붙여넣기 빠른 참조표
+
+커스텀 어태처블(`format_version: "1.10.0"`)의 출발 좌표로 바로 복사해 쓸 수 있는 바닐라 기준값이다.
+
+| 분류 | `binding` | Geo `pivot` | 1P `position` | 1P `rotation` | 3P `position` | 3P `rotation` | `scale` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 일반 손 아이템·검·도끼·곡괭이 | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` (우) / `[6, 15, 1]` (좌) | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `1.0` |
+| 무거운 블록형 (`heavy_core` 기준) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `0.7` |
+| 붓·지팡이 (`holding_brush` 기준) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-7, -1, -1]` | `[20, -30, -10]` | `[-7, -1, -1]` | `[20, -30, -10]` | `1.5` |
+| 방패 (주손) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[5.3, 26.0, 0.4]` (방어: `[3.3, 24.0, -1.6]`) | `[91.0, 65.0, -43.0]` (방어: `y=53.0`) | `[-0.4, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[1, -1, -1]` |
+| 방패 (보조손) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[-13.5, -5.8, 5.1]` (방어: `[-13.0, -2.6, 6.6]`) | `[1.0, 176.0, -2.5]` (방어: `z=7.5`) | `[-1.6, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[-1, -1, 1]` |
+| 활 | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-5.5, -3.0, -3.0]` (당김: `[-1.5, 2.5, -4.8]`) | `[38.0, -120.0, -63.0]` (당김: `[-53.0, 8.0, 35.0]`) | `[0.5, -2.5, 1.0]` | `[0.0, 0.0, 0.0]` | `1.0` |
+| 석궁 | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[13.0, 7.0, 2.0]` | `[-9.0, 60.0, -47.0]` | `[0.5, -0.5, -1.5]` | `[0.0, -3.0, 3.25]` | `1.0` |
+| 삼지창 | `q.item_slot_to_bone_name(c.item_slot)` | `[0.0, 24.0, 0.0]` | `[-7.0, -3.0, -2.0]` (급류: `[-2.0, -7.0, -10.0]`) | `[152.0, -9.0, 25.0]` (급류: `[180.0, 60.0, -36.0]`) | `[1.5, -2.5, -10.5]` (겨눔: `[-0.7, 0, 17.5]`) | `[97.0, -1.5, -49.0]` (겨눔: `[-7, 180.0, -40.0]`) | `1.0` |
+| 근접 창 (`1.21.130+`) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[0.0, 24.0, -27.0]` | `[0.0, 0.0, -20.0]` | `[0.0, 24.0, -27.0]` | `[0.0, 0.0, 0.0]` | `1.0` |
+| 망원경 | `q.item_slot_to_bone_name(q.main_hand_item_use_duration > 0.0f ? 'head' : 'main_hand')` | `[0, 0, 0]` | `[2.0, 25.0, -1.0]` | `[58.0, -48.0, -44.0]` | `[1.0, 22.0, 0.0]` (조준: `[-1.0, 27.0, -3.0]`) | `[0.0, -90.0, 0.0]` | `1.0` |
+| 투구·모자 | `head` | `[0.0, 24.0, 0.0]` | *(1P 숨김)* | — | `armor_offset.helmet` | `[0, 0, 0]` | `1.0` (`inflate=0.5`) |
+| 등·망토·겉날개 | `body` (또는 `cape`) | `[0.0, 24.0, 3.0]` | *(1P 숨김)* | — | `L:[4.5, 4, -2]`, `R:[-4.5, 4, -2]` | `L:[15, 0, -13]`, `R:[15, 0, 13]` | `body: 1.067`, 날개: `[1, 1, 2]` |
+
+### 무기·장비별 정확한 바닐라 변환값
+
+`vanilla*` 리소스 팩(어태처블 86종) 및 `offhand_parity`(5종: `bow`, `crossbow`, `shield`, `spyglass`, `trident`)에서 그대로 추출한 값이다. 전체 목록과 컨트롤러 조건은 `native-notes/vanilla-1-26-71-attachables-reference-table.md`를 참고한다.
+
+| 무기 / 장비 | 애니메이션 | 본 | 상태 | `position` | `rotation` | `scale` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 활 | `animation.bow.wield` | `rightitem` | 1P / 3P | 1P: `[-5.5, -3.0, -3.0]`<br />3P: `[0.5, -2.5, 1.0]` | 1P: `[38.0, -120.0, -63.0]`<br />3P: `[0.0, 0.0, 0.0]` | — |
+| 활 (당김) | `animation.bow.wield_first_person_pull` | `rightitem` | 1P Pull | `[-1.5, 2.5 + shake, -4.8]` | `[-53.0, 8.0, 35.0]` | — |
+| 석궁 | `animation.crossbow.wield` | `rightitem` | 1P / 3P | 1P: `[13.0, 7.0, 2.0]`<br />3P: `[0.5, -0.5, -1.5]` | 1P: `[-9.0, 60.0, -47.0]`<br />3P: `[0.0, -3.0, 3.25]` | — |
+| 방패 (주손) | `animation.shield.wield_main_hand_first_person` (`_blocking`) | `shield` | 1P / Block | `[5.3, 26.0, 0.4]` → `[3.3, 24.0, -1.6]` | `[91.0, 65.0, -43.0]` → `[91.0, 53.0, -43.0]` | — |
+| 방패 (보조손) | `animation.shield.wield_off_hand_first_person` (`_blocking`) | `shield` | 1P / Block | `[-13.5, -5.8, v.is_using_bow ? -25.0 : 5.1]` → `[-13.0, -2.6, ...6.6]` | `[1.0, 176.0, -2.5]` → `[1.0, 176.0, 7.5]` | — |
+| 방패 (3P) | `animation.shield.wield_third_person` | `shield` | Main / Off | Main: `[-0.4, 9.0, 9.3]`<br />Off: `[-1.6, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | Main: `[1.0, -1.0, -1.0]`<br />Off: `[-1.0, -1.0, 1.0]` |
+| 삼지창 | `animation.trident.wield_first_person` / `_third_person` | `pole` | 1P / 3P | 1P: `[-7.0, -3.0, -2.0]`<br />3P: `[1.5, -2.5, -10.5]` | 1P: `[152.0, -9.0, 25.0]`<br />3P: `[97.0, -1.5, -49.0]` | — |
+| 망원경 | `animation.spyglass.holding` / `.scoping` | `spyglass` | 1P / 3P / Scope | 1P: `[2.0, 25.0, -1.0]`<br />3P: `[1.0, 22.0, 0.0]`<br />Scope: `[-1.0, 27.0, -3.0]` | 1P: `[58.0, -48.0, -44.0]`<br />3P/Scope: `[0.0, -90.0, 0.0]` | — |
+| 근접 창 (`1.21.130+`) | `animation.spear.held_first_person` / `_third_person` | `spear` | 1P / 3P | `[0.0, 24.0, -27.0]` *(3P는 `+ tp_..._position_z`)* | 1P: `[0.0, 0.0, "-20.0 + fp_..._rot_z"]`<br />3P: `[0.0, 0.0, "-tp_..._rot_z"]` | — |
+| 겉날개 | `elytra.animation.json` | `left_wing` / `right_wing` | 기본 / 활공 / 수면 / 웅크림 / 수영 | 기본: `[±4.5, 4, -2]`<br />활공: `[±2, 2, -2]`<br />웅크림: `[±2, 3, -2]` | 기본: `[15, 0, ∓13]`<br />활공: `[lerp(15,20), 0, ∓lerp(15,90)]`<br />웅크림: `[20, ∓15, ∓45]` | `body: 1.067`<br />날개: `[1, 1, 2]` |
+| 갑옷 (`.player`) | `animation.armor.<slot>.offset` | `head`, `body`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg` | 착용 | `query.get_root_locator_offset('armor_offset.<part>', axis)` | `[0, 0, 0]` | `1.0` |
+
+### player_firstperson 기본 팔·아이템 자세
+
+`vanilla_1.26.70/animations/player_firstperson.animation.json`의 핵심 1P 홀드/사용 애니메이션이다.
+
+| 애니메이션 | 본 | `position` | `rotation` | `scale` |
+| --- | --- | --- | --- | --- |
+| `base_pose` | `leftitem` | `[0.0, q.get_default_bone_pivot('leftarm',1) - q.get_default_bone_pivot('leftitem',1) - 7.0, -q.get_default_bone_pivot('leftitem',2)]` | — | — |
+| `empty_hand` | `rightarm` | `[13.5, -10.0, 12.0]` | `[95.0 + v.is_using_vr * 7.5, -45.0 + v.is_using_vr * 7.5, 115.0 + v.is_using_vr * -2.5]` | — |
+| `empty_hand` | `rightitem` | `[0.0, q.get_default_bone_pivot('rightarm',1) - q.get_default_bone_pivot('rightitem',1) - 7.0, -q.get_default_bone_pivot('rightitem',2)]` | — | — |
+| `crossbow_equipped` | `leftarm` | `[1.5 - v.item_use_normalized * 3.5, -3.8 + v.short_arm_offset_left, 8.25 - (1 - v.item_use_normalized)]` | `[165.0, -60.0, 45.0]` | `[0.4, 0.4, 0.4]` |
+| `crossbow_equipped` | `rightitem` | `[0.0, 2.0, 2.5 - q.item_remaining_use_duration('main_hand', 1.0) * 1.5]` | `[-20.0, -15.0, -30.0]` | `[1.0, 1.15 - q.item_remaining_use_duration('main_hand', 1.0) * 0.15, 1.0]` |
+| `melee_spear_hold` | `rightitem` | `[-1.5, 2.0, 3.5]` | `[45.0, 55.0, -12.5]` | — |
+| `shield_block` | `leftarm` / `rightarm` | `leftarm.y = -10.0 * (1.0 - c.player_offhand_arm_height)` | — | — |
+
+### 장비·갑옷 기본 위치와 inflate 계층
+
+`vanilla_1.19.80` 리소스 팩(`player_armor.json`, `mobs.json`, `texturewidth: 64`, `textureheight: 32`, `visible_bounds: 2, 2, [0, 1, 0]`)의 실효 갑옷·겉날개 지오메트리다. 전체 표와 상속 체인은 `native-notes/vanilla-1-26-71-armor-geometry-table.md`를 참고한다. 바닐라 갑옷·겉날개 지오메트리에는 본 `rotation`이나 `binding`이 없다.
+
+**`geometry.player.armor.*` 슬롯별 `inflate` 및 `parent_setup` 레이어 숨김**:
+
+| 장비 슬롯 | 기반 지오메트리 | 활성 본과 `inflate` (스킨 외곽: `hat=0.5`, 그 외 `0.25`) | `parent_setup` 변수 (7종 표준 갑옷 + 플레이어 거북 투구 + 겉날개) | 숨겨지는 페르소나 본 |
+| --- | --- | --- | --- | --- |
+| 투구 (`helmet`) | `armor1` | `head: 1.0`, `hat: 1.5` (`neverRender: false`) | `variable.helmet_layer_visible = 0.0;` | `helmet` |
+| 흉갑 (`chestplate`) | `armor1` | `body: 1.01`, `rightArm: 1.0`, `leftArm: 1.0` | `variable.chest_layer_visible = 0.0;` | `bodyArmor`, `leftArmArmor`, `rightArmArmor`, `belt` |
+| 레깅스 (`leggings`) | `armor2` | `body: 0.5`, `rightLeg: 0.49`, `leftLeg: 0.49` | `variable.leg_layer_visible = 0.0;` | `leftLegging`, `rightLegging`, `leftSock`, `rightSock`, `belt` |
+| 부츠 (`boots`) | `armor1` | `rightLeg: 1.0`, `leftLeg: 1.0` | `variable.boot_layer_visible = 0.0;` | `leftBoot`, `rightBoot`, `leftSock`, `rightSock` |
+| 겉날개 (`elytra`) | `geometry.elytra` | `left_wing`: `origin [-10, 0, 0]`, `size [10, 20, 2]`, `uv [22, 0]`<br />`right_wing`: `origin [0, 0, 0]`, `mirror: true` (동일 크기·UV) | `variable.chest_layer_visible = 0.0;` | `bodyArmor`, `leftArmArmor`, `rightArmArmor`, `belt` |
+
+- **Z-fighting 방지 상수**: `vanilla_1.19.80`은 기본 `vanilla`와 비교해 `armor2`(레깅스)의 `rightLeg`/`leftLeg` `inflate`를 **`0.5` → `0.49`**로 줄인 것이 유일한 차이다. 흉갑 `body`는 **`1.01`**을 써 팔다리(`1.0`)보다 `0.01` 바깥에 놓인다. (비-플레이어 `turtle_shell_helmet.json`만 `parent_setup`이 없다.)
+- **`geometry.humanoid.armor.*` vs `geometry.player.armor.*`**: 공유 본의 `pivot`/`origin`/`size`/`uv`/`inflate`/`mirror`/`reset` 값은 동일하다. 단 `player.armor.*`는 `body -> waist`, `head/arms/legs -> body`, `hat -> head` 계층을 갖고 `animation.armor.<slot>.offset`을 실행하지만, `humanoid.armor.*`는 부모 없이 풀려 있으며 빈 본 **11개**(`helmet`, `rightArmArmor`, `leftArmArmor`, `rightLegging`, `leftLegging`, `rightBoot`, `leftBoot`, `rightSock`, `leftSock`, `bodyArmor`, `belt`)를 추가로 가진다.
+- **`armor_offset.*` 로케이터**: 일반 `geometry.humanoid.custom`에는 `armor_offset.*`가 **하나도 없다**(`lead_hold: [-6, 15, 1]`만 존재). 따라서 스티브·알렉스 스킨에서 `query.get_root_locator_offset('armor_offset.<part>', axis)`는 `0.0`이다. 실제 정의는 `persona` 체형 4종(`smaller`, `small`, `medium`, `tall`)에만 있다: `armor_offset.default_neck` (`y = 16 / 20 / 24 / 26`), `armor_offset.{left,right}_boot` (`smaller`/`small`에서 `[±1.9, 12.0, 0.0]`).
+
+## AI 배치 문제 해결 체크리스트
+
+| 증상 | 주요 원인 | 해결 |
+| --- | --- | --- |
+| **아이템이 발밑/공중에 떠 있음** | 지오메트리가 `1.12.0`이라 `binding`을 무시하거나 단일 루트 본에 `q.item_slot_to_bone_name(c.item_slot)`이 없음. 또는 스티브(`[-6, 15, 1]`) vs 알렉스(`[-6, 14.5, 1]`) 피벗 차이를 무시함 | 지오메트리 포맷을 `1.16.0+`로 올리고 단일 루트 본에 `binding` 추가. 피벗과 애니메이션 `position`을 이중으로 주지 않기 |
+| **위아래가 뒤집힘 / 회전 축이 이상함** | `ModelPart::translateToMatrix`가 내재적 **Z→Y→X**(`R_z * R_y * R_x`) 순서인데 다른 오일러 순서를 가정함. 또는 `fishing_rod`의 180° Y 반전을 잊음 | 로컬 X→Y→Z 적용 순서로 다시 계산하고, 블록 `item_display_transforms` 수치를 어태처블에 복사하지 않기 |
+| **1인칭 카메라를 파고들거나 아예 안 보임** | `c.is_first_person` 분기 없이 3P 좌표를 그대로 씀, `visible_bounds`가 작음, 또는 옵션 `gfx_hidehand=1` | `c.is_first_person` / `!c.is_first_person`으로 애니메이션 분리, `visible_bounds` 확보, `gfx_hidehand=0` 확인 |
+| **보조손(왼손) 위치·각도가 정반대로 틀어짐** | 오른손 좌표의 `tx, ty, tz, rx, ry, rz`를 통째로 반전하거나 그대로 복사함 | **`tx`, `ry`, `rz`만 부호를 뒤집고 `ty`, `tz`, `rx`는 유지** (방패 3P는 `scale`도 `[1,-1,-1]` ↔ `[-1,-1,1]`) |
+| **갑옷·팔다리 조각이 안 따라 움직임** | 갑옷 바인딩에 `'rightArm'`/`'leftLeg'` 같은 대문자 사용(1.26.71.1 오류) | `q.item_slot_to_bone_name`은 `main_hand`/`off_hand`만 변환함. 바인딩은 소문자(`rightitem`, `leftitem`, `head`, `body`), 팔다리 조각은 바인딩 없이 플레이어와 같은 이름·피벗 본 사용 |
+| **Blockbench에서는 맞는데 인게임에서 높이가 크게 어긋남** | Blockbench 기본 뷰포트는 바인딩 본의 엔진 **`-24` Y 오프셋**을 보정하지 않음 | `player_firstperson.empty_hand`의 피벗 델타와 `-24` Y 오프셋 가이드를 기준으로 맞추고, 1P 오른팔 미리보기 가이드(`pos [13.5, -10, 12]`, `rot [95, -45, 115]`)를 참고 |
