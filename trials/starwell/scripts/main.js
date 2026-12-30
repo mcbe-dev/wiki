@@ -288,6 +288,12 @@ function update(s) {
     return finish(p.id,u.t("rejoin"));
   }
   const now=Date.now(), c=box && bag(box);
+  if(now<g.time-5000) {
+    // The device clock can move back while the world is open.
+    Object.assign(g,read(JSON.stringify(g),now));
+    s.u={...start(g,u.t),first:u.first && now,tab:u.tab,menu:u.menu,bulk:u.bulk,pick:u.pick,turn:u.turn,note:u.t("resumed")};
+    return;
+  }
   let changed=false;
   if(u.menu!==3 && now-g.time>=60000) welcomeBack(s,now);
   for(const i of c?taken(c,s.last):s.queue.splice(0)) {
