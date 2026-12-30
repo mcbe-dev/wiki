@@ -2816,3 +2816,23 @@ Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로�
 4. `node trials/addon-runtime/dosemark.mjs Dosemark.mcaddon demo`는 [표적용 시연판](dosemark.js)이다. 별도 월드에 압축 안 두 팩을 풀어 적용했다. 앞이 빈 평지에서 `/scriptevent aw:dosemark place` 후 [활](../../static/img/design/addon-runtime/dosemark/arrow.png)과 [눈덩이](../../static/img/design/addon-runtime/dosemark/snow.png)를 한 번씩 썼다. [막힌 사선](../../static/img/design/addon-runtime/dosemark/blocked.png), 중복 설치 거부, `/scriptevent aw:dosemark clear`, 30초 타이머 후 재설치도 확인했다. 무기와 발사 동작은 제공하지 않는다. 표시는 한 틱 합산이며 원격 동시 사격과 OS 가져오기는 미측정이다.
 
 [네이티브 판독](../../native-notes/addon-runtime/dosemark.md) · [검사](../../scripts/dosemark.test.mjs)
+
+## handbell
+
+[한글](../../docs/rendering/animations-and-controllers.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/rendering/animations-and-controllers.mdx) · [생성기](handbell.mjs) · [진단 스크립트](handbell.js) · [높이와 로그](results/handbell.json) · [네이티브](../../native-notes/addon-runtime/handbell.md)
+
+```sh
+node trials/addon-runtime/handbell.mjs bells
+node --test scripts/handbell.test.mjs
+python trials/addon-runtime/handbell-read.py
+```
+
+마지막 명령은 Pillow와 NumPy로 원본 PNG 194장의 해시와 188개 표본의 높이를 확인한다. Windows 정식판 1.26.71.1, 1920×1034, 로컬 평지 크리에이티브, 실험 기능 꺼짐, 마우스와 키보드로 측정했다.
+
+1. 새 시험 월드에서 `bells/Handbell.mcaddon`의 BP와 RP를 함께 켠다. 스크립트나 재생 명령을 쓰지 않는다. 지면 y=-61인 빈 곳에서 `/tp @s 0.5 -60 0.5 0 0`으로 이동하고 `/summon aw:handbell 0.5 -60 4.5 180 0`을 한 번 실행한다.
+2. 화면 중앙의 종을 빈손으로 한 번 우클릭한다. 동작이 끝난 뒤 첫 동작이 진행되는 1.6초 동안 세 번 연달아 누른다. 각각 한 번과 두 번 재생된다. 다시 월드에 들어가 빠르게 두 번 더 눌렀을 때 동기화 번호는 4에서 5, 6으로 바뀌었다.
+3. 비교하려면 다른 새 월드에서 `bells/board`의 진단 BP와 RP만 적용한다. 위와 같은 위치에서 `/summon aw:bell_board 0.5 -60 4.5 180 0`을 쓴다. `/scriptevent aw:bell double`로 표본 이름을 정하고 잠시 뒤 빈손으로 두 번 누른다. `AW-BELL` 로그의 `input`, `event`, `settled`를 확인한다. 진단만 `@minecraft/server` 2.12.0을 쓴다.
+4. 왼쪽 분홍은 기본 `/playanimation`, 청록은 `on_exit`, 연두는 `on_entry`이다. 16틱 간격으로 두 번 누른 시험에서 연속한 두 표본 사이에 분홍은 141픽셀, 다른 두 종은 19픽셀 내려갔다. 첫 동작이 끝난 다음에는 연두가 한 번 더 움직였다. 42틱 간격으로 누르면 세 종 모두 두 번 움직였다.
+5. `offsets`는 예약한 입력 간격, `ticks`는 게임이 실제로 수락한 틱이다. 여덟 번의 빠른 입력 중 상호작용 요청은 네 건이었다. 늦게 수집된 다섯 세트는 `sparse`로 남기고 비교에서 제외했다. 화면의 재생 횟수로 보상이나 거래를 처리하지 않는다. 원격 서버, 터치, 다른 명령 옵션, 화면 밖 개체와 프레임 단위의 끊김은 미검증이다.
+
+`bells/music`은 체험판과 파일 내용이 일치하는 풀린 폴더다. 두 팩 묶음을 동시에 켜지 않는다. 시험 후에는 직접 소환한 시험 개체만 정리한다.

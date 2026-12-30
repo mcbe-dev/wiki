@@ -106,6 +106,38 @@ For an effect that stays with a mob, see [repeating particles on a moving locato
 - Use `q.all_animations_finished` and put an idle loop state third so it does not repeat immediately.
 - A toggle such as a lever uses the states `up`, `down`, `pull_up` and `pull_down` and `q.property(...)` transitions. `q.all_animations_finished` caused a one-frame flicker, and `q.anim_time > N` worked better.
 
+import Handbell from '@site/src/examples/Handbell.mdx';
+
+### Finishing a motion through repeated interactions
+
+**To play once more after a mid-animation click, remember the input number in `on_entry`.** To ignore additional clicks while a door opens, move the same assignment to `on_exit`. Both let the current motion finish.
+
+We gave [three bells on one entity](/img/design/addon-runtime/handbell-board.png) the same 1.6-second motion and right-clicked twice with an empty hand, 16 ticks apart. The table gives each bell's height above its starting point in pixels.
+
+| Marker | [Sample 04](/img/design/addon-runtime/handbell-double-04.png) | [Sample 05](/img/design/addon-runtime/handbell-double-05.png) | [Sample 11](/img/design/addon-runtime/handbell-double-11.png) |
+| --- | ---: | ---: | ---: |
+| Left, pink · default `/playanimation` | 159 | 18 | 0 |
+| Middle, cyan · `on_exit` | 158.5 | 139.5 | 0 |
+| Right, green · `on_entry` | 159 | 140 | 160 |
+
+![After the second input, pink has dropped while cyan and green are still high](/img/design/addon-runtime/handbell-double-05.png)
+
+Between the first two pictures pink dropped 141 pixels. Cyan and green dropped 19 pixels each. Even with [three clicks](/img/design/addon-runtime/handbell-triple3-09.png) during the first cycle, cyan moved once and green twice. With [42 ticks between inputs](/img/design/addon-runtime/handbell-split3-12.png), all three moved twice. These are spaced samples. They cannot resolve every frame.
+
+1. In the BP, increment the synced integer `aw:ring` on each interaction. It wraps from 255 to 0.
+2. In the RP, remember the current number at initialization. When the number changes during idle, start the motion. Give the one-shot `pending` animation matching first and last poses.
+3. If the number changed since `on_entry`, the controller starts one more cycle after returning to idle. Interacting during that cycle can trigger [a third](/img/design/addon-runtime/handbell-extend-15.png). Copying the number in `on_exit` consumes all input up to that point.
+
+Merge the following fields into the existing definitions. The [Handbell generator and instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#handbell) include the model, texture and keyframes.
+
+<Handbell />
+
+For the [script-free example](/img/design/addon-runtime/handbell-demo.png), enable both packs in a new test world and run `/summon aw:handbell ~ ~ ~4 180 0`. Stand close and right-click with an empty hand. Three quick clicks produced [a second motion](/img/design/addon-runtime/handbell-taps-10.png). After rejoining, two more clicks advanced the number from 4 to 5 to 6.
+
+**Keep reward counts separate.** In one fast burst, eight clicks produced four actual interaction requests. The client can skip intermediate numbers and a full wrap is indistinguishable from no change. Handle gameplay effects in the BP or on the server.
+
+Measured on Windows release 1.26.71.1, local flat worlds, experiments off, mouse and keyboard. Only the diagnostic recorder used `@minecraft/server` 2.12.0. Remote play, mobile, off-screen actors and other command options remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/handbell.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/handbell.md)
+
 ## Holding the last frame and flicker
 
 - hold-on-last-frame is unstable. There is a report that making the last keyframe of every bone linear works, and `loop: "hold_on_last_frame"` keeps the last pose.
