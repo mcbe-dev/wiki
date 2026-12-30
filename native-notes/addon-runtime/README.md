@@ -540,3 +540,7 @@
 ## windrose
 
 [Equipment slots and first-person offhand poses](windrose.md)
+
+## plumb
+
+[Structure rotation, offsets and placement coordinates](plumb.md)

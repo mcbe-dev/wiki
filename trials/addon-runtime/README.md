@@ -2975,3 +2975,10 @@ python trials/addon-runtime/windrose-read.py
 | 7 | rose_free | 루트 결합을 생략하자 정면에서 얼굴을 가림 |
 
 모바일, 원격 서버, 양손 사용 동작, 다른 플레이어 모델은 미확인이다.
+
+## plumb
+
+[구조물의 회전과 배치](../../docs/scripting/world-and-dimensions.mdx#aligning-a-rotated-structure) · [재현과 조작](plumb/README.md) · [화면 판독](results/plumb.json) · [게임 로그](results/plumb-content.txt) · [네이티브](../../native-notes/addon-runtime/plumb.md)
+
+- `node trials/addon-runtime/plumb/build.mjs preview plumb-demo`의 BP·RP를 켠다. 평지에서 북쪽을 보고 `/scriptevent plumb:preview 90`을 쓴다. 0·90·180·270도를 바꾸면 북쪽 3칸에 노란 입자를 고정하고 배치 양 끝을 알려준다. 블록은 건드리지 않는다. 나머지 세 변형은 폐기용 별도 세계에서만 실행한다.
+- 정식판 Windows 1.26.71.1의 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 256회 배치한 5,424칸의 재질과 좌표를 읽어 최소 모서리·지역 좌표 변환을 확인했다. `node --test scripts/plumb.test.mjs`로 계산과 범위 검사, 원본 22장과 호출 예제를 확인한다.
