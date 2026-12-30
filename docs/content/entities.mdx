@@ -954,6 +954,28 @@ import Passlight from '@site/src/examples/Passlight.mdx';
 
 `{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 한 플레이어로 태그를 바꿔 가며 각 난이도에서 41개 조합을 시험했다. 여러 실제 플레이어의 동시 관통, 원격 서버, `player.json`의 `has_tag` 센서 대안은 미측정이다. [로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/passlight.json) · [태그와 피해 원인 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/passlight.md)
 
+import Aftermark from '@site/src/examples/Aftermark.mdx';
+
+### 몹은 맞았는데 예약한 효과가 안 보일 때 {#projectile-contact-and-queued-effects}
+
+**명중 효과의 기준점은 `projectileHitEntity`와 `projectileHitBlock`의 `event.location`으로 잡는다.** 아이템 `onHitEntity`는 [그 아이템으로 대상을 때릴 때](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable) 들어오는 콜백이다. 아이템 사용으로 새로 만든 투사체는 [투사체 명중 통지](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable)에서 추적한다.
+
+아래 그림의 바닥 칸은 표적에 가까운 쪽부터 하늘색이 충돌 통지, 금색이 `aw:impact` 이벤트, 초록색이 `queue_command`의 실행, 빨강이 피해 통지다. 짙은 회색은 해당 기록이 없다는 뜻이다.
+
+![왼쪽 두 줄은 탄을 유지하고 오른쪽 두 줄은 피해 시 제거했다. 세 번째 줄의 초록색 칸만 비었다.](/img/design/addon-runtime/aftermark/pair.png)
+
+- **같은 틱에 탄이 제거됐는지 본다.** `destroy_on_hit: false`인 왼쪽 두 줄은 표적과 돌벽 모두 예약 명령을 실행했다. 이 값만 `true`로 바꾼 오른쪽 두 줄에서, 표적은 피해와 이벤트 통지가 왔지만 명령이 실행되지 않았다. 돌벽은 여전히 실행됐다. [`queue_command` 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/queue_command?view=minecraft-bedrock-stable)도 실행 전에 개체가 제거되면 명령이 취소된다고 명시한다. [제거 방식 비교](/img/design/addon-runtime/aftermark/retire.png)에서 왼쪽부터 유지, `remove_on_hit`, 피해 시 제거, 명령 뒤 제거 예약 순이다. `{실측}`
+- **명령은 실행됐는데 자리가 다른지도 본다.** [좌표 비교](/img/design/addon-runtime/aftermark/map.png)에서 입력 속도는 8이다. 탄에 예약한 `setblock ~ 63 ~ lime_concrete`는 표적을 지나 Z −2.5에서 실행되어 Z −3에 연두색 블록을 놓았다. 오른쪽으로 한 칸 비켜 놓은 명중 표시는 Z 1이다. 돌에 박힌 탄은 두 표시 모두 Z 1이었다. 마지막에 제거를 예약한 두 줄도 같았다. `{실측}`
+- **한 발에 한 번만 표시하려면** 자신이 쏜 탄의 ID를 저장하고 첫 통지 때 지운다. 기본 눈덩이 런타임 대조군은 한 발로 표적에 세 번, [허스크](/img/design/addon-runtime/aftermark/mobs.png)에 두 번 명중 통지를 보냈다. 피해에만 반응해야 한다면 `entityHurt`의 피해량도 별도로 검사한다. `{실측}`
+
+<Aftermark />
+
+`launch`에는 생성한 탄과 발사자, 속도 벡터를 넘긴다. 예제 파티클 두 개는 [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aftermark.mjs)에 있다. 22틱은 이 시연판의 1초 수명에 맞춘 값이다. `Aftermark.mcaddon`을 켜고 시험 월드에서 `/scriptevent aw:aftermark fire`를 실행하면 [몹](/img/design/addon-runtime/aftermark/actor.png)과 [블록](/img/design/addon-runtime/aftermark/block.png)에 서로 다른 표시가 뜬다. 시연판은 겹침을 줄이려고 명중 위치에서 발사자 쪽으로 0.1블록 옮긴 고리를 그린다. `impact_damage`는 넣지 않았다.
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 전용 BP·RP와 안정 `@minecraft/server` 2.12.0에서 기본 58발과 화면 대조 16발을 시험했다. 주 비교는 `1.21.120` 형식, `minecraft:snowball` 런타임, `stick_in_ground`, `affect_projectile: true`와 `event_trigger.target: "self"`를 썼다. 입력 속도 0.45~8에서 측정했다. 고속 한계, 번개, 원격 클라이언트는 시험하지 않았다.
+
+[재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#aftermark) · [명중·명령·제거 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aftermark.json) · [네이티브 판독과 수신자 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aftermark.md)
+
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ### 벽과 바닥에서 투사체 튕기기

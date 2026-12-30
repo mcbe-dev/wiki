@@ -2737,3 +2737,20 @@ A에서 처음 `inventory`를 다시 열려던 입력, B에서 재접속 직후 
 ```
 
 두 행동 엔티티에서 `minecraft:nameable`만 추가했다. [E](../../static/img/design/addon-runtime/caddy/untitled.png)와 [F](../../static/img/design/addon-runtime/caddy/named.png)의 제목을 비교한다. 배포용 아카이브의 13개 파일은 F에 적용한 팩과 바이트가 같다. 스크립트 없는 월드의 제목과 슬롯은 화면 및 패킷으로 판독했다. 운영체제의 가져오기 화면, 다른 플레이어의 소유권, 다른 UI와 원격 서버는 검증하지 않았다. [네이티브 대조](../../native-notes/addon-runtime/caddy.md)
+
+## aftermark
+
+**새로 만든 폐기용 평지에서만 측정한다.** Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 및 멀티플레이 끔, 명령 허용, 전용 BP와 RP, 안정 `@minecraft/server` 2.12.0. 측정판은 X −10…10, Y 63…66, Z −8…15에서 지형을 덮고 시간·날씨·게임 규칙·카메라·플레이어 위치를 바꾼다. 사선과 뒷공간을 비운다.
+
+```sh
+node trials/addon-runtime/aftermark.mjs aftermark-lab lab
+node trials/addon-runtime/aftermark.mjs Aftermark.mcaddon demo
+node --test scripts/aftermark.test.mjs
+```
+
+1. `world.mjs`로 시험 월드를 만들고 콘텐츠 로그를 켠다. `/scriptevent aw:aftermark start` 뒤 2초 이상 기다리고, 같은 이벤트의 인수를 `run`으로 바꾼다. `done,58`까지 약 45초 걸린다. [첫 58회](results/aftermark.json)는 한 발씩 별도의 표적과 돌벽을 판정했다. 표적은 고정 모형과 허스크다. 시험 중 다른 탄을 쏘지 않는다. 1.21.120과 1.26.70은 엔티티 파일 형식이다.
+2. `pair`, `map`, `retire`, `mobs`를 차례로 실행한다. 각 입력 뒤 약 10초 기다리면 명령 알림이 사라진다. [바닥의 네 칸](../../static/img/design/addon-runtime/aftermark/pair.png)은 표적에서부터 충돌 통지, `aw:impact` 이벤트, 예약 명령의 블록 설치, 피해 통지다. [좌표 비교](../../static/img/design/addon-runtime/aftermark/map.png)의 별도 연두색 칸은 탄 자신이 놓았다. 한 칸 오른쪽의 하늘색 칸은 명중 Z다. 뒤의 두 줄은 제거도 함께 예약했다. 마지막 `flush`로 기록을 밀고 `clear`로 개체와 카메라를 치운다. 지형과 게임 규칙을 복구하지 않는다.
+3. [생성기](aftermark.mjs)의 `shot`과 [시험 코드](aftermark-lab.js)의 `trial`을 함께 본다. `shoot`는 플레이어를 소유자로 설정하고 `shoot()`를 쓰며, 나머지는 `applyImpulse`다. `slow` 0.45, `fast` 1.6, `rush` 3.6, `cross` 계열 8, 그 외 0.8이다. 초회 로드 오류는 `earlyErrors`에 분리했다. 1.26.70 엔티티 형식에서는 피해 범위를 `min`·`max`로 쓰고 기존 `semi_random_diff_damage`를 뺐다. `anchor`는 `middle`로 쓰고 거부된 `minecraft:pushable`도 뺐다. 눈덩이 런타임에서 `isolated_physics`가 무시된다는 로그를 확인하고 `fixed`에는 명시적으로 껐다. 최종 74발 월드의 콘텐츠 오류는 0건이었다.
+4. [시연판](aftermark.js)은 별도 새 월드에서 두 팩을 켜고 약 6블록 앞을 조준해 `/scriptevent aw:aftermark fire`를 실행한다. [허스크](../../static/img/design/addon-runtime/aftermark/actor.png)는 하늘색, [블록](../../static/img/design/addon-runtime/aftermark/block.png)은 주황색 고리다. 표시는 1.8초이고 같은 플레이어가 20틱 안에 요청한 두 번째 발사는 무시한다. 시연판은 `impact_damage`와 지형 편집 명령이 없다. 첫 빌드의 숫자형 타이머가 거부되어 `time`을 `{"min":1,"max":1}`로 바꾸고, 새 평지에 배포용 압축을 풀어 적용한 뒤 촬영했다. 빗나간 탄은 생성 직후 조회되고 약 1.6초 뒤 조회되지 않았다. OS를 통한 가져오기, 번개, 원격 멀티플레이는 미측정이다.
+
+[네이티브 판독](../../native-notes/addon-runtime/aftermark.md) · [실측 기록](results/aftermark.json) · [검사](../../scripts/aftermark.test.mjs)

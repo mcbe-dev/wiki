@@ -1,0 +1,26 @@
+```js
+import { system, world } from '@minecraft/server';
+
+const pending = new Map();
+
+export function launch(projectile, player, velocity) {
+  const component = projectile.getComponent('minecraft:projectile');
+  component.owner = player;
+  const id = projectile.id;
+  pending.set(id, player);
+  system.runTimeout(() => pending.delete(id), 22);
+  component.shoot(velocity);
+}
+
+function mark(event, particle) {
+  const id = event.projectile.id;
+  const player = pending.get(id);
+  if (!player) return;
+  pending.delete(id);
+  if (player.isValid && player.dimension.id === event.dimension.id)
+    player.spawnParticle(particle, event.location);
+}
+
+world.afterEvents.projectileHitEntity.subscribe(e => mark(e, 'aw:aftermark_actor'));
+world.afterEvents.projectileHitBlock.subscribe(e => mark(e, 'aw:aftermark_block'));
+```

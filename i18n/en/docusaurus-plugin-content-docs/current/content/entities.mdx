@@ -954,6 +954,28 @@ Put the first example in the `components` of `aw:passlight_bolt`. This projectil
 
 `{measured}` Windows retail 1.26.71.1, local world, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0. We changed one player's tag across 41 cases per difficulty. Multiple real players in the same lane, remote servers and a `has_tag` sensor override in `player.json` remain untested. [Log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/passlight.json) · [Tag and damage source trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/passlight.md)
 
+import Aftermark from '@site/src/examples/Aftermark.mdx';
+
+### A projectile hits a mob but the queued effect is missing {#projectile-contact-and-queued-effects}
+
+**Place the effect at `event.location` from `projectileHitEntity` or `projectileHitBlock`.** The item callback `onHitEntity` runs when [the item hits an entity](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable). Track a projectile spawned on item use through [projectile hit events](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable).
+
+Read the floor strips starting at each target. Cyan records a collision callback, gold an `aw:impact` event, green a command executed by `queue_command`, and red a damage callback. Dark gray means that signal was absent.
+
+![The two left lanes keep the projectile. The two right lanes destroy it when it deals damage. Only the third lane lacks a green cell.](/img/design/addon-runtime/aftermark/pair.png)
+
+- **Check whether the projectile disappeared in the same tick.** On the left, `destroy_on_hit: false` allowed the command to run against both the target and the stone wall. Changing only this field to `true` on the right preserved the target's damage and the impact event but lost the queued command. It still ran on the wall. The [`queue_command` reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/queue_command?view=minecraft-bedrock-stable) says that removing the entity before execution cancels its command. The [removal comparison](/img/design/addon-runtime/aftermark/retire.png) shows an intact shot, `remove_on_hit`, destruction on damage and removal queued last, from left to right. `{measured}`
+- **Check where the command ran.** In the [position comparison](/img/design/addon-runtime/aftermark/map.png) we used a launch speed of 8. The projectile passed through the target and executed `setblock ~ 63 ~ lime_concrete` at Z −2.5, placing the lime block at Z −3. The contact marker, shifted one block to the right for visibility, sat at Z 1. When the projectile stuck in stone, both markers were at Z 1. Queuing removal last gave the same pattern. `{measured}`
+- **To mark a shot once**, store its ID when you fire it and consume that ID on the first callback. Our custom projectile with the snowball runtime generated three entity hit callbacks on a single target and two on a [husk](/img/design/addon-runtime/aftermark/mobs.png). For damage-dependent effects, check the amount in `entityHurt` separately. `{measured}`
+
+<Aftermark />
+
+Pass the spawned projectile, shooter and velocity vector to `launch`. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aftermark.mjs) includes both particle effects. The 22-tick cleanup matches this sample's one-second lifetime. Enable `Aftermark.mcaddon` in a test world and use `/scriptevent aw:aftermark fire` to see different markers on [mobs](/img/design/addon-runtime/aftermark/actor.png) and [blocks](/img/design/addon-runtime/aftermark/block.png). The sample draws the ring 0.1 blocks toward the shooter to reduce clipping and omits `impact_damage`.
+
+We tested 58 shots and 16 visual checks on Windows retail 1.26.71.1 in local Creative with experiments off, a dedicated BP/RP pair and stable `@minecraft/server` 2.12.0. The main comparison used entity format `1.21.120`, runtime `minecraft:snowball`, `stick_in_ground`, `affect_projectile: true` and `event_trigger.target: "self"`. Launch speeds ranged from 0.45 to 8. Extreme speeds, lightning and remote clients remain untested.
+
+[Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#aftermark) · [Contact, command and removal log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aftermark.json) · [Native notes and recipient checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aftermark.md)
+
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ### Ricochet off walls and floors
