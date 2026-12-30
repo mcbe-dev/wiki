@@ -25,6 +25,7 @@
 | [bds-1-26-71-wire-results.json](./bds-1-26-71-wire-results.json) | Suites A–F 라이브 와이어 실측 결과 원본 (`{실측}`) |
 | [bds-1-26-71-packopt-results.json](./bds-1-26-71-packopt-results.json) | `PackOptimizerConfigPath`·AES-256-CFB8 압축 팽창·와이어 전송·`server-build-radius-ratio` 스윕·`cdn_config.json` 라이브 증명 원본 (`{실측}`) |
 | [bds-1-26-71-join-verify.json](./bds-1-26-71-join-verify.json) | `client-throttle-*` `+0x1f4` 복사 버그 와이어 증명·`max-threads`(`2/4/8/16`) 스윕·`snappy` vs `zlib` 1 MiB 팩 전송 원본 (`{실측}`) |
+| [bds-1-26-71-next-level-opt.json](./bds-1-26-71-next-level-opt.json) | `config/commands.json` 효과 검증·`view-distance`(`4/6/8/12`) 스윕·`compression-threshold`(`1..1024`) 스윕·Go `2.49 MB` 버스트 압축 마이크로벤치 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -230,6 +231,29 @@ Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백)에서 미검�
    - 양쪽 모두 `DataChunkSize`는 **`102,400 B` (`0x19000`)**(`11`청크: `10×102,400 B + 25,279 B`).
    - `zlib`: 전송 `421.72, 433.46 ms`(평균 **`427.59 ms`**, `2.341 MB/s`), `wire_bytes_in` 평균 **`1,432,083.5 B`**.
    - `snappy`: 전송 `406.51, 416.27 ms`(평균 **`411.39 ms`**, `2.433 MB/s`, **`-3.8%`**), `wire_bytes_in` 평균 **`1,673,293.0 B` (`+16.8%`)**. `{실측}`
+
+## 실측 완료 (5) — `commands.json`·`view-distance`·`compression-threshold`·압축 마이크로벤치 (`bds-1-26-71-next-level-opt.json`)
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백)에서 차세대 버스트 트림 가설 3건과 Go 압축 마이크로벤치마크를 추가 실측했다. `{실측}`
+
+1. **`config/commands.json` 및 `AvailableCommandsPacket (76)` — 효과 없음 (`0 B` 델타)**:
+   - 기본(`allow-cheats=false`, `member`, 파일 없음): `406,237 B` raw (`burst_raw=2,490,017 B`, `burst_wire=328,842 B`).
+   - `config/commands.json`(바닐라 명령어 30개 `"internal"`): **`406,237 B` raw (`0 B` 델타)**, `burst_raw=2,490,020 B`, `burst_wire=328,791 B`.
+   - `allow-cheats=true` + `operator` 및 `allow-cheats=false` + `visitor`: 모두 `406,237 B` raw.
+   - 바닐라 BDS `1.26.71.1`은 런타임 `config/commands.json`을 읽거나 권한/치트 여부에 따라 `AvailableCommandsPacket`을 축소하지 않는다. `{실측}`
+2. **`view-distance` 스윕 (`4, 6, 8, 12`, `server-build-radius-ratio=Disabled`, `csgen=true`, 각 2회)**:
+   - `vd=4`(`r=5` 하한 클램프)·`vd=6`·`vd=8`·`vd=12` 모두 동일한 **`51`청크(`123,014 B` raw)** 초기 링을 전송했다(`wire_bytes_in` `356,818–358,176 B`, `spawn` `2,477.2–2,534.9 ms`).
+   - `csgen=true` + `ratio=Disabled` 환경에서는 `view-distance` 축소만으로 초기 청크 버스트가 줄지 않는다. `{실측}`
+3. **`compression-threshold` 스윕 (`1, 64, 128, 256, 512, 1024`, `vd=12`, `csgen=true`, `51`청크)**:
+   - `zlib`: `wire_bytes_in` 평탄(`356,559–358,341 B`, `burstWire=328,747–328,794 B`), 배치 분포 `zlib=25 / 0xff=44` → `zlib=13 / 0xff=58`.
+   - `snappy`: `wire_bytes_in` 평탄(`578,904–580,565 B`, `zlib` 대비 `+62%`, `burstWire=530,653–531,665 B`), 배치 분포 `snappy=20 / 0xff=49` → `snappy=15 / 0xff=52`. `{실측}`
+4. **Go 압축 마이크로벤치마크 (실제 캡처 조인 버스트 `2,490,017 B`, 20회 중앙값)**:
+   - `zlib_level_7`(BDS 기본): `328,744 B` (`13.20%`), 인코드 `51.2494 ms` (`46.34 MB/s`), 디코드 `5.2006 ms` (`456.61 MB/s`).
+   - `zlib_level_4`: `356,694 B` (`14.32%`, `+8.50%`), 인코드 `20.1933 ms` (`117.60 MB/s`), 디코드 `6.2010 ms` (`382.95 MB/s`).
+   - `zlib_level_1`: `413,938 B` (`16.62%`, `+25.91%`), 인코드 `10.1136 ms` (`234.80 MB/s`), 디코드 `7.5684 ms` (`313.76 MB/s`).
+   - `snappy`: `509,826 B` (`20.47%`, `+55.08%`), 인코드 `2.0472 ms` (`1,159.96 MB/s`), 디코드 `1.0186 ms` (`2,331.30 MB/s`).
+   - 단독 `AvailableCommandsPacket` (`406,237 B`): `zlib_7` `88,538 B`(`17.83`/`1.86 ms`), `zlib_4` `93,038 B`(`5.07`/`1.89 ms`), `zlib_1` `110,760 B`(`2.53`/`2.02 ms`), `snappy` `143,170 B`(`0.65`/`0.23 ms`).
+   - 정적 버스트 1회 사전 압축에는 `zlib_level_7`이 크기와 클라이언트 디코드 모두에서 `zlib_level_1`을 앞서고, 동적 CPU 병목 트래픽에는 `snappy`(인코드 `25×`, 디코드 `5.1×` 빠름)가 유리하다. `{실측}`
 
 ## 보류 항목 (PENDING)
 

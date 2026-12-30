@@ -356,6 +356,43 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | **`SCTPRecoveryProfile=1` & shared `XXH64` blobs** | `0x0e36b80` `(60,5,50,1000)`, `ClientCacheBlobStatus` `5 ms`/max `4,095` hashes (`{code}`) | Emit `1` in `NetworkSettings`; keep hub/lobby subchunks deterministic for cache hits `{inferred}` |
 | **Async pack chunk delivery** | Client `100`-req window (`0x1431a4be9`), BDS live chunk `102,400 B` (`{measured}`) | Serve all `100` concurrent requests asynchronously (mind `1.26.30+` flood sensitivity) `{inferred}` |
 
+### 4.5 Next-Level Levers: Compression Benchmark, Burst-Trim Trials, Hidden Properties, and 4-Tier Architecture
+
+#### Go Compression Micro-Benchmark (`2,490,017 B` Real Join Burst, 20-Run Median) `{measured}`
+
+Measured in Go on the real captured join burst (`trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`). Standalone `AvailableCommandsPacket` (`406,237 B`) measured: `zlib_7` `88,538 B` (`17.83`/`1.86 ms`), `zlib_4` `93,038 B` (`5.07`/`1.89 ms`), `zlib_1` `110,760 B` (`2.53`/`2.02 ms`), `snappy` `143,170 B` (`0.65`/`0.23 ms`). `{measured}`
+
+| Algorithm | Compressed | % of Raw | vs `zlib-7` | Encode Median (MB/s) | Decode Median (MB/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `zlib_level_7` (BDS) | `328,744 B` | `13.20%` | `0.00%` | `51.2494 ms` (`46.34`) | **`5.2006 ms`** (`456.61`) |
+| `zlib_level_4` | `356,694 B` | `14.32%` | `+8.50%` | `20.1933 ms` (`117.60`) | `6.2010 ms` (`382.95`) |
+| `zlib_level_1` | `413,938 B` | `16.62%` | `+25.91%` | `10.1136 ms` (`234.80`) | `7.5684 ms` (`313.76`) |
+| `snappy` | `509,826 B` | `20.47%` | `+55.08%` | **`2.0472 ms`** (`1,159.96`) | **`1.0186 ms`** (`2,331.30`) |
+
+- **Key insight**: When pre-compressing a static join burst once at startup, **`zlib level 7`** beats `level 1` on **both** wire size (`328,744 B` vs `413,938 B`) and client decode (**`5.20 ms` vs `7.57 ms`**). Reserve **`snappy`** (**`25×`** faster encode, **`5.1×`** faster decode, at **`+55.08%` / `+181,082 B`** wire bytes) for dynamic CPU-bound traffic. `{measured}`, `{inferred}`
+
+#### Live Burst-Trim Findings (`bds-1-26-71-next-level-opt.json`) `{measured}`
+
+- **`config/commands.json` (`0 B` delta)**: Setting 30 common vanilla commands to `"internal"` left BDS `1.26.71.1`'s `AvailableCommandsPacket (76)` at **`406,237 B` raw (`0 B` delta)** (`burst_raw=2,490,020 B`, `burst_wire=328,791 B`); `allow-cheats=true`+`operator` and `false`+`visitor` were likewise `406,237 B`. `{measured}`
+- **`view-distance` sweep (`4/6/8/12`, `csgen=true`, `ratio=Disabled`)**: `vd=4` (clamped `r=5`), `6`, `8`, and `12` all sent the exact same **`51`-chunk (`123,014 B` raw)** initial ring (`wire_bytes_in` `356,818–358,176 B`, `spawn` `2,477.2–2,534.9 ms`). Lowering `view-distance` alone does not shrink the `csgen=true` join burst. `{measured}`
+- **`compression-threshold` sweep (`1 → 1024`)**: `zlib` stayed flat at **`356,559–358,341 B`** while shifting batches from `zlib=25 / 0xff=44` to `zlib=13 / 0xff=58`; `snappy` stayed flat at **`578,904–580,565 B`** while shifting `snappy=20 / 0xff=49` to `snappy=15 / 0xff=52`. Raising the threshold cuts per-packet compression overhead with negligible wire cost. `{measured}`, `{inferred}`
+
+#### Hidden BDS `server.properties` Levers & Top-5 Packet Gates `{code}`
+
+- **Hidden `server.properties` keys (`0x816fb0..0x81b4f4`, 176 string refs vs 74 shipped)**: `enable-script` (`+0x488`, default `1` — disables script runtime), `server-wakeup-frequency` (`+0x100`, divisor of `1,000,000` µs at `0x7f65d0`), `raknet-joinflood-protection` (`+0x5ea`, default `0`, copied to `NetworkSystemOptions+0x14c8` at `0x7f4f39`), `minecraft-services-timeout` (`+0xe4`, default `60` s, clamped `[0, 600]`), `allow-unconnected-pings` (`+0x5eb`, default `1`), `nethernet-log-level` (`+0x1e0`, default `1`), `http-log-level` (`+0x1e4`, default `2`), `disable-emote-chat` (`+0x5db`), `enable-packet-rate-limiter` (`+0xf4`, default `0`), and `enable-packet-receipt-eventing` (`+0xf5`, default `0`). `{code}`
+- **Top-5 burst packet gates (`_sendAdditionalLevelData` `0x121ff40..0x1222b8c`)**:
+  - `FeatureRegistryPacket (191)` (`139,733 B`): **100% gated on `clientSideGen`** (`0x1222592: cmp [rbp+0x1b67], 0; je 0x12226ab`). Omitting it saves `139.7 KB` raw on custom void/static lobbies, though disabling `csgen` on vanilla BDS triggers the `545`-chunk burst. `{code}`, `{inferred}`
+  - `BiomeDefinitionListPacket (122)` (`338,760 B`): **2-slot cached** at `[ServerNetworkHandler + r13*8 + 0x520]` (`0x1221d9d`), indexed by `clientSideGen`. `{code}`
+  - `JigsawStructureDataPacket (313)` (`209,537 B`): **Unconditional** when `level->vtable[+0x2e8]()->[+0x2b8] != nullptr` (`0x122041e..0x122048e`; no property gate). `{code}`
+  - `AvailableCommandsPacket (76)` (`406,237 B`): Built per-player (`0xae6e00`, no shipped `config/commands.json`); `CraftingDataPacket (52)` (`1,075,195 B`): cloned at `0x3cfcf17` (no vanilla BDS skip switch). `{code}`
+
+#### 4-Tier Deployment Architecture Takeaways (`native-notes/bedrock-join-speed-architecture-survey.md`)
+
+- **1. Vanilla BDS**: `PackOptimizerConfigPath` (`__brarchive/`), `view-distance`/`ticking-distance`/`compression-threshold=512`/`content-log-file-enabled=false`. Note that `transport-recovery-profile=fast` is **undocumented in shipped `server.properties`** even though BDS `1.26.71.1` parses it and emits `SCTPRecoveryProfile=1` on the wire — verify across target versions. `{code}`, `{measured}`, `{inferred}`
+- **2. BDS + Pack / CDN / Plugin**: `ResourcePacksInfoPacket` CDN offload (`immutable` long cache vs short TTL on `manifest.json`, `Accept-Ranges: bytes`, HTTP/2·3), `identity` (no edge re-compression) for DEFLATE `.mcpack`/PNG/OGG vs **`br`/`gzip`** for uncompressed `.brarchive`/`STORE`, companion unencrypted media pack + small encrypted logic pack, `subpacks` (`memory_tier`), `textures_list.json`, atlas `padding >= 2^(n-1)`, `pngquant`+`oxipng --anim`, mono OGG + `stream: true`, Endstone native compression/event bypass, and LeviOptimize async chunks. `{inferred}`
+- **3. Reverse Proxy (WaterdogPE / gophertunnel)**: `pack_cache_size`, **`prefer_fast_transfer: true`**, shared pack hashes across transfers, CDN URL rewriting, `brpak` `STORE` + HTTP `br`/`gzip`, progressive `ChunkRadiusUpdated` ramp (`2–3 → target`), gated `CreativeContent`/permission-filtered `AvailableCommands`/lazy `PlayerListPacket` skins. **Warning**: NetherNet uses **Full ICE gathering** (no Trickle ICE), so dead STUN/TURN candidates can stall joins for **~15 s**; budget path MTU for `IP+UDP+DTLS+SCTP` overhead. `{inferred}`
+- **4. Custom Server (Dragonfly / PocketMine-MP)**: Extend `CraftingDataCache` startup pre-serialization to `ItemRegistry`/`BiomeDefinitionList`/`AvailableCommands`, use goroutine-parallel chunk encoding, and pair pre-compressed `zlib level 7` static bursts with `0xFF`/Snappy (verify AVX2) or Zlib `level 1–3` for dynamic traffic. `{inferred}`
+
 ## 5. What Remains Unlocated and Unmeasured
 
 - **Unlocated statically**:
@@ -393,6 +430,8 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | Spawn-gate ECS components | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 Reference notes and data:
+- `native-notes/client-bds-1-26-71-next-level-join-levers.md`
+- `native-notes/bedrock-join-speed-architecture-survey.md`
 - `native-notes/client-bds-1-26-71-join-audit-addendum.md`
 - `native-notes/client-1-26-71-join-dag-and-assets.md`
 - `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`
@@ -402,6 +441,7 @@ Reference notes and data:
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
 - `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
 - `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`

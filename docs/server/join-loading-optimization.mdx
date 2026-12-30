@@ -356,6 +356,43 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 | **`SCTPRecoveryProfile=1` & `XXH64` 허브 블롭** | `0x0e36b80` `(60,5,50,1000)`, `ClientCacheBlobStatus` `5 ms`/최대 `4,095`개 (`{코드}`) | 프록시 `NetworkSettings`에 `1` 송출; 허브/로비 청크를 결정론적 동일 페이로드로 유지 `{추론}` |
 | **비동기 팩 청크 송신** | Client `100`개 병렬 요청 윈도우(`0x1431a4be9`), BDS 실측 `102,400 B` (`{실측}`) | CDN 미사용 시 `100`개 동시 요청을 비동기로 처리(`1.26.30+` 과잉 플러딩 실패 주의) `{추론}` |
 
+### 4.5 차세대 최적화 레버: 압축 벤치마크·버스트 트림·숨겨진 속성·4계층 아키텍처
+
+#### Go 압축 마이크로벤치마크 (`2,490,017 B` 실제 조인 버스트, 20회 중앙값) `{실측}`
+
+실제 캡처한 조인 버스트(`trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`)를 Go로 측정한 결과다. 단독 `AvailableCommandsPacket` (`406,237 B`)은 `zlib_7` `88,538 B`(`17.83`/`1.86 ms`), `zlib_4` `93,038 B`(`5.07`/`1.89 ms`), `zlib_1` `110,760 B`(`2.53`/`2.02 ms`), `snappy` `143,170 B`(`0.65`/`0.23 ms`)였다. `{실측}`
+
+| 알고리즘 | 압축 크기 | 원본 대비 | `zlib-7` 대비 | 인코드 중앙값 (MB/s) | 디코드 중앙값 (MB/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `zlib_level_7` (BDS) | `328,744 B` | `13.20%` | `0.00%` | `51.2494 ms` (`46.34`) | **`5.2006 ms`** (`456.61`) |
+| `zlib_level_4` | `356,694 B` | `14.32%` | `+8.50%` | `20.1933 ms` (`117.60`) | `6.2010 ms` (`382.95`) |
+| `zlib_level_1` | `413,938 B` | `16.62%` | `+25.91%` | `10.1136 ms` (`234.80`) | `7.5684 ms` (`313.76`) |
+| `snappy` | `509,826 B` | `20.47%` | `+55.08%` | **`2.0472 ms`** (`1,159.96`) | **`1.0186 ms`** (`2,331.30`) |
+
+- **핵심 통찰**: 정적 조인 버스트를 기동 시 **1회 사전 압축**할 때는 **`zlib level 7`**이 `level 1`보다 와이어 크기(`328,744 B` vs `413,938 B`)와 클라이언트 디코드(**`5.20 ms` vs `7.57 ms`**) **양쪽 모두**에서 앞선다. 동적 CPU 병목 트래픽에만 **`snappy`**(인코드 **`25×`**, 디코드 **`5.1×`** 빠름, 와이어 **`+55.08%` / `+181,082 B`**)를 사용한다. `{실측}`, `{추론}`
+
+#### 라이브 버스트 트림 실측 (`bds-1-26-71-next-level-opt.json`) `{실측}`
+
+- **`config/commands.json` (`0 B` 델타)**: 바닐라 명령어 30개를 `"internal"`로 지정해도 BDS `1.26.71.1`의 `AvailableCommandsPacket (76)`은 **`406,237 B` raw (`0 B` 변화)**였고(`burst_raw=2,490,020 B`, `burst_wire=328,791 B`), `allow-cheats=true`+`operator` 및 `false`+`visitor`도 동일했다. `{실측}`
+- **`view-distance` 스윕 (`4/6/8/12`, `csgen=true`, `ratio=Disabled`)**: `vd=4`(`r=5` 클램프)·`6`·`8`·`12` 모두 동일한 **`51`청크(`123,014 B` raw)** 초기 링을 보냈다(`wire_bytes_in` `356,818–358,176 B`, `spawn` `2,477.2–2,534.9 ms`). `csgen=true` 환경에서는 `view-distance`만 줄여도 초기 버스트가 감소하지 않는다. `{실측}`
+- **`compression-threshold` 스윕 (`1 → 1024`)**: `zlib`은 총 수신량이 **`356,559–358,341 B`**로 평탄한 채 압축 배치가 `zlib=25 / 0xff=44` → `zlib=13 / 0xff=58`로 이동했고, `snappy`는 **`578,904–580,565 B`**로 평탄한 채 `snappy=20 / 0xff=49` → `snappy=15 / 0xff=52`로 이동했다. 임계값을 높이면 와이어 손실 없이 소형 패킷 압축 오버헤드만 줄어든다. `{실측}`, `{추론}`
+
+#### 숨겨진 BDS `server.properties` 레버와 상위 5개 패킷 게이트 `{코드}`
+
+- **숨겨진 `server.properties` 키 (`0x816fb0..0x81b4f4`, 배포판 74개 대비 176개 문자열 참조)**: `enable-script`(`+0x488`, 기본 `1` — 스크립트 런타임 비활성화), `server-wakeup-frequency`(`+0x100`, `0x7f65d0`에서 `1,000,000` µs 제수), `raknet-joinflood-protection`(`+0x5ea`, 기본 `0`, `0x7f4f39`에서 `NetworkSystemOptions+0x14c8`로 복사), `minecraft-services-timeout`(`+0xe4`, 기본 `60` s, `[0, 600]` 클램프), `allow-unconnected-pings`(`+0x5eb`, 기본 `1`), `nethernet-log-level`(`+0x1e0`, 기본 `1`), `http-log-level`(`+0x1e4`, 기본 `2`), `disable-emote-chat`(`+0x5db`), `enable-packet-rate-limiter`(`+0xf4`, 기본 `0`), `enable-packet-receipt-eventing`(`+0xf5`, 기본 `0`). `{코드}`
+- **상위 5개 버스트 패킷 게이트 (`_sendAdditionalLevelData` `0x121ff40..0x1222b8c`)**:
+  - `FeatureRegistryPacket (191)` (`139,733 B`): **`clientSideGen`에 100% 게이팅**(`0x1222592: cmp [rbp+0x1b67], 0; je 0x12226ab`). 커스텀 빈/정적 로비에서는 생략 시 `139.7 KB`를 절감하지만 바닐라 BDS에서는 `545`청크 폭증으로 순손실이다. `{코드}`, `{추론}`
+  - `BiomeDefinitionListPacket (122)` (`338,760 B`): `ServerNetworkHandler` **`[+r13*8 + 0x520]` 2슬롯 캐시**(`0x1221d9d`, `clientSideGen` 인덱스). `{코드}`
+  - `JigsawStructureDataPacket (313)` (`209,537 B`): `level->vtable[+0x2e8]()->[+0x2b8] != nullptr`이면 **무조건 전송**(`0x122041e..0x122048e`, 속성 게이트 없음). `{코드}`
+  - `AvailableCommandsPacket (76)` (`406,237 B`): 플레이어별 생성(`0xae6e00`, 배포판 `config/commands.json` 없음); `CraftingDataPacket (52)` (`1,075,195 B`): `0x3cfcf17` 복제(바닐라 BDS 생략 스위치 없음). `{코드}`
+
+#### 4계층 배포 아키텍처 요약 (`native-notes/bedrock-join-speed-architecture-survey.md`)
+
+- **1. 바닐라 BDS**: `PackOptimizerConfigPath`(`__brarchive/`), `view-distance`/`ticking-distance`/`compression-threshold=512`/`content-log-file-enabled=false`. `transport-recovery-profile=fast`는 BDS `1.26.71.1` 바이너리가 파싱해 와이어 `SCTPRecoveryProfile=1`로 반영하지만, **배포판 `server.properties`에는 문서화되지 않은 비공식 키**이므로 버전에 따라 동작을 확인해야 한다. `{코드}`, `{실측}`, `{추론}`
+- **2. BDS + 팩/CDN/플러그인**: `ResourcePacksInfoPacket` CDN 오프로드(`immutable` 장기 캐시 vs `manifest.json` 단기 TTL, `Accept-Ranges: bytes`, HTTP/2·3), Deflate `.mcpack`/PNG/OGG는 `identity`(재압축 금지) vs 비압축 `.brarchive`/`STORE`는 **`br`/`gzip`**, 비암호화 대용량 미디어 팩 + 소형 암호화 로직 팩 분리, `subpacks`(`memory_tier`), `textures_list.json`, 아틀라스 `padding >= 2^(n-1)`, `pngquant`+`oxipng --anim`, 모노 OGG + `stream: true`, Endstone 네이티브 압축/이벤트 우회 및 LeviOptimize 비동기 청크. `{추론}`
+- **3. 리버스 프록시 (WaterdogPE · gophertunnel)**: `pack_cache_size`, **`prefer_fast_transfer: true`**, 서버 간 동일 팩 해시 공유, CDN URL 재작성, `brpak` `STORE` + HTTP `br`/`gzip`, 점진적 `ChunkRadiusUpdated` 확대(`2–3 → 목표`), `CreativeContent` 게이팅·권한별 `AvailableCommands` 필터·지연 `PlayerListPacket` 스킨. **경고**: NetherNet은 Trickle ICE 대신 **Full ICE 수집**을 쓰므로 응답 없는 STUN/TURN 후보가 섞이면 접속이 약 **15초** 멈출 수 있고, `IP+UDP+DTLS+SCTP` 오버헤드를 고려해 경로 MTU 여유를 확보해야 한다. `{추론}`
+- **4. 커스텀 서버 (Dragonfly · PocketMine-MP)**: `CraftingDataCache` 패턴의 **기동 시 사전 직렬화**를 `ItemRegistry`/`BiomeDefinitionList`/`AvailableCommands`까지 확장하고, 고루틴 병렬 청크 인코딩과 `0xFF`/Snappy(AVX2 확인 필수)/Zlib `level 1–3`·사전압축 `level 7` 혼합을 적용한다. `{추론}`
+
 ## 5. 아직 미확인·실측 대기 중인 항목
 
 - **정적 분석 미위치**:
@@ -393,6 +430,8 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 | 스폰 게이트 ECS 컴포넌트 | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 참고 노트 및 데이터:
+- `native-notes/client-bds-1-26-71-next-level-join-levers.md`
+- `native-notes/bedrock-join-speed-architecture-survey.md`
 - `native-notes/client-bds-1-26-71-join-audit-addendum.md`
 - `native-notes/client-1-26-71-join-dag-and-assets.md`
 - `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`
@@ -402,6 +441,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
 - `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
 - `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`
