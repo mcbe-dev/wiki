@@ -532,3 +532,7 @@
 ## tabor
 
 [Summon choices, cast signals and teleport timing](tabor.md)
+
+## cadence
+
+[Timer queues, interval rearming and after callbacks](cadence.md)
