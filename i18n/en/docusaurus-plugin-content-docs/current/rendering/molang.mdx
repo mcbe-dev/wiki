@@ -286,6 +286,44 @@ There are 61. Trigonometric functions use degrees. All 30 `ease_*` functions tak
 | `math.sqrt(value)` | square root |
 | `math.trunc(value)` | round toward zero |
 
+## Turn wheels forward and backward
+
+**Keep the last position and project the displacement onto the vehicle's forward axis.** `query.ground_speed` gives the same result for equal speeds in opposite directions. If you already use a controller with separate states, check the transition out of reverse. A transition back to the same state will never return to forward.
+
+| Half a block forward facing +Z | Half a block backward facing +Z |
+| --- | --- |
+| ![The vehicle faces left. The yellow dots moved left of the hubs.](/img/design/addon-runtime/tread/plus.png) | ![From the same side the dots moved right of the hubs.](/img/design/addon-runtime/tread/minus.png) |
+
+The [demo pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#tread) works without scripts. Enable commands in a fresh flat world, run `/summon aw:tread ~ ~ ~3 0 0` and ride it. Face forward and press W, S, A and D separately. Watch the yellow dots on the wheels and the light on the rear. It turns [green going forward](/img/design/addon-runtime/tread/drive.jpg), [red in reverse](/img/design/addon-runtime/tread/reverse.jpg) and yellow [at rest](/img/design/addon-runtime/tread/watchstop.png) or [sliding sideways](/img/design/addon-runtime/tread/slide.jpg).
+
+Put these `scripts` under `description` in the resource pack's client entity. Reserve the variable names and run the calculation in one place. Repeating it in the same frame would give zero the second time.
+
+import Tread from '@site/src/examples/Tread.mdx';
+
+<Tread />
+
+- [`q.position`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position?view=minecraft-bedrock-stable) takes axis 0 for X and 2 for Z. Use the current coordinates as the initial previous position. Compute both differences before updating it.
+- [`q.body_y_rotation`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_body_y_rotation?view=minecraft-bedrock-stable) gives a heading of +Z at 0° and −X at 90°. Positive `v.step` means forward and negative means reverse. Pass degrees directly to `math.sin` and `math.cos`. Body yaw keeps head turns from changing wheel motion.
+- The [model](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/tread.mjs) faces −Z with axles along X. Map `animations.roll` to `animation.tread.wheels`, put each wheel pivot at its hub and use `["v.spin", 0, 0]` for each wheel bone's `rotation` in a looping animation. A radius of 6/16 block gives `180 / (π × 0.375)` degrees per block. The input is already a distance. Multiplying again by time or frame rate would change the result.
+- `v.roll` advances the wheels. `v.travel` keeps the sign for about 0.1 seconds between small changes for the indicator. The example uses thresholds of 0.005 and 1.5. The light can miss small movements and the wheels skip large steps. Small teleports can still look like driving.
+
+**The lab puts four lights on each vehicle.** Windows release 1.26.71.1, local Creative, experiments off, stable `@minecraft/server` 2.12.0 in the lab only. From the rear, read speed, the position difference computed above, [movement direction](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_movement.direction?view=minecraft-bedrock-stable) and [position delta](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position_delta?view=minecraft-bedrock-stable) from left to right. Project the last three onto the forward axis. Each lab light retains the sign of the sample with the greatest magnitude after the vehicle stops.
+
+![Only the second light distinguishes forward from reverse among the five vehicles.](/img/design/addon-runtime/tread/p0.png)
+
+| Vehicles from left | Speed | Computed | `movement_direction` | `position_delta` |
+| --- | --- | --- | --- | --- |
+| Forward | Green | Green | Yellow | Yellow |
+| Reverse | Green | Red | Yellow | Yellow |
+| Right and left | Green | Yellow | Yellow | Yellow |
+| Stationary | Yellow | Yellow | Yellow | Yellow |
+
+- The lab corrected horizontal velocity or set the position every tick. All 50 vehicles at 0°, [90°](/img/design/addon-runtime/tread/p90.png), −90°, 180° and [45°](/img/design/addon-runtime/tread/s45.png) matched the table at input 0.06. Yellow means the sample stayed within its threshold. Neither query is proven to return exactly zero. At input 0.005 even the computed forward and reverse lights stayed yellow.
+- The run with [17 ticks of W](/img/design/addon-runtime/tread/forward.png) moved 8.61234 blocks forward and the one with [21 ticks of S](/img/design/addon-runtime/tread/back.png) moved 2.65970 blocks back. [A for 16 ticks](/img/design/addon-runtime/tread/a1.png) and D for 16 ticks each moved 4.05286 blocks sideways with an absolute forward component at most 0.00001 block. Distances include coasting.
+- [At rest](/img/design/addon-runtime/tread/still.png) the yellow dots pointed up. After half a block forward they were 76.15° and 76.59° to the left. In reverse they were 76.68° and 76.12° to the right. These are estimates from pixel centers.
+
+Player animations, wings, resuming rendering after a pause and remote servers are untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tread.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tread.md)
+
 ## Query list
 
 All 320 (319 regular and 1 experimental) are listed alphabetically. The descriptions are short rewrites, not the original text, and parameters and special values are kept as they are. A "1 if ..., else 0" description means 1.0 when true and 0.0 otherwise. "Deprecated" in the notes is what the document marks DEPRECATED, and "Unavailable from min_engine_version N" is the document's wording that a pack declaring that version or higher cannot use it. `{docs}`
@@ -375,7 +413,7 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.get_pack_setting` | value of a pack setting slider (argument is its name) | resource pack only |
 | `query.get_root_locator_offset` | one axis of a locator offset on the root model |  |
 | `query.graphics_mode_is_any` | 1 if the client graphics mode is any argument ('simple', 'fancy', 'deferred', 'raytraced') | resource pack only |
-| `query.ground_speed` | ground speed in m/s |  |
+| `query.ground_speed` | ground speed in m/s | [Distinguish forward and reverse](#turn-wheels-forward-and-backward) |
 | `query.had_component_group` | for entity property defaults only; 1 if the data was saved with that component group | behavior pack only |
 | `query.has_all_biome_tags` | whether the biome at the placement position has all given tags |  |
 | `query.has_any_biome_tags` | whether the biome at the placement position has any given tag |  |

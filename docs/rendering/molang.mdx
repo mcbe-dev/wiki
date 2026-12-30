@@ -286,6 +286,44 @@ v.a = v.b;
 | `math.sqrt(value)` | 제곱근 |
 | `math.trunc(value)` | 0 방향으로 버림 |
 
+## 바퀴를 전진과 후진에 맞춰 돌리기
+
+**이전 위치를 저장하고, 이동량에서 차체가 향하는 쪽의 성분만 구한다.** `query.ground_speed`는 전진과 후진의 속력이 같으면 구별하지 못한다. 애니메이션 컨트롤러에서 전진과 후진을 나눴다면 후진 상태의 전환 대상도 확인한다. 다시 후진을 가리키면 양수가 되어도 전진 상태로 돌아오지 않는다.
+
+| +Z를 보고 반 칸 전진 | +Z를 보고 반 칸 후진 |
+| --- | --- |
+| ![왼쪽을 향한 차량의 노란 점이 축 왼쪽으로 돌아갔다.](/img/design/addon-runtime/tread/plus.png) | ![같은 쪽에서 본 노란 점이 축 오른쪽으로 돌아갔다.](/img/design/addon-runtime/tread/minus.png) |
+
+[시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#tread)은 스크립트 없이 동작한다. 명령을 켠 새 평지에서 `/summon aw:tread ~ ~ ~3 0 0`으로 부르고 탄다. 앞을 보고 W, S, A, D를 따로 눌러 본다. 바퀴의 노란 점과 차 뒤의 표시등을 함께 본다. 표시등은 [전진할 때 초록](/img/design/addon-runtime/tread/drive.jpg), [후진할 때 빨강](/img/design/addon-runtime/tread/reverse.jpg), [정지](/img/design/addon-runtime/tread/watchstop.png)와 [옆미끄럼](/img/design/addon-runtime/tread/slide.jpg) 때 노랑이다.
+
+리소스 팩의 클라이언트 엔티티에서 `description` 안에 다음 `scripts`를 넣는다. 전용 변수 이름을 쓰고 한 곳에서만 실행한다. 같은 화면에서 이 계산을 두 번 하면 두 번째 차이는 0이 된다.
+
+import Tread from '@site/src/examples/Tread.mdx';
+
+<Tread />
+
+- [`q.position`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position?view=minecraft-bedrock-stable)의 0번 축은 X, 2번은 Z다. 첫 화면에는 현재 좌표를 이전 값으로 대신한다. 두 차이를 먼저 구한 다음에 위치를 갱신한다.
+- [`q.body_y_rotation`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_body_y_rotation?view=minecraft-bedrock-stable)이 0도일 때 앞은 +Z, 90도일 때는 −X다. 따라서 `v.step`이 양수면 전진, 음수면 후진이다. `math.sin`과 `math.cos`에 도 단위 그대로 넣는다. 머리만 돌려도 바퀴가 바뀌지 않도록 차체의 각도를 쓴다.
+- 모델의 앞이 −Z이고 바퀴 축이 X인 [예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/tread.mjs)에서는 `animations.roll`을 `animation.tread.wheels`에 연결하고 바퀴마다 중심에 피벗을 둔다. 루프 애니메이션에서 각 본의 `rotation`은 `["v.spin", 0, 0]`이다. 반지름이 6/16블록이므로 한 블록에 `180 / (π × 0.375)`도씩 돈다. 이미 이동 거리이므로 시간이나 초당 프레임 수를 한 번 더 곱하지 않는다.
+- `v.roll`은 회전용이다. `v.travel`은 방향 표시용으로 작은 변화 사이에 약 0.1초 동안 부호를 유지한다. 0.005와 1.5는 이 예제의 문턱이다. 작은 이동은 표시등이 무시할 수 있고 큰 이동은 회전도 건너뛴다. 작은 순간이동과 실제 주행을 구별하지 못한다.
+
+**같은 차에 네 개의 표시등을 달았다.** Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 실측판만 안정 `@minecraft/server` 2.12.0이다. 차 뒤에서 읽는 네 칸은 왼쪽부터 속력, 직접 구한 위치 차이, [이동 방향](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_movement.direction?view=minecraft-bedrock-stable), [위치 변화량](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position_delta?view=minecraft-bedrock-stable)이다. 속력 외에는 모두 차체의 앞 방향으로 투영했다. 실측판은 정지한 뒤에도 절댓값이 가장 컸던 변화의 색을 남긴다.
+
+![다섯 대 중 앞과 뒤의 두 번째 램프만 초록과 빨강으로 갈린다.](/img/design/addon-runtime/tread/p0.png)
+
+| 왼쪽부터의 차량 | 속력 | 직접 계산 | `movement_direction` | `position_delta` |
+| --- | --- | --- | --- | --- |
+| 전진 | 초록 | 초록 | 노랑 | 노랑 |
+| 후진 | 초록 | 빨강 | 노랑 | 노랑 |
+| 오른쪽·왼쪽 | 초록 | 노랑 | 노랑 | 노랑 |
+| 정지 | 노랑 | 노랑 | 노랑 | 노랑 |
+
+- 수평 속도를 보정하거나 매 틱 위치를 지정했다. 입력 0.06으로 0도, [90도](/img/design/addon-runtime/tread/p90.png), −90도, 180도, [45도](/img/design/addon-runtime/tread/s45.png)를 시험한 50대에서 표와 같았다. 노랑은 각 문턱 이하다. 두 쿼리가 항상 0이라는 뜻은 아니다. 입력 0.005로 낮춘 대조에서는 직접 구한 차이도 전후를 표시하지 못했다.
+- [W를 누른 17틱](/img/design/addon-runtime/tread/forward.png)이 포함된 기록에서는 앞으로 8.61234블록, [S를 누른 21틱](/img/design/addon-runtime/tread/back.png)이 포함된 기록에서는 뒤로 2.65970블록 이동했다. [A를 누른 16틱](/img/design/addon-runtime/tread/a1.png)과 D를 누른 16틱은 각각 4.05286블록 옆으로 이동했지만 전후 성분은 절댓값 0.00001블록 이하였다. 거리는 관성을 포함한다.
+- [정지할 때](/img/design/addon-runtime/tread/still.png)는 노란 점이 위에 있었다. 반 칸 전진하면 두 점이 왼쪽으로 76.15도와 76.59도, 후진하면 오른쪽으로 76.68도와 76.12도 돌아갔다. 화면 픽셀 중심으로 읽은 근삿값이다.
+
+플레이어 애니메이션, 날개, 렌더가 멈췄다가 재개되는 경우와 원격 서버는 시험하지 않았다. [실측](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tread.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tread.md)
+
 ## 쿼리 목록
 
 320개(일반 319개와 실험 1개)를 이름순으로 적는다. 설명은 원문이 아니라 짧게 다시 쓴 것이고 인수와 특수 값은 그대로 두었다. "1 또는 0" 표기는 참이면 1.0, 아니면 0.0을 돌려준다는 뜻이다. 비고의 "폐기 예정"은 문서가 DEPRECATED로 표시한 것이고, "min_engine_version N 이상에서 사용 불가"는 팩이 그 버전 이상을 지정하면 쓸 수 없다는 문서의 표기다. `{문서}`
@@ -375,7 +413,7 @@ v.a = v.b;
 | `query.get_pack_setting` | 팩 설정 슬라이더 값(인수는 슬라이더 이름) | 리소스팩 전용 |
 | `query.get_root_locator_offset` | 루트 모델의 로케이터 오프셋 축 값 |  |
 | `query.graphics_mode_is_any` | 클라이언트 그래픽 모드가 인수('simple', 'fancy', 'deferred', 'raytraced') 중 하나면 1 | 리소스팩 전용 |
-| `query.ground_speed` | 지면 속도(m/s) |  |
+| `query.ground_speed` | 지면 속도(m/s) | [전진과 후진 구별하기](#turn-wheels-forward-and-backward) |
 | `query.had_component_group` | 엔티티 프로퍼티 기본값 계산 전용. 저장 당시 해당 컴포넌트 그룹이 있었으면 1 | 행동팩 전용 |
 | `query.has_all_biome_tags` | 현재 배치 위치의 바이옴이 태그를 모두 가졌는지 |  |
 | `query.has_any_biome_tags` | 현재 배치 위치의 바이옴이 태그 중 하나라도 가졌는지 |  |

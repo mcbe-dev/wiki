@@ -2366,3 +2366,34 @@ node --test scripts/twins.test.mjs
 ```
 
 [생성기](twins.mjs) · [측정 기록 170행](results/twins.json) · [화면 17장](../../static/img/design/addon-runtime/twins) · [짝 포인터와 저장 좌표 판독](../../native-notes/addon-runtime/twins.md)
+
+## tread
+
+차량의 전후진과 옆미끄럼을 구별한다. 두 변형은 UUID와 엔티티 ID를 공유하므로 월드를 나누고 한 번에 한 쌍만 쓴다.
+
+```sh
+node trials/addon-runtime/tread.mjs YardTractor.mcaddon
+node trials/addon-runtime/tread.mjs test-tread lab
+node --test scripts/tread.test.mjs
+```
+
+Windows 정식 1.26.71.1 로컬 크리에이티브 평지에서 명령 허용, 실험과 멀티플레이 끔, 다른 팩 없음. `min_engine_version`은 1.26.70이다. 실측판만 안정 `@minecraft/server` 2.12.0을 쓴다. 시연판은 스크립트가 없다. 압축 안의 두 팩을 직접 월드에 적용하는 구성으로 시험했다. OS에서 파일을 열어 가져오는 경로는 시험하지 않았다.
+
+**시연판**은 평평하고 빈 곳에 `/summon aw:tread ~ ~ ~3 0 0`으로 부른다. 상호작용하거나 `/ride @s start_riding @e[type=aw:tread,c=1] teleport_rider`로 타고 W·S·A·D를 따로 누른다. 위쪽 한 칸은 앞·뒤·중립을 초록·빨강·노랑으로 보여 준다. 측면에서 볼 때는 카메라로 위치를 잡고 마지막에 `/camera @s clear`로 해제한다.
+
+**실측판**은 바닥 윗면이 Y = −60인 빈 평지 전용이다. 아래 영역의 바닥을 바꾼다. 플레이어는 남쪽(+Z)을 본다.
+
+```text
+/tp @s 0.5 -60 -7 0 0
+/fill -18 -61 -9 18 -61 9 gray_concrete
+/camera @s set minecraft:free pos 0.5 -42 0.5 rot 90 0
+/scriptevent aw:tread set push 0 0.06 p0
+```
+
+- `set <push|step> <yaw> <크기> <이름>`은 다섯 대를 만들고 25틱에 기록을 켠 다음 36틱부터 이동시킨다. 크기가 0.08보다 크면 12틱, 그 외에는 25틱이다. 6초 이상 기다린 뒤 위에서 찍는다. 다음 세트를 시작하면 직전 차량은 지운다. `push`는 매 틱 수평 속도와 목표의 차만큼 힘을 주고 `step`은 매 틱 목적지로 옮긴다. 입력 크기와 실제 이동 거리가 다를 수 있다.
+- 위 화면의 차량은 왼쪽부터 전진, 후진, 오른쪽, 정지, 왼쪽이다. 각 차의 뒤에서 앞을 볼 때 왼쪽부터 속력, 위치 차이, 이동 방향, 위치 변화량 순이다. 차와 함께 표시등도 회전한다. 문턱은 각각 0.08, 0.005, 0.1, 0.005다. 실측판에서만 절댓값이 가장 컸던 부호를 남겨 정지 후에도 색을 확인할 수 있다.
+- `set step 0 0.02 pins`로 반 칸 이동을 시험한다. +X에서 −X를 향해 축 높이 Y = −59.625로 맞춘다. 정지·전진·후진의 (X, Z)는 각각 (−1.8, 0.5), (16.2, 1.0), (10.2, 0.0)이다. 차 앞쪽은 화면 왼쪽이다. 바퀴의 주황 중심에서 노란 점까지를 위쪽 기준으로 잰다.
+- `/scriptevent aw:tread seat` 다음 `/scriptevent aw:tread record w1`을 보내고 W를 한 번 유지한 뒤 뗀다. 기록 시작 4틱 뒤부터 색이 남고 115틱 동안 입력과 상태를 기록한다. 장면별로 이름을 바꾸고 각 키를 따로 비교한다. `/scriptevent aw:tread clear`와 `/camera @s clear`로 끝낸다.
+- [로그](results/tread.json)는 `[tread]` 뒤 JSON 중 빈 패딩을 뺀 자료와 화면 판독을 분리했다. 시간은 월드 안의 틱이다. [생성기](tread.mjs) · [실측 제어](tread-lab.js) · [쿼리 판독](../../native-notes/addon-runtime/tread.md) · [화면](../../static/img/design/addon-runtime/tread)
+
+원본 PNG를 다시 읽으려면 Python, NumPy와 OpenCV가 있는 환경에서 `python trials/addon-runtime/tread-measure.py`를 실행한다. 14장에 있는 표시등 280개와 측면 화면 세 장의 바퀴 여섯 개를 비교한다. 이 단계는 저장한 화면의 판독이며 새 게임 실행과 구분한다.
