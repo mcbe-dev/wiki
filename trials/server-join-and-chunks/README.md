@@ -28,6 +28,7 @@
 | [bds-1-26-71-next-level-opt.json](./bds-1-26-71-next-level-opt.json) | `config/commands.json` 효과 검증·`view-distance`(`4/6/8/12`) 스윕·`compression-threshold`(`1..1024`) 스윕·Go `2.49 MB` 버스트 압축 마이크로벤치 원본 (`{실측}`) |
 | [bds-1-26-71-hidden-keys.json](./bds-1-26-71-hidden-keys.json) | 숨겨진 `server.properties` 키 16케이스(`enable-script=false`, `server-wakeup-frequency`, `disable-persona`/`disable-custom-skins`/`disable-emote-chat`, 콜드/웜 기동, `FeatureRegistryPacket(191)` 게이트) 원본 (`{실측}`) |
 | [bds-1-26-71-block-perm-bench.json](./bds-1-26-71-block-perm-bench.json) | 커스텀 블록·퍼뮤테이션 `0..65,536` 13/13 라이브 스케일링(`E_50x1` vs `C_50x256`, `F_50x16_r16`/`r64`, `G_50x256_seq`) 및 Go `XXH64`/`FNV-1a-32` 마이크로벤치 원본 (`{실측}`) |
+| [bds-1-26-71-perm-micro-opt.json](./bds-1-26-71-perm-micro-opt.json) | 퍼뮤테이션 마이크로 최적화 25/25 라이브 케이스(상태 타입·길이·OR 병합 `2.64×`·`q.` vs `query.`·10종 컴포넌트 와이어 감사·트레이트 vs 수동·`1×256` vs `16×16` 분할) 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -278,6 +279,17 @@ Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백, `format_versio
 - **붕괴 아키텍처 (`E_50x1` vs `C_50x256`)**: `50×256` → `50×1` 축소 시 기동 **`-228.37 ms`**, steady RAM **`-22.62 MB`**, peak RAM **`-19.93 MB`**, `StartGame` raw **`-6,298 B`** 절감. `{실측}`
 - **`G_50x256_seq` (`block-network-ids-are-hashes=false` vs `C_50x256`)**: 체크섬(`14933815827708468062`) 동일, `StartGame` raw `+1 B`, 기동 `-290.64 ms`, steady RAM `-3.15 MB`, 배치 와이어 `-7,431 B`, `CraftingData` `-5,872 B`, `CreativeContent` `-2,454 B`. `{실측}`
 - **Go `XXH64`/`FNV-1a-32` 순수 해시 CPU 마이크로벤치(10회 중앙값, 평균 `52–53 B`)**: `65,536` 퍼뮤테이션 기준 `XXH64` **`1.203 ms`**(`18.35 ns/perm`), `FNV-1a-32` **`6.510 ms`**(`99.33 ns/perm`). `1,000`=`0.020`/`0.093 ms`, `10,000`=`0.152`/`0.968 ms`, `131,072`=`3.091`/`13.933 ms` — 순수 해시 CPU가 아닌 메모리 할당·가상 직렬화·`O(E)` Molang 파싱이 지배 병목임을 입증한다. `{실측}`
+
+## 실측 완료 (8) — 퍼뮤테이션 마이크로 최적화 25/25 케이스 (`bds-1-26-71-perm-micro-opt.json`)
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백, `format_version: "1.21.50"`, 콘텐츠 오류 `0`건)에서 **25/25 라이브 케이스**와 10종 컴포넌트 `StartGame` NBT 와이어 감사를 수행했다. `{실측}`
+
+- **상태 타입·카디널리티 (`50`블록, `800`퍼뮤테이션 동일 체크섬 `9889427898914779505`)**: `int[0..15]` == `int[1..16]` (`101,577 B`) < `str_enum_16` (`102,377 B`) < `bool×4` (`104,027 B`). `2×int[0..4]`는 유효 `25`개지만 밀집 슬롯 `8×8=64`개(`102,228 B`, 체크섬 `13861007278259397536`). `{실측}`
+- **상태 이름·값 길이**: `2d_long_str`(`132,829 B`)는 `2b_long_int`(`104,028 B`) 대비 `36 B` 긴 enum 값(`50×16`)으로 **`+28,801 B`** 증가했다(`2a_short_int` `101,577 B` vs `2c_short_str` `102,379 B`). `{실측}`
+- **규칙 OR 병합 및 `q.` vs `query.` (`50`블록 × `16`퍼뮤테이션, 기준 `3a_r0` `101,577 B`)**: `3b_r1_or16_q`(`128,928 B`, **`+27,351 B`**) vs `3c_r4_or4_q`(`137,878 B`, `+36,301 B`) vs `3d_r16_q`(`173,878 B`, **`+72,301 B`, `2.64×`**). `query.`를 `q.`로 축약하면 `3e_r16_query`(`177,077 B`) → `3d_r16_q`(`173,878 B`), `3f_r1_or16_query`(`132,127 B`) → `3b_r1_or16_q`(`128,928 B`)로 각각 **`-3,199 B`**(약 `-3,200 B`) 절감된다. `{실측}`
+- **컴포넌트 와이어 감사 (`4_component_wire_audit`, 10종 중 `7/10` 전송)**: `StartGame` NBT 전송 **`7종`**(`minecraft:collision_box`, `minecraft:destructible_by_mining`, `minecraft:friction`, `minecraft:geometry`, `minecraft:light_emission`, `minecraft:material_instances`, `minecraft:selection_box`), 서버 측 스트립 **`3종`**(`minecraft:flammable`, `minecraft:map_color`, `minecraft:loot`). `{실측}`
+- **트레이트 vs 수동 enum (`50`블록)**: `placement_direction(cardinal_direction)`(`109,477 B`) vs 수동(`102,227 B`) = **`+7,250 B` (`+145 B/blk`)**; `placement_direction(facing_direction)`(`109,478 B`) vs 수동(`102,527 B`) = **`+6,951 B` (`+139 B/blk`)** 와이어 오버헤드 발생. `{실측}`
+- **블록 분할 트레이드오프 (`256`총 퍼뮤테이션, 기준 `89,536 B`)**: `1×256`(`89,811 B`, **`+275 B`**) vs `16×16`(`93,383 B`, **`+3,847 B`, `14.0×`** 큰 `StartGame` 증분); 동일 `16`총 퍼뮤테이션의 `4×4`(`90,449 B`) vs `16×1`(`92,599 B`). `{실측}`
 
 ## 보류 항목 (PENDING)
 

@@ -89,9 +89,9 @@ uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Fi
         // 모든 BlockPermutation 포인터 순회 [block+0x228, block+0x230): 전체 O(P)
         for (const BlockPermutation* perm : block->permutations) {
             if (!perm) continue;
-            std::string serialized;
-            perm->vtable_f8->serializeState(serialized);
-            uint64_t h = XXH64(serialized.data(), serialized.size(), /*seed=*/0); // 0x140bbc9d0
+            // [perm+0xf8]은 CompoundTag; vtable[0x20] toString()은 "3 entries"(9 B, SSO 고정) 반환
+            std::string entryCountStr = perm->mSerializationId.toString();
+            uint64_t h = XXH64(entryCountStr.data(), entryCountStr.size(), /*seed=*/0); // 0x140bbc9d0
             digestBytes.push_back(static_cast<uint8_t>(h & 0xFF));
         }
     }
@@ -99,8 +99,9 @@ uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Fi
 }
 ```
 
+- **체크섬 내부 힙 할당 정정 (`Client 0x04d524d0` / `CompoundTag::toString()`)**: 기존 가정과 달리 `[perm+0xf8]`(`mSerializationId`)의 `vtable[0x20]`은 상태 문자열을 직렬화하지 않고 **`"{} entries"`**(항목 `3`개 = **`"3 entries"`, `9 B`**)만 포맷한다. 이는 MSVC `std::string` `15 B` SSO 안에 항상 들어가므로 **퍼뮤테이션별 힙 할당/해제가 `0`회**다(누적 문자열 `digestBytes`만 성장 시 재할당). `{코드}`
 - **엔진 내장 `65,536` 퍼뮤테이션 경고 (`Client 0x4d50460..0x4d509e2`, 호출자 `0x2080bc1`)**: RB-tree를 돌며 `[block + 0x228, block + 0x230)`의 비-null 퍼뮤테이션 수를 합산·정렬(`0x4dc4ad0`)해 `"Block permutation counts:"`를 기록하고, `0x4d508ce`에서 **`>= 0x10001` (`> 65,536`)**이면 `"World with over %i block permutations may degrade performance. Current..."` 경고를 출력한다. 메인 블록 초기화 헬퍼 `0x4d50a90`은 호출자 `5,276`개를 가진다. `{코드}`
-- **상태 곱집합 폭발**: 독립적인 16값 상태 4개를 한 블록에 넣으면 `16^4 = 65,536`개, 불리언 10개면 `2^10 = 1,024`개의 퍼뮤테이션이 생겨 `O(B log B + P)` 동기 비용과 힙 재할당이 급증한다. `{추론}`
+- **상태 곱집합 폭발**: 독립적인 16값 상태 4개를 한 블록에 넣으면 `16^4 = 65,536`개, 불리언 10개면 `2^10 = 1,024`개의 퍼뮤테이션이 생겨 `O(B log B + P)` 동기 순회와 `0x130 B` `Block` 힙 할당이 급증한다. `{추론}`
 
 ### 2.2 퍼뮤테이션 JSON·Molang 파싱, Cereal 바인딩 증명, 무조건 실행 FNV-1a-32
 
@@ -183,6 +184,23 @@ Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백, `format_versio
 - **`permutations[]` 규칙 최소화**: 동일 컴포넌트 블록을 여러 규칙에 복제하지 말고 `||` 조건으로 묶어 `O(E)` 파싱과 `StartGame` `129–155 B/rule` 증분을 줄인다. `{실측}`, `{추론}`
 - **엔티티/`block_entity` 오프로딩**: 연속 골격 애니메이션·인벤토리·조합 폭발 소품만 분리한다(정적 블록이 FPS·TPS에서는 압도적으로 유리). `{추론}`
 - **`flipbook_textures.json`**: 상태 변화 없는 표면 애니메이션(발광·팬·액체)은 상태 `0`·퍼뮤테이션 `0`의 플립북으로 대체한다. `{추론}`
+
+### 2.5 정확한 상태 비트 패킹, `CompoundTag::toString` 정정, `25/25` 마이크로 최적화
+
+- **정확한 상태 비트 패킹 (`BDS 0x01fd2370` / `0x01f5cc66`)**: `BlockType::addState`는 각 상태 폭을 `numBits = ceil(log2(max(count, 1)))`로 계산하며 정수 범위는 `count = max - min + 1`이다(예: `[1..4]`는 `3`비트가 아니라 **`2`비트**). 상태 간 패딩이 전혀 없으므로 선언 순서는 총 비트 수에 영향을 주지 않는다. `{코드}`
+- **주요 체크섬 정정 (`Client 0x04d524d0` / `[perm+0xf8]->vtable[0x20]`)**: `CompoundTag::toString()`(`Client 0x03c9fe50` / `BDS 0x025211e0`)은 **`"{} entries"`**(`"3 entries"`, **`9 B`**)만 반환해 MSVC `15 B` SSO 안에 항상 들어가며 **퍼뮤테이션별 힙 할당이 없다**. 따라서 체크섬은 상태 이름·값이 아니라 `(퍼뮤테이션 수, 항목 수)`에만 의존하며, 서로 다른 모든 `800`-퍼뮤테이션 변형이 동일한 **`9889427898914779505`**를 생성한 이유를 직접 설명한다. `{코드}`, `{실측}`
+- **`bone_visibility` Molang 제약 (`Client 0x05f943f0`)**: 평가 시 `RenderParams`에서 `mActor=nullptr`, `mBlockSource=nullptr`, `mBlock=block`만 채워진다. 따라서 **`q.block_state`는 작동**하지만, 액터가 필요한 **`q.cardinal_facing*` 및 `q.property`는 실패**한다. `{코드}`
+
+**라이브 마이크로 최적화 실측 (25/25, `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`)** `{실측}`
+
+| 축 | 비교 케이스 | `StartGame` raw | 핵심 델타 / 해석 |
+| --- | --- | --- | --- |
+| 상태 타입 (`50×16`) | `int[0..15]` == `int[1..16]` < `str_enum_16` < `bool×4` | `101,577 B` < `102,377 B` < `104,027 B` | 동일 `800`퍼뮤테이션 체크섬 `9889427898914779505`; `int` 범위 최소 |
+| 이름·값 길이 (`50×16`) | `2b_long_int` vs `2d_long_str` (`36 B` 긴 enum 값) | `104,028 B` vs `132,829 B` | **`+28,801 B`** (`50×16×36 B` 그대로 와이어 증가) |
+| 규칙 OR 병합 (`50×16`) | `3b_r1_or16_q` vs `3d_r16_q` (기준 `3a_r0` `101,577 B`) | `+27,351 B` vs `+72,301 B` | **`2.64×`** 절감; `q.` vs `query.` **`-3,200 B`** (`-3,199 B`) |
+| 와이어 스트립 감사 | `4_component_wire_audit` (10종) | **`7/10` 전송** vs **`3/10` 스트립** | 전송: `collision_box`, `destructible_by_mining`, `friction`, `geometry`, `light_emission`, `material_instances`, `selection_box` / 스트립: `flammable`, `map_color`, `loot` (+ `"events"` 클라이언트 미판독) |
+| 트레이트 vs 수동 (`50`블록) | `placement_direction` (`cardinal` / `facing`) | `109,477` vs `102,227 B` / `109,478` vs `102,527 B` | 트레이트가 와이어에서 **`+145 B/blk`** (`cardinal`) / **`+139 B/blk`** (`facing`) 더 큼 |
+| 분할 트레이드오프 (`256`퍼뮤테이션) | `1×256` vs `16×16` (기준 `89,536 B`) | `+275 B` vs `+3,847 B` | 동일 `256`퍼뮤테이션이라도 `16×16`이 `StartGame` **`14×`** 더 큼 |
 
 ## 3. 대용량 애드온과 리소스팩이 접속을 늦추는 이유
 
@@ -482,6 +500,8 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 
 참고 노트 및 데이터:
 - `native-notes/client-bds-1-26-71-block-permutation-scaling.md`
+- `native-notes/client-bds-1-26-71-perm-wire-and-serialization.md`
+- `native-notes/client-bds-1-26-71-perm-bitpacking-and-bake.md`
 - `native-notes/bedrock-block-permutation-optimization-survey.md`
 - `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
@@ -496,6 +516,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
 - `trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`
+- `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`

@@ -89,9 +89,9 @@ uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Fi
         // Inner loop over every BlockPermutation pointer [block+0x228, block+0x230): O(P) total
         for (const BlockPermutation* perm : block->permutations) {
             if (!perm) continue;
-            std::string serialized;
-            perm->vtable_f8->serializeState(serialized);
-            uint64_t h = XXH64(serialized.data(), serialized.size(), /*seed=*/0); // 0x140bbc9d0
+            // [perm+0xf8] is CompoundTag; vtable[0x20] toString() returns "3 entries" (9 B, always SSO)
+            std::string entryCountStr = perm->mSerializationId.toString();
+            uint64_t h = XXH64(entryCountStr.data(), entryCountStr.size(), /*seed=*/0); // 0x140bbc9d0
             digestBytes.push_back(static_cast<uint8_t>(h & 0xFF));
         }
     }
@@ -99,8 +99,9 @@ uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Fi
 }
 ```
 
+- **Per-permutation heap-alloc correction (`Client 0x04d524d0` / `CompoundTag::toString()`)**: Contrary to the earlier assumption, `[perm+0xf8]` (`mSerializationId`) `vtable[0x20]` only formats **`"{} entries"`** (`"3 entries"`, **`9 B`**) — never state names or values. It always fits inside MSVC's `15 B` SSO buffer, so **per-permutation heap alloc/free count is `0`** (only the accumulator `digestBytes` reallocates as `P` grows). `{code}`
 - **Built-in `65,536` permutation warning (`Client 0x4d50460..0x4d509e2`, caller `0x2080bc1`)**: Sums non-null entries in `[block + 0x228, block + 0x230)` across the RB-tree, sorts counts (`0x4dc4ad0`), logs `"Block permutation counts:"`, and at `0x4d508ce` warns when total **`>= 0x10001` (`> 65,536`)** (`"World with over %i block permutations may degrade performance. Current..."`). Main block init `0x4d50a90` has `5,276` callers. `{code}`
-- **Cartesian explosion**: 4 independent 16-value states yield `16^4 = 65,536` permutations; 10 booleans yield `2^10 = 1,024`, multiplying synchronous `O(B log B + P)` checksum work and allocator churn. `{inferred}`
+- **Cartesian explosion**: 4 independent 16-value states yield `16^4 = 65,536` permutations; 10 booleans yield `2^10 = 1,024`, multiplying synchronous `O(B log B + P)` checksum traversal and `0x130 B` `Block` heap allocations. `{inferred}`
 
 ### 2.2 Permutation JSON/Molang Parsing, Cereal Binding Proof, and Unconditional FNV-1a-32
 
@@ -183,6 +184,23 @@ Measured on Windows BDS `1.26.71.1` (protocol `2259`, NetherNet loopback, `forma
 - **Minimal `permutations[]` rules**: Combine identical component overrides with `||` conditions to cut `O(E)` Molang parsing and `129–155 B/rule` `StartGame` growth. `{measured}`, `{inferred}`
 - **Entity / `block_entity` offloading**: Reserve entity-backed props for continuous skeletal animations, inventories, or extreme combinatorial visuals (static blocks win decisively on FPS/TPS). `{inferred}`
 - **`flipbook_textures.json`**: Drive surface-only animations (glows, fans, liquids) with flipbooks — zero states and zero permutations. `{inferred}`
+
+### 2.5 Exact State Bit-Packing, `CompoundTag::toString` Correction, and `25/25` Micro-Optimizations
+
+- **Exact state bit-packing (`BDS 0x01fd2370` / `0x01f5cc66`)**: `BlockType::addState` computes `numBits = ceil(log2(max(count, 1)))` with `count = max - min + 1` for integer ranges (`[1..4]` = **`2` bits**, NOT `3`). There is NO inter-state padding, so state declaration order does not affect total bit width. `{code}`
+- **Major checksum correction (`Client 0x04d524d0` / `[perm+0xf8]->vtable[0x20]`)**: `CompoundTag::toString()` (`Client 0x03c9fe50` / `BDS 0x025211e0`) returns only **`"{} entries"`** (`"3 entries"`, **`9 B`**), always fitting MSVC's `15 B` SSO buffer with **zero per-permutation heap alloc**. The checksum depends only on `(permutation count, entry counts)`, directly explaining why every distinct `800`-perm schema produced **`9889427898914779505`**. `{code}`, `{measured}`
+- **`bone_visibility` Molang limit (`Client 0x05f943f0`)**: `RenderParams` leaves `mActor=nullptr` and `mBlockSource=nullptr`, populating only `mBlock=block`. **`q.block_state` works**, while actor-requiring **`q.cardinal_facing*` and `q.property` fail**. `{code}`
+
+**Live micro-optimization table (25/25, `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`)** `{measured}`
+
+| Axis | Comparison | `StartGame` raw | Key Delta / Takeaway |
+| --- | --- | --- | --- |
+| State type (`50×16`) | `int[0..15]` == `int[1..16]` < `str_enum_16` < `bool×4` | `101,577 B` < `102,377 B` < `104,027 B` | Identical `800`-perm checksum `9889427898914779505`; `int` range is smallest |
+| Name/value length (`50×16`) | `2b_long_int` vs `2d_long_str` (`36 B` longer enum values) | `104,028 B` vs `132,829 B` | **`+28,801 B`** (`50×16×36 B` added straight to wire) |
+| Rule OR-merge (`50×16`) | `3b_r1_or16_q` vs `3d_r16_q` (vs `3a_r0` `101,577 B`) | `+27,351 B` vs `+72,301 B` | **`2.64×`** reduction; `q.` vs `query.` saves **`-3,200 B`** (`-3,199 B`) |
+| Wire-stripping audit | `4_component_wire_audit` (10 components) | **`7/10` sent** vs **`3/10` stripped** | Sent: `collision_box`, `destructible_by_mining`, `friction`, `geometry`, `light_emission`, `material_instances`, `selection_box` / Stripped: `flammable`, `map_color`, `loot` (+ `"events"` never read by client NBT loader) |
+| Traits vs manual (`50` blks) | `placement_direction` (`cardinal` / `facing`) | `109,477` vs `102,227 B` / `109,478` vs `102,527 B` | Traits cost **`+145 B/blk`** (`cardinal`) / **`+139 B/blk`** (`facing`) MORE on wire |
+| Split tradeoff (`256` perms) | `1×256` vs `16×16` (vs `89,536 B` baseline) | `+275 B` vs `+3,847 B` | Same `256` total perms, `16×16` delta is **`14×`** larger in `StartGame` |
 
 ## 3. Why Large Add-ons and Resource Packs Slow Down Joins
 
@@ -482,6 +500,8 @@ Measured in Go on the real captured join burst (`trials/server-join-and-chunks/b
 
 Reference notes and data:
 - `native-notes/client-bds-1-26-71-block-permutation-scaling.md`
+- `native-notes/client-bds-1-26-71-perm-wire-and-serialization.md`
+- `native-notes/client-bds-1-26-71-perm-bitpacking-and-bake.md`
 - `native-notes/bedrock-block-permutation-optimization-survey.md`
 - `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
@@ -496,6 +516,7 @@ Reference notes and data:
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
 - `trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`
+- `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
