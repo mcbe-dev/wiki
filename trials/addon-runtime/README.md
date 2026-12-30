@@ -2523,3 +2523,23 @@ node --test scripts/passlight.test.mjs
 4. **시연판**은 새 월드의 보통 난이도, 생존, 플레이어 한 명, 체력 8 이상, 동서 방향 약 15블록이 비어 있는 평지에서 쓴다. 갑옷을 벗고 바닥에 선 뒤 `/tag @s add aw_passlight`로 표시한다. 동쪽(+X)을 보고 `/scriptevent aw:passlight cancel`을 실행한다. 뒤 표적이 39가 된다. `/scriptevent aw:passlight clear`로 장치를 치우거나 10초 뒤에 `/scriptevent aw:passlight zero`를 실행하면 표적은 40이다. 끝나면 `/tag @s remove aw_passlight`로 표시를 해제한다. 시연 스크립트는 자기 탄만 구별하고 설치한 임시 장치만 정리한다. 지형·모드·난이도·태그를 바꾸지 않는다. 압축한 두 팩을 풀어 새 월드에 직접 설치했다. OS 파일 연결을 통한 가져오기는 미측정이다.
 
 [생성기](passlight.mjs) · [태그 검사](passlight-filter.js) · [시연 스크립트](passlight.js) · [원본 화면](../../static/img/design/addon-runtime/passlight/) · [네이티브 판독](../../native-notes/addon-runtime/passlight.md)
+
+## quayside
+
+빈 목록 스크롤의 원인을 표시 영역, 부모 높이, 목록의 높이로 나눠 재현한다. [한글](../../docs/server-ui/reskinning-server-forms.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/reskinning-server-forms.mdx) · [생성기](quayside.mjs) · [스크립트](quayside.js) · [좌표와 패킷](results/quayside.json) · [네이티브](../../native-notes/addon-runtime/quayside.md)
+
+```sh
+node trials/addon-runtime/quayside.mjs quay
+node --test scripts/quayside.test.mjs
+```
+
+Windows 정식판 1.26.71.1 로컬 평지, 클래식 UI, 1920×1034 화면과 480×259 UI 좌표, 휠과 마우스. 실험 기능을 끄고 생성기에서 나온 한 쌍만 사용한다. 최소 엔진 1.26.70, 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0이다.
+
+1. `quay/Quayside.mcaddon` 또는 `quay/quays`의 BP와 RP를 새 시험 월드에서 켠다. 치트 허용 후 플레이어 본인이 `/scriptevent aw:quays empty`를 실행한다. 빈 상태 안내는 스크롤 바깥에 있다. `few`, `fit`, `more`, `all`로 바꿔 각각 3·4·5·12행을 연다. 창은 80, 한 행은 20이다. 5행과 12행의 마지막 항로를 고르면 선택한 이름을 채팅으로 돌려준다. 아이템, 점수, 위치는 바꾸지 않는다. `stock`은 다른 제목의 기본 폼이다.
+2. 별도 새 월드에서 `quay/trace`의 BP와 RP를 켠다. `/scriptevent aw:quays grid 0`과 `stack 0`으로 시작해 끝 숫자를 12, 4, 3, 0, 5로 바꾼다. 서버에서 받은 버튼 수는 패킷의 `elements`와 `AW-QUAYS` 로그로 대조한다. 12행 grid에서는 기본 트리가 위에서 6개, 아래에서 5개 행만 보고했다. 트리에 나온 행 개수를 총 버튼 수로 쓰면 안 된다.
+3. `fixed 0`과 `tower 0`은 높이 160의 부모에 grid와 stack을 따로 넣는다. `blank 0`은 같은 부모에서 자식을 모두 뺀다. `exact 0`과 `step 0`은 부모를 80과 81로 바꾼다. `pad 4`는 grid 앞에 높이 8의 패널을 넣는다. `bay 0`과 `pier 0`은 표시 높이를 12로 낮춰 빈 grid와 stack을 비교한다.
+4. 콘텐츠 위에서 휠을 내리고 `scrolling_content`의 Y와 `scrollbar_box`의 위치를 기록한다. 화면 좌표를 UI 좌표로 환산할 때 반올림에 유의한다. `step 0`에서 Y는 379에서 375로 바뀌고 손잡이는 379에 그대로 있다. 선택하지 않은 시험은 휠을 위로 돌려 Y가 돌아오는지 확인한다.
+
+배포본을 Windows 포켓 UI로 바꾸고 `empty`, `fit`, `all`을 반복한 뒤 클래식으로 돌렸다. 이동량은 각각 0·0·638px, 12번째 항로 응답은 `11`이었다. 휴대폰의 터치 동작은 확인하지 않았다.
+
+The English article covers the layout and measurements. Run `/scriptevent aw:quays all` in the demo, scroll and choose West Ferry. Use the separate trace pair for the commands under `cmd` in the record. Prefix each command with `/scriptevent aw:quays `. The `rows` field counts rows reported by the default UI tree before and after scrolling. Response bodies are recorded without the packet header. Only the lab logs form results. Touch, other UI packs and remote servers are untested.

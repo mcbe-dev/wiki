@@ -7,6 +7,7 @@ sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wi
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
 import FirstInk from '@site/src/examples/FirstInk.mdx';
+import Quayside from '@site/src/examples/Quayside.mdx';
 
 The text and buttons of a server form are decided by the server, but the shape is decided by the client's `server_form.json`. If the server sends a resource pack along and edits this file, the same form data can draw completely different screens (chest, table, advancement tree, shop). This page organizes the method in the order of concept, structure example, rules and measurements. The vanilla form structure is in section 8 of [Server form API and form types](./modal-forms.mdx).
 
@@ -137,6 +138,30 @@ This is a method where a `stack_panel` holds layout candidate values in `propert
   - Putting the digits first, like `042§r§r§r`, makes `('%.12s' * #form_text)` read as the number 42 (EXP-30), which breaks the body cut `(#form_text - ('%.12s' * #form_text))` and the body disappeared.
 - **Buttons in the grid that are not slots**: A wrapping grid lets hidden buttons take up slots too. Counting the tab, back and page buttons in the slot count created one more empty row and the screen scrolled a few pixels. It was solved by sending only the slot button count. Put marker buttons **after** the slots (if placed before, the slots start shifted to the right).
 - **Lengths computed by expression**: When factory and grid lengths were made with expressions of `#form_button_contents` and `#form_button_length` (`* 1`, `* (marker match)`), the factory did not build buttons and the grid became the expression itself. A re-measurement in another structure on Windows 1.26.65.1 found that expression lengths such as `(#form_button_length - 1)` worked, and that an empty factory came from the length binding condition (`visible`) (COL-36, [measurement record](../design/json-ui-claims.mdx#6-additional-items)).
+
+## Why an empty button list can scroll
+
+**Check which control inside the viewport still takes up space.** In a `common.scrolling_panel` with an 80-unit viewport, fixing the height of the parent named by `$scrolling_content` at 160 let the content move by 319 pixels with zero buttons. Switching the inner `grid` to a `stack_panel` or [removing every child](/img/design/addon-runtime/quayside-blank-0-end.jpg) gave the same result.
+
+Quayside uses 20-unit rows. Keep the viewport height fixed and set both the content parent and its list to `100%c`. Place the empty message outside the scroll view. Add these two definitions to `server_form`, reference the first in your screen's `controls` and give the `quay_row` template the `form_buttons` collection details and the `button.form_button_click` mapping.
+
+<Quayside />
+
+| Viewport height | List and parent | Content travel after scrolling down |
+| --- | --- | --- |
+| 80 | Empty grid or stack, parent fixed at 160 | 319 px with both [grid](/img/design/addon-runtime/quayside-fixed-0-end.jpg) and [stack](/img/design/addon-runtime/quayside-tower-0-end.jpg) |
+| 80 | Empty grid, parent height 80 → 81 | [0 px](/img/design/addon-runtime/quayside-exact-0-top.jpg) → [4 px](/img/design/addon-runtime/quayside-step-0-end.jpg) |
+| 12 | Empty list, auto height on both levels | [Grid](/img/design/addon-runtime/quayside-bay-0-end.jpg) 32 px, [stack](/img/design/addon-runtime/quayside-pier-0-end.jpg) 0 px |
+| 80 | Both levels auto, four rows → five rows | 0 px → 80 px for both lists |
+| 80 | An 8-unit spacer before four grid rows | [32 px](/img/design/addon-runtime/quayside-pad-4-end.jpg) |
+
+In a short viewport, check the **first row of an empty grid**. This one-column grid with horizontal rescaling retained 20 units of height even with zero buttons. It overflowed the 12-unit viewport by 8 units. The vertical stack measured 0 under the same conditions. With an 81-unit parent in the 80-unit viewport the thumb filled the track while the content moved 4 pixels. Check the content position when the thumb looks stationary.
+
+![Last four routes in the 12-row Quayside list](/img/design/addon-runtime/quayside-all-end.jpg)
+
+Opening the [empty list](/img/design/addon-runtime/quayside-empty-top.jpg), four rows and twelve rows in the demo under Windows Pocket UI gave the same travel of 0, 0 and 638 px. Choosing route 12 returned `11` in both profiles. The second button in a [stock form with a different title](/img/design/addon-runtime/quayside-stock.jpg) returned `1` in Classic.
+
+Measured with a wheel on Windows release 1.26.71.1 in a local flat world with Classic UI, a 1920×1034 client and a 480×259 UI. The packs used stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0 with experiments off. After opening a grid with 12 buttons, switching to 4, 3 and then 0 left no spare scrolling range in this layout. The COL-34 conflict remains open for other builds and layouts. Mobile touch, horizontal scrolling, other UI packs and remote servers are untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quayside) · [Record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quayside.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quayside.md)
 
 ## Implementing a two-column form list
 

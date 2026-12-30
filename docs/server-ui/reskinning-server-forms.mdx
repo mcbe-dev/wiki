@@ -7,6 +7,7 @@ sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wi
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
 import FirstInk from '@site/src/examples/FirstInk.mdx';
+import Quayside from '@site/src/examples/Quayside.mdx';
 
 서버 폼의 글과 버튼은 서버가 정하지만 모양은 클라이언트의 `server_form.json`이 정한다. 서버가 리소스팩을 함께 보내 이 파일을 고치면 같은 폼 데이터로 전혀 다른 화면(상자, 표, 발전과제 트리, 상점)을 그릴 수 있다. 이 페이지는 그 방법을 개념, 구조 예제, 규칙과 실측 순서로 정리한다. 바닐라 폼 구조는 [서버 폼 API와 폼 종류](./modal-forms.mdx)의 8절에 있다.
 
@@ -137,6 +138,30 @@ grid 예제는 `main_screen_content`에 라우터를 넣는다. 다른 폼에 �
   - `042§r§r§r`처럼 숫자를 앞에 두면 `('%.12s' * #form_text)`가 숫자 42로 읽혀(EXP-30) 본문 자르기 `(#form_text - ('%.12s' * #form_text))`가 깨져 본문이 사라졌다.
 - **격자에 칸이 아닌 버튼**: 줄바꿈 격자는 숨은 버튼도 칸을 차지한다. 탭·뒤로·쪽 버튼까지 칸 수에 넣으면 빈 줄이 한 줄 더 생겨 화면이 몇 픽셀 스크롤됐다. 칸 버튼 수만 보내 해결했다. 표식 버튼은 칸 **뒤에** 둔다(앞에 두면 칸이 오른쪽으로 밀려 시작).
 - **식으로 계산한 길이**: 팩토리·격자 길이를 `#form_button_contents`·`#form_button_length`의 식(`* 1`, `* (표식 일치)`)으로 만들면 팩토리는 버튼을 만들지 않았고 격자는 식 자체가 됐다. Windows 1.26.65.1에서 다른 구조로 다시 재자 `(#form_button_length - 1)` 같은 식 길이도 동작했고, 빈 팩토리는 길이 바인딩 조건(`visible`)이 원인이었다(COL-36, [실측 기록](../design/json-ui-claims.mdx#6-additional-items)).
+
+## 빈 버튼 목록에서 스크롤이 생기는 이유
+
+**스크롤 안에서 높이를 차지하는 첫 번째 컨트롤부터 확인한다.** `common.scrolling_panel`의 표시 영역을 80으로 두고 `$scrolling_content`가 가리키는 부모 높이를 160으로 고정하자, 버튼을 모두 없애도 319픽셀이 움직였다. 안쪽 `grid`를 `stack_panel`로 바꾸거나 [자식까지 모두 지워도](/img/design/addon-runtime/quayside-blank-0-end.jpg) 같았다.
+
+Quayside는 버튼 한 행의 높이가 20이다. 바깥 스크롤 창의 높이는 유지하고, 그 안의 부모와 목록을 모두 `100%c`로 둔다. 빈 상태 안내는 스크롤 밖에 겹쳐 놓는다. 다음은 `server_form`에 넣을 두 정의다. 화면의 `controls`에서 첫 정의를 참조하고 버튼 템플릿 `quay_row`에 `form_buttons`의 `collection_details`와 `button.form_button_click`을 연결한다.
+
+<Quayside />
+
+| 표시 높이 | 목록과 바로 위 부모 | 휠을 내렸을 때 내용이 이동한 거리 |
+| --- | --- | --- |
+| 80 | 빈 grid 또는 stack, 부모 높이 160 | [grid](/img/design/addon-runtime/quayside-fixed-0-end.jpg)와 [stack](/img/design/addon-runtime/quayside-tower-0-end.jpg) 모두 319px |
+| 80 | 빈 grid, 부모 높이 80 → 81 | [0px](/img/design/addon-runtime/quayside-exact-0-top.jpg) → [4px](/img/design/addon-runtime/quayside-step-0-end.jpg) |
+| 12 | 빈 목록, 부모와 목록 모두 자동 | [grid](/img/design/addon-runtime/quayside-bay-0-end.jpg) 32px, [stack](/img/design/addon-runtime/quayside-pier-0-end.jpg) 0px |
+| 80 | 부모와 목록 모두 자동, 4행 → 5행 | 두 방식 모두 0px → 80px |
+| 80 | grid 4행 앞에 높이 8의 빈 패널 추가 | [32px](/img/design/addon-runtime/quayside-pad-4-end.jpg) |
+
+짧은 창에서는 **빈 grid 한 행**도 확인한다. 이 한 열짜리 가로 리스케일 grid는 버튼이 0개일 때도 높이 20을 차지했다. 창 높이가 12라면 8만큼 넘친다. 같은 조건에서 세로 stack은 0이었다. 높이 81에서는 스크롤 손잡이가 트랙을 다 덮은 채 내용 좌표만 4px 바뀌었다. 손잡이 모양만으로 이동 여부를 판정하기 어렵다.
+
+![마지막 네 항로를 표시한 Quayside의 12행 목록](/img/design/addon-runtime/quayside-all-end.jpg)
+
+배포본에서 [빈 목록](/img/design/addon-runtime/quayside-empty-top.jpg), 4행, 12행을 Windows 포켓 UI로 다시 열어도 이동 거리는 각각 0·0·638px였다. 두 프로필에서 12번째 항로를 누르면 응답은 `11`, [다른 제목의 기본 폼](/img/design/addon-runtime/quayside-stock.jpg)에서 2번째 버튼을 누르면 클래식 응답은 `1`이었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 클래식 UI, 1920×1034 화면과 480×259 UI 좌표에서 휠로 측정했다. 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0을 썼고 실험 기능은 껐다. 이 예제의 grid에서 12개 다음에 4개, 3개, 0개로 줄여도 빈 스크롤은 남지 않았다. 앞의 COL-34 충돌은 다른 버전과 구성에 대해 열어 둔다. 휴대폰 터치, 가로 스크롤, 다른 UI 팩과 원격 서버는 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quayside) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quayside.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quayside.md)
 
 ## 두 열로 된 서버 폼 목록 구현
 
