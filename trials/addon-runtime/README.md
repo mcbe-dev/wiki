@@ -2673,3 +2673,20 @@ node --test scripts/leafmask.test.mjs
 5. `Leafmask.mcaddon`은 별도 BP·RP 한 쌍이다. [장착 화면](../../static/img/design/addon-runtime/leafmask/custom.png) 왼쪽 둘은 `aw:leafmask_baked`, 오른쪽 둘은 `aw:leafmask_split`이다. 3번 명령에서 잔디 아이템 이름만 바꿔 시험한다. 두 시연판 모두 스크립트가 없고 압축을 풀어 별도 월드에 직접 설치했다. OS를 통한 가져오기, 플레이어 1인칭, 바이옴 착색과 원격 클라이언트는 미확인이다.
 
 [생성기](leafmask.mjs) · [네이티브 판독](../../native-notes/addon-runtime/leafmask.md) · [테스트](../../scripts/leafmask.test.mjs)
+
+## loupe
+
+[한글](../../docs/json-ui/renderers/item.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/renderers/item.mdx) · [생성기](loupe.mjs) · [진단 스크립트](loupe.js) · [좌표와 로그](results/loupe.json) · [네이티브](../../native-notes/addon-runtime/loupe.md)
+
+```sh
+node trials/addon-runtime/loupe.mjs icons
+node --test scripts/loupe.test.mjs
+python trials/addon-runtime/loupe-read.py
+```
+
+마지막 명령은 Pillow가 있으면 원본 PNG에서 불투명 표식 27장의 좌표와 중첩 지점 네 곳의 색을 다시 센다. Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 로컬 평지 크리에이티브, 실험 기능 꺼짐, 마우스와 키보드로 측정했다.
+
+1. **RP만 쓰기.** 새 시험 월드에 `icons/Loupe.mcpack` 하나를 적용한다. 사과, 다이아몬드 검, 잔디 블록을 상자 가운데 줄과 핫바에 놓는다. 클래식에서는 상자 칸과 핫바에서 커진다. 포켓에서는 상자 화면 안의 플레이어 칸도 커진다. 기본 프로필로 돌아가서 비교한다. 인접 슬롯, 화면 가장자리와 기존 UI 패치 간섭에 주의한다.
+2. **표식으로 재기.** 다음 다섯 폴더는 각각 별도의 빈 크리에이티브 평지 월드에 적용한다. BP와 RP를 한 쌍씩 쓰고 인벤토리를 비워 시작한다. 기존 플레이 월드에 넣지 않는다. `trace`는 UI 원본, `atlas`는 부모 패널과 기본 템플릿 및 크기 여섯 가지, `folio`는 큰 정사각형, `linen`은 직사각형, `quays`는 배포본 UI와 같은 크기다. 각 월드에서 지면이 y=-61이고 (0,-60,3)과 위 및 옆 네 칸이 공기인지 확인한다. `/tp @s 0.5 -60 0.5 0 21` 후 `/scriptevent aw:loupe place`를 보낸다. 시험 상자와 핫바에 분홍 표식이 생긴다.
+3. **겹침과 클릭.** 상자를 열어 13번의 옆 빈칸을 누른다. 번호는 0부터다. `/scriptevent aw:loupe pair`로 14번과 핫바에 청록 표식을 추가한다. `folio`에서 겹친 부분의 경계 양쪽을 눌러 본다. 좌표는 화면과 배율에 맞춰 다시 잡는다. 각 항목을 원래 칸에 놓는다. `/scriptevent aw:loupe read sample`은 로그에 핫바 4·5와 상자 13·14의 상태를 남긴다. `1`은 일치, `0`은 비어 있음, `-1`은 불일치다. 첫 복귀 실패와 재시도도 로그에 보존했다.
+4. **정리.** 표식을 모두 원래 칸에 두고 상자를 닫은 뒤 같은 세션에서 `/scriptevent aw:loupe remove`로 정리한다. 지정한 표식이 일치하고 다른 상자 내용이 없을 때만 처리한다. 로그의 `placed:false`, `empty:36`을 보고 프로필을 원복한다. 별도 배포용 RP에는 스크립트와 표식이 없다.

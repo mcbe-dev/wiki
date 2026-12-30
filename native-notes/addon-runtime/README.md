@@ -468,3 +468,7 @@
 ## leafmask
 
 [머리 장식의 잔디 무늬와 면별 UV](leafmask.md)
+
+## loupe
+
+[아이콘 너비와 슬롯 클릭 경계](loupe.md)
