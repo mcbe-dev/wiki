@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
-import {fresh,read,start as newSession,tick,act,automate,combo,comet,cometChance,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+import {fresh,offerQuietMs,read,start as newSession,tick,act,automate,combo,comet,cometChance,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
 import {addCharge,allSeals,awayHours,burstMs,burstRate,chargeFull,cometMs,cometSeconds,comboMs,contracts,contractsFrom,depthMax,goals,goalState,learnable,natures,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents,turnPrice,vowChoices} from "./scripts/progress.js";
 
 import {dictionary} from "./languages.mjs";
@@ -575,21 +575,23 @@ test("every star takes the next nature and chips turn it further",()=>{
   const g=fresh(0),u=start(g);
   const open=at=>{ Object.assign(g,{zone:3,records:[1,1,1,1]});g.dust=price(g);act(g,u,49,at);act(g,u,8,at); };
   open(0);
-  assert.equal(act(g,u,129,0),"deny");
-  act(g,u,11,1000);
+  assert.equal(act(g,u,129,offerQuietMs),"deny");
+  act(g,u,11,offerQuietMs);
   assert.equal(natures[g.nature],"storm");
   assert.equal(burstRate(g),6);
   open(5000);
   g.chips=turnPrice-1;
-  assert.equal(act(g,u,129,5000),"deny");
+  const later=5000+offerQuietMs;
+  assert.equal(act(g,u,129,later),"deny");
   g.chips=turnPrice*2;
-  act(g,u,129,5000);act(g,u,129,5000);
+  assert.equal(act(g,u,129,later-1),"");
+  act(g,u,129,later);act(g,u,129,later);
   assert.equal(u.turn,2);
-  act(g,u,129,5000);
+  act(g,u,129,later);
   assert.equal(u.turn,0);
-  act(g,u,129,5000);act(g,u,9,5000);
+  act(g,u,129,later);act(g,u,9,later);
   assert.deepEqual([g.nature,g.chips],[1,turnPrice*2]);
-  act(g,u,8,5000+doubleTapMs);act(g,u,129,6000);act(g,u,11,7000);
+  act(g,u,8,later);act(g,u,129,later+offerQuietMs);act(g,u,11,later+offerQuietMs);
   assert.deepEqual([natures[g.nature],g.chips],["streak",turnPrice]);
   assert.equal(surgeRate(g),25);
   const {nature,...old}=g;
@@ -779,8 +781,9 @@ test("a vow locks one tool for a star and finishing that star seals it",()=>{
     Object.assign(g,{zone:3,records:[1,1,1,1]});
     g.dust=price(g);
     act(g,u,49,at);act(g,u,8,at);
-    assert.equal(act(g,u,[114,125,126,127][vow],at),"menu");
-    act(g,u,11,at+doubleTapMs);
+    assert.equal(act(g,u,[114,125,126,127][vow],at+offerQuietMs-1),"");
+    assert.equal(act(g,u,[114,125,126,127][vow],at+offerQuietMs),"menu");
+    act(g,u,11,at+offerQuietMs);
   };
   g.stars=3;g.talents[4]=3;
   finish(1);
@@ -815,8 +818,8 @@ test("vows stay closed until the first new star",()=>{
   const g=fresh(0),u=start(g);
   Object.assign(g,{zone:3,records:[1,1,1,1],dust:1e12});
   act(g,u,8,0);
-  assert.equal(act(g,u,125,0),"deny");
-  act(g,u,11,doubleTapMs);
+  assert.equal(act(g,u,125,offerQuietMs),"deny");
+  act(g,u,11,offerQuietMs);
   assert.deepEqual([g.stars,g.vow],[1,0]);
 });
 test("automatic buying never drops a funded voyage below its price",()=>{
@@ -888,10 +891,10 @@ test("routes are offered only on the third planet from the third star",()=>{
 test("the left and right cards pick their own route after the guard",()=>{
   for(const [button,site] of [[1,0],[2,1]]) {
     const [g,s]=offered(),before=[g.hits,g.dust];
-    assert.equal(act(g,s,button,doubleTapMs-1),"");
-    for(const i of [0,3,4]) assert.equal(act(g,s,i,doubleTapMs),"");
+    assert.equal(act(g,s,button,offerQuietMs-1),"");
+    for(const i of [0,3,4]) assert.equal(act(g,s,i,offerQuietMs),"");
     assert.deepEqual([g.hits,g.site],[before[0],-1]);
-    assert.equal(act(g,s,button,doubleTapMs),"travel");
+    assert.equal(act(g,s,button,offerQuietMs),"travel");
     assert.deepEqual([g.site,g.offer,g.hits],[site,null,before[0]]);
   }
 });
@@ -908,7 +911,7 @@ test("an open offer blocks trials and overcharge and holds the running burst",()
 });
 test("a route lasts through the fourth planet and ends with the star",()=>{
   const [g,s]=offered();
-  act(g,s,1,1000);
+  act(g,s,1,offerQuietMs);
   g.dust=price(g);
   act(g,s,8,2000);
   assert.deepEqual([g.zone,g.site,g.offer],[3,0,null]);
@@ -933,8 +936,8 @@ test("the violet route keeps the streak and the fossil route pays once",()=>{
   assert.equal(act(g,s,2,500),"bank");
   assert.deepEqual([combo(s,900),s.end],[12,500+comboMs(g)]);
   const [h,u]=offered(3,[.99,0]);
-  act(h,u,1,1000);
-  assert.deepEqual([h.site,h.chips],[5,20]);
+  act(h,u,1,offerQuietMs);
+  assert.deepEqual([h.site,h.chips],[5,40]);
 });
 test("offers and routes survive a save and broken ones are rejected",()=>{
   const [g]=offered(),load=props=>read(JSON.stringify({...g,...props}),0);
@@ -1016,7 +1019,7 @@ test("the first full bolt says how to use it",()=>{
 });
 test("a sealed core vow costs less and only then",()=>{
   const at=(seals,vow)=>price({...fresh(0),stars:9,seals,vow})/price({...fresh(0),stars:9});
-  assert.deepEqual([at(3,3),at(4,3),at(7,1),at(7,2)].map(n=>Math.round(n*100)),[15,8,70,40]);
+  assert.deepEqual([at(3,3),at(4,3),at(7,1),at(7,2)].map(n=>Math.round(n*100)),[15,8,50,40]);
 });
 test("research continues past thirty while the fossil route stops there",()=>{
   const g=fresh(0),u=start(g);
@@ -1056,6 +1059,21 @@ test("a relic piece, a full relic and a deeper trial each show their own effect"
   act(g,u,55,51000); assert.match(u.accent,/^R1/);
   g.flight={kind:1,zone:1,duration:1000,end:53000,reward:5};
   act(g,u,55,54000); assert.match(u.accent,/^H/);
+});
+test("a swap or skip question leaves the status line when it expires",()=>{
+  const g={...fresh(0),zone:2,records:[3,3,3,3],worn:0,chips:50,goal:contractsFrom,deal:{k:0,from:0}},u=start(g);
+  u.tab=2;
+  const expires=(i,ask,after,now)=>{
+    act(g,u,i,now);
+    assert.equal(message(g,u,now+2999),ask);
+    assert.equal(message(g,u,now+3000),ko(after));
+  };
+  expires(122,ko("wearask",swapPrice),"welcome",1000);
+  expires(91,ko("skipask",skipPrice),"welcome",9000);
+  u.tab=1;
+  act(g,u,52,20000);
+  expires(91,ko("skipask",skipPrice),"hint.2",21000);
+  assert.equal(g.chips,50);
 });
 test("automatic levels announce only a tool bonus",()=>{
   const g={...fresh(0),stars:5,seals:7,dust:1e6,levels:[7,0,0]},u=start(g);

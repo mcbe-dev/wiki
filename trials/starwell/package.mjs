@@ -7,7 +7,7 @@ import {dictionary,locales} from "./languages.mjs";
 import {consoleBox} from "./scripts/controls.js";
 import {optimizePacks} from "./optimize.mjs";
 
-const version=[2,12,0],bp="5032a854-9091-44a9-a04c-d38c8eedc9c3",rp="1f346b0a-4413-4fb5-af3d-9c31f1ea5e8c";
+const version=[2,13,0],bp="5032a854-9091-44a9-a04c-d38c8eedc9c3",rp="1f346b0a-4413-4fb5-af3d-9c31f1ea5e8c";
 const bridge="a919b741-c0d1-4fe6-bc25-d2a88872a6ea";
 const write=(name,obj)=>{
   fs.mkdirSync("build/"+name.slice(0,name.lastIndexOf("/")),{recursive:true});

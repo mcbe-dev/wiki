@@ -1,5 +1,5 @@
-import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial} from "./exploration.js";
-import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,doubleStar,earnedSeals,fossilUntil,freshDepth,freshProgress,freshRoute,goals,goalState,goldRate,headStart,learnable,natures,nextNature,nextStars,routeChips,routed,routes,sealed,skipPrice,starPoints,surgeRate,survey,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed,voyageRate} from "./progress.js";
+import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial,tips} from "./exploration.js";
+import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,doubleStar,earnedSeals,fossilUntil,freshDepth,freshProgress,freshRoute,goals,goalState,goldRate,headStart,learnable,natures,nextNature,nextStars,routeChips,routed,routes,sealed,skipPrice,starPoints,surgeRate,survey,swapPrice,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed,voyageRate} from "./progress.js";
 // Rates are per real second. Keep fractional production across saves.
 export const sectors = [
   {name:"zone.0", goal:2000, factor:1},
@@ -72,7 +72,7 @@ export function order(g,i,mode=1) {
 }
 export const priceGrowth=3.2;
 // Voyages cost less under a vow in proportion to how much the locked tool is missed.
-const vowPrice=[1,.7,.4,.15],doublePrice=.08;
+const vowPrice=[1,.5,.4,.15],doublePrice=.08;
 export const vowRate=(seals,vow)=>doubleStar(seals,vow) ? doublePrice : vowPrice[vow];
 export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowRate(g.seals,g.vow)*voyageRate(g)); }
 // The last star can be repeated only to win the seals that are still missing.
@@ -132,7 +132,8 @@ export function settle(g,s,now) {
   s.late=true;
 }
 // Screens that replace a button under the pointer ignore the second press of a double press.
-const quiet=(s,now)=>{ s.quietUntil=now+doubleTapMs; };
+export const offerQuietMs=1200;
+const quiet=(s,now,ms=doubleTapMs)=>{ s.quietUntil=now+ms; };
 const guarded=i=>i===8 || i===11 || i===53 || i===54 || (i>=100 && i<100+talents.length);
 export function impactFields(s,now) {
   let keys="",amounts="";
@@ -145,6 +146,7 @@ export function impactFields(s,now) {
 }
 export function combo(s,now) { return now<s.end ? s.combo : 0; }
 export function message(g,s,now) {
+  if(now>=s.hold && [s.t("wearask",swapPrice),s.t("skipask",skipPrice)].includes(s.note)) s.note=s.t(s.trial ? tips[g.zone] : "welcome");
   if(!s.waiting) return !g.comets && !s.trial && now>=s.hold && now<s.cometEnd ? s.t("how.comet") : s.note;
   const total=s.waiting();
   if(!total) return s.t("max");
@@ -307,6 +309,7 @@ function press(g,s,i,now,rand) {
   if (i===9) { clearEffects(s); s.menu=s.menu ? 0 : 1; return "menu"; }
   if (s.menu===1 && i===10) return "exit";
   if (s.menu===1 && i===14) return "options";
+  if (s.menu===2 && (i===129 || vowKeys.includes(i)) && now<s.quietUntil+offerQuietMs-doubleTapMs) return "";
   if (s.menu===2 && vowKeys.includes(i)) {
     const pick=vowKeys.indexOf(i);
     if(!vowChoices(g,maxStars).includes(pick)) return "deny";
@@ -418,7 +421,7 @@ function press(g,s,i,now,rand) {
     s.cometEnd=0;
     s.held=Math.max(s.held,s.burst-now);
     s.burst=0;
-    quiet(s,now);
+    quiet(s,now,offerQuietMs);
   }
   return "travel";
 }
