@@ -242,7 +242,7 @@ Including the parent, five emitters **request** 169 particles in the compact eff
 - A straight `step_UV` does not wrap to the next row. For a grid atlas, choose cells with an expression or use several strips. For cell number `i`, `u = (i % columns) * cell width` and `v = floor(i / columns) * cell height`.
 - Tint is multiplied onto the texture RGB. A blue tint on a red picture turns almost black. Draw textures whose color you will change in white.
 - Materials: `particles_alpha` cuts out transparency (cutout), `particles_blend` is for soft translucency, and the additive material (`particles_add`) is for glowing overlap. For distortion effects there is the blend mode "exclusion". Particle materials are very limited and there is no flat (unlit) particle material. If needed, use an entity, or make a particle sphere instead of a cube so fog applies evenly. `particles_add` is the particle version of `entity_beam_additive`. Separate additive overlap from [bloom on an emissive VV texture](#crystal-particles-in-vibrant-visuals-and-fancy). Custom particle materials take only blend mode and culling partially.
-- Two-sided particles: The material file name must be exactly `particles.material` (otherwise "material invalid"), and define it like `"particles_twoface_alpha:particles_alpha": {"+states":["DisableCulling"]}` and reference it in `basic_render_parameters.material`. `particles_blend` works the same way. The cause of an `emitter_transform_xz` particle not being visible from below was also back-face culling. With `particles_alpha` and `particles_opaque`, `emitter_transform_xy` shows only from +z and `emitter_transform_yz` only from +x, so a cube built from these modes needs a two-sided material. `particles_blend` showed from both sides without a custom definition ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1).
+- Two-sided particles: The material file name must be exactly `particles.material` (otherwise "material invalid"), and define it like `"particles_twoface_alpha:particles_alpha": {"+states":["DisableCulling"]}` and reference it in `basic_render_parameters.material`. `particles_blend` works the same way. The cause of an `emitter_transform_xz` particle not being visible from below was also back-face culling. With `particles_alpha` and `particles_opaque`, `emitter_transform_xy` shows only from +z and `emitter_transform_yz` only from +x, so a cube built from these modes needs a two-sided material. `particles_blend` showed from both sides without a custom definition ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). The [material comparison](#testing-back-face-culling) also made blend one-sided.
 - In the example shockwave, the ring was drawn at the 0.85 point of the texture radius, so the size expression was divided by `0.85`. Without dividing, a ring that should have been 8 blocks looked like 6.8 blocks.
 
 ## Values that are easy to get wrong
@@ -262,7 +262,7 @@ This table is the result of the Particle Jester repository comparing the documen
 
 - For glowing VFX use `particles_alpha` or `particles_add`, high-quality PNG textures, and size and fade curves. `particles_alpha` is an alpha test, so use `particles_blend` for translucency. Darkness when the origin is inside a block is probably due to fog. The particle effect `format_version: 1.26.0` is allowed.
 - Particle textures must be powers of two (4~16 px), otherwise they break in the game even if they are fine in Snowstorm and Blockbench. A pink-black square is a wrong texture name or `uv`. The `uv` of `particle_appearance_billboard` uses `texture_width`, `texture_height`, `uv` and `uv_size`, and the missing-texture marker recently changed to pink and black. A duplicate particle file in a folder dropped the texture with no log warning, and the error that it requires something even though there is an offset is probably a duplicate particle identifier. Particles cannot repeat a texture, so use a 1024x1 dotted-line texture. A community report that `texture_width` and `texture_height` must equal the actual sheet size disagrees with the explanation (it is only a coordinate system) in the section "Size, coordinates, UV computation" above `{conflict}`. If `uv_size` does not match, it stretches. You cannot sample outside the texture or switch textures by condition, so use a UV offset. The vanilla sheet `textures/particle/particles` is referenced by path and cells are chosen by UV. Other vanilla textures can also be used directly by path, such as `textures/entity/piglin/piglin`. `particle_appearance_tinting` can also take a solid `[r,g,b,a]` color. One answer says a single particle cannot show several colors at once from one grayscale texture `{single report}`.
-- Direction: The valid mode of billboard `direction` is `"custom"` (`custom_direction: [x,y,z]`). Using `"custom_direction"` as the mode gives "The 'direction' sub section is not using a valid mode!". `direction` must be inside `particle_appearance_billboard`. `direction_z` of `custom_direction` snaps to the horizontal plane if the absolute value of the normalized y is greater than 0.999 (about 2.5625 degrees). To keep a particle from rotating with player movement, change `facing_camera_mode` from `lookat_*` to `direction_x`, `direction_y` or `direction_z`. The example where a `facing_camera_mode: direction_x` single beam was not visible (JSON 1.10.0, `particles_alpha`) is unresolved.
+- To set a billboard direction yourself, use `"mode": "custom"` and `"custom_direction": [x,y,z]` inside `direction`. Using `"custom_direction"` as the mode gives "The 'direction' sub section is not using a valid mode!". `direction` must be inside `particle_appearance_billboard`. `direction_z` switches basis when the absolute value of normalized Y exceeds 0.999 (within about 2.5625 degrees of vertical). To keep a particle from rotating with player movement, change `facing_camera_mode` from `lookat_*` to `direction_x`, `direction_y` or `direction_z`. The example where a `facing_camera_mode: direction_x` single beam was not visible (JSON 1.10.0, `particles_alpha`) is unresolved. The [vertical test](#when-a-floor-marker-disappears) also switched which side was visible.
 - Lifetime and units: A particle that disappears on collision uses `expire_on_contact` of `particle_motion_collision`, or `expire_if_not_in_blocks` with air specified. Local space is `"minecraft:emitter_local_space": {"position": true}` (the Snowstorm toggle). There is a case where a leftover 16x16 plane in the locator geometry broke the particle.
 - Orbits and spheres: Orbit with `particle_motion_parametric` (a Molang offset relative to the emitter), and use `emitter_shape_sphere` for a sphere emitter. Vanilla particles are in bedrock-samples `resource_pack/particles` (TNT: `large_explosion_level`, `huge_explosion_level`). There is also a report that the TNT and explosion particle definitions are not in samples (may be hard-coded, can be spawned via the Script API). The lingering potion cloud is `minecraft:mobspell_lingering`.
 - Vanilla particle ids need a namespace (`minecraft:basic_smoke_particle`). Examples: `minecraft:water_splash_particle_manual`, `water_evaporation_manual`, `magical_critical_hit_emitter`, `heart_particle` (cannot be distinguished from breeding hearts). Vanilla particles can be overridden and turned off with `num_particles` 0 (explosions, totem). To change behavior like bubbles, make a custom particle of the same shape.
@@ -271,6 +271,87 @@ This table is the result of the Particle Jester repository comparing the documen
 - A child that started at the player while its color followed world time was reported with `emitter_bound` `{single report}`. See [position and clock controls](#keeping-a-child-particle-on-a-moving-locator) for a test on a custom actor.
 
 On Windows 1.26.70.3, the particle with `expire_on_contact: true` disappeared on hitting a wall, and a cyan emitter linked by `expiration_event` appeared on that side. The otherwise identical control stayed visible and emitted its marker after natural expiration. Compare both cases with the `particles` probe in the [RE12 example pack](https://github.com/mcbe-dev/wiki/tree/HEAD/addons/re12-probes).
+
+## One-sided particle signs
+
+import PennantBillboard from '@site/src/examples/PennantBillboard.mdx';
+import PennantMaterials from '@site/src/examples/PennantMaterials.mdx';
+import PennantRoll from '@site/src/examples/PennantRoll.mdx';
+
+**For a wall sign visible only from the south (+Z)**, use `particles_alpha` in `basic_render_parameters.material` and add this [billboard](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponents/minecraftparticle_appearance_billboard?view=minecraft-bedrock-stable) to `particle_effect.components`. Change the vector to `[0,0,-1]` for north, `[1,0,0]` for east or `[-1,0,0]` for west. With `lookat_xyz` the sign kept turning toward the viewer, so neither view exposed its back.
+
+<PennantBillboard />
+
+`{measured}` Windows retail 1.26.71.1, local flat world with experiments off. Build **only `post`** from the [Pennant generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/pennant) and apply it as an RP. It needs no BP or script. Stand in open space, run `/particle pennant:south ~ ~1 ~` and walk north and south. Each marker lasts 240 seconds.
+
+### Reading the same arrow from both sides
+
+| Effect | Sample | From +Z | From −Z |
+| --- | --- | --- | --- |
+| One side | `pennant:south` | → | Hidden |
+| Mirrored back | `pennant:mirror` | → | ← |
+| Two one-sided arrows back to back | `pennant:pair` | → | → |
+| Turns to face the camera | `pennant:look` | → | → |
+
+![From the south the second slot is empty. The other five point right](/img/rendering/pennant/post-south.png)
+
+![From the north the order reverses. The third marker on the top row is the pair and the fourth is mirrored](/img/rendering/pennant/post-north.png)
+
+Across the top from the south, the slots are `south`, `north`, `mirror`, `pair`, a 40° `angle`, and `look`. **The pair points to the viewer's right.** If the arrow should always point east on a map, use `mirror` so the viewer on the other side sees it pointing left. For an east-west pair see `pennant:cross` in the middle from [east](/img/rendering/pennant/post-east.png) and [west](/img/rendering/pennant/post-west.png).
+
+**A missing back can be somewhere else.** In `pair` the south-facing particle uses `"timeline": {"0.1":"reverse"}` in `minecraft:particle_lifetime_events` to start the north-facing `emitter`. Neither effect sets local space. With the same event on `creation_event` in `signs`, [the third slot was empty](/img/rendering/pennant/instant-north.png) and [the previously empty world origin](/img/rendering/pennant/instant-origin-before.png) [showed an arrow](/img/rendering/pennant/instant-origin.png). The 0.1-second delay is one working value. If a delay is unacceptable, [spawn the north face separately](/img/rendering/pennant/signs-joined-north.png) at the same coordinates.
+
+### Keeping a random heading as the camera moves
+
+The six lower slots use `pennant:random`. To keep a random heading while the camera moves, use `particles_blend`, the same `direction_z` and `["math.sin(360 * v.particle_random_1)", 0, "math.cos(360 * v.particle_random_1)"]`. Both expressions read the same per-particle value. Projected widths changed on the other side. After moving and turning the player, the [original camera view](/img/rendering/pennant/post-again.png) matched the first capture pixel for pixel. Even a two-sided marker can appear just one pixel wide edge-on, as in the [bottom right of another run](/img/rendering/pennant/instant-south.png).
+
+**Apparent width can change even at a fixed heading.** Across three trials we photographed 18 random signs from both sides. For each sign, one angle [predicted the widths in both views](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/pennant/README.md#checking-a-random-heading) to within one pixel. For the camera-facing `look`, even the best angle missed by over 62 pixels in at least one view. The angles are estimates from the images.
+
+### Testing back-face culling
+
+Compare row 2 in the [south view](/img/rendering/pennant/grid-xy-plus.png) of `bench` with the north view below. From the north the columns run G to A. When both sides draw, the pink notch and arrowhead swap sides together.
+
+![From the north only B, C and D show left arrows in row 2. Row 4 points right across all columns](/img/rendering/pennant/grid-xy-minus.png)
+
+| Column | Material | Row 2 visible from |
+| --- | --- | --- |
+| A | `particles_alpha` | South |
+| B, C | `particles_blend`, `particles_add` | Both |
+| D | Add `DisableCulling` to A | Both |
+| E, F | Remove `DisableCulling` from B, C | South |
+| G | Enable blending, disable depth writes and remove alpha testing on A | South |
+
+These are the D–F definitions in the RP's `materials/particles.material`. For D use `pennant_double` in `basic_render_parameters.material`. The artwork uses only fully opaque and fully transparent pixels. This test does not establish how soft edges look.
+
+<PennantMaterials />
+
+Row 6 flips the image in row 2 (`emitter_transform_xy`) with `uv: [32,0]` and `uv_size: [-32,32]`. The visible side stays the same. A negative first value in `size` left row 7 empty from both sides. Use the sign of the `direction_z` vector to choose a side as in rows 3 and 4. The YZ board gave the same pattern from [east](/img/rendering/pennant/grid-yz-plus.png) and [west](/img/rendering/pennant/grid-yz-minus.png).
+
+### When a floor marker disappears
+
+**For a stationary floor marker seen from above**, start with `emitter_transform_xz`. In column A of the XZ board, compare [above](/img/rendering/pennant/grid-xz-plus.png) with [below](/img/rendering/pennant/grid-xz-minus.png). That mode in row 2 showed from above. Row 3 with `direction_z` and `[0,1,0]` showed **only from below**. Row 4 with `[0,-1,0]` showed from above.
+
+![Overhead view of the tilt test. The visible side changes between columns D and E](/img/rendering/pennant/tilt-xz-plus.png)
+
+Columns A–G in `tilt` are 0°, 1°, 2.5°, **2.562°, 2.563°**, 2.6° and 8° from vertical. Rows 1 and 2 tilt from +Y toward +Z and +X. Both showed from [below](/img/rendering/pennant/tilt-xz-minus.png) through D and from above starting at E. Rows 3 and 4 starting at −Y reversed that result. Row 7 scaled row 2's vector by six with the same result. The [native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pennant.md) also shows a change of basis when the normalized Y component exceeds 0.999 in magnitude. Drawing both sides can prevent disappearance, but the image can still turn as in row 5.
+
+### A rolling locator
+
+The [repeating effect](#repeating-particles-on-a-moving-locator) used a dot. Here an arrow shows orientation. A synced BP Boolean `pennant:roll` turns the locator's bone from 0° to 90° about Z. The arrows use `particles_blend` to keep the backs visible.
+
+![After a 90 degree roll only D points up in the first row. B and C point down in row 2](/img/rendering/pennant/rig-rolled-plus.png)
+
+| Mode | A No local space | B Position | C Position and rotation | D Both plus a rotation expression |
+| --- | --- | --- | --- | --- |
+| 1 `lookat_xyz` | → | → | → | ↑ |
+| 2 `emitter_transform_xy` | → | ↓ | ↓ | ← |
+| 4 `direction_x` with `[1,0,0]` | → | ↓ | ↓ | ← |
+
+These three rows pointed right both [initially](/img/rendering/pennant/rig-start.png) and [back at 0°](/img/rendering/pennant/rig-rest.png). For a panel on the bone start with B or C in row 2. To face the camera and roll the image, try row 1 D. These are entries from D's `components`. Adding the same expression to row 2 rotates the image on a panel that already turns with the bone.
+
+<PennantRoll />
+
+Compare the [reverse view](/img/rendering/pennant/rig-roll.png), [Y rotation](/img/rendering/pennant/rig-turn.png), [X rotation](/img/rendering/pennant/rig-pitch.png) and [full record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pennant.json). B and C looking similar here does not settle inherited velocity or every possible bone transform. Other graphics paths, mobile and remote clients remain untested.
 
 ## Linking entities and particles
 
@@ -327,7 +408,7 @@ import VaneEmitter from '@site/src/examples/VaneEmitter.mdx';
 
 ![B has three spots and C has two. D through G show only the new location](/img/rendering/vane/jump.png)
 
-[Moving just the bone](/img/rendering/vane/slide.png) also left C on both sides while D and E appeared only at the new position. With [a 1.25-block offset](/img/rendering/vane/before-turn.png), [turning the bone 180 degrees](/img/rendering/vane/after-turn.png) took both D and E to the other side. This zero-speed dot did not distinguish the two settings. Directional beams and inherited velocity need separate tests.
+[Moving just the bone](/img/rendering/vane/slide.png) also left C on both sides while D and E appeared only at the new position. With [a 1.25-block offset](/img/rendering/vane/before-turn.png), [turning the bone 180 degrees](/img/rendering/vane/after-turn.png) took both D and E to the other side. This zero-speed dot did not distinguish the two settings. Directional beams and inherited velocity need separate tests. See the [arrow test for Z rotation](#a-rolling-locator).
 
 **Long-lived particles can remain visible after leaving the state.** After [B through F disappeared](/img/rendering/vane/exit.png), G remained and [followed another move](/img/rendering/vane/drift.png). For a marker that needs to switch off quickly, use short particle lifetimes and replenish particles while the state is active.
 

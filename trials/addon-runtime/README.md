@@ -2397,3 +2397,14 @@ Windows 정식 1.26.71.1 로컬 크리에이티브 평지에서 명령 허용, �
 - [로그](results/tread.json)는 `[tread]` 뒤 JSON 중 빈 패딩을 뺀 자료와 화면 판독을 분리했다. 시간은 월드 안의 틱이다. [생성기](tread.mjs) · [실측 제어](tread-lab.js) · [쿼리 판독](../../native-notes/addon-runtime/tread.md) · [화면](../../static/img/design/addon-runtime/tread)
 
 원본 PNG를 다시 읽으려면 Python, NumPy와 OpenCV가 있는 환경에서 `python trials/addon-runtime/tread-measure.py`를 실행한다. 14장에 있는 표시등 280개와 측면 화면 세 장의 바퀴 여섯 개를 비교한다. 이 단계는 저장한 화면의 판독이며 새 게임 실행과 구분한다.
+
+## pennant
+
+[절차와 생성기](pennant/README.md) · [43개 화면 판독](results/pennant.json) · [정적 판독](../../native-notes/addon-runtime/pennant.md)
+
+Windows 1.26.71.1 정식, 로컬 평지 크리에이티브, 실험·멀티플레이 끔. 변형별 새 월드에 한 묶음만 적용한다. 스크립트가 없다. 입자 형식은 1.10.0, 최소 엔진은 1.26.70이다.
+
+- `node trials/addon-runtime/pennant/build.mjs post pennant-demo`로 만든 RP 하나를 켠다. 북쪽을 보고 `/particle pennant:south ~-2 ~1 ~-4`, `/particle pennant:mirror ~ ~1 ~-4`, `/particle pennant:pair ~2 ~1 ~-4`를 한 번씩 실행한다. 뒤로 돌아가면 각각 숨김·거울상·정면이 보인다. `pair`는 0.1초 후 두 번째 면을 만든다. 즉시 만드는 `signs`에서는 뒷면이 원점에 나타났다.
+- `/particle pennant:random ~ ~1 ~3`은 같은 난수를 사인과 코사인에 넣는다. 세 실험에서 18개의 남북 화면을 대조했다. 표식마다 방위각 하나로 양쪽의 폭을 계산한 최대 오차는 0.732픽셀이었다. 옆면만 남으면 폭이 한 픽셀까지 줄어든다.
+- `bench`와 `tilt`는 BP와 RP를 함께 켠다. 함수가 방을 채우고 카메라를 바꾸므로 **전용 빈 월드에서만** 실행한다. `bench`에서 `/function pennant/xy` 후 `/function pennant/xy_minus`로 뒷면을 확인한다. `tilt`의 `/function pennant/xz`는 2.562°와 2.563° 사이에서 단면이 보이는 쪽이 바뀐다. `bench`의 `/function pennant/rack`은 뼈를 돌렸을 때 판과 그림이 각각 얼마나 도는지 보여 준다.
+- `node --test scripts/pennant.test.mjs`로 네 변형과 저장한 화면을 다시 확인한다. [각도 계산](pennant/headings.mjs)은 화면에 맞춘 추정이다. 등호 경계와 영벡터, 실제 플레이어 팔과 임의의 복합 회전, 다른 그래픽 경로, 모바일·원격 클라이언트는 미측정이다.
