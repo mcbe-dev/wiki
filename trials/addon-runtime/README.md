@@ -2773,3 +2773,28 @@ node --test scripts/aftermark.test.mjs
 4. [시연판](widthline.js)은 새 월드에서 7블록 앞, 조준선에서 옆으로 1.1블록 떨어진 허스크를 두고 약 5도 아래를 본다. `/scriptevent aw:widthline narrow`와 `/scriptevent aw:widthline wide`를 2초 이상 띄워 실행한다. [폭 0.2](../../static/img/design/addon-runtime/widthline/narrow.png), [폭 2](../../static/img/design/addon-runtime/widthline/wide.png), [옆벽](../../static/img/design/addon-runtime/widthline/corner.png), [앞벽](../../static/img/design/addon-runtime/widthline/block.png) 순으로 확인했다. HP가 있는 개체 중 플레이어·아이템·경험치 구슬을 제외하고, 머리에서 15블록 안의 후보를 찾아 사거리 12로 검사한다. 데모는 피해나 지형 변경 없이 플레이어에게만 점선과 결과를 표시한다. 생성한 압축 안의 두 팩을 풀어 적용했으며 OS의 가져오기 경로는 미측정이다.
 
 [네이티브 판독](../../native-notes/addon-runtime/widthline.md) · [검사](../../scripts/widthline.test.mjs)
+
+## carrack
+
+[한글](../../docs/rendering/render-controllers.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/rendering/render-controllers.mdx) · [생성기](carrack.mjs) · [진단 스크립트](carrack.js) · [좌표와 로그](results/carrack.json) · [네이티브](../../native-notes/addon-runtime/carrack.md)
+
+```sh
+node trials/addon-runtime/carrack.mjs carts
+node --test scripts/carrack.test.mjs
+```
+
+Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로컬 평지 크리에이티브에서 확인했다. 각 예제를 새 시험 월드에 하나씩 적용한다. 세 예제 모두 스크립트 없이 동작한다. 땅이 y=-61이고 (0, -60, 4)가 빈 곳에서 아래 명령 중 한 줄만 실행한다.
+
+| 원하는 화면 | 파일 | 명령 |
+| --- | --- | --- |
+| 일반 수레처럼 보이는 상자 수레 한 대 | `carts/Carrack.mcpack` BP | `/structure load aw_carrack:bare 0 -60 4 0_degrees none true false` |
+| 이름표만 보이는 상점 수레 한 대 | `carts/CarrackShop.mcaddon`에서 Carrack Marker BP와 Carrack Shop RP 둘 다 활성화 | `/structure load aw_carrack:shop 0 -60 4 0_degrees none true false` |
+| 모든 상자 수레 숨기기 | `carts/CarrackAll.mcpack` RP | `/summon minecraft:chest_minecart 0.5 -59.5 4.5` |
+
+1. `/tp @s 0.5 -60 0.5 0 18`로 정렬하고 빈손으로 우클릭한다. 핫바 2번 칸의 다이아몬드 하나를 수레 13번 칸에 넣는다. 칸은 0부터 센다.
+2. 창을 닫고 월드를 나갔다가 다시 들어온다. 시점이 바뀌면 위치와 각도를 다시 맞춘다. 같은 칸에서 다이아몬드를 꺼내 핫바에 되놓는다. 예제 세 가지 모두 성공했다. 상자 수레의 빈칸은 27개, 일반 상자와 큰 상자는 27개와 54개였다.
+3. 구조물은 새 수레를 만든다. 기존 물건은 옮겨 주지 않는다. 두 RP는 같은 클라이언트 엔티티를 수정한다. 따로 시험한다. 이름 조건은 소문자 `carrack`인 다른 상자 수레에도 적용되며 이름표는 남는다. 이 빌드에서는 `/summon`으로 이름을 준 수레 세 대가 이름 없이 생겼다. 구조물에 이름을 저장하면 재입장 후에도 조건이 유지됐다.
+
+**진단용** `carts/stock`, `bones`, `gates`, `scale`, `named`, `lower`, `upper`, `blank`, `fruit`, `crate`는 각각 별도 새 시험 월드에서 해당 BP와 RP 쌍을 적용한다. 진단에만 `@minecraft/server` 2.12.0을 쓴다. 위 위치에서 인벤토리 36칸을 비우고 주변에 다른 엔티티가 없는 상태로 `/scriptevent aw:carrack place`를 실행한다. 구조물은 잠시 기다린 뒤 `/scriptevent aw:carrack read aim`으로 수레와 대조군을 확인한다. 빈손으로 열고 표식이 있는 다이아몬드를 같은 칸으로 옮긴다. 창을 닫고 `/scriptevent aw:carrack read stored`를 실행한다. 진단 월드에서는 같은 세션에 다시 열어 2번에 되돌리고 `/scriptevent aw:carrack remove`를 실행한다. 대조군 상자를 비우고 표식 두 개가 원위치여야 정리된다. 로그에서 `AW-CARRACK`과 `removed:true`를 확인한다.
+
+이 시험은 정지한 수레의 표시와 보관 동작을 확인한다. 결제나 접근 제어는 별도로 구현한다. 이동 중 보관함, 원격 서버와 모바일 조작은 확인하지 않았다.

@@ -8,6 +8,7 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-dot-dev-docs, neteas
 import SkinBehaviorExample from '@site/src/examples/SkinBehavior.mdx';
 import SkinClientExample from '@site/src/examples/SkinClient.mdx';
 import SkinControllerExample from '@site/src/examples/SkinController.mdx';
+import Carrack from '@site/src/examples/Carrack.mdx';
 
 # Render controllers
 
@@ -192,6 +193,37 @@ The definition, limits and setting methods of properties are in the property sec
 - Per-bone textures and materials are done with several render controllers and `part_visibility`, with the first rule as `"*": false` and prefixes turning bones back on. If you put a per-model prefix on bones, wildcard hiding is easy.
 - If part_visibility seems to have no effect, check whether another render controller on the same entity is still active (hide the original by condition). There is a case where `query.property('x')>0` worked in a second render controller and `==4` did not (unresolved). Using `query.distance_from_camera` in part_visibility did not work.
 - `part_visibility: false` (a non-Molang value) really culls geometry, but a bone hidden by Molang still submits draw calls (only the rasterizer culls).
+
+### Hiding a chest minecart for a shop
+
+**To hide just the chest, set a new cart's display block to air.** To hide the entire cart, set the client scale of `minecraft:chest_minecart` in a resource pack. Both approaches retain the actual 27-slot chest minecart.
+
+| Goal | Tested approach |
+| --- | --- |
+| Keep the cart and [hide the chest on top](/img/design/addon-runtime/carrack-stand.jpg) | Load a fresh cart from a BP structure with `CustomDisplayTile` set to byte 1 and `DisplayBlock` set to `minecraft:air`. |
+| [Hide the shop cart](/img/design/addon-runtime/carrack-kiosk.jpg) | Use the conditional RP below and a cart named `carrack` in lowercase. The nameplate remains. Other chest carts are visible. |
+| [Hide all chest minecarts](/img/design/addon-runtime/carrack-every.jpg) | Set the `scale` below to `"0.0"` in an RP alone. Ordinary minecarts, single and double chests and the chest item remain visible. |
+
+![An unnamed chest cart, an ordinary cart, the shop nameplate, a single chest and a double chest from left to right](/img/design/addon-runtime/carrack-kiosk.jpg)
+
+The cart model contains a floor and walls. The native renderer reads a separate display block and offset. The small chest remained after [hiding every bone](/img/design/addon-runtime/carrack-bones.jpg) and after [disabling the render controller](/img/design/addon-runtime/carrack-gates.jpg). Setting the structure's display block to [gold](/img/design/addon-runtime/carrack-fruit.jpg) put gold on the cart. With air specified but `CustomDisplayTile` set to 0, [the chest returned](/img/design/addon-runtime/carrack-crate.jpg). This structure creates a new cart. It does not transfer an existing inventory.
+
+To select the shop cart, add this field to the existing client entity's `scripts`. Merge the definition with other packs editing the same entity.
+
+<Carrack />
+
+On this build, [a name starting with uppercase C](/img/design/addon-runtime/carrack-upper.jpg) left the cart visible. Three attempts to supply the name through `/summon` produced [unnamed carts](/img/design/addon-runtime/carrack-summon.jpg). The example stores `CustomName` in the structure. Assigning `nameTag = 'carrack'` to a newly spawned cart in a script [also worked](/img/design/addon-runtime/carrack-lower.jpg). Other chest carts given that name will disappear too.
+
+The [generator and instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#carrack) provide `Carrack.mcpack` for the bare cart and `CarrackShop.mcaddon` for the named cart with its RP. Apply one to a fresh test world. Run the corresponding command once with ground at y=-61 and an empty spot at (0, -60, 4). `CarrackAll.mcpack` is the separate RP that hides all chest minecarts.
+
+```text
+# Carrack.mcpack
+/structure load aw_carrack:bare 0 -60 4 0_degrees none true false
+# CarrackShop.mcaddon
+/structure load aw_carrack:shop 0 -60 4 0_degrees none true false
+```
+
+Measured in local flat worlds on Windows release 1.26.71.1 with experiments off, mouse and keyboard. In all three examples we moved a diamond from the hotbar to zero-based slot 13, rejoined the world, [found it in that slot](/img/design/addon-runtime/carrack-kiosk-reopen.jpg) and [took it back](/img/design/addon-runtime/carrack-kiosk-returned.jpg). The examples contain no scripts. Separate diagnostics used `@minecraft/server` 2.12.0. This covers visuals and storage. Payments, access control, moving carts, remote servers and mobile clients remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/carrack.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/carrack.md)
 
 ## Packing data into variant values
 
