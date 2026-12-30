@@ -115,6 +115,37 @@ Windows 1.26.70.3 안정판 server 2.6.0 프로필에서 `typeof dimension.getWe
 - **기타 Block API**: `block.hasTag/getTags`, `getLightLevel()`/`dimension.getLightLevel(pos)`(stable), `getSkyLightLevel`(아래 방향 레이캐스트이지 태양 위치 아님), `getRedstonePower`, `getMapColor()`(한때 beta, 0~1 RGB float, 많은 바닐라 블록에서 undefined; `minecraft:map_color` 컴포넌트는 일부 블록만; 1084개 블록 맵 색 정적 테이블 생성 사례), `getItemStack()`(pick-block), `localizationKey`, `SignComponent.setText(text, SignSide.Front)`/`setWaxed`(발광 setter 없음), `isAir`, `isSolid`(2026-11에도 beta라 stable 2.11에서는 undefined, `isAir`/`isLiquid`도 같다는 단일 보고; 안정화 계획 없음, 대안은 `getBlockFromRay` `includePassableBlocks:false`나 8모서리 레이캐스트 풀블록 판정), `isValid`. 블록 충돌 박스 변경 불가(상태/퍼뮤테이션으로), 블록 동적 틴트 불가(엔티티 렌더 컨트롤러), 폭발 저항 비공개(테이블). `minecraft:replaceable`은 퍼뮤테이션으로 끌 수 없다. 연결형 테이블/의자는 `minecraft:connection_rule`.
 - **`setText()` 실측:** Windows 1.26.70.3, API 2.6.0에서 일반 표지판에 색 코드가 붙은 글자 9개씩 4줄을 썼다. `getText()`는 색 코드와 줄바꿈을 포함한 입력 111자를 그대로 돌려줬다. 화면 표시나 최대 길이를 측정한 것은 아니다.
 
+#### 문 열림과 광선 통과를 따로 판정하기
+
+**문이 열렸는지 알려면 `open_bit`를 읽는다.** 바닐라 문임을 이미 확인했다면 `block.permutation.getState('open_bit') === true`로 검사한다. [26.70 변경 기록](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog)에 따르면 예전에 닫힘으로만 나왔던 위쪽도 아래쪽과 같은 값을 돌려준다. 문이 열려도 옆으로 돌아간 문짝에는 광선이 닿는다.
+
+아래 예제는 [`jamb-pair.js`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/jamb-pair.js)를 스크립트와 같은 폴더에 넣어 쓴다. 위쪽을 누르면 `upper_block_bit`로 확인하고 한 칸 내려간다. 같은 종류의 아래쪽과 위쪽이 모두 있을 때만 두 값을 돌려준다. `match`는 두 `open_bit`가 일치하는지를 나타낸다. 이웃 칸이 로드되지 않았거나 문이 아니면 판정을 보류한다. 다락문과 울타리 문에도 `open_bit`가 있으므로 상태 이름만으로 두 칸 문을 고르지 않는다.
+
+<Jamb />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 크리에이티브, BP 하나와 안정 `@minecraft/server` 2.12.0으로 확인했다. 참나무·벚나무·뒤틀린 나무·짙은 참나무·대나무·구리·산화된 구리·철문을 새 월드 두 곳에서 반대 순서로 설치했다. 두 칸을 함께 읽은 114개 표본이 모두 일치했다.
+
+| 확인할 것 | 관찰 |
+| --- | --- |
+| 손으로 사용 | 철문을 제외한 28번의 조작에서 `beforeEvents`는 이전 값, 같은 틱의 `afterEvents`는 바뀐 값을 보였다. 철문은 두 번 모두 사용 전 이벤트만 남고 닫혀 있었다. |
+| 한쪽만 `setPermutation` | 아래쪽에 `open_bit`를 쓰면 두 칸이 즉시 바뀌었다. 위쪽의 `withState` 결과에 원하는 값이 있어도 월드의 두 칸은 바뀌지 않았다. 방향과 경첩은 쓴 칸만 바뀌었다. 여덟 종류에서 192회 쓴 뒤 즉시, 6틱 뒤에 비교했다. |
+| 레드스톤 | 처음 놓은 문에서 전원을 붙이거나 뗀 뒤 1틱째는 이전 값, 6틱째는 새 값이었다. 별도 참나무문 실험에서 **열린 문을 스크립트로 닫은 같은 틱에** 옆에 레드스톤 블록을 놓은 3회는 그대로 닫혀 있었다. 한 번은 120틱까지 확인했다. 이미 닫혀 있었거나 닫은 뒤 1틱 이상 기다린 나머지 37회는 전원을 놓고 2~3틱 뒤 열렸다. |
+
+**실제로 통과할 선은 그 위치에서 쏜 광선으로 확인한다.** 아래 코드는 로드된 평지에서 아래쪽이 `(0, -60, 0)`인 문을 향해 북쪽으로 쏜다. `minecraft:cardinal_direction`이 `east`, `door_hinge_bit`가 `false`일 때의 결과다.
+
+<JambRay />
+
+| 상태 | 가운데 x=0.5 | 가장자리 x=0.15 |
+| --- | --- | --- |
+| 닫힘 | 문 | 문 |
+| 열림 | 문을 지나감 | 문 |
+
+참나무문에서 두 방향과 두 높이마다 25곳을 검사했다. 열린 문짝 쪽에서 x=0.1825는 닿고 0.1826은 통과했다. 반대 경첩에서는 x=0.8174는 통과하고 0.8175는 닿았다. 위아래의 방향과 경첩을 각각 다르게 줄 수 있는 128개 조합을 두 번씩 시험하니 **아래쪽 방향과 위쪽 경첩**을 쓴 예측이 256회 모두 맞았다. 두 칸 문은 `includePassableBlocks`를 바꿔도 결과가 같았다. 열린 울타리 문 가운데는 `false`에서 통과하고 `true`에서 닿았다. 광선 한 줄로 몹의 몸 전체가 지나가는지는 판단할 수 없다.
+
+![문을 열고 조준점을 옆으로 움직이면 아래쪽이 열린 상태와 문 밑의 Y좌표가 함께 보인다.](/img/design/addon-runtime/jamb/edge.png)
+
+[Jamb 판독 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jamb)을 켠 뒤 `/scriptevent aw:jamb on`을 실행한다. [위쪽을 눌러 열면](/img/design/addon-runtime/jamb/used-upper.png) 잠시 사용 결과를 표시한다. [빈 가운데](/img/design/addon-runtime/jamb/open-center.png)에서 문짝으로 조준점을 옮겨 다시 읽고 `/scriptevent aw:jamb off`로 끈다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/jamb.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/jamb.md). 이전 월드 변환, 커스텀 문, 모바일과 원격 서버는 미측정이다.
+
 #### 블록 조회, 채우기, 레이캐스트
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: ListBlockVolume을 반환하고 `getBlockLocationIterator()`로 순회(작은 모서리로 만든 BlockVolume은 상대 좌표를 낼 수 있어 원점을 더해야 함). 범위 내 블록 찾기의 효율적 방법(`includeTypes`; `getBlock` 루프 9초가 `getBlocks`로 3초가 된 측정). 위치 반복자만 주므로 필요한 Block 참조는 따로 캐시한다. 플레이어가 닿은 블록 감지에도 `ListBlockVolume`을 쓴다. 2.8.0에서 잘린 볼륨을 반환한 보고. `containsBlock(volume, {blockFilter})`가 흑요석 없이 true를 준 사례, 침수 계단이 서브청크에 있으면 `excludeTypes`가 틀리는 버그(MCPE-241274). `CompoundBlockVolume`은 `containsBlocks`/`fillBlocks`에 못 넘긴다. 단순 볼륨 판정은 `isInside`보다 직접 계산이 빠름.
@@ -136,6 +167,8 @@ function fix(hit){ const f = hit.faceLocation;
 - **`getEntities(EntityQueryOptions)`**: `type`(하나만), `excludeTypes`(배열; `includeTypes` 없음), `families`(배열, 복수형), `tags`, `excludeTags`, `location` + `maxDistance`(`maxDistance`엔 location 필요), `volume`(부호 있는 변위, 경계 접촉 포함. 아래의 두 칸 문 예시 참조), `closest`. 여러 타입은 `getEntities()` 한 번 + JS Set 필터가 타입별 반복보다 엔진 호출이 적다. `entity.matches({families:['monster']})`. 문서 `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . 한 사용자는 16블록으로 제한됐다고 보고(미해결).
 
 import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+import Jamb from '@site/src/examples/Jamb.mdx';
+import JambRay from '@site/src/examples/JambRay.mdx';
 
 #### 두 칸 문에서 그 문에 속한 엔티티만 찾기
 

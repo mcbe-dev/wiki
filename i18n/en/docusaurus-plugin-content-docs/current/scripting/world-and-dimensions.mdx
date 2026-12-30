@@ -115,6 +115,37 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Other Block APIs**: `block.hasTag/getTags`, `getLightLevel()`/`dimension.getLightLevel(pos)` (stable), `getSkyLightLevel` (a downward raycast, not the sun position), `getRedstonePower`, `getMapColor()` (once beta, 0~1 RGB floats, undefined for many vanilla blocks; the `minecraft:map_color` component only for some blocks; a case of generating a static table of map colors for 1084 blocks), `getItemStack()` (pick-block), `localizationKey`, `SignComponent.setText(text, SignSide.Front)`/`setWaxed` (no glow setter), `isAir`, `isSolid` (still beta in 2026-11 so undefined in stable 2.11, and a single report that `isAir`/`isLiquid` are the same; no plan to stabilize - alternatives are `getBlockFromRay` with `includePassableBlocks:false` or an 8-corner raycast full-block check), `isValid`. The block collision box cannot be changed (use states/permutations), block dynamic tint is impossible (entity render controller), and explosion resistance is not exposed (table). `minecraft:replaceable` cannot be turned off by permutation. For connecting tables/chairs, `minecraft:connection_rule`.
 - **`setText()` round trip:** On Windows 1.26.70.3 (API 2.6.0), a standing sign accepted four lines of nine individually color-coded characters. `getText()` returned the original 111-character string, including formatting codes and line breaks. This does not measure display or the maximum length.
 
+#### Door state and ray clearance
+
+**Read `open_bit` to check a door.** If you already know the block is a vanilla door, use `block.permutation.getState('open_bit') === true`. The [26.70 change log](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog) documents a fix for the upper half always reporting closed. Both halves now report the same value. An open door can still intercept a ray along the side of the opening.
+
+Place [`jamb-pair.js`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/jamb-pair.js) beside the script below. It checks `upper_block_bit`, steps down if necessary and requires two halves of the same type. The `match` field compares the two open bits. Skip the decision if the neighbor is unavailable or the block is outside the supported set. Trapdoors and fence gates also have `open_bit`. Checking the state alone would include those blocks.
+
+<Jamb />
+
+`{measured}` Windows retail 1.26.71.1, local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. We placed oak, cherry, warped, dark oak, bamboo, copper, oxidized copper and iron doors in opposite orders in two fresh worlds. All 114 paired reads agreed.
+
+| Action | Observation |
+| --- | --- |
+| Manual use | For 28 non-iron interactions, `beforeEvents` showed the previous value and `afterEvents` showed the new value in the same tick. Both iron door attempts produced only a before event and left it closed. |
+| `setPermutation` on one half | Writing `open_bit` below changed both halves immediately. An upper-only `withState` produced the requested permutation, but installing it left both world values unchanged. Direction and hinge writes affected only the edited half. We read both positions immediately and six ticks after each of 192 writes across eight door types. |
+| Redstone | After adding or removing power on normally placed doors, tick 1 still showed the prior state and tick 6 showed the new one. In a separate oak test, **closing an open door by script and placing a redstone block beside it in the same tick** left it closed in all three trials, once observed through tick 120. In the other 37 trials the door was already closed or we waited at least one tick after closing. It opened two or three ticks after power placement. |
+
+**Trace the actual line to check for an obstruction.** This example casts north toward a door whose lower block is at `(0, -60, 0)` in a loaded flat area. Here `minecraft:cardinal_direction` was `east` and `door_hinge_bit` was `false`.
+
+<JambRay />
+
+| State | Center at x=0.5 | Edge at x=0.15 |
+| --- | --- | --- |
+| Closed | Hit | Hit |
+| Open | Through | Hit |
+
+We tested 25 offsets along two axes at both heights in an oak door. On the open panel side x=0.1825 hit and 0.1826 cleared it. Reversing the hinge made x=0.8174 clear and 0.8175 hit. We independently assigned directions and hinges to the two halves across 128 combinations twice. **Lower direction and upper hinge** matched all 256 observations. Changing `includePassableBlocks` left these door rays unchanged. At the center of an open fence gate, `false` passed through and `true` hit. A single line cannot establish clearance for an entire mob.
+
+![Aiming at the edge of an open door shows the lower half and the Y coordinate of its base.](/img/design/addon-runtime/jamb/edge.png)
+
+Enable the [Jamb reader BP](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jamb) and run `/scriptevent aw:jamb on`. [Open the upper half](/img/design/addon-runtime/jamb/used-upper.png) to see a brief interaction result. Move the crosshair from the [clear center](/img/design/addon-runtime/jamb/open-center.png) onto the panel to read it again. Run `/scriptevent aw:jamb off` to stop. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/jamb.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/jamb.md). Migrated saves, custom doors, touch clients and remote servers remain untested.
+
 #### Block lookup, fill, raycast
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: Returns a ListBlockVolume, iterated with `getBlockLocationIterator()` (a BlockVolume built from a small corner can produce relative coordinates so you must add the origin). An efficient way to find blocks in a range (`includeTypes`; a measurement where a `getBlock` loop took 9 seconds and `getBlocks` 3 seconds). It gives only a location iterator, so cache any Block references you need separately. `ListBlockVolume` is also used to detect blocks a player touched. A report in 2.8.0 that it returned a cut volume. A case where `containsBlock(volume, {blockFilter})` gave true without obsidian, and a bug where `excludeTypes` is wrong when a waterlogged stair is in the subchunk (MCPE-241274). `CompoundBlockVolume` cannot be passed to `containsBlocks`/`fillBlocks`. For simple volume checks, computing directly is faster than `isInside`.
@@ -136,6 +167,8 @@ function fix(hit){ const f = hit.faceLocation;
 - **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (signed displacement including contact, see the two-block door example below), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
 
 import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+import Jamb from '@site/src/examples/Jamb.mdx';
+import JambRay from '@site/src/examples/JambRay.mdx';
 
 #### Find the entity belonging to a two-block door
 

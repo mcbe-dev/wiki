@@ -2895,3 +2895,37 @@ Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로�
 5. `node trials/addon-runtime/quietmark.mjs Quietmark.mcaddon demo`는 시험장을 빼고 스크립트와 무피해 탄 두 개, 입자를 넣는다. 평지에서 생존 모드로 앞뒤를 비운다. `/tag @s add aw_quietmark`로 태그를 붙이고 `/scriptevent aw:quietmark test`로 [첫 접촉](../../static/img/design/addon-runtime/quietmark/shield.png), 마지막 단어를 `line`으로 바꿔 [통과와 바닥 발동](../../static/img/design/addon-runtime/quietmark/line.png)을 확인한다. `ground`는 [바닥만](../../static/img/design/addon-runtime/quietmark/ground.png) 본다. `/tag @s remove aw_quietmark`로 태그를 빼고 다시 `test`를 쓰면 [플레이어에게 발동](../../static/img/design/addon-runtime/quietmark/open.png)한다. 호출한 플레이어와 블록에만 반응하며 발사 간격은 20틱이다.
 
 [정의](quietmark.mjs) · [시험 코드](quietmark-lab.js) · [시연 코드](quietmark.js) · [실측](results/quietmark.json) · [네이티브 판독](../../native-notes/addon-runtime/quietmark.md) · [검사](../../scripts/quietmark.test.mjs)
+
+## jamb
+
+[위키](../../docs/scripting/world-and-dimensions.mdx#door-state-and-ray-clearance) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/scripting/world-and-dimensions.mdx#door-state-and-ray-clearance) · [Reader](jamb-pair.js) · [Six game logs and image checksums](results/jamb.json) · [Native notes](../../native-notes/addon-runtime/jamb.md)
+
+### Read a door
+
+```sh
+node trials/addon-runtime/jamb.mjs Jamb.mcpack
+node --test scripts/jamb.test.mjs
+```
+
+Import the BP into a test world with commands enabled. Run `/scriptevent aw:jamb on` as a player. Aim at either half of a vanilla door within six blocks. Open it by hand, watch the brief use result and then move the crosshair from the empty center onto the panel. Use `/scriptevent aw:jamb off` to stop. The [demo](jamb.js) changes only that player's action bar, updating every five ticks and reserving 32 ticks for an interaction result. It does not install fixtures. Unknown, missing and unpaired targets have no open/closed reading.
+
+### Repeat the measurements
+
+Each measurement BP changes terrain, items or game rules. Use a **fresh empty test world per run** with a flat floor at y=−61, empty inventory and a loaded origin. The six runs used Windows x64 retail 1.26.71.1, Creative, local play, commands on, experiments and multiplayer off, one BP and no RP. Minimum engine 1.26.70 and stable `@minecraft/server` 2.12.0 were fixed throughout. A seventh independent world checked only the demo. All variants share a UUID, so install one in each separate world.
+
+```sh
+node trials/addon-runtime/jamb.mjs JambLab lab
+node trials/addon-runtime/jamb.mjs JambBench bench
+node trials/addon-runtime/jamb.mjs JambWrites writes
+node trials/addon-runtime/jamb.mjs JambAxes axes
+node trials/addon-runtime/jamb.mjs JambPower power
+```
+
+Copy the generated world-relative packs and activation lists into a fresh test world. Enable the content log. Below, a short action such as `setup` means `/scriptevent aw:jamb setup`. Send actions as the player. Each run starts with `setup`. End with `done` and leave the world to flush its log. Ignore `pad` flush rows.
+
+- [Lab](jamb-lab.js). Run `wooden_door`, wait for the item and scripted pose, then aim at the floor with `/tp @s 0.5 -60 3.5 180 27.3` and right-click once. The recorded `view` is the pose before the explicit aim. Use `empty` and `read`. Aim at the upper half with `/tp @s 0.5 -60 3.5 180 1`. Right-click, read, then aim at the lower edge with `/tp @s 0.09 -60 3.5 180 21`. Right-click and read again. Send `on` and `off` with at least six ticks after each. The first world also made extra settled reads on oak and iron.
+- Repeat with `iron_door`, `cherry_door`, `warped_door`, `bamboo_door`, `copper_door`, `oxidized_copper_door`, `dark_oak_door`. For iron attempt only the first manual interaction and still test power. Finish with `trapdoor` and `fence_gate` as one-block controls. Use x=0.5, pitch 26 and 21 respectively for a single manual interaction, reading before and after. In the second fresh world reverse the list and use lower then upper, starting at x=0.5 and moving to x=0.09 for the open panel.
+- [Bench](jamb-bench.js). After setup the player already has the correct pitch. Place the oak door, then run `empty`. Use `matrix` and then `reverse`, waiting for `end` each time. Test `reset` then `upper`, `reset` then `lower`, `open` then `upper_off` and `open` then `lower_off`. Wait 60 ticks for each test. The ray origin varies along the other horizontal axis. A question mark means a different column, including the power block when present.
+- [Writes](jamb-writes.js). After setup, issue each of the eight door item names in the lab order, place the item with a real click and run `run` or `reverse` alternately. Wait for `end` each time. Repeat in reverse item order with the opposite operation order per material. Each pass edits one half, records the candidate and reads back both cells for three state keys, both initial values and both halves. The last step adds redstone immediately after writing closed. The power run isolates that order effect.
+- [Axes](jamb-axes.js). Use the bench placement and `empty`. Run `/scriptevent aw:axes normal` and then `/scriptevent aw:axes reverse`. Wait for the `series` row after each set of 128. The script reuses the bench's ray reader. Each assignment is followed by the observed states three ticks later.
+- [Power](jamb-power.js). Use the bench placement and `empty`. Run `/scriptevent aw:power normal`, `/scriptevent aw:power reverse` and `/scriptevent aw:power long`, waiting for `series` after each. These runs isolate a lower-half close followed by placing a redstone block at (1, −60, 0). Check the actual source block at every poll. The same-tick failure occurred only with an initially open door in this setup. No claim about all neighbor updates, older worlds, remote timing or movement clearance follows from this test.

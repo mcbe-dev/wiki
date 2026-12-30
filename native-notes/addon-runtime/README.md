@@ -524,3 +524,7 @@
 ## quietmark
 
 [Repeated contacts, legacy damage and first allowed hits](quietmark.md)
+
+## jamb
+
+[Door pair reads, single-half writes and horizontal ray bounds](jamb.md)
