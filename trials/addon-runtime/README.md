@@ -2762,3 +2762,14 @@ node --test scripts/aftermark.test.mjs
 - Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지 월드. `node trials/addon-runtime/brass/build.mjs fountain brass-demo`의 BP와 RP를 켠다. `/summon brass:manual ~ ~ ~-1.5 0 0`과 `/summon brass:tagged ~ ~ ~1.5 0 0`으로 만든 분수는 약 90초 뒤 사라진다.
 - 금색은 `/event entity @e[type=brass:manual] brass:off`, 청록색은 `/tag @e[type=brass:tagged] add off`로 끈다. 각각 `brass:on`과 `remove off`로 다시 켠다. 청록색은 BP 센서가 태그를 동기화 속성으로 바꾼다.
 - 입자 만료만으로는 새 생성 이벤트가 이어졌다. 상태를 나오거나 방출기를 비활성화한 뒤 입자도 만료하면 둘 다 멈췄다. 방출기를 아예 만료시키면 같은 상태에서 속성만 바꿔 재개되지 않았다. 비교판에는 고의로 실패하는 쿼리와 지형을 바꾸는 함수가 있어 **전용 빈 월드에서만** 쓴다. `node --test scripts/brass.test.mjs`로 원본 96장과 변형 8개를 확인한다.
+
+## widthline
+
+**실측은 폐기할 새 평지 월드에서만 한다.** Windows 정식판 1.26.71.1 로컬, 보통 난이도, 크리에이티브와 명령 허용, 멀티플레이와 실험 기능 끔, 해당 BP·RP와 안정 `@minecraft/server` 2.12.0. 측정판은 X −24…24, Y 63, Z −10…15의 바닥을 덮고 카메라, 플레이어 위치, 시간, 날씨, 게임 규칙을 바꾼다. 자동 복구하지 않는다. 표적 뒤에는 빗나간 탄이 지나갈 공간을 둔다.
+
+1. `node trials/addon-runtime/widthline.mjs WidthlineLab lab`으로 새 폴더를 만들어 월드에 두 팩을 적용한다. 별도 시연판은 `node trials/addon-runtime/widthline.mjs Widthline.mcaddon demo`로 내보낸다. 두 판의 동시 적용을 피한다. [탄과 표적 정의](widthline.mjs) · [시험 코드](widthline-lab.js)
+2. 명령은 모두 `/scriptevent aw:widthline` 뒤에 붙인다. [측정 기록](results/widthline.json)의 세 월드에서 각각 `start`로 준비했다. `primary`의 순서는 `scaled`, `run`, `near`, `source`, `pushed`다. `filters`는 `compare`, `open`, `family`다. `controls`는 `edge`, `known`이다. 긴 측정은 ContentLog의 `[widthline]` 중 `done` 행이 생기거나 스크립트 실행 시간보다 넉넉히 기다린 뒤 `flush`로 마지막 부분을 읽는다. `run` 약 90초, `compare`와 `known`은 각각 약 45초, `edge` 약 25초를 둔다. `clear`는 소환한 개체를 치우고 카메라와 HUD를 돌린다. 각 월드 종료 후 콘텐츠 오류는 없었다.
+3. [거리 10](../../static/img/design/addon-runtime/widthline/scaled.png)과 [거리 2](../../static/img/design/addon-runtime/widthline/near.png)에서 일곱 칸의 실제 오프셋은 0, 0.49, 0.60, 0.75, 0.79, 0.81, 1.20이다. 연두색은 HP 감소, [노란색](../../static/img/design/addon-runtime/widthline/source.png)은 접촉만, 회색은 빗나감, [보라색](../../static/img/design/addon-runtime/widthline/open.png)은 수평 이동 0.02 초과다. 한 발당 여러 번 통지될 수 있어 첫 명중을 기준으로 센다. `known`의 위치 고정 실험은 밀림 검증에 쓰지 않는다.
+4. [시연판](widthline.js)은 새 월드에서 7블록 앞, 조준선에서 옆으로 1.1블록 떨어진 허스크를 두고 약 5도 아래를 본다. `/scriptevent aw:widthline narrow`와 `/scriptevent aw:widthline wide`를 2초 이상 띄워 실행한다. [폭 0.2](../../static/img/design/addon-runtime/widthline/narrow.png), [폭 2](../../static/img/design/addon-runtime/widthline/wide.png), [옆벽](../../static/img/design/addon-runtime/widthline/corner.png), [앞벽](../../static/img/design/addon-runtime/widthline/block.png) 순으로 확인했다. HP가 있는 개체 중 플레이어·아이템·경험치 구슬을 제외하고, 머리에서 15블록 안의 후보를 찾아 사거리 12로 검사한다. 데모는 피해나 지형 변경 없이 플레이어에게만 점선과 결과를 표시한다. 생성한 압축 안의 두 팩을 풀어 적용했으며 OS의 가져오기 경로는 미측정이다.
+
+[네이티브 판독](../../native-notes/addon-runtime/widthline.md) · [검사](../../scripts/widthline.test.mjs)

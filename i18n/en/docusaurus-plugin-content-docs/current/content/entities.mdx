@@ -840,7 +840,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
   For an arrow that cannot be picked up, use `remove_on_hit`/stick-in-ground.
 - The `damage` of the vanilla arrow.json is 0 and the real damage comes from multiplying by `power_multiplier`. A projectile is also an entity so the model needs only geometry, but mesh (flat texture) models are not supported on entities.
 - The vanilla fireball has `is_summonable` false so it cannot be `/summon`ed. The projectile `shoot_sound` seems not to work and `hit_sound`/`hit_ground_sound` work. For a projectile fired by an item, create it in only one of the item definition and the script (creating it in both spawns two).
-- A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
+- `on_hit` also fired when the projectile omitted `collision_box`. Its full `getAABB()` size was 0.6 × 1.8 × 0.6. See [projectile size and hit range](#custom-projectile-hit-width) for separate measurements of flight time and target size.
 - Effect of runtime_identifier:
   - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
   - `minecraft:snowball` reportedly fixed block placement interference and trajectory problems but broke other components. The claim that only snowball lets a mob retaliate against the shooter conflicts with [tests of two launch methods](#who-the-target-fights-back-against). `{conflict}`
@@ -975,6 +975,44 @@ Pass the spawned projectile, shooter and velocity vector to `launch`. The [gener
 We tested 58 shots and 16 visual checks on Windows retail 1.26.71.1 in local Creative with experiments off, a dedicated BP/RP pair and stable `@minecraft/server` 2.12.0. The main comparison used entity format `1.21.120`, runtime `minecraft:snowball`, `stick_in_ground`, `affect_projectile: true` and `event_trigger.target: "self"`. Launch speeds ranged from 0.45 to 8. Extreme speeds, lightning and remote clients remain untested.
 
 [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#aftermark) · [Contact, command and removal log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aftermark.json) · [Native notes and recipient checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aftermark.md)
+
+import Widthline from '@site/src/examples/Widthline.mdx';
+
+### When a larger projectile still misses {#custom-projectile-hit-width}
+
+**To control the width of a shot, expand the target box by the desired half-width and test the path against it.** Increasing `collision_box` and `scale` enlarged the projectile's own box. At the same flight time, the lateral hit range stayed the same.
+
+Each target was one block wide. From left to right, shots passed 0, 0.49, 0.60, 0.75, 0.79, 0.81 and 1.20 blocks to the right of center. The projectile had `width: 2` and `scale: 2`, giving it a measured width of 4. Five tiles turned lime from ten blocks away. From [two blocks away](/img/design/addon-runtime/widthline/near.png) only two did.
+
+![The five targets on the left took damage at ten blocks. White tiles in the front row indicate no displacement.](/img/design/addon-runtime/widthline/scaled.png)
+
+| Horizontal shot | Outermost hit tested | Next miss tested |
+| --- | --- | --- |
+| Distance 10, speed 1, sampled shot widths from 0.005 to 4 | 0.79 | 0.81 |
+| Distance 2, speed 1 | 0.49 | 0.51 |
+| Distance 6, speed 2 / 1 / 0.5 | 0.54 / 0.69 / 0.79 | 0.56 / 0.71 / 0.81 |
+| Distance 10, speed 1, target width 0.6 / 2 | 0.59 / 1.29 | 0.61 / 1.31 |
+
+With `isolated_physics: true`, let `t` be the elapsed ticks to the first contact of the centered shot. The transition was near the target's half-width plus `clamp((t - 2) × 0.05, 0, 0.3)`. Results varied exactly on the boundary. With `isolated_physics` off, the custom shot reached a target ten blocks away in seven ticks despite the same initial speed. The transition was between 0.69 and 0.71.
+
+#### Knockback with zero damage {#impact-filter-runtime-type}
+
+Take care when using [`impact_damage.filter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) to select a custom family. With `"blaze"`, the [ordinary targets moved but stayed at 40 HP](/img/design/addon-runtime/widthline/source.png). Yellow shows contact without HP loss. Purple shows movement. [Removing just the filter](/img/design/addon-runtime/widthline/open.png) left the same five targets at 37 HP. `entityHurt` also reported damage of zero, so check HP before counting a damaging hit.
+
+- `"blaze"` and `"minecraft:blaze"` only damaged the blaze and the custom target using the blaze runtime. Giving a target the `blaze` family alone did not qualify. `"pig"` only damaged the pig and the custom target using the pig runtime.
+- A custom family, a custom identifier and an unknown name each damaged all six targets, as did omitting the filter. To protect allies, omit built-in impact damage and process only eligible targets in script. `ignored_entities` controls whether a collision happens at all.
+
+#### Preview a width in script {#projectile-width-preview}
+
+Pass `entry` the origin, a unit direction vector, the target's [`getAABB()` result](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/aabb?view=minecraft-bedrock-stable), the desired half-width and the reach. `extent` already holds half the size. The result is the distance to first contact for an axis-aligned cube, or `undefined` for a miss.
+
+<Widthline />
+
+In the [demo script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/widthline.js), `/scriptevent aw:widthline narrow` [misses the husk at width 0.2](/img/design/addon-runtime/widthline/narrow.png). `/scriptevent aw:widthline wide` [marks it at width 2](/img/design/addon-runtime/widthline/wide.png). Only the caller sees the preview. A [wall across the center ray](/img/design/addon-runtime/widthline/block.png) gives `Block`. A [side wall](/img/design/addon-runtime/widthline/corner.png) hides the target even when the center reads `Clear`. These two sight checks do not resolve wall collisions across the full width or track moving targets over time.
+
+`{measured}` Windows retail 1.26.71.1 local world, experiments off, stable `@minecraft/server` 2.12.0. Horizontal `shoot()`, gravity 0, inertia 1, entity formats 1.26.0 and 1.26.70. Filter tests used 1.26.0. Dedicated servers and remote players remain untested.
+
+[Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#widthline) · [1,400 launches](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/widthline.json) · [Native hit and filter paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/widthline.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 

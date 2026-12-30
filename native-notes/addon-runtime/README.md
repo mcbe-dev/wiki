@@ -488,3 +488,7 @@
 ## brass
 
 [태그 조건과 입자·방출기의 만료 판독](brass.md)
+
+## widthline
+
+[투사체의 외형, 충돌 상자와 표적의 판정 여유](widthline.md)
