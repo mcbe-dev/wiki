@@ -57,7 +57,7 @@ for(const clear of [false,true]) {
   }
   bp.dependencies[0].uuid=rp.header.uuid;
   const behavior={"manifest.json":json(bp),"scripts/main.js":fs.readFileSync("lab.js"),
-    "scripts/controls.js":source["bp/scripts/controls.js"],"entities/console.json":source["bp/entities/console.json"]};
+    "scripts/controls.js":fs.readFileSync("scripts/controls.js"),"entities/console.json":source["bp/entities/console.json"]};
   const resources={"manifest.json":json(rp),"ui/hud_screen.json":json(hud),
     "texts/languages.json":json(["en_US","ko_KR"]),
     "textures/gui/controls/large_button.png":fs.readFileSync(clear?art.plain:art.large),

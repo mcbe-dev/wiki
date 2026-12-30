@@ -15,11 +15,11 @@
 
 ## 새 판 배포
 
-1. 애드온 폴더에서 테스트와 빌드를 하고 게임에서 확인한다. 위키의 `npm test`는 애드온 자체의 테스트를 실행하지 않는다.
+1. 애드온 폴더에서 테스트와 빌드를 하고 게임에서 확인한다. STARWELL은 `npm ci --include=dev`, `npm test`, `npm run build:release`를 실행한다. 위키의 `npm test`는 애드온 자체의 테스트를 실행하지 않는다.
 2. `releases.json`과 두 언어 페이지의 버전, 확인한 환경을 고친다.
-3. 빌드한 파일을 `releases.json`의 이름으로 복사한다. STARWELL은 `Starwell.mcworld`를 `Starwell-<version>-beta.mcworld`로, `Starwell-stable.mcworld`를 `Starwell-<version>-stable.mcworld`로, `Starwell.mcaddon`을 `Starwell-<version>.mcaddon`으로 바꾼다.
+3. STARWELL은 기본판을 `build/`에서, Lite를 `build/lite/`에서 각각 복사한다. 기본판의 파일 이름은 `Starwell-<version>`, Lite는 `Starwell-<version>-lite`로 시작한다. 자동 시작 월드는 `-beta.mcworld`, 실험 기능 없는 월드는 `-stable.mcworld`, 애드온은 `.mcaddon`을 붙인다. 여섯 파일의 크기와 `releases.json`의 `size`를 바이트 단위로 대조한다.
 4. `main`에 합친 뒤 같은 커밋에 `<id>-v<version>` 태그로 릴리스를 만들고 파일을 올린다. 페이지의 다운로드 주소는 이 태그와 파일 이름으로 정해진다.
 
 ```sh
-gh release create starwell-v2.14.3 --repo mcbe-dev/wiki --target main --title "STARWELL 2.14.3" --notes-file notes.md Starwell-2.14.3-beta.mcworld Starwell-2.14.3-stable.mcworld Starwell-2.14.3.mcaddon
+gh release create starwell-v2.14.4 --repo mcbe-dev/wiki --target main --title "STARWELL 2.14.4" --notes-file notes.md Starwell-2.14.4-beta.mcworld Starwell-2.14.4-stable.mcworld Starwell-2.14.4.mcaddon Starwell-2.14.4-lite-beta.mcworld Starwell-2.14.4-lite-stable.mcworld Starwell-2.14.4-lite.mcaddon
 ```

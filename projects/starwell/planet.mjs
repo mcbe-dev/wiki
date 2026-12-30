@@ -1,4 +1,5 @@
 import {createCanvas} from "@napi-rs/canvas";
+import {lite} from "./profile.mjs";
 
 export const palettes=[
   "141640 183677 16579a 1b83ac 22bbc7 51e6da 93fff1 225e75 249577 4fc980 9aea8c f7ffba",
@@ -6,11 +7,13 @@ export const palettes=[
   "171443 392370 5d3ea7 8d67cd c293ff f6c6ff ffe7ff 283974 2b659b 51a9dc 93e6ff f0fffd",
   "1d2148 293871 545eb1 8b9fdb ccdcff f7ffff ffffff 44537f 867ca9 d998bc ffd3d3 ffffef"
 ].map(p=>p.split(" "));
+// Sample every other phase in Lite. Keep the UV cell size and loop period fixed.
+const stride=lite?2:1,ringRows=4/stride;
 export const sheets={
-  globe:{size:[112,112],cols:16,rows:8,seconds:16},
-  cloud:{size:[112,112],cols:16,rows:6,seconds:9},
-  back:{size:[186,96],cols:6,rows:4,seconds:2.4},
-  front:{size:[186,96],cols:6,rows:4,seconds:2.4,top:384}
+  globe:{size:[112,112],cols:16,rows:8/stride,seconds:16},
+  cloud:{size:[112,112],cols:16,rows:6/stride,seconds:9},
+  back:{size:[186,96],cols:6,rows:ringRows,seconds:2.4},
+  front:{size:[186,96],cols:6,rows:ringRows,seconds:2.4,top:96*ringRows}
 };
 export const cells=({size:[w,h],cols,rows,top=0})=>
   Array.from({length:cols*rows},(_,i)=>[i%cols*w,top+Math.floor(i/cols)*h]);
@@ -151,10 +154,10 @@ export function clouds() {
 // The debris pattern repeats every 1/12 turn. The inner lane advances two repeats
 // while the outer lane advances one, and both close on the last cell.
 export function ring(dense) {
-  const canvas=createCanvas(sheets.back.size[0]*sheets.back.cols,768),c=canvas.getContext("2d");
+  const canvas=createCanvas(sheets.back.size[0]*sheets.back.cols,sheets.front.top*2),c=canvas.getContext("2d");
   for(const front of [false,true]) {
     const spec=front?sheets.front:sheets.back;
-    c.drawImage(sheet(spec,768,(dot,phase)=>{
+    c.drawImage(sheet(spec,canvas.height,(dot,phase)=>{
       const place=(radius,angle,color,w=1,h=1)=>{
         if((Math.sin(angle)>0)!==front) return;
         const x=radius*Math.cos(angle),y=incline*radius*Math.sin(angle)-.32*x;

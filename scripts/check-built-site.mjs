@@ -7,6 +7,7 @@ import { evidenceRecords } from './evidence-records.mjs';
 
 const records = evidenceRecords();
 const addons = JSON.parse(readFileSync('src/data/addons.json', 'utf8'));
+const releases = JSON.parse(readFileSync('projects/releases.json', 'utf8'));
 const explorer = JSON.parse(readFileSync('build/ai/catalog.json', 'utf8'));
 const knowledge = JSON.parse(readFileSync('build/ai/knowledge.json', 'utf8'));
 const catalog = JSON.parse(readFileSync('build/ai/index.json', 'utf8'));
@@ -19,6 +20,14 @@ for (const [locale, docs, prefix] of [
   ['en', 'i18n/en/docusaurus-plugin-content-docs/current', 'en/'],
 ]) {
   const dir = join('build', prefix);
+  for (const [id, release] of Object.entries(releases)) {
+    const html = readFileSync(join(dir, 'projects', id, 'index.html'), 'utf8');
+    const tag = id + '-v' + release.version;
+    for (const file of release.files) {
+      const link = 'https://github.com/mcbe-dev/wiki/releases/download/' + tag + '/' + file.name;
+      assert.equal(html.split(link).length - 1, 1, locale + ' expected one download for ' + file.name);
+    }
+  }
   const issues = JSON.parse(readFileSync(join(dir, 'ai/problems.json'), 'utf8'));
   const help = readFileSync(join(dir, 'reference/troubleshooting/index.html'), 'utf8');
   const sections = new Set(Array.from(help.matchAll(/\bid=["']?([\w-]+)["']?(?=[\s>])/g), m => m[1]));

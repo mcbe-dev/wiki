@@ -4,8 +4,10 @@ import {virtualIndex,startSlot,startID} from "./scripts/layout.js";
 import {cells,palettes,sheets} from "./planet.mjs";
 import {amountWidth,crossingMs,flightRange,idleImpact,impactWidth,lanes} from "./scripts/game.js";
 import {routeZone} from "./scripts/progress.js";
+import {out} from "./profile.mjs";
+import {packUI} from "./ui-pack.mjs";
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
-const path="build/rp/ui/",ns="starwell";
+const path=out+"rp/ui/",ns="starwell";
 fs.mkdirSync(path,{recursive:true});
 const write=(n,v)=>fs.writeFileSync(path+n+".json",JSON.stringify(v));
 const full=["100%","100%"], ink="0a1026", panel="101c37", edge="2d4566", teal="65f7ce", white="f3f7ff", blue="a4bfdb", gold="ffcf61", violet="d58bff", red="ff5a5a", dim="4a5f8a";
@@ -739,5 +741,7 @@ write("pause_screen",{namespace:"pause",
   "pause_screen_content/top_right_panel":{ignored:true},
   pause_screen_main_panels:{ignored:true}
 });
-write("starwell",sw);
+const packed=packUI(sw);
+console.log("JSON UI:",Buffer.byteLength(JSON.stringify(sw)),"->",Buffer.byteLength(JSON.stringify(packed)),"bytes");
+write("starwell",packed);
 write("_ui_defs",{ui_defs:["ui/starwell.json"]});
