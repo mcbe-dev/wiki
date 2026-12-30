@@ -711,6 +711,32 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
 
+import Ohmprint from '@site/src/examples/Ohmprint.mdx';
+
+### 레드스톤 가루 위에 신호 세기 표시하기
+
+**숫자 0~15가 필요하면 기존 가루의 `redstone_signal`을 읽고 플레이어에게만 숫자 파티클을 띄운다.** [시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ohmprint)의 계측기를 `/give @s aw:ohmprint`로 얻어 손에 들고 줄 옆에서 가루를 바라본다. 시선에 가로놓인 직선의 같은 높이에서 좌우 최대 8칸씩 읽는다. 가루가 [끊기면 멈춘다](/img/design/addon-runtime/ohmprint/gap.png). 회로에 블록을 더 놓을 필요가 없다.
+
+![왼쪽 전원부터 가루 위에 15에서 0까지 한 칸씩 숫자가 떠 있다.](/img/design/addon-runtime/ohmprint/demo.png)
+
+시선이 닿은 한 칸만 읽는 코드는 다음과 같다. [통과 가능한 블록을 포함](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockraycastoptions?view=minecraft-bedrock-stable#includepassableblocks)해야 이 시험에서 받침 대신 가루를 찾았다. [상태 읽기](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getstate)의 결과가 0인 경우와 읽을 값이 없는 `undefined`를 구분한다. 대상이 없거나 청크가 내려가는 경우도 처리한다.
+
+<Ohmprint />
+
+- **회로가 달라지지 않았나?** 한쪽 전원, [반대쪽 전원](/img/design/addon-runtime/ohmprint/meter-reverse.png), [양쪽 전원](/img/design/addon-runtime/ohmprint/both.png), [전원 없음](/img/design/addon-runtime/ohmprint/meter-off.png) 순으로 두 번 시험했다. 각 조건에서 계측기를 들기 전·중·후에 읽은 16칸의 상태가 같았다. [전력 조회](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getredstonepower)와도 384회 모두 일치했다.
+- **표시는 얼마나 빠른가?** 시연판은 5틱마다 [플레이어 파티클](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#spawnparticle)을 만든다. 수명은 0.32초로 설정했다. 빠른 펄스를 기록하는 용도로는 부적합하다. [1인칭](/img/design/addon-runtime/ohmprint/front.png)에서는 가까운 숫자가 화면을 많이 차지할 수 있다.
+
+**리소스 팩만 쓸 때**는 강한 쪽을 알아보게 할 수 있었다. [가루의 면별 텍스처](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blocksjsonfilestructure?view=minecraft-bedrock-stable)에 대응하는 `redstone_dust_cross`, `redstone_dust_line`에 숫자 16장씩을 넣었다. 각 칸의 상태가 맞을 때만 아래 검사 줄을 연두색으로 바꿨다. 양털 줄은 위치 표시다.
+
+| 숫자 배열 순서 | 교차부의 무늬 | 전원을 옮기면 |
+| --- | --- | --- |
+| 0부터 15 | [전부 0](/img/design/addon-runtime/ohmprint/atlas.png) | [0은 그대로, 밝기 순서만 반대](/img/design/addon-runtime/ohmprint/atlas-reverse.png) |
+| 15부터 0 | [전부 15](/img/design/addon-runtime/ohmprint/reverse.png) | 이동 미측정 |
+
+직선에서는 숫자의 일부만 보였다. 별도 RP인 `OhmprintBand.mcpack`은 흰 바탕에 순수한 초록색 창을 그렸다. [낮의 화면](/img/design/addon-runtime/ohmprint/band.png)에서 이 창의 초록 채널 중앙값은 세기 0~12에서 0, 13·14·15에서 각각 6·27·49였다. [전원을 옮겨도](/img/design/addon-runtime/ohmprint/band-reverse.png) 같은 순서로 바뀌었다. 13은 거의 검게 보이므로 이 색만 보고 정확한 수치를 판정하기 어렵다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 기능 끔. RP 단독 시험과 안정 `@minecraft/server` 2.12.0을 쓴 계측기 시험을 분리했다. 다른 조명·렌더러, 원격 플레이어별 표시, 다른 RP 기법은 미측정이다. [화면과 로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/ohmprint.json) · [색 계산 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ohmprint.md)
+
 import TorchInput from '@site/src/examples/TorchInput.mdx';
 
 ### 레드스톤 횃불을 벽에 붙였을 때

@@ -2571,3 +2571,25 @@ Windows 정식 1.26.71.1, 실험·멀티플레이를 끈 로컬 크리에이티�
 - **체험판** `node trials/addon-runtime/braid/build.mjs lamp braid-demo`로 만든 BP와 RP를 켠다. 동쪽을 보고 `/summon braid:lamp ~4 ~ ~ 0 0`을 한 번 실행한다. `pre_animation`이 바꾼 변수 부호를 컨트롤러가 읽어 같은 효과에 ±1을 넘긴다. 손잡이와 분사 방향이 4초마다 바뀌고 48초 타이머 뒤 사라진다.
 - `bright`, `bench`, `strict`, `axis`는 함수가 방을 채우고 카메라를 옮기므로 **전용 빈 월드에서만** 실행한다. `bright`의 `/function braid/board`, `/function braid/first`, `/function braid/on` 다음 `/function braid/swap`을 실행하면 4~6행만 반전한다. `public`을 둬도 1·2행은 수직으로 남았다. `/function braid/off`로 상태를 나오면 상태에 직접 넣은 5·6행만 멎었다. `axis`에서는 명령, 로케이터와 로컬 공간에 따라 같은 벡터의 방향이 달라졌다.
 - `strict`의 오류는 172건이다. `scalar`는 BP 형식 1.26.70의 타이머에 숫자 하나만 넣어 로드에 실패한 대조군이다. 두 변형 모두 의도적으로 실패 조건을 남겼다. `node --test scripts/braid.test.mjs`로 모든 변형과 화면 33장을 검사한다. 다른 엔티티 각도나 모바일과 원격 클라이언트는 미시험이다.
+
+## ohmprint
+
+Windows 정식판 1.26.71.1 x64 로컬 크리에이티브, 명령 허용, 멀티플레이·실험 기능 끔. RP만 넣은 월드와 안정 `@minecraft/server` 2.12.0을 쓰는 계측기 BP·RP 월드를 분리했다. 최소 엔진 1.26.70. **새로 만든 폐기용 평지에서만 측정판과 명령 목록을 실행한다.** X −13…14, Y 63…64, Z −12…16에 바닥·가루·전원을 놓고, 게임 규칙·시간·시점·플레이어 위치를 바꾼다. 측정판은 주 손 슬롯을 덮어쓰니 비워 둔다.
+
+```sh
+node trials/addon-runtime/ohmprint.mjs ohmprint-first atlas
+node trials/addon-runtime/ohmprint.mjs ohmprint-last reverse
+node trials/addon-runtime/ohmprint.mjs ohmprint-remap remap
+node trials/addon-runtime/ohmprint.mjs ohmprint-lab lab
+node trials/addon-runtime/ohmprint.mjs OhmprintBand.mcpack band
+node trials/addon-runtime/ohmprint.mjs Ohmprint.mcaddon demo
+node --test scripts/ohmprint.test.mjs
+```
+
+1. `world.mjs`로 첫 세 RP를 서로 다른 평지에 설치한다. BP 목록은 빈 배열이다. 각 월드에서 `node trials/addon-runtime/ohmprint-rp.mjs forward`가 출력한 명령을 실행한다. 첫 묶음 뒤 2초 이상 기다렸다가 두 번째 묶음의 `execute if block` 32개를 실행한다. 직선 Z 0과 교차부 가운데 Z 4에서 각 16칸의 `redstone_signal`이 예상값과 같아야 옆 검사 줄의 회색 콘크리트가 연두색이 된다. 후속 명령 목록은 `forward` 대신 `reverse`, `off`를 넣어 얻는다. 각 묶음은 확인 줄부터 회색으로 되돌린다. 이미 공기인 자리에 공기를 다시 지정하는 경고가 나올 수 있다.
+2. 숫자 배열을 순서대로 넣은 [첫 월드](../../static/img/design/addon-runtime/ohmprint/atlas.png)는 전원 이동과 제거까지 확인했고, 배열을 뒤집은 [둘째 월드](../../static/img/design/addon-runtime/ohmprint/reverse.png)는 왼쪽 전원만 확인했다. 교차부에서 각각 0과 15가 반복됐다. 직선은 무늬 일부만 보였다. 셋째 월드는 `blocks.json`으로 새 두 키를 연결하고 각 배열 첫 항목에 흰 테두리와 초록 창을 그렸다. 양털은 위치 표시로만 쓴다.
+3. **RP 단독 시연판**인 `OhmprintBand.mcpack`은 두 장의 텍스처와 아틀라스, 매니페스트뿐이다. 새 월드에 이 팩만 설치하고 같은 두 방향을 확인했다. [낮의 직선과 교차부](../../static/img/design/addon-runtime/ohmprint/band.png)에서 중앙 G값은 0~12에서 0이고 13·14·15는 6·27·49다. [원본 화면](../../static/img/design/addon-runtime/ohmprint/)의 7×7 픽셀 중앙값을 테스트가 직접 대조한다. 13은 눈으로 구별하기 어렵다.
+4. **수치 측정판**은 네 번째 디렉터리로 새 월드를 만들어 콘텐츠 로그 파일을 켠다. `/scriptevent aw:ohmprint start` 뒤 2초 이상 기다린다. `/scriptevent aw:ohmprint run`으로 [측정](ohmprint-lab.js)을 시작하고 `done,2`까지 약 27초 기다린다. 이후 인수는 같은 이벤트 이름 뒤에 붙인다. `flush`로 로그 버퍼를 밀고, `x`, `z`, `gap`, `miss`로 시선 방향과 단절 지점을 바꾸고 `read`로 한 번 더 읽는다. `clear`는 장비·카메라를 치운다. 월드 규칙과 지형은 복구하지 않는다.
+5. **계측기 시연판**은 `Ohmprint.mcaddon`의 두 팩만 별도 평지에 켜고 `/give @s aw:ohmprint`를 실행한다. [손에 들고 줄 옆에서 바라보면](../../static/img/design/addon-runtime/ohmprint/front.png) 시선에 가로놓인 가루의 숫자가 5틱마다 표시된다. 같은 높이에서 양쪽 8칸씩 읽다가 끊기면 멈춘다. [18칸 줄에 17개 표시](../../static/img/design/addon-runtime/ohmprint/limit.png)와 [장비를 내려놓은 뒤](../../static/img/design/addon-runtime/ohmprint/released.png)를 비교했다. 파티클 수명은 0.32초다. 짧은 펄스를 놓칠 수 있다. 두 시연 팩은 압축을 풀어 직접 월드에 설치했다. OS 파일 연결을 통한 가져오기와 다른 플레이어에게도 보이는지는 미측정이다.
+
+[생성기](ohmprint.mjs) · [검사 명령](ohmprint-rp.mjs) · [상태 읽기](ohmprint-probe.js) · [표시 코드](ohmprint.js) · [화면과 로그](results/ohmprint.json) · [네이티브 판독](../../native-notes/addon-runtime/ohmprint.md)

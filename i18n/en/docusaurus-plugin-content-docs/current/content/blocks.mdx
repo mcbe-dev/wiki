@@ -711,6 +711,32 @@ In a separate side view, we moved the camera two blocks for each step so it occu
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
 
+import Ohmprint from '@site/src/examples/Ohmprint.mdx';
+
+### Show signal strength above redstone dust
+
+**For exact numbers from 0 to 15, read `redstone_signal` on the existing dust and show the player a particle with that number.** In the [sample pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ohmprint), run `/give @s aw:ohmprint`. Hold the meter and aim at the dust from beside the line. It scans across your view on one horizontal axis, up to eight cells each way, [stopping at gaps](/img/design/addon-runtime/ohmprint/gap.png). There is no need to place a block in the circuit.
+
+![The meter displays 15 through 0 above the wire with the source on the left.](/img/design/addon-runtime/ohmprint/demo.png)
+
+To read just the cell under the crosshair, [include passable blocks](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockraycastoptions?view=minecraft-bedrock-stable#includepassableblocks). This made our ray hit the wire instead of its support. Keep a [state reading](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getstate) of zero distinct from `undefined`. Handle missing targets and chunk unloads in the calling code.
+
+<Ohmprint />
+
+- **Did the readings change?** We tested a source at one end, [the other end](/img/design/addon-runtime/ohmprint/meter-reverse.png), [both ends](/img/design/addon-runtime/ohmprint/both.png) and [neither end](/img/design/addon-runtime/ohmprint/meter-off.png) twice. In each setup all 16 states matched before, during and after holding the meter. All 384 readings also matched [the power query](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getredstonepower).
+- **How fast does it update?** The sample spawns [player particles](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#spawnparticle) every five ticks with a configured lifetime of 0.32 seconds. It can miss short pulses. Nearby labels take up more space in [first person](/img/design/addon-runtime/ohmprint/front.png).
+
+**With a resource pack alone** we could mark the strongest end. We gave each of the [face texture](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blocksjsonfilestructure?view=minecraft-bedrock-stable) keys `redstone_dust_cross` and `redstone_dust_line` an array of 16 numbered textures. A separate check turned the strip below each row lime only where the state matched the expected value. The wool row marks positions.
+
+| Texture order | Junction pattern | After moving the source |
+| --- | --- | --- |
+| 0 through 15 | [All zero](/img/design/addon-runtime/ohmprint/atlas.png) | [Same zeros, reversed brightness](/img/design/addon-runtime/ohmprint/atlas-reverse.png) |
+| 15 through 0 | [All 15](/img/design/addon-runtime/ohmprint/reverse.png) | Not tested |
+
+Straight wire showed only part of the digits. The separate `OhmprintBand.mcpack` uses a pure green center on a white strip. In [daylight](/img/design/addon-runtime/ohmprint/band.png), the median green channel at the center was 0 for strengths 0–12 and 6, 27 and 49 for 13, 14 and 15. [Moving the source](/img/design/addon-runtime/ohmprint/band-reverse.png) reversed the sequence. Strength 13 looked almost black, making color alone a poor way to read exact values.
+
+`{measured}` Windows retail 1.26.71.1, local Creative, experiments off. The RP-only trials ran separately from the meter using stable `@minecraft/server` 2.12.0. Other lighting, renderers, per-player visibility on remote servers and alternative RP techniques remain untested. [Screens and readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/ohmprint.json) · [Color calculation trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ohmprint.md)
+
 import TorchInput from '@site/src/examples/TorchInput.mdx';
 
 ### Redstone torches attached to a side face
