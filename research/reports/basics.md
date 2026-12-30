@@ -29,7 +29,7 @@
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 1 |
 | 문서 표기 | 18 |
-| 커뮤니티 언급 | 46 |
+| 커뮤니티 언급 | 48 |
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 33 |
 | 실측과 환경 언급 | 32 |
@@ -68,7 +68,7 @@
 - basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [129](../../docs/basics/pack-delivery-and-encryption.mdx#L129), [188](../../docs/basics/pack-delivery-and-encryption.mdx#L188), [206](../../docs/basics/pack-delivery-and-encryption.mdx#L206), [208](../../docs/basics/pack-delivery-and-encryption.mdx#L208), [211](../../docs/basics/pack-delivery-and-encryption.mdx#L211), [216](../../docs/basics/pack-delivery-and-encryption.mdx#L216))
 - basics/pack-structure ([92](../../docs/basics/pack-structure.mdx#L92), [139](../../docs/basics/pack-structure.mdx#L139))
 - basics/preview-26-70 ([87](../../docs/basics/preview-26-70.mdx#L87))
-- basics/release-26-70 ([16](../../docs/basics/release-26-70.mdx#L16), [129](../../docs/basics/release-26-70.mdx#L129), [140](../../docs/basics/release-26-70.mdx#L140))
+- basics/release-26-70 ([16](../../docs/basics/release-26-70.mdx#L16), [129](../../docs/basics/release-26-70.mdx#L129), [142](../../docs/basics/release-26-70.mdx#L142))
 - basics/subpacks-and-capabilities ([67](../../docs/basics/subpacks-and-capabilities.mdx#L67), [73](../../docs/basics/subpacks-and-capabilities.mdx#L73), [74](../../docs/basics/subpacks-and-capabilities.mdx#L74), [143](../../docs/basics/subpacks-and-capabilities.mdx#L143), [171](../../docs/basics/subpacks-and-capabilities.mdx#L171), [178](../../docs/basics/subpacks-and-capabilities.mdx#L178), [181](../../docs/basics/subpacks-and-capabilities.mdx#L181), [206](../../docs/basics/subpacks-and-capabilities.mdx#L206))
 - basics/version-history ([23](../../docs/basics/version-history.mdx#L23), [27](../../docs/basics/version-history.mdx#L27), [41](../../docs/basics/version-history.mdx#L41), [49](../../docs/basics/version-history.mdx#L49), [65](../../docs/basics/version-history.mdx#L65), [79](../../docs/basics/version-history.mdx#L79), [80](../../docs/basics/version-history.mdx#L80), [82](../../docs/basics/version-history.mdx#L82), [87](../../docs/basics/version-history.mdx#L87), [89](../../docs/basics/version-history.mdx#L89), [90](../../docs/basics/version-history.mdx#L90), [92](../../docs/basics/version-history.mdx#L92))
 - guides/pack-delivery-debugging ([183](../../docs/guides/pack-delivery-debugging.mdx#L183), [213](../../docs/guides/pack-delivery-debugging.mdx#L213))
