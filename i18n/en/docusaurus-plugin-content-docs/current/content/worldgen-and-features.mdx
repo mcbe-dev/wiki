@@ -87,11 +87,11 @@ Storage lookup and the decoration stage have separate paths. We did not trace wh
 
 ### Post-processing 3x3 chunk bounds (BDS 1.26.71.1) `{code}`
 
-In Windows BDS `1.26.71.1`, the diagnostic string `void ChunkSource::_launchStructurePostProcessingTask(...)` present in `1.26.52.3` is **no longer present**. The equivalent function was located at `0x1c54660..0x1c56bd9` via `.rdata` `ivec4` constants `(-1, 0, -1, 1)` (`0xb90d1c0`) and `(3, 1, 3, 9)` (`0xb90d1d0`, xref `0x1c54814` / `0x1c5481c`), alongside companion trace strings `"StructurePostProcess"` (`0xbbbdfbd`) and `"DecorationPostProcess"` (`0xbbbdfa7`). Source: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+In Windows BDS 1.26.71.1, the diagnostic string `void ChunkSource::_launchStructurePostProcessingTask(...)` present in 1.26.52.3 is gone. The matching function and internal offsets are documented in `native-notes/bds-client-1-26-71-worldgen-and-blend.md` and `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
 
-- **Chunk-view bounds construction (`0x1c558fe..0x1c55969`)**: From target chunk `(x, z)`, builds `min = (x - 1, 0, z - 1)`, `max = (x + 1, 0, z + 1)`, **`dim = (3, 1, 3)`**, **`area = 9`**, `volume = 9`, and chunk side length `16` (`0x10`), allocating a `0x1c0`-byte chunk-view object (vtable `0xb8875f0`, inner interface `0xb90e830`). In block coordinates relative to the target chunk's minimum x/z corner, this spans inclusive **`-16..+31` (48×48 blocks)**.
-- **3x3 neighbor readiness loop (`0x1c55da6..0x1c55f16`)**: Checks the center chunk state byte (`byte [center + 0xf0] == byte [r14 - 0x10]` and `>= 2`), then loops over `cx in [x - 1 .. x + 1]` and `cz in [z - 1 .. z + 1]`. A missing neighbor (`nullptr`) aborts with status `1`; if `byte [neighbor + 0x164e] == 1`, it queues `(cx << 4, 0, cz << 4)` via `0x1ca3930` and continues with status `7`. Status `0` or `7` continues the scan; any other status exits early to `0x1c56650`.
-- **Caveat**: Coordinate generation (`ScatterParams`) itself has no chunk clamp, but the post-processing task view (`0x1c558fe..0x1c55f16`) only covers this 3×3 chunk neighborhood (`-16..+31`). Because `fixed_grid`/`jittered_grid` drop `lo` after `v % size`, coordinates can stray outside the chunk, and any missing neighbor aborts post-processing with status `1`. Exact out-of-bounds write rejection inside the block setter was not traced in this pass. Source: `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
+- Chunk-view bounds: from target chunk `(x, z)`, the view covers `min = (x - 1, 0, z - 1)`, `max = (x + 1, 0, z + 1)`, `dim = (3, 1, 3)`, `area = 9`, `volume = 9`, and chunk side length `16`. In block coordinates relative to the target chunk's minimum x/z corner, this spans inclusive `-16..+31` (48×48 blocks).
+- 3x3 neighbor readiness loop: after checking the center chunk state, it loops over `cx` in `[x - 1 .. x + 1]` and `cz` in `[z - 1 .. z + 1]`. A missing neighbor aborts with status `1`; a neighbor marked for queueing queues `(cx << 4, 0, cz << 4)` and continues with status `7`. Status `0` or `7` continues the scan; any other status exits early.
+- Caveat: coordinate generation (`ScatterParams`) itself has no chunk clamp, but the post-processing task view only covers this 3×3 chunk neighborhood (`-16..+31`). Because `fixed_grid`/`jittered_grid` drop `lo` after `v % size`, coordinates can stray outside the chunk, and any missing neighbor aborts post-processing with status `1`. Out-of-bounds write rejection inside the block setter was not traced.
 
 ## 3. Worldgen Molang
 
@@ -146,16 +146,16 @@ In Windows BDS `1.26.71.1`, the diagnostic string `void ChunkSource::_launchStru
 
 ### `ScatterParams` (`extent`) coordinate formulas and evaluation order (BDS 1.26.71.1) `{code}`
 
-Static analysis and isolated native machine-code verification of `CoordinateRange` (`0x38` bytes per axis: `x` at `+0x00`, `y` at `+0x38`, `z` at `+0x70`, `coordinate_eval_order` at `+0xa8`) and the single-axis evaluator (`0x2fde390..0x2fde56f`, jump table `0xb9792a0`) in Windows BDS `1.26.71.1` matched **`90,000 / 90,000` samples (`0` diffs)** across distributions `0..6` (`0`: 12,894, `1`: 12,910, `2`: 12,914, `3`: 12,695, `4`: 12,690, `5`: 12,802, `6`: 13,095). Source: `native-notes/bds-client-1-26-71-worldgen-and-blend.md`.
+Static analysis and isolated execution of the `CoordinateRange` single-axis evaluator in Windows BDS 1.26.71.1 matched `90,000 / 90,000` samples (`0` diffs) across distributions `0..6` (`0`: 12,894, `1`: 12,910, `2`: 12,914, `3`: 12,695, `4`: 12,690, `5`: 12,802, `6`: 13,095). Function addresses and detailed notes are in `native-notes/bds-client-1-26-71-worldgen-and-blend.md` and `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
 
-For `lo = (int32)roundf(min)` and `hi = (int32)roundf(max)` (CRT `roundf` at `0xb6c05b0`, halves away from zero), `n = hi - lo`, C-truncated signed `/` and `%`, and `rnd(k)` in `0..k-1`:
+For `lo = (int32)roundf(min)` and `hi = (int32)roundf(max)` (halves away from zero), `n = hi - lo`, C-truncated signed `/` and `%`, and `rnd(k)` in `0..k-1`:
 
 ```text
 0 (single):            return lo, counter
-1 (uniform):           return (n <= 0 ? lo : lo + rnd(n)), counter          # range [lo, hi-1] (hi excluded!)
+1 (uniform):           return (n <= 0 ? lo : lo + rnd(n)), counter          # range [lo, hi-1] (hi excluded)
 2 (gaussian):          h = n / 2
                        d = ((uint32)(n + 1) >= 3) ? (u32()%h - u32()%h) : 0
-                       return lo + h + d, counter                           # triangular, NOT true Gaussian; endpoints excluded for n>=2
+                       return lo + h + d, counter                           # triangular, not true Gaussian; endpoints excluded for n>=2
 3 (inverse_gaussian):  if (uint32)(n + 1) >= 3:
                            h = n / 2
                            d = (int32)(u32()%h - u32()%h)
@@ -167,7 +167,7 @@ For `lo = (int32)roundf(min)` and `hi = (int32)roundf(max)` (CRT `roundf` at `0x
                        v = lo + grid_offset + counter * step_size
                        if dist == 5 && (uint32)step_size >= 2:
                            v += rnd(step_size)
-                       coord   = v % (int32)size                            # signed C remainder; lo is NOT added back!
+                       coord   = v % (int32)size                            # signed C remainder; lo is not added back
                        counter = (uint32)(counter * step_size + grid_offset) / size
                        return coord, counter
 6 (triangle):          h = n / 2;  upper = n - h
@@ -176,16 +176,16 @@ For `lo = (int32)roundf(min)` and `hi = (int32)roundf(max)` (CRT `roundf` at `0x
                        return lo + a + b, counter                           # range [lo, hi] (inclusive)
 ```
 
-Distribution values `> 6` return `0`. Because `fixed_grid`/`jittered_grid` do **not** add `lo` back after `v % size`, any grid `extent` that does not include `0` drops the `lo` offset (for example, `[4, 19]` yields `0..15`, and `[-20, -5]` yields `-15..0`).
+Distribution values `> 6` return `0`. Because `fixed_grid`/`jittered_grid` do not add `lo` back after `v % size`, any grid `extent` that does not include `0` drops the `lo` offset (for example, `[4, 19]` yields `0..15`, and `[-20, -5]` yields `-15..0`).
 
-| Topic | BDS `1.26.71.1` behavior | Key RVAs |
-| --- | --- | --- |
-| `coordinate_eval_order` | `0`=`xyz`, `1`=`xzy` (also out-of-range default), `2`=`yxz`, `3`=`yzx`, `4`=`zxy`, `5`=`zyx`. Only `fixed_grid`/`jittered_grid` mutate the shared `counter`. | const `0xb9792bc` / Molang `0xb9792d4` |
-| `iterations` loop direction | Starts at `iterations` and runs `dec r8d` first, so iterations run **descending from `iterations - 1` down to `0`**, resetting `counter` from `index` each iteration. | `0x3ad5900..0x3ad5924` |
-| No `early_out` / `early_out_scheme` | **`early_out` and `early_out_scheme` (`"condition_success"` / `"placement_success"`) do NOT belong to `minecraft:scatter_feature` (`ScatterParams`)** — they belong to separate composite feature parsers (`0x3a8b340..0x3a8d480` and `0x3a9e7b0..0x3aa1823`). Inside `scatter_feature`'s loop, every iteration from **`iterations - 1` down to `0`** always runs; when `placedFeature->place()` sets `[rbp+0x21c]==1`, it only records the last output position (`0x3ad59c7..0x3ad59d5`) and unconditionally loops back. Source: `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`. | `0x3a8cafd`, `0x3aa0d6c`, `0x3ad5900..0x3ad59d8` |
-| Const vs Molang path | If all three axes have `isConstant == 1` (`+0x34`, `+0x6c`, `+0xa4`), the const path **skips updating `v.worldx/y/z`** between axes. Otherwise the Molang path calls `0x2ff4ea0` (returns `min` without advancing `counter` if `max <= min`) and writes `v.worldx/y/z` after each axis (`0x13e4df0`/`0x13e4ce0`). `v.originx/y/z` and `v.worldx/y/z` are initialized before the loop. | dispatch `0x3ad5939..0x3ad5985`, const `0x2fde570`, Molang `0x2fde7b0`, init `0x2fdd4c0..0x2fdd61a` |
-| `scatter_chance` / `iterations` | Evaluated **once before the loop**. On failure, `iterations` (`r14d`) is forced to **`0`**, skipping the entire scatter. Rational (`num > 0 && den > 0`) passes if `num == den` or `rng.nextInt(den) < num`. Percentage `>= 100.0f` always passes, `<= 0.0f` always fails, else `chance > rng.nextFloat() * 100.0f`. When it passes, `iterations` uses `roundf`, clamped to `0` if `<= 0.0f`. | `0x2fdd750..0x2fdd896` |
-| Validation & schema | Constant extents require `hi > lo`; `step_size`/`grid_offset` reject distributions other than `4`/`5`. | validator `0x2fdf8b0..0x2fdfec0`, parser `0x754af20..0x754c392`, order schema `0x754ab50..0x754ad1a` |
+| Topic | BDS 1.26.71.1 behavior |
+| --- | --- |
+| `coordinate_eval_order` | `0`=`xyz`, `1`=`xzy` (also out-of-range default), `2`=`yxz`, `3`=`yzx`, `4`=`zxy`, `5`=`zyx`. Only `fixed_grid`/`jittered_grid` mutate the shared `counter`. |
+| `iterations` loop direction | Runs descending from `iterations - 1` down to `0`, resetting `counter` from the loop index each iteration. |
+| No `early_out` / `early_out_scheme` | `early_out` and `early_out_scheme` (`"condition_success"` / `"placement_success"`) belong to separate composite feature parsers, not to `minecraft:scatter_feature` (`ScatterParams`). The `scatter_feature` loop always runs all iterations from `iterations - 1` down to `0`, recording only the last output position on success and continuing the loop. |
+| Const vs Molang path | If all three axes are constant, `v.worldx/y/z` are not updated between axes. Otherwise the Molang path evaluates each axis (returning `min` without advancing `counter` if `max <= min`) and writes `v.worldx/y/z` after each axis. `v.originx/y/z` and `v.worldx/y/z` are initialized to the input origin before the loop. |
+| `scatter_chance` / `iterations` | Evaluated once before the loop. On failure, `iterations` is set to `0` and the entire scatter is skipped. Rational (`num > 0 && den > 0`) passes if `num == den` or `rng.nextInt(den) < num`; percentage `>= 100.0f` always passes, `<= 0.0f` always fails, else `chance > rng.nextFloat() * 100.0f`. On pass, `iterations` uses `roundf`, clamped to `0` if `<= 0.0f`. |
+| Validation & schema | Constant extents require `hi > lo`; `step_size`/`grid_offset` reject distributions other than `4`/`5`. |
 
 ## 5. Terrain changes and modifying/removing vanilla generation
 

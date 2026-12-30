@@ -33,19 +33,19 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 158 |
-| 네이티브 참조 | 71 |
+| 실측 표기 | 156 |
+| 네이티브 참조 | 80 |
 | 두 신호가 같은 행 | 10 |
-| 코드 표기 | 478 |
+| 코드 표기 | 468 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 8 |
-| 커뮤니티 언급 | 31 |
+| 커뮤니티 언급 | 30 |
 | 추론 표기 | 68 |
-| 실측과 버전 언급 | 45 |
-| 실측과 환경 언급 | 54 |
-| 재현 자료 경로 | 46 |
-| 추가 확인 후보 | 75 |
+| 실측과 버전 언급 | 43 |
+| 실측과 환경 언급 | 52 |
+| 재현 자료 경로 | 44 |
+| 추가 확인 후보 | 72 |
 | 충돌 표시 후보 | 1 |
 
 ## 본문별 대조
@@ -59,10 +59,10 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [server/dragonfly-notes](../../docs/server/dragonfly-notes.mdx) | 0 | 4 | 0 | 0 | 0 | 0 |
 | [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 1 | 2 | 0 | 2 |
 | [server/implementation-matrix](../../docs/server/implementation-matrix.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
-| [server/join-loading-optimization](../../docs/server/join-loading-optimization.mdx) | 0 | 55 | 19 | 7 | 0 | 13 |
-| [server/knockback-and-combat](../../docs/server/knockback-and-combat.mdx) | 0 | 0 | 1 | 4 | 0 | 3 |
-| [server/movement-and-fluid-physics](../../docs/server/movement-and-fluid-physics.mdx) | 0 | 0 | 5 | 14 | 0 | 5 |
-| [server/packet-lifecycle-and-limits](../../docs/server/packet-lifecycle-and-limits.mdx) | 0 | 6 | 8 | 17 | 0 | 4 |
+| [server/join-loading-optimization](../../docs/server/join-loading-optimization.mdx) | 0 | 53 | 19 | 4 | 0 | 13 |
+| [server/knockback-and-combat](../../docs/server/knockback-and-combat.mdx) | 0 | 0 | 8 | 4 | 0 | 3 |
+| [server/movement-and-fluid-physics](../../docs/server/movement-and-fluid-physics.mdx) | 0 | 0 | 8 | 14 | 0 | 5 |
+| [server/packet-lifecycle-and-limits](../../docs/server/packet-lifecycle-and-limits.mdx) | 0 | 6 | 7 | 17 | 0 | 4 |
 | [server/performance](../../docs/server/performance.mdx) | 1 | 11 | 2 | 6 | 0 | 4 |
 | [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 9 | 6 | 8 | 0 | 5 |
 | [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 7 | 6 | 4 | 0 | 6 |
@@ -76,10 +76,10 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 - server/crafting-data ([32](../../docs/server/crafting-data.mdx#L32))
 - server/custom-items-and-blocks ([151](../../docs/server/custom-items-and-blocks.mdx#L151))
 - server/fake-blocks-and-chunks ([27](../../docs/server/fake-blocks-and-chunks.mdx#L27), [69](../../docs/server/fake-blocks-and-chunks.mdx#L69))
-- server/join-loading-optimization ([11](../../docs/server/join-loading-optimization.mdx#L11), [109](../../docs/server/join-loading-optimization.mdx#L109), [371](../../docs/server/join-loading-optimization.mdx#L371), [372](../../docs/server/join-loading-optimization.mdx#L372), [424](../../docs/server/join-loading-optimization.mdx#L424), [475](../../docs/server/join-loading-optimization.mdx#L475), [476](../../docs/server/join-loading-optimization.mdx#L476))
-- server/knockback-and-combat ([10](../../docs/server/knockback-and-combat.mdx#L10), [184](../../docs/server/knockback-and-combat.mdx#L184), [592](../../docs/server/knockback-and-combat.mdx#L592), [594](../../docs/server/knockback-and-combat.mdx#L594))
+- server/join-loading-optimization ([11](../../docs/server/join-loading-optimization.mdx#L11), [404](../../docs/server/join-loading-optimization.mdx#L404), [455](../../docs/server/join-loading-optimization.mdx#L455), [456](../../docs/server/join-loading-optimization.mdx#L456))
+- server/knockback-and-combat ([10](../../docs/server/knockback-and-combat.mdx#L10), [179](../../docs/server/knockback-and-combat.mdx#L179), [576](../../docs/server/knockback-and-combat.mdx#L576), [578](../../docs/server/knockback-and-combat.mdx#L578))
 - server/movement-and-fluid-physics ([9](../../docs/server/movement-and-fluid-physics.mdx#L9), [21](../../docs/server/movement-and-fluid-physics.mdx#L21), [83](../../docs/server/movement-and-fluid-physics.mdx#L83), [103](../../docs/server/movement-and-fluid-physics.mdx#L103), [252](../../docs/server/movement-and-fluid-physics.mdx#L252), [314](../../docs/server/movement-and-fluid-physics.mdx#L314), [349](../../docs/server/movement-and-fluid-physics.mdx#L349), [425](../../docs/server/movement-and-fluid-physics.mdx#L425), [449](../../docs/server/movement-and-fluid-physics.mdx#L449), [450](../../docs/server/movement-and-fluid-physics.mdx#L450), [524](../../docs/server/movement-and-fluid-physics.mdx#L524), [526](../../docs/server/movement-and-fluid-physics.mdx#L526), [527](../../docs/server/movement-and-fluid-physics.mdx#L527), [528](../../docs/server/movement-and-fluid-physics.mdx#L528))
-- server/packet-lifecycle-and-limits ([14](../../docs/server/packet-lifecycle-and-limits.mdx#L14), [74](../../docs/server/packet-lifecycle-and-limits.mdx#L74), [298](../../docs/server/packet-lifecycle-and-limits.mdx#L298), [304](../../docs/server/packet-lifecycle-and-limits.mdx#L304), [380](../../docs/server/packet-lifecycle-and-limits.mdx#L380), [551](../../docs/server/packet-lifecycle-and-limits.mdx#L551), [595](../../docs/server/packet-lifecycle-and-limits.mdx#L595), [648](../../docs/server/packet-lifecycle-and-limits.mdx#L648), [663](../../docs/server/packet-lifecycle-and-limits.mdx#L663), [664](../../docs/server/packet-lifecycle-and-limits.mdx#L664), [665](../../docs/server/packet-lifecycle-and-limits.mdx#L665), [676](../../docs/server/packet-lifecycle-and-limits.mdx#L676), [677](../../docs/server/packet-lifecycle-and-limits.mdx#L677), [678](../../docs/server/packet-lifecycle-and-limits.mdx#L678), [679](../../docs/server/packet-lifecycle-and-limits.mdx#L679), [680](../../docs/server/packet-lifecycle-and-limits.mdx#L680), [681](../../docs/server/packet-lifecycle-and-limits.mdx#L681))
+- server/packet-lifecycle-and-limits ([14](../../docs/server/packet-lifecycle-and-limits.mdx#L14), [73](../../docs/server/packet-lifecycle-and-limits.mdx#L73), [292](../../docs/server/packet-lifecycle-and-limits.mdx#L292), [297](../../docs/server/packet-lifecycle-and-limits.mdx#L297), [369](../../docs/server/packet-lifecycle-and-limits.mdx#L369), [529](../../docs/server/packet-lifecycle-and-limits.mdx#L529), [573](../../docs/server/packet-lifecycle-and-limits.mdx#L573), [622](../../docs/server/packet-lifecycle-and-limits.mdx#L622), [637](../../docs/server/packet-lifecycle-and-limits.mdx#L637), [638](../../docs/server/packet-lifecycle-and-limits.mdx#L638), [639](../../docs/server/packet-lifecycle-and-limits.mdx#L639), [650](../../docs/server/packet-lifecycle-and-limits.mdx#L650), [651](../../docs/server/packet-lifecycle-and-limits.mdx#L651), [652](../../docs/server/packet-lifecycle-and-limits.mdx#L652), [653](../../docs/server/packet-lifecycle-and-limits.mdx#L653), [654](../../docs/server/packet-lifecycle-and-limits.mdx#L654), [655](../../docs/server/packet-lifecycle-and-limits.mdx#L655))
 - server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [65](../../docs/server/performance.mdx#L65), [93](../../docs/server/performance.mdx#L93), [130](../../docs/server/performance.mdx#L130))
 - server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [101](../../docs/server/protocol-basics.mdx#L101), [198](../../docs/server/protocol-basics.mdx#L198), [226](../../docs/server/protocol-basics.mdx#L226), [318](../../docs/server/protocol-basics.mdx#L318), [359](../../docs/server/protocol-basics.mdx#L359), [371](../../docs/server/protocol-basics.mdx#L371), [408](../../docs/server/protocol-basics.mdx#L408))
 - server/resource-pack-delivery ([19](../../docs/server/resource-pack-delivery.mdx#L19), [26](../../docs/server/resource-pack-delivery.mdx#L26), [197](../../docs/server/resource-pack-delivery.mdx#L197), [227](../../docs/server/resource-pack-delivery.mdx#L227))

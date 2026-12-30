@@ -1,212 +1,211 @@
 ---
 title: "Packet Lifecycle, State Gating, Size and Rate Limits"
-description: "Complete Windows BDS 1.26.71.1 reference for 244-packet direction classification (C2S/S2C/Bidirectional/Unhandled), allowIncomingPacketId state gating, Phase 1–6 lifecycle, peer stack (64 MiB decompress cap) and ingestion-to-disconnect causal chain, [conn+0x1a0] PacketViolationHandler and PacketViolationWarningPacket(156) wire mapping, ServerAuthoritativeMovement, handler-level limits, SubClientId rules, DisconnectFailReason (0..159), live rate-limiter wire tests, and the reloadpacketlimitconfig bug"
+description: "Windows BDS 1.26.71.1 reference for 244-packet direction classification (C2S/S2C/Bidirectional/Unhandled), allowIncomingPacketId state gating, Phases 1–6 lifecycle, peer stack (64 MiB decompress cap), violation handling and PacketViolationWarningPacket(156) mapping, ServerAuthoritativeMovement, handler-level limits, SubClientId rules, DisconnectFailReason (0..159), live rate-limiter tests, and the reloadpacketlimitconfig bug"
 sidebar_position: 12
 sources:
   - private-research
 ---
 
-This document consolidates static reverse-engineering of Windows BDS `1.26.71.1` (`native-notes/bds-1-26-71-packet-lifecycle.md`, `native-notes/bds-1-26-71-packet-limits-and-violations.md`, `native-notes/bds-1-26-71-packet-violations-deep.md`, `native-notes/bds-1-26-71-server-auth-movement.md`, `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`), read-only Client cross-checks, live `reloadpacketlimitconfig` logs (`trials/server-join-and-chunks/bds-1-26-71-results.json`), and live NetherNet protocol `2259` wire probes (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`). It serves as a practical reference for custom servers, proxies, anti-cheats, and protocol debuggers showing which packets are accepted in each state and where they are validated, capped, rate-limited, or disconnected.
+This document consolidates analysis notes of Windows BDS `1.26.71.1` (`native-notes/bds-1-26-71-packet-lifecycle.md`, `native-notes/bds-1-26-71-packet-limits-and-violations.md`, `native-notes/bds-1-26-71-packet-violations-deep.md`, `native-notes/bds-1-26-71-server-auth-movement.md`, `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`), Client cross-checks, `reloadpacketlimitconfig` logs (`trials/server-join-and-chunks/bds-1-26-71-results.json`), and live NetherNet protocol 2259 wire probes (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`). It helps custom server, proxy, anti-cheat, and protocol debugger authors see which packets are accepted in each state and where they are validated, capped, rate-limited, or disconnected.
 
 :::info Verification Markers
-- **code**: fact verified directly from static binary disassembly, tables, or strings.
+- **code**: fact verified directly from binary disassembly, tables, or strings.
 - **measured**: result observed in live BDS `1.26.71.1` logs and wire probes (`reloadpacketlimitconfig`, NetherNet join, Suite E rate-limiter bursts).
-- **needs measurement**: unlocated in static analysis or not yet tested against live runtime traffic/configuration.
-- All addresses below are **RVAs** (add `0x140000000` for PE VA).
+- **needs measurement**: unlocated in static analysis or not yet tested against live runtime traffic or configuration.
+- Function RVAs, assembly, and struct offsets are kept separately in the corresponding `native-notes/` files.
 :::
 
 ## Scope and Reference Binaries
 
 | Property | Windows BDS `1.26.71.1` | Windows Client `1.26.71.1` (cross-check) |
 | --- | --- | --- |
-| File size | `244,324,208` B | `342,161,224` B |
+| File size | 244,324,208 B | 342,161,224 B |
 | SHA-256 | `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0` | `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD` |
-| `ImageBase` / `TimeDateStamp` | `0x140000000` / `0x6B1C5807` | `0x140000000` / `0x6B1C57C1` |
-| `NetEventCallback` base vtable | `ServerNetworkHandler` `0xb89faa0` (`305` slots) | `ClientNetworkHandler` `0x104840f0` (`269` slots) |
-| Method | Static read-only PE64 / Capstone `{code}` | Static read-only PE64 cross-check `{code}` |
+| `NetEventCallback` slot count | `ServerNetworkHandler` 305 slots | `ClientNetworkHandler` 269 slots |
+| Method | Static read-only PE64 `{code}` | Static read-only PE64 cross-check `{code}` |
 
-For related `server.properties` and compression pipeline details, see `docs/server/protocol-basics.mdx`, `docs/server/performance.mdx`, `native-notes/bds-1-26-71-join-and-network.md`, and `native-notes/bds-1-26-71-chunks-and-limits.md`.
+For related `server.properties` and compression pipeline details, see [protocol-basics.mdx](protocol-basics.mdx), [performance.mdx](performance.mdx), `native-notes/bds-1-26-71-join-and-network.md`, and `native-notes/bds-1-26-71-chunks-and-limits.md`.
 
 ## Packet Ingestion-to-Disconnect Causal Chain
 
-Static causal-chain audit from Section 2 of `native-notes/bds-client-1-26-71-causal-chains-net-wg.md` covering the `NetworkConnection` peer wrapping order and every gate from raw transport input to `DisconnectFailReason` `{code}`.
+`NetworkConnection` peer wrapping order and every gate from raw transport input to `DisconnectFailReason`, from Section 2 of `native-notes/bds-client-1-26-71-causal-chains-net-wg.md` `{code}`.
 
-### NetworkConnection Peer Stack (0x12e5370)
+### NetworkConnection Peer Stack
 
-The outermost peer is stored at `[conn+0x118]` and wraps inner layers in strict order `{code}`:
+The outermost peer wraps inner layers in this order `{code}`:
 
-| Layer | `NetworkConnection` Offset | VTable RVA | Alloc Size | Role / Limits |
-| --- | --- | --- | --- | --- |
-| 1. Outermost diagnostic ring peer | `[conn+0x108]` / `[conn+0x118]` | `0x0b8f6400` | `0xd08` | `receivePacket` `0x170d770 -> 0x170d260`. Records a **3-entry ring buffer** (`0x220` B/entry, up to `0x100` B payload preview) for recv (`+0x18`) and send (`+0x688`). No drop/kick gate |
-| 2. `BatchedNetworkPeer` | `[conn+0xe8]` | `0x0b8a6240` | `0x170` | Ctor `0x133eb40`, `receivePacket` `0x133ff20`, `sendPacket` `0x133fc90`. `onNewOutgoingConnection` (`0x12f4cc3`) sets **`[BatchedPeer+0x70] = 0xa00000` (`10 MiB` send buffer cap)** |
-| 3. `CompressedNetworkPeer` | `[conn+0xd8]` | `0x0b8a6b20` | `0x90` | `receivePacket` `0x13439e0`, `sendPacket` `0x1343250`. Ctor (`0x12e5881..0x12e5887`) sets `enabled=0` (`+0x58`), `prefix=1` (`+0x59`), **`maxDecompressedSize = 0x4000000` (`64 MiB` = `67,108,864` B at `+0x60`)** |
-| 4. `EncryptedNetworkPeer` | `[conn+0xc8]` | `0x0b8a6bd0` | `0x100` | `receivePacket` `0x13667d0`. Strips/verifies encryption trailer (`[rax+0x28]`); returns `2` (`BrokenData`) if `decryptedLen <= trailerLen` (`0x1366895`) |
-| 5. Transport (`RakNet` / `NetherNet`) | inner | transport-specific | — | Raw framed byte buffers |
+| Layer | Component | Role and Limits |
+| --- | --- | --- |
+| 1 | Diagnostic ring peer | 3-entry ring buffer each for receive and send (544 B/entry, up to 256 B preview). No drop or kick gate |
+| 2 | `BatchedNetworkPeer` | Batch framing and unpacking. 10 MiB send buffer cap |
+| 3 | `CompressedNetworkPeer` | Batch compression and decompression. 64 MiB (67,108,864 B) decompress cap for both zlib and snappy |
+| 4 | `EncryptedNetworkPeer` | Strips and verifies encryption trailer. Returns `BrokenData` (159) if `decryptedLen <= trailerLen` |
+| 5 | Transport (`RakNet` / `NetherNet`) | Raw framed byte buffers |
 
-> **Decompression cap correction**: In BDS `1.26.71.1`, **`CompressedNetworkPeer` (`+0x60`) enforces `0x4000000` (`64 MiB`)**, **not `10 MiB`**, for both zlib (`0x1343b0a -> 0x126a390`, `r9 = [r14+0x60]`) and snappy (`0x1343c3e: cmp rcx, [r14+0x60]; ja return 2`) `{code}`. The **`10 MiB` (`0xa00000`)** constant in `NetworkSystem` (`0x12f4cc3`) applies to **`[conn+0xe8]` (`BatchedNetworkPeer+0x70`, send-batch cap)** and the default per-packet **`Packet::getMaxSize()`** (`0x00c3a7a0`).
+The decompression cap is 64 MiB, not 10 MiB, for both zlib and snappy `{code}`. The 10 MiB cap applies to `BatchedNetworkPeer`'s send buffer and the default `Packet::getMaxSize()`.
 
 ### 11-Stage Ingestion-to-Disconnect Gates
 
-| Stage | RVA | Exact Gate / Constant | Failure Action / `DisconnectFailReason` |
+| Stage | Location | Gate and Constant | Failure Action / `DisconnectFailReason` |
 | --- | --- | --- | --- |
-| 1. Transport decrypt | `0x13667d0` (`EncryptedNetworkPeer`) | If cipher active (`[rsi+0x28] != 0`): decrypt and verify `decryptedLen > trailerLen` (`0x1366895`) | Returns `2` → `_sortAndPacketizeEvents` (`0x12f2480`) calls `0x12f3450(..., 0x9f)` = **`BrokenData (159)`** |
-| 2. Batch decompress | `0x13439e0` (`CompressedNetworkPeer`) | When `enabled == 1` (`+0x58`): reads 1-byte header if `prefix == 1` (`+0x59`): `0xff` raw, `0x00` zlib (`0x126a390`, chunk `0x10000` B), `0x01` snappy (`0x29840`/`0x2a960`). Both enforce **`maxDecompressedSize = [r14+0x60] = 0x4000000` (`64 MiB`)** | Returns `2` (corrupt stream, unknown algo byte, empty buffer, or `> 64 MiB`) → **`BrokenData (159)`** (`0x12f2480`) |
-| 3. Batch unpack (`BatchedNetworkPeer`) | `0x133ff20` | Calls `ReadOnlyBinaryStream::getString` (`0x1265880`) with `maxLen = -1` (`0x1340078`) one entry per `receivePacket` call until `readPos == end` (`0x133ff39`) | **NO hardcoded max packets-per-batch count cap.** Malformed length prefix sets `stream.failed` → returns `2` → **`BrokenData (159)`** |
-| 4. `_sortAndPacketizeEvents` loop pacing | `0x12f0219`, `0x12f0540`, `0x12f21b5` | Wall-clock time-slice budget: **`deadline = start + 0xf4240` ns (`1 ms`)** (`0x12f0219`). After each packet, `0x12f21b5` checks `now` vs `deadline`; if exceeded, clears `[rbp+0x4cf]` and stops draining. When disconnect pending (`[conn+0x199]==1`), enforces **`0x1dcd6500` ns (`500 ms`)** grace (`0x12f0540`) | Deferral to next call (not a kick) |
-| 5. Packet header decode | `0x12f0fdf..0x12f10f2` | VarUInt header: `packetId = hdr & 0x3ff` (`0..1023`), `senderSubId = (hdr >> 10) & 3`, `targetSubId = (hdr >> 12) & 3`. Looks up handler slot `[netSys + ((hdr>>7)&0x18) + 0x1e0]` | Null slot and `senderSubId == 0` (`0x12f1181`) → `0x12f3450(..., 0x29)` = **`Disconnected (41)`** |
-| 6. `allowIncomingPacketId` | `0x12f111f..0x12f117f` → `0x120e5f0` | Checks connection state against **primary client (`r8d = 0` @ `0x120e84a`)**, then dispatches Script API `IncomingPacketEvent` (`0x1811070 -> 0x18295b0`) | `0` allow, **`1` silent drop** (no log/violation/kick, `0x12f1167`), **`2` `Disconnected (41)`** (`0x12f1173`, inner `UnknownPacket (48)` @ `0x120e671` or `UnexpectedPacket (49)` @ `0x120e8c2`) |
-| 7. `createPacket` factory | `0x12f1227` → `0x12e8120` | Jump table `0x0b8a5a00`, bounds check `cmp edx, 0x170; ja nullptr` (`243` non-null entries; `324` omitted) | `nullptr` (`0x12f122d`) skips decode and continues loop (`sil = 1` @ `0x12f126d`) |
-| 8. `Packet::checkIncomingSize` (`slot[4]`) | `0x12f138f..0x12f142b` → `0x1307830` | Active only when `0x12f50e0` returns `true` (`[netSys+0x100]` flag + `vtable+0x78`). Checks `payloadSize <= getMaxSize()` (`243` packets **`10 MiB`**, `CommandRequestPacket (77)` **`550 B`**) | Error `0x73` `"Server-bound packet too large! Type={} Size={}"` (`0xbb92f70`); jumps to `0x12f22d3 -> 0x12f1720` (skips `read()`, enters violation handler) |
-| 9. `Packet::read` (`slot[9]`) | `0x12f1431..0x12f184c` | Sets `mClientSubId` (`[pkt+0x10]`), deserializes BinaryStream or `CerealOnly(5)`, runs `isValid()` (`16` custom overrides), sets `readResult.ok` @ `[rbp+0x260]` | Failure (`readResult.ok == 0`) feeds into Stage 10 |
-| 10. `PacketViolationHandler::slot[1]` | `0x12f19a3..0x12f1d08` → `0x170cbc0` | `max(innerScorer, controllers[subClientId])`. **Malformed (`0x170d9f0`)**: 1st malformed = `3` (`TerminatingConnection`); valid packets decay via `expf(-dt_ms/200.0f)` (floor `500.0f`). **Rate limit (`0x1308dc0`)**: non-decaying `uint8` strikes `1->1, 2->2, 3->3, >=4->0` | Always calls **`onPacketViolationWarning` (`0x1208350`)** → sends **`PacketViolationWarningPacket (156)`** (`type=0, sev=internal-1`). `onPacketViolation` (`0x12080c0`) disconnects on `sev==3` with **`KickedForExploit (56 / 0x38)`** (`0x120815f`) |
-| 11. Concrete handler validation | `ServerNetworkHandler::handle` | Per-packet gameplay checks (e.g., `TextPacket` `512 B` / `[pkt+0x98]==1` → `UnexpectedPacket (49)`, `SubClientLoginPacket` → `116`/`150`/`54`, `ResourcePackChunkRequestPacket` after spawn → `56`) | Drops packet or disconnects via `0x11fcf40` with handler-specific `DisconnectFailReason` (`0..159`) |
+| 1. Transport decrypt | `EncryptedNetworkPeer` | When cipher active, decrypt and verify `decryptedLen > trailerLen` | `BrokenData` (159) |
+| 2. Batch decompress | `CompressedNetworkPeer` | Reads 1-byte header (raw 255, zlib 0, snappy 1). Both algorithms enforce a 64 MiB cap | Corrupt stream, unknown algo, empty buffer, or > 64 MiB → `BrokenData` (159) |
+| 3. Batch unpack | `BatchedNetworkPeer` | Reads one length-prefixed entry per call until stream end | No hardcoded max packets-per-batch cap. Malformed length prefix → `BrokenData` (159) |
+| 4. Loop pacing | `_sortAndPacketizeEvents` | 1 ms wall-clock time-slice budget. 500 ms grace when disconnect is pending | Deferred to next call (not a kick) |
+| 5. Packet header decode | `NetworkSystem` | Decodes VarUInt header: `packetId` (0..1023), `senderSubId` (0..3), `targetSubId` (0..3) | Null handler slot and `senderSubId == 0` → `Disconnected` (41) |
+| 6. State gating | `allowIncomingPacketId` | Checks state against primary client, then dispatches Script API `IncomingPacketEvent` | `0` allow, `1` silent drop, `2` `Disconnected` (41) (inner `UnknownPacket` 48 or `UnexpectedPacket` 49) |
+| 7. Packet creation | `createPacket` | Factory lookup covering IDs 0..368 (243 present, 324 omitted) | Unknown ID skips decode and continues loop |
+| 8. Size check | `Packet::checkIncomingSize` | Active only when toggle is enabled. Checks `payloadSize <= getMaxSize()` (243 packets 10 MiB, `CommandRequestPacket` 77 is 550 B) | Error 115 (`"Server-bound packet too large! Type={} Size={}"`); skips `read()` and enters violation handler |
+| 9. Deserialize / validate | `Packet::read` / `isValid` | Records `mClientSubId`, deserializes BinaryStream or Cereal, runs 16 custom `isValid()` overrides | Failure feeds into Stage 10 |
+| 10. Violation handling | `PacketViolationHandler` | Takes `max` of malformed-packet scorer and per-subclient rate limiter | Emits `PacketViolationWarningPacket` (156) on severities 1–3. Severity 3 disconnects with `KickedForExploit` (56) |
+| 11. Handler validation | `ServerNetworkHandler::handle` | Per-packet gameplay checks (`TextPacket` 512 B cap, `SubClientLoginPacket` checks, etc.) | Drops packet or disconnects with handler-specific `DisconnectFailReason` |
 
-**Max packets-per-batch conclusion** `{code}`: No integer max packets-per-batch cap exists in `BatchedNetworkPeer::receivePacket` (`0x133ff20`) or `NetworkSystem::_sortAndPacketizeEvents` (`0x12f00c0`). Batch ingestion is bounded instead by (1) the **`64 MiB` (`0x4000000`)** decompressed batch cap in `CompressedNetworkPeer`, (2) the **`1 ms` (`0xf4240` ns)** wall-clock draining budget in `_sortAndPacketizeEvents`, and (3) per-packet `PacketSecurityController` (`BucketPacketLimitAlgorithm`) rate limiters when `enable-packet-rate-limiter=true`. (`maxPacketsReceivedRate` @ `0xbc1add3` belongs to telemetry/rate stats, not a batch-count cap.)
+There is no integer max packets-per-batch cap in `BatchedNetworkPeer::receivePacket` or `_sortAndPacketizeEvents` `{code}`. Batch ingestion is bounded by the 64 MiB decompress cap, the 1 ms wall-clock drain budget, and per-packet rate limiters when `enable-packet-rate-limiter=true`. (`maxPacketsReceivedRate` is for telemetry statistics.)
 
 ## Packet Inventory and Direction Classification
 
 ### Stub Stripping and Counting Basis
 
-Both binaries compile game classes without MSVC RTTI (`/GR-`). Packet enumeration and direction mapping therefore cross-checked `.rdata` structural vtable scans against the `MinecraftPackets::createPacket(int)` factory (BDS RVA `0x12e8120`, jump table `0x0b8a5a00`, `0x171` entries covering IDs `0..368`) `{code}`.
+Both binaries compile without MSVC RTTI, so packet enumeration and direction mapping cross-checked `.rdata` structural vtable scans against the `MinecraftPackets::createPacket(int)` factory (IDs 0..368) `{code}`.
 
-- **VTable count**: Both binaries share the exact same **`244`** concrete `Packet` subclasses (min ID `1`, max ID `367`, `0` diff) plus the abstract base `Packet` vtable (`0x0b892870`).
-- **`createPacket` count**: **`243`** non-null factory entries (`0` missing from the vtable scan). All `243` factories populate `[pkt + 0x30]` with a static `PacketHandlerDispatcherInstance<T>` singleton in `.data` (`0xdf56a70..0xdf571f8`, `242` singletons).
-- **1 vtable omitted from factory**: **`324 (0x144) PlayerVideoCapturePacket`** (BDS vtable `0x0b9424b0`) exists as a vtable in both binaries but is omitted from BDS `createPacket` `{code}`. Whether Client `createPacket` includes it is unverified `{needs measurement}`.
-- **BDS↔Client alignment**: `243 / 243` unique `NetEventCallback` vtable offsets (`0` duplicates) and **`186 / 186` independent BDS↔Client matches (`0` disagreements)** `{code}`.
+- **VTable count**: Both binaries share 244 concrete `Packet` subclasses (min ID 1, max ID 367, no difference) plus the abstract base `Packet` vtable.
+- **`createPacket` count**: 243 non-null factory entries (none missing from the vtable scan).
+- **1 vtable omitted from factory**: `PlayerVideoCapturePacket` (324) exists as a vtable in both binaries but is omitted from BDS `createPacket` `{code}`. Whether Client `createPacket` includes it is unverified `{needs measurement}`.
+- **BDS↔Client alignment**: 243/243 unique `NetEventCallback` offsets (no duplicates) and 186/186 independent BDS↔Client matches `{code}`.
 
-After stripping shared no-op stubs, `0` repeated real handler targets remain on either side `{code}`.
+After stripping shared no-op stubs, no repeated real handler targets remain on either side `{code}`.
 
-| Binary | Stub RVA | Body | Slots | Affected Packets |
-| --- | --- | --- | ---: | --- |
-| BDS | `0x00001290` | `ret` | `195` | Standard unhandled `NetEventCallback::handle` |
-| BDS | `0x01238910` | `std::shared_ptr` release + `ret` | `5` | `21 UpdateBlock`, `29 UpdateAttributes`, `58 LevelChunk`, `110 UpdateBlockSynced`, `136 ClientCacheMissResponse` (true **S2C**) |
-| Client | `0x00001290` | `ret` | `65` | Standard unhandled `NetEventCallback::handle` |
-| Client | `0x00e67aa0` | `std::shared_ptr` release + `ret` | `4` | `1 Login`, `94 SubClientLogin`, `360 ServerboundRegisterAudioContent`, `362 ServerboundRequestOnlineMusicPlayback` (true **C2S**) |
-| Client | `0x00080fa0` | `xor eax, eax; ret` | `1` | `8 ResourcePackClientResponse` (`getResourcePackResponseHandler` returns `nullptr`) |
+| Binary | Stub Type | Slots | Affected Packets |
+| --- | --- | ---: | --- |
+| BDS | Empty `ret` stub | 195 | Standard unhandled `NetEventCallback::handle` |
+| BDS | `shared_ptr` release stub | 5 | `21 UpdateBlock`, `29 UpdateAttributes`, `58 LevelChunk`, `110 UpdateBlockSynced`, `136 ClientCacheMissResponse` (true S2C) |
+| Client | Empty `ret` stub | 65 | Standard unhandled `NetEventCallback::handle` |
+| Client | `shared_ptr` release stub | 4 | `1 Login`, `94 SubClientLogin`, `360 ServerboundRegisterAudioContent`, `362 ServerboundRequestOnlineMusicPlayback` (true C2S) |
+| Client | `nullptr` return stub | 1 | `8 ResourcePackClientResponse` |
 
-Special delegation: the **`ResourcePackClientResponsePacket (8)`** dispatcher (`0x131d990`) invokes `NetEventCallback::+0x80` to fetch a handler object and then delegates to vtable `+0x7f0`. BDS (`0x1238900`) returns `[this + 0x4c0]` (`mResourcePackHandler`), while Client returns `nullptr`, so packet `8` is classified as **C2S** `{code}`.
+The `ResourcePackClientResponsePacket` (8) dispatcher fetches a handler object from `NetEventCallback` and delegates to it. BDS returns `mResourcePackHandler` while Client returns `nullptr`, so packet 8 is classified as C2S `{code}`.
 
 ### Direction Breakdown
 
 | Direction | Meaning | Count |
 | --- | --- | ---: |
-| **C2S** | Handled by BDS only (`ServerNetworkHandler`) | **52** |
-| **S2C** | Handled by Client only (`ClientNetworkHandler`) | **151** |
-| **Bidirectional** | Distinct real handlers on both sides | **31** |
-| **Unhandled / Internal** | `0x1290` (`ret`) on both sides | **9** |
-| **Total in `createPacket`** | Non-null entries in BDS `0x0b8a5a00` (`0..368`) | **243** |
-| *VTable-only (excluded above)* | `324 PlayerVideoCapturePacket` | *+1* |
+| C2S | Handled by BDS only (`ServerNetworkHandler`) | 52 |
+| S2C | Handled by Client only (`ClientNetworkHandler`) | 151 |
+| Bidirectional | Distinct real handlers on both sides | 31 |
+| Unhandled / Internal | No-op stub on both sides | 9 |
+| Total in `createPacket` | Non-null BDS factory entries (0..368) | 243 |
+| VTable-only (excluded above) | `324 PlayerVideoCapturePacket` | +1 |
 
 ### Complete C2S Packet List (52)
 
-| ID | Hex | Packet Name | BDS Handler RVA | Notes |
-| ---: | --- | --- | --- | --- |
-| 1 | `0x001` | `LoginPacket` | `0x120eed0` | `disallowBatching=1`; CLI stub `0xe67aa0` |
-| 4 | `0x004` | `ClientToServerHandshakePacket` | `0x121d900` | Encryption completion |
-| 8 | `0x008` | `ResourcePackClientResponsePacket` | `0x1238900` | Delegates `+0x80` → `[this+0x4c0]` vtable `+0x7f0` |
-| 33 | `0x021` | `InteractPacket` | `0x1229e70` | |
-| 34 | `0x022` | `BlockPickRequestPacket` | `0x1207c10` | |
-| 35 | `0x023` | `ActorPickRequestPacket` | `0x1207c70` | |
-| 66 | `0x042` | `SpawnExperienceOrbPacket` | `0x1203050` | |
-| 68 | `0x044` | `MapInfoRequestPacket` | `0x12035f0` | |
-| 69 | `0x045` | `RequestChunkRadiusPacket` | `0x1203140` | |
-| 77 | `0x04d` | `CommandRequestPacket` | `0x12012d0` | Only packet with `550 B` max size |
-| 78 | `0x04e` | `CommandBlockUpdatePacket` | `0x1201470` | |
-| 84 | `0x054` | `ResourcePackChunkRequestPacket` | `0x1204630` | |
-| 90 | `0x05a` | `StructureBlockUpdatePacket` | `0x1206990` | |
-| 94 | `0x05e` | `SubClientLoginPacket` | `0x1218620` | `disallowBatching=1`; CLI stub `0xe67aa0` |
-| 97 | `0x061` | `BookEditPacket` | `0x122f730` | |
-| 98 | `0x062` | `NpcRequestPacket` | `0x1231590` | |
-| 101 | `0x065` | `ModalFormResponsePacket` | `0x12093e0` | |
-| 113 | `0x071` | `SetLocalPlayerAsInitializedPacket` | `0x120a4f0` | Spawn completion gate |
-| 125 | `0x07d` | `LecternUpdatePacket` | `0x122f3f0` | |
-| 129 | `0x081` | `ClientCacheStatusPacket` | `0x121c590` | Allowed across pending `0..2` |
-| 131 | `0x083` | `MapCreateLockedCopyPacket` | `0x1203180` | |
-| 132 | `0x084` | `StructureTemplateDataRequestPacket` | `0x120a9d0` | |
-| 135 | `0x087` | `ClientCacheBlobStatusPacket` | `0x121c980` | |
-| 140 | `0x08c` | `SettingsCommandPacket` | `0x120b360` | |
-| 141 | `0x08d` | `AnvilDamagePacket` | `0x1231960` | |
-| 144 | `0x090` | `PlayerAuthInputPacket` | `0x122ce70` | |
-| 147 | `0x093` | `ItemStackRequestPacket` | `0x122b850` | |
-| 154 | `0x09a` | `PositionTrackingDBClientRequestPacket` | `0x122f690` | |
-| 175 | `0x0af` | `SubChunkRequestPacket` | `0x1231b70` | |
-| 178 | `0x0b2` | `CodeBuilderSourcePacket` | `0x1233130` | |
-| 184 | `0x0b8` | `RequestAbilityPacket` | `0x1233620` | |
-| 185 | `0x0b9` | `RequestPermissionsPacket` | `0x1233b00` | |
-| 193 | `0x0c1` | `RequestNetworkSettingsPacket` | `0x121d400` | Phase 1 entry |
-| 194 | `0x0c2` | `GameTestRequestPacket` | `0x1209240` | |
-| 306 | `0x132` | `PlayerToggleCrafterSlotRequestPacket` | `0x122f230` | |
-| 312 | `0x138` | `ServerboundLoadingScreenPacket` | `0x1202600` | |
-| 315 | `0x13b` | `ServerboundDiagnosticsPacket` | `0x12026a0` | |
-| 321 | `0x141` | `ClientCameraAimAssistPacket` | `0x1205e50` | |
-| 322 | `0x142` | `ClientMovementPredictionSyncPacket` | `0x121d1a0` | |
-| 323 | `0x143` | `UpdateClientOptionsPacket` | `0x1202eb0` | |
-| 329 | `0x149` | `ServerboundPackSettingChangePacket` | `0x1202f50` | |
-| 332 | `0x14c` | `ServerboundDataStorePacket` | `0x12023f0` | |
-| 340 | `0x154` | `ResourcePacksReadyForValidationPacket` | `0x1205b10` | |
-| 342 | `0x156` | `PartyChangedPacket` | `0x121c670` | |
-| 343 | `0x157` | `ServerboundDataDrivenScreenClosedPacket` | `0x1202440` | |
-| 350 | `0x15e` | `PartyDestinationCookieResponsePacket` | `0x1204020` | |
-| 354 | `0x162` | `ServerboundStonecutterSetRecipePacket` | `0x12345e0` | |
-| 356 | `0x164` | `ServerboundMatchmakingCancelPacket` | `0x1202d20` | |
-| 358 | `0x166` | `ServerboundCursorItemDragPacket` | `0x122a780` | |
-| 360 | `0x168` | `ServerboundRegisterAudioContentPacket` | `0x122dfd0` | CLI stub `0xe67aa0` |
-| 362 | `0x16a` | `ServerboundRequestOnlineMusicPlaybackPacket` | `0x122e3f0` | CLI stub `0xe67aa0` |
-| 364 | `0x16c` | `PlayerToggleArmorVisibilityRequestPacket` | `0x122f160` | |
+| ID | Packet Name | Notes |
+| ---: | --- | --- |
+| 1 | `LoginPacket` | `disallowBatching=true` |
+| 4 | `ClientToServerHandshakePacket` | Encryption completion |
+| 8 | `ResourcePackClientResponsePacket` | Delegates to `mResourcePackHandler` |
+| 33 | `InteractPacket` | |
+| 34 | `BlockPickRequestPacket` | |
+| 35 | `ActorPickRequestPacket` | |
+| 66 | `SpawnExperienceOrbPacket` | |
+| 68 | `MapInfoRequestPacket` | |
+| 69 | `RequestChunkRadiusPacket` | |
+| 77 | `CommandRequestPacket` | Only packet with 550 B max size |
+| 78 | `CommandBlockUpdatePacket` | |
+| 84 | `ResourcePackChunkRequestPacket` | |
+| 90 | `StructureBlockUpdatePacket` | |
+| 94 | `SubClientLoginPacket` | `disallowBatching=true` |
+| 97 | `BookEditPacket` | |
+| 98 | `NpcRequestPacket` | |
+| 101 | `ModalFormResponsePacket` | |
+| 113 | `SetLocalPlayerAsInitializedPacket` | Spawn completion gate |
+| 125 | `LecternUpdatePacket` | |
+| 129 | `ClientCacheStatusPacket` | Allowed across pending 0..2 |
+| 131 | `MapCreateLockedCopyPacket` | |
+| 132 | `StructureTemplateDataRequestPacket` | |
+| 135 | `ClientCacheBlobStatusPacket` | |
+| 140 | `SettingsCommandPacket` | |
+| 141 | `AnvilDamagePacket` | |
+| 144 | `PlayerAuthInputPacket` | |
+| 147 | `ItemStackRequestPacket` | |
+| 154 | `PositionTrackingDBClientRequestPacket` | |
+| 175 | `SubChunkRequestPacket` | |
+| 178 | `CodeBuilderSourcePacket` | |
+| 184 | `RequestAbilityPacket` | |
+| 185 | `RequestPermissionsPacket` | |
+| 193 | `RequestNetworkSettingsPacket` | Phase 1 entry |
+| 194 | `GameTestRequestPacket` | |
+| 306 | `PlayerToggleCrafterSlotRequestPacket` | |
+| 312 | `ServerboundLoadingScreenPacket` | |
+| 315 | `ServerboundDiagnosticsPacket` | |
+| 321 | `ClientCameraAimAssistPacket` | |
+| 322 | `ClientMovementPredictionSyncPacket` | |
+| 323 | `UpdateClientOptionsPacket` | |
+| 329 | `ServerboundPackSettingChangePacket` | |
+| 332 | `ServerboundDataStorePacket` | |
+| 340 | `ResourcePacksReadyForValidationPacket` | |
+| 342 | `PartyChangedPacket` | |
+| 343 | `ServerboundDataDrivenScreenClosedPacket` | |
+| 350 | `PartyDestinationCookieResponsePacket` | |
+| 354 | `ServerboundStonecutterSetRecipePacket` | |
+| 356 | `ServerboundMatchmakingCancelPacket` | |
+| 358 | `ServerboundCursorItemDragPacket` | |
+| 360 | `ServerboundRegisterAudioContentPacket` | |
+| 362 | `ServerboundRequestOnlineMusicPlaybackPacket` | |
+| 364 | `PlayerToggleArmorVisibilityRequestPacket` | |
 
 ### Complete Bidirectional Packet List (31)
 
-| ID | Hex | Packet Name | BDS Handler RVA | CLI Handler RVA |
-| ---: | --- | --- | --- | --- |
-| 5 | `0x005` | `DisconnectPacket` | `0x121c0e0` | `0x3f07d40` |
-| 9 | `0x009` | `TextPacket` | `0x11fda40` | `0x79f6d20` |
-| 27 | `0x01b` | `ActorEventPacket` | `0x122a5c0` | `0x79fa0d0` |
-| 30 | `0x01e` | `InventoryTransactionPacket` | `0x122ba80` | `0x3f1c1a0` |
-| 31 | `0x01f` | `MobEquipmentPacket` | `0x1229a90` | `0x3f181d0` |
-| 36 | `0x024` | `PlayerActionPacket` | `0x122a7e0` | `0x7a1f190` |
-| 44 | `0x02c` | `AnimatePacket` | `0x122a460` | `0x3f18da0` |
-| 45 | `0x02d` | `RespawnPacket` | `0x120c0d0` | `0x79fa8c0` |
-| 47 | `0x02f` | `ContainerClosePacket` | `0x122b980` | `0x3f197f0` |
-| 48 | `0x030` | `PlayerHotbarPacket` | `0x122bda0` | `0x3f1c370` |
-| 56 | `0x038` | `BlockActorDataPacket` | `0x122be10` | `0x3f17b10` |
-| 60 | `0x03c` | `SetDifficultyPacket` | `0x1207d70` | `0x3f10f90` |
-| 62 | `0x03e` | `SetPlayerGameTypePacket` | `0x122d490` | `0x79ff410` |
-| 64 | `0x040` | `SimpleEventPacket` | `0x122dde0` | `0x79fa830` |
-| 74 | `0x04a` | `BossEventPacket` | `0x1205b30` | `0x7a0f020` |
-| 75 | `0x04b` | `ShowCreditsPacket` | `0x1204430` | `0x7a0f640` |
-| 93 | `0x05d` | `PlayerSkinPacket` | `0x122e520` | `0x3f20720` |
-| 105 | `0x069` | `SetDefaultGameTypePacket` | `0x122d570` | `0x3f1c550` |
-| 109 | `0x06d` | `LabTablePacket` | `0x12317e0` | `0x7a18bd0` |
-| 115 | `0x073` | `NetworkStackLatencyPacket` | `0x120a4c0` | `0x3f20f00` |
-| 123 | `0x07b` | `LevelSoundEventPacket` | `0x122d9b0` | `0x79faa00` |
-| 138 | `0x08a` | `EmotePacket` | `0x120b9a0` | `0x79fc3f0` |
-| 139 | `0x08b` | `MultiplayerSettingsPacket` | `0x1200b20` | `0x7a1c270` |
-| 151 | `0x097` | `UpdatePlayerGameTypePacket` | `0x122d550` | `0x79ff530` |
-| 152 | `0x098` | `EmoteListPacket` | `0x120b5b0` | `0x79fbd50` |
-| 177 | `0x0b1` | `ScriptMessagePacket` | `0x1203a40` | `0x7a15800` |
-| 190 | `0x0be` | `EditorNetworkPacket` | `0x1208540` | `0x7a1ecb0` |
-| 307 | `0x133` | `SetPlayerInventoryOptionsPacket` | `0x1209340` | `0x79fde10` |
-| 351 | `0x15f` | `SetPlayerFurnaceOptionsPacket` | `0x1209380` | `0x79fde50` |
-| 361 | `0x169` | `ChatPacket` | `0x11ffb10` | `0x79f8630` |
-| 367 | `0x16f` | `VirtualContainerClosePacket` | `0x122ba30` | `0x7a11610` |
+| ID | Packet Name |
+| ---: | --- |
+| 5 | `DisconnectPacket` |
+| 9 | `TextPacket` |
+| 27 | `ActorEventPacket` |
+| 30 | `InventoryTransactionPacket` |
+| 31 | `MobEquipmentPacket` |
+| 36 | `PlayerActionPacket` |
+| 44 | `AnimatePacket` |
+| 45 | `RespawnPacket` |
+| 47 | `ContainerClosePacket` |
+| 48 | `PlayerHotbarPacket` |
+| 56 | `BlockActorDataPacket` |
+| 60 | `SetDifficultyPacket` |
+| 62 | `SetPlayerGameTypePacket` |
+| 64 | `SimpleEventPacket` |
+| 74 | `BossEventPacket` |
+| 75 | `ShowCreditsPacket` |
+| 93 | `PlayerSkinPacket` |
+| 105 | `SetDefaultGameTypePacket` |
+| 109 | `LabTablePacket` |
+| 115 | `NetworkStackLatencyPacket` |
+| 123 | `LevelSoundEventPacket` |
+| 138 | `EmotePacket` |
+| 139 | `MultiplayerSettingsPacket` |
+| 151 | `UpdatePlayerGameTypePacket` |
+| 152 | `EmoteListPacket` |
+| 177 | `ScriptMessagePacket` |
+| 190 | `EditorNetworkPacket` |
+| 307 | `SetPlayerInventoryOptionsPacket` |
+| 351 | `SetPlayerFurnaceOptionsPacket` |
+| 361 | `ChatPacket` |
+| 367 | `VirtualContainerClosePacket` |
 
 ### Unhandled and Internal Packet List (9)
 
-Both `ServerNetworkHandler` and `ClientNetworkHandler` point to `0x1290` (`ret`) `{code}`. Some are still emitted or handled directly in transport/violation layers (such as `PacketViolationWarningPacket (156)`) or logged only.
+Both `ServerNetworkHandler` and `ClientNetworkHandler` map these to no-op stubs `{code}`. Some are still emitted directly in transport or violation layers (such as `PacketViolationWarningPacket`).
 
-- `89 (0x059) AddBehaviorTreePacket`
-- `92 (0x05c) PurchaseReceiptPacket`
-- `102 (0x066) ServerSettingsRequestPacket`
-- `155 (0x09b) DebugInfoPacket`
-- `156 (0x09c) PacketViolationWarningPacket`
-- `164 (0x0a4) ClientboundDebugRendererPacket`
-- `171 (0x0ab) CreatePhotoPacket`
-- `182 (0x0b6) ChangeMobPropertyPacket`
-- `195 (0x0c3) GameTestResultsPacket`
+- `89 AddBehaviorTreePacket`
+- `92 PurchaseReceiptPacket`
+- `102 ServerSettingsRequestPacket`
+- `155 DebugInfoPacket`
+- `156 PacketViolationWarningPacket`
+- `164 ClientboundDebugRendererPacket`
+- `171 CreatePhotoPacket`
+- `182 ChangeMobPropertyPacket`
+- `195 GameTestResultsPacket`
 
 ### S2C Packet Summary by Domain (151)
 
-BDS maps these to `0x1290` (or the `0x1238910` release stub for IDs `21, 29, 58, 110, 136`), while Client provides unique handlers `{code}`.
+BDS maps these to no-op (or the release stub for IDs 21, 29, 58, 110, 136), while Client provides unique handlers `{code}`.
 
 | Domain | Count | Packet IDs (Names) |
 | --- | ---: | --- |
@@ -220,133 +219,127 @@ BDS maps these to `0x1290` (or the `0x1238910` release stub for IDs `21, 29, 58,
 
 ### Non-Batchable Packets (disallowBatching)
 
-Across all `244` packet vtables, `Packet::disallowBatching()` (`slot[10]`) returns `false` (`0x0005ab80`) for **`242`** packets and returns **`true` (`0x000bb1b0`) ONLY for** `{code}`:
+Across all 244 packet classes, `Packet::disallowBatching()` returns `false` for 242 packets and `true` only for these 2 `{code}`:
 
-- **`LoginPacket (1)`** (vtable `0x0b8f69e0`)
-- **`SubClientLoginPacket (94)`** (vtable `0x0b904ab0`)
+- `LoginPacket` (1)
+- `SubClientLoginPacket` (94)
 
-Proxies and custom servers should never combine either packet into a multi-packet batch.
+Proxies and custom servers should not combine either packet into a multi-packet batch.
 
 ## Pre-Login and Connection-State Gating
 
 ### Return Codes and Disconnect Reasons
 
-`ServerNetworkHandler::allowIncomingPacketId` (RVA **`0x120e5f0..0x120e9ba`**, secondary vtable `0xb89fae8`, offset `+0x78`) enforces per-state packet gating `{code}`.
+`ServerNetworkHandler::allowIncomingPacketId` decides whether a packet is allowed in the current connection state `{code}`.
 
 | Return Value | Meaning | Action |
 | ---: | --- | --- |
-| `0` | Allowed | Proceeds to `0x12f1213` for decode and dispatch |
-| `1` | **Silent drop** | `0x120e77e -> 0x1811070` dispatches `IncomingPacketEvent` (`0x18295b0`, `0xc0` B, vtable `0x0b8fb8d0`) through coordinator `[r15+0xa0]` vtable `+0x638`; if a listener cancels it (`r12d == 0`), it returns `1` (`0x120e820`). Caller `0x12f111f..0x12f1213` jumps straight to `0x12f11a2` — no log, no `PacketViolationHandler` call, no `PacketViolationWarning(156)`, and no disconnect |
-| `2` | Hard reject | Calls `ServerNetworkHandler::disconnectClientWithMessage` (`0x11fcf40`); caller `0x12f1164..0x12f117f` also invokes `0x12f3450(networkSystem, conn, 41)` (`Disconnected`) and tears down |
+| 0 | Allowed | Proceeds to decode and dispatch |
+| 1 | Silent drop | Returned when a Script API `IncomingPacketEvent` listener cancels the packet. No log, violation, warning packet, or disconnect |
+| 2 | Reject and disconnect | Calls `disconnectClientWithMessage`, and the caller also disconnects with `Disconnected` (41) |
 
-> **Correction to `native-notes/bds-1-26-71-packet-lifecycle.md` Section 2**: The call `0x120e77e -> 0x1811070` inside `allowIncomingPacketId` is **not** a `packetlimitconfig.json` rate-limit check — it is `IncomingPacketEvent` coordinator dispatch `{code}`. Actual `packetlimitconfig.json` rate limiting runs inside `PacketSecurityController::slot[0]` (`0x1308dc0`), called from `PacketViolationHandler::slot[1]` (`0x170cbc0`).
+The call inside `allowIncomingPacketId` is Script API `IncomingPacketEvent` dispatch, not the `packetlimitconfig.json` rate limiter `{code}`. Rate limiting runs in `PacketSecurityController` inside `PacketViolationHandler`.
 
 `DisconnectFailReason` codes passed to `disconnectClientWithMessage` `{code}`:
-- `packetId >= 0x170 (368)`: **`0x30 (48)` `UnknownPacket`** (`0x120e671`)
-- Disallowed packet for the current auth/handshake state: **`0x31 (49)` `UnexpectedPacket`** (`0x120e8c2`)
+- `packetId >= 368`: `48` (`UnknownPacket`)
+- Disallowed for the current state: `49` (`UnexpectedPacket`)
 
-See [Key DisconnectFailReason Mapping (0..159)](#key-disconnectfailreason-mapping-0159) below for the grouped mapping.
+See [Key DisconnectFailReason Mapping (0..159)](#key-disconnectfailreason-mapping-0159) for the grouped mapping.
 
 ### Allowed Packet Sets by State
 
-The gate checks bitmask **`0x112`** (`{1, 4, 8}`) along with `0x54 (84)` and `0xc1 (193)` `{code}`.
-
-| Connection State (`0x120e5f0`) | Condition | Exact Allowed Packet IDs | Other Packet IDs |
+| Connection State | Condition | Allowed Packet IDs | Other Packet IDs |
 | --- | --- | --- | --- |
-| **Any state** | `packetId >= 368 (0x170)` | None | Disconnect `0x30 (48)`, return `2` |
-| **Unauthenticated / Pre-login** | No `ServerPlayer` and no pending client | **`{1, 5, 115, 193}`** (`Login`, `Disconnect`, `NetworkStackLatency`, `RequestNetworkSettings`) | Disconnect `0x31 (49)`, return `2` |
-| **Pending `state == 0`** | Encryption handshake (`[client+0x1e8] == 0`) | **`{4, 5, 115, 129}`** (`ClientToServerHandshake`, `Disconnect`, `NetworkStackLatency`, `ClientCacheStatus`) | Disconnect `0x31 (49)`, return `2` |
-| **Pending `state == 1`** | Resource packs (`[client+0x1e8] == 1`) | **`{5, 8, 84, 115, 129}`** (`Disconnect`, `ResourcePackClientResponse`, `ResourcePackChunkRequest`, `NetworkStackLatency`, `ClientCacheStatus`) | Disconnect `0x31 (49)`, return `2` |
-| **Pending `state == 2`** | Authenticated / spawning (`[client+0x1e8] == 2`) | All `< 368` **except `{1, 4, 8, 84, 193}`** | Disconnect `0x31 (49)`, return `2` |
-| **Active play** | `ServerPlayer` exists for `(netId, subClientId)` | All `< 368` **except `{1, 4, 8, 84, 193}`** (`94 SubClientLogin` allowed) | Disconnect `0x31 (49)`, return `2` |
-| **Pending `state > 2`** | Invalid pending state | **`{5, 115, 129}`** only | Disconnect `0x31 (49)`, return `2` |
+| Any state | `packetId >= 368` | None | Disconnect 48, return 2 |
+| Unauthenticated / Pre-login | No `ServerPlayer`, no pending client | `{1, 5, 115, 193}` (`Login`, `Disconnect`, `NetworkStackLatency`, `RequestNetworkSettings`) | Disconnect 49, return 2 |
+| Pending `state == 0` | Encryption handshake | `{4, 5, 115, 129}` (`ClientToServerHandshake`, `Disconnect`, `NetworkStackLatency`, `ClientCacheStatus`) | Disconnect 49, return 2 |
+| Pending `state == 1` | Resource packs | `{5, 8, 84, 115, 129}` (`Disconnect`, `ResourcePackClientResponse`, `ResourcePackChunkRequest`, `NetworkStackLatency`, `ClientCacheStatus`) | Disconnect 49, return 2 |
+| Pending `state == 2` | Authenticated / spawning | All `< 368` except `{1, 4, 8, 84, 193}` | Disconnect 49, return 2 |
+| Active play | `ServerPlayer` exists for `(netId, subClientId)` | All `< 368` except `{1, 4, 8, 84, 193}` (`94 SubClientLogin` allowed) | Disconnect 49, return 2 |
+| Pending `state > 2` | Invalid pending state | `{5, 115, 129}` only | Disconnect 49, return 2 |
 
 ## Phase 1–6 Packet Lifecycle Matrix
 
 ### End-to-End Phase Overview
 
-| Phase | Transition | Key C2S | Key S2C | Key RVA / Gate |
-| --- | --- | --- | --- | --- |
-| **1. Transport & Settings** | Protocol check, compression activation | `193 RequestNetworkSettings` | `143 NetworkSettings` (or `2 PlayStatus(1\|2)`) | `0x121d400`, protocol `2259 (0x8d3)` |
-| **2. Auth & Encryption** | Login check, optional encryption | `1 Login`, `4 ClientToServerHandshake` | `3 ServerToClientHandshake`, `2 PlayStatus(0)` | `0x120eed0` / `0x1215570` → `0x121d900` → `0x1217090` |
-| **3. Resource Packs & Cache** | Pack info, chunks, stack negotiation | `8 ResourcePackClientResponse`, `84 ResourcePackChunkRequest`, `129 ClientCacheStatus` | `6 ResourcePacksInfo`, `82 DataInfo`, `83 ChunkData`, `7 ResourcePackStack` | `0x1238900` → `[this+0x4c0] +0x7f0`, `0x121f010` |
-| **4. World Init & Spawn** | Registries, level data, chunks, spawn | `312 ServerboundLoadingScreen`, `113 SetLocalPlayerAsInitialized` | 22 `_sendLevelData` + 7 `_sendAdditionalLevelData` + `76 AvailableCommands` + `2 PlayStatus(3)` | `0x121ff40` → `0x1223620` → `0x121fde7` / `0x12371c0`, `0x185cd80` |
-| **5. Active Play** | 7 gameplay domains | Movement, combat, inventory, commands, UI, etc. | World, entities, state, responses, etc. | `ServerPlayer` active (`allowIncomingPacketId`) |
-| **6. SubClient** | Split-screen / secondary client | `94 SubClientLogin` | `76 AvailableCommands` with `SubClientId != 0`, etc. | `0x1218620`, `0x124db00`, `[pkt+0x10]` |
+| Phase | Transition | Key C2S | Key S2C |
+| --- | --- | --- | --- |
+| 1. Transport & Settings | Protocol check (2259), compression activation | `193 RequestNetworkSettings` | `143 NetworkSettings` (or `2 PlayStatus(1\|2)`) |
+| 2. Auth & Encryption | Login check, optional encryption | `1 Login`, `4 ClientToServerHandshake` | `3 ServerToClientHandshake`, `2 PlayStatus(0)` |
+| 3. Resource Packs & Cache | Pack info, chunks, stack negotiation | `8 ResourcePackClientResponse`, `84 ResourcePackChunkRequest`, `129 ClientCacheStatus` | `6 ResourcePacksInfo`, `82 DataInfo`, `83 ChunkData`, `7 ResourcePackStack` |
+| 4. World Init & Spawn | Registries, level data, chunks, spawn | `312 ServerboundLoadingScreen`, `113 SetLocalPlayerAsInitialized` | 22 `_sendLevelData` + 7 `_sendAdditionalLevelData` + `76 AvailableCommands` + `2 PlayStatus(3)` |
+| 5. Active Play | 7 gameplay domains | Movement, combat, inventory, commands, UI, etc. | World, entities, state, responses, etc. |
+| 6. SubClient | Split-screen / secondary client | `94 SubClientLogin` | `76 AvailableCommands` with `SubClientId != 0`, etc. |
 
 ### Phase 1: Transport and NetworkSettings
 
-`ServerNetworkHandler::handle(RequestNetworkSettingsPacket)` (`0x121d400..0x121d7f8`, vtable `0xb89fca8`) compares `[pkt + 0x30]` against **`0x8d3` (`2259`)** `{code}`. Live NetherNet wire probing (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite A) also verified the `RequestNetworkSettings(193)` (`proto=2259`) → `NetworkSettings(143)` (`alg=zlib thres=1 sctp=0`) exchange `{measured}`.
+`ServerNetworkHandler::handle(RequestNetworkSettingsPacket)` compares the protocol number to 2259 `{code}`. Live NetherNet wire probing (Suite A) confirmed the `RequestNetworkSettings` (193, protocol 2259) → `NetworkSettings` (143, `alg=zlib`, `thres=1`, `sctp=0`) exchange `{measured}`.
 
-- **On mismatch**: sends `PlayStatusPacket (2)` (`1` if older, `2` if newer) and calls `disconnectClientWithMessage` (`0x11fcf40`) with reason **`0x23 (35)`** (`<= 0x8d2`) or **`0x22 (34)`** (`> 0x8d3`).
-- **On match**:
-  1. Reads compression threshold (`+0x22c`), compression algorithm (`+0x22e`), client throttle fields (`+0x230..+0x234`), and SCTP recovery profile (`+0x23a`) from `[this + 0xc0]`.
-  2. Sends **`NetworkSettingsPacket (143)` uncompressed** (`0x121d4cd..0x121d510`).
-  3. Queues a deferred compression-activation lambda (vtable `0xb8a0780`, fn `0x124f2b0`) on the peer (`[conn + 0x118]` vtable `+0x20` @ `0x121d79d`) so subsequent batches use the negotiated threshold/algorithm.
+- **On mismatch**: sends `PlayStatusPacket` (2, status 1 if older or 2 if newer) and disconnects with `35` (`OutdatedClient`, 2258 or lower) or `34` (`OutdatedServer`, above 2259).
+- **On match**: reads compression threshold, algorithm, client throttle settings, and SCTP recovery profile, sends `NetworkSettingsPacket` (143) uncompressed, then queues deferred compression activation on the peer for subsequent batches.
 
 ### Phase 2: Authentication and Encryption Handshake
 
-- `LoginPacket (1)` has `disallowBatching() = true`; its handler (`0x120eed0` → `0x1215570..0x12168bf`) sends `ServerToClientHandshakePacket (3)` when encryption is enabled (`0x1216326`, `0x12166b5`, `0x1216dfc`) `{code}`.
-- When encryption is skipped, `0x1215a9b` invokes `_onClientAuthenticated` (`0x1217090`) directly.
-- When encryption is enabled, the client sends `ClientToServerHandshakePacket (4)` (allowed in pending `state == 0`), and `0x121d900` calls `_onClientAuthenticated` (`0x1217090`).
-- `_onClientAuthenticated` sends `PlayStatusPacket (2)` with status **`0` (`LoginSuccess`)** (`0x1217508..0x1217540`), checks CDN settings, and transitions to Phase 3 `ResourcePacksInfoPacket (6)` `{code}`.
-- In the live NetherNet probe (Suite A, `DisableEncryption=true`, no application-layer encryption), BDS still sent `ServerToClientHandshake(3)` (`428 B`) and the client answered `ClientToServerHandshake(4)` (`2 B`) before advancing to `PlayStatus(0)` `{measured}`.
+- `LoginPacket` (1) is non-batchable; when encryption is enabled, the server sends `ServerToClientHandshakePacket` (3) `{code}`.
+- When encryption is skipped, execution goes directly to `_onClientAuthenticated`.
+- When encryption is enabled, the client sends `ClientToServerHandshakePacket` (4) in pending `state == 0`, then `_onClientAuthenticated` runs.
+- `_onClientAuthenticated` sends `PlayStatusPacket` (2) with status 0 (`LoginSuccess`), checks CDN settings, and advances to Phase 3 `{code}`.
+- In the live NetherNet probe (Suite A, `DisableEncryption=true`), BDS still sent `ServerToClientHandshake` (3, 428 B) and the client answered `ClientToServerHandshake` (4, 2 B) before `PlayStatus` (0) `{measured}`.
 
 ### Phase 3: Resource Pack Negotiation and Cache
 
-- `_onClientAuthenticated` emits `ResourcePacksInfoPacket (6)` (`0x1217e5b..0x1217e8a`).
-- In pending `state == 1`, `ResourcePackClientResponsePacket (8)` delegates through `NetEventCallback::+0x80` (`0x1238900`) to `mResourcePackHandler` (`[this + 0x4c0]`) vtable `+0x7f0` `{code}`. The concrete `mResourcePackHandler` vtable handling `Refused/SendPacks/HaveAllPacks/Completed` remains unresolved statically `{needs measurement}`. Live Suite C confirmed that `texturepack-required=true` + `PackResponseRefused` disconnects with `DisconnectFailReason = 54 (MissingClient)` `{measured}`.
-- `ResourcePackStackPacket (7)` is built and sent in `0x121f010..0x121f477` (`0x121f442`), with a `ResourcePacksInfoPacket (6)` resend path at `0x121edba`.
-- `ClientCacheStatusPacket (129)` (handler `0x121c590`) is permitted across pending `state 0, 1, 2` and active play `{code}`.
+- `_onClientAuthenticated` emits `ResourcePacksInfoPacket` (6).
+- In pending `state == 1`, `ResourcePackClientResponsePacket` (8) delegates to `mResourcePackHandler` `{code}`. The internal `Refused/SendPacks/HaveAllPacks/Completed` branches were not traced statically `{needs measurement}`. Live Suite C confirmed that `texturepack-required=true` with `Refused` disconnects with `DisconnectFailReason = 54` (`MissingClient`) `{measured}`.
+- `ClientCacheStatusPacket` (129) is permitted across pending `state 0, 1, 2` and active play `{code}`.
 
 ### Phase 4: World Initialization and Spawn Burst
 
-Both `0x121fd50` and `0x1235660` invoke the fixed 3-stage sequence: **`_sendLevelData` (`0x121ff40`) → `_sendAdditionalLevelData` (`0x1223620`) → `AvailableCommandsPacket (76)`** `{code}`. Runtime conditional skips and batch flush boundaries were not verified live `{needs measurement}`.
+The server sends initialization packets in the order `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket` (76) `{code}`. Runtime conditional skips and batch flush boundaries were not verified live `{needs measurement}`.
 
-**`_sendLevelData` (`0x121ff40..0x1222b8c`) static instruction order — `22` packets** `{code}`:
+`_sendLevelData` static instruction order (22 packets) `{code}`:
 
-| Order | Site RVA | Packet (ID) | Notes |
-| ---: | --- | --- | --- |
-| 1 | `0x1220354` | `DimensionDataPacket (180)` | Builder `0x2b3dfc0` |
-| 2 | `0x1220460` | `JigsawStructureDataPacket (313)` | Builder `0x32b2560` |
-| 3 | `0x1220541` | `VoxelShapesPacket (337)` | Builder `0x3eca4f0` (before `StartGame`) |
-| 4 | `0x1220a60` | `StartGamePacket (11)` | Builder `0x2584280` |
-| 5 | `0x1220de7` | `SyncActorPropertyPacket (165)` | Builder `0x19dd800` |
-| 6 | `0x1220f96` | `ItemRegistryPacket (162)` | |
-| 7 | `0x12210a8` | `SetSpawnPositionPacket (43)` | |
-| 8 | `0x1221182` | `SyncWorldClocksPacket (344)` | Builder `0x1e6c810` |
-| 9 | `0x1221279` | `SetDifficultyPacket (60)` | |
-| 10 | `0x1221345` | `SetCommandsEnabledPacket (59)` | |
-| 11 | `0x1221444` | `LevelEventPacket (25)` | Also `0x1221526`, `0x1221c11` |
-| 12 | `0x1221602` | `UpdateAdventureSettingsPacket (188)` | |
-| 13 | `0x1221688` | `UpdateAbilitiesPacket (187)` | Builder `0x1a0b3a0` |
-| 14 | `0x122170e` | `GameRulesChangedPacket (72)` | Builder `0xe08ee0` |
-| 15 | `0x122176a` | `PlayerListPacket (63)` | |
-| 16 | `0x1221f5d` | `BiomeDefinitionListPacket (122)` | |
-| 17 | `0x1222214` | `AvailableActorIdentifiersPacket (119)` | Builder `0x2d3d1b0` |
-| 18 | `0x12224de` | `PlayerFogPacket (160)` | |
-| 19 | `0x1222600` | `FeatureRegistryPacket (191)` | Builder `0x2b55f10` |
-| 20 | `0x12227c0` | `CameraPresetsPacket (198)` | Builder `0x6183910` |
-| 21 | `0x12229a9` | `CameraAimAssistPresetsPacket (320)` | Builder `0x2a2fea0` |
-| 22 | `0x12229ff` | `CameraSplinePacket (338)` | Builder `0x2a3aff0` |
+| Order | Packet (ID) | Notes |
+| ---: | --- | --- |
+| 1 | `DimensionDataPacket` (180) | |
+| 2 | `JigsawStructureDataPacket` (313) | |
+| 3 | `VoxelShapesPacket` (337) | Before `StartGame` |
+| 4 | `StartGamePacket` (11) | |
+| 5 | `SyncActorPropertyPacket` (165) | |
+| 6 | `ItemRegistryPacket` (162) | |
+| 7 | `SetSpawnPositionPacket` (43) | |
+| 8 | `SyncWorldClocksPacket` (344) | |
+| 9 | `SetDifficultyPacket` (60) | |
+| 10 | `SetCommandsEnabledPacket` (59) | |
+| 11 | `LevelEventPacket` (25) | |
+| 12 | `UpdateAdventureSettingsPacket` (188) | |
+| 13 | `UpdateAbilitiesPacket` (187) | |
+| 14 | `GameRulesChangedPacket` (72) | |
+| 15 | `PlayerListPacket` (63) | |
+| 16 | `BiomeDefinitionListPacket` (122) | |
+| 17 | `AvailableActorIdentifiersPacket` (119) | |
+| 18 | `PlayerFogPacket` (160) | |
+| 19 | `FeatureRegistryPacket` (191) | |
+| 20 | `CameraPresetsPacket` (198) | |
+| 21 | `CameraAimAssistPresetsPacket` (320) | |
+| 22 | `CameraSplinePacket` (338) | |
 
-**`_sendAdditionalLevelData` (`0x1223620..0x1225586`) static instruction order — `7` packets** `{code}`:
+`_sendAdditionalLevelData` static instruction order (7 packets) `{code}`:
 
-| Order | Site RVA | Packet (ID) | Notes |
-| ---: | --- | --- | --- |
-| 1 | `0x122378a` | `OnScreenTextureAnimationPacket (130)` | Builder `0x17b2090` |
-| 2 | `0x1223945` | `UpdateAttributesPacket (29)` | Builder `0x1a11540` |
-| 3 | `0x1223b51` | `CreativeContentPacket (145)` | Builder `0x2b32300` |
-| 4 | `0x1223e62` | `TrimDataPacket (302)` | Builder `0x1a075f0` |
-| 5 | `0x122415c` | `CraftingDataPacket (52)` | Builder `0x3be9120` |
-| 6 | `0x12251a2` | `EducationSettingsPacket (137)` | |
-| 7 | `0x12252d8` | `CodeBuilderPacket (150)` | |
+| Order | Packet (ID) |
+| ---: | --- |
+| 1 | `OnScreenTextureAnimationPacket` (130) |
+| 2 | `UpdateAttributesPacket` (29) |
+| 3 | `CreativeContentPacket` (145) |
+| 4 | `TrimDataPacket` (302) |
+| 5 | `CraftingDataPacket` (52) |
+| 6 | `EducationSettingsPacket` (137) |
+| 7 | `CodeBuilderPacket` (150) |
 
-**Post-level data & spawn completion** `{code}`:
-- `AvailableCommandsPacket (76)` is sent at `0x121fde7` (in `0x121fd50`) and `0x12371c0` (in `0x1235660`, passing `SubClientId` from `[rbp + 0x3e0]`).
-- Chunk streaming is driven by `NetworkChunkPublisher` (`0xd45620..0xd46f10`) with `NetworkChunkPublisherUpdatePacket (121)`.
-- **`PlayStatusPacket (2)` status `3` (`PlayerSpawn`)**: sent in `ServerPlayer` (`0x185cd80..0x185ce4b`, `movabs rax, 0x100000003` @ `0x185ce26`).
-- **`ServerboundLoadingScreenPacket (312)`** (handler `0x1202600`) and **`SetLocalPlayerAsInitializedPacket (113)`** (handler `0x120a4f0`): `0x120a4f0` resolves `ServerPlayer` by `(netId, [pkt + 0x10])` and sets **`byte [player + 0xe1f] = 1`** (`0x120a538`).
+Post-level data and spawn completion `{code}`:
+- `AvailableCommandsPacket` (76) is sent next (forwarding `targetSubClientId` on the secondary-client path).
+- Chunk streaming is driven by `NetworkChunkPublisher` with `NetworkChunkPublisherUpdatePacket` (121).
+- `ServerPlayer` sends `PlayStatusPacket` (2) status 3 (`PlayerSpawn`).
+- Receiving `SetLocalPlayerAsInitializedPacket` (113) resolves `ServerPlayer` by `(netId, mClientSubId)` and sets the initialized flag.
 
 ### Phase 5: Active Play Domains
 
@@ -362,45 +355,42 @@ Both `0x121fd50` and `0x1235660` invoke the fixed 3-stage sequence: **`_sendLeve
 
 ### Phase 6: SubClient Login and Routing
 
-- **`SubClientLoginPacket (94)`** has `disallowBatching() = true` and is **not** in the blocked set `{1, 4, 8, 84, 193}` in `allowIncomingPacketId`, so it is permitted when the primary client is in `state == 2` or active play `{code}`.
-- Its BDS handler (`0x1218620..0x1219328`) copies the `0xb0`-byte `NetworkIdentifier`, reads `subClientId` from `[pkt + 0x10]`, and calls `0x124db00` (strings `"join"`, `"auth"`, `"uuid"`). Rejections emit `116 (SubClientLoginDisabled)` (`0x12188df`, `0x12199f6`), `150 (SubClientLoginNotBound)` (`0x1218efb`), and `54 (MissingClient)` (`0x1218ed5`) `{code}`.
-- **`SubClientId != 0` permission audit across all `83` C2S + Bidirectional handlers** `{code}`:
-  - **0 of 83 handlers enforce a `subClientId == 0` kick/ignore gate**. Every handler resolves the acting player via `ServerNetworkHandler::_getServerPlayer(netId, pkt.mClientSubId)` (`vtable +0x28`, passing `byte [pkt+0x10]`).
-  - `allowIncomingPacketId` (`0x120e5f0`) passes **`r8d = 0`** (`0x120e84a`), gating connection state (unauthenticated / pending `0..2` / active play) on the **primary client**.
-  - Rate-limit strikes are tracked per subclient across **`4` independent `PacketSecurityController` instances** (`0x170ce00`), though reaching strike `3` disconnects the shared connection.
-  - Notable `KickedForExploit (56 / 0x38)` handler sites: `ResourcePackChunkRequestPacket (84)` (`0x1204630..0x12046b8`, if received after spawn), `MapCreateLockedCopyPacket (131)` (`0x12032fe`), `StructureTemplateDataRequestPacket (132)` (`0x120ad29`), `PlayerActionPacket (36)` (`0x122a8b9..0x122ae92`), and `LevelSoundEventPacket (123)` (`0x122da8d`).
-- `0x1235660` forwards `targetSubClientId` from `[rbp + 0x3e0]` when sending `AvailableCommandsPacket (76)` `{code}`.
+- `SubClientLoginPacket` (94) is non-batchable, and is not in the blocked set `{1, 4, 8, 84, 193}`, so it is allowed when the primary client is in pending `state == 2` or active play `{code}`.
+- Rejections return `116` (`SubClientLoginDisabled`), `150` (`SubClientLoginNotBound`), or `54` (`MissingClient`) `{code}`.
+- Auditing all 83 C2S and bidirectional handlers found no `subClientId == 0` kick or ignore gate `{code}`. Every handler resolves the acting player via `_getServerPlayer(netId, pkt.mClientSubId)`.
+- `allowIncomingPacketId` gates connection state on the primary client.
+- Rate-limit strikes are tracked per subclient across 4 independent `PacketSecurityController` instances, though reaching strike 3 disconnects the shared connection.
+- Notable `KickedForExploit` (56) handler paths include `ResourcePackChunkRequestPacket` (84, if received after spawn), `MapCreateLockedCopyPacket` (131), `StructureTemplateDataRequestPacket` (132), `PlayerActionPacket` (36), and `LevelSoundEventPacket` (123).
 
 ## Packet Size Caps, Serialization Modes, and isValid() Overrides
 
-### Packet Base Struct and VTable Layout
+### Packet Base Fields and Virtual Methods
 
-Common base fields and key slots verified in `CommandRequestPacket` ctor (`0x3bcfd5f..0x3bcfd88`) and `PacketViolationWarningPacket` (`0x1301420..0x13014a6`) `{code}`:
+The base `Packet` class stores priority (`mPriority`), reliability (`mReliability`), `mClientSubId` (overwritten on receive), `mIsHandled`, a dispatcher pointer, and `mCompressible` `{code}`. Per-packet overrides of `mCompressible` were not enumerated `{needs measurement}`.
 
-- **Fields**: `+0x00` `vtable*`, `+0x08` `mPriority (2)`, `+0x0c` `mReliability (1)`, `+0x10` `mClientSubId (0, overwritten on receive)`, `+0x11` `mIsHandled (0)`, `+0x18` `shared_ptr<PacketHandlerDispatcherInstance>`, `+0x28` `mCompressible (0)`. (Per-packet overrides of `+0x28` were not enumerated `{needs measurement}`.)
-- **Key slots**: `slot[1]` `getId()`, `slot[2]` `getName()`, `slot[3]` `getMaxSize()`, `slot[4]` `checkIncomingSize(size, enforce)` (`0x01307830`, shared by 244/244), `slot[5]` `write()`, `slot[9]` `_read()`, `slot[10]` `disallowBatching()`, `slot[11]` `isValid()`, `slot[12..13]` `get/setSerializationMode()`.
+Key virtual methods are `getId()`, `getName()`, `getMaxSize()`, `checkIncomingSize()`, `write()`, `_read()`, `disallowBatching()`, `isValid()`, and `get/setSerializationMode()`.
 
 ### Size Cap and Serialization Mode Distribution
 
-Full enumeration across all `244` concrete `Packet` vtables `{code}`:
+Full enumeration across all 244 concrete `Packet` classes `{code}`:
 
 | Property | Value | Count | Notes |
 | --- | --- | ---: | --- |
-| **`getMaxSize()` (`slot[3]`)** | **`10 MiB`** (`10,485,760` B / `0xa00000`) | **243** | Shared leaf `0x00c3a7a0` |
-| **`getMaxSize()` (`slot[3]`)** | **`550 B`** (`0x226`) | **1** | **`CommandRequestPacket (77)`** leaf `0x03bd0ba0` |
-| **`disallowBatching()` (`slot[10]`)** | `false` / **`true`** | **242 / 2** | `true`: `Login (1)`, `SubClientLogin (94)` |
-| **Serialization mode (`slot[5]`)** | Dual (Cereal `3/4/5` + BinaryStream) | **149** | Both branches present |
-| **Serialization mode (`slot[5]`)** | Dual (empty payload) | **4** | IDs `4, 102, 305, 310` |
-| **Serialization mode (`slot[5]`)** | **`CerealOnly (5)`** | **91** | No Dual branch |
-| **Serialization mode (`slot[5]`)** | Pure BinaryStream-only | **0** | All 244 check Cereal mode |
-| **`isValid()` (`slot[11]`)** | Always `true` / Custom | **228 / 16** | `0x000bb1b0` vs 16 below |
+| `getMaxSize()` | 10 MiB (10,485,760 B) | 243 | Shared default |
+| `getMaxSize()` | 550 B | 1 | `CommandRequestPacket` (77) only |
+| `disallowBatching()` | `false` / `true` | 242 / 2 | `true`: `Login` (1), `SubClientLogin` (94) |
+| Serialization mode | Dual (Cereal 3/4/5 + BinaryStream) | 149 | Both branches present |
+| Serialization mode | Dual (empty payload) | 4 | IDs 4, 102, 305, 310 |
+| Serialization mode | Cereal-only (mode 5) | 91 | No Dual branch |
+| Serialization mode | Pure BinaryStream-only | 0 | All 244 check Cereal mode |
+| `isValid()` | Always `true` / Custom | 228 / 16 | Listed below |
 
-`getMaxSize()` is enforced in `Packet::slot[4]` (`0x01307830`, called from `0x12f1395`) when `0x12f50e0` returns `r9b != 0`. Exceeding `maxSize` produces `Bedrock::Error` code **`0x73 (115)`** with **`"Server-bound packet too large! Type={} Size={}"`** (`0x0bb92f70`) `{code}`.
+When the enforcement toggle is enabled, `checkIncomingSize()` rejects `payloadSize > maxSize` with error code 115 (`"Server-bound packet too large! Type={} Size={}"`) `{code}`.
 
-### Empty-Payload Dual (4) and CerealOnly (91)
+### Empty-Payload Dual (4) and Cereal-Only (91)
 
-- **Empty-payload Dual (`4`)** `{code}`: `4 ClientToServerHandshake`, `102 ServerSettingsRequest`, `305 RefreshEntitlements`, `310 ClientboundCloseForm`.
-- **`CerealOnly (5)` (`91`)** `{code}`:
+- **Empty-payload Dual (4)** `{code}`: `4 ClientToServerHandshake`, `102 ServerSettingsRequest`, `305 RefreshEntitlements`, `310 ClientboundCloseForm`.
+- **Cereal-only (91)** `{code}`:
   - `5 Disconnect`, `6 ResourcePacksInfo`, `8 ResourcePackClientResponse`, `9 Text`, `11 StartGame`, `12 AddPlayer`, `13 AddActor`, `15 AddItemActor`, `19 MovePlayer`, `30 InventoryTransaction`, `31 MobEquipment`, `33 Interact`, `39 SetActorData`, `44 Animate`, `50 InventorySlot`
   - `52 CraftingData`, `58 LevelChunk`, `63 PlayerList`, `65 LegacyTelemetryEvent`, `67 ClientboundMapItemData`, `72 GameRulesChanged`, `73 Camera`, `74 BossEvent`, `76 AvailableCommands`, `77 CommandRequest`, `79 CommandOutput`, `90 StructureBlockUpdate`, `91 ShowStoreOffer`, `93 PlayerSkin`, `97 BookEdit`
   - `108 SetScore`, `111 MoveActorDelta`, `112 SetScoreboardIdentity`, `144 PlayerAuthInput`, `145 CreativeContent`, `146 PlayerEnchantOptions`, `147 ItemStackRequest`, `148 ItemStackResponse`, `149 PlayerArmorDamage`, `159 CameraShake`, `164 ClientboundDebugRenderer`, `174 SubChunk`, `175 SubChunkRequest`, `190 EditorNetwork`, `198 CameraPresets`
@@ -410,272 +400,256 @@ Full enumeration across all `244` concrete `Packet` vtables `{code}`:
 
 ### Custom isValid() Overrides (16)
 
-| Packet (ID) | `isValid()` RVA | Verified Checks `{code}` |
-| --- | --- | --- |
-| `LoginPacket (1)` | `0x32f00f0` | Non-null payload; `0x133d2d0` ClientData JSON check (`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`); rejects reserved prefixes `"~local_player"` and `"server_"` |
-| `ResourcePacksInfoPacket (6)` | `0x2737850` | World-template / CDN flag and pack-list consistency |
-| `ResourcePackStackPacket (7)` | `0x27306e0` | `stack.size() <= 65,535 (0xffff)`, non-zero entry IDs, `[rcx+0xb8] <= 3`, `[rcx+0x88] == 7` |
-| `ResourcePackClientResponsePacket (8)` | `0x2725270` | When `response == 1` (`Refused`), requires `downloadingPacks.size() < 65,536 (0x10000)` |
-| `MovePlayerPacket (19)` | `0x4272a30` | `\|mPos.{x,y,z}\| < 2^25 (33,554,432.0f)`, non-NaN; finite `mRot.{x,y}` |
-| `InventoryTransactionPacket (30)` | `0x2b87d50` | `mTransaction != nullptr` (`[rcx+0x170] != 0`) |
-| `LevelChunkPacket (58)` | `0x32dc0b0` | Rejects `dimension == 3`; request-mode ⇒ `subChunksCount == 0`; `cacheEnabled` ⇒ `blobIds >= subChunksCount + 1` |
-| `ClientboundMapItemDataPacket (67)` | `0x3b97f10` | Bitflag (`0x2`, `0x4`, `0x8`) vs vector-emptiness consistency |
-| `SetScorePacket (108)` | `0x2552360` | Entry type `<= 3` and valid scoreboard/actor IDs |
-| `SetScoreboardIdentityPacket (112)` | `0x25597b0` | Action `0` or `1` and valid identity fields |
-| `ClientCacheBlobStatusPacket (135)` | `0x619def0` | `missing <= 4095`, `found <= 4095`, **`missing + found < 4096`** |
-| `PlayerAuthInputPacket (144)` | `0x42bd080` | Finite rotation/move vectors; `\|mPos\| < 2^25`; `\|mYHeadRot\| <= 2^25`; **`\|mPosDelta\| <= 500.0f`**; `InputData` bit (`0x22, 0x23, 0x24, 0x2d`) consistency |
-| `CreativeContentPacket (145)` | `0x2b33110` | Group index `< groups.size()` or `0xffffffff` |
-| `ItemStackResponsePacket (148)` | `0x32ae700` | `status <= 67 (0x43)`, `clientRequestId` mask `(~id & 0x80000001) == 0`, container/slot rules for status `0` vs non-zero |
-| `SubChunkPacket (174)` | `0x19d0190` | Heightmap `0..3` / render `0..4`; `SuccessAllAir (6)` empty payload & no blob; `Success (1)` empty payload requires blob + cache |
-| `PlayerLocationPacket (326)` | `0x42e73d0` | Finite `x, y, z` when Coordinates mode (`[rcx+0x48] == 0`) |
+| Packet (ID) | Verified Checks `{code}` |
+| --- | --- |
+| `LoginPacket` (1) | Non-null payload; ClientData JSON checks (`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`); rejects reserved prefixes `"~local_player"` and `"server_"` |
+| `ResourcePacksInfoPacket` (6) | World-template / CDN flag and pack-list consistency |
+| `ResourcePackStackPacket` (7) | `stack.size() <= 65,535`, non-empty entry IDs |
+| `ResourcePackClientResponsePacket` (8) | When `response == 1` (`Refused`), requires `downloadingPacks.size() < 65,536` |
+| `MovePlayerPacket` (19) | `abs(mPos.{x,y,z}) < 2^25` (33,554,432), non-NaN; finite `mRot.{x,y}` |
+| `InventoryTransactionPacket` (30) | `mTransaction != nullptr` |
+| `LevelChunkPacket` (58) | Rejects `dimension == 3`; request mode requires `subChunksCount == 0`; `cacheEnabled` requires `blobIds >= subChunksCount + 1` |
+| `ClientboundMapItemDataPacket` (67) | Bitflag vs vector-emptiness consistency |
+| `SetScorePacket` (108) | Entry type `<= 3` and valid scoreboard/actor IDs |
+| `SetScoreboardIdentityPacket` (112) | Action 0 or 1 and valid identity fields |
+| `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
+| `PlayerAuthInputPacket` (144) | Finite rotation and move vectors; `abs(mPos) < 2^25`; `abs(mYHeadRot) <= 2^25`; `abs(mPosDelta) <= 500.0`; `InputData` bit consistency |
+| `CreativeContentPacket` (145) | Group index `< groups.size()` or `UINT32_MAX` |
+| `ItemStackResponsePacket` (148) | `status <= 67`, `clientRequestId` mask check, container/slot rules for success vs failure |
+| `SubChunkPacket` (174) | Main heightmap 0..3, render heightmap 0..4; `SuccessAllAir` (6) empty payload & no blob; empty `Success` (1) requires blob + cache |
+| `PlayerLocationPacket` (326) | Finite `x, y, z` in Coordinates mode |
 
 ## Rate Limiting and Violation Architecture
 
 ### Hidden Kill-Switch: enable-packet-rate-limiter
 
-- The `server.properties` key **`"enable-packet-rate-limiter"`** (`0xbbd9702`) is parsed into `[PropertiesSettings + 0xf4]` (`0x817e66..0x817e86`) `{code}`.
-- Its constructor default (`0x7ec111`) is **`false` (`0`)**, and the key is **absent from the shipped `1.26.71.1` `server.properties`** `{code}` (also absent from the live boot `Contents of server.properties` line in `trials/server-join-and-chunks/bds-1-26-71-results.json`).
-- `ServerInstance::createNetworkToggles` (`0x873135..0x8731ea`) logs **`"Packet rate limiting enabled"`** (`0xbc43926`) and enables the network toggle only when `true` `{code}`. Live enforcement is documented in [Live Verification: enable-packet-rate-limiter=true Burst Tests (Suite E)](#live-verification-enable-packet-rate-limitertrue-burst-tests-suite-e) below.
+- The `server.properties` key `enable-packet-rate-limiter` defaults to `false` and is absent from the shipped `1.26.71.1` `server.properties` `{code}` (also absent from the boot log in `trials/server-join-and-chunks/bds-1-26-71-results.json`).
+- When set to `true`, BDS logs `"Packet rate limiting enabled"` and turns on the network toggle `{code}`. Live enforcement is documented in [Live Verification: enable-packet-rate-limiter=true Burst Tests (Suite E)](#live-verification-enable-packet-rate-limitertrue-burst-tests-suite-e).
 
 ### BucketPacketLimitAlgorithm Leaky-Bucket Formula
 
-The algorithm JSON dispatcher (`0x0d4c0c0`) performs a single 26-byte SIMD compare (`0x0b88ce70`/`0x0b88ce60`) accepting ONLY **`"BucketPacketLimitAlgorithm"`** (vtable `0x0b88ede0`, size `0x60`, factory `0x13402d0`) `{code}`. Any other name returns `"Unknown algorithm name: %s"`.
+The algorithm JSON dispatcher accepts only `"BucketPacketLimitAlgorithm"`; any other name returns `"Unknown algorithm name: %s"` `{code}`.
 
 Validated parameter ranges `{code}`:
-- **`drainRatePerSec`**: **`[0.0, 10000.0]`** (`0x13406cb..0x13406db`)
-- **`maxBucketSize`**: **`[1, 10000]`** (`0x1340727..0x1340735`)
+- `drainRatePerSec`: `0.0..10000.0`
+- `maxBucketSize`: `1..10000`
 
-Exact logic of `BucketPacketLimitAlgorithm::checkPacket()` (`0x1340550`, `QueryPerformanceCounter` ns clock `0x00f76380`) `{code}`:
+Behavior of `BucketPacketLimitAlgorithm::checkPacket()` `{code}`:
 
 ```cpp
 // mBucket initialized to 0.0f
-int64_t now = mClock();
+int64_t now = mClock(); // nanosecond clock
 float dtSec = static_cast<float>(now - mLastTime) / 1000000000.0f;
 float drained = std::min(mBucket, dtSec * mDrainRatePerSec);
 mBucket = (mBucket - drained) + 1.0f;
 mLastTime = now; // updated even when rejected
 float maxCap = static_cast<float>(mMaxBucketSize);
-if (mBucket > maxCap) { // ucomiss; jbe -> exact equality is ALLOWED
-    mBucket = maxCap;   // clamped
-    return true;        // 1 = LIMIT EXCEEDED
+if (mBucket > maxCap) { // exact equality is allowed
+    mBucket = maxCap;
+    return true;        // limit exceeded
 }
-return false;           // 0 = ALLOWED
+return false;           // allowed
 ```
 
-Practical implications `{code}`:
-- An instant burst of **`maxBucketSize`** packets is allowed; packet `maxBucketSize + 1` returns `1` and clamps `mBucket` to `maxBucketSize`.
-- When `drainRatePerSec == 0.0f`, `drained` is always `0.0f`, so the bucket remains permanently full for the connection lifetime once filled (until config reload).
-- Elapsed nanoseconds `now - mLastTime` are converted to single-precision `float` before dividing by `1e9f`.
+Practical notes `{code}`:
+- An instant burst of `maxBucketSize` packets is allowed; packet `maxBucketSize + 1` is rejected and clamps `mBucket` to `maxBucketSize`.
+- When `drainRatePerSec == 0.0`, `drained` is always 0, so the bucket stays full until config reload.
+- Elapsed nanoseconds are converted to single-precision `float` before dividing by `1e9`.
 
-Default `packetlimitconfig.json` rules (`[193,4]`, `[9,97]`, `[93]`, `[154]`, `[356]`) and loader RVAs (`0xd49e50`, `0xd49f80`, `0x1719dc0`) are documented in `native-notes/bds-1-26-71-chunks-and-limits.md` Section 7.
+Default `packetlimitconfig.json` rules (`[193,4]`, `[9,97]`, `[93]`, `[154]`, `[356]`) are listed in [protocol-basics.mdx](protocol-basics.mdx) and `native-notes/bds-1-26-71-chunks-and-limits.md` Section 7.
 
-### [conn+0x1a0] PacketViolationHandler and PacketSecurityController
+### PacketViolationHandler and PacketSecurityController
 
-`NetworkConnection::ctor` (`0x12e5370`, callers `0x12f42a1`/`0x12f4be6`) stores `shared_ptr<PacketViolationHandler>` at `[conn+0x1a0]` (control block `+0x1a8`). `NetworkSystem` builds a **`0x38`-byte outer wrapper** (vtable `0x0b8f63d0`, ctor `0x170cc30`) via factories `0x171e570`/`0x171e660`/`0x171e830`/`0x171e9b0`; **`slot[1]` (`0x170cbc0`)** returns `max(inner->slot[0](), controllers[subClientId]->slot[0]())` `{code}`.
+Each connection attaches a `PacketViolationHandler` that wraps a malformed-packet scorer and four per-subclient rate limiters, returning the highest severity `{code}`.
 
-**Inner malformed-packet scorer (`0x0b8f6450`, `0x170d9f0`)** `{code}`:
+Inner malformed-packet scorer parameters `{code}`:
 
-| Offset | Type | Value | Role in `0x170d9f0` |
-| --- | --- | --- | --- |
-| `+0x0c` | `float` | **`1500.0f`** | `FinalWarning` threshold (`0x170ddfb`) |
-| `+0x10` | `float` | **`2000.0f`** | `TerminatingConnection` threshold (`0x170de07`) and repeat-`FinalWarning` penalty |
-| `+0x14` | `float` | **`250.0f`** | Consecutive-violation bonus (`mConsecutiveViolations * 250.0f`, `0x170dd15`) |
-| `+0x18` | `float` | `750.0f` | Initialized only; **unread** in `0x170d9f0` |
-| `+0x1c` | `float` | **`500.0f`** | Exponential decay floor and `type == 0` penalty |
-| `+0x20` | `float` | **`2000.0f`** | `type == 1` (`PacketMalformed`) penalty |
-| `+0x24` | `float` | **`200.0f`** | Exponential decay time constant (**milliseconds**) |
+| Role | Value |
+| --- | ---: |
+| `FinalWarning` threshold | 1,500.0 |
+| `TerminatingConnection` threshold and repeat penalty | 2,000.0 |
+| Consecutive-violation bonus | 250.0 × consecutive count |
+| Initialized but unread value | 750.0 |
+| Exponential decay floor and `type == 0` penalty | 500.0 |
+| `PacketMalformed` (`type == 1`) penalty | 2,000.0 |
+| Exponential decay time constant | 200.0 ms |
 
-- **Decay formula**: Applied **only on subsequent valid packets** (`byte [r8+0x40] != 0`) as `mScore = max(500.0f, mScore * expf(-dt_ms / 200.0f))` (`expf` IAT `0x0bf44610`), with a permanent `500.0f` floor once `mState` exists `{code}`.
-- **First malformed packet terminates**: Because `mViolationType == 0` is promoted to `1` (`PacketMalformed`, `0x170dcd9`), even the first malformed packet scores `2000.0f + 1 * 250.0f >= 2000.0f`, immediately returning `severity = 3` (`TerminatingConnection`) `{code}`.
+- **Decay formula**: Applied only on subsequent valid packets as `mScore = max(500.0, mScore * expf(-dt_ms / 200.0))` `{code}`.
+- **First malformed packet terminates**: Because `type == 0` is promoted to `PacketMalformed` (1), even the first malformed packet scores `2000.0 + 250.0 >= 2000.0` and returns `TerminatingConnection` (3) `{code}`.
 
-**4 per-subclient `PacketSecurityController`s (`0x0b8a4190`, `0x1308dc0`, factory `0x170ce00`)** `{code}`:
-- Created at `[wrapper+0x10..+0x28]` (one per `subClientId`).
-- Its **`uint8 mViolationCount`** strike counter (`+0x28`) **never decays or times out**; only `reloadpacketlimitconfig` (outer `slot[4]`, `0x170d090`) resets it by replacing all 4 instances.
-- When `BucketPacketLimitAlgorithm::checkPacket()` returns `1`, it records error code **`0x6a (106)`** (`"Packet limit reached"`, `0xbc44b9a`), increments `mViolationCount`, and returns:
+Four per-subclient `PacketSecurityController` instances `{code}`:
+- One instance is kept per `subClientId`.
+- The strike counter (`uint8`) never decays or times out; only `reloadpacketlimitconfig` resets it by replacing all 4 instances.
+- Exceeding the bucket logs error code 106 (`"Packet limit reached"`) and increments the counter.
 
-| Over-limit # | `mViolationCount` | Returned Severity | Static Dispatch Action (`0x12f19a3..0x12f2005` + `0x12080c0`) `{code}` |
+| Over-limit # | Counter | Returned Severity | Dispatch Action `{code}` |
 | ---: | ---: | --- | --- |
-| 1st | `1` | `1` (`Warning`) | Logs + `onPacketViolation(1)`, drops packet, keeps connection open |
-| 2nd | `2` | `2` (`FinalWarning`) | Logs + `onPacketViolation(2)`, drops packet, keeps connection open |
-| 3rd | `3` | `3` (`TerminatingConnection`) | Logs + `onPacketViolation(3)` → **`DisconnectFailReason = 56 (KickedForExploit)`**, closes connection |
-| 4th+ | `>= 4` | `0` (`Unknown`) | Clamped to `0` by `cmp al, 4; cmovb` |
+| 1st | 1 | 1 (`Warning`) | Logs, drops packet, keeps connection open |
+| 2nd | 2 | 2 (`FinalWarning`) | Logs, drops packet, keeps connection open |
+| 3rd | 3 | 3 (`TerminatingConnection`) | Logs and disconnects with `KickedForExploit` (56) |
+| 4th+ | 4+ | 0 (`Unknown`) | Clamped to 0 |
 
 ### PacketViolationWarningPacket (156) and Violation Dispatch
 
-Enums and payload verified from `0x429d020..0x429eb0c` and `0x170dcd3..0x170de13` `{code}`:
-- **`PacketViolationType`**: `0 = Unknown`, `1 = PacketMalformed`
-- **`PacketViolationSeverity`**: `0 = Unknown`, `1 = Warning`, `2 = FinalWarning`, `3 = TerminatingConnection`
-- **Payload fields**: `Violation Type`, `Violation Severity`, `Violation PacketId`, `Violation Context`
+Enums and payload fields `{code}`:
+- `PacketViolationType`: `0 = Unknown`, `1 = PacketMalformed`
+- `PacketViolationSeverity`: `0 = Unknown`, `1 = Warning`, `2 = FinalWarning`, `3 = TerminatingConnection`
+- Payload fields: `Violation Type`, `Violation Severity`, `Violation PacketId`, `Violation Context`
 
-Dispatch flow inside `NetworkSystem::_sortAndPacketizeEvents` (`0x12f00c0..0x12f2cc4`) `{code}`:
-1. Calls `createPacket` (`0x12f1227`), then `slot[4]` size check (`0x12f1395`, error `0x73` on overflow).
-2. Calls `slot[9]` deserialization (`0x12f1431`, result flag `[rbp+0x260]`).
-3. Calls `[conn + 0x1a0]->vtable[1]` (`0x170cbc0`, at `0x12f19a3`). `severity == 0` proceeds normally.
-4. **Shared warning-send merge (`0x12f1a0a..0x12f1a29 -> 0x12f1c38 -> 0x1208350`)** `{code}`: At `0x12f19fd` (`test byte [rbp+0x260], 1`), malformed packets branch to `0x12f1bb1`, while valid rate-limited packets enter `0x12f1a0a..0x12f1a22` to fetch `"Packet limit reached"` via outer `slot[3]` (`0x170ca00 -> 0x1308ec0`, string @ `0xbc44b9a`) and then **`0x12f1a29: jmp 0x12f1c38` unconditionally merges into the shared `onPacketViolationWarning` (`0x1208350`, callsite `0x12f1d08`) path**. Therefore, every non-zero violation (strikes 1–3 on valid rate-limited packets **and** malformed packets) emits **`PacketViolationWarningPacket (156)`** on the wire. (Corrects the earlier static misreading in `native-notes/bds-1-26-71-packet-violations-deep.md`.)
-5. If `outIsRateLimitViolation == 1 && parsedOk == 1`, logs **`"Packet Limit Violation on packet id {:d} for connection {}"`** (`0x12f1ed5`).
-6. Calls **`ServerNetworkHandler::onPacketViolation`** (`0x12080c0`). When `severity == 3` (`TerminatingConnection`), it disconnects immediately with **`DisconnectFailReason = 0x38 (56, KickedForExploit)`** (`DisconnectPacketReason = 4`), and the dispatcher sets `esi = 3` (terminate). Otherwise it sets `dil = 1` (drop packet and continue).
+Dispatch flow inside `_sortAndPacketizeEvents` `{code}`:
+1. Creates packet and runs the size check (error 115 on overflow).
+2. Deserializes and runs `isValid()`.
+3. Calls `PacketViolationHandler`. Severity 0 proceeds normally.
+4. For any non-zero severity, the rate-limit branch merges into the same warning-send path as malformed packets, so strikes 1–3 on valid rate-limited packets and malformed packets both emit `PacketViolationWarningPacket` (156).
+5. Valid rate-limited packets log `"Packet Limit Violation on packet id {:d} for connection {}"`.
+6. Calls `ServerNetworkHandler::onPacketViolation`. Severity 3 disconnects with `DisconnectFailReason = 56` (`KickedForExploit`); lower severities drop the packet and continue.
 
-**`PacketViolationWarningPacketPayload` constructor (`0x429f110`) wire mapping (`1/2/3 -> 0/1/2`, hardcoded `type = 0`)** `{code}`: `ServerNetworkHandler::onPacketViolationWarning` (`0x1208350`) invokes `0x429f110` at `0x120837d` before setting `mSerializationMode = 1` (`BinaryStream`) at `0x12083dd` and sending via `0x12d4e40`. `PacketViolationWarningPacket::write` (`slot[5]` @ `0x429a1c0`, vtable `0x0b8a19f0`) writes `+0x30`, `+0x34`, `+0x38`, and `+0x40` verbatim.
+The `PacketViolationWarningPacketPayload` constructor subtracts 1 from internal severities 1/2/3 to write 0/1/2 on the wire and fixes `Violation Type` to 0 `{code}`. (Assembly details are in `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.)
 
-```asm
-; 0x429f110(outPayload=rcx, unused=rdx, internalSeverity=r8d, packetId=r9d, context=[rsp+0x70])
-0429f123: dec     r8d
-0429f126: cmp     r8d, 3
-0429f12a: mov     eax, 0xffffffff             ; -1 if internalSeverity not in {1, 2, 3}
-0429f12f: cmovb   eax, r8d                    ; 1->0, 2->1, 3->2
-0429f133: mov     dword ptr [rcx], 0          ; HARDCODES Violation Type = 0
-0429f139: mov     dword ptr [rcx + 4], eax    ; Violation Severity = internalSeverity - 1
-0429f13c: mov     dword ptr [rcx + 8], r9d    ; Violating packet id
-```
-
-| Internal `PacketViolationSeverity` (`0x1308dc0` / `0x170d9f0`) | Name | Wire `PacketViolationWarningPacket+0x34` (`0x429f110`) | Wire `Violation Type` (`+0x30`) |
+| Internal `PacketViolationSeverity` | Name | Wire `Severity` | Wire `Violation Type` |
 | ---: | --- | ---: | ---: |
-| `0` | `Unknown` (no violation) | `-1` (`0xffffffff`, never sent in normal path) | `0` (hardcoded) |
-| `1` | `Warning` | **`0`** | **`0`** (hardcoded) |
-| `2` | `FinalWarning` | **`1`** | **`0`** (hardcoded) |
-| `3` | `TerminatingConnection` | **`2`** | **`0`** (hardcoded) |
+| 0 | `Unknown` (no violation) | -1 (not sent on normal path) | 0 |
+| 1 | `Warning` | 0 | 0 |
+| 2 | `FinalWarning` | 1 | 0 |
+| 3 | `TerminatingConnection` | 2 | 0 |
 
 ### Live Verification: enable-packet-rate-limiter=true Burst Tests (Suite E)
 
-Measured on disposable loopback Windows BDS `1.26.71.1` (NetherNet, protocol `2259`, `enable-packet-rate-limiter=true`) bursting default `packetlimitconfig.json` packet IDs (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite E) `{measured}`.
+Measured on loopback Windows BDS `1.26.71.1` (NetherNet, protocol 2259, `enable-packet-rate-limiter=true`) by bursting default `packetlimitconfig.json` packet IDs (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite E) `{measured}`.
 
-| Test Case | Burst Packet (Count) | Received `PacketViolationWarning(156)` (`gophertunnel` decode) | BDS `ERROR` Logs | Disconnect Outcome |
+| Test Case | Burst Packet (Count) | Received `PacketViolationWarning` (156) | BDS `ERROR` Logs | Disconnect Outcome |
 | --- | --- | --- | --- | --- |
-| `matchmaking_cancel_356_burst30` | `356` (`30`) | 3 packets: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 356` × 3 | `Player disconnected` same ms (`15:26:26:820`) |
-| `text_9_burst90` | `9` (`90`) | 3 packets: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 9` × 3 | `Player disconnected` same ms (`15:26:30:471`) |
-| `bookedit_97_burst90` | `97` (`90`) | 3 packets: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 97` × 3 | `Player disconnected` at `15:26:36:411..412` |
+| `matchmaking_cancel_356_burst30` | 356 (30) | 3 packets: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 356` × 3 | `Player disconnected` same ms (`15:26:26:820`) |
+| `text_9_burst90` | 9 (90) | 3 packets: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 9` × 3 | `Player disconnected` same ms (`15:26:30:471`) |
+| `bookedit_97_burst90` | 97 (90) | 3 packets: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 97` × 3 | `Player disconnected` at `15:26:36:411..412` |
 
-:::note Resolution Status of Static vs Live Wire Discrepancies
-1. **Warning emission (RESOLVED `{code}`)**: The merge path `0x12f1a0a..0x12f1a29 -> jmp 0x12f1c38 -> onPacketViolationWarning (0x1208350)` confirms that valid rate-limited packets emit `PacketViolationWarningPacket (156)` carrying `"Packet limit reached"` on strikes 1–3.
-2. **Severity values `0/1/2` vs `1/2/3` and `type=0` (RESOLVED `{code}`)**: `PacketViolationWarningPacketPayload` ctor (`0x429f110`) executes `dec r8d; cmp r8d, 3; cmovb` (`1/2/3 -> 0/1/2`) and unconditionally executes `mov dword ptr [rcx], 0` (`Violation Type = 0`), matching Suite E (`type=0, sev=0/1/2`) bit-for-bit.
-3. **Client-side disconnect reason (OPEN `{needs measurement}`)**: Although BDS logged `Player disconnected` immediately, the `gophertunnel` probe recorded `disconnected: false` and `disconnect_reason: null` (possible transport drop before a separate `DisconnectPacket`).
+:::note Static vs Live Wire Comparison
+1. Warning emission: the rate-limit branch merges into the shared warning-send path, emitting `PacketViolationWarningPacket` (156) on strikes 1–3 `{code}`.
+2. Severity values (0/1/2) and `type=0`: the payload constructor maps internal 1/2/3 to 0/1/2 and fixes `type` to 0, matching Suite E `{code}`.
+3. Client-side disconnect reason: although BDS logged `Player disconnected` immediately, the `gophertunnel` probe recorded `disconnected: false` and `disconnect_reason: null` (possible transport drop before a separate `DisconnectPacket`) `{needs measurement}`.
 :::
 
 ### Handler-Level Limits (Text, ItemStackRequest, PlayerSkin, PurchaseReceipt)
 
 Static handler audits from `native-notes/bds-1-26-71-packet-violations-deep.md` Section 2 `{code}`:
 
-| Packet (ID) | Handler RVA | Verified Limits and Absences `{code}` |
-| --- | --- | --- |
-| **`TextPacket (9)`** | `0x11fda40` | Disconnects with **`49 (UnexpectedPacket)`** if `[pkt+0x98] == 1`. **`512 B` (`0x200`) cap** for message types `0/1/2` (`cmp [str+0x10], 0x201` @ `0x11fdb10`/`0x11fdb20`/`0x11fdb83`). Rejects `'/'` prefix (`0x11fddfe`). Drops legacy chat on Managed Chat (`0x11fdc48`). No separate source-name byte cap, XSS sanitizer, or UTF-8 validator in `handle` |
-| **`ItemStackRequestPacket (147)`** | `0x122b850` → `0x2292fa0` → `0x2293510` | Delegates text filtering asynchronously to `_tryFilterText` (`0x2293713`); `getMaxSize() = 10 MiB`. No hardcoded requests/actions/custom-name/rate cap in handler (`0x200` @ `0x2295a0a` is MSVC `std::vector` alignment) |
-| **`PlayerSkinPacket (93)`** | `0x122e520` | 3 layers: (1) **`SerializedSkin::isValid` (`0x16f7020`)** — w/h `1..4096`, non-persona bytes **`8,192 / 16,384 / 65,536`**, buf span `<= 64,000 B`, anims **`< 30` (max 29)**. (2) **`SkinImage` base64 validator (`0x16f8640`)** — decoded **`<= 10 MiB`** & divisible by `4`, re-encoded b64 **`<= 64 MiB`** round-trip match, `w*h*4 == len`, w/h `1..4096` (or all `0`). (3) **ClientData JSON (`0x133d2d0`)** — JSON array depth **`<= 64`**, `AnimatedImageData <= 999`, geometry hash table (`0x16e63c0` → `0x0b8bca40`, **`3,245`** entries) |
-| **`PurchaseReceiptPacket (92)`** | `0x1290` (`ret`) | Factory `0x12fe260`, vtable `0x0b9425d0`, payload `"PurchaseReceiptPacketPayload"` (`0x2704903`). Server handler is a **complete no-op** with no validation |
+| Packet (ID) | Verified Limits and Absences `{code}` |
+| --- | --- |
+| `TextPacket` (9) | Disconnects with `UnexpectedPacket` (49) when its restricted flag is 1. 512 B cap for message types 0/1/2. Rejects `'/'` prefix. Drops legacy chat on Managed Chat sessions. No separate source-name byte cap, XSS sanitizer, or UTF-8 validator in the handler |
+| `ItemStackRequestPacket` (147) | Delegates text filtering asynchronously to `_tryFilterText`; max size 10 MiB. No hardcoded request count, action count, custom-name length, or handler-level rate cap |
+| `PlayerSkinPacket` (93) | 3 layers: (1) `SerializedSkin::isValid` — width/height 1..4096, non-persona bytes 8,192 / 16,384 / 65,536, buffer span ≤ 64,000 B, max 29 animations. (2) `SkinImage` base64 validator — decoded ≤ 10 MiB and divisible by 4, re-encoded base64 ≤ 64 MiB round-trip match, `w*h*4 == len`, width/height 1..4096 (or all 0). (3) ClientData JSON — array depth ≤ 64, `AnimatedImageData` ≤ 999, geometry hash table of 3,245 entries |
+| `PurchaseReceiptPacket` (92) | Server handler is a no-op with no validation |
 
 ### Hardcoded Per-Packet Limits Outside packetlimitconfig.json
 
-| Packet / Stage | RVA | Hardcoded Limit `{code}` |
-| --- | --- | --- |
-| `CommandRequestPacket (77)` | `0x03bd0ba0` | `getMaxSize() = 550 B` (sole exception to `10 MiB` across all 244 packets) |
-| `LoginPacket (1)` / `SubClientLoginPacket (94)` | `0x0b8f69e0` / `0x0b904ab0` | `disallowBatching() = true`; `Login` checks ClientData JSON and rejects `"~local_player"` / `"server_"` prefixes |
-| `BookEditPacket (97)` / Book validation | `0x48d95d0..0x48d968c` | Max **`50`** pages, **`16`** title length, **`256`** page text length |
-| `ModalFormResponsePacket (101)` | `0x12093e0` | Warns when both JSON response and cancel reason are absent |
-| `MovePlayerPacket (19)` | `0x4272a30` | `\|mPos\| < 2^25`, finite `mRot` |
-| `PlayerAuthInputPacket (144)` | `0x42bd080` | `\|mPos\| < 2^25`, `\|mYHeadRot\| <= 2^25`, **`\|mPosDelta\| <= 500.0f`**, finite vectors |
-| `SubChunkRequestPacket (175)` | `0x1232055..0x123208f` | `subChunkY ∈ [-2047, 2047]` plus dimension height bounds |
-| `ClientCacheBlobStatusPacket (135)` | `0x619def0` | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
-| `ResourcePackStackPacket (7)` | `0x27306e0` | `stack.size() <= 65,535` |
-| `ResourcePackClientResponsePacket (8)` | `0x2725270` | On `Refused (1)`, `downloadingPacks.size() < 65,536` |
-| `ItemStackResponsePacket (148)` | `0x32ae700` | `status <= 67` and `clientRequestId` mask check |
-| `PlayerLocationPacket (326)` | `0x42e73d0` | Finite `x, y, z` in Coordinates mode |
-| Outbound fragmentation | `0x169c63e..0x169c6a4` | Max **`255`** fragments (`maxFrag * 255`); logs `"Packet too large! Sending in {} fragments"` |
+| Packet / Stage | Hardcoded Limit `{code}` |
+| --- | --- |
+| `CommandRequestPacket` (77) | `getMaxSize() = 550 B` (sole exception to 10 MiB across all 244 packets) |
+| `LoginPacket` (1) / `SubClientLoginPacket` (94) | `disallowBatching() = true`; `Login` checks ClientData JSON and rejects `"~local_player"` / `"server_"` prefixes |
+| `BookEditPacket` (97) / Book validation | Max 50 pages, 16 title length, 256 page text length |
+| `ModalFormResponsePacket` (101) | Warns when both JSON response and cancel reason are absent |
+| `MovePlayerPacket` (19) | `abs(mPos) < 2^25`, finite `mRot` |
+| `PlayerAuthInputPacket` (144) | `abs(mPos) < 2^25`, `abs(mYHeadRot) <= 2^25`, `abs(mPosDelta) <= 500.0`, finite vectors |
+| `SubChunkRequestPacket` (175) | `subChunkY` in `-2047..2047` plus dimension height bounds |
+| `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
+| `ResourcePackStackPacket` (7) | `stack.size() <= 65,535` |
+| `ResourcePackClientResponsePacket` (8) | On `Refused` (1), `downloadingPacks.size() < 65,536` |
+| `ItemStackResponsePacket` (148) | `status <= 67` and `clientRequestId` mask check |
+| `PlayerLocationPacket` (326) | Finite `x, y, z` in Coordinates mode |
+| Outbound fragmentation | Max 255 fragments; logs `"Packet too large! Sending in {} fragments"` |
 
 ### Root Cause of the Truncated s Log in reloadpacketlimitconfig
 
-In the live BDS `1.26.71.1` trial (`trials/server-join-and-chunks/bds-1-26-71-results.json`), valid configs logged `[INFO] Packet limit config updated`, while all four out-of-range configs (`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`) printed only the truncated error `{measured}`:
+In the live BDS `1.26.71.1` trial, valid configs logged `[INFO] Packet limit config updated`, while all four out-of-range configs (`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`) printed only the truncated error `{measured}`:
 
 ```text
 [ERROR] Failed to load packet limit config: s
 ```
 
-Static disassembly identifies a **`printf`-vs-`fmt::vformat` format-string mismatch** `{code}`:
+The cause is a `printf`-vs-`fmt::vformat` format-string mismatch `{code}`:
 
-1. `0x0000e6d0` wraps `fmt::vformat` (v11), which checks only for `"{}"` (`0x0000e903`) and does not expand `%s`, `%u`, or `%f`.
-2. `reloadpacketlimitconfig::execute` (`0x824799..0x8247c1`) passes `"Failed to load packet limit config: %s"` (`0xbbd1b03`) and the error string to `0x0000e6d0`, so the argument is ignored and literal `%s` remains.
-3. Passing that string to `CommandOutput::addMessage` (`0x0a9e7a0`) with an empty parameter vector causes the downstream formatter to strip `%`, rendering just `s` (exact `%` stripping site not traced `{needs measurement}`).
-4. By contrast, the **startup loader (`0x7e18d5`)** correctly uses `"Failed to load packet limit config: {}"` (`0xbb9539e`).
-5. The same `printf`-vs-`fmt::vformat` bug exists in **three additional sites**: `0x1340d40` (`%f`, `drainRatePerSec` error), `0x1341060` (`%u`, `maxBucketSize` error), and `0x0d4c29b` (`"Unknown algorithm name: %s"`).
+1. The internal formatting wrapper calls `fmt::vformat` (v11), which expands only `"{}"` placeholders and ignores `%s`, `%u`, and `%f`.
+2. `reloadpacketlimitconfig::execute` passes `"Failed to load packet limit config: %s"`, so the argument is ignored and literal `%s` remains.
+3. Passing that string to `CommandOutput::addMessage` with an empty parameter vector strips `%`, leaving just `s` (exact stripping site untraced `{needs measurement}`).
+4. By contrast, the startup loader correctly uses `"Failed to load packet limit config: {}"`.
+5. The same mismatch appears in three other places: `drainRatePerSec` errors (`%f`), `maxBucketSize` errors (`%u`), and `"Unknown algorithm name: %s"`.
 
 ## Key DisconnectFailReason Mapping (0..159)
 
-All **`160`** `DisconnectFailReason` values (`0..159`) were extracted from Cereal/EnTT enum registration `0x13459c0..0x1363a7d` `{code}`; this table groups the `23` hardcoded `ServerNetworkHandler`/`NetworkSystem` call-site values plus key boundary/lifecycle entries. See `native-notes/bds-1-26-71-packet-violations-deep.md` Section 5 for all 160 rows and `string_view` RVAs.
+Selected values from the 160-entry `DisconnectFailReason` enum (0..159) used by `ServerNetworkHandler` and `NetworkSystem` `{code}`. See `native-notes/bds-1-26-71-packet-violations-deep.md` Section 5 for all 160 entries.
 
-| Group | ID (Hex) | Enum Name | Verified Call Sites / Notes |
-| --- | --- | --- | --- |
-| **Version / Capacity / Auth** | `25 (0x19)` | `ServerFull` | `0x12172d1`, `0x121b4b1` |
-| | `34 (0x22)` | `OutdatedServer` | `0x1212c9b`, `0x121d659` (`proto > 2259`) |
-| | `35 (0x23)` | `OutdatedClient` | `0x1212c53`, `0x121d616` (`proto <= 2258`) |
-| | `37 (0x25)` | `MultiplayerDisabled` | `0x1200fdf` |
-| | `43 (0x2b)` | `LoggedInOtherLocation` | `0x121723e`, `0x121740a`, `0x121b695`, `0x121b830` |
-| | `44 (0x2c)` | `ServerIdConflict` | `0x1213470`, `0x121889d` |
-| | `46 (0x2e)` | `NotAuthenticated` | `0x1213784` |
-| | `47 (0x2f)` | `InvalidTenant` | `0x120f738` |
-| | `52 (0x34)` | `LoginPacketNoRequest` | `0x1212ce3` |
-| | `53 (0x35)` | `LoginPacketNoCert` | Enum entry (`0x0b8a7f40`) |
-| **Packet / Protocol / Exploit** | `48 (0x30)` | `UnknownPacket` | `0x120e671` (`packetId >= 0x170`) |
-| | `49 (0x31)` | `UnexpectedPacket` | `0x11fdab3` (`Text`), `0x120e8c2` (state gate), `0x12174c5`, `0x1225f0e` |
-| | `50 (0x32)` | `InvalidCommandRequestPacket` | `0x12013dd` |
-| | `56 (0x38)` | `KickedForExploit` | `0x120815f` (`onPacketViolation`), handlers `84`/`131`/`132`/`36`/`123` |
-| | `90 (0x5a)` | `BadPacket` | `0x12048fd`, `0x12189f1` |
-| | `159 (0x9f)` | `BrokenData` | `0x12f2480 -> 0x12f3450(..., 0x9f)` (peer error `2`: decrypt / decompress / `> 64 MiB` / unpack failure) / Max enum value (`0x0b8a90f8`) |
-| **SubClient / Session / Policy** | `54 (0x36)` | `MissingClient` | `0x1215aeb`, `0x1218ed5` (`SubClientLogin`), Suite C pack refusal `{measured}` |
-| | `105 (0x69)` | `WorldTransferNotPrimaryClient` | No direct call site found inside `ServerNetworkHandler` |
-| | `116 (0x74)` | `SubClientLoginDisabled` | `0x12188df`, `0x12199f6` |
-| | `118 (0x76)` | `AsyncJoinTaskDenied` | `0x121254e` |
-| | `120 (0x78)` | `GuestWithoutHost` | `0x121b368` |
-| | `135 (0x87)` | `DenyListed` | `0x1218e52` |
-| | `141 (0x8d)` | `EditorJoinIntentPolicyFailure` | `0x1213b8b`, `0x1226e4d` |
-| | `150 (0x96)` | `SubClientLoginNotBound` | `0x1218efb` |
-| **Other Key States** | `0 (0x00)` | `Unknown` | First enum value (`0x0b8a7768`) |
-| | `9 (0x09)` | `SkinIssue` | Skin validation failure family (`0x0b8a78c0`) |
-| | `32 (0x20)` | `Timeout` | Timeout (`0x0b8a7c58`) |
-| | `41 (0x29)` | `Disconnected` | `0x12e5557`, `0x12f1173` (`allowIncomingPacketId == 2`) |
-| | `55 (0x37)` | `Kicked` | `0x11fb82a` |
-| | `57 (0x39)` | `KickedForIdle` | Idle kick (`0x0b8a7fc0`) |
-| | `62 (0x3e)` | `DisconnectPacket` | Packet-driven disconnect (`0x0b8a8078`) |
-| | `68 (0x44)` | `Shutdown` | Server shutdown (`0x0b8a8140`) |
+| Group | ID | Enum Name | Notes |
+| --- | ---: | --- | --- |
+| Version / Capacity / Auth | 25 | `ServerFull` | |
+| | 34 | `OutdatedServer` | Protocol > 2259 |
+| | 35 | `OutdatedClient` | Protocol `<= 2258` |
+| | 37 | `MultiplayerDisabled` | |
+| | 43 | `LoggedInOtherLocation` | |
+| | 44 | `ServerIdConflict` | |
+| | 46 | `NotAuthenticated` | |
+| | 47 | `InvalidTenant` | |
+| | 52 | `LoginPacketNoRequest` | |
+| | 53 | `LoginPacketNoCert` | Enum entry |
+| Packet / Protocol / Exploit | 48 | `UnknownPacket` | `packetId >= 368` |
+| | 49 | `UnexpectedPacket` | `Text`, state gate, etc. |
+| | 50 | `InvalidCommandRequestPacket` | |
+| | 56 | `KickedForExploit` | `onPacketViolation`, handlers 84/131/132/36/123 |
+| | 90 | `BadPacket` | |
+| | 159 | `BrokenData` | Decrypt, decompress, > 64 MiB, or unpack failure / max enum value |
+| SubClient / Session / Policy | 54 | `MissingClient` | `SubClientLogin`, Suite C pack refusal `{measured}` |
+| | 105 | `WorldTransferNotPrimaryClient` | No direct call site inside `ServerNetworkHandler` |
+| | 116 | `SubClientLoginDisabled` | |
+| | 118 | `AsyncJoinTaskDenied` | |
+| | 120 | `GuestWithoutHost` | |
+| | 135 | `DenyListed` | |
+| | 141 | `EditorJoinIntentPolicyFailure` | |
+| | 150 | `SubClientLoginNotBound` | |
+| Other Key States | 0 | `Unknown` | First enum value |
+| | 9 | `SkinIssue` | Skin validation failure family |
+| | 32 | `Timeout` | Timeout |
+| | 41 | `Disconnected` | `allowIncomingPacketId == 2`, etc. |
+| | 55 | `Kicked` | |
+| | 57 | `KickedForIdle` | Idle kick |
+| | 62 | `DisconnectPacket` | Packet-driven disconnect |
+| | 68 | `Shutdown` | Server shutdown |
 
-## ServerAuthoritativeMovement and PropertiesSettings +0x248..+0x28c
+## ServerAuthoritativeMovement and server.properties Mapping
 
-`0x86bcbd..0x86bd15` copies `PropertiesSettings + 0x248..+0x287` (`0x40` bytes) wholesale into **`PlayerMovementSettings`** (shared default float vector `[0.85f, 0.5f, 2.5e-5f, 0.005f]` @ `0xb7f21e0` is also loaded at `0xdbaeb4` and `0xdbb0f2`), and copies the adjacent `qword [PropertiesSettings + 0x288]` to `[rbp + 0x9e0]` `{code}`.
+At startup, movement settings from `PropertiesSettings` are copied into `PlayerMovementSettings` `{code}`.
 
-### PropertiesSettings to PlayerMovementSettings Offset and Consumer Map
-
-`ILevel::getPlayerMovementSettings()` (`vtable+0x980`) has **`14` callsites** (named RVAs: `0xd5a778`, `0x12206e7`, `0x171ac96`, `0x171b1a3`, `0x171bf18`, `0x185c4af`, `0x2b15fd6`, `0x2b17eec`, `0x2b17fd2`, `0x2b18838`, `0x3a6eda3`, `0x3a857f2`) `{code}`.
-
-| `PropertiesSettings` | `PlayerMovementSettings` | Type / Default | Key Name | Verified Downstream Reader(s) |
-| --- | --- | --- | --- | --- |
-| `+0x248` | `+0x00` | `float` (`0.85f`) | `player-movement-action-direction-threshold` | Copied at `0x86bcbd`, `0xdbaeb4`, `0xdbb0f2`, `0xd5a778`; individual dot-product consumer site unlocated in this pass |
-| `+0x24c` | `+0x04` | `float` (`0.5f`) | `player-position-acceptance-threshold` (raw) | Diff/config (`0x807550`), copied to `PlayerMovementSettings+0x04` |
-| `+0x250` | `+0x08` | `float` (`2.5e-5f`) | derived `(v/100)^2` (`playerRewindPosAcceptance`) | `ReplayStatePolicy` (`0x26d7de0`): acceptance check (`0x26d8259`) |
-| `+0x254` | `+0x0c` | `float` (`0.005f`) | derived `v/100` (`playerRewindPosPersuasion`) | `ReplayStatePolicy` (`0x26d7de0`): persuasion step (`0x26d82c0..0x26d8364`) |
-| `+0x258` | `+0x10` | `uint8` (`2`) | *(internal)* | Consecutive persuades cap (`0xdbaebf: word 0x502`); maps to `ReplayStatePolicy+0x2e` |
-| `+0x259` | `+0x11` | `uint8` (`5`) | `player-rewind-min-correction-delay-ticks` | `ReplayStatePolicy+0x2d` (`0x26d8017..0x26d801f`: `<= 5` ⇒ min **`6` ticks** between corrections) |
-| `+0x25a` | `+0x12` | `uint8` (`10`) | *(internal)* | Initialized to `0x0a` (`0xdbaec6`) |
-| `+0x25c` | `+0x14` | `uint16` (`40`) | `player-rewind-history-size-ticks` | History allocator `0xb346ac0` (`0xb346b32..0xb346b4a`, clamped **`[1, 1000]`**). Synced in `StartGamePacket` (`0x12206e7 -> 0x258b190`) |
-| **`+0x268`** | **`+0x20`** | `int64` (`-1`) | `player-tick-throttled-input-batch-size` | Copied at **`0x185c56f`** into ECS component **`0x70ca8f01`** (vtable `0xb8f6d40`, **`+0x08`**). Read by `slot[1]` (`0x1735bc0`: `min(configured, defaultVal)` unsigned when `r8b==1`) and `slot[2]` (`0x1735be0`: rejects if `batchSize > [rcx+0x08]`; `-1 = UINT64_MAX` disables cap) |
-| **`+0x270`** | **`+0x28`** | `int64` (`-1`) | `player-tick-throttled-max-tick-credits` | Copied at **`0x185c56f`** into ECS component **`0x70ca8f01`** (**`+0x10`**). Read by `slot[1]` (`0x1735bc0`: `min(configured, defaultVal)` unsigned when `r8b==0`) |
-| `+0x278` | `+0x30` | `bool` (`false`) | `server-authoritative-movement-strict` | Copied at **`0x185c56a`** into component **`0x70ca8f01+0x18`** (`slot[3]` `0x11390`). Passed to `ReplayStatePolicy` (`0x26d7de0`, `bpl`); skips persuasion and emits correction (`2`) when `true` |
-| **`+0x279`** | **`+0x31`** | `bool` (`false`) | `server-authoritative-dismount-strict` | Copied at **`0x185c566`** into component **`0x70ca8f01+0x19`** (`slot[4]` `0x113a0`) |
-| **`+0x27a`** | **`+0x32`** | `bool` (`false`) | `server-authoritative-entity-interactions-strict` | Read directly in **`ItemUseOnActorInventoryTransaction::handle`** (`0x3a6ff6e: cmp byte [r15+0x32], 1`, `r15` from `0x3a6eda3`). When `1`, runs server-side aim/raycast check (`0x3a6ff79..0x3a6ffbc`) using `getPickRange` (`0x2b1c550`) |
-| `+0x280` | `+0x38` | `bool` (toggle `0x21`) | `server-authoritative-block-breaking` | Read via `ILevel::getPlayerMovementSettings()` (`+0x980`) at **`0x2b15fd6`**, **`0x2b17eec`**, **`0x2b17fd2`**, **`0x2b18838`**, and **`0x3a857f2`** |
-| **`+0x284`** | **`+0x3c`** | `float` (`1.5f`, min `1.0f`) | `server-authoritative-block-breaking-pick-range-scalar` | Multiplies base pick range (`12.0f` Creative / `GameType==5` w/ `[rcx+0x468]==1`, else **`6.7f`**) at **`0x171aca3`**, **`0x171b1b0`**, and **`0x171bf49`**. At default `1.5f`: **`10.05f` Survival / `18.0f` Creative** |
-| **`+0x288`** | *(adjacent `[rbp+0x9e0]`)* | `uint8` (`0`) | `server-authoritative-entity-attack-request-validation` | Parsed by `0x8148d0` (`0=disabled, 1=observe, 2=enforce`); packed with `+0x289` and `+0x28c` into the `qword` copied at `0x86bd0e`. Downstream consumer unlocated (`ItemUseInventoryTransaction::handle` @ `0x3a6d358` logs `"incompatible attack request"`) |
-| **`+0x289`** | *(adjacent)* | `uint8` (`0`) | `server-authoritative-entity-attack-range-validation` | Same `qword` copy @ `0x86bd0e`; downstream consumer unlocated |
-| **`+0x28c`** | *(adjacent)* | `float` (`0.5f`) | `server-authoritative-entity-attack-range-tolerance` | Same `qword` copy @ `0x86bd0e`; values `> 1.0f` warn (`0xbe44ace`) and are kept; downstream consumer unlocated |
+| `server.properties` Key | Type / Default | Behavior and Verified Consumers |
+| --- | --- | --- |
+| `player-movement-action-direction-threshold` | `float` (0.85) | Copied into `PlayerMovementSettings`; individual dot-product consumer unlocated |
+| `player-position-acceptance-threshold` | `float` (0.5) | Raw configured value |
+| *(derived)* `playerRewindPosAcceptance` | `float` (2.5e-5) | `(v/100)^2`; `ReplayStatePolicy` acceptance check |
+| *(derived)* `playerRewindPosPersuasion` | `float` (0.005) | `v/100`; `ReplayStatePolicy` persuasion step |
+| *(internal)* consecutive persuades cap | `uint8` (2) | `ReplayStatePolicy` |
+| `player-rewind-min-correction-delay-ticks` | `uint8` (5) | Minimum 6 ticks between corrections (skipped when `<= 5`) |
+| *(internal)* | `uint8` (10) | Initial value 10 |
+| `player-rewind-history-size-ticks` | `uint16` (40) | Clamped to 1..1000 ticks in history allocator; synced in `StartGamePacket` |
+| `player-tick-throttled-input-batch-size` | `int64` (-1) | `-1` disables cap; positive rejects oversized input batches |
+| `player-tick-throttled-max-tick-credits` | `int64` (-1) | `-1` disables cap |
+| `server-authoritative-movement-strict` | `bool` (`false`) | When `true`, skips persuasion and emits immediate correction |
+| `server-authoritative-dismount-strict` | `bool` (`false`) | Copied into ECS movement-settings component |
+| `server-authoritative-entity-interactions-strict` | `bool` (`false`) | When `true`, runs server-side aim/raycast check in `ItemUseOnActorInventoryTransaction` |
+| `server-authoritative-block-breaking` | `bool` | Read via `PlayerMovementSettings` during block breaking |
+| `server-authoritative-block-breaking-pick-range-scalar` | `float` (1.5, min 1.0) | Multiplies base pick range (6.7 Survival, 12.0 Creative); 10.05 Survival / 18.0 Creative at default 1.5 |
+| `server-authoritative-entity-attack-request-validation` | `uint8` (0) | Parsed as 0=disabled, 1=observe, 2=enforce; downstream consumer unlocated |
+| `server-authoritative-entity-attack-range-validation` | `uint8` (0) | Downstream consumer unlocated |
+| `server-authoritative-entity-attack-range-tolerance` | `float` (0.5) | Values > 1.0 warn and are kept; downstream consumer unlocated |
 
 ### Rewind and Correction Causal Loop
 
-1. **Sync on join**: `0x12206e7` fetches `ILevel::getPlayerMovementSettings()` (`+0x980`) and passes it at `[rsp+0x78]` (`0x12209cd`) into `StartGamePacket` builder `0x258b190` (`SyncedPlayerMovementSettings` carrying `"Rewind History Size"` and `"Server Authoritative Block Breaking"`) `{code}`.
-2. **Input validation & batch/credit gate**: `PlayerAuthInputPacket (144)` (`isValid` @ `0x42bd080`) enforces finite vectors, `|mPos| < 2^25`, `|mYHeadRot| <= 2^25`, **`|mPosDelta| <= 500.0f`**, and `InputData` consistency, while ECS component **`0x70ca8f01`** (`0x185c598`, vtable `0xb8f6d40`) enforces batch size (`+0x268`) and tick credits (`+0x270`) via `0x1735bc0` / `0x1735be0` `{code}`.
-3. **Correction decision (`0x699ef36 -> 0x699d760 -> ReplayStatePolicy 0x26d7de0`)**: returns `0` if disabled (`[rcx+0x2c]==0`) or `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks` (default `5` ⇒ min **`6` ticks**). Computes `distSq = |clientPos - serverPos|^2`; emits **`2`** on `distSq > [rcx+0x20]`, `(distSq > 1e-7f && consecutivePersuades >= [rcx+0x2e])`, or `InputData` bit `0x2d` wrapped angle diff excess. Grace period (`dt < 21` ticks) returns `0`; `distSq < [rcx+0x24]` (`2.5e-5f`) accepts (`1`, resets counter). Otherwise `strict` (`bpl`) returns `2`, or nudges by `persuasion` (`0.005f`) and returns `1` `{code}`.
-4. **History rewind & `CorrectPlayerMovePredictionPacket (161)` emission (`0x699da31..0x699dcb5`)**: buffer allocated in `0xb346ac0` is clamped **`[1, 1000]`** ticks (default **`40`**). On return code `2`, sends `mPos`, `mPosDelta`, `mVehicleRotation`, optional `mVehicleAngularVelocity`, `mTick`, `mOnGround`, and `mPredictionType` (`0` if ECS component `0xf95d258f` present, else `1`) via `PacketSender` `vtable+0x30` (`0x699dcb5`) `{code}`.
+1. **Sync on join**: `StartGamePacket` carries `SyncedPlayerMovementSettings` (`"Rewind History Size"`, `"Server Authoritative Block Breaking"`) `{code}`.
+2. **Input validation and batch/credit gate**: `PlayerAuthInputPacket` (144) `isValid()` checks finite vectors, `|mPos| < 2^25`, `|mYHeadRot| <= 2^25`, `|mPosDelta| <= 500.0`, and `InputData` consistency, while the ECS component enforces batch size and tick credits `{code}`.
+3. **Correction decision (`ReplayStatePolicy`)**: returns 0 when disabled or when `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks` (default 5, minimum 6 ticks). Emits immediate correction (2) when `distSq = |clientPos - serverPos|^2` exceeds threshold, consecutive persuades reach their cap, or wrapped rotation difference exceeds threshold. External-position grace (< 21 ticks) returns 0; `distSq < 2.5e-5` accepts (1, resets counter). Otherwise strict returns 2, or nudges by 0.005 and returns 1 `{code}`.
+4. **History rewind and `CorrectPlayerMovePredictionPacket` (161)**: history buffer is clamped to 1..1000 ticks (default 40). On return code 2, sends position, delta, vehicle rotation, tick, ground state, and prediction type `{code}`.
 
 ## Needs Measurement and Unlocated Items
 
-- **Client-side `disconnect_reason: null` in Suite E**: `PacketViolationWarningPacket (156)` emission and the `sev=0/1/2` vs `1/2/3` + `type=0` mapping are resolved statically, while why the `gophertunnel` probe recorded `disconnect_reason: null` on immediate server-side drop remains open `{needs measurement}`.
-- **Downstream consumers of `PropertiesSettings +0x288/+0x289/+0x28c` and `+0x248`**: runtime consumers of the attack-validation triplet past `0x86bd0e` and the individual dot-product comparison reading `player-movement-action-direction-threshold` (`+0x248`) remain unlocated `{needs measurement}`.
+- **Client-side `disconnect_reason: null` in Suite E**: `PacketViolationWarningPacket` (156) emission and the `sev=0/1/2` / `type=0` mapping are resolved statically, while why the `gophertunnel` probe recorded `disconnect_reason: null` on immediate server-side drop remains open `{needs measurement}`.
+- **Downstream consumers of `server-authoritative-entity-attack-*` and `player-movement-action-direction-threshold`**: runtime consumers of the three attack-validation fields and the dot-product comparison site remain unlocated `{needs measurement}`.
 - **Live test of `CommandRequestPacket > 550 B`**: verified statically (`getMaxSize() = 550 B`) only `{needs measurement}`.
-- **Concrete `mResourcePackHandler` (`[this + 0x4c0]`) vtable and `cdn_config.json` trigger condition**: `Refused/SendPacks/HaveAllPacks/Completed` internals are untraced statically, and Suite C's `cdn_config.json` tests (flat map and array schemas) left `DownloadURL=""` `{needs measurement}`.
+- **`mResourcePackHandler` internals and `cdn_config.json` trigger condition**: `Refused/SendPacks/HaveAllPacks/Completed` internals are untraced statically, and Suite C's `cdn_config.json` tests left `DownloadURL=""` `{needs measurement}`.
 - **Downstream `%` stripping site after `CommandOutput::addMessage`** `{needs measurement}`.
-- **Phase 4 runtime skip/batching branches**, Client `createPacket` check for ID `324`, `Packet+0x28` override enumeration, and callers of `WorldTransferNotPrimaryClient (105)` outside `ServerNetworkHandler` `{needs measurement}`.
+- **Phase 4 runtime skip/batching branches**, Client `createPacket` check for ID 324, per-packet `mCompressible` overrides, and callers of `WorldTransferNotPrimaryClient` (105) outside `ServerNetworkHandler` `{needs measurement}`.

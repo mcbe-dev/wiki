@@ -414,7 +414,7 @@ Disassembly evidence from Windows Client 1.26.71.1 (`Minecraft.Windows.exe`) is 
 
 The 4×4 matrix uses a column-major layout (`col0=X`, `col1=Y`, `col2=Z`, `col3=T`) with right-multiplied stack operations (`M = M * op`). Converting between model pixels and world/block units uses `0.0625f` (`1/16`) `{code}`.
 
-- **First-person camera space (`ItemInHandRenderer`, `0x05CD9710..0x05CDE6BD`)** `{code}`: built directly in camera space rather than attached to the player skeleton's arm bone:
+- First-person camera space (`ItemInHandRenderer`) `{code}`: built directly in camera space rather than attached to the player skeleton's arm bone:
   1. Swing translation: `translate(side * -0.4 * f1, +0.2 * f2, -0.2 * f3)` (`side = +1` right, `-1` left)
   2. Base 1P offset: `translate(side * +0.56, -0.52, -0.72)`
   3. Equip-height offset: `translate(0, -0.6 * (1.0 - equipHeight), 0)`
@@ -423,33 +423,33 @@ The 4×4 matrix uses a column-major layout (`col0=X`, `col1=Y`, `col2=Z`, `col3=
   6. Uniform 1P item scale: `scale(0.4, 0.4, 0.4)`
   7. Apply `ItemDisplayTransforms::getDefault(1)` (`firstperson_righthand`)
   8. `minecraft:fishing_rod` special case: extra `rotateY(180°)` (`3.1415927 rad`) flip
-- **Third-person bone space (`0x05EF0F1F` / `0x05EF2E1D`)** `{code}`: copies the actor skeleton's `rightitem` (`0x13926AB8`) or `leftitem` (`0x13926AF0`) bone matrix (stride `0xF0`, `bone + 0x40..0x7F`), scales only `col3` by `0.0625`, and right-multiplies onto `MatrixStack`. If `rightitem` is missing, it falls back to `ModelPart::translateToMatrix` (`scale = 0.0625`) or the hardcoded offset `translate(-0.125, +0.4375, 0.0)` (`(-2, +7, 0)` px).
-- **Why sharing one transform between 1P and 3P breaks** `{inferred}`: 3P coordinates are pixel offsets relative to the `rightitem`/`leftitem` bone pivot, while 1P already sits on top of camera-space `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)`. Omitting the `c.is_first_person` branch leaves geometry floating off-screen or clipping through the near plane.
+- Third-person bone space `{code}`: copies the actor skeleton's `rightitem` or `leftitem` bone matrix, scales only `col3` by `0.0625`, and right-multiplies onto `MatrixStack`. If `rightitem` is missing, it falls back to `ModelPart::translateToMatrix` (`scale = 0.0625`) or the hardcoded offset `translate(-0.125, +0.4375, 0.0)` (`(-2, +7, 0)` px).
+- Why sharing one transform between 1P and 3P breaks `{inferred}`: 3P coordinates are pixel offsets relative to the `rightitem`/`leftitem` bone pivot, while 1P already sits on top of camera-space `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)`. Omitting the `c.is_first_person` branch leaves geometry floating off-screen or clipping through the near plane.
 
 ### ModelPart Euler rotation order and left-hand mirroring
 
-`ModelPart::translateToMatrix(Matrix&, float scale)` (`0x02FD01C0`) applies `translate(pos * 0.0625)` and then builds the exact quaternion `{code}`:
+`ModelPart::translateToMatrix(Matrix&, float scale)` applies `translate(pos * 0.0625)` and then builds the following quaternion `{code}`:
 
 ```text
 q = q_z(rz) * q_y(ry) * q_x(rx)
 R = R_z(rz) * R_y(ry) * R_x(rx)
 ```
 
-In column-vector form, `v' = R_z(rz) * (R_y(ry) * (R_x(rx) * v))` — **intrinsic Z→Y→X / extrinsic X→Y→Z**: X rotates first (innermost/local), then Y, then Z `{code}`.
+In column-vector form, `v' = R_z(rz) * (R_y(ry) * (R_x(rx) * v))` — intrinsic Z→Y→X / extrinsic X→Y→Z: X rotates first (local), then Y, then Z `{code}`.
 
 Mirroring a right-hand (`main_hand`) 1P transform to the left hand (`off_hand`, reflecting across YZ `x -> -x`) follows these signs `{code}`:
 
 | Transform Component | Right Hand (`main_hand`) | Left Hand (`off_hand`) | Sign Rule |
 | --- | --- | --- | --- |
-| Base 1P offset `translate` | `(+0.56, -0.52, -0.72)` | `(-0.56, -0.52, -0.72)` | **`tx` negated** |
-| Swing offset `X` | `-0.4 * sin(...)` | `+0.4 * sin(...)` | **`tx` negated** |
-| Swing offset `Y` / `Z` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | **`ty`, `tz` unchanged** |
-| Swing `rotateY` / `rotateZ` | `-20° * sin(...)` / `-20° * sin(...)` | `+20° * sin(...)` / `+20° * sin(...)` | **`ry`, `rz` negated** |
-| Swing `rotateX` | `-80° * sin(...)` | `-80° * sin(...)` | **`rx` unchanged** |
+| Base 1P offset `translate` | `(+0.56, -0.52, -0.72)` | `(-0.56, -0.52, -0.72)` | `tx` negated |
+| Swing offset `X` | `-0.4 * sin(...)` | `+0.4 * sin(...)` | `tx` negated |
+| Swing offset `Y` / `Z` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `ty`, `tz` unchanged |
+| Swing `rotateY` / `rotateZ` | `-20° * sin(...)` / `-20° * sin(...)` | `+20° * sin(...)` / `+20° * sin(...)` | `ry`, `rz` negated |
+| Swing `rotateX` | `-80° * sin(...)` | `-80° * sin(...)` | `rx` unchanged |
 
-Summary: right-to-left mirroring negates **`tx`, `ry`, and `rz`**, while keeping **`ty`, `tz`, and `rx`** unchanged `{inferred}`.
+In short, right-to-left mirroring negates `tx`, `ry`, and `rz`, while keeping `ty`, `tz`, and `rx` unchanged `{inferred}`.
 
-### ItemDisplayContext default transform table (C++ 0x07AEF290 / 0x07AEF580)
+### ItemDisplayContext default transform table
 
 Hardcoded 10-entry table built by `ItemDisplayTransforms::getDefault(DisplayContext)` (distinct from block JSON defaults) `{code}`:
 
@@ -460,7 +460,7 @@ Hardcoded 10-entry table built by `ItemDisplayTransforms::getDefault(DisplayCont
 | `2` | `firstperson_lefthand` | `Identity` (caller mirrors) | — |
 | `3` | `thirdperson_righthand` | `rotateX(+90°) * rotateZ(+180°)` | `+1.5707964 rad`, `+3.1415927 rad` |
 | `4` | `thirdperson_lefthand` | `translate(+0.125, 0, 0) * rotateX(+90°) * rotateZ(+180°)` | `tx = +0.125f` (`+2 px`) |
-| `5` | `ground` | `0x07AEF580`: `translate(0, -0.1875, 0)`; `0x07AEF290`: `translate(0, 0, -0.1875)` | `-0.1875f` (`-3 px`) |
+| `5` | `ground` | path A: `translate(0, -0.1875, 0)` / path B: `translate(0, 0, -0.1875)` | `-0.1875f` (`-3 px`) |
 | `6` | `fixed` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
 | `7` | `head` | `rotateX(+180°) * rotateY(+180°) * scale(0.625, 0.625, 0.625)` | `3.1415927 rad`, `0.625f` (`5/8`) |
 | `8` | `embedded` | `Identity` | — |
@@ -468,27 +468,27 @@ Hardcoded 10-entry table built by `ItemDisplayTransforms::getDefault(DisplayCont
 
 ### query.item_slot_to_bone_name mapping and bone casing rule
 
-The `query.item_slot_to_bone_name` handler (`0x0199FE20`) uses 64-bit FNV-1 (offset `0xCBF29CE484222325`, prime `0x00000100000001B3`) and performs **exactly two comparisons** `{code}`:
+`query.item_slot_to_bone_name` compares only two strings using a 64-bit FNV-1 hash `{code}`. Hash constants and function addresses are in `native-notes/client-1-26-71-attachables-and-hand-transforms.md`.
 
-| Input Slot String | Input FNV-1 Hash | Returned Bone Name | Returned FNV-1 Hash |
-| --- | --- | --- | --- |
-| `"main_hand"` | `0xEF6FF81E3179CD3E` | `"rightitem"` | `0x35397D324D54C8C4` |
-| `"off_hand"` | `0x5D4C22812BA3AF8C` | `"leftitem"` | `0x1CF3FDCBB0AB92F7` |
-| *(any other string: `"head"`, `"torso"`, `"body"`, `"legs"`, `"feet"`, etc.)* | *(unchanged)* | *(input passed through unchanged)* | *(unchanged)* |
+| Input Slot String | Returned Bone Name |
+| --- | --- |
+| `"main_hand"` | `"rightitem"` |
+| `"off_hand"` | `"leftitem"` |
+| Other (`"head"`, `"torso"`, `"body"`, `"legs"`, `"feet"`, etc.) | input passed through unchanged |
 
-The 7 registered equipment slot strings (`0x07BB9592..0x07BB969E`) are `slot.weapon.mainhand`, `slot.weapon.offhand`, `slot.armor.head`, `slot.armor.chest`, `slot.armor.legs`, `slot.armor.feet`, and `slot.armor.body` `{code}`.
+The 7 registered equipment slot strings are `slot.weapon.mainhand`, `slot.weapon.offhand`, `slot.armor.head`, `slot.armor.chest`, `slot.armor.legs`, `slot.armor.feet`, and `slot.armor.body` `{code}`.
 
-**Bone casing rule (`native-notes/attachables-wiki-gap-audit.md`)**: keep bound bone names lowercase (`rightitem`, `leftitem`, `head`, `body`). On 1.26.71.1, uppercase names such as `'rightArm'` or `'leftLeg'` inside armor-slot bindings log `binding expression returned a bone name that doesn't exist`; place limb pieces in unbound bones sharing the player geometry's exact bone names and pivots `{measured}`.
+Bone casing rule (`native-notes/attachables-wiki-gap-audit.md`): keep bound bone names lowercase (`rightitem`, `leftitem`, `head`, `body`). On 1.26.71.1, uppercase names such as `'rightArm'` or `'leftLeg'` inside armor-slot bindings log `binding expression returned a bone name that doesn't exist`; place limb pieces in unbound bones sharing the player geometry's exact bone names and pivots `{measured}`.
 
 ## Player hitbox and Steve vs Alex 17-bone cube geometry
 
-### Hitbox sizes and C++ .rdata constants
+### Hitbox sizes
 
 | State | `(width, height)` (blocks) | Source |
 | --- | --- | --- |
-| Standing (default) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` + C++ `.rdata` `0x10460580` `{code}` |
-| Swimming / crawling / gliding | `(0.6, 0.6)` | C++ `.rdata` `0x104604F0` `{code}` |
-| Sleeping | `(0.2, 0.2)` | C++ `.rdata` `0x10460508` `{code}` |
+| Standing (default) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` and client constant pool `{code}` |
+| Swimming / crawling / gliding | `(0.6, 0.6)` | client constant pool `{code}` |
+| Sleeping | `(0.2, 0.2)` | client constant pool `{code}` |
 
 The visual head top sits at `y = 32.0 px` (`2.0` blocks; `hat` outer layer `32.5 px`), while the standing collision box is `1.8` blocks (`28.8 px`).
 
@@ -557,9 +557,9 @@ From `vanilla/models/mobs.json`. Deltas from Steve are shown in **bold**.
 
 ## Vanilla 1.26.71.1 attachables and weapon 1P/3P transform reference
 
-### AI copy-paste quick-reference table
+### Quick-reference table
 
-Ready-to-use vanilla baseline starting transforms for custom attachables (`format_version: "1.10.0"`).
+Vanilla baseline starting transforms for custom attachables (`format_version: "1.10.0"`).
 
 | Category | `binding` | Geo `pivot` | 1P `position` | 1P `rotation` | 3P `position` | 3P `rotation` | `scale` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -626,13 +626,13 @@ Effective armor and elytra geometry from `vanilla_1.19.80` (`player_armor.json`,
 - **`geometry.humanoid.armor.*` vs `geometry.player.armor.*`**: shared bones have identical `pivot`/`origin`/`size`/`uv`/`inflate`/`mirror`/`reset` values, but `player.armor.*` parents `body -> waist`, `head/arms/legs -> body`, and `hat -> head` and runs `animation.armor.<slot>.offset`. `humanoid.armor.*` leaves them unparented and adds **11** extra empty bones (`helmet`, `rightArmArmor`, `leftArmArmor`, `rightLegging`, `leftLegging`, `rightBoot`, `leftBoot`, `rightSock`, `leftSock`, `bodyArmor`, `belt`).
 - **`armor_offset.*` locators**: standard `geometry.humanoid.custom` defines **zero** `armor_offset.*` locators (only `lead_hold: [-6, 15, 1]`), so `query.get_root_locator_offset('armor_offset.<part>', axis)` evaluates to `0.0` on Steve/Alex skins. Definitions exist exclusively in the 4 `persona` body skeletons (`smaller`, `small`, `medium`, `tall`): `armor_offset.default_neck` (`y = 16 / 20 / 24 / 26`) and `armor_offset.{left,right}_boot` (`[±1.9, 12.0, 0.0]` on `smaller`/`small`).
 
-## AI placement troubleshooting checklist
+## Common mistakes and placement checks
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| **Floating at feet or mid-air** | Geometry uses `1.12.0` (ignores `binding`) or lacks `q.item_slot_to_bone_name(c.item_slot)` on a single root bone; or ignores Steve (`[-6, 15, 1]`) vs Alex (`[-6, 14.5, 1]`) pivot delta | Upgrade geometry to `1.16.0+`, bind a single root bone, and never double-apply the grip offset in both `pivot` and animation `position` |
-| **Upside down / unexpected rotation axis** | Assumed a different Euler order instead of `ModelPart::translateToMatrix`'s intrinsic **Z→Y→X** (`R_z * R_y * R_x`), or missed the `fishing_rod` 180° Y flip | Recompute rotations in local X→Y→Z order, and never copy block `item_display_transforms` numbers into attachables |
-| **Clipping into camera or invisible in 1P** | Reused 3P coordinates without `c.is_first_person`, undersized `visible_bounds`, or `gfx_hidehand=1` | Split animations with `c.is_first_person` / `!c.is_first_person`, enlarge `visible_bounds`, and verify `gfx_hidehand=0` |
-| **Off-hand (left) mirrored wrong** | Negated or copied all 6 components (`tx, ty, tz, rx, ry, rz`) verbatim | Negate **only `tx`, `ry`, and `rz`**; keep **`ty`, `tz`, and `rx`** unchanged (3P shield also swaps `scale` `[1,-1,-1]` ↔ `[-1,-1,1]`) |
-| **Armor / limb piece fails to follow** | Uppercase bone names (`'rightArm'`/`'leftLeg'`) in armor-slot binding (error on 1.26.71.1) | `q.item_slot_to_bone_name` only maps `main_hand`/`off_hand`. Keep bindings lowercase (`rightitem`, `leftitem`, `head`, `body`), and leave limb pieces unbound under matching player bone names/pivots |
-| **Matches Blockbench but sits far off vertically in game** | Uncompensated Blockbench **`-24` Y** engine offset on bound bones | Account for the `-24` Y offset and `player_firstperson.empty_hand` pivot delta; use the 1P right-arm preview guide (`pos [13.5, -10, 12]`, `rot [95, -45, 115]`) |
+| Floating at feet or mid-air | Geometry uses `1.12.0` (ignores `binding`) or lacks `q.item_slot_to_bone_name(c.item_slot)` on a single root bone; or ignores Steve (`[-6, 15, 1]`) vs Alex (`[-6, 14.5, 1]`) pivot delta | Upgrade geometry to `1.16.0+`, bind a single root bone, and do not double-apply the grip offset in both `pivot` and animation `position` |
+| Upside down / unexpected rotation axis | Assumed a different Euler order instead of `ModelPart::translateToMatrix`'s intrinsic Z→Y→X (`R_z * R_y * R_x`), or missed the `fishing_rod` 180° Y flip | Recompute rotations in local X→Y→Z order, and do not copy block `item_display_transforms` numbers into attachables |
+| Clipping into camera or invisible in 1P | Reused 3P coordinates without `c.is_first_person`, undersized `visible_bounds`, or `gfx_hidehand=1` | Split animations with `c.is_first_person` / `!c.is_first_person`, enlarge `visible_bounds`, and check `gfx_hidehand=0` |
+| Off-hand (left) mirrored wrong | Negated or copied all 6 components (`tx, ty, tz, rx, ry, rz`) verbatim | Negate only `tx`, `ry`, and `rz`; keep `ty`, `tz`, and `rx` unchanged (3P shield also swaps `scale` `[1,-1,-1]` ↔ `[-1,-1,1]`) |
+| Armor / limb piece fails to follow | Uppercase bone names (`'rightArm'`/`'leftLeg'`) in armor-slot binding (error on 1.26.71.1) | `q.item_slot_to_bone_name` only maps `main_hand`/`off_hand`. Keep bindings lowercase (`rightitem`, `leftitem`, `head`, `body`), and leave limb pieces unbound under matching player bone names/pivots |
+| Matches Blockbench but sits far off vertically in game | Uncompensated Blockbench `-24` Y engine offset on bound bones | Account for the `-24` Y offset and `player_firstperson.empty_hand` pivot delta; use the 1P right-arm preview guide (`pos [13.5, -10, 12]`, `rot [95, -45, 115]`) |

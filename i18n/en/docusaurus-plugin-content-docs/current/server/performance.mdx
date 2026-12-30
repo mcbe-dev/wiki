@@ -58,11 +58,11 @@ On Windows 1.26.65, 256 entities emitting events each tick with 1,000 empty subs
 
 ### BDS 1.26.71.1 chunk send budget, compression, and throttle internals
 
-Internal values and branches verified by static analysis of Windows BDS `1.26.71.1` (`native-notes/bds-1-26-71-chunks-and-limits.md`, `native-notes/bds-1-26-71-join-and-network.md`). `{code}`
+Internal values and branches from analysis of Windows BDS 1.26.71.1 (`native-notes/bds-1-26-71-chunks-and-limits.md`, `native-notes/bds-1-26-71-join-and-network.md`). `{code}`
 
-- **Per-tick chunk send budget**: With fewer than 4 worker threads, the total budget is `20`; with 4 or more, it is `40`. The client tier table is `(40, 20, 8)` (fallback `20` when the player/network object is missing; tier index `>= 3` leaves `0`), and the per-player cap is `max(1, totalBudget / activePlayers)`. In `ClientBlobCache`, `ActiveTransfersManager::onBlobStatus` uses the tier table `(200, 100, 40)` (fallback `20` for tier `> 2`), and `startTransfer` returns null when pending transfers exceed the cap, stopping chunk sends for that tick. `{code}` A live `max-threads` sweep (`2, 4, 8, 16`, `bds-1-26-71-join-verify.json`) confirmed the cliff: `2` stalled at `325–370/529` chunks (`7.63 s` spawn), while `4`/`8`/`16` all reached `529/529` (`4`/`8`: `2.99–4.32 s`). `{measured}`
-- **Compression pipeline internals (`zlib 1.3.1`, `level=7`)**: The packet compression dispatcher (`0x1343250`) skips the compress branch when `compression-threshold == 0` or `size < threshold` (invoking `level=0` raw deflate when `+0x59 == 0`). At or above the threshold, it calls `snappy` (header `0x01`) or **`zlib 1.3.1` hardcoded at `level=7`** (`windowBits=-15`, `memLevel=8`, `strategy=0`, `128 KiB` scratch buffer, header `0x00`), writing header `0xff` when uncompressed or not smaller (`+0x59 != 0`). Any unknown or empty `compression-algorithm` silently falls back to `ZLib` (`0`). `{code}` Unlike the Go Flate benchmark above (on a 128 KB sample, level 1 took 1.17 ms for 16,952 B and level 6 took 5.50 ms for 13,903 B), vanilla BDS cannot lower its compression level from `level=7`, so CPU cost must be tuned through `compression-threshold` or `snappy`.
-- **`client-throttle-*` copy bug and `transport-recovery-profile`**: `client-throttle-enabled` is absent from the BDS `1.26.71.1` `server.properties` parser and binary strings. Moreover, the ctor (`0x7ec1ff`) zeroes `word [+0x1f4]`, `0x818825` writes `client-throttle-threshold` to `+0x1f5`, `0x816fb0` never writes `+0x1f4`, and `0x7f4f41..0x7f4f6c` copies `byte [+0x1f4]` (`0`) into **both** `clientThrottleEnabled` (`+0x14c0`) and `clientThrottleThreshold` (`+0x14c1`), ignoring `+0x1f5` (read only by logger `0x806c6d`). Because Client `0x3f0849d` checks `enabled == 1`, vanilla BDS `server.properties` throttle knobs have no wire effect (confirmed live in `bds-1-26-71-join-verify.json`: `ClientThrottleScalar=0.5/0.25` propagated while `ClientThrottle=false` and `ClientThrottleThreshold=0` `{measured}`). `transport-recovery-profile` (`default=0`, `fast=1`, `balanced=2`) is sent in `NetworkSettingsPacket` `"SCTP Recovery Profile"` (`+0x3c`; `fast` verified as wire `1` `{measured}`), selecting `dcsctp` tables `default=(400,220,200,3000)`, `balanced=(200,220,100,3000)`, `fast=(60,5,50,1000)`. `{code}` **`compression-threshold=0`** disables compression (`0xff`, **`7.57×`** join-burst bloat) rather than compressing everything ([join-loading-optimization.mdx](join-loading-optimization.mdx)). `{measured}` The `max-threads` worker-pool sizing formula was not located in this static pass. `{needs measurement}`
+- Per-tick chunk send budget: with fewer than 4 worker threads, the total budget is 20; with 4 or more, it is 40. The client tier table is `(40, 20, 8)` (default 20 when the player or network object is missing, 0 for tier 3 or higher), and the per-player cap is `max(1, totalBudget / activePlayers)`. In `ClientBlobCache`, `ActiveTransfersManager::onBlobStatus` uses `(200, 100, 40)` (default 20 for tier 3 or higher) and pauses chunk sends for that tick when pending transfers exceed the cap. `{code}` A live `max-threads` sweep (2, 4, 8, 16, `bds-1-26-71-join-verify.json`) matched this boundary: 2 stalled at 325–370/529 chunks (7.63 s spawn), while 4, 8, and 16 all reached 529/529 (4 and 8: 2.99–4.32 s). `{measured}`
+- Compression pipeline (`zlib 1.3.1`, level 7): packets below `compression-threshold` skip compression. At or above the threshold, BDS uses `snappy` or `zlib 1.3.1` fixed at level 7 (raw deflate, 128 KiB buffer), writing an uncompressed header when compression is skipped or does not shrink the payload. Any unknown or empty `compression-algorithm` silently falls back to `zlib`. `{code}` Unlike the Go Flate benchmark above (on a 128 KB sample, level 1 took 1.17 ms for 16,952 B and level 6 took 5.50 ms for 13,903 B), vanilla BDS cannot change its compression level, so tune CPU cost through `compression-threshold` or `snappy`.
+- `client-throttle-*` copy bug and `transport-recovery-profile`: `client-throttle-enabled` does not exist in the BDS 1.26.71.1 `server.properties` parser or binary strings. During initialization, BDS copies `0` into both `clientThrottleEnabled` and `clientThrottleThreshold`, ignoring `client-throttle-threshold` (only the logger reads it). Because the client only applies throttling when `enabled` is true, these `server.properties` keys have no effect on vanilla BDS (live wire confirmed only `ClientThrottleScalar` changed while `ClientThrottle=false` and `ClientThrottleThreshold=0` `{measured}`). `transport-recovery-profile` (`default=0`, `fast=1`, `balanced=2`) is sent in `NetworkSettingsPacket` (`fast` confirmed as wire value 1 `{measured}`) and selects `dcsctp` timer tables `default=(400,220,200,3000)`, `balanced=(200,220,100,3000)`, `fast=(60,5,50,1000)`. `{code}` `compression-threshold=0` disables compression rather than compressing everything ([join-loading-optimization.mdx](join-loading-optimization.mdx)). `{measured}` The `max-threads` worker-pool sizing formula was not found in this analysis. `{needs measurement}`
 
 ## Dragonfly (v0.11) threading
 
@@ -90,38 +90,38 @@ Values measured when drawing the same shape as an entity versus a custom block: 
 
 Join time after shrinking the resource packs (one join each on a real device, 2026-11-09, platform not recorded) `{measured}`: cutting the encrypted total of six packs from 2.96 MB to 1.26 MB (the default pack from 2.51 MB to 0.85 MB) took the total from 17,629.5 ms to 11,407.1 ms (-35%), login to pack completion from 4,971.6 ms to 3,041.2 ms (-39%), and client loading from 12,657.9 ms to 8,365.3 ms (-34%). The methods were merging the connection shapes of one block kind into one geometry with per-permutation bone visibility, merging pixel-identical textures, removing unused textures and CSS, and recompressing images. Client loading dropped because the number of block geometries fell at the same time. These are single runs and can vary with the network. Why encrypted packs do not compress is in [resource-pack-delivery.mdx](resource-pack-delivery.mdx).
 
-Spawn initialization gate verified by static analysis of Windows client `1.26.71.1` (`native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`): `SetLocalPlayerAsInitializedPacket` (`0x71`) is sent only after **`LoadingStateComponent`** (`0x48F5D1E7`, written `0x10` in `0x35dbcc0`) `== 0x10`, **`DimensionStateComponent`** (`0x9557C713`, `0x35d39b0`, **`30 s`** timeout) `== 0`, a sent-once guard (`byte[rsi+0xF83] == 0`), and a virtual predicate (`[rsi+0xDB0]` vtable `+0x428`) all pass; `ServerboundLoadingScreenPacket` (`0x138`) construction was also located. `{code}` `trials/server-join-and-chunks/run-nel-client-trial.mjs` (for `C · 19` repeated client GUI join timing) has only passed `--dry-run` because Minecraft Appx (`Microsoft.MinecraftUWP_8wekyb3d8bbwe`) is not registered on the current OS. `{needs measurement}`
+Spawn completion conditions from analysis of Windows client 1.26.71.1 (`native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`): `SetLocalPlayerAsInitializedPacket` is sent only after `LoadingStateComponent` reaches its ready state, `DimensionStateComponent` (30 s timeout) is ready, and a sent-once guard and extra state predicate both pass. Construction of `ServerboundLoadingScreenPacket` was also found. `{code}` `trials/server-join-and-chunks/run-nel-client-trial.mjs` for repeated client GUI join timing has only passed `--dry-run` because the Minecraft Appx package is not registered on the current OS. `{needs measurement}`
 
 ### BDS 1.26.71.1 live concurrent join and chunk-radius benchmarks
 
-Live loopback wire benchmarks against Windows BDS `1.26.71.1` (protocol `2259`, NetherNet, `online-mode=false`, Go `gophertunnel@v1.64.0` + `go-nethernet`, `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suites E–F). `{measured}`
+Live loopback wire benchmarks against Windows BDS 1.26.71.1 (protocol 2259, NetherNet, `online-mode=false`, Go `gophertunnel@v1.64.0` + `go-nethernet`, `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suites E–F). `{measured}`
 
-**Concurrent multi-client joins (Suite F, `view-distance=8`, `compression-threshold=1`)**
+Concurrent multi-client joins (Suite F, `view-distance=8`, `compression-threshold=1`):
 
 | Algorithm | Clients | OK | Wall (ms) | `spawn` p50 (ms) | p95 (ms) | max (ms) | Total Wire In | BDS RAM Delta | BDS CPU Delta |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `zlib` | `1` | `1/1` | `5,071.9` | `4,271.1` | `4,271.1` | `4,271.1` | `462,566 B` | `+109.3 MB` | `+9.28 s` |
-| `zlib` | `5` | `5/5` | `7,095.2` | `6,292.9` | `6,293.8` | `6,294.1` | `2,326,528 B` | `+115.4 MB` | `+10.50 s` |
-| `zlib` | `10` | `10/10` | `9,946.7` | `9,142.3` | `9,144.5` | `9,144.5` | `4,673,088 B` | `+116.3 MB` | `+11.52 s` |
-| `snappy` | `1` | `1/1` | `5,103.1` | `4,302.7` | `4,302.7` | `4,302.7` | `750,067 B` | `+110.7 MB` | `+9.05 s` |
-| `snappy` | `5` | `5/5` | `6,778.8` | `5,978.1` | `5,978.1` | `5,978.1` | `3,827,816 B` | `+127.8 MB` | `+10.56 s` |
-| `snappy` | `10` | `10/10` | `9,158.9` | **`8,357.7`** | `8,358.0` | `8,358.2` | `7,659,142 B` | `+145.1 MB` | `+11.66 s` |
+| `zlib` | 1 | 1/1 | 5,071.9 | 4,271.1 | 4,271.1 | 4,271.1 | 462,566 B | +109.3 MB | +9.28 s |
+| `zlib` | 5 | 5/5 | 7,095.2 | 6,292.9 | 6,293.8 | 6,294.1 | 2,326,528 B | +115.4 MB | +10.50 s |
+| `zlib` | 10 | 10/10 | 9,946.7 | 9,142.3 | 9,144.5 | 9,144.5 | 4,673,088 B | +116.3 MB | +11.52 s |
+| `snappy` | 1 | 1/1 | 5,103.1 | 4,302.7 | 4,302.7 | 4,302.7 | 750,067 B | +110.7 MB | +9.05 s |
+| `snappy` | 5 | 5/5 | 6,778.8 | 5,978.1 | 5,978.1 | 5,978.1 | 3,827,816 B | +127.8 MB | +10.56 s |
+| `snappy` | 10 | 10/10 | 9,158.9 | 8,357.7 | 8,358.0 | 8,358.2 | 7,659,142 B | +145.1 MB | +11.66 s |
 
-- At `n=10` concurrent joins, `snappy` delivers a **`785 ms` (`8.6%`) faster `spawn` p50** than `zlib`, at **`1.64×` wire bytes** (`7.66 MB` vs `4.67 MB`) and **`+28.8 MB`** more BDS WorkingSet RAM. `{measured}`
+- At 10 concurrent joins, `snappy` had a 785 ms (8.6%) faster `spawn` p50 than `zlib`, with 1.64× more wire bytes (7.66 MB vs 4.67 MB) and +28.8 MB more BDS working set RAM. `{measured}`
 
-**Chunk-radius and client-side generation flip (Suite E, `view-distance=12`, 3 runs each)**
+Chunk-radius and client-side generation settings (Suite E, `view-distance=12`, 3 runs each):
 
 | Case | `SCTPRecoveryProfile` (wire) | `ClientSideGeneration` (wire) | Initial Chunks (median) | Raw Chunk Bytes | Median Spawn (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `vd12_default` (`ratio=Disabled`) | `0` (`default`) | **`true`** | **`71`** | **`206,251 B`** | **`2,873.1`** |
-| `vd12_ratio_1.0` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,012.1` |
-| `vd12_ratio_0.2` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,876.9` |
-| `vd12_csgen_false` | `0` (`default`) | **`false`** | **`529`** | **`1,417,669 B`** | `7,579.8` |
-| `vd12_sctp_fast` (`ratio=Disabled`) | **`1` (`fast`)** | `true` | `71` | `206,251 B` | `2,816.6` |
+| `vd12_default` (`ratio=Disabled`) | 0 (`default`) | `true` | 71 | 206,251 B | 2,873.1 |
+| `vd12_ratio_1.0` | 0 (`default`) | `false` | 529 | 1,417,669 B | 7,012.1 |
+| `vd12_ratio_0.2` | 0 (`default`) | `false` | 529 | 1,417,669 B | 7,876.9 |
+| `vd12_csgen_false` | 0 (`default`) | `false` | 529 | 1,417,669 B | 7,579.8 |
+| `vd12_sctp_fast` (`ratio=Disabled`) | 1 (`fast`) | `true` | 71 | 206,251 B | 2,816.6 |
 
-- Setting `server-build-radius-ratio` to `0.2` or `1.0` instead of `Disabled` flipped `ClientSideGeneration` to **`false`**, spiking initial chunks from **`71` → `529` (`7.45×`)**, raw chunk bytes from **`206,251 B` → `1,417,669 B` (`6.87×`)**, and median spawn from **`2.87 s` → `7.01–7.88 s`**. `{measured}`
+- Setting `server-build-radius-ratio` to 0.2 or 1.0 instead of `Disabled` switched `ClientSideGeneration` to `false`, raising initial chunks from 71 to 529 (7.45×), raw chunk bytes from 206,251 B to 1,417,669 B (6.87×), and median spawn from 2.87 s to 7.01–7.88 s. `{measured}`
 
-Custom block/permutation `O(P)` checksum, 47-packet join burst anatomy, `compression-threshold=0` trap, `ResourceLoadManager` DAG, `TextureAtlas` clamps, and the full-stack optimization matrix are documented in [join-loading-optimization.mdx](join-loading-optimization.mdx).
+Custom block and permutation checksums, the join burst breakdown, `compression-threshold=0` behavior, resource loading DAG, atlas clamps, and layered optimization notes are in [join-loading-optimization.mdx](join-loading-optimization.mdx).
 
 ## The client gets heavy first
 

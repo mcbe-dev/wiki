@@ -23,7 +23,7 @@
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 20 |
-| 네이티브 참조 | 4 |
+| 네이티브 참조 | 2 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 7 |
 | 바닐라 표기 | 0 |
@@ -43,7 +43,7 @@
 |---|---|---|---|---|---|---|
 | [content/biomes-and-dimensions](../../docs/content/biomes-and-dimensions.mdx) | 2 | 2 | 0 | 6 | 0 | 0 |
 | [content/biomes-reports-dimensions](../../docs/content/biomes-reports-dimensions.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
-| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 8 | 4 | 7 | 0 | 2 |
+| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 8 | 2 | 7 | 0 | 2 |
 | [content/worldgen-reports-features](../../docs/content/worldgen-reports-features.mdx) | 0 | 3 | 0 | 7 | 0 | 0 |
 | [guides/worldgen-features](../../docs/guides/worldgen-features.mdx) | 2 | 7 | 0 | 0 | 0 | 0 |
 

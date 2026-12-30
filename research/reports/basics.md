@@ -23,8 +23,8 @@
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 52 |
-| 네이티브 참조 | 6 |
-| 두 신호가 같은 행 | 4 |
+| 네이티브 참조 | 9 |
+| 두 신호가 같은 행 | 5 |
 | 코드 표기 | 37 |
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 1 |
@@ -32,7 +32,7 @@
 | 커뮤니티 언급 | 46 |
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 35 |
-| 실측과 환경 언급 | 34 |
+| 실측과 환경 언급 | 33 |
 | 재현 자료 경로 | 17 |
 | 추가 확인 후보 | 43 |
 | 충돌 표시 후보 | 11 |
@@ -46,7 +46,7 @@
 | [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [basics/loading-and-debugging](../../docs/basics/loading-and-debugging.mdx) | 1 | 1 | 1 | 2 | 0 | 0 |
 | [basics/manifest](../../docs/basics/manifest.mdx) | 1 | 9 | 0 | 3 | 0 | 1 |
-| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 11 | 1 | 8 | 0 | 2 |
+| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 11 | 4 | 8 | 0 | 2 |
 | [basics/pack-structure](../../docs/basics/pack-structure.mdx) | 1 | 2 | 0 | 1 | 0 | 0 |
 | [basics/preview-26-70](../../docs/basics/preview-26-70.mdx) | 3 | 7 | 2 | 1 | 0 | 0 |
 | [basics/release-26-70](../../docs/basics/release-26-70.mdx) | 2 | 7 | 0 | 3 | 0 | 0 |

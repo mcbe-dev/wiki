@@ -1,212 +1,211 @@
 ---
 title: "패킷 생명주기, 상태 게이팅, 크기·속도 제한"
-description: "Windows BDS 1.26.71.1의 244개 패킷 방향 분류(C2S/S2C/양방향/미처리), allowIncomingPacketId 상태 게이팅, 1~6단계 접속 생명주기, 피어 스택(64 MiB 압축 해제 한도)과 수신~종료 인과 사슬, [conn+0x1a0] PacketViolationHandler·PacketViolationWarningPacket(156) 와이어 매핑, ServerAuthoritativeMovement, 핸들러별 제한, SubClientId, DisconnectFailReason(0..159), 라이브 속도 제한 실측과 reloadpacketlimitconfig 버그 분석"
+description: "Windows BDS 1.26.71.1의 244개 패킷 방향 분류(C2S/S2C/양방향/미처리), allowIncomingPacketId 상태 게이팅, 1~6단계 접속 생명주기, 피어 스택(64 MiB 압축 해제 한도), 위반 처리와 PacketViolationWarningPacket(156) 매핑, ServerAuthoritativeMovement, 핸들러별 제한, SubClientId, DisconnectFailReason(0..159), 속도 제한 실측과 reloadpacketlimitconfig 오류"
 sidebar_position: 12
 sources:
   - private-research
 ---
 
-이 문서는 Windows BDS `1.26.71.1` 정적 역분석(`native-notes/bds-1-26-71-packet-lifecycle.md`, `native-notes/bds-1-26-71-packet-limits-and-violations.md`, `native-notes/bds-1-26-71-packet-violations-deep.md`, `native-notes/bds-1-26-71-server-auth-movement.md`, `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`), 읽기 전용 클라이언트 교차 검증, 라이브 `reloadpacketlimitconfig` 실행 기록(`trials/server-join-and-chunks/bds-1-26-71-results.json`), 그리고 NetherNet 프로토콜 `2259` 라이브 와이어 프로브(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`)를 정리한 실무 레퍼런스다. 커스텀 서버, 프록시, 안티치트, 프로토콜 디버거를 구현할 때 어떤 패킷이 어느 상태에서 허용되고 어디에서 거부·제한·종료되는지 한눈에 확인할 수 있다.
+이 문서는 Windows BDS `1.26.71.1` 분석 기록(`native-notes/bds-1-26-71-packet-lifecycle.md`, `native-notes/bds-1-26-71-packet-limits-and-violations.md`, `native-notes/bds-1-26-71-packet-violations-deep.md`, `native-notes/bds-1-26-71-server-auth-movement.md`, `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`), 클라이언트 교차 확인, `reloadpacketlimitconfig` 실행 기록(`trials/server-join-and-chunks/bds-1-26-71-results.json`), NetherNet 프로토콜 2259 와이어 시험(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`)을 정리한 문서다. 커스텀 서버, 프록시, 안티치트, 프로토콜 디버거를 만들 때 어떤 패킷이 어느 상태에서 허용되고 어디에서 거부·제한·종료되는지 확인할 수 있다.
 
 :::info 표기 기준
-- **코드**: 바이너리 정적 분석에서 직접 확인된 코드·테이블·문자열 사실이다.
-- **실측**: 라이브 BDS `1.26.71.1` 실행 로그와 와이어 프로브(`reloadpacketlimitconfig`, NetherNet 접속, Suite E 속도 제한 버스트)에서 직접 확인된 결과다.
-- **실측 필요**: 정적 분석으로 위치를 찾지 못했거나 런타임 트래픽·설정으로 아직 검증하지 못한 항목이다.
-- 본문에 적힌 주소는 모두 **RVA**(PE VA는 `+0x140000000`)다.
+- **코드**: 바이너리 분석에서 직접 확인된 동작·테이블·문자열 사실이다.
+- **실측**: 라이브 BDS `1.26.71.1` 실행 로그와 와이어 시험(`reloadpacketlimitconfig`, NetherNet 접속, Suite E 속도 제한 버스트)에서 확인된 결과다.
+- **실측 필요**: 정적 분석으로 위치를 찾지 못했거나 실제 트래픽·설정으로 아직 검증하지 못한 항목이다.
+- 함수 주소(RVA), 어셈블리, 구조체 오프셋은 `native-notes/` 하위 노트에 따로 기록했다.
 :::
 
 ## 분석 범위와 기준 바이너리
 
-| 항목 | Windows BDS `1.26.71.1` | Windows Client `1.26.71.1` (교차 검증) |
+| 항목 | Windows BDS `1.26.71.1` | Windows Client `1.26.71.1` (교차 확인) |
 | --- | --- | --- |
-| 파일 크기 | `244,324,208` B | `342,161,224` B |
+| 파일 크기 | 244,324,208 B | 342,161,224 B |
 | SHA-256 | `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0` | `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD` |
-| `ImageBase` / `TimeDateStamp` | `0x140000000` / `0x6B1C5807` | `0x140000000` / `0x6B1C57C1` |
-| `NetEventCallback` 기본 vtable | `ServerNetworkHandler` `0xb89faa0` (`305`슬롯) | `ClientNetworkHandler` `0x104840f0` (`269`슬롯) |
-| 분석 방식 | 정적 읽기 전용 PE64 / Capstone `{코드}` | 정적 읽기 전용 PE64 교차 확인 `{코드}` |
+| `NetEventCallback` 슬롯 수 | `ServerNetworkHandler` 305슬롯 | `ClientNetworkHandler` 269슬롯 |
+| 분석 방식 | 정적 읽기 전용 PE64 `{코드}` | 정적 읽기 전용 PE64 교차 확인 `{코드}` |
 
-관련 `server.properties`·압축 파이프라인 상세는 `docs/server/protocol-basics.mdx`, `docs/server/performance.mdx`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/bds-1-26-71-chunks-and-limits.md`에 정리되어 있다.
+관련 `server.properties` 설정과 압축 파이프라인은 [protocol-basics.mdx](protocol-basics.mdx), [performance.mdx](performance.mdx), `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/bds-1-26-71-chunks-and-limits.md`에 있다.
 
 ## 패킷 수신부터 연결 종료까지의 인과 사슬
 
-`native-notes/bds-client-1-26-71-causal-chains-net-wg.md` 2절의 정적 인과 감사로 확정된 `NetworkConnection` 피어 래핑 구조와 수신 패킷이 연결 종료(`DisconnectFailReason`)에 도달하는 전체 게이트다 `{코드}`.
+`native-notes/bds-client-1-26-71-causal-chains-net-wg.md` 2절에서 확인한 `NetworkConnection` 피어 계층과 수신 패킷이 `DisconnectFailReason`에 도달하는 순서다 `{코드}`.
 
-### NetworkConnection 피어 스택 (0x12e5370)
+### NetworkConnection 피어 스택
 
-최외곽 피어는 `[conn+0x118]`에 저장되며, 아래 순서대로 안쪽 계층을 감싼다 `{코드}`.
+최외곽 피어부터 아래 순서로 안쪽 계층을 감싼다 `{코드}`.
 
-| 계층 | `NetworkConnection` 오프셋 | vtable RVA | 할당 크기 | 역할 / 한도 |
-| --- | --- | --- | --- | --- |
-| 1. 최외곽 진단 링 피어 | `[conn+0x108]` / `[conn+0x118]` | `0x0b8f6400` | `0xd08` | `receivePacket` `0x170d770 -> 0x170d260`. 수신(`+0x18`)·송신(`+0x688`) **3항목 링 버퍼**(항목당 `0x220` B, 최대 `0x100` B 미리보기). 드롭·킥 게이트 없음 |
-| 2. `BatchedNetworkPeer` | `[conn+0xe8]` | `0x0b8a6240` | `0x170` | ctor `0x133eb40`, `receivePacket` `0x133ff20`, `sendPacket` `0x133fc90`. `onNewOutgoingConnection`(`0x12f4cc3`)이 **`[BatchedPeer+0x70] = 0xa00000` (`10 MiB` 송신 버퍼 상한)** 설정 |
-| 3. `CompressedNetworkPeer` | `[conn+0xd8]` | `0x0b8a6b20` | `0x90` | `receivePacket` `0x13439e0`, `sendPacket` `0x1343250`. ctor(`0x12e5881..0x12e5887`)가 `enabled=0`(`+0x58`), `prefix=1`(`+0x59`), **`maxDecompressedSize = 0x4000000` (`64 MiB` = `67,108,864` B, `+0x60`)** 설정 |
-| 4. `EncryptedNetworkPeer` | `[conn+0xc8]` | `0x0b8a6bd0` | `0x100` | `receivePacket` `0x13667d0`. 암호화 트레일러(`[rax+0x28]`) 검증·제거; `decryptedLen <= trailerLen`(`0x1366895`)이면 오류 `2`(`BrokenData`) 반환 |
-| 5. 전송 계층 (`RakNet` / `NetherNet`) | 최내곽 | 전송 계층별 상이 | — | 원시 프레이밍 바이트 버퍼 |
+| 계층 | 구성 요소 | 역할 및 한도 |
+| --- | --- | --- |
+| 1 | 진단 링 피어 | 수신·송신 각 3항목 링 버퍼(항목당 544 B, 최대 256 B 미리보기). 드롭·종료 게이트 없음 |
+| 2 | `BatchedNetworkPeer` | 배치 프레이밍과 언팩 담당. 송신 버퍼 상한 10 MiB |
+| 3 | `CompressedNetworkPeer` | 배치 압축·해제 담당. zlib·snappy 공통 압축 해제 상한 64 MiB (67,108,864 B) |
+| 4 | `EncryptedNetworkPeer` | 암호화 트레일러 검증·제거. 복호화 길이가 트레일러 길이 이하이면 `BrokenData`(159) |
+| 5 | 전송 계층 (`RakNet` / `NetherNet`) | 원시 프레이밍 바이트 버퍼 |
 
-> **압축 해제 상한 정정**: BDS `1.26.71.1`의 **`CompressedNetworkPeer` (`+0x60`) 압축 해제 한도는 `10 MiB`가 아니라 `0x4000000` (`64 MiB`)**다. zlib(`0x1343b0a -> 0x126a390`, `r9 = [r14+0x60]`)과 snappy(`0x1343c3e: cmp rcx, [r14+0x60]; ja return 2`) 양쪽 모두 `64 MiB`를 강제한다 `{코드}`. `NetworkSystem`(`0x12f4cc3`)의 **`10 MiB` (`0xa00000`)** 상수는 **`[conn+0xe8]`(`BatchedNetworkPeer+0x70`, 송신 배치 버퍼 상한)**과 기본 패킷별 **`Packet::getMaxSize()`**(`0x00c3a7a0`)에 적용된다.
+압축 해제 상한은 10 MiB가 아니라 64 MiB다(zlib과 snappy 모두 동일) `{코드}`. 10 MiB 상한은 `BatchedNetworkPeer`의 송신 버퍼와 기본 `Packet::getMaxSize()`에 쓰인다.
 
 ### 수신~연결 종료 11단계 게이트
 
-| 단계 | RVA | 정확한 게이트 / 상수 | 실패 동작 / `DisconnectFailReason` |
+| 단계 | 위치 | 조건 및 상수 | 실패 시 동작 / `DisconnectFailReason` |
 | --- | --- | --- | --- |
-| 1. 전송 복호화 | `0x13667d0` (`EncryptedNetworkPeer`) | 암호화 활성(`[rsi+0x28] != 0`) 시 복호화 및 `decryptedLen > trailerLen`(`0x1366895`) 확인 | `2` 반환 → `_sortAndPacketizeEvents`(`0x12f2480`)가 `0x12f3450(..., 0x9f)` = **`BrokenData (159)`** 호출 |
-| 2. 배치 압축 해제 | `0x13439e0` (`CompressedNetworkPeer`) | `enabled == 1`(`+0x58`) 및 `prefix == 1`(`+0x59`)이면 1바이트 헤더(`0xff` raw, `0x00` zlib `0x126a390`/청크 `0x10000` B, `0x01` snappy `0x29840`/`0x2a960`) 판독. 두 알고리즘 모두 **`maxDecompressedSize = [r14+0x60] = 0x4000000` (`64 MiB`)** 강제 | 손상 스트림·알 수 없는 알고리즘·빈 버퍼·`> 64 MiB` 시 `2` 반환 → **`BrokenData (159)`** (`0x12f2480`) |
-| 3. 배치 언팩 (`BatchedNetworkPeer`) | `0x133ff20` | `readPos == end`(`0x133ff39`)까지 호출당 1항목씩 `ReadOnlyBinaryStream::getString`(`0x1265880`, `maxLen = -1`, `0x1340078`) 호출 | **배치당 최대 패킷 개수 하드코딩 상한 없음.** 길이 프리픽스 손상 시 `stream.failed` → `2` → **`BrokenData (159)`** |
-| 4. `_sortAndPacketizeEvents` 루프 페이싱 | `0x12f0219`, `0x12f0540`, `0x12f21b5` | 벽시계 타임슬라이스 예산 **`deadline = start + 0xf4240` ns (`1 ms`)**(`0x12f0219`). 패킷 처리 후 `0x12f21b5`에서 초과 시 `[rbp+0x4cf]`를 비우고 이번 호출의 드레인을 중단. 종료 대기 중(`[conn+0x199]==1`)에는 **`0x1dcd6500` ns (`500 ms`)** 유예(`0x12f0540`) | 킥이 아닌 다음 호출로 이연 |
-| 5. 패킷 헤더 디코드 | `0x12f0fdf..0x12f10f2` | VarUInt 헤더: `packetId = hdr & 0x3ff` (`0..1023`), `senderSubId = (hdr >> 10) & 3`, `targetSubId = (hdr >> 12) & 3`. 핸들러 슬롯 `[netSys + ((hdr>>7)&0x18) + 0x1e0]` 조회 | 슬롯이 null이고 `senderSubId == 0`(`0x12f1181`)이면 `0x12f3450(..., 0x29)` = **`Disconnected (41)`** |
-| 6. `allowIncomingPacketId` | `0x12f111f..0x12f117f` → `0x120e5f0` | **주 클라이언트(`r8d = 0`, `0x120e84a`)** 기준 상태 검사 후 Script API `IncomingPacketEvent`(`0x1811070 -> 0x18295b0`) 디스패치 | `0` 허용, **`1` 조용한 폐기**(로그·위반·킥 없음, `0x12f1167`), **`2` `Disconnected (41)`**(`0x12f1173`, 내부 호출은 `UnknownPacket (48)` @ `0x120e671` 또는 `UnexpectedPacket (49)` @ `0x120e8c2`) |
-| 7. `createPacket` 팩토리 | `0x12f1227` → `0x12e8120` | 점프 테이블 `0x0b8a5a00`, 경계 검사 `cmp edx, 0x170; ja nullptr` (`243`개 non-null, `324` 누락) | `nullptr`(`0x12f122d`)이면 디코드 건너뛰고 루프 계속(`sil = 1`, `0x12f126d`) |
-| 8. `Packet::checkIncomingSize` (`slot[4]`) | `0x12f138f..0x12f142b` → `0x1307830` | `0x12f50e0`이 `true`(`[netSys+0x100]` 플래그 + `vtable+0x78`)일 때만 활성. `payloadSize <= getMaxSize()` (`243`개 **`10 MiB`**, `CommandRequestPacket (77)`만 **`550 B`**) | 오류 `0x73` `"Server-bound packet too large! Type={} Size={}"`(`0xbb92f70`) 생성 후 `0x12f22d3 -> 0x12f1720`로 점프(`read()` 생략, 위반 핸들러 진입) |
-| 9. `Packet::read` (`slot[9]`) | `0x12f1431..0x12f184c` | `mClientSubId`(`[pkt+0x10]`) 기록, BinaryStream 또는 `CerealOnly(5)` 역직렬화, `isValid()`(커스텀 `16`개) 실행, `[rbp+0x260]`에 `readResult.ok` 저장 | 실패(`readResult.ok == 0`) 시 10단계로 전달 |
-| 10. `PacketViolationHandler::slot[1]` | `0x12f19a3..0x12f1d08` → `0x170cbc0` | `max(innerScorer, controllers[subClientId])`. **기형(`0x170d9f0`)**: 1회차에 `3`(`TerminatingConnection`), 정상 패킷에서 `expf(-dt_ms/200.0f)` 감쇠(하한 `500.0f`). **속도 제한(`0x1308dc0`)**: 비감쇠 `uint8` 카운터 `1->1, 2->2, 3->3, >=4->0` | 항상 **`onPacketViolationWarning`(`0x1208350`)** 호출 → **`PacketViolationWarningPacket (156)`**(`type=0, sev=internal-1`) 송신. `onPacketViolation`(`0x12080c0`)은 `sev==3`에서 **`KickedForExploit (56 / 0x38)`**(`0x120815f`) 종료 |
-| 11. 구체 핸들러 검증 | `ServerNetworkHandler::handle` | 패킷별 게임플레이 검사(예: `TextPacket` `512 B` 상한 / `[pkt+0x98]==1` → `UnexpectedPacket (49)`, `SubClientLoginPacket` → `116`/`150`/`54`, 스폰 후 `ResourcePackChunkRequestPacket` → `56`) | 패킷 폐기 또는 `0x11fcf40`으로 핸들러별 `DisconnectFailReason`(`0..159`) 종료 |
+| 1. 전송 복호화 | `EncryptedNetworkPeer` | 암호화가 켜져 있으면 복호화 후 `decryptedLen > trailerLen` 확인 | `BrokenData` (159) |
+| 2. 배치 압축 해제 | `CompressedNetworkPeer` | 헤더 1바이트(raw 255, zlib 0, snappy 1) 판독. 두 알고리즘 모두 64 MiB 상한 적용 | 손상 스트림·알 수 없는 알고리즘·빈 버퍼·64 MiB 초과 시 `BrokenData` (159) |
+| 3. 배치 언팩 | `BatchedNetworkPeer` | 스트림 끝까지 호출당 1항목씩 길이 프리픽스 기반 읽기 | 배치당 고정 패킷 개수 상한 없음. 길이 프리픽스 손상 시 `BrokenData` (159) |
+| 4. 루프 페이싱 | `_sortAndPacketizeEvents` | 벽시계 타임슬라이스 예산 1 ms. 종료 대기 중에는 500 ms 유예 | 연결 종료 없이 다음 호출로 이연 |
+| 5. 패킷 헤더 디코드 | `NetworkSystem` | VarUInt 헤더에서 `packetId`(0..1023), `senderSubId`(0..3), `targetSubId`(0..3) 추출 | 핸들러 슬롯이 비어 있고 `senderSubId == 0`이면 `Disconnected` (41) |
+| 6. 상태 게이팅 | `allowIncomingPacketId` | 주 클라이언트 기준 상태 검사 후 Script API `IncomingPacketEvent` 디스패치 | `0` 허용, `1` 조용한 폐기, `2` `Disconnected` (41)(내부 호출은 `UnknownPacket` 48 또는 `UnexpectedPacket` 49) |
+| 7. 패킷 생성 | `createPacket` | ID 0..368 범위 팩토리 조회(243개 등록, 324 누락) | 미등록 ID면 디코드 건너뛰고 루프 계속 |
+| 8. 크기 검사 | `Packet::checkIncomingSize` | 토글이 켜져 있을 때만 `payloadSize <= getMaxSize()` 검사(243개 10 MiB, `CommandRequestPacket` 77만 550 B) | 오류 코드 115(`"Server-bound packet too large! Type={} Size={}"`) 생성 후 `read()`를 생략하고 위반 핸들러로 이동 |
+| 9. 역직렬화·검증 | `Packet::read` / `isValid` | `mClientSubId` 기록, BinaryStream 또는 Cereal 역직렬화, 사용자 정의 `isValid()` 16종 실행 | 실패 시 10단계로 전달 |
+| 10. 위반 처리 | `PacketViolationHandler` | 기형 패킷 스코어러와 서브클라이언트별 속도 제한기 중 최댓값 채택 | 심각도 1~3 모두 `PacketViolationWarningPacket`(156) 송신. 심각도 3이면 `KickedForExploit` (56) |
+| 11. 핸들러 검증 | `ServerNetworkHandler::handle` | 패킷별 게임플레이 검사(`TextPacket` 512 B 상한, `SubClientLoginPacket` 조건 등) | 패킷 폐기 또는 핸들러별 `DisconnectFailReason` 종료 |
 
-**배치당 최대 패킷 수 결론** `{코드}`: `BatchedNetworkPeer::receivePacket`(`0x133ff20`)과 `NetworkSystem::_sortAndPacketizeEvents`(`0x12f00c0`) 어디에도 **배치당 최대 패킷 개수 정수 상한은 없다**. 실제 제한은 ① `CompressedNetworkPeer`의 **`64 MiB` (`0x4000000`)** 압축 해제 상한, ② `_sortAndPacketizeEvents`의 **`1 ms` (`0xf4240` ns)** 벽시계 드레인 예산, ③ `enable-packet-rate-limiter=true` 시 패킷별 `PacketSecurityController`(`BucketPacketLimitAlgorithm`) 속도 제한의 세 가지다. (`maxPacketsReceivedRate` 문자열 @ `0xbc1add3`은 텔레메트리/속도 통계용이며 배치 개수 제한이 아니다.)
+배치당 고정 패킷 개수 상한은 `BatchedNetworkPeer::receivePacket`과 `_sortAndPacketizeEvents` 어디에도 없다 `{코드}`. 실제 수신 한도는 64 MiB 압축 해제 상한, 1 ms 드레인 예산, `enable-packet-rate-limiter=true`일 때의 패킷별 속도 제한기 세 가지로 정해진다. (`maxPacketsReceivedRate` 문자열은 텔레메트리 통계용이다.)
 
 ## 패킷 목록과 방향 분류
 
 ### 스텁 제거와 집계 기준
 
-두 바이너리 모두 게임 클래스가 MSVC RTTI 없이(`/GR-`) 컴파일되었다. 따라서 `.rdata` 구조적 vtable 스캔과 `MinecraftPackets::createPacket(int)` 팩토리(BDS RVA `0x12e8120`, 점프 테이블 `0x0b8a5a00`, `0..368` 범위 `0x171`개 항목)를 교차 검증해 전체 패킷 집합과 방향을 추출했다 `{코드}`.
+두 바이너리 모두 MSVC RTTI 없이 컴파일되어 있으므로, `.rdata` 구조적 vtable 스캔과 `MinecraftPackets::createPacket(int)` 팩토리(ID 0..368)를 교차 확인해 전체 패킷 목록과 방향을 뽑았다 `{코드}`.
 
-- **vtable 수**: 두 바이너리 모두 **`244`개** 구체 `Packet` 서브클래스(최소 ID `1`, 최대 ID `367`, 차이 `0`)와 추상 베이스 `Packet` vtable(`0x0b892870`)을 공유한다.
-- **`createPacket` 팩토리 수**: **`243`개**가 non-null 팩토리 스텁으로 매핑된다(vtable 스캔 누락 `0`개). 모든 팩토리가 `.data`의 정적 `PacketHandlerDispatcherInstance<T>` 싱글턴(`0xdf56a70..0xdf571f8`, `242`개 싱글턴)을 `[pkt + 0x30]`에 채운다.
-- **팩토리 누락 1개**: **`324 (0x144) PlayerVideoCapturePacket`**(BDS vtable `0x0b9424b0`)은 두 바이너리 모두 vtable은 존재하지만 BDS `createPacket` 점프 테이블에서는 빠져 있다 `{코드}`. 클라이언트 `createPacket` 포함 여부는 미확인이다 `{실측 필요}`.
-- **BDS↔Client 오프셋 일치율**: `243 / 243` 고유 `NetEventCallback` 오프셋(중복 `0`개), 독립 교차 확인 **`186 / 186` 일치(불일치 `0`건)** `{코드}`.
+- **vtable 수**: 두 바이너리 모두 244개 구체 `Packet` 서브클래스(최소 ID 1, 최대 ID 367, 차이 없음)와 추상 베이스 `Packet` vtable을 공유한다.
+- **`createPacket` 팩토리 수**: 243개가 non-null 팩토리로 매핑된다(vtable 스캔 누락 없음).
+- **팩토리 누락 1개**: `PlayerVideoCapturePacket`(324)은 두 바이너리 모두 vtable이 있지만 BDS `createPacket` 테이블에서 빠져 있다 `{코드}`. 클라이언트 팩토리 포함 여부는 미확인이다 `{실측 필요}`.
+- **BDS↔Client 오프셋 일치율**: 243/243 고유 `NetEventCallback` 오프셋(중복 없음), 독립 교차 확인 186/186 일치 `{코드}`.
 
-실제 핸들러가 아닌 공통 no-op 스텁을 제거하면 양쪽 모두 중복된 실제 핸들러 타깃이 `0`개가 된다 `{코드}`.
+공통 no-op 스텁을 걷어 내면 양쪽 모두 중복된 실제 핸들러 타깃이 없다 `{코드}`.
 
-| 바이너리 | 스텁 RVA | 동작 | 슬롯 수 | 영향 패킷 |
-| --- | --- | --- | ---: | --- |
-| BDS | `0x00001290` | `ret` | `195` | 기본 미처리 `NetEventCallback::handle` |
-| BDS | `0x01238910` | `std::shared_ptr` 해제 후 `ret` | `5` | `21 UpdateBlock`, `29 UpdateAttributes`, `58 LevelChunk`, `110 UpdateBlockSynced`, `136 ClientCacheMissResponse` (실제 **S2C**) |
-| Client | `0x00001290` | `ret` | `65` | 기본 미처리 `NetEventCallback::handle` |
-| Client | `0x00e67aa0` | `std::shared_ptr` 해제 후 `ret` | `4` | `1 Login`, `94 SubClientLogin`, `360 ServerboundRegisterAudioContent`, `362 ServerboundRequestOnlineMusicPlayback` (실제 **C2S**) |
-| Client | `0x00080fa0` | `xor eax, eax; ret` | `1` | `8 ResourcePackClientResponse` (`getResourcePackResponseHandler`가 `nullptr` 반환) |
+| 바이너리 | 스텁 유형 | 슬롯 수 | 영향 패킷 |
+| --- | --- | ---: | --- |
+| BDS | 빈 `ret` 스텁 | 195 | 기본 미처리 `NetEventCallback::handle` |
+| BDS | `shared_ptr` 해제 스텁 | 5 | `21 UpdateBlock`, `29 UpdateAttributes`, `58 LevelChunk`, `110 UpdateBlockSynced`, `136 ClientCacheMissResponse` (실제 S2C) |
+| Client | 빈 `ret` 스텁 | 65 | 기본 미처리 `NetEventCallback::handle` |
+| Client | `shared_ptr` 해제 스텁 | 4 | `1 Login`, `94 SubClientLogin`, `360 ServerboundRegisterAudioContent`, `362 ServerboundRequestOnlineMusicPlayback` (실제 C2S) |
+| Client | `nullptr` 반환 스텁 | 1 | `8 ResourcePackClientResponse` |
 
-예외적 위임: **`ResourcePackClientResponsePacket (8)`** 디스패처(`0x131d990`)는 `NetEventCallback::+0x80`을 호출해 핸들러 객체를 얻은 뒤 vtable `+0x7f0`으로 위임한다. BDS는 `0x1238900`이 `[this + 0x4c0]`(`mResourcePackHandler`)을 반환하고, 클라이언트는 `nullptr`을 반환하므로 **C2S**로 분류된다 `{코드}`.
+`ResourcePackClientResponsePacket`(8) 디스패처는 `NetEventCallback`에서 리소스팩 응답 핸들러를 받아 위임한다. BDS는 `mResourcePackHandler`를 반환하고 클라이언트는 `nullptr`을 반환하므로 C2S로 분류했다 `{코드}`.
 
 ### 방향별 집계
 
 | 방향 | 의미 | 개수 |
 | --- | --- | ---: |
-| **C2S** | BDS만 처리 (`ServerNetworkHandler`) | **52** |
-| **S2C** | 클라이언트만 처리 (`ClientNetworkHandler`) | **151** |
-| **양방향 (Bidirectional)** | 양쪽 모두 서로 다른 실제 핸들러 보유 | **31** |
-| **미처리 / 내부 (Unhandled / Internal)** | 양쪽 모두 `0x1290` (`ret`) | **9** |
-| **`createPacket` 합계** | BDS `0x0b8a5a00` non-null (`0..368`) | **243** |
-| *vtable 전용 (위 합계 제외)* | `324 PlayerVideoCapturePacket` | *+1* |
+| C2S | BDS만 처리 (`ServerNetworkHandler`) | 52 |
+| S2C | 클라이언트만 처리 (`ClientNetworkHandler`) | 151 |
+| 양방향 | 양쪽 모두 서로 다른 실제 핸들러 보유 | 31 |
+| 미처리 / 내부 | 양쪽 모두 no-op 스텁 | 9 |
+| `createPacket` 합계 | BDS 팩토리 non-null (0..368) | 243 |
+| vtable 전용 (위 합계 제외) | `324 PlayerVideoCapturePacket` | +1 |
 
 ### C2S 패킷 전체 목록 (52개)
 
-| ID | Hex | 패킷 이름 | BDS 핸들러 RVA | 비고 |
-| ---: | --- | --- | --- | --- |
-| 1 | `0x001` | `LoginPacket` | `0x120eed0` | `disallowBatching=1`, CLI 스텁 `0xe67aa0` |
-| 4 | `0x004` | `ClientToServerHandshakePacket` | `0x121d900` | 암호화 핸드셰이크 완료 |
-| 8 | `0x008` | `ResourcePackClientResponsePacket` | `0x1238900` | `+0x80` → `[this+0x4c0]` vtable `+0x7f0` 위임 |
-| 33 | `0x021` | `InteractPacket` | `0x1229e70` | |
-| 34 | `0x022` | `BlockPickRequestPacket` | `0x1207c10` | |
-| 35 | `0x023` | `ActorPickRequestPacket` | `0x1207c70` | |
-| 66 | `0x042` | `SpawnExperienceOrbPacket` | `0x1203050` | |
-| 68 | `0x044` | `MapInfoRequestPacket` | `0x12035f0` | |
-| 69 | `0x045` | `RequestChunkRadiusPacket` | `0x1203140` | |
-| 77 | `0x04d` | `CommandRequestPacket` | `0x12012d0` | 유일한 `550 B` 크기 상한 |
-| 78 | `0x04e` | `CommandBlockUpdatePacket` | `0x1201470` | |
-| 84 | `0x054` | `ResourcePackChunkRequestPacket` | `0x1204630` | |
-| 90 | `0x05a` | `StructureBlockUpdatePacket` | `0x1206990` | |
-| 94 | `0x05e` | `SubClientLoginPacket` | `0x1218620` | `disallowBatching=1`, CLI 스텁 `0xe67aa0` |
-| 97 | `0x061` | `BookEditPacket` | `0x122f730` | |
-| 98 | `0x062` | `NpcRequestPacket` | `0x1231590` | |
-| 101 | `0x065` | `ModalFormResponsePacket` | `0x12093e0` | |
-| 113 | `0x071` | `SetLocalPlayerAsInitializedPacket` | `0x120a4f0` | 스폰 완료 게이트 |
-| 125 | `0x07d` | `LecternUpdatePacket` | `0x122f3f0` | |
-| 129 | `0x081` | `ClientCacheStatusPacket` | `0x121c590` | pending `0..2` 전체 허용 |
-| 131 | `0x083` | `MapCreateLockedCopyPacket` | `0x1203180` | |
-| 132 | `0x084` | `StructureTemplateDataRequestPacket` | `0x120a9d0` | |
-| 135 | `0x087` | `ClientCacheBlobStatusPacket` | `0x121c980` | |
-| 140 | `0x08c` | `SettingsCommandPacket` | `0x120b360` | |
-| 141 | `0x08d` | `AnvilDamagePacket` | `0x1231960` | |
-| 144 | `0x090` | `PlayerAuthInputPacket` | `0x122ce70` | |
-| 147 | `0x093` | `ItemStackRequestPacket` | `0x122b850` | |
-| 154 | `0x09a` | `PositionTrackingDBClientRequestPacket` | `0x122f690` | |
-| 175 | `0x0af` | `SubChunkRequestPacket` | `0x1231b70` | |
-| 178 | `0x0b2` | `CodeBuilderSourcePacket` | `0x1233130` | |
-| 184 | `0x0b8` | `RequestAbilityPacket` | `0x1233620` | |
-| 185 | `0x0b9` | `RequestPermissionsPacket` | `0x1233b00` | |
-| 193 | `0x0c1` | `RequestNetworkSettingsPacket` | `0x121d400` | 1단계 진입점 |
-| 194 | `0x0c2` | `GameTestRequestPacket` | `0x1209240` | |
-| 306 | `0x132` | `PlayerToggleCrafterSlotRequestPacket` | `0x122f230` | |
-| 312 | `0x138` | `ServerboundLoadingScreenPacket` | `0x1202600` | |
-| 315 | `0x13b` | `ServerboundDiagnosticsPacket` | `0x12026a0` | |
-| 321 | `0x141` | `ClientCameraAimAssistPacket` | `0x1205e50` | |
-| 322 | `0x142` | `ClientMovementPredictionSyncPacket` | `0x121d1a0` | |
-| 323 | `0x143` | `UpdateClientOptionsPacket` | `0x1202eb0` | |
-| 329 | `0x149` | `ServerboundPackSettingChangePacket` | `0x1202f50` | |
-| 332 | `0x14c` | `ServerboundDataStorePacket` | `0x12023f0` | |
-| 340 | `0x154` | `ResourcePacksReadyForValidationPacket` | `0x1205b10` | |
-| 342 | `0x156` | `PartyChangedPacket` | `0x121c670` | |
-| 343 | `0x157` | `ServerboundDataDrivenScreenClosedPacket` | `0x1202440` | |
-| 350 | `0x15e` | `PartyDestinationCookieResponsePacket` | `0x1204020` | |
-| 354 | `0x162` | `ServerboundStonecutterSetRecipePacket` | `0x12345e0` | |
-| 356 | `0x164` | `ServerboundMatchmakingCancelPacket` | `0x1202d20` | |
-| 358 | `0x166` | `ServerboundCursorItemDragPacket` | `0x122a780` | |
-| 360 | `0x168` | `ServerboundRegisterAudioContentPacket` | `0x122dfd0` | CLI 스텁 `0xe67aa0` |
-| 362 | `0x16a` | `ServerboundRequestOnlineMusicPlaybackPacket` | `0x122e3f0` | CLI 스텁 `0xe67aa0` |
-| 364 | `0x16c` | `PlayerToggleArmorVisibilityRequestPacket` | `0x122f160` | |
+| ID | 패킷 이름 | 비고 |
+| ---: | --- | --- |
+| 1 | `LoginPacket` | 배치 금지(`disallowBatching=true`) |
+| 4 | `ClientToServerHandshakePacket` | 암호화 핸드셰이크 완료 |
+| 8 | `ResourcePackClientResponsePacket` | `mResourcePackHandler`로 위임 |
+| 33 | `InteractPacket` | |
+| 34 | `BlockPickRequestPacket` | |
+| 35 | `ActorPickRequestPacket` | |
+| 66 | `SpawnExperienceOrbPacket` | |
+| 68 | `MapInfoRequestPacket` | |
+| 69 | `RequestChunkRadiusPacket` | |
+| 77 | `CommandRequestPacket` | 유일한 550 B 크기 상한 |
+| 78 | `CommandBlockUpdatePacket` | |
+| 84 | `ResourcePackChunkRequestPacket` | |
+| 90 | `StructureBlockUpdatePacket` | |
+| 94 | `SubClientLoginPacket` | 배치 금지(`disallowBatching=true`) |
+| 97 | `BookEditPacket` | |
+| 98 | `NpcRequestPacket` | |
+| 101 | `ModalFormResponsePacket` | |
+| 113 | `SetLocalPlayerAsInitializedPacket` | 스폰 완료 게이트 |
+| 125 | `LecternUpdatePacket` | |
+| 129 | `ClientCacheStatusPacket` | pending 0..2 전체 허용 |
+| 131 | `MapCreateLockedCopyPacket` | |
+| 132 | `StructureTemplateDataRequestPacket` | |
+| 135 | `ClientCacheBlobStatusPacket` | |
+| 140 | `SettingsCommandPacket` | |
+| 141 | `AnvilDamagePacket` | |
+| 144 | `PlayerAuthInputPacket` | |
+| 147 | `ItemStackRequestPacket` | |
+| 154 | `PositionTrackingDBClientRequestPacket` | |
+| 175 | `SubChunkRequestPacket` | |
+| 178 | `CodeBuilderSourcePacket` | |
+| 184 | `RequestAbilityPacket` | |
+| 185 | `RequestPermissionsPacket` | |
+| 193 | `RequestNetworkSettingsPacket` | 1단계 진입점 |
+| 194 | `GameTestRequestPacket` | |
+| 306 | `PlayerToggleCrafterSlotRequestPacket` | |
+| 312 | `ServerboundLoadingScreenPacket` | |
+| 315 | `ServerboundDiagnosticsPacket` | |
+| 321 | `ClientCameraAimAssistPacket` | |
+| 322 | `ClientMovementPredictionSyncPacket` | |
+| 323 | `UpdateClientOptionsPacket` | |
+| 329 | `ServerboundPackSettingChangePacket` | |
+| 332 | `ServerboundDataStorePacket` | |
+| 340 | `ResourcePacksReadyForValidationPacket` | |
+| 342 | `PartyChangedPacket` | |
+| 343 | `ServerboundDataDrivenScreenClosedPacket` | |
+| 350 | `PartyDestinationCookieResponsePacket` | |
+| 354 | `ServerboundStonecutterSetRecipePacket` | |
+| 356 | `ServerboundMatchmakingCancelPacket` | |
+| 358 | `ServerboundCursorItemDragPacket` | |
+| 360 | `ServerboundRegisterAudioContentPacket` | |
+| 362 | `ServerboundRequestOnlineMusicPlaybackPacket` | |
+| 364 | `PlayerToggleArmorVisibilityRequestPacket` | |
 
 ### 양방향 패킷 전체 목록 (31개)
 
-| ID | Hex | 패킷 이름 | BDS 핸들러 RVA | CLI 핸들러 RVA |
-| ---: | --- | --- | --- | --- |
-| 5 | `0x005` | `DisconnectPacket` | `0x121c0e0` | `0x3f07d40` |
-| 9 | `0x009` | `TextPacket` | `0x11fda40` | `0x79f6d20` |
-| 27 | `0x01b` | `ActorEventPacket` | `0x122a5c0` | `0x79fa0d0` |
-| 30 | `0x01e` | `InventoryTransactionPacket` | `0x122ba80` | `0x3f1c1a0` |
-| 31 | `0x01f` | `MobEquipmentPacket` | `0x1229a90` | `0x3f181d0` |
-| 36 | `0x024` | `PlayerActionPacket` | `0x122a7e0` | `0x7a1f190` |
-| 44 | `0x02c` | `AnimatePacket` | `0x122a460` | `0x3f18da0` |
-| 45 | `0x02d` | `RespawnPacket` | `0x120c0d0` | `0x79fa8c0` |
-| 47 | `0x02f` | `ContainerClosePacket` | `0x122b980` | `0x3f197f0` |
-| 48 | `0x030` | `PlayerHotbarPacket` | `0x122bda0` | `0x3f1c370` |
-| 56 | `0x038` | `BlockActorDataPacket` | `0x122be10` | `0x3f17b10` |
-| 60 | `0x03c` | `SetDifficultyPacket` | `0x1207d70` | `0x3f10f90` |
-| 62 | `0x03e` | `SetPlayerGameTypePacket` | `0x122d490` | `0x79ff410` |
-| 64 | `0x040` | `SimpleEventPacket` | `0x122dde0` | `0x79fa830` |
-| 74 | `0x04a` | `BossEventPacket` | `0x1205b30` | `0x7a0f020` |
-| 75 | `0x04b` | `ShowCreditsPacket` | `0x1204430` | `0x7a0f640` |
-| 93 | `0x05d` | `PlayerSkinPacket` | `0x122e520` | `0x3f20720` |
-| 105 | `0x069` | `SetDefaultGameTypePacket` | `0x122d570` | `0x3f1c550` |
-| 109 | `0x06d` | `LabTablePacket` | `0x12317e0` | `0x7a18bd0` |
-| 115 | `0x073` | `NetworkStackLatencyPacket` | `0x120a4c0` | `0x3f20f00` |
-| 123 | `0x07b` | `LevelSoundEventPacket` | `0x122d9b0` | `0x79faa00` |
-| 138 | `0x08a` | `EmotePacket` | `0x120b9a0` | `0x79fc3f0` |
-| 139 | `0x08b` | `MultiplayerSettingsPacket` | `0x1200b20` | `0x7a1c270` |
-| 151 | `0x097` | `UpdatePlayerGameTypePacket` | `0x122d550` | `0x79ff530` |
-| 152 | `0x098` | `EmoteListPacket` | `0x120b5b0` | `0x79fbd50` |
-| 177 | `0x0b1` | `ScriptMessagePacket` | `0x1203a40` | `0x7a15800` |
-| 190 | `0x0be` | `EditorNetworkPacket` | `0x1208540` | `0x7a1ecb0` |
-| 307 | `0x133` | `SetPlayerInventoryOptionsPacket` | `0x1209340` | `0x79fde10` |
-| 351 | `0x15f` | `SetPlayerFurnaceOptionsPacket` | `0x1209380` | `0x79fde50` |
-| 361 | `0x169` | `ChatPacket` | `0x11ffb10` | `0x79f8630` |
-| 367 | `0x16f` | `VirtualContainerClosePacket` | `0x122ba30` | `0x7a11610` |
+| ID | 패킷 이름 |
+| ---: | --- |
+| 5 | `DisconnectPacket` |
+| 9 | `TextPacket` |
+| 27 | `ActorEventPacket` |
+| 30 | `InventoryTransactionPacket` |
+| 31 | `MobEquipmentPacket` |
+| 36 | `PlayerActionPacket` |
+| 44 | `AnimatePacket` |
+| 45 | `RespawnPacket` |
+| 47 | `ContainerClosePacket` |
+| 48 | `PlayerHotbarPacket` |
+| 56 | `BlockActorDataPacket` |
+| 60 | `SetDifficultyPacket` |
+| 62 | `SetPlayerGameTypePacket` |
+| 64 | `SimpleEventPacket` |
+| 74 | `BossEventPacket` |
+| 75 | `ShowCreditsPacket` |
+| 93 | `PlayerSkinPacket` |
+| 105 | `SetDefaultGameTypePacket` |
+| 109 | `LabTablePacket` |
+| 115 | `NetworkStackLatencyPacket` |
+| 123 | `LevelSoundEventPacket` |
+| 138 | `EmotePacket` |
+| 139 | `MultiplayerSettingsPacket` |
+| 151 | `UpdatePlayerGameTypePacket` |
+| 152 | `EmoteListPacket` |
+| 177 | `ScriptMessagePacket` |
+| 190 | `EditorNetworkPacket` |
+| 307 | `SetPlayerInventoryOptionsPacket` |
+| 351 | `SetPlayerFurnaceOptionsPacket` |
+| 361 | `ChatPacket` |
+| 367 | `VirtualContainerClosePacket` |
 
 ### 미처리·내부 패킷 목록 (9개)
 
-`ServerNetworkHandler`와 `ClientNetworkHandler` 양쪽 모두 `0x1290`(`ret`)인 패킷이다 `{코드}`. 일부는 전송·위반 계층(`PacketViolationWarningPacket (156)` 등)에서 직접 송신·처리되거나 로그만 남긴다.
+`ServerNetworkHandler`와 `ClientNetworkHandler` 양쪽 모두 no-op 스텁인 패킷이다 `{코드}`. 일부는 전송·위반 계층(`PacketViolationWarningPacket` 등)에서 직접 송신한다.
 
-- `89 (0x059) AddBehaviorTreePacket`
-- `92 (0x05c) PurchaseReceiptPacket`
-- `102 (0x066) ServerSettingsRequestPacket`
-- `155 (0x09b) DebugInfoPacket`
-- `156 (0x09c) PacketViolationWarningPacket`
-- `164 (0x0a4) ClientboundDebugRendererPacket`
-- `171 (0x0ab) CreatePhotoPacket`
-- `182 (0x0b6) ChangeMobPropertyPacket`
-- `195 (0x0c3) GameTestResultsPacket`
+- `89 AddBehaviorTreePacket`
+- `92 PurchaseReceiptPacket`
+- `102 ServerSettingsRequestPacket`
+- `155 DebugInfoPacket`
+- `156 PacketViolationWarningPacket`
+- `164 ClientboundDebugRendererPacket`
+- `171 CreatePhotoPacket`
+- `182 ChangeMobPropertyPacket`
+- `195 GameTestResultsPacket`
 
 ### S2C 패킷 도메인별 요약 (151개)
 
-BDS는 `0x1290`(또는 `21, 29, 58, 110, 136`의 `0x1238910` 해제 스텁)이고, 클라이언트만 고유 핸들러를 갖는다 `{코드}`.
+BDS는 no-op(또는 `21, 29, 58, 110, 136`의 해제 스텁)이고, 클라이언트만 고유 핸들러를 갖는다 `{코드}`.
 
 | 도메인 | 개수 | 패킷 ID (이름) |
 | --- | ---: | --- |
@@ -220,10 +219,10 @@ BDS는 `0x1290`(또는 `21, 29, 58, 110, 136`의 `0x1238910` 해제 스텁)이�
 
 ### 배치 금지 패킷 (disallowBatching)
 
-`Packet::disallowBatching()`(`slot[10]`)은 `244`개 중 **`242`개**가 `false`(`0x0005ab80`)를 반환하며, 오직 다음 **`2`개만 `true`(`0x000bb1b0`)**를 반환한다 `{코드}`.
+244개 패킷 중 `Packet::disallowBatching()`은 242개가 `false`이고 다음 2개만 `true`다 `{코드}`.
 
-- **`LoginPacket (1)`** (vtable `0x0b8f69e0`)
-- **`SubClientLoginPacket (94)`** (vtable `0x0b904ab0`)
+- `LoginPacket` (1)
+- `SubClientLoginPacket` (94)
 
 프록시나 커스텀 서버가 이 두 패킷을 다른 게임 패킷과 한 배치에 묶어 보내면 프로토콜 위반으로 처리될 수 있다.
 
@@ -231,122 +230,116 @@ BDS는 `0x1290`(또는 `21, 29, 58, 110, 136`의 `0x1238910` 해제 스텁)이�
 
 ### 반환 코드와 연결 종료 사유
 
-`ServerNetworkHandler::allowIncomingPacketId`(RVA **`0x120e5f0..0x120e9ba`**, 보조 vtable `0xb89fae8`, 오프셋 `+0x78`)가 수신 패킷의 상태 허용 여부를 판정한다 `{코드}`.
+`ServerNetworkHandler::allowIncomingPacketId`가 수신 패킷의 상태 허용 여부를 판정한다 `{코드}`.
 
 | 반환 값 | 의미 | 후속 동작 |
 | ---: | --- | --- |
-| `0` | 허용 | `0x12f1213`으로 진행해 정상 디코드·디스패치 |
-| `1` | **조용한 폐기 (Silent Drop)** | `0x120e77e -> 0x1811070`이 `[r15+0xa0]` vtable `+0x638`을 통해 `IncomingPacketEvent`(`0x18295b0`, `0xc0` B, vtable `0x0b8fb8d0`)를 디스패치하고, 리스너가 취소하면(`r12d == 0`) `1`을 반환한다(`0x120e820`). 호출자 `0x12f111f..0x12f1213`은 `1`을 받으면 로그·`PacketViolationHandler` 호출·`PacketViolationWarning(156)`·종료 없이 `0x12f11a2`로 점프해 조용히 폐기한다 |
-| `2` | 하드 거부 | `ServerNetworkHandler::disconnectClientWithMessage`(`0x11fcf40`)를 호출하고, 호출자 `0x12f1164..0x12f117f`도 `0x12f3450(networkSystem, conn, 41)`(`Disconnected`)을 호출한 뒤 종료한다 |
+| 0 | 허용 | 정상 디코드·디스패치로 진행 |
+| 1 | 조용한 폐기 | `IncomingPacketEvent` 리스너가 취소한 경우. 로그, 위반 처리, 경고 패킷, 종료 없이 폐기 |
+| 2 | 거부 및 종료 | `disconnectClientWithMessage` 호출 후 호출자도 `Disconnected`(41)로 연결 종료 |
 
-> **기준선 정정 (`native-notes/bds-1-26-71-packet-lifecycle.md` 2절 대비)**: `allowIncomingPacketId` 내부의 `0x120e77e -> 0x1811070` 호출은 `packetlimitconfig.json` 속도 제한 검사가 **아니라** `IncomingPacketEvent` 코디네이터 디스패치다 `{코드}`. 실제 `packetlimitconfig.json` 속도 제한은 `PacketViolationHandler::slot[1]`(`0x170cbc0`)이 호출하는 `PacketSecurityController::slot[0]`(`0x1308dc0`)에서 수행된다.
+`allowIncomingPacketId` 내부의 외부 호출은 `packetlimitconfig.json` 속도 제한 검사가 아니라 Script API의 `IncomingPacketEvent` 디스패치다 `{코드}`. 실제 `packetlimitconfig.json` 속도 제한은 `PacketViolationHandler` 안의 `PacketSecurityController`에서 처리한다.
 
-`disconnectClientWithMessage`에 전달되는 `DisconnectFailReason` 코드 `{코드}`:
-- `packetId >= 0x170 (368)`: **`0x30 (48)` `UnknownPacket`** (`0x120e671`)
-- 현재 인증·핸드셰이크 상태에서 허용되지 않은 패킷: **`0x31 (49)` `UnexpectedPacket`** (`0x120e8c2`)
+전달되는 `DisconnectFailReason` 코드 `{코드}`:
+- `packetId >= 368`: `48` (`UnknownPacket`)
+- 현재 상태에서 허용되지 않은 패킷: `49` (`UnexpectedPacket`)
 
-전체 `0..159` `DisconnectFailReason` 핵심 매핑은 아래 [DisconnectFailReason 핵심 매핑 (0..159)](#key-disconnectfailreason-mapping-0159) 절에 정리했다.
+주요 `DisconnectFailReason` 매핑은 [DisconnectFailReason 핵심 매핑 (0..159)](#key-disconnectfailreason-mapping-0159)에 정리했다.
 
 ### 상태별 허용 패킷 집합
 
-게이팅 함수는 비트마스크 **`0x112`**(`{1, 4, 8}`)와 `0x54 (84)`, `0xc1 (193)`을 사용해 다음 표대로 필터링한다 `{코드}`.
-
-| 연결 상태 (`0x120e5f0`) | 조건 | 정확히 허용되는 패킷 ID | 그 외 패킷 수신 시 |
+| 연결 상태 | 조건 | 허용되는 패킷 ID | 그 외 패킷 수신 시 |
 | --- | --- | --- | --- |
-| **모든 상태** | `packetId >= 368 (0x170)` | 없음 | 종료 코드 `0x30 (48)`, 반환 `2` |
-| **미인증 / 로그인 전** | `ServerPlayer` 없음 & pending 클라이언트 없음 | **`{1, 5, 115, 193}`** (`Login`, `Disconnect`, `NetworkStackLatency`, `RequestNetworkSettings`) | 종료 코드 `0x31 (49)`, 반환 `2` |
-| **Pending `state == 0`** | 암호화 핸드셰이크 (`[client+0x1e8] == 0`) | **`{4, 5, 115, 129}`** (`ClientToServerHandshake`, `Disconnect`, `NetworkStackLatency`, `ClientCacheStatus`) | 종료 코드 `0x31 (49)`, 반환 `2` |
-| **Pending `state == 1`** | 리소스팩 협상 (`[client+0x1e8] == 1`) | **`{5, 8, 84, 115, 129}`** (`Disconnect`, `ResourcePackClientResponse`, `ResourcePackChunkRequest`, `NetworkStackLatency`, `ClientCacheStatus`) | 종료 코드 `0x31 (49)`, 반환 `2` |
-| **Pending `state == 2`** | 인증 완료 / 스폰 중 (`[client+0x1e8] == 2`) | `< 368` 전체 중 **`{1, 4, 8, 84, 193}` 제외** | 종료 코드 `0x31 (49)`, 반환 `2` |
-| **활성 플레이** | `(netId, subClientId)`에 `ServerPlayer` 존재 | `< 368` 전체 중 **`{1, 4, 8, 84, 193}` 제외** (`94 SubClientLogin` 허용) | 종료 코드 `0x31 (49)`, 반환 `2` |
-| **Pending `state > 2`** | 비정상 pending 상태 | **`{5, 115, 129}`** 만 허용 | 종료 코드 `0x31 (49)`, 반환 `2` |
+| 모든 상태 | `packetId >= 368` | 없음 | 종료 코드 48, 반환 2 |
+| 미인증 / 로그인 전 | `ServerPlayer` 없음, pending 없음 | `{1, 5, 115, 193}` (`Login`, `Disconnect`, `NetworkStackLatency`, `RequestNetworkSettings`) | 종료 코드 49, 반환 2 |
+| Pending `state == 0` | 암호화 핸드셰이크 | `{4, 5, 115, 129}` (`ClientToServerHandshake`, `Disconnect`, `NetworkStackLatency`, `ClientCacheStatus`) | 종료 코드 49, 반환 2 |
+| Pending `state == 1` | 리소스팩 협상 | `{5, 8, 84, 115, 129}` (`Disconnect`, `ResourcePackClientResponse`, `ResourcePackChunkRequest`, `NetworkStackLatency`, `ClientCacheStatus`) | 종료 코드 49, 반환 2 |
+| Pending `state == 2` | 인증 완료 / 스폰 중 | `< 368` 전체 중 `{1, 4, 8, 84, 193}` 제외 | 종료 코드 49, 반환 2 |
+| 활성 플레이 | `(netId, subClientId)`에 `ServerPlayer` 존재 | `< 368` 전체 중 `{1, 4, 8, 84, 193}` 제외 (`94 SubClientLogin` 허용) | 종료 코드 49, 반환 2 |
+| Pending `state > 2` | 비정상 pending 상태 | `{5, 115, 129}` 만 허용 | 종료 코드 49, 반환 2 |
 
 ## 1~6단계 패킷 생명주기 매트릭스
 
 ### 단계별 전체 흐름
 
-| 단계 | 핵심 전환 | 주요 C2S | 주요 S2C | 핵심 RVA / 게이트 |
-| --- | --- | --- | --- | --- |
-| **1. 전송 & 설정** | 프로토콜 확인, 압축 활성화 | `193 RequestNetworkSettings` | `143 NetworkSettings` (또는 `2 PlayStatus(1\|2)`) | `0x121d400`, 프로토콜 `2259 (0x8d3)` |
-| **2. 인증 & 암호화** | 로그인 검증, 선택적 암호화 | `1 Login`, `4 ClientToServerHandshake` | `3 ServerToClientHandshake`, `2 PlayStatus(0)` | `0x120eed0` / `0x1215570` → `0x121d900` → `0x1217090` |
-| **3. 리소스팩 & 캐시** | 팩 목록·청크·스택 협상 | `8 ResourcePackClientResponse`, `84 ResourcePackChunkRequest`, `129 ClientCacheStatus` | `6 ResourcePacksInfo`, `82 DataInfo`, `83 ChunkData`, `7 ResourcePackStack` | `0x1238900` → `[this+0x4c0] +0x7f0`, `0x121f010` |
-| **4. 월드 초기화 & 스폰** | 레지스트리·월드·청크·스폰 | `312 ServerboundLoadingScreen`, `113 SetLocalPlayerAsInitialized` | 22개 `_sendLevelData` + 7개 `_sendAdditionalLevelData` + `76 AvailableCommands` + `2 PlayStatus(3)` | `0x121ff40` → `0x1223620` → `0x121fde7` / `0x12371c0`, `0x185cd80` |
-| **5. 활성 플레이** | 게임플레이 7개 도메인 | 이동·전투·인벤토리·명령·UI 등 | 월드·엔티티·상태·응답 등 | `ServerPlayer` 존재 상태 (`allowIncomingPacketId`) |
-| **6. SubClient** | 분할 화면/보조 클라이언트 | `94 SubClientLogin` | `SubClientId != 0` 대상 `76 AvailableCommands` 등 | `0x1218620`, `0x124db00`, `[pkt+0x10]` |
+| 단계 | 핵심 전환 | 주요 C2S | 주요 S2C |
+| --- | --- | --- | --- |
+| 1. 전송 & 설정 | 프로토콜 확인(2259), 압축 활성화 | `193 RequestNetworkSettings` | `143 NetworkSettings` (또는 `2 PlayStatus(1\|2)`) |
+| 2. 인증 & 암호화 | 로그인 검증, 선택적 암호화 | `1 Login`, `4 ClientToServerHandshake` | `3 ServerToClientHandshake`, `2 PlayStatus(0)` |
+| 3. 리소스팩 & 캐시 | 팩 목록·청크·스택 협상 | `8 ResourcePackClientResponse`, `84 ResourcePackChunkRequest`, `129 ClientCacheStatus` | `6 ResourcePacksInfo`, `82 DataInfo`, `83 ChunkData`, `7 ResourcePackStack` |
+| 4. 월드 초기화 & 스폰 | 레지스트리·월드·청크·스폰 | `312 ServerboundLoadingScreen`, `113 SetLocalPlayerAsInitialized` | `_sendLevelData` 22개 + `_sendAdditionalLevelData` 7개 + `76 AvailableCommands` + `2 PlayStatus(3)` |
+| 5. 활성 플레이 | 게임플레이 7개 도메인 | 이동·전투·인벤토리·명령·UI 등 | 월드·엔티티·상태·응답 등 |
+| 6. SubClient | 분할 화면 / 보조 클라이언트 | `94 SubClientLogin` | `SubClientId != 0` 대상 `76 AvailableCommands` 등 |
 
 ### 1단계: 전송 계층과 NetworkSettings
 
-`ServerNetworkHandler::handle(RequestNetworkSettingsPacket)`(`0x121d400..0x121d7f8`, vtable `0xb89fca8`)는 `[pkt + 0x30]`의 프로토콜 번호를 **`0x8d3` (`2259`)**와 비교한다 `{코드}`. NetherNet 라이브 와이어 프로브(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite A)에서도 `RequestNetworkSettings(193)`(`proto=2259`) → `NetworkSettings(143)`(`alg=zlib thres=1 sctp=0`) 교환이 확인됐다 `{실측}`.
+`ServerNetworkHandler::handle(RequestNetworkSettingsPacket)`은 프로토콜 번호를 2259와 비교한다 `{코드}`. NetherNet 라이브 와이어 시험(Suite A)에서도 `RequestNetworkSettings`(193, 프로토콜 2259) → `NetworkSettings`(143, `alg=zlib`, `thres=1`, `sctp=0`) 교환을 확인했다 `{실측}`.
 
-- **불일치 시**: `PlayStatusPacket (2)`(구버전 `1`, 신버전 `2`)를 보낸 뒤 `disconnectClientWithMessage`(`0x11fcf40`)로 종료한다(종료 코드: `<= 0x8d2`는 **`0x23 (35)`**, `> 0x8d3`은 **`0x22 (34)`**).
-- **일치 시**:
-  1. `[this + 0xc0]`에서 압축 임계값(`+0x22c`), 압축 알고리즘(`+0x22e`), 클라이언트 스로틀(`+0x230..+0x234`), SCTP 복구 프로필(`+0x23a`)을 읽는다.
-  2. 압축을 켜기 **전에** `NetworkSettingsPacket (143)`을 먼저 송신한다(`0x121d4cd..0x121d510`).
-  3. 피어(`[conn + 0x118]`) vtable `+0x20`(`0x121d79d`)에 **압축 활성화 지연 람다**(vtable `0xb8a0780`, 함수 `0x124f2b0`)를 큐잉해 이후 패킷부터 협상된 임계값·알고리즘을 적용한다.
+- **불일치 시**: `PlayStatusPacket`(2, 구버전 1 / 신버전 2)을 보낸 뒤 `35`(`OutdatedClient`, 2258 이하) 또는 `34`(`OutdatedServer`, 2259 초과)로 연결을 끊는다.
+- **일치 시**: 압축 임계값, 알고리즘, 클라이언트 스로틀, SCTP 복구 프로필을 읽어 압축을 켜기 전에 `NetworkSettingsPacket`(143)을 먼저 보낸다. 이후 피어에 지연 람다를 등록해 다음 배치부터 협상된 설정을 적용한다.
 
 ### 2단계: 인증과 암호화 핸드셰이크
 
-- `LoginPacket (1)`은 `disallowBatching() = true`이며, 핸들러(`0x120eed0` → `0x1215570..0x12168bf`)가 암호화 활성 시 `ServerToClientHandshakePacket (3)`을 전송한다(`0x1216326`, `0x12166b5`, `0x1216dfc`) `{코드}`.
-- 암호화를 건너뛰는 경로는 `0x1215a9b`에서 곧바로 `_onClientAuthenticated`(`0x1217090`)를 호출한다.
-- 암호화를 수행하는 경우 클라이언트는 pending `state == 0` 상태에서 `ClientToServerHandshakePacket (4)`를 보내고, `0x121d900`이 `_onClientAuthenticated`(`0x1217090`)를 호출한다.
-- `_onClientAuthenticated`는 `PlayStatusPacket (2)` 상태 **`0` (`LoginSuccess`)**을 전송한 뒤(`0x1217508..0x1217540`) CDN 값 검사를 거쳐 3단계 `ResourcePacksInfoPacket (6)`으로 넘어간다 `{코드}`.
-- NetherNet 라이브 프로브(Suite A, `DisableEncryption=true`, 앱 계층 암호화 없음)에서도 BDS가 `ServerToClientHandshake(3)`(`428 B`)을 먼저 보내고 클라이언트가 `ClientToServerHandshake(4)`(`2 B`)로 응답한 뒤 `PlayStatus(0)`으로 진행함이 확인됐다 `{실측}`.
+- `LoginPacket`(1)은 배치 금지 패킷이며, 암호화가 활성화된 경우 서버가 `ServerToClientHandshakePacket`(3)을 보낸다 `{코드}`.
+- 암호화를 건너뛰면 바로 `_onClientAuthenticated`로 진행한다.
+- 암호화를 수행하면 클라이언트가 pending `state == 0`에서 `ClientToServerHandshakePacket`(4)을 보낸 뒤 `_onClientAuthenticated`로 진행한다.
+- `_onClientAuthenticated`는 `PlayStatusPacket`(2) 상태 0(`LoginSuccess`)을 보낸 뒤 CDN 설정을 확인하고 3단계로 넘어간다 `{코드}`.
+- 라이브 NetherNet 시험(Suite A, `DisableEncryption=true`)에서도 BDS가 `ServerToClientHandshake`(3, 428 B)를 먼저 보내고 클라이언트가 `ClientToServerHandshake`(4, 2 B)로 응답한 뒤 `PlayStatus`(0)로 진행했다 `{실측}`.
 
 ### 3단계: 리소스팩 협상과 캐시
 
-- `_onClientAuthenticated`가 `ResourcePacksInfoPacket (6)`을 보낸다(`0x1217e5b..0x1217e8a`).
-- Pending `state == 1`에서 허용되는 `ResourcePackClientResponsePacket (8)`은 `NetEventCallback::+0x80`(`0x1238900`)을 통해 `mResourcePackHandler`(`[this + 0x4c0]`) vtable `+0x7f0`으로 위임된다 `{코드}`. 구체 `mResourcePackHandler` 구현체의 `Refused/SendPacks/HaveAllPacks/Completed` 분기는 정적 분석에서 미추적 상태다 `{실측 필요}`. 라이브 Suite C에서 `texturepack-required=true` + `PackResponseRefused` 전송 시 `DisconnectFailReason = 54 (MissingClient)`로 종료됨이 확인됐다 `{실측}`.
-- `ResourcePackStackPacket (7)`은 `0x121f010..0x121f477`(`0x121f442`)에서 생성·전송되며, `ResourcePacksInfoPacket (6)` 재전송 경로는 `0x121edba`에 있다.
-- `ClientCacheStatusPacket (129)`(핸들러 `0x121c590`)는 pending `state 0, 1, 2`와 활성 플레이 모두에서 허용된다 `{코드}`.
+- `_onClientAuthenticated`가 `ResourcePacksInfoPacket`(6)을 보낸다.
+- Pending `state == 1`에서 받는 `ResourcePackClientResponsePacket`(8)은 `mResourcePackHandler`로 위임된다 `{코드}`. 내부 `Refused/SendPacks/HaveAllPacks/Completed` 분기는 정적 분석에서 추적하지 않았다 `{실측 필요}`. 라이브 Suite C에서 `texturepack-required=true` 상태에서 `Refused`를 보내면 `DisconnectFailReason = 54`(`MissingClient`)로 종료됨을 확인했다 `{실측}`.
+- `ClientCacheStatusPacket`(129)은 pending `state 0, 1, 2`와 활성 플레이 모두에서 허용된다 `{코드}`.
 
 ### 4단계: 월드 초기화와 스폰 버스트
 
-`0x121fd50`과 `0x1235660` 두 경로 모두 **`_sendLevelData`(`0x121ff40`) → `_sendAdditionalLevelData`(`0x1223620`) → `AvailableCommandsPacket (76)`** 순서를 고정으로 호출한다 `{코드}`. 런타임 조건 분기와 패킷 간 배치 플러시 경계는 미검증이다 `{실측 필요}`.
+서버는 `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket`(76) 순서로 월드 초기화 패킷을 보낸다 `{코드}`. 런타임 조건 분기와 배치 플러시 경계는 아직 실측하지 않았다 `{실측 필요}`.
 
-**`_sendLevelData` (`0x121ff40..0x1222b8c`) 정적 명령어 순서 — `22`개 패킷** `{코드}`:
+`_sendLevelData` 정적 명령어 순서 (22개) `{코드}`:
 
-| 순서 | 위치 RVA | 패킷 (ID) | 비고 |
-| ---: | --- | --- | --- |
-| 1 | `0x1220354` | `DimensionDataPacket (180)` | 빌더 `0x2b3dfc0` |
-| 2 | `0x1220460` | `JigsawStructureDataPacket (313)` | 빌더 `0x32b2560` |
-| 3 | `0x1220541` | `VoxelShapesPacket (337)` | 빌더 `0x3eca4f0` (`StartGame` 이전) |
-| 4 | `0x1220a60` | `StartGamePacket (11)` | 빌더 `0x2584280` |
-| 5 | `0x1220de7` | `SyncActorPropertyPacket (165)` | 빌더 `0x19dd800` |
-| 6 | `0x1220f96` | `ItemRegistryPacket (162)` | |
-| 7 | `0x12210a8` | `SetSpawnPositionPacket (43)` | |
-| 8 | `0x1221182` | `SyncWorldClocksPacket (344)` | 빌더 `0x1e6c810` |
-| 9 | `0x1221279` | `SetDifficultyPacket (60)` | |
-| 10 | `0x1221345` | `SetCommandsEnabledPacket (59)` | |
-| 11 | `0x1221444` | `LevelEventPacket (25)` | `0x1221526`, `0x1221c11` 참조 포함 |
-| 12 | `0x1221602` | `UpdateAdventureSettingsPacket (188)` | |
-| 13 | `0x1221688` | `UpdateAbilitiesPacket (187)` | 빌더 `0x1a0b3a0` |
-| 14 | `0x122170e` | `GameRulesChangedPacket (72)` | 빌더 `0xe08ee0` |
-| 15 | `0x122176a` | `PlayerListPacket (63)` | |
-| 16 | `0x1221f5d` | `BiomeDefinitionListPacket (122)` | |
-| 17 | `0x1222214` | `AvailableActorIdentifiersPacket (119)` | 빌더 `0x2d3d1b0` |
-| 18 | `0x12224de` | `PlayerFogPacket (160)` | |
-| 19 | `0x1222600` | `FeatureRegistryPacket (191)` | 빌더 `0x2b55f10` |
-| 20 | `0x12227c0` | `CameraPresetsPacket (198)` | 빌더 `0x6183910` |
-| 21 | `0x12229a9` | `CameraAimAssistPresetsPacket (320)` | 빌더 `0x2a2fea0` |
-| 22 | `0x12229ff` | `CameraSplinePacket (338)` | 빌더 `0x2a3aff0` |
+| 순서 | 패킷 (ID) | 비고 |
+| ---: | --- | --- |
+| 1 | `DimensionDataPacket` (180) | |
+| 2 | `JigsawStructureDataPacket` (313) | |
+| 3 | `VoxelShapesPacket` (337) | `StartGame` 이전 |
+| 4 | `StartGamePacket` (11) | |
+| 5 | `SyncActorPropertyPacket` (165) | |
+| 6 | `ItemRegistryPacket` (162) | |
+| 7 | `SetSpawnPositionPacket` (43) | |
+| 8 | `SyncWorldClocksPacket` (344) | |
+| 9 | `SetDifficultyPacket` (60) | |
+| 10 | `SetCommandsEnabledPacket` (59) | |
+| 11 | `LevelEventPacket` (25) | |
+| 12 | `UpdateAdventureSettingsPacket` (188) | |
+| 13 | `UpdateAbilitiesPacket` (187) | |
+| 14 | `GameRulesChangedPacket` (72) | |
+| 15 | `PlayerListPacket` (63) | |
+| 16 | `BiomeDefinitionListPacket` (122) | |
+| 17 | `AvailableActorIdentifiersPacket` (119) | |
+| 18 | `PlayerFogPacket` (160) | |
+| 19 | `FeatureRegistryPacket` (191) | |
+| 20 | `CameraPresetsPacket` (198) | |
+| 21 | `CameraAimAssistPresetsPacket` (320) | |
+| 22 | `CameraSplinePacket` (338) | |
 
-**`_sendAdditionalLevelData` (`0x1223620..0x1225586`) 정적 명령어 순서 — `7`개 패킷** `{코드}`:
+`_sendAdditionalLevelData` 정적 명령어 순서 (7개) `{코드}`:
 
-| 순서 | 위치 RVA | 패킷 (ID) | 비고 |
-| ---: | --- | --- | --- |
-| 1 | `0x122378a` | `OnScreenTextureAnimationPacket (130)` | 빌더 `0x17b2090` |
-| 2 | `0x1223945` | `UpdateAttributesPacket (29)` | 빌더 `0x1a11540` |
-| 3 | `0x1223b51` | `CreativeContentPacket (145)` | 빌더 `0x2b32300` |
-| 4 | `0x1223e62` | `TrimDataPacket (302)` | 빌더 `0x1a075f0` |
-| 5 | `0x122415c` | `CraftingDataPacket (52)` | 빌더 `0x3be9120` |
-| 6 | `0x12251a2` | `EducationSettingsPacket (137)` | |
-| 7 | `0x12252d8` | `CodeBuilderPacket (150)` | |
+| 순서 | 패킷 (ID) |
+| ---: | --- |
+| 1 | `OnScreenTextureAnimationPacket` (130) |
+| 2 | `UpdateAttributesPacket` (29) |
+| 3 | `CreativeContentPacket` (145) |
+| 4 | `TrimDataPacket` (302) |
+| 5 | `CraftingDataPacket` (52) |
+| 6 | `EducationSettingsPacket` (137) |
+| 7 | `CodeBuilderPacket` (150) |
 
-**후속 스폰 완료 절차** `{코드}`:
-- `AvailableCommandsPacket (76)`: `0x121fde7`(`0x121fd50` 내부)와 `0x12371c0`(`0x1235660` 내부, `[rbp + 0x3e0]`의 `SubClientId` 전달)에서 전송된다.
-- 청크 스트리밍은 `NetworkChunkPublisher`(`0xd45620..0xd46f10`)가 `NetworkChunkPublisherUpdatePacket (121)`과 함께 수행한다.
-- **`PlayStatusPacket (2)` 상태 `3` (`PlayerSpawn`)**: `ServerPlayer`(`0x185cd80..0x185ce4b`, `0x185ce26`의 `movabs rax, 0x100000003`)에서 송신한다.
-- **`ServerboundLoadingScreenPacket (312)`**(핸들러 `0x1202600`)와 **`SetLocalPlayerAsInitializedPacket (113)`**(핸들러 `0x120a4f0`): `0x120a4f0`은 `(netId, [pkt + 0x10])`로 `ServerPlayer`를 조회한 뒤 **`byte [player + 0xe1f] = 1`**(`0x120a538`)을 설정한다.
+후속 스폰 완료 절차 `{코드}`:
+- `AvailableCommandsPacket`(76)을 전송한다(보조 클라이언트 경로에서는 대상 `SubClientId`를 함께 전달).
+- 청크 스트리밍은 `NetworkChunkPublisher`가 `NetworkChunkPublisherUpdatePacket`(121)과 함께 처리한다.
+- `ServerPlayer`가 `PlayStatusPacket`(2) 상태 3(`PlayerSpawn`)을 보낸다.
+- `SetLocalPlayerAsInitializedPacket`(113)을 받으면 `(netId, mClientSubId)`로 `ServerPlayer`를 찾아 초기화 완료 플래그를 켠다.
 
 ### 5단계: 활성 플레이 도메인 분류
 
@@ -362,45 +355,42 @@ BDS는 `0x1290`(또는 `21, 29, 58, 110, 136`의 `0x1238910` 해제 스텁)이�
 
 ### 6단계: SubClient 로그인과 라우팅
 
-- **`SubClientLoginPacket (94)`**은 `disallowBatching() = true`이며, `allowIncomingPacketId`의 차단 집합 `{1, 4, 8, 84, 193}`에 포함되지 않아 주 클라이언트가 `state == 2` 또는 활성 플레이일 때 허용된다 `{코드}`.
-- BDS 핸들러(`0x1218620..0x1219328`)는 `0xb0`바이트 `NetworkIdentifier`를 복사하고 `[pkt + 0x10]`의 `subClientId`를 읽어 `0x124db00`을 호출한다(`"join"`, `"auth"`, `"uuid"` 문자열 참조). 거부 시 `116 (SubClientLoginDisabled)`(`0x12188df`, `0x12199f6`), `150 (SubClientLoginNotBound)`(`0x1218efb`), `54 (MissingClient)`(`0x1218ed5`)를 반환한다 `{코드}`.
-- **`SubClientId != 0` 권한 전수 감사 (`83`개 C2S+양방향 핸들러)** `{코드}`:
-  - **83개 중 `subClientId == 0` 전용 킥/무시 게이트는 0개**다. 모든 핸들러가 `ServerNetworkHandler::_getServerPlayer(netId, pkt.mClientSubId)`(`vtable +0x28`, `byte [pkt+0x10]`)로 대상 플레이어를 조회한다.
-  - `allowIncomingPacketId`(`0x120e5f0`)는 **`r8d = 0`**(`0x120e84a`)으로 호출해 연결 상태(미인증/pending `0..2`/활성 플레이)를 **주 클라이언트** 기준으로 판정한다.
-  - 속도 제한은 `PacketViolationHandler`(`0x170ce00`)의 **독립 `PacketSecurityController` `4`개**로 서브클라이언트별 누적되지만, 스트라이크 `3`에 도달하면 공유 연결 전체를 종료한다.
-  - 주요 `KickedForExploit (56 / 0x38)` 핸들러 호출부: `ResourcePackChunkRequestPacket (84)`(`0x1204630..0x12046b8`, 스폰 후 수신 시), `MapCreateLockedCopyPacket (131)`(`0x12032fe`), `StructureTemplateDataRequestPacket (132)`(`0x120ad29`), `PlayerActionPacket (36)`(`0x122a8b9..0x122ae92`), `LevelSoundEventPacket (123)`(`0x122da8d`).
-- `0x1235660`은 `AvailableCommandsPacket (76)` 송신 시 `[rbp + 0x3e0]`의 `targetSubClientId`를 넘긴다 `{코드}`.
+- `SubClientLoginPacket`(94)은 배치 금지 패킷이지만, `allowIncomingPacketId`의 차단 집합 `{1, 4, 8, 84, 193}`에 포함되지 않아 주 클라이언트가 pending `state == 2` 또는 활성 플레이일 때 허용된다 `{코드}`.
+- 거부 시 `116`(`SubClientLoginDisabled`), `150`(`SubClientLoginNotBound`), `54`(`MissingClient`)로 종료한다 `{코드}`.
+- 83개 C2S·양방향 핸들러 전체를 점검한 결과, `subClientId == 0` 전용 차단 게이트는 없었다 `{코드}`. 모든 핸들러가 `_getServerPlayer(netId, pkt.mClientSubId)`로 대상 플레이어를 찾는다.
+- `allowIncomingPacketId`는 주 클라이언트 기준으로 연결 상태를 판정한다.
+- 속도 제한은 서브클라이언트별 `PacketSecurityController` 4개로 따로 누적되지만, 스트라이크 3에 도달하면 공유 연결 전체를 끊는다.
+- 스폰 후 `ResourcePackChunkRequestPacket`(84), 잘못된 `MapCreateLockedCopyPacket`(131), `StructureTemplateDataRequestPacket`(132), `PlayerActionPacket`(36), `LevelSoundEventPacket`(123) 등에서 `KickedForExploit`(56)로 종료하는 경로가 있다.
 
 ## 패킷 크기 상한, 직렬화 모드, isValid() 검증
 
-### Packet 기본 구조체와 vtable 슬롯
+### Packet 기본 구조와 주요 가상 메서드
 
-`CommandRequestPacket` 생성자(`0x3bcfd5f..0x3bcfd88`)와 `PacketViolationWarningPacket`(`0x1301420..0x13014a6`)에서 확인된 공통 레이아웃과 핵심 vtable 슬롯이다 `{코드}`.
+공통 베이스 `Packet`에는 우선순위(`mPriority`), 신뢰성(`mReliability`), `mClientSubId`(수신 시 덮어씀), `mIsHandled`, 디스패처 포인터, `mCompressible` 필드가 있다 `{코드}`. 패킷별 `mCompressible` 오버라이드 여부는 미확인이다 `{실측 필요}`.
 
-- **필드 오프셋**: `+0x00` `vtable*`, `+0x08` `mPriority (2)`, `+0x0c` `mReliability (1)`, `+0x10` `mClientSubId (0, 수신 시 덮어씀)`, `+0x11` `mIsHandled (0)`, `+0x18` `shared_ptr<PacketHandlerDispatcherInstance>`, `+0x28` `mCompressible (0)`. (`+0x28`의 패킷별 오버라이드는 미열거 `{실측 필요}`.)
-- **핵심 슬롯**: `slot[1]` `getId()`, `slot[2]` `getName()`, `slot[3]` `getMaxSize()`, `slot[4]` `checkIncomingSize(size, enforce)`(`0x01307830`, 244/244 공유), `slot[5]` `write()`, `slot[9]` `_read()`, `slot[10]` `disallowBatching()`, `slot[11]` `isValid()`, `slot[12..13]` `get/setSerializationMode()`.
+주요 가상 메서드는 `getId()`, `getName()`, `getMaxSize()`, `checkIncomingSize()`, `write()`, `_read()`, `disallowBatching()`, `isValid()`, `get/setSerializationMode()`다.
 
 ### 크기 상한과 직렬화 모드 분포
 
-전체 `244`개 구체 `Packet` vtable을 전수 조사한 결과다 `{코드}`.
+전체 244개 구체 `Packet` 클래스를 조사한 결과다 `{코드}`.
 
 | 속성 | 값 | 개수 | 비고 |
 | --- | --- | ---: | --- |
-| **`getMaxSize()` (`slot[3]`)** | **`10 MiB`** (`10,485,760` B / `0xa00000`) | **243** | 공유 리프 `0x00c3a7a0` |
-| **`getMaxSize()` (`slot[3]`)** | **`550 B`** (`0x226`) | **1** | **`CommandRequestPacket (77)`** 전용 리프 `0x03bd0ba0` |
-| **`disallowBatching()` (`slot[10]`)** | `false` / **`true`** | **242 / 2** | `true`: `Login (1)`, `SubClientLogin (94)` |
-| **직렬화 모드 (`slot[5]`)** | Dual (Cereal `3/4/5` + BinaryStream) | **149** | 두 분기 모두 존재 |
-| **직렬화 모드 (`slot[5]`)** | Dual (빈 페이로드) | **4** | ID `4, 102, 305, 310` |
-| **직렬화 모드 (`slot[5]`)** | **`CerealOnly (5)`** | **91** | Dual 분기 없음 |
-| **직렬화 모드 (`slot[5]`)** | 순수 BinaryStream 전용 | **0** | 244개 모두 Cereal 모드 검사 포함 |
-| **`isValid()` (`slot[11]`)** | 항상 `true` / 사용자 정의 | **228 / 16** | `0x000bb1b0` vs 아래 16개 |
+| `getMaxSize()` | 10 MiB (10,485,760 B) | 243 | 공통 기본값 |
+| `getMaxSize()` | 550 B | 1 | `CommandRequestPacket` (77) 전용 |
+| `disallowBatching()` | `false` / `true` | 242 / 2 | `true`: `Login`(1), `SubClientLogin`(94) |
+| 직렬화 모드 | Dual (Cereal 3/4/5 + BinaryStream) | 149 | 두 분기 모두 존재 |
+| 직렬화 모드 | Dual (빈 페이로드) | 4 | ID 4, 102, 305, 310 |
+| 직렬화 모드 | Cereal 전용 (mode 5) | 91 | Dual 분기 없음 |
+| 직렬화 모드 | 순수 BinaryStream 전용 | 0 | 244개 모두 Cereal 모드 검사 포함 |
+| `isValid()` | 항상 `true` / 사용자 정의 | 228 / 16 | 아래 16개 목록 |
 
-`getMaxSize()`는 `Packet::slot[4]`(`0x01307830`, 호출부 `0x12f1395`)에서 검사된다. `0x12f50e0`이 활성화 플래그(`r9b != 0`)를 반환할 때만 강제되며, `payloadSize > maxSize`이면 오류 코드 **`0x73 (115)`**와 **`"Server-bound packet too large! Type={} Size={}"`**(`0x0bb92f70`)를 생성한다 `{코드}`.
+`checkIncomingSize()`는 활성화 토글이 켜져 있을 때만 `payloadSize > maxSize`를 거부하고, 오류 코드 115(`"Server-bound packet too large! Type={} Size={}"`)를 생성한다 `{코드}`.
 
-### 빈 페이로드 Dual (4개) 및 CerealOnly (91개)
+### 빈 페이로드 Dual (4개) 및 Cereal 전용 (91개)
 
-- **빈 페이로드 Dual (`4`개)** `{코드}`: `4 ClientToServerHandshake`, `102 ServerSettingsRequest`, `305 RefreshEntitlements`, `310 ClientboundCloseForm`.
-- **`CerealOnly (5)` (`91`개)** `{코드}`:
+- **빈 페이로드 Dual (4개)** `{코드}`: `4 ClientToServerHandshake`, `102 ServerSettingsRequest`, `305 RefreshEntitlements`, `310 ClientboundCloseForm`.
+- **Cereal 전용 (91개)** `{코드}`:
   - `5 Disconnect`, `6 ResourcePacksInfo`, `8 ResourcePackClientResponse`, `9 Text`, `11 StartGame`, `12 AddPlayer`, `13 AddActor`, `15 AddItemActor`, `19 MovePlayer`, `30 InventoryTransaction`, `31 MobEquipment`, `33 Interact`, `39 SetActorData`, `44 Animate`, `50 InventorySlot`
   - `52 CraftingData`, `58 LevelChunk`, `63 PlayerList`, `65 LegacyTelemetryEvent`, `67 ClientboundMapItemData`, `72 GameRulesChanged`, `73 Camera`, `74 BossEvent`, `76 AvailableCommands`, `77 CommandRequest`, `79 CommandOutput`, `90 StructureBlockUpdate`, `91 ShowStoreOffer`, `93 PlayerSkin`, `97 BookEdit`
   - `108 SetScore`, `111 MoveActorDelta`, `112 SetScoreboardIdentity`, `144 PlayerAuthInput`, `145 CreativeContent`, `146 PlayerEnchantOptions`, `147 ItemStackRequest`, `148 ItemStackResponse`, `149 PlayerArmorDamage`, `159 CameraShake`, `164 ClientboundDebugRenderer`, `174 SubChunk`, `175 SubChunkRequest`, `190 EditorNetwork`, `198 CameraPresets`
@@ -410,272 +400,256 @@ BDS는 `0x1290`(또는 `21, 29, 58, 110, 136`의 `0x1238910` 해제 스텁)이�
 
 ### 사용자 정의 isValid() 오버라이드 (16개)
 
-| 패킷 (ID) | `isValid()` RVA | 확인된 검증 내용 `{코드}` |
-| --- | --- | --- |
-| `LoginPacket (1)` | `0x32f00f0` | 페이로드 포인터 non-null, `0x133d2d0` ClientData JSON 검증(`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`), 예약 접두어 `"~local_player"`·`"server_"` 거부 |
-| `ResourcePacksInfoPacket (6)` | `0x2737850` | 월드 템플릿·CDN 플래그와 팩 목록 일관성 |
-| `ResourcePackStackPacket (7)` | `0x27306e0` | `stack.size() <= 65,535 (0xffff)`, 각 항목 ID non-zero 및 필드 제약(`[rcx+0xb8] <= 3`, `[rcx+0x88] == 7`) |
-| `ResourcePackClientResponsePacket (8)` | `0x2725270` | `response == 1` (`Refused`)일 때 `downloadingPacks.size() < 65,536 (0x10000)` |
-| `MovePlayerPacket (19)` | `0x4272a30` | `\|mPos.{x,y,z}\| < 2^25 (33,554,432.0f)` 및 NaN 거부, `mRot.{x,y}` 유한값 |
-| `InventoryTransactionPacket (30)` | `0x2b87d50` | `mTransaction != nullptr` (`[rcx+0x170] != 0`) |
-| `LevelChunkPacket (58)` | `0x32dc0b0` | `dimension == 3` 거부, 요청 모드 시 `subChunksCount == 0`, 캐시 활성 시 `blobIds >= subChunksCount + 1` |
-| `ClientboundMapItemDataPacket (67)` | `0x3b97f10` | 비트 플래그(`0x2`, `0x4`, `0x8`)와 벡터 공백 여부 일관성 |
-| `SetScorePacket (108)` | `0x2552360` | 항목 타입 `<= 3`, 스코어보드/액터 ID 유효성 |
-| `SetScoreboardIdentityPacket (112)` | `0x25597b0` | 액션 `0` 또는 `1`, ID 필드 유효성 |
-| `ClientCacheBlobStatusPacket (135)` | `0x619def0` | `missing <= 4095`, `found <= 4095`, **`missing + found < 4096`** |
-| `PlayerAuthInputPacket (144)` | `0x42bd080` | 모든 회전·이동 벡터 유한값, `\|mPos\| < 2^25`, `\|mYHeadRot\| <= 2^25`, **`\|mPosDelta\| <= 500.0f`**, `InputData` 비트(`0x22, 0x23, 0x24, 0x2d`) 일관성 |
-| `CreativeContentPacket (145)` | `0x2b33110` | 그룹 인덱스 `< groups.size()` 또는 `0xffffffff` |
-| `ItemStackResponsePacket (148)` | `0x32ae700` | `status <= 67 (0x43)`, `clientRequestId` 마스크 검사(`(~id & 0x80000001) == 0`), 성공/실패별 컨테이너·슬롯 규칙 |
-| `SubChunkPacket (174)` | `0x19d0190` | heightmap `0..3` / render `0..4`, `SuccessAllAir (6)` 빈 페이로드·blob 없음, `Success (1)` 빈 페이로드 시 blob+캐시 필수 |
-| `PlayerLocationPacket (326)` | `0x42e73d0` | 좌표 모드(`[rcx+0x48] == 0`)에서 `x, y, z` 유한값 |
+| 패킷 (ID) | 확인된 검증 내용 `{코드}` |
+| --- | --- |
+| `LoginPacket` (1) | 페이로드가 비어 있지 않아야 함. ClientData JSON 필드 검증(`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`). 예약 접두어 `"~local_player"`·`"server_"` 거부 |
+| `ResourcePacksInfoPacket` (6) | 월드 템플릿·CDN 플래그와 팩 목록 일관성 |
+| `ResourcePackStackPacket` (7) | `stack.size() <= 65,535`, 각 항목 ID가 비어 있지 않아야 함 |
+| `ResourcePackClientResponsePacket` (8) | `response == 1`(`Refused`)일 때 `downloadingPacks.size() < 65,536` |
+| `MovePlayerPacket` (19) | `abs(mPos.{x,y,z}) < 2^25` (33,554,432), NaN 거부, `mRot.{x,y}` 유한값 |
+| `InventoryTransactionPacket` (30) | `mTransaction != nullptr` |
+| `LevelChunkPacket` (58) | `dimension == 3` 거부. 요청 모드 시 `subChunksCount == 0`, 캐시 활성 시 `blobIds >= subChunksCount + 1` |
+| `ClientboundMapItemDataPacket` (67) | 비트 플래그와 벡터 공백 여부 일관성 |
+| `SetScorePacket` (108) | 항목 타입 `<= 3`, 스코어보드·액터 ID 유효성 |
+| `SetScoreboardIdentityPacket` (112) | 액션 0 또는 1, ID 필드 유효성 |
+| `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
+| `PlayerAuthInputPacket` (144) | 회전·이동 벡터 유한값, `abs(mPos) < 2^25`, `abs(mYHeadRot) <= 2^25`, `abs(mPosDelta) <= 500.0`, `InputData` 비트 일관성 |
+| `CreativeContentPacket` (145) | 그룹 인덱스 `< groups.size()` 또는 `UINT32_MAX` |
+| `ItemStackResponsePacket` (148) | `status <= 67`, `clientRequestId` 마스크 검사, 성공·실패별 컨테이너·슬롯 규칙 |
+| `SubChunkPacket` (174) | 주 높이맵 0..3, 렌더 높이맵 0..4. `SuccessAllAir`(6)는 빈 페이로드·blob 없음, 빈 `Success`(1)는 blob+캐시 필수 |
+| `PlayerLocationPacket` (326) | 좌표 모드에서 `x, y, z` 유한값 |
 
-## 속도 제한과 위반 처리 아키텍처
+## 속도 제한과 위반 처리 구조
 
 ### 숨겨진 활성화 스위치: enable-packet-rate-limiter
 
-- `server.properties` 키 **`"enable-packet-rate-limiter"`**(`0xbbd9702`)는 `[PropertiesSettings + 0xf4]`로 파싱된다(`0x817e66..0x817e86`) `{코드}`.
-- 생성자 기본값(`0x7ec111`)은 **`false` (`0`)**이며, **배포된 `1.26.71.1` 기본 `server.properties`에는 이 키 자체가 빠져 있다** `{코드}` (`trials/server-join-and-chunks/bds-1-26-71-results.json`의 부팅 `Contents of server.properties` 출력에서도 부재가 확인된다).
-- `ServerInstance::createNetworkToggles`(`0x873135..0x8731ea`)에서 값이 `true`일 때만 **`"Packet rate limiting enabled"`**(`0xbc43926`) 로그를 남기고 네트워크 토글을 켠다 `{코드}`. 라이브 차단 동작은 아래 [라이브 실측: enable-packet-rate-limiter=true 버스트 시험 (Suite E)](#live-verification-enable-packet-rate-limitertrue-burst-tests-suite-e)에서 검증했다.
+- `server.properties` 키 `enable-packet-rate-limiter`의 기본값은 `false`이며, 배포된 `1.26.71.1` 기본 `server.properties`에는 이 키가 빠져 있다 `{코드}` (`trials/server-join-and-chunks/bds-1-26-71-results.json`의 부팅 로그에서도 부재를 확인했다).
+- 값이 `true`일 때만 `"Packet rate limiting enabled"` 로그를 남기고 네트워크 속도 제한을 켠다 `{코드}`. 실제 차단 동작은 아래 [라이브 실측: enable-packet-rate-limiter=true 버스트 시험 (Suite E)](#live-verification-enable-packet-rate-limitertrue-burst-tests-suite-e)에 있다.
 
 ### BucketPacketLimitAlgorithm 리키 버킷 공식
 
-알고리즘 JSON 디스패처(`0x0d4c0c0`)는 26바이트 SIMD 비교(`0x0b88ce70`/`0x0b88ce60`)로 **`"BucketPacketLimitAlgorithm"`** 단 하나만 허용한다(vtable `0x0b88ede0`, 크기 `0x60`, 팩토리 `0x13402d0`) `{코드}`. 다른 알고리즘 이름은 `"Unknown algorithm name: %s"`를 반환한다.
+알고리즘 JSON 디스패처는 `"BucketPacketLimitAlgorithm"` 하나만 허용하며, 다른 이름은 `"Unknown algorithm name: %s"`를 반환한다 `{코드}`.
 
 검증 범위 `{코드}`:
-- **`drainRatePerSec`**: **`[0.0, 10000.0]`** (`0x13406cb..0x13406db`)
-- **`maxBucketSize`**: **`[1, 10000]`** (`0x1340727..0x1340735`)
+- `drainRatePerSec`: `0.0..10000.0`
+- `maxBucketSize`: `1..10000`
 
-`BucketPacketLimitAlgorithm::checkPacket()`(`0x1340550`, `QueryPerformanceCounter` 기반 나노초 시계 `0x00f76380`)의 정확한 동작이다 `{코드}`.
+`BucketPacketLimitAlgorithm::checkPacket()`의 동작은 다음과 같다 `{코드}`.
 
 ```cpp
 // mBucket 초기값 0.0f
-int64_t now = mClock();
+int64_t now = mClock(); // 나노초 시계
 float dtSec = static_cast<float>(now - mLastTime) / 1000000000.0f;
 float drained = std::min(mBucket, dtSec * mDrainRatePerSec);
 mBucket = (mBucket - drained) + 1.0f;
 mLastTime = now; // 거부 시에도 갱신
 float maxCap = static_cast<float>(mMaxBucketSize);
-if (mBucket > maxCap) { // ucomiss; jbe -> 정확히 같으면 허용
-    mBucket = maxCap;   // 상한 클램프
-    return true;        // 1 = 제한 초과
+if (mBucket > maxCap) { // 정확히 같으면 허용
+    mBucket = maxCap;
+    return true;        // 제한 초과
 }
-return false;           // 0 = 허용
+return false;           // 허용
 ```
 
-실무에서 주의할 동작 `{코드}`:
-- 순간 버스트 **`maxBucketSize`개까지는 허용**되고, `maxBucketSize + 1`번째에서 `1`을 반환하며 버킷이 `maxBucketSize`로 클램프된다.
-- `drainRatePerSec == 0.0f`이면 `drained`가 항상 `0.0f`라, 버킷이 한 번 차면 리로드 전까지 영구적으로 가득 찬 상태로 남는다.
-- 경과 나노초(`now - mLastTime`)는 `1e9f`로 나누기 전에 단정밀도 `float`로 변환된다.
+주의할 점 `{코드}`:
+- 순간 버스트는 `maxBucketSize`개까지 허용되고, `maxBucketSize + 1`번째에서 제한을 걸며 버킷을 `maxBucketSize`로 클램프한다.
+- `drainRatePerSec == 0.0`이면 `drained`가 항상 0이라, 버킷이 한 번 차면 리로드 전까지 계속 가득 찬 상태로 남는다.
+- 경과 나노초는 `1e9`로 나누기 전에 단정밀도 `float`로 변환된다.
 
-기본 `packetlimitconfig.json` 규칙(`[193,4]`, `[9,97]`, `[93]`, `[154]`, `[356]`)과 로더 RVAs(`0xd49e50`, `0xd49f80`, `0x1719dc0`)는 `native-notes/bds-1-26-71-chunks-and-limits.md` 7절을 참조한다.
+기본 `packetlimitconfig.json` 규칙(`[193,4]`, `[9,97]`, `[93]`, `[154]`, `[356]`)은 [protocol-basics.mdx](protocol-basics.mdx)와 `native-notes/bds-1-26-71-chunks-and-limits.md` 7절에 있다.
 
-### [conn+0x1a0] PacketViolationHandler와 PacketSecurityController
+### PacketViolationHandler와 PacketSecurityController
 
-`NetworkConnection::ctor`(`0x12e5370`, 호출부 `0x12f42a1`/`0x12f4be6`)는 `shared_ptr<PacketViolationHandler>`를 `[conn+0x1a0]`(제어 블록 `+0x1a8`)에 저장한다. `NetworkSystem`은 팩토리 `0x171e570`/`0x171e660`/`0x171e830`/`0x171e9b0`으로 **`0x38`바이트 외부 래퍼**(vtable `0x0b8f63d0`, ctor `0x170cc30`)를 생성하며, **`slot[1]`(`0x170cbc0`)**은 `max(inner->slot[0](), controllers[subClientId]->slot[0]())`를 반환한다 `{코드}`.
+연결마다 두 종류의 검사기를 묶은 `PacketViolationHandler`가 붙으며, 둘 중 더 높은 심각도를 반환한다 `{코드}`.
 
-**내부 기형 패킷 스코어러 (`0x0b8f6450`, `0x170d9f0`)** `{코드}`:
+내부 기형 패킷 스코어러 파라미터 `{코드}`:
 
-| 오프셋 | 타입 | 값 | `0x170d9f0`에서의 역할 |
-| --- | --- | --- | --- |
-| `+0x0c` | `float` | **`1500.0f`** | `FinalWarning` 임계값 (`0x170ddfb`) |
-| `+0x10` | `float` | **`2000.0f`** | `TerminatingConnection` 임계값 (`0x170de07`) 및 반복 `FinalWarning` 가산치 |
-| `+0x14` | `float` | **`250.0f`** | 연속 위반 가중치 (`mConsecutiveViolations * 250.0f`, `0x170dd15`) |
-| `+0x18` | `float` | `750.0f` | 초기화만 되며 `0x170d9f0`에서 **미사용** |
-| `+0x1c` | `float` | **`500.0f`** | 지수 감쇠 하한(floor) 및 `type == 0` 페널티 |
-| `+0x20` | `float` | **`2000.0f`** | `type == 1` (`PacketMalformed`) 페널티 |
-| `+0x24` | `float` | **`200.0f`** | 지수 감쇠 시정수(**밀리초** 단위) |
+| 역할 | 값 |
+| --- | ---: |
+| `FinalWarning` 임계값 | 1,500.0 |
+| `TerminatingConnection` 임계값 및 반복 가산치 | 2,000.0 |
+| 연속 위반 가중치 | 250.0 × 연속 위반 수 |
+| 초기화만 되고 미사용되는 값 | 750.0 |
+| 지수 감쇠 하한 및 `type == 0` 페널티 | 500.0 |
+| `PacketMalformed` (`type == 1`) 페널티 | 2,000.0 |
+| 지수 감쇠 시정수 | 200.0 ms |
 
-- **지수 감쇠 공식**: 후속 **정상 패킷**(`byte [r8+0x40] != 0`)에서만 `mScore = max(500.0f, mScore * expf(-dt_ms / 200.0f))`(`expf` IAT `0x0bf44610`)를 적용한다. `mState`가 한 번 생성되면 하한 `500.0f` 아래로 내려가지 않는다 `{코드}`.
-- **첫 기형 패킷에서 즉시 종료**: `mViolationType == 0`이면 `1`(`PacketMalformed`)로 승격되므로(`0x170dcd9`), 첫 기형 패킷 한 개만으로도 `2000.0f + 1 * 250.0f >= 2000.0f`가 되어 즉시 `severity = 3`(`TerminatingConnection`)을 반환한다 `{코드}`.
+- **감쇠 공식**: 후속 정상 패킷에서만 `mScore = max(500.0, mScore * expf(-dt_ms / 200.0))`를 적용한다 `{코드}`.
+- **첫 기형 패킷에서 종료**: `type == 0`은 `PacketMalformed`(1)로 승격되므로 첫 기형 패킷만으로도 `2000.0 + 250.0 >= 2000.0`이 되어 바로 `TerminatingConnection`(3)을 반환한다 `{코드}`.
 
-**서브클라이언트별 `PacketSecurityController` `4`개 (`0x0b8a4190`, `0x1308dc0`, 팩토리 `0x170ce00`)** `{코드}`:
-- `[wrapper+0x10..+0x28]`에 `subClientId`별로 4개 생성된다.
-- `+0x28`의 **`uint8 mViolationCount`** 스트라이크 카운터는 **감쇠하거나 시간 초과되지 않는다**. 오직 `reloadpacketlimitconfig`(외부 `slot[4]`, `0x170d090`)로 4개 인스턴스를 교체할 때만 `0`으로 초기화된다.
-- 버킷 초과 시 오류 코드 **`0x6a (106)`**(`"Packet limit reached"`, `0xbc44b9a`)을 기록하고 `mViolationCount`를 1씩 올려 반환한다:
+서브클라이언트별 `PacketSecurityController` (4개) `{코드}`:
+- `subClientId`별로 4개 인스턴스를 유지한다.
+- 스트라이크 카운터(`uint8`)는 시간이 지나도 줄어들지 않는다. `reloadpacketlimitconfig`로 4개 인스턴스를 교체할 때만 0으로 초기화된다.
+- 버킷 초과 시 오류 코드 106(`"Packet limit reached"`)을 기록하고 카운터를 1씩 올려 반환한다.
 
-| 초과 패킷 순번 | `mViolationCount` | 반환 심각도 | 정적 디스패치 동작 (`0x12f19a3..0x12f2005` + `0x12080c0`) `{코드}` |
+| 초과 패킷 순번 | 카운터 | 반환 심각도 | 디스패치 동작 `{코드}` |
 | ---: | ---: | --- | --- |
-| 1회 | `1` | `1` (`Warning`) | 로그 출력 + `onPacketViolation(1)`, 패킷 폐기·연결 유지 |
-| 2회 | `2` | `2` (`FinalWarning`) | 로그 출력 + `onPacketViolation(2)`, 패킷 폐기·연결 유지 |
-| 3회 | `3` | `3` (`TerminatingConnection`) | 로그 출력 + `onPacketViolation(3)` → **`DisconnectFailReason = 56 (KickedForExploit)`**, 연결 종료 |
-| 4회 이상 | `>= 4` | `0` (`Unknown`) | `cmp al, 4; cmovb`로 `0` 클램프 |
+| 1회 | 1 | 1 (`Warning`) | 로그 출력 + 패킷 폐기, 연결 유지 |
+| 2회 | 2 | 2 (`FinalWarning`) | 로그 출력 + 패킷 폐기, 연결 유지 |
+| 3회 | 3 | 3 (`TerminatingConnection`) | 로그 출력 + `KickedForExploit`(56)로 연결 종료 |
+| 4회 이상 | 4+ | 0 (`Unknown`) | 0으로 클램프 |
 
 ### PacketViolationWarningPacket (156) 및 위반 디스패치
 
-`0x429d020..0x429eb0c` 및 `0x170dcd3..0x170de13`에서 확인된 열거형·페이로드는 다음과 같다 `{코드}`.
-- **`PacketViolationType`**: `0 = Unknown`, `1 = PacketMalformed`
-- **`PacketViolationSeverity`**: `0 = Unknown`, `1 = Warning`, `2 = FinalWarning`, `3 = TerminatingConnection`
-- **페이로드 필드**: `Violation Type`, `Violation Severity`, `Violation PacketId`, `Violation Context`
+열거형과 페이로드 필드 `{코드}`:
+- `PacketViolationType`: `0 = Unknown`, `1 = PacketMalformed`
+- `PacketViolationSeverity`: `0 = Unknown`, `1 = Warning`, `2 = FinalWarning`, `3 = TerminatingConnection`
+- 페이로드 필드: `Violation Type`, `Violation Severity`, `Violation PacketId`, `Violation Context`
 
-`NetworkSystem::_sortAndPacketizeEvents`(`0x12f00c0..0x12f2cc4`)의 처리 순서 `{코드}`:
-1. `createPacket`(`0x12f1227`) 후 `slot[4]` 크기 검사(`0x12f1395`, 실패 시 오류 코드 `0x73`).
-2. `slot[9]` 역직렬화(`0x12f1431`, 성공 여부 `[rbp+0x260]`).
-3. 위반 핸들러 `[conn + 0x1a0]->vtable[1]`(`0x170cbc0`) 호출(`0x12f19a3`). 반환된 `severity == 0`이면 정상 디스패치로 진행한다.
-4. **공유 경고 송신 경로 병합 (`0x12f1a0a..0x12f1a29 -> 0x12f1c38 -> 0x1208350`)** `{코드}`: `0x12f19fd`(`test byte [rbp+0x260], 1`)에서 기형 패킷은 `0x12f1bb1`로 가고, 정상 역직렬화 후 속도 제한에 걸린 패킷은 `0x12f1a0a..0x12f1a22`에서 외부 `slot[3]`(`0x170ca00 -> 0x1308ec0`, `"Packet limit reached"` @ `0xbc44b9a`)을 가져온 뒤 **`0x12f1a29: jmp 0x12f1c38`**로 **공유 `onPacketViolationWarning`(`0x1208350`, 호출부 `0x12f1d08`) 경로에 무조건 합류**한다. 따라서 `severity != 0`인 모든 위반(속도 제한 1~3회 스트라이크와 기형 패킷 모두)이 **`PacketViolationWarningPacket (156)`**을 와이어에 송신한다. (`native-notes/bds-1-26-71-packet-violations-deep.md`의 초기 정적 오독 정정 완료.)
-5. `outIsRateLimitViolation == 1 && parsedOk == 1`이면 **`"Packet Limit Violation on packet id {:d} for connection {}"`**(`0x12f1ed5`) 로그를 남긴다.
-6. **`ServerNetworkHandler::onPacketViolation`**(`0x12080c0`)을 호출한다. `severity == 3`(`TerminatingConnection`)이면 **`DisconnectFailReason = 0x38 (56, KickedForExploit)`**, `DisconnectPacketReason = 4`로 즉시 연결을 끊고, 디스패처도 `esi = 3`(연결 종료)을 설정한다. 그 외 심각도는 `dil = 1`(패킷 폐기 후 유지)로 처리한다.
+`_sortAndPacketizeEvents`의 처리 순서 `{코드}`:
+1. 패킷 생성 후 크기 검사(초과 시 오류 코드 115).
+2. 역직렬화 및 `isValid()` 실행.
+3. `PacketViolationHandler` 호출. 심각도가 0이면 정상 디스패치로 진행한다.
+4. 심각도가 0이 아니면 속도 제한 경로도 기형 패킷 경로와 같은 경고 송신 함수로 합류한다. 따라서 속도 제한 스트라이크 1~3과 기형 패킷 모두 `PacketViolationWarningPacket`(156)을 와이어에 보낸다.
+5. 정상 역직렬화 후 속도 제한에 걸렸다면 `"Packet Limit Violation on packet id {:d} for connection {}"` 로그를 남긴다.
+6. `ServerNetworkHandler::onPacketViolation`을 호출한다. 심각도 3이면 `DisconnectFailReason = 56`(`KickedForExploit`)으로 연결을 끊고, 그 외에는 패킷만 폐기한다.
 
-**`PacketViolationWarningPacketPayload` 생성자 (`0x429f110`) 와이어 변환 (`1/2/3 -> 0/1/2`, `type = 0` 고정)** `{코드}`: `ServerNetworkHandler::onPacketViolationWarning`(`0x1208350`)은 `0x120837d`에서 `0x429f110`을 호출한 뒤 `0x12083dd`에서 `mSerializationMode = 1`(`BinaryStream`)을 설정하고 `0x12d4e40`으로 전송한다. `PacketViolationWarningPacket::write`(`slot[5]` @ `0x429a1c0`, vtable `0x0b8a19f0`)는 `+0x30`, `+0x34`, `+0x38`, `+0x40`을 그대로 기록한다.
+`PacketViolationWarningPacketPayload` 생성자는 내부 심각도 1/2/3에서 1을 빼서 와이어에 0/1/2로 기록하고, `Violation Type`은 항상 0으로 고정한다 `{코드}`. (세부 어셈블리는 `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`에 있다.)
 
-```asm
-; 0x429f110(outPayload=rcx, unused=rdx, internalSeverity=r8d, packetId=r9d, context=[rsp+0x70])
-0429f123: dec     r8d
-0429f126: cmp     r8d, 3
-0429f12a: mov     eax, 0xffffffff             ; internalSeverity가 1..3 밖이면 -1
-0429f12f: cmovb   eax, r8d                    ; 1->0, 2->1, 3->2
-0429f133: mov     dword ptr [rcx], 0          ; Violation Type = 0 무조건 하드코딩
-0429f139: mov     dword ptr [rcx + 4], eax    ; Violation Severity = internalSeverity - 1
-0429f13c: mov     dword ptr [rcx + 8], r9d    ; Violating packet id
-```
-
-| 내부 `PacketViolationSeverity` (`0x1308dc0` / `0x170d9f0`) | 이름 | 와이어 `PacketViolationWarningPacket+0x34` (`0x429f110`) | 와이어 `Violation Type` (`+0x30`) |
+| 내부 `PacketViolationSeverity` | 이름 | 와이어 `Severity` | 와이어 `Violation Type` |
 | ---: | --- | ---: | ---: |
-| `0` | `Unknown` (위반 없음) | `-1` (`0xffffffff`, 정상 경로 미송신) | `0` (하드코딩) |
-| `1` | `Warning` | **`0`** | **`0`** (하드코딩) |
-| `2` | `FinalWarning` | **`1`** | **`0`** (하드코딩) |
-| `3` | `TerminatingConnection` | **`2`** | **`0`** (하드코딩) |
+| 0 | `Unknown` (위반 없음) | -1 (정상 경로 미송신) | 0 |
+| 1 | `Warning` | 0 | 0 |
+| 2 | `FinalWarning` | 1 | 0 |
+| 3 | `TerminatingConnection` | 2 | 0 |
 
 ### 라이브 실측: enable-packet-rate-limiter=true 버스트 시험 (Suite E)
 
-일회용 루프백 Windows BDS `1.26.71.1`(NetherNet, 프로토콜 `2259`, `enable-packet-rate-limiter=true`)에 `packetlimitconfig.json` 기본 그룹 대상 패킷을 버스트 전송한 결과다(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite E) `{실측}`.
+루프백 Windows BDS `1.26.71.1`(NetherNet, 프로토콜 2259, `enable-packet-rate-limiter=true`)에 `packetlimitconfig.json` 기본 그룹 패킷을 연속 전송한 결과다(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite E) `{실측}`.
 
-| 시험 케이스 | 버스트 패킷 (횟수) | 수신 `PacketViolationWarning(156)` (`gophertunnel` 디코드) | BDS `ERROR` 로그 | 종료 결과 |
+| 시험 케이스 | 버스트 패킷 (횟수) | 수신 `PacketViolationWarning`(156) | BDS `ERROR` 로그 | 종료 결과 |
 | --- | --- | --- | --- | --- |
-| `matchmaking_cancel_356_burst30` | `356` (`30`회) | 3개: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 356` × 3 | 동일 ms(`15:26:26:820`)에 `Player disconnected` |
-| `text_9_burst90` | `9` (`90`회) | 3개: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 9` × 3 | 동일 ms(`15:26:30:471`)에 `Player disconnected` |
-| `bookedit_97_burst90` | `97` (`90`회) | 3개: `type=0, sev=0/1/2, "Packet limit reached"` | `Packet Limit Violation on packet id 97` × 3 | `15:26:36:411..412`에 `Player disconnected` |
+| `matchmaking_cancel_356_burst30` | 356 (30회) | 3개: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 356` × 3 | 같은 ms(`15:26:26:820`)에 `Player disconnected` |
+| `text_9_burst90` | 9 (90회) | 3개: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 9` × 3 | 같은 ms(`15:26:30:471`)에 `Player disconnected` |
+| `bookedit_97_burst90` | 97 (90회) | 3개: `type=0`, `sev=0/1/2`, `"Packet limit reached"` | `Packet Limit Violation on packet id 97` × 3 | `15:26:36:411..412`에 `Player disconnected` |
 
-:::note 정적 분석 ↔ 라이브 와이어 불일치 해소 현황
-1. **경고 패킷 송신 여부 (해소됨 `{코드}`)**: `0x12f1a0a..0x12f1a29 -> jmp 0x12f1c38 -> onPacketViolationWarning (0x1208350)` 합류 경로가 확인되어, 유효한 속도 제한 패킷도 스트라이크 1~3마다 `"Packet limit reached"`를 담은 `PacketViolationWarningPacket (156)`을 반드시 송신한다.
-2. **심각도 값 `0/1/2` vs `1/2/3` 및 `type=0` (해소됨 `{코드}`)**: `PacketViolationWarningPacketPayload` 생성자(`0x429f110`)가 `dec r8d; cmp r8d, 3; cmovb`로 내부 `1/2/3`을 와이어 `0/1/2`로 변환하고, `mov dword ptr [rcx], 0`으로 `Violation Type = 0`을 무조건 하드코딩한다. Suite E 실측(`type=0, sev=0/1/2`)과 비트 단위로 일치한다.
-3. **클라이언트 측 종료 사유 (미해결 `{실측 필요}`)**: BDS가 즉시 연결을 끊을 때 `gophertunnel` 프로브의 `disconnected` 필드는 `false`, `disconnect_reason`은 `null`로 기록됐다(별도 `DisconnectPacket` 수신 전 전송 계층 단절 가능성).
+:::note 정적 분석과 라이브 와이어 대조 결과
+1. 경고 패킷 송신 여부: 속도 제한 경로가 경고 송신 함수로 합류하므로 스트라이크 1~3마다 `PacketViolationWarningPacket`(156)을 보낸다 `{코드}`.
+2. 심각도 값(0/1/2)과 `type=0`: 페이로드 생성자가 내부 1/2/3을 0/1/2로 변환하고 `type`을 0으로 고정하므로 Suite E 실측과 일치한다 `{코드}`.
+3. 클라이언트 측 종료 사유: BDS가 즉시 연결을 끊을 때 `gophertunnel` 프로브의 `disconnected`가 `false`, `disconnect_reason`이 `null`로 남았다(별도 `DisconnectPacket` 수신 전 전송 계층 단절 가능성) `{실측 필요}`.
 :::
 
 ### 핸들러 수준 제한 (Text, ItemStackRequest, PlayerSkin, PurchaseReceipt)
 
-정적 역분석(`native-notes/bds-1-26-71-packet-violations-deep.md` 2절)으로 확인된 4개 주요 패킷 핸들러 내부 제약이다 `{코드}`.
+`native-notes/bds-1-26-71-packet-violations-deep.md` 2절에서 확인한 4개 핸들러 내부 제약이다 `{코드}`.
 
-| 패킷 (ID) | 핸들러 RVA | 확인된 제한 및 없는 제한 `{코드}` |
-| --- | --- | --- |
-| **`TextPacket (9)`** | `0x11fda40` | `[pkt+0x98] == 1`이면 **`49 (UnexpectedPacket)`**으로 종료. 메시지 타입 `0/1/2`는 **`512 B` (`0x200`) 상한**(`cmp [str+0x10], 0x201` @ `0x11fdb10`/`0x11fdb20`/`0x11fdb83`). `'/'` 접두어 거부(`0x11fddfe`). Managed Chat 세션의 레거시 채팅 폐기(`0x11fdc48`). 별도 발신자 이름 바이트 상한·XSS 필터·UTF-8 검증기는 `handle` 내부에 없음 |
-| **`ItemStackRequestPacket (147)`** | `0x122b850` → `0x2292fa0` → `0x2293510` | 비동기 `_tryFilterText`(`0x2293713`) 호출 및 `getMaxSize() = 10 MiB`. 하드코딩된 요청 수·액션 수·커스텀 이름 길이·핸들러 내부 속도 제한 없음(`0x2295a0a`의 `0x200`은 MSVC `std::vector` 정렬 상수) |
-| **`PlayerSkinPacket (93)`** | `0x122e520` | 3계층 검증: ① **`SerializedSkin::isValid`(`0x16f7020`)** — 너비/높이 `1..4096`, 비-persona 바이트 **`8,192 / 16,384 / 65,536`**, 버퍼 스팬 `<= 64,000 B`, 애니메이션 **`< 30`(최대 29)**. ② **`SkinImage` base64 검증(`0x16f8640`)** — 디코드 **`<= 10 MiB`** & `4`의 배수, 재인코딩 base64 **`<= 64 MiB`** 왕복 일치, `w*h*4 == len`, 너비/높이 `1..4096`(또는 모두 `0`). ③ **ClientData JSON(`0x133d2d0`)** — JSON 배열 중첩 깊이 **`<= 64`**, `AnimatedImageData <= 999`, 지오메트리 해시 테이블(`0x16e63c0` → `0x0b8bca40`, **`3,245`개** 항목) |
-| **`PurchaseReceiptPacket (92)`** | `0x1290` (`ret`) | 팩토리 `0x12fe260`, vtable `0x0b9425d0`, 페이로드 `"PurchaseReceiptPacketPayload"`(`0x2704903`). 서버 핸들러는 **완전 no-op**이라 영수증 개수·길이·유효성 검사가 없음 |
+| 패킷 (ID) | 확인된 제한 및 없는 제한 `{코드}` |
+| --- | --- |
+| `TextPacket` (9) | 특정 플래그가 1이면 `UnexpectedPacket`(49)으로 종료. 메시지 타입 0/1/2는 512 B 상한. `'/'` 접두어 거부. Managed Chat 세션에서는 레거시 채팅 폐기. 별도 발신자 이름 바이트 상한·XSS 필터·UTF-8 검증기는 핸들러 내부에 없음 |
+| `ItemStackRequestPacket` (147) | 비동기 `_tryFilterText` 호출, 최대 크기 10 MiB. 하드코딩된 요청 수·액션 수·커스텀 이름 길이·핸들러 내부 속도 제한 없음 |
+| `PlayerSkinPacket` (93) | 3계층 검사: (1) `SerializedSkin::isValid` — 너비·높이 1..4096, 비-persona 바이트 8,192 / 16,384 / 65,536, 버퍼 스팬 64,000 B 이하, 애니메이션 최대 29개. (2) `SkinImage` base64 검증 — 디코드 10 MiB 이하 및 4의 배수, 재인코딩 base64 64 MiB 이하 왕복 일치, `w*h*4 == len`, 너비·높이 1..4096(또는 모두 0). (3) ClientData JSON — 배열 중첩 깊이 64 이하, `AnimatedImageData` 999 이하, 지오메트리 해시 테이블 3,245개 |
+| `PurchaseReceiptPacket` (92) | 서버 핸들러가 no-op이라 영수증 개수·길이·유효성 검사가 없음 |
 
 ### packetlimitconfig.json 외부의 하드코딩 제한
 
-| 패킷 / 단계 | RVA | 하드코딩 제한 `{코드}` |
-| --- | --- | --- |
-| `CommandRequestPacket (77)` | `0x03bd0ba0` | `getMaxSize() = 550 B` (전체 244개 중 유일한 `10 MiB` 예외) |
-| `LoginPacket (1)` / `SubClientLoginPacket (94)` | `0x0b8f69e0` / `0x0b904ab0` | `disallowBatching() = true`; `Login`은 ClientData JSON 검증 및 `"~local_player"`·`"server_"` 접두어 거부 |
-| `BookEditPacket (97)` / 책 검증 | `0x48d95d0..0x48d968c` | 최대 페이지 **`50`**, 제목 길이 **`16`**, 페이지 본문 길이 **`256`** |
-| `ModalFormResponsePacket (101)` | `0x12093e0` | JSON 응답과 취소 사유가 모두 없으면 경고 로그 |
-| `MovePlayerPacket (19)` | `0x4272a30` | `\|mPos\| < 2^25`, 유한 `mRot` |
-| `PlayerAuthInputPacket (144)` | `0x42bd080` | `\|mPos\| < 2^25`, `\|mYHeadRot\| <= 2^25`, **`\|mPosDelta\| <= 500.0f`**, 유한 벡터 |
-| `SubChunkRequestPacket (175)` | `0x1232055..0x123208f` | `subChunkY ∈ [-2047, 2047]` 및 차원 높이 경계 |
-| `ClientCacheBlobStatusPacket (135)` | `0x619def0` | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
-| `ResourcePackStackPacket (7)` | `0x27306e0` | `stack.size() <= 65,535` |
-| `ResourcePackClientResponsePacket (8)` | `0x2725270` | `Refused (1)` 시 `downloadingPacks.size() < 65,536` |
-| `ItemStackResponsePacket (148)` | `0x32ae700` | `status <= 67` 및 요청 ID 마스크 |
-| `PlayerLocationPacket (326)` | `0x42e73d0` | 좌표 모드에서 유한 `x, y, z` |
-| 아웃바운드 패킷 단편화 | `0x169c63e..0x169c6a4` | 최대 **`255`조각**(`maxFrag * 255`), 초과/분할 시 `"Packet too large! Sending in {} fragments"` |
+| 패킷 / 단계 | 하드코딩 제한 `{코드}` |
+| --- | --- |
+| `CommandRequestPacket` (77) | `getMaxSize() = 550 B` (244개 중 유일한 10 MiB 예외) |
+| `LoginPacket` (1) / `SubClientLoginPacket` (94) | `disallowBatching() = true`. `Login`은 ClientData JSON 검증 및 `"~local_player"`·`"server_"` 접두어 거부 |
+| `BookEditPacket` (97) / 책 검증 | 최대 50페이지, 제목 길이 16, 페이지 본문 길이 256 |
+| `ModalFormResponsePacket` (101) | JSON 응답과 취소 사유가 모두 없으면 경고 로그 |
+| `MovePlayerPacket` (19) | `abs(mPos) < 2^25`, 유한 `mRot` |
+| `PlayerAuthInputPacket` (144) | `abs(mPos) < 2^25`, `abs(mYHeadRot) <= 2^25`, `abs(mPosDelta) <= 500.0`, 유한 벡터 |
+| `SubChunkRequestPacket` (175) | `subChunkY` 범위 `-2047..2047` 및 차원 높이 경계 |
+| `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
+| `ResourcePackStackPacket` (7) | `stack.size() <= 65,535` |
+| `ResourcePackClientResponsePacket` (8) | `Refused`(1) 시 `downloadingPacks.size() < 65,536` |
+| `ItemStackResponsePacket` (148) | `status <= 67` 및 요청 ID 마스크 |
+| `PlayerLocationPacket` (326) | 좌표 모드에서 유한 `x, y, z` |
+| 아웃바운드 패킷 단편화 | 최대 255조각. 분할 시 `"Packet too large! Sending in {} fragments"` 로그 |
 
 ### reloadpacketlimitconfig 로그의 s 잘림 버그 원인
 
-라이브 BDS `1.26.71.1` 시험(`trials/server-join-and-chunks/bds-1-26-71-results.json`)에서 정상 범위 설정은 `[INFO] Packet limit config updated`를 출력했지만, 범위 초과 4건(`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`)은 모두 다음과 같이 잘린 오류 로그만 출력했다 `{실측}`:
+라이브 BDS `1.26.71.1` 시험에서 정상 설정은 `[INFO] Packet limit config updated`를 출력했지만, 범위 초과 4건(`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`)은 모두 잘린 로그를 남겼다 `{실측}`:
 
 ```text
 [ERROR] Failed to load packet limit config: s
 ```
 
-정적 분석으로 확인한 근본 원인은 **`printf` 형식 문자열을 `fmt::vformat`에 넘긴 불일치 버그**다 `{코드}`:
+원인은 `printf` 형식 문자열을 `fmt::vformat`에 넘긴 불일치다 `{코드}`:
 
-1. `0x0000e6d0` 래퍼는 `fmt::vformat`(v11)을 호출하며 `"{}"` 플레이스홀더(`0x0000e903`)만 해석한다(`%s`, `%u`, `%f`는 무시).
-2. `reloadpacketlimitconfig::execute`(`0x824799..0x8247c1`)는 `"Failed to load packet limit config: %s"`(`0xbbd1b03`)와 오류 문자열을 `0x0000e6d0`에 전달하므로 인자가 무시되고 리터럴 `%s`가 그대로 남는다.
-3. 이어서 빈 파라미터 벡터로 `CommandOutput::addMessage`(`0x0a9e7a0`)에 넘기면, 하위 출력 포맷터가 `%`를 벗겨 내 `s`만 남게 된다(정확한 `%` 제거 지점은 미추적 `{실측 필요}`).
-4. 반면 **시작 시점 로더(`0x7e18d5`)**는 `"Failed to load packet limit config: {}"`(`0xbb9539e`)를 올바르게 사용한다.
-5. 동일한 `printf`↔`fmt::vformat` 버그가 **3곳 더** 존재한다: `0x1340d40`(`%f`, `drainRatePerSec` 오류), `0x1341060`(`%u`, `maxBucketSize` 오류), `0x0d4c29b`(`"Unknown algorithm name: %s"`).
+1. 내부 포맷 래퍼는 `fmt::vformat`(v11)을 호출해 `"{}"` 플레이스홀더만 해석한다(`%s`, `%u`, `%f`는 무시).
+2. `reloadpacketlimitconfig::execute`는 `"Failed to load packet limit config: %s"`를 넘기므로 인자가 무시되고 리터럴 `%s`가 남는다.
+3. 이어서 빈 인자 목록으로 `CommandOutput::addMessage`에 넘기면 하위 포맷터가 `%`를 벗겨 `s`만 남긴다(정확한 제거 지점은 미추적 `{실측 필요}`).
+4. 시작 시점 로더는 `"Failed to load packet limit config: {}"`를 올바르게 사용한다.
+5. 같은 `printf`↔`fmt::vformat` 불일치가 `drainRatePerSec` 오류(`%f`), `maxBucketSize` 오류(`%u`), `"Unknown algorithm name: %s"` 3곳에도 더 있다.
 
 ## DisconnectFailReason 핵심 매핑 (0..159)
 
-Cereal/EnTT 열거형 등록 `0x13459c0..0x1363a7d`에서 추출한 `DisconnectFailReason` 전체 **`160`개(`0..159`)** 중, `ServerNetworkHandler`·`NetworkSystem` 하드코딩 호출부 `23`곳과 주요 상태·경계 값만 묶어 정리했다 `{코드}`. 전체 160개 표와 `string_view` RVA는 `native-notes/bds-1-26-71-packet-violations-deep.md` 5절에 있다.
+열거형 등록에서 추출한 전체 160개(0..159) 중 `ServerNetworkHandler`와 `NetworkSystem`에서 확인된 주요 값이다 `{코드}`. 전체 160개 표는 `native-notes/bds-1-26-71-packet-violations-deep.md` 5절에 있다.
 
-| 분류 | ID (Hex) | 열거형 이름 | 확인된 호출부 / 비고 |
-| --- | --- | --- | --- |
-| **버전·정원·인증** | `25 (0x19)` | `ServerFull` | `0x12172d1`, `0x121b4b1` |
-| | `34 (0x22)` | `OutdatedServer` | `0x1212c9b`, `0x121d659` (`proto > 2259`) |
-| | `35 (0x23)` | `OutdatedClient` | `0x1212c53`, `0x121d616` (`proto <= 2258`) |
-| | `37 (0x25)` | `MultiplayerDisabled` | `0x1200fdf` |
-| | `43 (0x2b)` | `LoggedInOtherLocation` | `0x121723e`, `0x121740a`, `0x121b695`, `0x121b830` |
-| | `44 (0x2c)` | `ServerIdConflict` | `0x1213470`, `0x121889d` |
-| | `46 (0x2e)` | `NotAuthenticated` | `0x1213784` |
-| | `47 (0x2f)` | `InvalidTenant` | `0x120f738` |
-| | `52 (0x34)` | `LoginPacketNoRequest` | `0x1212ce3` |
-| | `53 (0x35)` | `LoginPacketNoCert` | 열거형 정의 (`0x0b8a7f40`) |
-| **패킷·프로토콜·익스플로잇** | `48 (0x30)` | `UnknownPacket` | `0x120e671` (`packetId >= 0x170`) |
-| | `49 (0x31)` | `UnexpectedPacket` | `0x11fdab3` (`Text`), `0x120e8c2` (상태 게이팅), `0x12174c5`, `0x1225f0e` |
-| | `50 (0x32)` | `InvalidCommandRequestPacket` | `0x12013dd` |
-| | `56 (0x38)` | `KickedForExploit` | `0x120815f` (`onPacketViolation`), `84`/`131`/`132`/`36`/`123` 핸들러 |
-| | `90 (0x5a)` | `BadPacket` | `0x12048fd`, `0x12189f1` |
-| | `159 (0x9f)` | `BrokenData` | `0x12f2480 -> 0x12f3450(..., 0x9f)` (피어 오류 `2`: 복호화·압축 해제·`64 MiB` 초과·언팩 손상) / 열거형 최댓값 (`0x0b8a90f8`) |
-| **SubClient·세션·정책** | `54 (0x36)` | `MissingClient` | `0x1215aeb`, `0x1218ed5` (`SubClientLogin`), Suite C 팩 거부 `{실측}` |
-| | `105 (0x69)` | `WorldTransferNotPrimaryClient` | `ServerNetworkHandler` 내부 직접 호출부 미발견 |
-| | `116 (0x74)` | `SubClientLoginDisabled` | `0x12188df`, `0x12199f6` |
-| | `118 (0x76)` | `AsyncJoinTaskDenied` | `0x121254e` |
-| | `120 (0x78)` | `GuestWithoutHost` | `0x121b368` |
-| | `135 (0x87)` | `DenyListed` | `0x1218e52` |
-| | `141 (0x8d)` | `EditorJoinIntentPolicyFailure` | `0x1213b8b`, `0x1226e4d` |
-| | `150 (0x96)` | `SubClientLoginNotBound` | `0x1218efb` |
-| **기타 주요 상태** | `0 (0x00)` | `Unknown` | 열거형 시작값 (`0x0b8a7768`) |
-| | `9 (0x09)` | `SkinIssue` | 스킨 검증 실패 계열 (`0x0b8a78c0`) |
-| | `32 (0x20)` | `Timeout` | 타임아웃 (`0x0b8a7c58`) |
-| | `41 (0x29)` | `Disconnected` | `0x12e5557`, `0x12f1173` (`allowIncomingPacketId == 2`) |
-| | `55 (0x37)` | `Kicked` | `0x11fb82a` |
-| | `57 (0x39)` | `KickedForIdle` | 유휴 추방 (`0x0b8a7fc0`) |
-| | `62 (0x3e)` | `DisconnectPacket` | 패킷 기반 종료 (`0x0b8a8078`) |
-| | `68 (0x44)` | `Shutdown` | 서버 종료 (`0x0b8a8140`) |
+| 분류 | ID | 열거형 이름 | 비고 |
+| --- | ---: | --- | --- |
+| 버전·정원·인증 | 25 | `ServerFull` | |
+| | 34 | `OutdatedServer` | 프로토콜 > 2259 |
+| | 35 | `OutdatedClient` | 프로토콜 `<= 2258` |
+| | 37 | `MultiplayerDisabled` | |
+| | 43 | `LoggedInOtherLocation` | |
+| | 44 | `ServerIdConflict` | |
+| | 46 | `NotAuthenticated` | |
+| | 47 | `InvalidTenant` | |
+| | 52 | `LoginPacketNoRequest` | |
+| | 53 | `LoginPacketNoCert` | 열거형 정의 |
+| 패킷·프로토콜·익스플로잇 | 48 | `UnknownPacket` | `packetId >= 368` |
+| | 49 | `UnexpectedPacket` | `Text`, 상태 게이팅 등 |
+| | 50 | `InvalidCommandRequestPacket` | |
+| | 56 | `KickedForExploit` | `onPacketViolation`, 84/131/132/36/123 핸들러 |
+| | 90 | `BadPacket` | |
+| | 159 | `BrokenData` | 복호화·압축 해제·64 MiB 초과·언팩 손상 / 열거형 최댓값 |
+| SubClient·세션·정책 | 54 | `MissingClient` | `SubClientLogin`, Suite C 팩 거부 `{실측}` |
+| | 105 | `WorldTransferNotPrimaryClient` | `ServerNetworkHandler` 내부 직접 호출 없음 |
+| | 116 | `SubClientLoginDisabled` | |
+| | 118 | `AsyncJoinTaskDenied` | |
+| | 120 | `GuestWithoutHost` | |
+| | 135 | `DenyListed` | |
+| | 141 | `EditorJoinIntentPolicyFailure` | |
+| | 150 | `SubClientLoginNotBound` | |
+| 기타 주요 상태 | 0 | `Unknown` | 열거형 시작값 |
+| | 9 | `SkinIssue` | 스킨 검증 실패 계열 |
+| | 32 | `Timeout` | 타임아웃 |
+| | 41 | `Disconnected` | `allowIncomingPacketId == 2` 등 |
+| | 55 | `Kicked` | |
+| | 57 | `KickedForIdle` | 유휴 추방 |
+| | 62 | `DisconnectPacket` | 패킷 기반 종료 |
+| | 68 | `Shutdown` | 서버 종료 |
 
-## ServerAuthoritativeMovement와 PropertiesSettings +0x248..+0x28c
+## ServerAuthoritativeMovement와 server.properties 매핑
 
-`0x86bcbd..0x86bd15`는 `PropertiesSettings + 0x248..+0x287`(`0x40`바이트)을 **`PlayerMovementSettings`** 구조체로 통째로 복사하고, 바로 인접한 `qword [PropertiesSettings + 0x288]`을 `[rbp + 0x9e0]`에 복사한다(공유 기본 float 벡터 `[0.85f, 0.5f, 2.5e-5f, 0.005f]` @ `0xb7f21e0`는 `0xdbaeb4`, `0xdbb0f2`에서도 직접 초기화된다) `{코드}`.
+서버 시작 시 `PropertiesSettings`의 이동 관련 설정이 `PlayerMovementSettings`로 복사된다 `{코드}`.
 
-### PropertiesSettings → PlayerMovementSettings 오프셋·소비자 맵
-
-`ILevel::getPlayerMovementSettings()`(`vtable+0x980`)는 총 **`14`개 호출부**(확인된 RVA: `0xd5a778`, `0x12206e7`, `0x171ac96`, `0x171b1a3`, `0x171bf18`, `0x185c4af`, `0x2b15fd6`, `0x2b17eec`, `0x2b17fd2`, `0x2b18838`, `0x3a6eda3`, `0x3a857f2`)에서 조회된다 `{코드}`.
-
-| `PropertiesSettings` | `PlayerMovementSettings` | 타입 / 기본값 | 키 이름 | 검증된 하위 소비자 |
-| --- | --- | --- | --- | --- |
-| `+0x248` | `+0x00` | `float` (`0.85f`) | `player-movement-action-direction-threshold` | `0x86bcbd`, `0xdbaeb4`, `0xdbb0f2`, `0xd5a778` 복사. 개별 내적 비교 연산 지점은 이번 패스에서 미확인 |
-| `+0x24c` | `+0x04` | `float` (`0.5f`) | `player-position-acceptance-threshold` (원본) | diff/설정(`0x807550`), `PlayerMovementSettings+0x04` 복사 |
-| `+0x250` | `+0x08` | `float` (`2.5e-5f`) | 파생 `(v/100)^2` (`playerRewindPosAcceptance`) | `ReplayStatePolicy`(`0x26d7de0`): 허용 검사(`0x26d8259`) |
-| `+0x254` | `+0x0c` | `float` (`0.005f`) | 파생 `v/100` (`playerRewindPosPersuasion`) | `ReplayStatePolicy`(`0x26d7de0`): persuasion 단계(`0x26d82c0..0x26d8364`) |
-| `+0x258` | `+0x10` | `uint8` (`2`) | *(내부)* | 연속 persuasion 상한(`0xdbaebf: word 0x502`); `ReplayStatePolicy+0x2e` |
-| `+0x259` | `+0x11` | `uint8` (`5`) | `player-rewind-min-correction-delay-ticks` | `ReplayStatePolicy+0x2d`(`0x26d8017..0x26d801f`: `<= 5` → 보정 간 최소 **`6`틱**) |
-| `+0x25a` | `+0x12` | `uint8` (`10`) | *(내부)* | `0x0a` 초기화(`0xdbaec6`) |
-| `+0x25c` | `+0x14` | `uint16` (`40`) | `player-rewind-history-size-ticks` | 히스토리 할당기 `0xb346ac0`(`0xb346b32..0xb346b4a`, **`[1, 1000]` 클램프**). `StartGamePacket` 동기화(`0x12206e7 -> 0x258b190`) |
-| **`+0x268`** | **`+0x20`** | `int64` (`-1`) | `player-tick-throttled-input-batch-size` | **`0x185c56f`**에서 ECS 컴포넌트 **`0x70ca8f01`**(vtable `0xb8f6d40`, **`+0x08`**)에 복사. `slot[1]`(`0x1735bc0`, `r8b==1` 시 `min(configured, defaultVal)` unsigned), `slot[2]`(`0x1735be0`, `batchSize > [rcx+0x08]` 거부; `-1 = UINT64_MAX`는 상한 해제) |
-| **`+0x270`** | **`+0x28`** | `int64` (`-1`) | `player-tick-throttled-max-tick-credits` | **`0x185c56f`**에서 ECS 컴포넌트 **`0x70ca8f01`**(**`+0x10`**)에 복사. `slot[1]`(`0x1735bc0`, `r8b==0` 시 `min(configured, defaultVal)` unsigned) |
-| `+0x278` | `+0x30` | `bool` (`false`) | `server-authoritative-movement-strict` | **`0x185c56a`**에서 ECS 컴포넌트 **`0x70ca8f01+0x18`**에 복사(`slot[3]` `0x11390`). `ReplayStatePolicy`(`0x26d7de0`, `bpl`): `true`면 persuasion 생략하고 즉시 보정(`2`) |
-| **`+0x279`** | **`+0x31`** | `bool` (`false`) | `server-authoritative-dismount-strict` | **`0x185c566`**에서 ECS 컴포넌트 **`0x70ca8f01+0x19`**에 복사(`slot[4]` `0x113a0`) |
-| **`+0x27a`** | **`+0x32`** | `bool` (`false`) | `server-authoritative-entity-interactions-strict` | **`ItemUseOnActorInventoryTransaction::handle`**(`0x3a6ff6e: cmp byte [r15+0x32], 1`, `r15`는 `0x3a6eda3`에서 획득)에서 직접 검사. `1`이면 `getPickRange`(`0x2b1c550`)로 서버 측 조준/레이캐스트(`0x3a6ff79..0x3a6ffbc`) 실행 |
-| `+0x280` | `+0x38` | `bool` (토글 `0x21`) | `server-authoritative-block-breaking` | `ILevel::getPlayerMovementSettings()`(`+0x980`)로 **`0x2b15fd6`**, **`0x2b17eec`**, **`0x2b17fd2`**, **`0x2b18838`**, **`0x3a857f2`**에서 조회 |
-| **`+0x284`** | **`+0x3c`** | `float` (`1.5f`, 최소 `1.0f`) | `server-authoritative-block-breaking-pick-range-scalar` | **`0x171aca3`**, **`0x171b1b0`**, **`0x171bf49`**에서 기본 선택 거리(크리에이티브/`GameType==5` & `[rcx+0x468]==1`은 `12.0f`, 그 외 **`6.7f`**)에 `mulss` 곱셈. 기본 `1.5f` 적용 시 **서바이벌 `10.05f` / 크리에이티브 `18.0f`** |
-| **`+0x288`** | *(인접 `[rbp+0x9e0]`)* | `uint8` (`0`) | `server-authoritative-entity-attack-request-validation` | `0x8148d0` 파싱(`0=disabled, 1=observe, 2=enforce`), `+0x289`·`+0x28c`와 함께 `0x86bd0e`의 `qword`로 복사. 하위 소비 지점 미확인(`ItemUseInventoryTransaction::handle` @ `0x3a6d358`의 `"incompatible attack request"` 로그만 확인) |
-| **`+0x289`** | *(인접)* | `uint8` (`0`) | `server-authoritative-entity-attack-range-validation` | `0x86bd0e` 동일 `qword` 복사. 하위 소비 지점 미확인 |
-| **`+0x28c`** | *(인접)* | `float` (`0.5f`) | `server-authoritative-entity-attack-range-tolerance` | `0x86bd0e` 동일 `qword` 복사; `> 1.0f` 시 경고(`0xbe44ace`) 후 유지. 하위 소비 지점 미확인 |
+| `server.properties` 키 | 타입 / 기본값 | 동작 및 검증된 소비자 |
+| --- | --- | --- |
+| `player-movement-action-direction-threshold` | `float` (0.85) | `PlayerMovementSettings`로 복사됨. 개별 내적 비교 지점은 미확인 |
+| `player-position-acceptance-threshold` | `float` (0.5) | 원본 값 보관 |
+| *(파생)* `playerRewindPosAcceptance` | `float` (2.5e-5) | `(v/100)^2`. `ReplayStatePolicy` 허용 검사 |
+| *(파생)* `playerRewindPosPersuasion` | `float` (0.005) | `v/100`. `ReplayStatePolicy` persuasion 단계 |
+| *(내부)* 연속 persuasion 상한 | `uint8` (2) | `ReplayStatePolicy` |
+| `player-rewind-min-correction-delay-ticks` | `uint8` (5) | 보정 간 최소 간격 6틱(`<= 5`이면 생략) |
+| *(내부)* | `uint8` (10) | 초기값 10 |
+| `player-rewind-history-size-ticks` | `uint16` (40) | 히스토리 할당기에서 1..1000으로 클램프. `StartGamePacket` 동기화 |
+| `player-tick-throttled-input-batch-size` | `int64` (-1) | `-1`은 상한 해제. 양수면 배치 크기 초과 시 거부 |
+| `player-tick-throttled-max-tick-credits` | `int64` (-1) | `-1`은 상한 해제 |
+| `server-authoritative-movement-strict` | `bool` (`false`) | `true`면 persuasion을 생략하고 즉시 보정 |
+| `server-authoritative-dismount-strict` | `bool` (`false`) | ECS 이동 설정 컴포넌트로 복사 |
+| `server-authoritative-entity-interactions-strict` | `bool` (`false`) | `true`면 `ItemUseOnActorInventoryTransaction`에서 서버 측 조준·레이캐스트 검사 실행 |
+| `server-authoritative-block-breaking` | `bool` | `PlayerMovementSettings` 통해 블록 파괴 경로에서 조회 |
+| `server-authoritative-block-breaking-pick-range-scalar` | `float` (1.5, 최소 1.0) | 기본 선택 거리(서바이벌 6.7, 크리에이티브 12.0)에 곱함. 기본 1.5 적용 시 서바이벌 10.05 / 크리에이티브 18.0 |
+| `server-authoritative-entity-attack-request-validation` | `uint8` (0) | 0=disabled, 1=observe, 2=enforce로 파싱. 하위 소비 지점 미확인 |
+| `server-authoritative-entity-attack-range-validation` | `uint8` (0) | 하위 소비 지점 미확인 |
+| `server-authoritative-entity-attack-range-tolerance` | `float` (0.5) | 1.0 초과 시 경고 후 유지. 하위 소비 지점 미확인 |
 
 ### 되감기·보정 인과 루프
 
-1. **접속 시 동기화**: `0x12206e7`에서 `ILevel::getPlayerMovementSettings()`(`+0x980`)를 가져와 `StartGamePacket` 빌더 `0x258b190`(`[rsp+0x78]`, `0x12209cd`)으로 `SyncedPlayerMovementSettings`(`"Rewind History Size"`, `"Server Authoritative Block Breaking"`)를 전송한다 `{코드}`.
-2. **입력 검증·배치/크레딧 게이트**: `PlayerAuthInputPacket (144)`(`isValid` @ `0x42bd080`)가 유한 벡터·`|mPos| < 2^25`·`|mYHeadRot| <= 2^25`·**`|mPosDelta| <= 500.0f`**·`InputData` 일관성을 검사하고, ECS 컴포넌트 **`0x70ca8f01`**(`0x185c598`, vtable `0xb8f6d40`)이 `0x1735bc0`/`0x1735be0`으로 배치 크기(`+0x268`)와 틱 크레딧(`+0x270`)을 제한한다 `{코드}`.
-3. **보정 판정 (`0x699ef36 -> 0x699d760 -> ReplayStatePolicy 0x26d7de0`)**: 비활성(`[rcx+0x2c]==0`)이면 `0`, `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks`(기본 `5`, 최소 간격 **`6`틱**)이면 `0`. `distSq = |clientPos - serverPos|^2`가 `[rcx+0x20]` 초과, `(distSq > 1e-7f && consecutivePersuades >= [rcx+0x2e])`, 또는 `InputData` 비트 `0x2d` 회전 차 초과 시 **즉시 보정(`2`)**. 외부 위치 갱신 유예(`dt < 21`틱)는 `0`, `distSq < [rcx+0x24]`(`2.5e-5f`)는 수용(`1`, 카운터 초기화). `strict`(`bpl`)가 `true`면 `2`, 아니면 `persuasion`(`0.005f`)만큼 당기고 `1`을 반환한다 `{코드}`.
-4. **되감기 및 `CorrectPlayerMovePredictionPacket (161)` 송신 (`0x699da31..0x699dcb5`)**: 히스토리 버퍼는 `0xb346ac0`에서 **`[1, 1000]`틱**(기본 **`40`**)으로 클램프된다. 반환 코드 `2`일 때 `mPos`, `mPosDelta`, `mVehicleRotation`, 선택적 `mVehicleAngularVelocity`, `mTick`, `mOnGround`, `mPredictionType`(ECS 컴포넌트 `0xf95d258f` 존재 시 `0`, 없으면 `1`)을 채워 `PacketSender` `vtable+0x30`(`0x699dcb5`)으로 송신한다 `{코드}`.
+1. **접속 시 동기화**: `StartGamePacket` 빌더가 `SyncedPlayerMovementSettings`(`"Rewind History Size"`, `"Server Authoritative Block Breaking"`)를 전송한다 `{코드}`.
+2. **입력 검증·배치/크레딧 게이트**: `PlayerAuthInputPacket`(144)의 `isValid()`가 유한 벡터, `|mPos| < 2^25`, `|mYHeadRot| <= 2^25`, `|mPosDelta| <= 500.0`, `InputData` 일관성을 검사하고, 입력 배치 크기와 틱 크레딧을 제한한다 `{코드}`.
+3. **보정 판정 (`ReplayStatePolicy`)**: 비활성이거나 `(currentTick - lastCorrectionTick) <= mMinCorrectionDelayTicks`(기본 5, 최소 6틱 간격)이면 넘어간다. `distSq = |clientPos - serverPos|^2`가 임계값을 넘거나, 연속 persuasion 상한에 닿거나, 회전 차가 크면 즉시 보정(2)을 고른다. 외부 위치 갱신 유예(21틱 미만)는 0, `distSq < 2.5e-5`는 수용(1, 카운터 초기화)한다. 그 외에는 strict일 때 2, 아닐 때 0.005만큼 당기고 1을 돌려준다 `{코드}`.
+4. **되감기 및 `CorrectPlayerMovePredictionPacket`(161) 송신**: 히스토리 버퍼는 1..1000틱(기본 40틱)으로 클램프된다. 보정(2)이 결정되면 위치, 속도, 차량 회전, 틱, 착지 여부, 예측 타입을 채워 송신한다 `{코드}`.
 
 ## 실측 필요 및 미확인 항목
 
-- **Suite E 즉시 종료 시 클라이언트 측 `disconnect_reason: null`**: `PacketViolationWarningPacket (156)` 송신 경로와 `sev=0/1/2` vs `1/2/3`·`type=0` 매핑은 해소되었으나, 즉시 연결 종료 시 `gophertunnel` 프로브에 `disconnect_reason`이 `null`로 남은 전송 계층 단절 순서는 미확인 `{실측 필요}`
-- **`PropertiesSettings +0x288/+0x289/+0x28c` 및 `+0x248` 하위 소비자**: `0x86bd0e`로 복사된 공격 검증 3필드(`+0x288/+0x289/+0x28c`)의 런타임 소비자 및 `player-movement-action-direction-threshold`(`+0x248`)의 개별 내적 비교 연산 지점 미확인 `{실측 필요}`
-- **`CommandRequestPacket > 550 B` 라이브 테스트**: 정적 `getMaxSize() = 550 B`만 확인했으며 실서버 거부 응답은 미측정 `{실측 필요}`
-- **`mResourcePackHandler`(`[this + 0x4c0]`) 구체 vtable 및 `cdn_config.json` 트리거 조건**: `Refused/SendPacks/HaveAllPacks/Completed` 내부 분기는 미추적이며, Suite C에서 `cdn_config.json`(평면 맵·배열 스키마)은 `DownloadURL=""`로 남아 라이브 발동 조건이 미확인 `{실측 필요}`
-- **`CommandOutput::addMessage` 이후 `%` 제거 지점** `{실측 필요}`
-- **4단계 런타임 조건 분기·배치 경계**, 클라이언트 `createPacket`의 `324 PlayerVideoCapturePacket` 포함 여부, `Packet+0x28` 오버라이드 열거, `ServerNetworkHandler` 외부의 `WorldTransferNotPrimaryClient (105)` 호출부 `{실측 필요}`
+- **Suite E 즉시 종료 시 클라이언트 측 `disconnect_reason: null`**: `PacketViolationWarningPacket`(156) 송신과 `sev=0/1/2`, `type=0` 매핑은 해소됐으나, `gophertunnel` 프로브에서 `disconnect_reason`이 `null`로 남은 전송 계층 단절 순서는 미확인 `{실측 필요}`.
+- **공격 검증 3개 키 및 `player-movement-action-direction-threshold`의 하위 소비자**: `server-authoritative-entity-attack-*` 3필드의 런타임 소비자와 `player-movement-action-direction-threshold` 내적 비교 위치 미확인 `{실측 필요}`.
+- **`CommandRequestPacket > 550 B` 라이브 시험**: 정적 `getMaxSize() = 550 B`만 확인했으며 실서버 거부 응답은 미측정 `{실측 필요}`.
+- **`mResourcePackHandler` 내부 분기 및 `cdn_config.json` 발동 조건**: `Refused/SendPacks/HaveAllPacks/Completed` 내부 분기는 미추적이고, Suite C에서 `cdn_config.json` 시험은 `DownloadURL=""`로 남아 실제 발동 조건이 미확인 `{실측 필요}`.
+- **`CommandOutput::addMessage` 이후 `%` 제거 지점** `{실측 필요}`.
+- **4단계 런타임 조건 분기·배치 경계**, 클라이언트 `createPacket`의 `324 PlayerVideoCapturePacket` 포함 여부, `Packet`의 `mCompressible` 패킷별 오버라이드, `ServerNetworkHandler` 외부의 `WorldTransferNotPrimaryClient`(105) 호출부 `{실측 필요}`.
