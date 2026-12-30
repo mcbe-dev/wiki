@@ -27,16 +27,16 @@ export function duration(g,kind) {
 export function trialGoal(g) { return [5,6,6,8][g.zone]+Math.min(2,g.records[g.zone])*2+g.depth[g.zone]; }
 export const trialChips=g=>3+Math.floor(g.depth[g.zone]/3);
 export const digChips=(g,z)=>g.records[z]===3 ? [4,6,8,12][z] : 1;
-export function budget(g) { return [16,16,21,25][g.zone]; }
+export function budget(g) { return [16,16,21,25][g.zone]+(g.zone<2 ? Math.floor(g.depth[g.zone]/3) : 0); }
 export function mirror(g,u) {
   return !!u.trial && (g.zone===2 || (g.zone===3 && u.trial.count%2===1));
 }
 export const correct=(g,u)=>mirror(g,u) ? 5-u.target : u.target;
 export function expire(g,u,now) {
   if(!u.trial || now<u.trial.end) return false;
+  u.note=u.t("timeout",u.trial.count,u.trial.goal);
   u.trial=null;
   u.waiting=0;
-  u.note=u.t("timeout");
   u.combo=0;
   return true;
 }
@@ -55,7 +55,7 @@ export function award(g,u,z,chips) {
 export function hitTrial(g,u,hit,i,rand) {
   const t=u.trial;
   if(!hit) {
-    if(t.danger===i) { u.trial=null; u.note=u.t("lava"); }
+    if(t.danger===i) { u.trial=null; u.note=u.t("lava",t.count,t.goal); }
     else { t.end-=2000; u.note=u.t(mirror(g,u) ? "wrongmirror" : "wrong"); }
     return "deny";
   }

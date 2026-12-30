@@ -251,6 +251,8 @@ function connect(p) {
 const sound={mine:"random.orb",perfect:"random.orb",chain:"note.chime",bank:"note.bell",surge:"random.levelup",buy:"random.pop",
   travel:"beacon.activate",born:"random.totem",deny:"note.bass",menu:"random.click"};
 const pitches={chain:1.2,buy:1.2};
+// Vanilla scales random.click by .2 in sound_definitions.json.
+const volumes={menu:1};
 // Report the dust earned while the clock ran without the play screen.
 function welcomeBack(s,now) {
   settle(s.g,s.u,now);
@@ -320,7 +322,7 @@ function update(s) {
     }
     if(event) {
       changed=true;
-      p.playSound(sound[event],{volume:.4,pitch:event==="perfect"?1.1+u.combo%5*.16:pitches[event]??1});
+      p.playSound(sound[event],{volume:volumes[event]??.4,pitch:event==="perfect"?1.1+u.combo%5*.16:pitches[event]??1});
     }
   }
   if(u.menu===3) return;

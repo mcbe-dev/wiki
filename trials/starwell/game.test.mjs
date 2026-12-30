@@ -1,4 +1,4 @@
-import {correct,digChips,doubleTapMs,moduleMax,trialChips,trialGoal,expire,duration} from "./scripts/exploration.js";
+import {budget,correct,digChips,doubleTapMs,moduleMax,trialChips,trialGoal,expire,duration} from "./scripts/exploration.js";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
@@ -235,7 +235,7 @@ test("an expired trial marks the session once for its sound",()=>{
   assert.equal(s.late,false);
   settle(g,s,s.trial.end);
   assert.equal(s.late,true);
-  assert.equal(s.note,ko("timeout"));
+  assert.equal(s.note,ko("timeout",0,5));
 });
 test("four headings share two input slots and compose 33 heights without rewinding",()=>{
   const seen=new Set();
@@ -623,7 +623,7 @@ test("a reward message replaces the notice of a refused purchase",()=>{
   act(g,u,50,0);act(g,u,52,0);
   act(g,u,49,0);act(g,u,7,0);
   expire(g,u,u.trial.end);
-  assert.equal(message(g,u),ko("timeout"));
+  assert.equal(message(g,u),ko("timeout",0,5));
 });
 test("a save from a clock that ran ahead resumes income and its flight",()=>{
   const g=fresh(9e12),u=start(g);
@@ -971,6 +971,7 @@ test("the longest lines stay inside their labels",()=>{
     const lines=[
       ...natureLines.flatMap(line=>[[line+"   ·   "+t("seals",3),260,.9],...[1,2,3].map(k=>[line+"   ·   "+t("vow."+k),260,.9])]),
       ...natureLines.map(line=>[line+"   ·   "+t("done"),260,.9]),
+      [t("timeout",28,29),178,.95],[t("lava",28,29),178,.95],
       [t("ending",maxStars),178,.95],[t("complete"),176,1.4],[t("record",9999),178,.95],
       [t("wearask",swapPrice),178,.95],...[0,1,2,3].map(k=>[t("weareffect",t("relic."+k),t("wear."+k)),164,.83]),
       [t("worn",wear),178,.95],[t("needset",wear),178,.95],[t("vowwon",tool),178,.95],
@@ -1088,6 +1089,10 @@ test("a swap or skip question leaves the status line when it expires",()=>{
   act(g,u,52,20000);
   expires(91,ko("skipask",skipPrice),"hint.2",21000);
   assert.equal(g.chips,50);
+});
+test("depth gives the first two trials one more second every three levels",()=>{
+  const g=fresh(0),at=(zone,depth)=>{ g.zone=zone;g.depth[zone]=depth;return budget(g); };
+  assert.deepEqual([0,1,2,3].map(zone=>[at(zone,2),at(zone,3),at(zone,15)]),[[16,17,21],[16,17,21],[21,21,21],[25,25,25]]);
 });
 test("correct trial hits count for the trial contract and wrong ones do not",()=>{
   const g=fresh(0),u=start(g);
