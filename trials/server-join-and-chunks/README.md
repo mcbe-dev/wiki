@@ -27,6 +27,7 @@
 | [bds-1-26-71-join-verify.json](./bds-1-26-71-join-verify.json) | `client-throttle-*` `+0x1f4` 복사 버그 와이어 증명·`max-threads`(`2/4/8/16`) 스윕·`snappy` vs `zlib` 1 MiB 팩 전송 원본 (`{실측}`) |
 | [bds-1-26-71-next-level-opt.json](./bds-1-26-71-next-level-opt.json) | `config/commands.json` 효과 검증·`view-distance`(`4/6/8/12`) 스윕·`compression-threshold`(`1..1024`) 스윕·Go `2.49 MB` 버스트 압축 마이크로벤치 원본 (`{실측}`) |
 | [bds-1-26-71-hidden-keys.json](./bds-1-26-71-hidden-keys.json) | 숨겨진 `server.properties` 키 16케이스(`enable-script=false`, `server-wakeup-frequency`, `disable-persona`/`disable-custom-skins`/`disable-emote-chat`, 콜드/웜 기동, `FeatureRegistryPacket(191)` 게이트) 원본 (`{실측}`) |
+| [bds-1-26-71-block-perm-bench.json](./bds-1-26-71-block-perm-bench.json) | 커스텀 블록·퍼뮤테이션 `0..65,536` 13/13 라이브 스케일링(`E_50x1` vs `C_50x256`, `F_50x16_r16`/`r64`, `G_50x256_seq`) 및 Go `XXH64`/`FNV-1a-32` 마이크로벤치 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -267,6 +268,16 @@ Windows BDS `1.26.71.1`(루프백 `19532`/`19533`, `online-mode=false`, `emit-se
 - **기타 숨겨진 키(`raknet-joinflood-protection`, `minecraft-services-timeout`, `allow-unconnected-pings`, `allow-subclient-login`, `enable-packet-receipt-eventing`)**: 모두 수용·에코, 기동 `3,039–3,349 ms`, 스폰 `2,464–2,564 ms`, `wire_in=348,402–349,535 B`. HTTP 시그널링 `-mode ping`은 `baseline_cold`와 `allow_unconnected_pings_false` 모두 `decode response body: EOF`를 반환했다. `{실측}`
 - **콜드 vs 웜 기동**: `baseline_cold` **`7,271.30 ms`** vs `baseline_warm` **`3,333.44 ms`** (**`-3,937.86 ms` / `-54.2%`**). `{실측}`
 - **`FeatureRegistryPacket (191)` 라이브 게이트**: `client-side-chunk-generation-enabled=true`(`baseline_warm`) → `csgen=True`, **`139,733 B`**, `51` `LevelChunk`, `wire_in=350,622 B`, `raw_in=2,591,966 B`, `spawn=2,495.86 ms`; `false`(`server-build-radius-ratio=Disabled`) → `csgen=False`, **`0 B`**, `356` `LevelChunk`(`+305`), `wire_in=462,900 B`(`+112,278 B`), `raw_in=2,818,465 B`(`+226,499 B`), `spawn=2,809.88 ms`(`+314.02 ms`). `{실측}`
+
+## 실측 완료 (7) — 커스텀 블록·퍼뮤테이션 `0..65,536` 스케일링 벤치마크 (`bds-1-26-71-block-perm-bench.json`)
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백, `format_version: "1.21.50"`, 콘텐츠 오류 `0`건)에서 **13/13 라이브 케이스(`0..65,536` 퍼뮤테이션)**와 Go `XXH64`/`FNV-1a-32` 마이크로벤치마크를 측정했다. `{실측}`
+
+- **RAM ↔ 총 퍼뮤테이션 `P_tot`**: 정상 상태(steady) RAM이 기준(`A_baseline` `318.50 MB`) 대비 **`~1.66–1.77 KB/perm`**로 선형 증가했다(`C_50x256` `1.772`, `D_4x4096` `1.655` / `+26.48 MB` for 4블록, `D_100x256` `1.658`, `D_256x256` `1.681` / `+107.61 MB` steady · `554.56 MB` peak). `{실측}`
+- **`StartGame` 와이어 ↔ 블록 수 `B` + `permutations[]` 규칙 `E`**: `StartGame` 증분은 블록당 **`~192 B/blk`**(`E_50x1` `191.86`, `B_200x1` `192.46`; `ItemRegistry` `~17.5 B/blk`), 규칙당 **`~129–155 B/rule`**이었다. `F_50x16_r64`(`3,200`규칙)는 `C_50x16`(`0`규칙) 대비 `StartGame` raw가 `102,627 B` → **`597,077 B` (`5.8×`, `+494,450 B`)**로 급증했으나 체크섬(`9889427898914779505`)은 동일했다. `{실측}`
+- **붕괴 아키텍처 (`E_50x1` vs `C_50x256`)**: `50×256` → `50×1` 축소 시 기동 **`-228.37 ms`**, steady RAM **`-22.62 MB`**, peak RAM **`-19.93 MB`**, `StartGame` raw **`-6,298 B`** 절감. `{실측}`
+- **`G_50x256_seq` (`block-network-ids-are-hashes=false` vs `C_50x256`)**: 체크섬(`14933815827708468062`) 동일, `StartGame` raw `+1 B`, 기동 `-290.64 ms`, steady RAM `-3.15 MB`, 배치 와이어 `-7,431 B`, `CraftingData` `-5,872 B`, `CreativeContent` `-2,454 B`. `{실측}`
+- **Go `XXH64`/`FNV-1a-32` 순수 해시 CPU 마이크로벤치(10회 중앙값, 평균 `52–53 B`)**: `65,536` 퍼뮤테이션 기준 `XXH64` **`1.203 ms`**(`18.35 ns/perm`), `FNV-1a-32` **`6.510 ms`**(`99.33 ns/perm`). `1,000`=`0.020`/`0.093 ms`, `10,000`=`0.152`/`0.968 ms`, `131,072`=`3.091`/`13.933 ms` — 순수 해시 CPU가 아닌 메모리 할당·가상 직렬화·`O(E)` Molang 파싱이 지배 병목임을 입증한다. `{실측}`
 
 ## 보류 항목 (PENDING)
 

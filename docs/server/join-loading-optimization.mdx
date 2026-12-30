@@ -134,6 +134,56 @@ uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Fi
 - **와이어 증분 해석**: `50`개 블록을 `1`→`4`→`64` 퍼뮤테이션(`3,200` 총 상태)으로 늘려도 서버가 보내는 `StartGame` raw 크기는 `+17,551 B` → `+19,601 B` → `+22,301 B`에 그친다. 즉 큰 지연은 와이어 전송보다 **클라이언트 측 퍼뮤테이션 확장·`0x4d524d0` 체크섬**에서 발생한다. `{실측}`, `{추론}`
 - **`block-network-ids-are-hashes=false` 패킷별 실측 차이**(`suite_d_hashes_packet_diff`): `StartGame (11)` 크기(`89,537 B`)와 `ServerBlockStateChecksum`(`0x8d80af302da2883`)은 **완전히 동일**했으며(§2.2의 무조건 FNV-1a-32 정적 발견과 일치), **`CraftingData (52)`가 `1,075,195 → 1,069,323 B` (`-5,872 B`)**, **`CreativeContent (145)`가 `57,207 → 54,753 B` (`-2,454 B`)** 줄어 총 조인 버스트가 **`-8,326 B` raw** (`2,490,006 → 2,481,680 B`) / **`-7,789 B` zlib wire** (`328,737 → 320,948 B`) 감소했다. `{실측}`
 
+### 2.4 `1.26.71.1` 퍼뮤테이션 확장 근본 원인, 13케이스 스케일링, 축소 플레이북
+
+#### `1.26.71.1` 정적 근본 원인 (`native-notes/client-bds-1-26-71-block-permutation-scaling.md`) `{코드}`
+
+- **블록당 하드 `16`비트 상한(`2^16 = 65,536` 슬롯)**: `BlockType::createBlockPermutations` (`BDS 0x01fcce00..0x01fcd319`)는 `mBitsUsed`를 `16`(`0x10`)으로 클램프하고 초과 시 일부 상태가 누락된다는 경고를 출력한다(`Client .rdata 0x10b89d92`). `{코드}`
+- **밀집 `Block*[1 << mBitsUsed]` 배열과 `nullptr` 구멍**: 각 상태 비트 폭은 `ceil(log2(cardinality))`로 올림되므로 2의 거듭제곱이 아닌 상태(3, 5, 6값 등)는 `[block+0x228, block+0x230)` 안에 `nullptr` 빈 슬롯을 남긴다. 유효한 퍼뮤테이션마다 `0x130 B` (`304 B`) `Block` 객체가 힙에 할당된다(`0x01fccfce`). `{코드}`
+- **월드 전역 `65,536` 경고(소프트 제한)**: `BDS 0x01f08500` / `Client 0x04d50840`이 비-null 퍼뮤테이션 수를 합산해 `>= 0x10001`이면 경고 로그를 출력한다(단, 마켓플레이스 제출은 이 상한으로 차단된다). `{코드}`
+- **무조건 이중 해시**: `Block::buildSerializationId` (`BDS 0x0327d2f0`)는 `block-network-ids-are-hashes` 설정과 무관하게 모든 퍼뮤테이션에 대해 64비트 해시(`0x2521e00`, `[block+0x110]`)와 표준 NBT `FNV-1a-32`(`0x3279780`, `[block+0x118]`)를 둘 다 실행한다. `{코드}`
+- **트레이트 vs `bone_visibility` vs 프록시 상태 제거**:
+  - `minecraft:placement_direction` (`BDS 0x01c3a350`)과 `minecraft:placement_position` (`BDS 0x01c3c070`) 트레이트는 표준 상태로 풀려 **동일하게 곱집합 확장**된다. `{코드}`
+  - `bone_visibility` (`Client 0x0710a660`)는 렌더링 단계 불리언 마스크이므로 **추가 퍼뮤테이션·할당·해시가 `0`개**다. `{코드}`, `{추론}`
+  - 프록시/커스텀 서버에서 **와이어상 상태 NBT를 임의로 제거하는 기법은 차단**된다(`Client 0x03f0e903`이 `BlockTypeRegistry` 체크섬 불일치 시 연결을 끊음). `{코드}`
+
+#### 라이브 13케이스 스케일링 표 (`trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`) `{실측}`
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백, `format_version: "1.21.50"`, 오류 `0`건, 웜 `A_baseline` 포함; 콜드 최초 부팅은 `7,895.27 ms`)에서 `0..65,536` 퍼뮤테이션을 실측했다. `{실측}`
+
+| 케이스 | `B` / `P/blk` / `P_tot` | `E` (규칙 합) | 기동 (ms) | Steady RAM (MB) | Peak RAM (MB) | `StartGame` raw | `StartGame` 배치 wire | 체크섬 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `A_baseline` | `0` / `0` / `0` | `0` | `3,371.02` | `318.50` | `458.93` | `89,536 B` | `328,729 B` | `637271386114107523` |
+| `B_200x1` | `200` / `1` / `200` | `0` | `4,439.53` | `319.61` | `447.18` | `128,027 B` | `333,319 B` | `9439486475974426649` |
+| `E_50x1` | `50` / `1` / `50` | `0` | `3,274.46` | `318.03` | `462.96` | `99,129 B` | `330,020 B` | `14514989910298662829` |
+| `C_50x4` | `50` / `4` / `200` | `0` | `3,248.47` | `320.00` | `464.99` | `101,229 B` | `330,034 B` | `9439486475974426649` |
+| `C_50x16` | `50` / `16` / `800` | `0` | `3,514.91` | `321.21` | `444.14` | `102,627 B` | `330,006 B` | `9889427898914779505` |
+| `C_50x64` | `50` / `64` / `3,200` | `0` | `3,444.99` | `325.70` | `471.32` | `104,029 B` | `330,091 B` | `3286770848645953776` |
+| `C_50x256` | `50` / `256` / `12,800` | `0` | `3,502.83` | `340.65` | `482.89` | `105,427 B` | `330,112 B` | `14933815827708468062` |
+| `D_4x4096` | `4` / `4,096` / `16,384` | `0` | `3,167.50` | `344.98` | `490.26` | `90,869 B` | `328,932 B` | `1650228187256265334` |
+| `D_100x256` | `100` / `256` / `25,600` | `0` | `3,529.88` | `359.95` | `499.16` | `121,327 B` | `331,369 B` | `4607965390927594965` |
+| `D_256x256` | `256` / `256` / `65,536` | `0` | `4,465.80` | `426.11` | `554.56` | `171,091 B` | `334,682 B` | `2357671156075030733` |
+| `F_50x16_r16` | `50` / `16` / `800` | `800` | `3,455.20` | `322.15` | `474.33` | `205,829 B` | `331,590 B` | `9889427898914779505` |
+| `F_50x16_r64` | `50` / `16` / `800` | `3,200` | `3,657.57` | `326.92` | `473.88` | **`597,077 B`** | `335,993 B` | `9889427898914779505` |
+| `G_50x256_seq` | `50` / `256` / `12,800` | `0` | `3,212.19` | `337.50` | `489.98` | `105,428 B` | `322,681 B` | `14933815827708468062` |
+
+#### 세 가지 독립 스케일링 축 분리 `{실측}`, `{추론}`
+
+1. **RAM ↔ `P_tot` (`~1.66–1.77 KB/perm` steady)**: `C_50x256`(`1.772`), `D_4x4096`(단 4블록으로 **`+26.5 MB`**, `1.655`), `D_100x256`(`1.658`), `D_256x256`(기준 대비 **`+107.6 MB` steady / `554.6 MB` peak**, `1.681`). `{실측}`
+2. **`StartGame` 와이어 ↔ `B` (`~192 B/blk`) + `permutations[]` 규칙 `E` (`~129–155 B/rule`)**: 곱집합 `P`가 아니라 블록 수와 규칙 수에 비례한다. `F_50x16_r64`는 `C_50x16`과 동일한 체크섬(`9889427898914779505`)을 유지한 채 `StartGame` raw가 **`5.8×` (`+494,450 B`)** 뛰었다(`r16`: `+103,202 B`, `129.0 B/rule`; `r64`: `154.52 B/rule`; `ItemRegistry` `~17.5 B/blk`). `{실측}`
+3. **순수 해시 CPU는 극히 작음**: Go 10회 중앙값 기준 `65,536` 퍼뮤테이션(`53 B`)의 **`XXH64`는 `1.203 ms`**(`18.35 ns/perm`), **`FNV-1a-32`는 `6.510 ms`**(`99.33 ns/perm`)에 불과하다. 따라서 실제 병목은 순수 해시 연산이 아니라 **메모리/힙 할당, 가상 직렬화, `O(E)` Molang 파싱**이다. `{실측}`, `{추론}`
+
+- **붕괴 아키텍처 절감 (`E_50x1` vs `C_50x256`)**: `50×256`을 `50×1`로 붕괴하면 기동 **`-228.37 ms`**, steady RAM **`-22.62 MB`**, peak RAM **`-19.93 MB`**, `StartGame` raw **`-6,298 B`**가 절감된다. (`G_50x256_seq`는 `hash_ids=false`로 체크섬 동일·`StartGame` `+1 B`·배치 wire `-7,431 B`.) `{실측}`
+
+#### 축소 플레이북 (`native-notes/bedrock-block-permutation-optimization-survey.md`) `{추론}`
+
+- **`bone_visibility` 활용**: 충돌·조명이 같은 시각 토글은 별도 `.geo.json`이나 상태 대신 `bone_visibility` 불리언으로 통합한다(새 상태를 만들지 않는 한 퍼뮤테이션 증가 `0`). `{코드}`, `{추론}`
+- **상호 배타 상태 병합 (`2^4=16 → 5`)**: 동시에 참일 수 없는 불리언 4개(`16`개)를 단일 enum/int(`none`+4모드 = `5`개)로 합친다. 희귀 변형 조합은 별도 블록 ID(`A+B` vs `A×B`)로 분리한다. `{추론}`
+- **2의 거듭제곱 카디널리티·최소 트레이트 인식**: `facing_direction`(6값, 3비트/8슬롯) 대신 수평 회전만 필요하면 `cardinal_direction`(4값, 2비트/4슬롯)을 쓴다. `{코드}`, `{추론}`
+- **`permutations[]` 규칙 최소화**: 동일 컴포넌트 블록을 여러 규칙에 복제하지 말고 `||` 조건으로 묶어 `O(E)` 파싱과 `StartGame` `129–155 B/rule` 증분을 줄인다. `{실측}`, `{추론}`
+- **엔티티/`block_entity` 오프로딩**: 연속 골격 애니메이션·인벤토리·조합 폭발 소품만 분리한다(정적 블록이 FPS·TPS에서는 압도적으로 유리). `{추론}`
+- **`flipbook_textures.json`**: 상태 변화 없는 표면 애니메이션(발광·팬·액체)은 상태 `0`·퍼뮤테이션 `0`의 플립북으로 대체한다. `{추론}`
+
 ## 3. 대용량 애드온과 리소스팩이 접속을 늦추는 이유
 
 ### 3.1 ResourceLoadManager 36-노드 DAG, 지연 복호화, TextureAtlas
@@ -431,6 +481,8 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 | 스폰 게이트 ECS 컴포넌트 | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 참고 노트 및 데이터:
+- `native-notes/client-bds-1-26-71-block-permutation-scaling.md`
+- `native-notes/bedrock-block-permutation-optimization-survey.md`
 - `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
 - `native-notes/bedrock-join-speed-architecture-survey.md`
@@ -443,6 +495,7 @@ Windows BDS `1.26.71.1`은 정식판에서도 **`PackOptimizerConfigPath`가 활
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`
 - `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`

@@ -134,6 +134,56 @@ Existing measurements in [performance.mdx](performance.mdx) align directly with 
 - **Wire delta interpretation**: Scaling `50` blocks from `1`→`4`→`64` permutations (`3,200` total states) grew `StartGame` raw size by only `+17,551 B` → `+19,601 B` → `+22,301 B`; the heavy join penalty comes from **client-side permutation expansion and `0x4d524d0` checksum hashing**, not wire bytes. `{measured}`, `{inferred}`
 - **Exact `block-network-ids-are-hashes=false` packet diff** (`suite_d_hashes_packet_diff`): `StartGame (11)` (`89,537 B`) and `ServerBlockStateChecksum` (`0x8d80af302da2883`) were **identical** (confirming §2.2), while `hashes=false` shrank **`CraftingData (52)`** (`1,075,195 → 1,069,323 B`, **`-5,872 B`**) and **`CreativeContent (145)`** (`57,207 → 54,753 B`, **`-2,454 B`**) for **`-8,326 B` raw** (`2,490,006 → 2,481,680 B`) / **`-7,789 B` zlib wire** (`328,737 → 320,948 B`). `{measured}`
 
+### 2.4 `1.26.71.1` Permutation-Scaling Root Cause, 13-Case Benchmark, and Reduction Playbook
+
+#### Static Root Cause in `1.26.71.1` (`native-notes/client-bds-1-26-71-block-permutation-scaling.md`) `{code}`
+
+- **Hard `16`-bit per-block cap (`2^16 = 65,536` slots)**: `BlockType::createBlockPermutations` (`BDS 0x01fcce00..0x01fcd319`) clamps `mBitsUsed` to `16` (`0x10`) and logs that excess states may not be applied (`Client .rdata 0x10b89d92`). `{code}`
+- **Dense `Block*[1 << mBitsUsed]` table with `nullptr` holes**: Each state rounds up to `ceil(log2(cardinality))` bits, so non-power-of-two cardinalities (3, 5, 6 values, etc.) leave `nullptr` holes in `[block+0x228, block+0x230)`. Every valid permutation allocates a `0x130 B` (`304 B`) `Block` heap object (`0x01fccfce`). `{code}`
+- **World-wide `65,536` warning (soft cap)**: `BDS 0x01f08500` / `Client 0x04d50840` sums non-null permutations and warns at `>= 0x10001` (Marketplace submission rejects worlds exceeding it). `{code}`
+- **Unconditional dual hash**: `Block::buildSerializationId` (`BDS 0x0327d2f0`) executes both the 64-bit hash (`0x2521e00`, `[block+0x110]`) and canonical NBT `FNV-1a-32` (`0x3279780`, `[block+0x118]`) regardless of `block-network-ids-are-hashes`. `{code}`
+- **Traits vs. `bone_visibility` vs. proxy state-stripping**:
+  - `minecraft:placement_direction` (`BDS 0x01c3a350`) and `minecraft:placement_position` (`BDS 0x01c3c070`) expand into standard states and **multiply identically**. `{code}`
+  - `bone_visibility` (`Client 0x0710a660`) is a render-time boolean mask adding **zero** extra permutations, allocations, or hashes. `{code}`, `{inferred}`
+  - **Proxy wire state-stripping is blocked**: `Client 0x03f0e903` disconnects on any `BlockTypeRegistry` checksum mismatch. `{code}`
+
+#### Live 13-Case Scaling Table (`trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`) `{measured}`
+
+Measured on Windows BDS `1.26.71.1` (protocol `2259`, NetherNet loopback, `format_version: "1.21.50"`, `0` content errors; `A_baseline` ran warm inside the sequence — cold first boot was `7,895.27 ms`) across `0..65,536` permutations. `{measured}`
+
+| Case | `B` / `P/blk` / `P_tot` | `E` (rules) | Boot (ms) | Steady RAM (MB) | Peak RAM (MB) | `StartGame` raw | `StartGame` batch wire | Checksum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `A_baseline` | `0` / `0` / `0` | `0` | `3,371.02` | `318.50` | `458.93` | `89,536 B` | `328,729 B` | `637271386114107523` |
+| `B_200x1` | `200` / `1` / `200` | `0` | `4,439.53` | `319.61` | `447.18` | `128,027 B` | `333,319 B` | `9439486475974426649` |
+| `E_50x1` | `50` / `1` / `50` | `0` | `3,274.46` | `318.03` | `462.96` | `99,129 B` | `330,020 B` | `14514989910298662829` |
+| `C_50x4` | `50` / `4` / `200` | `0` | `3,248.47` | `320.00` | `464.99` | `101,229 B` | `330,034 B` | `9439486475974426649` |
+| `C_50x16` | `50` / `16` / `800` | `0` | `3,514.91` | `321.21` | `444.14` | `102,627 B` | `330,006 B` | `9889427898914779505` |
+| `C_50x64` | `50` / `64` / `3,200` | `0` | `3,444.99` | `325.70` | `471.32` | `104,029 B` | `330,091 B` | `3286770848645953776` |
+| `C_50x256` | `50` / `256` / `12,800` | `0` | `3,502.83` | `340.65` | `482.89` | `105,427 B` | `330,112 B` | `14933815827708468062` |
+| `D_4x4096` | `4` / `4,096` / `16,384` | `0` | `3,167.50` | `344.98` | `490.26` | `90,869 B` | `328,932 B` | `1650228187256265334` |
+| `D_100x256` | `100` / `256` / `25,600` | `0` | `3,529.88` | `359.95` | `499.16` | `121,327 B` | `331,369 B` | `4607965390927594965` |
+| `D_256x256` | `256` / `256` / `65,536` | `0` | `4,465.80` | `426.11` | `554.56` | `171,091 B` | `334,682 B` | `2357671156075030733` |
+| `F_50x16_r16` | `50` / `16` / `800` | `800` | `3,455.20` | `322.15` | `474.33` | `205,829 B` | `331,590 B` | `9889427898914779505` |
+| `F_50x16_r64` | `50` / `16` / `800` | `3,200` | `3,657.57` | `326.92` | `473.88` | **`597,077 B`** | `335,993 B` | `9889427898914779505` |
+| `G_50x256_seq` | `50` / `256` / `12,800` | `0` | `3,212.19` | `337.50` | `489.98` | `105,428 B` | `322,681 B` | `14933815827708468062` |
+
+#### Three Distinct Scaling Axes `{measured}`, `{inferred}`
+
+1. **RAM ↔ `P_tot` (`~1.66–1.77 KB/perm` steady)**: `C_50x256` (`1.772`), `D_4x4096` (**`+26.5 MB`** for just 4 blocks, `1.655`), `D_100x256` (`1.658`), `D_256x256` (**`+107.6 MB` steady / `554.6 MB` peak** vs baseline, `1.681`). `{measured}`
+2. **`StartGame` wire ↔ `B` (`~192 B/blk`) + `permutations[]` rules `E` (`~129–155 B/rule`)**: Scales with block and rule counts, NOT Cartesian `P`. `F_50x16_r64` jumps **`5.8×` (`+494,450 B`)** over `C_50x16` with an identical checksum (`9889427898914779505`) (`r16`: `+103,202 B`, `129.0 B/rule`; `r64`: `154.52 B/rule`; `ItemRegistry` `~17.5 B/blk`). `{measured}`
+3. **Pure hash CPU is tiny**: Go 10-run medians for `65,536` permutations (`53 B`) are **`XXH64` = `1.203 ms`** (`18.35 ns/perm`) and **`FNV-1a-32` = `6.510 ms`** (`99.33 ns/perm`) — proving memory/allocations, virtual serialization, and `O(E)` Molang parsing dominate. `{measured}`, `{inferred}`
+
+- **Collapsed architecture savings (`E_50x1` vs `C_50x256`)**: Collapsing `50×256` → `50×1` saves **`-228.37 ms` boot**, **`-22.62 MB` steady RAM**, **`-19.93 MB` peak RAM**, and **`-6,298 B` `StartGame` raw**. (`G_50x256_seq` with `hash_ids=false`: identical checksum, `StartGame` `+1 B`, batch wire `-7,431 B`.) `{measured}`
+
+#### Concrete Reduction Playbook (`native-notes/bedrock-block-permutation-optimization-survey.md`) `{inferred}`
+
+- **`bone_visibility`**: Reuse one geometry with boolean `bone_visibility` toggles instead of extra `.geo.json` files or extra states (zero new permutations when not backed by a new state). `{code}`, `{inferred}`
+- **Mutually-exclusive state merge (`2^4=16 → 5`)**: Collapse 4 mutually-exclusive booleans (`16` perms) into one enum/int (`none` + 4 modes = `5` perms); split incompatible variant matrices into separate block IDs (`A+B` vs `A×B`). `{inferred}`
+- **Power-of-two cardinality awareness**: Prefer `cardinal_direction` (4 values, 2 bits / 4 slots) over `facing_direction` (6 values, 3 bits / 8 slots) when vertical facing is unused. `{code}`, `{inferred}`
+- **Minimal `permutations[]` rules**: Combine identical component overrides with `||` conditions to cut `O(E)` Molang parsing and `129–155 B/rule` `StartGame` growth. `{measured}`, `{inferred}`
+- **Entity / `block_entity` offloading**: Reserve entity-backed props for continuous skeletal animations, inventories, or extreme combinatorial visuals (static blocks win decisively on FPS/TPS). `{inferred}`
+- **`flipbook_textures.json`**: Drive surface-only animations (glows, fans, liquids) with flipbooks — zero states and zero permutations. `{inferred}`
+
 ## 3. Why Large Add-ons and Resource Packs Slow Down Joins
 
 ### 3.1 ResourceLoadManager 36-Node DAG, Lazy Decryption, and TextureAtlas
@@ -431,6 +481,8 @@ Measured in Go on the real captured join burst (`trials/server-join-and-chunks/b
 | Spawn-gate ECS components | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 Reference notes and data:
+- `native-notes/client-bds-1-26-71-block-permutation-scaling.md`
+- `native-notes/bedrock-block-permutation-optimization-survey.md`
 - `native-notes/client-bds-1-26-71-remaining-re-closure.md`
 - `native-notes/client-bds-1-26-71-next-level-join-levers.md`
 - `native-notes/bedrock-join-speed-architecture-survey.md`
@@ -443,6 +495,7 @@ Reference notes and data:
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`
 - `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
 - `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
 - `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
