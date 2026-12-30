@@ -464,3 +464,7 @@
 ## folio
 
 [포켓 UI 프로필과 클래식 인벤토리의 첫 화면](folio.md)
+
+## leafmask
+
+[머리 장식의 잔디 무늬와 면별 UV](leafmask.md)

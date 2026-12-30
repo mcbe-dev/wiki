@@ -2652,3 +2652,24 @@ Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 휠 마�
 4. **정리.** `/scriptevent aw:folio restore`는 두 아이템의 슬롯·종류·개수·표식이 모두 맞을 때 두 시험 아이템만 지운다. 위치를 바꾸면 원래 칸으로 되돌린 뒤 실행한다. `/scriptevent aw:folio read final`로 36칸이 비고 표식이 없는지 확인한다. 최종 프로필은 클래식으로 복구했다.
 
 The standalone RP reproduces the issue in a fresh Creative world. Under Pocket UI choose the bag, close and reopen, then switch back to Classic and look again. The lab's `AW-FOLIO` lines check only the marked pair, free slot count, selected hotbar slot and game mode. The record pairs screen captures with outbound `SetPlayerInventoryOptions` bodies. No packet was injected. All lab worlds began and ended with empty inventories. Mobile touch and remote persistence are untested.
+
+## leafmask
+
+**새로 만든 폐기용 평지에서만 측정한다.** Windows 정식판 1.26.71.1 로컬 크리에이티브, 명령 허용, 실험과 멀티플레이 끔. 최소 엔진은 1.26.70이다. 측정판은 X −13…14, Y 63…70, Z −12…16 안에서 바닥과 벽을 만들고 시간·날씨·카메라·게임 규칙·플레이어 위치를 바꾼다. 아래 명령은 시험 월드의 해당 종류 몹 장비를 교체한다.
+
+```sh
+node trials/addon-runtime/leafmask.mjs leafmask-lab lab
+node trials/addon-runtime/leafmask.mjs leafmask-first vanilla
+node trials/addon-runtime/leafmask.mjs leafmask-match match
+node trials/addon-runtime/leafmask.mjs LeafmaskGrass.mcpack grass
+node trials/addon-runtime/leafmask.mjs Leafmask.mcaddon demo
+node --test scripts/leafmask.test.mjs
+```
+
+1. `world.mjs`로 첫 세 디렉터리를 각각 새 평지에 설치한다. `lab`에서만 안정 `@minecraft/server` 2.12.0이 필요하다. 콘텐츠 로그를 켜고 `/scriptevent aw:leafmask start`를 실행한다. 이어서 같은 이벤트의 인수를 `rig`, `entity`, `armor`, `fringe`, `layers`, `stock`, `turn`, `trim`, `leaves`, `mob` 순으로 바꾼다. 각 줄의 장비를 확인할 때까지 최소 2초, 명령 알림이 사라지는 데 약 10초 기다린다. `flush`로 로그를 밀고 `clear`로 생성한 개체와 카메라를 치운다. 지형과 게임 규칙은 복구하지 않는다.
+2. [시험 코드](leafmask-lab.js)의 `layouts`가 왼쪽부터의 순서다. [슬롯과 픽셀 기록](results/leafmask.json)에는 40개 장착 명령과 12틱 뒤 머리 슬롯 조회 결과가 있다. `rig`에서는 장착 조회가 모두 성공해도 두 모델은 [발에 보인다](../../static/img/design/addon-runtime/leafmask/rig.png). [화면](../../static/img/design/addon-runtime/leafmask/)의 `turn`, `trim`, `leaves`는 각각 한 장, 세 겹, 내장 텍스처를 쓰고 회전은 0, 90, 180, −90도다. 1120×619 화면에서 옆면 윗부분의 RGB는 X 220·445·670·900, Y 242를 중심으로 7×7 픽셀 중앙값을 구했다.
+3. `vanilla`와 `match`는 BP 없이 `item`을 `minecraft:grass_block`으로 연결한 대조군이다. `identifier`만 다르다. 별도 평지에 거치대를 소환하고 `/replaceitem entity @e[type=armor_stand] slot.armor.head 0 grass_block`을 실행한다. `/execute as @e[type=armor_stand,hasitem={item=grass_block,location=slot.armor.head}] at @s run setblock ~ ~-1 ~ lime_concrete`로 바닥을 표시한다. 동일한 카메라의 [별도 ID](../../static/img/design/addon-runtime/leafmask/linkedproof.png)와 [같은 ID](../../static/img/design/addon-runtime/leafmask/match.png) 원본은 바이트까지 일치했다.
+4. `LeafmaskGrass.mcpack`은 RP 하나다. 별도 월드에서 `/summon husk ~ ~ ~ 0 0 minecraft:as_adult` 뒤 `/replaceitem entity @e[type=husk,c=1] slot.armor.head 0 grass_block`을 실행한다. 머리에 `air`를 넣고 `slot.weapon.mainhand`에만 잔디를 주면 [주 손](../../static/img/design/addon-runtime/leafmask/guarded.png)에만 나타난다. `vanilla` 대조군에서는 [주 손과 머리](../../static/img/design/addon-runtime/leafmask/unguarded.png)에 모두 보였다. 노란 바닥 조건은 `results/leafmask.json`의 `heldProof`에 있다. 두 시연판은 각 렌더 컨트롤러를 `c.item_slot == 'head'`일 때만 그린다.
+5. `Leafmask.mcaddon`은 별도 BP·RP 한 쌍이다. [장착 화면](../../static/img/design/addon-runtime/leafmask/custom.png) 왼쪽 둘은 `aw:leafmask_baked`, 오른쪽 둘은 `aw:leafmask_split`이다. 3번 명령에서 잔디 아이템 이름만 바꿔 시험한다. 두 시연판 모두 스크립트가 없고 압축을 풀어 별도 월드에 직접 설치했다. OS를 통한 가져오기, 플레이어 1인칭, 바이옴 착색과 원격 클라이언트는 미확인이다.
+
+[생성기](leafmask.mjs) · [네이티브 판독](../../native-notes/addon-runtime/leafmask.md) · [테스트](../../scripts/leafmask.test.mjs)
