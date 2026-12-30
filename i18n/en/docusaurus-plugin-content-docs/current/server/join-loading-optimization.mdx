@@ -6,7 +6,7 @@ sources:
   - private-research
 ---
 
-This guide explains **why many custom blocks/permutations and large add-ons or resource packs slow down server joins**, and **how to optimize or work around those bottlenecks across vanilla BDS, pack packaging, CDN edge, and custom servers/proxies**. It combines static analysis of Windows Client `1.26.71.1` and BDS `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`, `native-notes/client-1-26-71-join-blocks-and-atlas.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/bds-1-26-71-packet-lifecycle.md`), **live NetherNet loopback wire and PackOptimizer benchmarks (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`)**, and existing measurements in [performance.mdx](performance.mdx).
+This guide explains **why many custom blocks/permutations and large add-ons or resource packs slow down server joins**, and **how to optimize or work around those bottlenecks across vanilla BDS, pack packaging, CDN edge, and custom servers/proxies**. It combines static analysis of Windows Client `1.26.71.1` and BDS `1.26.71.1` (`native-notes/client-1-26-71-join-loading-bottlenecks.md`, `native-notes/client-1-26-71-join-blocks-and-atlas.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/client-bds-1-26-71-join-audit-addendum.md`, `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/bds-1-26-71-packet-lifecycle.md`), **live NetherNet loopback wire and PackOptimizer benchmarks (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`, `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`)**, and existing measurements in [performance.mdx](performance.mdx).
 
 Evidence tags appear inline at the end of verified claims: binary-verified facts carry the code tag, live loopback or on-device benchmarks carry the measured tag, design deductions carry the inferred tag, and unmeasured runtime items carry the needs-measurement tag.
 
@@ -266,7 +266,7 @@ Official Windows BDS `1.26.71.1` **ships with `PackOptimizerConfigPath` enabled*
 
   Live wire verified that `transport-recovery-profile=fast` sets `NetworkSettings.SCTPRecoveryProfile = 1` (vs `0`). `{measured}` These four ms values align with `dcsctp::DcSctpOptions` retransmit/delayed-ACK timers (`6.7×`, `44×`, and `3×` lower), cutting stall recovery on lossy mobile links. `{inferred}`
 
-- **Vanilla BDS `client-throttle-*` copy bug**: `PropertiesSettings` ctor (`0x7ec1ff`) zeroes `word [+0x1f4]`; `0x818825` writes `client-throttle-threshold` to **`+0x1f5`** and `0x818853` writes `client-throttle-scalar` to `+0x1f8`, while `0x816fb0` **never writes `+0x1f4`**. At `0x7f4f41..0x7f4f6c`, BDS copies **`dl = byte [+0x1f4]` (`0`) into both `clientThrottleEnabled` (`+0x14c0`) and `clientThrottleThreshold` (`+0x14c1`)**, ignoring `+0x1f5` (read only by logger `0x806c6d`). Client `0x3f0849d` checks `enabled == 1`, so vanilla BDS `server.properties` throttle knobs have **zero wire effect** — only a custom server/proxy sending `enabled=1` activates client throttling. `{code}`
+- **Vanilla BDS `client-throttle-*` copy bug**: `PropertiesSettings` ctor (`0x7ec1ff`) zeroes `word [+0x1f4]`; `0x818825` writes `client-throttle-threshold` to **`+0x1f5`** and `0x818853` writes `client-throttle-scalar` to `+0x1f8`, while `0x816fb0` **never writes `+0x1f4`**. At `0x7f4f41..0x7f4f6c`, BDS copies **`dl = byte [+0x1f4]` (`0`) into both `clientThrottleEnabled` (`+0x14c0`) and `clientThrottleThreshold` (`+0x14c1`)**, ignoring `+0x1f5` (read only by logger `0x806c6d`). Client `0x3f0849d` checks `enabled == 1`, so vanilla BDS `server.properties` throttle knobs have **zero wire effect** — only a custom server/proxy sending `enabled=1` activates client throttling. `{code}` Live wire (`bds-1-26-71-join-verify.json`, protocol `2259`) confirmed that `4 / 0.5` and `10 / 0.25` propagate `ClientThrottleScalar` (`0.5`/`0.25`) while keeping `ClientThrottle=false` and `ClientThrottleThreshold=0`. `{measured}`
 
 - **Solved `server-build-radius-ratio × ClientSideGeneration` causal gate and full sweep (`bds-1-26-71-packopt-results.json`, `vd=12`, `csgen=true`, 3 runs each)**:
   - **Smoking gun (`BDS 0x123714f..0x1237160`)**: Whenever `byte[0xdfd34a0]` (`server-build-radius-ratio.has_value()`) is non-zero (ANY numeric value, not `"Disabled"`), BDS **unconditionally skips** calling `0x133cbc0` (`"CompatibleWithClientSideChunkGen"`) and skips writing `ServerPlayer + 0xe38`, leaving `ClientSideGeneration=false`. `0x18656f0` (`0x1865727`) then forces build ratio `1.0f` (full server radius). `{code}`
@@ -283,7 +283,7 @@ Official Windows BDS `1.26.71.1` **ships with `PackOptimizerConfigPath` enabled*
   Every numeric value (`0.0` through `1.0`) inflated initial chunks **`65` → `545` (`8.38×` count / `24.69×` raw bytes: `44,571 B` → `1,100,381 B`)** and median spawn to **`7,079.61–7,736.74 ms`**. `{measured}`
 
 - **Pack chunk size, modal, and solved `cdn_config.json` `reloadconfig` requirement**:
-  - Live BDS `1.26.71.1` `ResourcePackDataInfo.DataChunkSize` and `ResourcePackChunkData` are **`102,400 B` (`100 KiB` = `0x19000`)** (`1 MiB`: `437.9 ms`; `5 MiB`: `2,007.4 ms`). `{measured}` The client keeps up to `100` (`0x64`) chunk requests in flight and selects a `50 MiB` or `100 MiB` modal threshold via `0x153980CF8` `+0x60` (single `.text` writer `0xb3ea2c`). `{code}`
+  - Live BDS `1.26.71.1` `ResourcePackDataInfo.DataChunkSize` and `ResourcePackChunkData` are **`102,400 B` (`100 KiB` = `0x19000`)** (`1 MiB`: `437.9 ms`; `5 MiB`: `2,007.4 ms`). `{measured}` On a synthetic 1 MiB `ZIP_STORED` pack (`1,049,279 B`, `bds-1-26-71-join-verify.json`), both `zlib` and `snappy` kept `102,400 B` chunks; `snappy` transferred slightly faster (`411.39 ms` vs `427.59 ms`, `-3.8%`) with `+16.8%` more `wire_bytes_in` (`1,673,293.0 B` vs `1,432,083.5 B`). `{measured}` The client keeps up to `100` (`0x64`) chunk requests in flight, and selects a `50 MiB` or `100 MiB` modal threshold via service `0x153980CF8` `+0x60` (single `.text` writer `0xb3ea2c`). Windows desktop derived vtables (`0x102971b0` and `0x10295490`) map `+0x60` to `0x21e410` (`mov al, 1; ret`), always returning **`100 MiB` (`0x6400000`)** (`50 MiB` branch unused). `{code}`
   - **Solved `cdn_config.json` startup silence**: `DedicatedServer` ctor (`0x7e13d5..0x7e1468`) only stores bare relative path `"cdn_config.json"` and **never reads it at startup**. Its sole reader `CDNConfigAnon::_readConfigFile` (`0xd75980`) is wired solely into **`reloadconfig`** (permission level `4`, `0x80216b..0x803630` → `0x8696e0` → `0x876ff0`). `{code}` Live wire confirmed `DownloadURL=""` before `reloadconfig`, and **`DownloadURL="https://cdn.example.invalid/synth_rp_1.0.0.mcpack"`** immediately after `reloadconfig` for **both `texturepack-required=true` and `false`** (`"playstation_4"`, `"playstation_4_pro"`, `"playstation_5_emu"` silently bypass CDN; mismatches log `"Reverting to legacy world pack downloading."`). `{measured}`, `{code}`
   - Single-packet size ceiling across all checked packets is **`0xA00000` (`10 MiB`)**. `{code}`
 
@@ -301,7 +301,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | `ItemRegistryPacket` (`0xA2`) | `+0x280` / `0x3f1b060` | `0x18a` B | Dispatcher `0x2bbcbb0` → `vtable+0x280` (slot `80`), enforces `ServerItemComponentsConstraint` |
 | `AvailableActorIdentifiersPacket` (`0x77`) | Cereal schema `0xa1ea9c0`/`0xa201fa2` | — | Individual CNH slot unconfirmed |
 | `CreativeContentPacket` (`0x91`) | Cereal schema `0xa1ea9c0`/`0xa207162` | — | Individual CNH slot unconfirmed |
-| `NetworkSettingsPacket` (`0x8F`) | `+0x320` / `0x3f082f0` | `0x1bcf` B | `SCTP` profile (`0x0e36b80`), compression, `client-throttle` |
+| `NetworkSettingsPacket` (`0x8F`) | `+0x320` / `0x3f082f0` | `0x1bcf` B | `SCTP` profile (`0x0e36b80`), compression, `client-throttle` (custom servers sending `enabled=1`) |
 | `SubChunkPacket` (`0xAE`) / `LevelChunkPacket` (`0x3A`) | `+0x608` `0x7a14030` / `+0x610` `0x3f1d4c0` | `0xfc6` / `0xd13` B | Chunk deserialization entrypoints |
 | `ClientCacheMissResponsePacket` (`0x88`) | `+0x5f0` / `0x3f1e6d0` | `0x60a` B | `XXH64(seed=0)` validation |
 
@@ -319,7 +319,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | `compression-algorithm=snappy` | Vs hardcoded `zlib level=7`: **`785 ms` (`8.6%`) faster p50** at `n=10`, `1.64×` wire bytes (`{measured}`) | Use `snappy` when CPU/burst latency dominates; `zlib` when bandwidth-bound `{inferred}` |
 | **Keep `server-build-radius-ratio=Disabled`** | Any numeric `0.0`–`1.0` hits `0x123714f` forcing `ClientSideGeneration=false` → **`65` → `545` chunks (`8.38×`, `24.69×` bytes)**, spawn **`7.08–7.74 s`** (`{code}`, `{measured}`) | Leave `Disabled` with `client-side-chunk-generation-enabled=true` on vanilla terrain `{inferred}` |
 | `transport-recovery-profile=fast` | Wire `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` (`{code}`, `{measured}`) | Enable `fast` (or `balanced`: `(200, 220, 100, 3000)`) for lossy mobile/Wi-Fi cohorts `{inferred}` |
-| `max-threads >= 4` | Per-tick chunk send budget jumps `20` (`<4`) → `40` (`>=4`) (`{code}`) | Do not cap below `4` on multiplayer lobbies `{inferred}` |
+| `max-threads >= 4` | Per-tick chunk send budget jumps `20` (`<4`) → `40` (`>=4`) (`{code}`); live `max-threads=2` stalled at `325–370/529` chunks (`7.63 s` spawn) vs `4`/`8`/`16` reaching `529/529` (`4`/`8`: `2.99–4.32 s`) (`{measured}`) | Do not cap below `4` on multiplayer lobbies `{inferred}` |
 | `block-network-ids-are-hashes=true` | `false` does NOT skip startup FNV-1a-32 (`{code}`), saves only `-7.8 KB` wire (`{measured}`) | Keep `true` for reorder-stable runtime IDs `{inferred}` |
 | `cdn_config.json` + **run `reloadconfig`** | Not read at boot; perm `4` `reloadconfig` populates live `DownloadURL` (`{code}`, `{measured}`) | Always run `reloadconfig` after boot/pack updates; keep fallback `< 50 MiB` for PS consoles `{inferred}` |
 
@@ -341,7 +341,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | Lever | Evidence (`{code}`) | Recommended Action |
 | --- | --- | --- |
 | HTTP/2+ · TLS 1.3 · `Cache-Control: immutable` | Internal `HttpClient` `maxConcurrentRequests`/`maxConcurrentConnections` | Long cache headers on versioned URLs, high edge concurrency, zero redirect chains `{inferred}` |
-| `Content-Type` · `Content-Length` · `Retry-After` | `Content-Encoding`/`Retry-After` support; missing `Content-Length` stalls client | Serve `application/zip` + exact `Content-Length`, avoid double-compressing ZIPs, avoid `429` throttling `{inferred}` |
+| `Content-Type` · `Content-Length` · `Retry-After` | Retryable status codes **`{408, 412, 429, 498, 500, 502, 503, 504}`**, missing/invalid `Retry-After` falls back to **`10 s`**, local cache `resource_pack_download_cache` (`0x1a40db3`) (`{code}`) | Serve `application/zip` + exact `Content-Length`, avoid double-compressing ZIPs, return short `Retry-After` on `429`/`503` `{inferred}` |
 
 ### 4.4 Custom Server / Proxy (Dragonfly, WaterdogPE, gophertunnel)
 
@@ -362,10 +362,10 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
   - Single Cartesian-product expansion loop constructing `BlockPermutation` objects (downstream `[+0x228, +0x230)` loops and `65,536` warning are verified).
   - Total-atlas-area overflow across many small tiles exceeding `16,384 × 16,384` (per-tile-group halving is verified).
   - PNG decode threading inside `ResourceLoadType::Texture (0x01)` and exact dispatch thread running `0x3350940`.
-  - Concrete class identity of `0x153980CF8` (`50 MiB` vs `100 MiB` modal selector).
-  - Exact `ClientNetworkHandler` slot indices for `AvailableActorIdentifiersPacket` and `CreativeContentPacket`, plus concrete receive slot for `TransferPacket` (`0x55`).
+  - Stripped concrete RTTI class name of `0x153980CF8` (Windows desktop behavior is resolved as `0x21e410: mov al, 1; ret` → always `100 MiB`).
+  - Exact `ClientNetworkHandler` slot indices for `AvailableActorIdentifiersPacket` and `CreativeContentPacket`, plus concrete receive slot for `TransferPacket` (`0x55`) (packet vtables and `10 MiB` cap are verified).
   - Exact intermediate branch mapping `SoundDefinition + 0x5c` (`stream`) to `createSound` (`0x96890e0`) vs `createStream` (`0x9689370`), and usage of `"flipbook-blit-throttle"` (`0x108f9789`, `0` xrefs).
-  - BDS `max-threads` (`+0xc0`) downstream worker-pool sizing formula and internal `HttpClient` retry/timeout numeric defaults.
+  - BDS `max-threads` (`+0xc0`) downstream worker-pool sizing formula and internal `HttpClient` concurrency/timeout/initial-retry numeric defaults (retryable HTTP codes, `10 s` fallback, and cache directory are verified).
 - **Pending runtime trials (`trials/server-join-and-chunks/`)**:
   - Real-client NEL MCP runs (`A·5` pack modal, `C·19` repeated join matrix, GPU `TextureAtlas`/permutation ms profiling, `.tga` vs `.png` decode timings, `textures_list.json` dir-scan savings, and `0x79f269e` transfer reload-skip timing) remain blocked until `Microsoft.MinecraftUWP_8wekyb3d8bbwe` is registered on the active OS boot. `{needs measurement}`
 
@@ -393,6 +393,7 @@ Using the real `ClientNetworkHandler` vtable base **`0x104840f0`**, the baseline
 | Spawn-gate ECS components | Client | `LoadingStateComponent` `0x48F5D1E7` (`0x35dbcc0`), `DimensionStateComponent` `0x9557C713` (`0x35d39b0`, `30 s`) |
 
 Reference notes and data:
+- `native-notes/client-bds-1-26-71-join-audit-addendum.md`
 - `native-notes/client-1-26-71-join-dag-and-assets.md`
 - `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`
 - `native-notes/client-1-26-71-join-blocks-and-atlas.md`
@@ -401,6 +402,7 @@ Reference notes and data:
 - `native-notes/bds-1-26-71-join-and-network.md`
 - `native-notes/server-join-and-chunks-client-1-26-71.md`
 - `native-notes/bds-1-26-71-packet-lifecycle.md`
+- `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
 - `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
 - `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`
 - `trials/server-join-and-chunks/README.md`

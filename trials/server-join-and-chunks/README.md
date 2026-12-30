@@ -24,6 +24,7 @@
 | [run-wire-probe.go](./run-wire-probe.go) | Go(`gophertunnel@v1.64.0` + `go-nethernet`) NetherNet 루프백 와이어 프로브 (`ping`/`single`/`concurrent`, 버스트 전송, 타임라인 캡처) |
 | [bds-1-26-71-wire-results.json](./bds-1-26-71-wire-results.json) | Suites A–F 라이브 와이어 실측 결과 원본 (`{실측}`) |
 | [bds-1-26-71-packopt-results.json](./bds-1-26-71-packopt-results.json) | `PackOptimizerConfigPath`·AES-256-CFB8 압축 팽창·와이어 전송·`server-build-radius-ratio` 스윕·`cdn_config.json` 라이브 증명 원본 (`{실측}`) |
+| [bds-1-26-71-join-verify.json](./bds-1-26-71-join-verify.json) | `client-throttle-*` `+0x1f4` 복사 버그 와이어 증명·`max-threads`(`2/4/8/16`) 스윕·`snappy` vs `zlib` 1 MiB 팩 전송 원본 (`{실측}`) |
 | [run-nel-client-trial.mjs](./run-nel-client-trial.mjs) | `A·5`(팩 정책) 및 `C·19`(접속 지연)용 NEL MCP 클라이언트 실행기 (Node 22+, 추가 npm 의존성 없음) |
 
 ## 실측 완료 (1) — 기동·리로드 (`bds-1-26-71-results.json`)
@@ -209,6 +210,26 @@ Go `1.26.1` + `github.com/sandertv/gophertunnel@v1.64.0` + `github.com/df-mc/go-
 | 정상 1:1 (`texturepack-required=false`) | — | `INFO] Pack configurations have been reloaded from disk from 'config'` | **`https://cdn.example.invalid/synth_rp_1.0.0.mcpack`** |
 
 - 이전 Suite C(`bds-1-26-71-wire-results.json`)에서 `DownloadURL`이 빈 문자열이고 로그도 없었던 원인은 **`reloadconfig` 미실행**이었음이 라이브로 입증되었다.
+
+## 실측 완료 (4) — `client-throttle` 버그·`max-threads` 절벽·`snappy` vs `zlib` 팩 전송 (`bds-1-26-71-join-verify.json`)
+
+Windows BDS `1.26.71.1`(프로토콜 `2259`, NetherNet 루프백)에서 미검증 항목 3건을 추가 실측했다. `{실측}`
+
+1. **`client-throttle-*` `+0x1f4` 복사 버그 라이브 와이어 증명 (`NetworkSettingsPacket`)**:
+   - 기본 생략 → `ClientThrottle=false`, `ClientThrottleThreshold=0`, `ClientThrottleScalar=0`
+   - `4` / `0.5` → `ClientThrottle=false`, `ClientThrottleThreshold=0`, **`ClientThrottleScalar=0.5`**
+   - `10` / `0.25` → `ClientThrottle=false`, `ClientThrottleThreshold=0`, **`ClientThrottleScalar=0.25`**
+   - `Scalar`만 와이어로 전달되고 `ClientThrottle`·`Threshold`는 `false`/`0`으로 고정됨을 라이브로 확인했다(`JVThr_*` 사용자명 형식 오류로 `NetworkSettingsPacket` 수신 `454.9–504.7 ms` 이후 연결 종료 코드 `143`). `{실측}`
+2. **`max-threads` 스윕 (`2, 4, 8, 16`, `view-distance=12`, `client-side-chunk-generation-enabled=false`, 웜 LevelDB, 각 2회)**:
+   - `max-threads=2`(`<4`, `20`/틱): `short_500ms` `161, 161`청크(스폰 `7,637.7, 7,626.5 ms`), `full_4000ms` **`325, 370`청크**(평균 `347.5`, 4초 후에도 **`529` 미도달**).
+   - `max-threads=4`(`>=4`, `40`/틱): `short_500ms` `216, 169`청크(스폰 `3,397.4, 4,318.6 ms`), `full_4000ms` **`529, 529`청크**.
+   - `max-threads=8`: `short_500ms` `214, 132`청크(스폰 `2,991.6, 3,913.6 ms`), `full_4000ms` **`529, 529`청크**.
+   - `max-threads=16`: `short_500ms` `219, 529`청크(스폰 `2,995.1, 7,095.8 ms`), `full_4000ms` **`529, 529`청크**.
+   - 정적 분석의 `workerThreadCount < 4 ? 20 : 40` 청크/틱 예산 분기와 일치하는 명확한 절벽이 `2` vs `>=4` 사이에서 관찰됐다. `{실측}`
+3. **`compression-algorithm=snappy` vs `zlib` 1 MiB `ZIP_STORED` 팩 전송**(`1,049,279 B`, `compression-threshold=1`, 각 2회):
+   - 양쪽 모두 `DataChunkSize`는 **`102,400 B` (`0x19000`)**(`11`청크: `10×102,400 B + 25,279 B`).
+   - `zlib`: 전송 `421.72, 433.46 ms`(평균 **`427.59 ms`**, `2.341 MB/s`), `wire_bytes_in` 평균 **`1,432,083.5 B`**.
+   - `snappy`: 전송 `406.51, 416.27 ms`(평균 **`411.39 ms`**, `2.433 MB/s`, **`-3.8%`**), `wire_bytes_in` 평균 **`1,673,293.0 B` (`+16.8%`)**. `{실측}`
 
 ## 보류 항목 (PENDING)
 

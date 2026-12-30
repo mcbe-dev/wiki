@@ -11,6 +11,8 @@
 - **Cross-references**: `native-notes/bds-1-26-71-join-and-network.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`, `native-notes/pack-access-strategies.md`
 - **Evidence tagging**: Verified static binary findings are tagged **`{code}`**. Architectural recommendations and engineering tradeoffs derived from those paths are tagged **`{recommendation}`** or **`{inference}`**. Unread paths are listed in Section 4 ("Unlocated / unverified"). No runtime timings or thread counts were invented.
 
+> **Status note (superseded items)**: Several baseline anchors and open items below were subsequently corrected or closed in follow-up notes and live benchmarks: vtable base `0x104846b0` → **`0x104840f0`**, `0x1b73600` (`BlockGraphics` ctor) → **`ResourceLoadManager` 36-node DAG**, FNV-1a-32 / Cereal `+0x688` binding, `TextureAtlas` clamps/closures, lazy `contents.json`, `mChunkSize=102,400 B`, and live wire/PackOptimizer benchmarks are closed in `client-1-26-71-join-blocks-and-atlas.md`, `client-bds-1-26-71-join-packs-net-deep.md`, `client-bds-1-26-71-pack-formats-and-cdn.md`, `client-1-26-71-join-dag-and-assets.md`, `client-bds-1-26-71-join-audit-addendum.md`, and `trials/server-join-and-chunks/bds-1-26-71-{wire-results,packopt-results,join-verify}.json`.
+
 ---
 
 ## 1. Custom Block & Permutation Pipeline on Join

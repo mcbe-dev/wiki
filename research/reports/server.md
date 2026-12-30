@@ -33,18 +33,18 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 140 |
-| 네이티브 참조 | 61 |
-| 두 신호가 같은 행 | 9 |
-| 코드 표기 | 456 |
+| 실측 표기 | 143 |
+| 네이티브 참조 | 64 |
+| 두 신호가 같은 행 | 10 |
+| 코드 표기 | 458 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 8 |
 | 커뮤니티 언급 | 31 |
 | 추론 표기 | 52 |
 | 실측과 버전 언급 | 41 |
-| 실측과 환경 언급 | 49 |
-| 재현 자료 경로 | 38 |
+| 실측과 환경 언급 | 50 |
+| 재현 자료 경로 | 39 |
 | 추가 확인 후보 | 75 |
 | 충돌 표시 후보 | 1 |
 
@@ -59,13 +59,13 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [server/dragonfly-notes](../../docs/server/dragonfly-notes.mdx) | 0 | 4 | 0 | 0 | 0 | 0 |
 | [server/fake-blocks-and-chunks](../../docs/server/fake-blocks-and-chunks.mdx) | 1 | 6 | 1 | 2 | 0 | 2 |
 | [server/implementation-matrix](../../docs/server/implementation-matrix.mdx) | 1 | 0 | 0 | 0 | 0 | 0 |
-| [server/join-loading-optimization](../../docs/server/join-loading-optimization.mdx) | 0 | 38 | 11 | 7 | 0 | 5 |
+| [server/join-loading-optimization](../../docs/server/join-loading-optimization.mdx) | 0 | 40 | 12 | 7 | 0 | 6 |
 | [server/knockback-and-combat](../../docs/server/knockback-and-combat.mdx) | 0 | 0 | 1 | 4 | 0 | 3 |
 | [server/movement-and-fluid-physics](../../docs/server/movement-and-fluid-physics.mdx) | 0 | 0 | 5 | 14 | 0 | 5 |
 | [server/packet-lifecycle-and-limits](../../docs/server/packet-lifecycle-and-limits.mdx) | 0 | 6 | 8 | 17 | 0 | 4 |
-| [server/performance](../../docs/server/performance.mdx) | 1 | 10 | 2 | 6 | 0 | 4 |
+| [server/performance](../../docs/server/performance.mdx) | 1 | 11 | 2 | 6 | 0 | 4 |
 | [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 9 | 6 | 8 | 0 | 5 |
-| [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 7 | 4 | 4 | 0 | 5 |
+| [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 7 | 6 | 4 | 0 | 6 |
 | [server/server-software](../../docs/server/server-software.mdx) | 2 | 8 | 1 | 7 | 0 | 3 |
 
 ## 원문에서 다시 읽을 위치
