@@ -425,9 +425,59 @@ RP의 `materials/particles.material`에서 D~F를 정의한 부분이다. 예를
 - 1인칭·페이퍼돌 중복: 애니메이션·컨트롤러에 `!q.is_in_ui && !v.is_paperdoll`(또는 `!(v.is_paper_doll || q.is_in_ui)`) 조건을 준다. VV에서는 플레이어 그림자에서도 파티클이 재생될 수 있다. `q.is_first_person`, `v.is_first_person`으로 1인칭에서 파티클을 숨기는 것은 동작하지 않는다는 보고(모든 카메라에서 1.0)가 있고, 반대로 파티클 Molang에서는 `c.is_first_person`과 `v.is_first_person`을 쓸 수 없어 폐기 예정인 `q.is_first_person`만이 1인칭 상태를 얻는 방법이었다는 보고도 있다 `{충돌}`. 또 페이퍼돌을 켜면 1인칭과 3인칭 파티클이 둘 다 생긴다. 이미터 생성식도 중복 이미터를 만들었다. 대안은 스크립트로 설정한 BP property를 리소스 팩에서 읽는 것이다.
 - 변수 전달은 [액터 변수, 속성, 맵의 대조](#freeze-a-particle-color-at-launch-or-update-it-in-flight)를 참고한다. 액터 변수가 입자에 자동으로 복사된다고 가정하지 않는다. `q.self`와 `q.get_nearby_entities`는 제거됐다. 엔티티 `pre_animation`에서 둔 `v.ev`를 그 엔티티 애니메이션이 방출한 파티클에서 읽자 `unhandled request for unknown variable 'variable.ev'`가 났고, 같은 방출 키프레임의 `"pre_effect_script": "v.pe = 1;"`로 넣은 값은 파티클에 닿았다([실측 기록](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). 속성은 방출하는 엔티티의 BP에 선언한다. 커스텀 엔티티 예제는 `player.json`을 바꾸지 않는다. 플레이어에 붙은 파티클은 액터 property(엔티티당 32개, 각 float 하나)를 조회할 수 있고, 로컬 위치를 끄고 parametric motion을 월드 좌표로 쓰면 자유롭게 움직이며 1인칭에서도 렌더링된다.
 - 발밑 블록 텍스처로 파티클 그리기(워든의 `warden_dig` 방식): 블록 정보 쿼리는 엔티티가 있어야 하므로, 클라이언트 엔티티 애니메이션의 파티클 키프레임에서 `pre_effect_script`로 `q.surface_particle_texture_coordinate`와 `q.surface_particle_texture_size`를 파티클의 `variable`에 복사한다(엔티티 아래로 최대 10블록 안의 가장 가까운 블록). 파티클은 `basic_render_parameters`의 텍스처를 `atlas.terrain`으로 두고, `uv`의 `texture_width`, `texture_height`를 1로 한 다음 u, v와 `uv_size`를 넘겨받은 좌표와 크기로 계산한다. 예제는 크기의 1/4 조각을 무작위 위치에서 잘라 쓴다 (출처: bedrock-notebook) `{문서}`. 텍스처 전체를 쓰는 파티클 여섯 장으로 반투명한 블록을 만드는 예는 [다른 블록을 반투명하거나 물들여 그리기](./block-ghosts.mdx#particles-on-the-terrain-atlas)에 있다.
-- 위치·로케이터 쿼리: 파티클 자신의 위치는 알 수 없다(`q.position`은 0). `query.bone_orientation_trs`는 클라이언트 엔티티에 `queryable_geometry`가 필요하고, `query.get_locator_offset`과 `get_root_locator_offset`은 있지만 로케이터 쪽은 불안정하다. 파티클 `pre_effect_script`에서 `query.bone_orientation_trs('leftarm')`은 첫 등장 때 "called without an animation component set"을 낸다. `query.bone_orientation_trs('x').rotation.z`는 "found multiple operations without a combining operation"을 내니 변수에 저장한 뒤 `.r.z`를 읽는다. 두 엔티티 로케이터 사이의 선은 월드 공간 수식이 필요하다. 파티클에서는 스텐실, TRS 쿼리, 카메라 쿼리를 쓸 수 없다.
+- 입자를 뼈에 붙일 때는 [로케이터와 엔티티에서 읽은 각도](#following-an-animated-arm)를 구분한다. 커뮤니티 보고에서는 입자 자신의 위치를 `q.position`으로 읽으면 0이 돌아왔고 `query.get_locator_offset`과 `query.get_root_locator_offset`은 신뢰하기 어려웠다. 두 엔티티의 로케이터를 잇는 선은 월드 공간 수식이 필요하다. 입자에서 스텐실이나 카메라 쿼리 사용에 제약이 있다는 보고도 있다 `{문서}`.
 - 엔티티에 붙인 parametric: 엔티티에 붙은 이미터의 `particle_motion_parametric`은 월드 좌표를 써서 원점에 생기니 상대 위치를 켜거나 `q.position`을 쓴다. 파티클은 월드보다 1프레임 늦게 렌더링되므로(한 프레임에 평가, 다음 프레임에 렌더) 빠른 엔티티·카메라를 늦게 따라간다.
 - 두 엔티티 연결 불가: 리드·가디언 빔처럼 두 엔티티에 붙일 수는 없고 스크립팅으로 근접할 뿐이다. 승객 엔티티에 붙은 파티클은 1인칭에서 렌더링되지 않는다. 플레이어에 탑승하는 커스텀 엔티티는 `parrot_tame` 패밀리로(앵무새 자리를 차지) 가능하다.
+
+### 움직이는 팔에 화살표 붙이기
+
+import SpoolAttach from '@site/src/examples/SpoolAttach.mdx';
+import SpoolPlate from '@site/src/examples/SpoolPlate.mdx';
+import SpoolRead from '@site/src/examples/SpoolRead.mdx';
+
+**팔과 같이 돌아야 하는 그림**은 팔 뼈의 로케이터에 붙인다. 입자에서 뼈 각도를 계산할 필요가 없다. **다른 뼈에도 같은 자세가 필요**하면 엔티티의 `pre_animation`에서 회전을 읽고 그 뼈의 애니메이션에 쓴다.
+
+![원래 팔과 회전을 읽어 따라가는 팔의 화살표가 나란히 오른쪽 위를 가리킨다](/img/rendering/spool/ready-swing-2.png)
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지 월드. [Spool 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/spool)의 **`ready`**를 빌드하고 BP와 RP를 함께 적용한다. 트인 곳에서 `/summon spool:arm ~ ~ ~ 0 0`을 실행하고 남쪽에서 북쪽을 보면 두 표식이 흔들린다. 약 90초 뒤에 사라지며 `/event entity @e[type=spool:arm] spool:remove`로 먼저 치울 수도 있다.
+
+1. 지오메트리에서 `leftarm`과 `follower`에 각각 끝점 로케이터를 둔다. 클라이언트 엔티티의 `particle_effects`에 `"arrow": "spool:arrow"`를 등록한다.
+2. 애니메이션 컨트롤러의 `draw` 상태에서 두 로케이터에 같은 효과를 붙인다. 원래 팔에만 표시하려면 첫 항목만 남긴다.
+
+<SpoolAttach />
+
+입자 `components`에서 위치를 로컬로 두고 `emitter_transform_xy`를 쓴다. 예제의 음수 UV 높이는 분홍색 꼬리표를 화살표 위에 놓기 위한 것이다. 회전에 관여하지 않는다.
+
+<SpoolPlate />
+
+#### 뼈 각도를 숫자로 쓸 때
+
+원래 팔은 `92 * math.sin(q.life_time * 60)`으로 움직인다. 다른 팔의 `rotation` Z 자리에는 `"v.angle"`을 쓴다. 아래는 클라이언트 엔티티 `description`의 일부다. `v.ready`로 첫 `pre_animation` 호출은 건너뛴다.
+
+<SpoolRead />
+
+첫 소환 때부터 바로 쿼리를 읽은 `arm`에서는 소환 두 번에 `couldn't find the specified bone`이 두 번 기록됐다. `early`는 아래 네 가지 지오메트리 설정에서 모두 한 번씩 같은 오류가 났다. 첫 호출만 미룬 `ready`는 두 번 소환해도 해당 로그가 없었다. [움직이는 도중](/img/rendering/spool/ready-swing-6.png)과 [반대쪽](/img/rendering/spool/ready-rear-next.png)을 포함해 두 화살표가 보인 11장에서 방향 차이는 최대 1.9°였다.
+
+[각도 변경 직후](/img/rendering/spool/probe-tilt-before.png)와 [읽기 신호를 보낸 뒤](/img/rendering/spool/probe-tilt-after.png)를 비교한다. 1행은 원래 팔, 2행은 신호 때마다 저장한 `v.trs.r.z`, 3행은 `q.bone_rotation`에서 읽은 초기 회전이다. 30°에서 60°로 바꾸면 1행이 먼저 돌고 2행은 저장할 때 따라간다. 3행은 수평이다. 별도 표식으로 측정한 결과이므로 매 프레임 두 뼈가 완전히 같은 각도라고 보장하지 않는다.
+
+- 네 열의 `queryable_geometry`는 차례로 생략, 실제 지오메트리 ID, `default`, `geometry.default`다. `geometry`에 슬롯 하나만 둔 이 시험에서 나중에 읽은 2행은 네 열 모두 같은 각도를 보였다. 여러 모델 중 대상을 고르는 경우는 미시험이다.
+- 4행은 `pre_effect_script`에서 엔티티 변수를 읽으려다 대체값 0을 썼다. 5행은 같은 위치에서 TRS를 직접 불러 `called without an animation component set`이 기록됐다. 이 진단은 뼈를 찾기 전에 나온다.
+- 6행은 `pre_effect_script`에서 `q.property('spool:pose')`를 저장한 뒤 `particle_initial_spin.rotation`에 쓴다. 처음 읽은 60°가 남는다. 7행은 `particle_motion_parametric.rotation`에서 같은 속성을 계속 읽어 [다음 각도](/img/rendering/spool/probe-left-after.png)로 바뀐다.
+- [문법 대조](/img/rendering/spool/syntax-tilt.png)에서 `q.bone_orientation_trs('leftarm').rotation.z`는 `.r.z`로 줄여도 호출 결과에 바로 이으면 `multiple operations` 오류가 났다. 변수에 저장한 뒤 `.r.z`를 읽으면 이 문법 오류는 사라지지만 입자에는 여전히 애니메이션 컴포넌트가 없다.
+
+#### 이미 돌아간 판에 회전을 더하면
+
+[남쪽에서](/img/rendering/spool/facing-south-tilt.png)와 [북쪽에서](/img/rendering/spool/facing-north-tilt.png) 본 팔의 Z 회전 +60°다. 화면 오른쪽이 0°이고 반시계 방향이 양수다. 화면 중앙에서 멀면 `lookat_xyz`의 투영 각도는 표와 조금 다르다.
+
+| 행 | 판과 추가 회전 | 남쪽 | 북쪽 |
+| --- | --- | --- | --- |
+| 1·2 | `emitter_transform_xy`, 추가 회전 없음 | −60° | −120° |
+| 3 | `lookat_xyz`, +60° | +60° | +60° |
+| 4·5 | `lookat_xyz` 또는 `rotate_xyz`, −60° | −60° | −60° |
+| 6 | `emitter_transform_xy`, +60° | −120° | −60° |
+| 7 | `emitter_transform_xy`, −60° | 0° | 180° |
+
+회전 부호를 뒤집어 카메라를 향하는 판을 맞추면 반대편에서는 팔과 다르게 보인다. [화면 판독값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spool.json) · [오류 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spool-content.txt) · [쿼리 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/spool.md). 다른 축을 섞은 회전, 플레이어의 1인칭 팔, 모바일과 원격 클라이언트는 측정하지 않았다.
 
 ### 움직이는 로케이터에서 반복 방출하기
 

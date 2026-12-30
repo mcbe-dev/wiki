@@ -2,11 +2,11 @@ import { inflateSync } from 'node:zlib';
 import { readFileSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Narrow decoder for each unscaled 1700 x 900 game capture.
-export function sample(bytes) {
+// Narrow decoder for unscaled game captures. Other trials can specify a shorter crop.
+export function sample(bytes, expectedHeight = 900) {
   const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
   const c = bytes[25] === 2 ? 3 : bytes[25] === 6 ? 4 : 0;
-  if (bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a' || w !== 1700 || h !== 900 ||
+  if (bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a' || w !== 1700 || h !== expectedHeight ||
     !c || bytes[24] !== 8 || bytes[28] !== 0) throw Error('Expected a Lumen PNG');
   const chunks = [];
   for (let i = 8; i < bytes.length;) {

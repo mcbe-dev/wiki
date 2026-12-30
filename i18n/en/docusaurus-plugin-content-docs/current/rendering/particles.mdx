@@ -425,9 +425,59 @@ The first block is the client entity and the second is a keyframe in the animati
 - First-person and paper doll duplicates: Give animations and controllers the condition `!q.is_in_ui && !v.is_paperdoll` (or `!(v.is_paper_doll || q.is_in_ui)`). Under VV, particles may also play from the player shadow. There is a report that hiding particles in first person with `q.is_first_person` and `v.is_first_person` does not work (1.0 in all cameras), while another report says `c.is_first_person` and `v.is_first_person` are not available in particle Molang, so the deprecated `q.is_first_person` was the only way to read first-person state there `{conflict}`. Also, turning on the paper doll creates both first-person and third-person particles. An emitter creation expression also made duplicate emitters. An alternative is to read in the resource pack a BP property set by script.
 - See the [comparison of actor variables, properties and maps](#freeze-a-particle-color-at-launch-or-update-it-in-flight). Do not assume a particle inherits the actor’s variables. `q.self` and `q.get_nearby_entities` were removed. A particle emitted by an entity's animation that read `v.ev`, set in that entity's `pre_animation`, gave `unhandled request for unknown variable 'variable.ev'`, while a value put in with `"pre_effect_script": "v.pe = 1;"` on the same emit keyframe reached the particle ([measurement record](../design/content-rendering-claims.mdx#4-particles), 2026-11-19 Windows 1.26.65.1). Declare the property on the emitting BP entity. The custom entity example leaves `player.json` alone. A particle attached to a player can look up actor properties (32 per entity, each one float), and if you turn off local position and use parametric motion in world coordinates it moves freely and also renders in first person.
 - Drawing particles with the texture of the block underneath (the warden's `warden_dig` approach): block information queries need an entity, so a particle keyframe in a client entity animation uses `pre_effect_script` to copy `q.surface_particle_texture_coordinate` and `q.surface_particle_texture_size` into the particle's `variable`s (the nearest block within 10 blocks below the entity). The particle sets its `basic_render_parameters` texture to `atlas.terrain`, sets `texture_width` and `texture_height` in `uv` to 1, and computes u, v and `uv_size` from the passed coordinate and size. The example cuts a quarter-size piece from a random spot (source: bedrock-notebook) `{docs}`. [Drawing another block translucent or tinted](./block-ghosts.mdx#particles-on-the-terrain-atlas) builds a translucent block from six particles that use the whole texture.
-- Position and locator queries: A particle cannot know its own position (`q.position` is 0). `query.bone_orientation_trs` needs `queryable_geometry` on the client entity, and `query.get_locator_offset` and `get_root_locator_offset` exist but the locator side is unstable. In a particle `pre_effect_script`, `query.bone_orientation_trs('leftarm')` gives "called without an animation component set" on first appearance. `query.bone_orientation_trs('x').rotation.z` gives "found multiple operations without a combining operation", so store it in a variable and read `.r.z`. A line between two entity locators needs a world-space expression. Particles cannot use stencil, TRS queries or camera queries.
+- When attaching a particle to a bone, compare [following a locator and sampling the angle on the actor](#following-an-animated-arm). Community reports describe `q.position` returning 0 when used for a particle’s own position and unreliable results with `query.get_locator_offset` and `query.get_root_locator_offset`. A line between two entities’ locators needs a world-space expression. Restrictions on stencil and camera queries in particles are also reported `{docs}`.
 - parametric on an entity: `particle_motion_parametric` of an emitter attached to an entity uses world coordinates and appears at the origin, so turn on relative position or use `q.position`. Particles render one frame later than the world (evaluated in one frame, rendered in the next), so they follow fast entities and cameras late.
 - Cannot connect two entities: Like the lead and guardian beam, you cannot attach to two entities, and scripting only approximates it. A particle attached to a passenger entity is not rendered in first person. A custom entity that rides a player is possible with the `parrot_tame` family (taking the parrot's spot).
+
+### Following an animated arm
+
+import SpoolAttach from '@site/src/examples/SpoolAttach.mdx';
+import SpoolPlate from '@site/src/examples/SpoolPlate.mdx';
+import SpoolRead from '@site/src/examples/SpoolRead.mdx';
+
+**To turn a picture with an arm**, attach it to a locator on the arm. The particle can follow the bone without calculating an angle. **To pose another bone**, read the angle in the entity’s `pre_animation` and use it in that bone’s animation.
+
+![The arrow on the source arm and the arrow on the follower both point diagonally up and right](/img/rendering/spool/ready-swing-2.png)
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. Build **`ready`** with the [Spool generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/spool) and enable both packs. Run `/summon spool:arm ~ ~ ~ 0 0` in the open and look north from the south side. The two markers swing and disappear after about 90 seconds. Use `/event entity @e[type=spool:arm] spool:remove` to clear them sooner.
+
+1. Put a tip locator on each of `leftarm` and `follower` in the geometry. Register `"arrow": "spool:arrow"` in the client entity’s `particle_effects`.
+2. Attach the same effect to both locators in the animation controller’s `draw` state. Keep just the first entry for a single marker.
+
+<SpoolAttach />
+
+In the particle’s `components`, turn on local position and choose `emitter_transform_xy`. The negative UV height puts the pink tail mark above the arrow in the front view. It leaves the rotation unchanged.
+
+<SpoolPlate />
+
+#### Reading the angle on the actor
+
+The original arm moves with `92 * math.sin(q.life_time * 60)`. Set the Z element of the follower’s `rotation` to `"v.angle"`. This part of the client entity’s `description` uses `v.ready` to skip the first `pre_animation` call.
+
+<SpoolRead />
+
+Reading immediately in `arm` logged `couldn't find the specified bone` twice in two summons. In `early` it appeared once with each of the four geometry settings below. Two summons of `ready` with the first query deferred produced no such entry. Across 11 frames with both arrows visible, including [a swing](/img/rendering/spool/ready-swing-6.png) and [a rear view](/img/rendering/spool/ready-rear-next.png), their directions differed by at most 1.9°.
+
+Compare [just after a pose change](/img/rendering/spool/probe-tilt-before.png) and [after the read signal](/img/rendering/spool/probe-tilt-after.png). Row 1 follows the original arm, row 2 uses `v.trs.r.z` sampled on each signal, and row 3 uses the initial rotation from `q.bone_rotation`. When the pose changes from 30° to 60°, row 1 moves first. Row 2 catches up on the next sample. Row 3 stays level. Comparing visible markers cannot guarantee identical angles on every frame.
+
+- From left to right the `queryable_geometry` values are omitted, the geometry ID, `default` and `geometry.default`. With just one `geometry` slot, the later sample in row 2 gave the same angle in all four columns. Selection among multiple models remains untested.
+- Row 4 tried to read the entity variable in `pre_effect_script` and used a fallback of 0. Row 5 called the TRS query there and logged `called without an animation component set`. That check runs before the bone lookup.
+- Row 6 saved `q.property('spool:pose')` in `pre_effect_script` and used it for `particle_initial_spin.rotation`. It kept the original 60°. Row 7 kept reading that property in `particle_motion_parametric.rotation` and [changed with the pose](/img/rendering/spool/probe-left-after.png).
+- In the [syntax test](/img/rendering/spool/syntax-tilt.png), `q.bone_orientation_trs('leftarm').rotation.z` produced a `multiple operations` error even with the shorter suffix `.r.z` directly after the call. Saving the result first and reading `.r.z` fixed the syntax error. The particle still lacked an animation component.
+
+#### Avoiding a second spin
+
+These [south](/img/rendering/spool/facing-south-tilt.png) and [north](/img/rendering/spool/facing-north-tilt.png) views show a +60° Z pose. Angles run counterclockwise from screen right. The projected angles for `lookat_xyz` vary slightly toward the edges of the screen.
+
+| Row | Plane and added rotation | South | North |
+| --- | --- | --- | --- |
+| 1–2 | `emitter_transform_xy`, no extra spin | −60° | −120° |
+| 3 | `lookat_xyz`, +60° | +60° | +60° |
+| 4–5 | `lookat_xyz` or `rotate_xyz`, −60° | −60° | −60° |
+| 6 | `emitter_transform_xy`, +60° | −120° | −60° |
+| 7 | `emitter_transform_xy`, −60° | 0° | 180° |
+
+Negating the angle to match a camera-facing plane from the south breaks the match on the other side. [Screen readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spool.json) · [Content log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spool-content.txt) · [Query branches](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/spool.md). Mixed-axis poses, first-person player arms, mobile and remote clients remain untested.
 
 ### Repeating particles on a moving locator
 

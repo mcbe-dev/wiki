@@ -2690,3 +2690,11 @@ python trials/addon-runtime/loupe-read.py
 2. **표식으로 재기.** 다음 다섯 폴더는 각각 별도의 빈 크리에이티브 평지 월드에 적용한다. BP와 RP를 한 쌍씩 쓰고 인벤토리를 비워 시작한다. 기존 플레이 월드에 넣지 않는다. `trace`는 UI 원본, `atlas`는 부모 패널과 기본 템플릿 및 크기 여섯 가지, `folio`는 큰 정사각형, `linen`은 직사각형, `quays`는 배포본 UI와 같은 크기다. 각 월드에서 지면이 y=-61이고 (0,-60,3)과 위 및 옆 네 칸이 공기인지 확인한다. `/tp @s 0.5 -60 0.5 0 21` 후 `/scriptevent aw:loupe place`를 보낸다. 시험 상자와 핫바에 분홍 표식이 생긴다.
 3. **겹침과 클릭.** 상자를 열어 13번의 옆 빈칸을 누른다. 번호는 0부터다. `/scriptevent aw:loupe pair`로 14번과 핫바에 청록 표식을 추가한다. `folio`에서 겹친 부분의 경계 양쪽을 눌러 본다. 좌표는 화면과 배율에 맞춰 다시 잡는다. 각 항목을 원래 칸에 놓는다. `/scriptevent aw:loupe read sample`은 로그에 핫바 4·5와 상자 13·14의 상태를 남긴다. `1`은 일치, `0`은 비어 있음, `-1`은 불일치다. 첫 복귀 실패와 재시도도 로그에 보존했다.
 4. **정리.** 표식을 모두 원래 칸에 두고 상자를 닫은 뒤 같은 세션에서 `/scriptevent aw:loupe remove`로 정리한다. 지정한 표식이 일치하고 다른 상자 내용이 없을 때만 처리한다. 로그의 `placed:false`, `empty:36`을 보고 프로필을 원복한다. 별도 배포용 RP에는 스크립트와 표식이 없다.
+
+## spool
+
+[움직이는 팔에 화살표 붙이기](../../docs/rendering/particles.mdx#following-an-animated-arm) · [재현 및 조작](spool/README.md) · [판독값](results/spool.json) · [오류](results/spool-content.txt) · [네이티브](../../native-notes/addon-runtime/spool.md)
+
+- Windows 1.26.71.1 정식판 로컬 평지에서 실험 기능을 끄고 한 쌍의 BP·RP를 적용했다. `node trials/addon-runtime/spool/build.mjs ready spool-demo`로 체험판을 빌드한다. `/summon spool:arm ~ ~ ~ 0 0`을 실행하면 두 화살표가 흔들린다. `/event entity @e[type=spool:arm] spool:remove`로 치우거나 약 90초 기다린다.
+- 로케이터에 `emitter_transform_xy`로 붙인 화살표는 뼈를 따라간다. 다른 뼈가 각도를 읽으려면 `pre_animation`에서 첫 조회를 한 차례 미루고 TRS를 변수에 넣어 `.r.z`를 쓴다. `ready`에서 표식 둘이 보인 11장의 각도 차이는 최대 1.9°였다. 효과 키의 `pre_effect_script`에서 같은 TRS를 부르자 애니메이션 컴포넌트 오류가 났다.
+- `probe`, `facing` 및 `syntax`는 **빈 전용 월드에서만** 실행한다. 시험 함수가 지형과 카메라를 바꾼다. `arm`, `early`는 첫 조회의 오류를 남기는 대조군이다. `node --test scripts/spool.test.mjs`가 여섯 변형과 원본 화면 74장을 점검한다. 복합 회전과 다중 지오메트리, 플레이어 1인칭과 원격 환경은 미시험이다.
