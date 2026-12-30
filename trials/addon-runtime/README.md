@@ -2477,3 +2477,21 @@ node --test scripts/brass-gauge.test.mjs
 `next`는 옆 칸만 바꾼다. 첫 두 명령 뒤 상자를 열고, 이후에도 서버에서 시험 칸을 바꿔 화면을 관찰한다. `raw`는 문자열과 비교식을 함께 보이며 `bench`는 숫자와 막대만 그린다. `gauge`는 최대 32767인 시험용 도구에 피해를 준다. 기록의 `edge`에서 각 `damage`를 차례로 넣으면 같은 50개 경계를 재현한다. 보관한 화면은 Python 3.10 이상과 Pillow가 있는 환경에서 `python trials/addon-runtime/brass-gauge-read.py`로 다시 읽는다. 수동 판독한 네 장을 문자 기준으로 삼았다. 포켓의 상속된 배열을 바꿔 격자가 사라진 실패 화면과 초기 식의 오답도 구분해 남겼다.
 
 Windows 정식 1.26.71.1, 한국어, 클래식과 포켓 UI, 1920×1034, 키보드·마우스, 로컬 크리에이티브 평지, 명령 켬, 실험·멀티플레이 끔, 다른 팩 없음. 팩 최소 엔진은 1.26.70, 실측판만 안정 `@minecraft/server` 2.12.0을 쓴다. 월드에 직접 넣은 리소스와 압축 안의 7개 파일을 대조했다. 파일을 열어 가져오는 절차, 모바일 터치, 좁은 화면과 긴 제목, 외부 서버와 다른 UI 팩은 미측정이다.
+
+## shutter
+
+Windows 정식판 1.26.71.1 x64의 로컬 평지, 크리에이티브, 멀티플레이·실험 기능 끔, 명령 허용, 월드별 BP·RP 한 쌍. 최소 엔진 1.26.70. 측정판은 안정 `@minecraft/server` 2.12.0을 쓰고, 시연판은 스크립트를 쓰지 않는다. **측정판은 반드시 버릴 새 월드에 따로 설치한다.** X −13…14, Y 63…68, Z −12…16에 바닥과 벽을 놓고, 규칙·카메라·시간·날씨를 바꾸고, 플레이어를 옮기고, 일부 조합에서는 폭발과 화염 피해를 일으킨다.
+
+```sh
+node trials/addon-runtime/shutter.mjs shutter-lab
+node trials/addon-runtime/shutter.mjs Shutter.mcaddon --demo
+node --test scripts/shutter.test.mjs
+```
+
+1. `world.mjs`로 측정판을 설치하고 콘텐츠 로그 파일을 켠다. 4·6번은 일부러 짧은 이름과 계열을 무시 목록에 넣어 `shutter`와 `aw_panel`의 참조 누락 두 건을 유발한다. 시연판에는 이 항목이 없다.
+2. `/scriptevent aw:shutter start` 후 `/scriptevent aw:shutter run`을 한 번 실행한다. 이후 짧은 인수는 모두 `/scriptevent aw:shutter ` 뒤에 붙인다. 약 6,078틱 뒤 `done,1,183`을 확인한다. 새로 실행한 월드에서는 `run 160 171`처럼 범위를 줄이거나 `one 166`으로 한 발을 쏜다. `flush`로 로그 버퍼를 밀고 `clear`로 장치와 카메라를 정리한다. 바닥과 게임 규칙은 복구하지 않는다.
+3. [측정판](shutter-lab.js)에서 사수·방패·표적은 X −5.5, −0.5, 6.5에 놓는다. [기록](results/shutter.json)의 체력 순서는 앞 방패·둘째 방패·표적·사수다. 183개를 나눠 실행한 뒤 한 월드에서 전부 다시 쐈다. 엔티티 명중 372회, 블록 명중 55회, 폭발 19회, 각 조합의 종료 체력이 일치했다. 140번 종료 틱 부근의 추가 화염 피해 때문에 피해 이벤트 수는 185회와 186회였다. `tail`에는 183번 종료 후 화염 피해를, `captures`에는 별도로 찍은 화면의 종료 행 또는 시연 명령을 뒀다.
+4. 20·21에서 돼지 런타임을 쓴 방패의 커스텀 ID와 `minecraft:pig`를 대조한다. 93·94는 여러 대상 명중 여부, 131·141은 같은 0.3초 타이머의 발사 방식, 160·161은 돌벽에 박히는 처리, 166·167은 같은 탄을 쏜 사수만 바뀐다. [두 겹 방패](../../static/img/design/addon-runtime/shutter/two-panels.png)와 [회전 방패](../../static/img/design/addon-runtime/shutter/orbit-team.png)는 168·169다.
+5. **시연판**은 별도의 빈 평지에 두 팩을 켜고 플레이어 기준 동서 7블록, 남쪽(+Z) 5블록 줄과 그 연장선에 다른 대상이 없는 곳에서 쓴다. 정수 높이의 바닥에 서서 +Z를 보며 `/function shutter/ally`를 실행한다. 3초 뒤 [뒤 표적](../../static/img/design/addon-runtime/shutter/demo-ally.png)이 빨갛게 바뀐다. 매번 같은 자리에서 `/function shutter/clear`로 반경 24블록의 시연 장치를 지운 뒤 다음 명령을 쓴다. `/function shutter/foe`에서는 [앞 방패](../../static/img/design/addon-runtime/shutter/demo-foe.png)가 맞는다. 탄 계열만 비교하는 `/function shutter/marked`와 `/function shutter/blank`도 각각 뒤와 앞이 맞는다. 압축한 BP·RP를 풀어 월드에 직접 설치해 확인했다. OS의 파일 연결을 통한 가져오기는 미측정이다.
+
+[정의 생성기](shutter.mjs) · [네이티브 판독](../../native-notes/addon-runtime/shutter.md) · [원본 화면](../../static/img/design/addon-runtime/shutter/)

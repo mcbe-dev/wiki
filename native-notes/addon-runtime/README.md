@@ -428,3 +428,7 @@
 ## brass-gauge
 
 [상자 슬롯의 내구도 값과 막대 표시 조건](brass-gauge.md)
+
+## shutter
+
+[탄이 방패를 지나갈 때 검사하는 값](shutter.md)

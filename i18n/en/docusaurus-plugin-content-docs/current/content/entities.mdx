@@ -807,11 +807,10 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
   - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
 - Straight flight is gravity 0 + `inertia`, and slowdown in water is `liquid_inertia`. The homing flag did not work.
-- `ignored_entities` `{conflict}`: it works for vanilla IDs but was unstable for custom IDs (experimental). The reliable workaround is to give the shield entity a vanilla `runtime_identifier` and put that vanilla ID in. Another user said custom IDs also worked in format 1.21.40/1.26.0.
-- For the problem of exploding early when passing through a shield, start with a non-exploding projectile group (a 0.1~0.3 second timer in `minecraft:entity_spawned`) and then switch to the exploding group.
+- `ignored_entities` `{conflict}` We checked custom IDs and timing at several speeds and with two launch methods in the [shield and target tests](#let-allied-shots-pass-through-a-shield).
 - Explosion on hit is done with `minecraft:explode` inside a group, but breaking obsidian and bedrock could not be blocked. `minecraft:shooter` `power` 0.2 gave an "instantly removed" bug. `impact_damage.catch_fire` makes fire-immune mobs take no damage.
 - Reflection: `minecraft:reflect_projectiles` (`azimuth_angle`, `reflection_scale`) did not reflect custom projectiles. There is also the projectile `reflect_on_hurt`.
-- The `definition_event` on_hit may not fire on an entity hit, so use the script projectile hit event. Projectile collision cannot be detected in the RP, so set a property from scripts.
+- In the shield tests `on_hit.definition_event` fired on the projectile even when the shield rejected damage. There are also reports of it failing to fire on an entity hit. Use the script projectile hit event to check each contact and set a property to pass a result to the RP.
 - A report around August 2026 saw damage jump from about 6 to 100 or more with power above 50. The `power: 1` trials below dealt 3 at two different speeds. High power was not tested. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
 - Arrow knockback is given by a custom projectile or by scripts on hit. To let a tagged player pass through, use a `has_tag` filter in the `player.json` damage_sensor. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
 - There is a report that the behavior of `offset`/`anchor` of `minecraft:projectile` changed after an update. An `offset` inside a group was the cause of ranged mobs dropping out of the air and losing collision. Custom sounds of `minecraft:shooter` are buggy.
@@ -860,6 +859,33 @@ import Retaliation from '@site/src/examples/Retaliation.mdx';
 <Retaliation />
 
 When this shooter fired an actual vanilla `minecraft:fireball` on level ground, it hit the floor. Raising the shooter one block yielded an initial hit of 6 credited to the shooter, then blast damage credited to the shot. In an extended run the sentry struck the shooter at tick 119. Keep this case separate from a custom projectile using the same runtime ID. Other mobs' priorities and faction filters, remote servers and other builds remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [Logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
+
+import Shutter from '@site/src/examples/Shutter.mdx';
+
+### Let allied shots pass through a shield
+
+**Have the shield check the shooter's family when both sides fire the same projectile.** Here the custom projectile uses the arrow runtime ID. A shot from the cyan turret left the shield at 40 health and the target at 37. The pink turret reduced only the shield to 37. Red marks the prop that took damage.
+
+| Cyan turret | Pink turret |
+| --- | --- |
+| ![The shield stays blue and the target on the right turns red.](/img/design/addon-runtime/shutter/team-pass.png) | ![The shield turns red and the target on the right stays green.](/img/design/addon-runtime/shutter/team-stop.png) |
+
+The first example belongs in the shield's `components`. Add `aw_teal` to the shooter's `minecraft:type_family.family` array. Put the second example in the projectile's `components` and set its `description.runtime_identifier` to `minecraft:arrow`. The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shutter) runs without scripts.
+
+<Shutter />
+
+- The [damage sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) rejects projectile damage from the matching shooter. On the [projectile](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable), `multiple_targets` permits another entity hit. `destroy_on_hit` removes the projectile when it deals damage. Keep the default requirement to deal damage and omit `remove_on_hit`.
+- We tested automatic fire through `minecraft:shooter` and scripted fire with `owner` set before `shoot`. Without an owner the shield took damage. The same round got through a [moving shield](/img/design/addon-runtime/shutter/orbit-team.png) and [two shields in a row](/img/design/addon-runtime/shutter/two-panels.png). Without a runtime ID, both shooters damaged the shield. Check [damage attribution](#who-the-target-fights-back-against) as well.
+- **To filter by ammunition**, give a plain custom projectile the `aw_signal` family and use `"subject": "damager", "value": "aw_signal"` in the shield filter. Compare `/function shutter/marked` with `/function shutter/blank`. Anyone firing the marked round gets through. One shot at speed 0.7 produced three entity hit events on the shield and one on the target. Filter impact effects separately.
+
+**Put a one-block stone wall behind the shield.** Without `stick_in_ground` the projectile registered stone at ticks 14 and 15 and [damaged the target](/img/design/addon-runtime/shutter/raw-wall.png) at tick 19. With the field present the shot [lodged in stone](/img/design/addon-runtime/shutter/stop-wall.png) at speeds 0.35, 0.7 and 1.4. The target stayed at 40 health.
+
+**If the shield must receive no hit events**, decide how broad the exclusion can be. We gave a shield the pig runtime ID. Listing [the shield's custom ID](/img/design/addon-runtime/shutter/proxy-id.png) in the projectile's `ignored_entities` still led to a hit on the shield. With [`minecraft:pig`](/img/design/addon-runtime/shutter/proxy.png) only the target registered a hit. This also skips actual pigs and applies to any shooter firing that round. Borrowing a runtime ID can change other behavior too.
+
+- There are reports of custom IDs working in formats `1.21.40` and `1.26.0`. With a numeric damage value of 3 the shield still took damage in both formats. With a [mismatched damage format](#projectile-damage-by-file-format), hits registered on both entities for zero damage.
+- **Time the effect against actual travel.** We added `definition_event` to a custom projectile with the fireball runtime after 0.3 seconds. It exploded on the target with [automatic fire](/img/design/addon-runtime/shutter/six-auto.png) and on the shield with a [scripted launch at 0.7](/img/design/addon-runtime/shutter/six-ticks.png). With a 0.45-second delay and speeds 0.35, 0.7 and 1.4 it exploded at the shield, target and far wall respectively. It even got through a [nearby stone wall](/img/design/addon-runtime/shutter/early-wall.png) before the effect became active.
+
+`{measured}` Windows retail 1.26.71.1, local Creative, experiments off, entity format 1.26.70 unless noted, stable `@minecraft/server` 2.12.0 in the lab only. We placed the custom shield five blocks from the shooter and the target twelve blocks away. Remote servers and other engine builds are untested. [183 cases](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shutter.json) · [Native type comparisons](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shutter.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 

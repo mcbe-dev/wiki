@@ -807,11 +807,10 @@ import Fender from '@site/src/examples/Fender.mdx';
   - 투사체 `isolated_physics`는 바닐라 투사체 런타임 ID와 함께 쓰면 효과가 없다(프리뷰 보고 및 Windows 정식판 1.26.71.1의 arrow·snowball 진단).
 - 런타임 ID가 필요한 컴포넌트가 따로 있으나 목록은 알려지지 않았다. 가능하면 runtime_identifier를 피한다.
 - 직선 비행은 중력 0 + `inertia`, 물속 감속은 `liquid_inertia`다. homing 플래그는 동작하지 않았다.
-- `ignored_entities` `{충돌}`: 바닐라 ID에는 동작하지만 커스텀 ID에는 불안정했다(실험적). 확실한 우회법은 방패 엔티티에 바닐라 `runtime_identifier`를 주고 그 바닐라 ID를 넣는 것이다. 다른 사용자는 format 1.21.40/1.26.0에서 커스텀 ID도 동작했다고 했다.
-- 방패를 통과할 때 일찍 터지는 문제는 터지지 않는 투사체 그룹으로 시작해(`minecraft:entity_spawned`에서 0.1~0.3초 타이머) 터지는 그룹으로 바꾼다.
+- `ignored_entities` `{충돌}` 커스텀 ID와 타이머 동작은 [방패와 뒤 표적을 함께 둔 시험](#let-allied-shots-pass-through-a-shield)에서 발사 방식과 탄속에 따라 대조했다.
 - 명중 시 폭발은 그룹 안의 `minecraft:explode`로 하되 흑요석과 기반암 파괴는 막을 수 없었다. `minecraft:shooter` `power` 0.2는 "즉시 제거" 버그를 냈다. `impact_damage.catch_fire`는 화염 면역 몹이 피해를 받지 않게 한다.
 - 반사: `minecraft:reflect_projectiles`(`azimuth_angle`, `reflection_scale`)는 커스텀 투사체를 반사하지 않았다. 투사체 `reflect_on_hurt`도 있다.
-- `definition_event` on_hit은 엔티티 명중에서 발동하지 않을 수 있으니 스크립트 투사체 명중 이벤트를 쓴다. 투사체 충돌은 RP에서 감지할 수 없으니 스크립트로 속성을 설정한다.
+- `on_hit.definition_event`로 탄에 이벤트를 보냈을 때 피해를 거부한 방패에서도 발동했다. 엔티티 명중에서 발동하지 않았다는 보고도 있다. 접촉마다 상대를 판정하려면 스크립트의 투사체 명중 이벤트를 쓰고 RP에 전달할 값은 속성으로 설정한다.
 - 2026년 8월 무렵 power 50을 넘는 투사체 피해가 약 6에서 100 이상으로 뛰었다는 보고가 있다. 아래 `power: 1` 실험은 서로 다른 두 속도에서 피해 3이었고 높은 power는 시험하지 않았다. 연사 총은 피해 면역 틱 때문에 맞힘을 잃으므로 면역을 무시하는 override 피해를 쓴다.
 - 화살 넉백은 커스텀 투사체나 명중 시 스크립트로 준다. 태그가 있는 플레이어를 통과시키려면 `player.json` damage_sensor에 `has_tag` 필터를 쓴다. `skin_id` 변형 투사체를 쏘려면 엔티티 파일을 따로 만든다. 투사체는 시각적으로 완벽히 동기화되지 않아 닿지 않은 것처럼 보이는 대상에 "맞고" 사라질 수 있다.
 - `minecraft:projectile`의 `offset`/`anchor`는 업데이트 후 동작이 바뀌었다는 보고가 있다. 그룹 안의 `offset`은 원거리 공격 몹이 공중에서 떨어지고 충돌을 잃게 한 원인이었다. `minecraft:shooter`의 커스텀 소리는 버그가 있다.
@@ -860,6 +859,33 @@ import Retaliation from '@site/src/examples/Retaliation.mdx';
 <Retaliation />
 
 실제 바닐라 `minecraft:fireball`을 자동으로 쏘면 이 사수는 평지에서 바닥을 맞혔다. 사수를 한 블록 올리자 첫 명중 피해 6은 사수, 다음 폭발 피해는 탄으로 기록됐고 긴 관찰에서 119틱에 사수에게 반격했다. 런타임 ID만 빌린 탄과 구분한다. 다른 몹의 우선순위·진영 필터, 원격 서버와 다른 버전은 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
+
+import Shutter from '@site/src/examples/Shutter.mdx';
+
+### 아군의 탄만 방패를 지나게 하기
+
+**누가 쐈는지로 가르려면 방패가 사수의 계열을 검사하게 한다.** 화살 런타임 ID를 준 커스텀 탄 한 종류로 시험했다. 청록색 사수가 쏘면 방패는 체력 40을 유지하고 뒤 표적은 37이 됐다. 분홍색 사수가 쏘면 방패만 37이 됐다. 빨갛게 변한 쪽이 피해를 받았다.
+
+| 청록색 사수 | 분홍색 사수 |
+| --- | --- |
+| ![가운데 방패는 파랗고 오른쪽 표적이 빨갛다.](/img/design/addon-runtime/shutter/team-pass.png) | ![가운데 방패가 빨갛고 오른쪽 표적은 연두색이다.](/img/design/addon-runtime/shutter/team-stop.png) |
+
+첫 코드는 방패의 `components`다. 사수의 `minecraft:type_family.family`에 `aw_teal`을 넣는다. 두 번째 코드는 탄의 `components`에 넣고, 탄의 `description.runtime_identifier`를 `minecraft:arrow`로 둔다. [시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shutter)은 스크립트 없이 동작한다.
+
+<Shutter />
+
+- [방패의 피해 센서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable)는 해당 사수에게서 받은 투사체 피해만 거부한다. [투사체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)의 `multiple_targets`가 다음 엔티티를 맞힐 수 있게 한다. 피해를 주면 `destroy_on_hit`으로 탄을 제거한다. 피해를 입혀야 제거하는 기본 조건을 유지하고 `remove_on_hit`은 붙이지 않는다.
+- `minecraft:shooter`로 자동 사격하거나 스크립트에서 `shoot` 전에 `owner`에 사수를 넣었다. 소유자가 없으면 방패가 맞았다. [회전하는 방패](/img/design/addon-runtime/shutter/orbit-team.png)와 [두 겹 방패](/img/design/addon-runtime/shutter/two-panels.png)도 같은 탄으로 통과했다. 런타임 ID를 뺀 일반 탄은 두 사수 모두 방패가 맞았다. [피해 귀속](#who-the-target-fights-back-against)을 같이 확인한다.
+- **탄 종류만 가르려면** 일반 커스텀 탄에 `aw_signal` 계열을 넣고 방패 필터를 `"subject": "damager", "value": "aw_signal"`로 바꾼다. `/function shutter/marked`와 `/function shutter/blank`가 이 대조다. 이 방식은 적이 같은 표시의 탄을 쏴도 통과한다. 탄속 0.7로 통과한 한 발에 앞 방패 명중 이벤트가 세 번, 뒤 표적은 한 번 왔다. 명중 효과는 별도로 걸러야 한다.
+
+**돌벽도 한 겹 놓고 시험한다.** `stick_in_ground`를 빼니 14·15틱에 돌과 접촉한 탄이 19틱에 [뒤 표적까지 맞혔다](/img/design/addon-runtime/shutter/raw-wall.png). 속도 0.35·0.7·1.4에서 이 항목을 넣은 탄은 [돌에 박혔다](/img/design/addon-runtime/shutter/stop-wall.png). 뒤 표적은 체력 40을 유지했다.
+
+**앞 명중 이벤트까지 없어야 할 때**는 무시할 범위를 먼저 정한다. 돼지 런타임 ID를 준 방패에 대해 탄의 `ignored_entities`에 [방패의 커스텀 ID](/img/design/addon-runtime/shutter/proxy-id.png)를 넣었을 때는 앞이 맞았다. [`minecraft:pig`를 넣으니](/img/design/addon-runtime/shutter/proxy.png) 앞 명중 없이 뒤가 맞았다. 실제 돼지도 무시하고 다른 사수가 같은 탄을 쏴도 통과한다. 방패가 다른 런타임의 동작까지 물려받을 수 있다.
+
+- 커스텀 ID도 동작했다는 보고와 달리 엔티티 형식 `1.21.40`과 `1.26.0`에서 숫자 피해 3으로 시험하자 방패가 맞았다. [형식에 맞지 않는 피해 표기](#projectile-damage-by-file-format)를 넣은 때는 양쪽 다 명중해도 피해가 0이었다.
+- **폭발을 켜는 타이머에는 고정 정답이 없다.** 화염구 런타임의 커스텀 탄에 0.3초 뒤 `definition_event`를 붙였다. [자동 사격](/img/design/addon-runtime/shutter/six-auto.png)에서는 뒤 표적에서, [스크립트로 쏜 0.7 속도](/img/design/addon-runtime/shutter/six-ticks.png)에서는 방패에서 터졌다. 0.45초로 바꾸면 속도 0.35·0.7·1.4에서 각각 앞 방패·뒤 표적·맨 뒤 벽 순이었다. 활성화 전의 [가까운 돌벽](/img/design/addon-runtime/shutter/early-wall.png)까지 지나친 경우도 있었다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 기본 엔티티 형식 1.26.70, 실험판만 안정 `@minecraft/server` 2.12.0. 커스텀 방패는 사수 5블록 앞, 표적은 12블록 앞에 뒀다. 원격 서버와 다른 엔진 버전은 미측정이다. [183개 조합](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shutter.json) · [타입 비교 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shutter.md)
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
