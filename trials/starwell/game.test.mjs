@@ -1,4 +1,5 @@
 import {correct,digChips,doubleTapMs,moduleMax,trialChips,trialGoal,expire,duration} from "./scripts/exploration.js";
+import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
@@ -949,13 +950,108 @@ test("the longest lines stay inside their labels",()=>{
       ...[0,1,2,3].map(k=>[t("reborn",t("nature."+k),t("gift."+k)),178,.95]),
       [t("milestone",tool,"Lv. 60",11.39),178,.95],[t("deeper",15,20,60),178,.95],[t("charging",95),178,.95],
       [t("depthup",14,20,60,15),150,.85],[t("depth",15,20,60),150,.85],[t("prism","999.9M"),156,1.12],[t("prismkeep","999.9M"),156,1.12],
-      ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",85,tool)+" · "+t(key),272,.92]),
+      ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",92,tool)+" · "+t(key),272,.92]),
+      ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon"].map(key=>[t(key),176,1.4]),
+      ...["wrong","wrongmirror","how.burst","how.comet"].map(key=>[t(key),178,.95]),
+      ...["auto","manual","speed"].flatMap(k=>[[t(k)+"  +1500%",97,.89],[t("research",t(k),1500),178,.95]]),[t("cost",98),42,.92],
+      ...goals.flatMap((goal,k)=>k<contractsFrom ? [] : [[t("nextgoal",t("goal."+k),goal.need,goal.need),178,.95]]),
       [t("vowfree"),272,.92],[t("keeplist"),272,.92],[t("tip"),272,.88],[t("chooseroute"),156,1.12],
       ...each("route",6,k=>k).flatMap(k=>[[t(k),70,.9],[t(k+".a"),70,.76],[t(k+".b"),70,.76],[t("landed",t(k)),178,.95]]),
       ...each("vowpick",4,k=>[t(k),55,.8]),...each("effect",6,k=>[t(k),78,.8])
     ];
     for(const [line,room,scale] of lines) assert.ok(width(line)*scale<=room,line+" "+width(line)*scale+"/"+room);
   }
+});
+test("the bridge opens the title on the saved planet",()=>{
+  const source=name=>readFileSync(new URL(name,import.meta.url),"utf8");
+  assert.ok(source("scripts/main.js").includes('send(s,"open",s.g.zone)'));
+  assert.ok(source("virtual.js").includes("frame([],3,0,data??0)"));
+});
+test("travelling on with an open offer keeps the held burst",()=>{
+  const g={...fresh(0),stars:3,zone:1,records:[1,1,1,1],charge:chargeFull},s=start(g);
+  act(g,s,93,0);
+  g.dust=price(g);
+  act(g,s,8,1000,()=>0);
+  g.dust=price(g);
+  assert.equal(act(g,s,8,3000,()=>0),"travel");
+  assert.equal(g.zone,3);
+  act(g,s,1,9000);
+  assert.equal(s.burst,9000+burstMs(g)-1000);
+});
+test("a wrong trial hit names the crystal that counts until the next hit",()=>{
+  for(const [zone,key] of [[0,"wrong"],[2,"wrongmirror"]]) {
+    const g=fresh(0),s=start(g);
+    g.zone=zone;act(g,s,50,0);act(g,s,52,0);
+    act(g,s,zone ? s.target : (s.target+1)%5,1000);
+    assert.equal(s.note,ko(key));
+    act(g,s,correct(g,s),1500);
+    assert.notEqual(s.note,ko(key));
+  }
+});
+test("a comet explains itself while it crosses until the first catch",()=>{
+  const g=fresh(0),s=start(g);
+  s.first=1000;comet(s,9000,()=>.2);
+  assert.equal(message(g,s,9000),ko("how.comet"));
+  assert.equal(message(g,s,s.cometEnd),ko("welcome"));
+  act(g,s,42+s.direction%2,9200);
+  s.nextComet=20000;comet(s,20000,()=>.2);
+  assert.equal(message(g,s,20000),s.note);
+});
+test("the first full bolt says how to use it",()=>{
+  const g=fresh(0),s=start(g);
+  g.charge=95;act(g,s,s.target,1000);
+  assert.equal(s.note,ko("how.burst"));
+  g.bursts=1;act(g,s,s.target,1500);
+  assert.notEqual(s.note,ko("how.burst"));
+});
+test("a sealed core vow costs less and only then",()=>{
+  const at=(seals,vow)=>price({...fresh(0),stars:9,seals,vow})/price({...fresh(0),stars:9});
+  assert.deepEqual([at(3,3),at(4,3),at(7,1),at(7,2)].map(n=>Math.round(n*100)),[15,8,70,40]);
+});
+test("research continues past thirty while the fossil route stops there",()=>{
+  const g=fresh(0),u=start(g);
+  Object.assign(g,{modules:[30,30,30],chips:62,zone:0});
+  act(g,u,51,0);
+  assert.equal(act(g,u,56,0),"buy");
+  assert.deepEqual([g.modules[0],g.chips],[31,0]);
+  Object.assign(g,{modules:[59,0,0],chips:98});
+  assert.equal(act(g,u,56,700),"buy");
+  assert.deepEqual([g.modules[0],g.chips,act(g,u,56,1400)],[60,0,"deny"]);
+  const h={...fresh(0),stars:3,zone:1,records:[1,1,0,0],modules:[30,30,30]};
+  h.dust=price(h);
+  act(h,start(h),8,0,()=>.999);
+  assert.ok(!h.offer.includes(5));
+});
+test("a paid contract names the next long goal",()=>{
+  const g=fresh(0),u=newSession(g,(k,...a)=>[k,...a].join("|"));
+  Object.assign(g,{goal:27,depth:[3,0,0,0],deal:{k:0,from:0},hits:150});
+  act(g,u,91,0);
+  assert.equal(u.note,"nextgoal|goal.27|3|10");
+  assert.equal(g.deal.k,1);
+});
+test("the fifth hit in a row shows the burst effect",()=>{
+  const g=fresh(0),u=start(g);
+  for(let k=1;k<5;k++) { act(g,u,u.target,k*100); assert.equal(u.accent,"idle"); }
+  act(g,u,u.target,500);
+  assert.match(u.accent,/^F[0-4][01]$/);
+});
+test("a relic piece, a full relic and a deeper trial each show their own effect",()=>{
+  const g=fresh(0),u=start(g);
+  const won=now=>{ u.tab=1; act(g,u,52,now); while(u.trial) act(g,u,correct(g,u),now+=100); return u.accent; };
+  assert.match(won(10000),/^R0/);
+  assert.match(won(20000),/^R0/);
+  assert.match(won(30000),/^E0/);
+  assert.match(won(40000),/^T[01]$/);
+  g.flight={kind:0,zone:1,duration:1000,end:50000,reward:0};
+  act(g,u,55,51000); assert.match(u.accent,/^R1/);
+  g.flight={kind:1,zone:1,duration:1000,end:53000,reward:5};
+  act(g,u,55,54000); assert.match(u.accent,/^H/);
+});
+test("a tool bonus level shows its own effect",()=>{
+  const g=fresh(0),u=start(g);
+  g.dust=1e9; g.levels[0]=8;
+  act(g,u,5,2000); assert.match(u.accent,/^X0/);
+  act(g,u,5,3000); assert.match(u.accent,/^U0/);
 });
 test("first research upgrade works at level one including saved transport",()=>{
   const g=fresh(0),u=start(g);g.chips=2;

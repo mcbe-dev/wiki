@@ -1,5 +1,5 @@
-import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial,moduleMax} from "./exploration.js";
-import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,earnedSeals,freshDepth,freshProgress,freshRoute,goalState,goldRate,headStart,learnable,natures,nextNature,nextStars,routeChips,routed,routes,sealed,skipPrice,starPoints,surgeRate,survey,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed,voyageRate} from "./progress.js";
+import {archive,checkArchive,correct,doubleTapMs,expire,explore,hitTrial} from "./exploration.js";
+import {addCharge,allSeals,autoRate,awayHours,burstMs,burstRate,bursting,chargeFull,checkProgress,cometSeconds,comboMs,contracts,contractsFrom,deal,doubleStar,earnedSeals,fossilUntil,freshDepth,freshProgress,freshRoute,goals,goalState,goldRate,headStart,learnable,natures,nextNature,nextStars,routeChips,routed,routes,sealed,skipPrice,starPoints,surgeRate,survey,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed,voyageRate} from "./progress.js";
 // Rates are per real second. Keep fractional production across saves.
 export const sectors = [
   {name:"zone.0", goal:2000, factor:1},
@@ -72,8 +72,9 @@ export function order(g,i,mode=1) {
 }
 export const priceGrowth=3.2;
 // Voyages cost less under a vow in proportion to how much the locked tool is missed.
-export const vowPrice=[1,.7,.4,.15];
-export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowPrice[g.vow]*voyageRate(g)); }
+const vowPrice=[1,.7,.4,.15],doublePrice=.08;
+export const vowRate=(seals,vow)=>doubleStar(seals,vow) ? doublePrice : vowPrice[vow];
+export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowRate(g.seals,g.vow)*voyageRate(g)); }
 // The last star can be repeated only to win the seals that are still missing.
 export const finished=g=>g.stars===maxStars && g.seals===allSeals;
 // A sealed tool buys itself while one level costs at most a tenth of the balance and leaves a funded voyage funded.
@@ -132,8 +133,8 @@ export function impactFields(s,now) {
   return [keys,amounts];
 }
 export function combo(s,now) { return now<s.end ? s.combo : 0; }
-export function message(g,s) {
-  if(!s.waiting) return s.note;
+export function message(g,s,now) {
+  if(!s.waiting) return !g.comets && !s.trial && now>=s.hold && now<s.cometEnd ? s.t("how.comet") : s.note;
   const total=s.waiting();
   if(!total) return s.t("max");
   const left=Math.ceil(total-g.dust);
@@ -194,12 +195,19 @@ function accent(s,name,now,ms=520) {
   s.accent=name+(s.accent===name+"0"?"1":"0");
   s.accentUntil=now+ms;
 }
+function reveal(g,s,z,before,plain,now) {
+  const n=g.records[z];
+  if(n===before) accent(s,plain,now,plain==="T" ? 1500 : 520);
+  else accent(s,(n===3 ? "E" : "R")+z,now,1500);
+}
 const skipMs=3000;
 function claim(g,s,now) {
   const goal=goalState(g);
   if(goal.done) {
     g.chips+=goal.chips;
-    s.note=s.t("goalpaid",goal.chips,fmt(give(g,20*rate(g)+2*power(g))));
+    const dust=give(g,20*rate(g)+2*power(g)),next=goal.contract && goals[g.goal];
+    s.note=next ? s.t("nextgoal",s.t("goal."+g.goal),Math.min(next.need,next.value(g)),next.need) :
+      s.t("goalpaid",goal.chips,fmt(dust));
     accent(s,"G",now);
   } else if(!goal.contract) {
     if(goal.tab!==undefined && !s.trial) s.tab=goal.tab;
@@ -304,8 +312,9 @@ function press(g,s,i,now,rand) {
   if (i>=100 && i<100+talents.length && s.tab===3) return learn(g,s,i-100,now);
   if (i>=49) {
     if(i===52 && s.tab===1 && !s.trial) { s.burst=0; s.prism=null; s.cometEnd=0; }
+    const z=g.flight?.zone,before=g.records[z];
     const result=explore(g,s,i,now,rate(g),rand);
-    if(result==="surge") { quiet(s,now); accent(s,"H",now); }
+    if(result==="surge") { quiet(s,now); reveal(g,s,z,before,"H",now); }
     if(result==="buy" && i>=120) accent(s,"K"+(i-120),now);
     if(result==="buy" && i>=56 && i<=58) accent(s,"M"+(i-56),now);
     return result;
@@ -335,10 +344,12 @@ function press(g,s,i,now,rand) {
     g.best=Math.max(g.best,s.combo);
     g.hits++;
     impact(s,i,tint,n,now);
-    if(now>=s.hold) s.note=surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
+    if(surge && now>=s.accentUntil) accent(s,"F"+i,now);
+    if(s.trial && hit) s.hold=0;
+    if(now>=s.hold) s.note=!s.trial && !g.bursts && g.charge===chargeFull ? s.t("how.burst") : surge ? s.t("surge",fmt(n),surgeRate(g)) : hit ? s.t("precision",fmt(n),goldRate(g)) : s.t("mined",fmt(n));
     if(s.trial) {
-      const result=hitTrial(g,s,hit,i,rand);
-      if(result==="travel") accent(s,"B",now);
+      const before=g.records[g.zone],result=hitTrial(g,s,hit,i,rand);
+      if(result==="travel") reveal(g,s,g.zone,before,"T",now);
       return result;
     }
     return surge ? "chain" : hit ? "perfect" : "mine";
@@ -366,7 +377,7 @@ function press(g,s,i,now,rand) {
     g.dust-=needed;
     const passed=k<2 ? milestones(g.levels[k]+batch.count)-milestones(g.levels[k]) : 0;
     g.levels[k]+=batch.count;
-    accent(s,"U"+k,now);
+    accent(s,(passed ? "X" : "U")+k,now);
     s.note=passed ? s.t("milestone",s.t(tools[k]),levelText(g,k),Math.round(milestoneRate**passed*100)/100) :
       s.t("upgrade",s.t(tools[k]),levelText(g,k));
     return passed ? "surge" : "buy";
@@ -384,10 +395,10 @@ function press(g,s,i,now,rand) {
   accent(s,"Z"+g.zone,now,1500);
   s.combo=0;
   s.note=s.t("arrive",s.t(sectors[g.zone].name));
-  survey(g,rand,g.modules.every(n=>n===moduleMax));
+  survey(g,rand,g.modules.every(n=>n>=fossilUntil));
   if(g.offer) {
     s.cometEnd=0;
-    s.held=Math.max(0,s.burst-now);
+    s.held=Math.max(s.held,s.burst-now);
     s.burst=0;
     quiet(s,now);
   }

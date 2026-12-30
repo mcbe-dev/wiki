@@ -46,7 +46,7 @@ const natured=(g,name)=>g.stars>0 && natures[g.nature]===name;
 export const nextNature=(g,turn)=>(g.nature+1+turn)%natures.length;
 // Reaching the third planet offers two routes. The chosen one lasts until the next star.
 export const routes=["auto","bolt","comet","violet","fare","chips"];
-export const routeStars=3, routeZone=2, routeChips=20;
+export const routeStars=3, routeZone=2, routeChips=20, fossilUntil=30;
 export const routed=(g,name)=>routes[g.site]===name;
 export function survey(g,rand,researched) {
   if(g.stars<routeStars || g.zone!==routeZone) return;

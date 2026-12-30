@@ -6,7 +6,7 @@ import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,digChips,duration,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
 import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,depthMax,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,routed,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
-import {act,automate,bulkModes,clearEffects,combo,comet,cometChance,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowPrice} from "./game.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,cometChance,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowRate} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -40,7 +40,7 @@ function requestScreen(s) {
   s.u.menu=3;
   s.last=frame([],3,0,s.g.zone);
   showTitle(s,"ready");
-  send(s,"open");
+  send(s,"open",s.g.zone);
 }
 function entityTitle(s,title="launch") {
   if(s.mode!=="entity") send(s,"close");
@@ -99,7 +99,7 @@ function render(s,now) {
   set(92,100-Math.floor(goal.value/goal.need*100));
   set(98,"+"+goal.chips);
   set(94,boosted ? 100-Math.ceil((u.burst-now)/burstMs(g)*100) : chargeFull-g.charge);
-  set(19,message(g,u));
+  set(19,message(g,u,now));
   const funded=g.dust>=price(g),relic=g.records[g.zone]>0,ended=last && finished(g);
   set(20,ended ? 0 : funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
   set(21,ended ? fmt(g.dust) : funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
@@ -129,7 +129,7 @@ function render(s,now) {
   const swap=u.turn ? t("turnpaid",turnPrice*u.turn) : g.chips<turnPrice ? t("turnshort",g.chips,turnPrice) : t("turnask",turnPrice);
   set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+swap);
   set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
-    t("vowcost",Math.round((1-vowPrice[u.pick])*100),t(tools[u.pick-1]))+" · "+
+    t("vowcost",Math.round((1-vowRate(earned,u.pick))*100),t(tools[u.pick-1]))+" · "+
     t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain"));
   set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);

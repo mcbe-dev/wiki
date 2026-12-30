@@ -4,7 +4,7 @@ export const relics=["relic.0","relic.1","relic.2","relic.3"];
 export const challenges=["challenge.0","challenge.1","challenge.2","challenge.3"];
 export const tips=["hint.0","hint.1","hint.2","hint.3"];
 export const implants=["auto","manual","speed"];
-export const moduleMax=30;
+export const moduleMax=60;
 export const doubleTapMs=600;
 const inRange=(n,limit)=>Number.isSafeInteger(n) && n>=0 && n<=limit;
 export function archive() {
@@ -19,7 +19,7 @@ export function checkArchive(g) {
       Number.isFinite(f.reward) && f.reward>=0 && f.reward<=Number.MAX_SAFE_INTEGER &&
       inRange(f.duration,1000000) && f.duration>0));
 }
-export function modulePrice(g,k) { return 2+g.modules[k]*2; }
+export function modulePrice(g,k) { return Math.min(98,2+g.modules[k]*2); }
 // The first relic of a planet takes half the time.
 export function duration(g,kind) {
   return kind ? 30 : Math.ceil([55,80,115,150][g.zone]*(g.records[g.zone] ? 1 : .5)/(1+.25*g.modules[2]));
@@ -56,7 +56,7 @@ export function hitTrial(g,u,hit,i,rand) {
   const t=u.trial;
   if(!hit) {
     if(t.danger===i) { u.trial=null; u.note=u.t("lava"); }
-    else { t.end-=2000; u.note=u.t("wrong"); }
+    else { t.end-=2000; u.note=u.t(mirror(g,u) ? "wrongmirror" : "wrong"); }
     return "deny";
   }
   t.count++;

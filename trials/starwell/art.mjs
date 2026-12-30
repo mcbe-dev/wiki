@@ -23,12 +23,14 @@ function paint(name,w,h,fn) {
   fs.writeFileSync(out+name+".png",a.toBuffer("image/png"));
   return a;
 }
-const stars=(b,w,h,n)=>{
+const feather=(c,w,h,n)=>{ for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(Math.min(x,w-1-x,y,h-1-y)/n<bayer(x,y)+1/32) c.clearRect(x,y,1,1); };
+const behindText=(x,y)=>(x>224 && x<380 && y>112 && y<192) || (x>172 && x<306 && y>178 && y<200);
+const stars=(b,w,h,n,calm=()=>false)=>{
   for(let i=0;i<n;i++) {
     const x=rand()*w,y=rand()*h;
-    const color=["#374678","#406596","#6f92be","#91ddfa",white][Math.floor(rand()**2*5)];
+    const quiet=calm(x,y),pick=Math.floor(rand()**2*5),color=quiet ? "#26325c" : ["#374678","#406596","#6f92be","#91ddfa",white][pick];
     b(color,x,y);
-    if(i%26===0) { b(color,x-1,y,3,1);b(color,x,y-2,1,5);b(white,x,y); }
+    if(i%26===0 && !quiet) { b(color,x-1,y,3,1);b(color,x,y-2,1,5);b(white,x,y); }
   }
 };
 paint("sky",480,270,(c,b,g)=>{
@@ -38,7 +40,8 @@ paint("sky",480,270,(c,b,g)=>{
     const x=rand()*480,y=198-.32*x+17*Math.sin(x*.038)+(rand()+rand()+rand()-1.5)*42;
     b(i%2?"#507dd40b":"#8052be09",x,y,2+Math.floor(rand()*18),1+Math.floor(rand()*4));
   }
-  stars(b,480,270,870);
+  stars(b,480,270,870,behindText);
+  feather(c,480,270,30);
 });
 const save=(name,canvas)=>{ fs.writeFileSync(out+name+".png",canvas.toBuffer("image/png")); return canvas; };
 const globes=palettes.map((_,i)=>save("globe"+i,globe(i)));
@@ -113,6 +116,7 @@ paint("mist",340,191,(c,b)=>{
     const level=Math.floor(v*2.1+bayer(x,y)-1.1);
     if(level>0) b("#ffffff"+["1c","2e","42"][Math.min(2,level-1)],x,y);
   }
+  feather(c,340,191,20);
 });
 paint("neb",320,180,(c,b)=>{
   for(let y=0;y<180;y++) for(let x=0;x<320;x++) {
@@ -121,6 +125,7 @@ paint("neb",320,180,(c,b)=>{
     const level=Math.floor(cloud*1.9+bayer(x,y)-.9);
     if(level>0) b("#ffffff"+["30","58","88"][Math.min(2,level-1)],x,y);
   }
+  feather(c,320,180,20);
 });
 for(const size of [20,14,8]) paint("moon"+size,size,size,(c,b)=>{
   const mid=(size-1)/2,craters=[[-.35,-.2,.22],[.2,.3,.26],[.25,-.45,.16],[-.2,.5,.14]];

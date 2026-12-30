@@ -43,7 +43,7 @@ assert.equal(Buffer.from(world["level.dat"]).readUInt32LE(4),world["level.dat"].
 for(const f of parse(addon["rp/ui/_ui_defs.json"]).ui_defs) assert.ok(addon["rp/"+f]);
 const ui=parse(addon["rp/ui/starwell.json"]);
 for(const [n,profile] of ["desktop","touch"].entries()) {
-  const start=ui.launch.controls[2+n]["n"+(2+n)].controls[0].n0;
+  const start=ui.launch.controls[3+n]["n"+(3+n)].controls[0].n0;
   assert.deepEqual(ui[profile+"Orbit"].from,start.offset);
   assert.deepEqual(ui[profile+"Settle"].from,start.size);
   assert.deepEqual(ui[profile+"Orbit"].to,[-94,-2]);

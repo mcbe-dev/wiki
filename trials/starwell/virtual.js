@@ -51,7 +51,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
     const v={player,token,container,values:[],sent:false,deadline:system.currentTick+400};
     views.set(id,v);
     try {
-      for(const [i,value] of changes(frame([],3,0))) if(value!==null) write(v,i,value);
+      for(const [i,value] of changes(frame([],3,0,data??0))) if(value!==null) write(v,i,value);
       reply(v,"ready");
       attempt(v);
     } catch { drop(v,"fallback"); }
