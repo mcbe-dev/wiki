@@ -536,3 +536,7 @@
 ## cadence
 
 [Timer queues, interval rearming and after callbacks](cadence.md)
+
+## windrose
+
+[Equipment slots and first-person offhand poses](windrose.md)

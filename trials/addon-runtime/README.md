@@ -2947,3 +2947,31 @@ Discord #34479. Windows retail 1.26.71.1, `@minecraft/server` 2.12.0, local sing
 - Send `interval`, `run`, `timer` or `instant` one at a time. Each performs eight pulses, including a spawn, event trigger, damage and script message. Allow six seconds per group. `board lever beforeUse leverAction afterUse`, `board cancel beforeUse leverAction afterUse` and `board relay beforeHurt afterHurt health` draw the recorded counts. `clear` releases the camera and test actors. `flush` pads the log if tail records remain buffered.
 - `frame` field 4 gives the occurrence tick. The first field is when the trial printed its buffer. Field 5 preserves entry order. A/B/C are standing one-tick timers set up before subscriptions, after subscriptions and at group start. `loop` is a chained `system.run`. `relay` is the additional second-world control. It schedules the pulse and three series of interval firings from an actual lever event. For each lever group the first delivery adds one further signal. The queue keeps this signal for a later tick.
 - Run `node --test scripts/cadence.test.mjs`. Original captures are under `static/img/design/addon-runtime/cadence/`. No claim about other modules, servers, multiple packs or timing guarantees under load.
+
+## windrose
+
+[한글](../../docs/content/items.mdx#holding-the-same-attachable-in-both-hands) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/content/items.mdx#holding-the-same-attachable-in-both-hands) · [생성기](windrose.mjs) · [진단 스크립트](windrose.js) · [색상 판독](windrose-read.py) · [인벤토리 이동과 로그](results/windrose.json) · [네이티브](../../native-notes/addon-runtime/windrose.md)
+
+```sh
+node trials/addon-runtime/windrose.mjs signal
+node --test scripts/windrose.test.mjs
+python trials/addon-runtime/windrose-read.py
+```
+
+마지막 줄은 Pillow와 NumPy가 있는 환경에서 원본 JPEG를 다시 판독할 때 쓴다. Windows 정식판 1.26.71.1, 로컬 평지 생존 월드, 실험 기능 끔, 손 숨기기 끔, 클래식 UI, 키보드·마우스, 1920×1034에서 확인했다. 플레이어 파일과 바닐라 애니메이션은 교체하지 않는다.
+
+1. 새 시험 월드에 `signal/Windrose.mcaddon`의 BP와 RP 한 쌍만 적용한다. `/give @s aw:windrose 2`로 두 개를 받아 하나를 들고 E 인벤토리에서 다른 쪽을 보조 손 칸에 옮긴다. F5로 양쪽을 확인하고 빈 핫바 칸을 선택해 보조 손만 확인한다. 재접속한 뒤에도 두 개가 보였다. 이 팩에는 스크립트가 없다.
+2. 진단용 `wings`는 별도 새 월드에 적용한다. 두 팩은 같은 아이템 식별자를 쓰므로 겹쳐 적용하지 않는다. 인벤토리와 보조 손이 모두 비었을 때 `/scriptevent aw:windrose place`로 핫바에 표식 8개를 만든다. `@minecraft/server` 2.12.0은 이 진단에만 쓴다. 정면에서 팔을 비교하기 전에 짧게 전진하면 몸이 바라보는 쪽을 정렬할 수 있다.
+3. 아래 번호는 키가 아닌 0부터 센 슬롯이다. 주손은 0 또는 빈 8을 선택한다. 인벤토리에서 비교할 한 개만 보조 손에 옮겨 본다. `/scriptevent aw:windrose read hand`로 상태를 읽고 촬영을 마친 뒤 원래 칸으로 돌려놓는다. 마지막으로 `/scriptevent aw:windrose remove end`를 실행해 `AW-WINDROSE` 로그의 `removed`가 `true`인지 확인한다.
+4. 비어 있는 진단 월드에서 `/give @s aw:rose_grid 1`로 좌표 표식을 받아 보조 손에 넣을 수 있다. 임시 격자의 일부는 화면을 크게 가리므로 위치를 본 뒤 꺼낸다. 첫 진단에서는 이 아이템도 `menu_category`가 없어 `/give`가 실패했다. 이후 격자에만 `category: items`를 넣어 같은 절차를 확인했다. 표식 8개는 계속 스크립트로 만든다.
+
+| 칸 | 아이템 | 확인할 차이 |
+| --- | --- | --- |
+| 0, 1 | windrose | 같은 식별자를 양손에 들고 1인칭과 정면을 확인 |
+| 2 | rose_pin | 보조 손에 들어가지만 고정한 rightitem 때문에 정면에서 오른손에 보임 |
+| 3, 4 | rose_lock, rose_auto | allow_off_hand가 false이거나 생략됨. 마우스로 장착하지 못함 |
+| 5 | rose_same | 주손 자세를 공유하면 1인칭에서만 보조 손 표식이 보이지 않음 |
+| 6 | rose_turn | 보조 손의 날개만 Y축 180도 회전 |
+| 7 | rose_free | 루트 결합을 생략하자 정면에서 얼굴을 가림 |
+
+모바일, 원격 서버, 양손 사용 동작, 다른 플레이어 모델은 미확인이다.
