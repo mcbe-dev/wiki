@@ -2441,3 +2441,39 @@ Windows 정식 1.26.71.1, 로컬 크리에이티브 평지, 명령 켬, 멀티�
 - `lane`은 +Z 1.5다. `/testfor @e[type=aw:fuse_bare,x=-7,y=-56,z=80,dx=1,dy=1,dz=1]`은 이번 배치에서 나온 좌표다. `/scriptevent aw:fuse scan`을 실행하고 `/tp @s 0 -60 80`으로 다가가 몇 초 뒤 같은 검사를 한다. 다음 발사 전에는 정리 후 시작점으로 돌아온다.
 - `hold`를 쏘고 80틱 전 저장 종료한 뒤 다시 연다. 종료 대기 중에도 틱이 흐를 수 있다. `show`와 `[fuse]` 로그의 `loaded`, `policy`를 검사한다. `pilot`의 마지막 기록은 도중에 중단됐고 다음 실행에 저장된 월드를 열었다. 저장 직전 65틱 표본과 메뉴 재입장 비교는 `lab`이다.
 - 네 월드 중 `selectors`는 `lab`과 같은 파일로 명령 선택자를 다시 시험했다. `demo` 수치는 액션바에서 읽었다. 실측판 로그의 `t`는 현재 틱, `at`은 월드 시간, `dt`는 발사 후 틱이다. 수동 `scan`의 `dt`는 항상 0이므로 `t` 차이를 쓴다. 시간과 위치의 단위, 대조군 순서는 결과 파일 앞부분에 적었다.
+
+## brass-gauge
+
+작은 상자의 한 칸을 골라 **남은 내구도 / 최대 내구도**를 별도 라벨에 표시한다. [한글](../../docs/json-ui/collections-and-factory.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/collections-and-factory.mdx) · [생성기](brass-gauge.mjs) · [실측용 스크립트](brass-gauge-probe.js) · [기록](results/brass-gauge.json) · [네이티브](../../native-notes/addon-runtime/brass-gauge.md)
+
+```sh
+node trials/addon-runtime/brass-gauge.mjs gauge
+node trials/addon-runtime/brass-gauge.mjs last 26
+node --test scripts/brass-gauge.test.mjs
+```
+
+1. 한 번에 하나의 `BrassGauge.mcpack`만 적용한다. 첫 명령은 첫 칸, 두 번째는 마지막 칸을 지정한다. 둘은 팩 ID를 공유한다. 공개판은 **리소스 팩만** 필요하다.
+2. 작은 상자의 첫 칸에 피해가 100인 철 검, 마지막 칸에 피해가 7인 활을 넣어 본다. 명령을 허용한 새 연습 월드에서 비어 있는 시험용 상자에만 아래 명령을 쓴다. 기존 물건이 있는 칸에 쓰면 그 물건이 교체된다.
+3. [클래식의 첫 칸](../../static/img/design/addon-runtime/brass-gauge-dual40-classic.jpg)은 150 / 250, [포켓의 마지막 칸](../../static/img/design/addon-runtime/brass-gauge-dual41-pocket.jpg)은 377 / 384였다. 첫 칸을 읽는 버전에서 검을 집으면 빈칸 표시가 나온다. 다음에 활을 옮기면 숫자가 바뀐다. 큰 상자와 통, 셜커 상자, 엔더 상자, 깔때기는 양쪽 프로필 모두 표시판이 없다.
+
+```text
+/setblock 0 -60 3 chest keep
+/replaceitem block 0 -60 3 slot.container 0 iron_sword 1 100
+/replaceitem block 0 -60 3 slot.container 26 bow 1 7
+```
+
+**실측판**은 `raw`, `bench` 폴더에 따로 있다. 두 폴더 모두 첫 칸을 감시하며 클래식 전용이다. 각각 새 평지에 한 쌍의 BP와 RP를 적용한다. 바닥 윗면이 Y = −60이고 상자와 위쪽 및 동서남북 자리가 비어 있어야 한다. `/tp @s 0.5 -60 0.5 0 21` 다음 `/scriptevent aw:brass place`로 실험용 상자를 설치한다. 이어서 아래 입력을 하나씩 보낸다. 한 월드에 다시 들어오면 설치 상태가 초기화된다.
+
+```text
+/scriptevent aw:brass iron 100
+/scriptevent aw:brass bow 7 next
+/scriptevent aw:brass fixed 100
+/scriptevent aw:brass gauge 16384
+/scriptevent aw:brass gauge 16383
+/scriptevent aw:brass bucket
+/scriptevent aw:brass clear
+```
+
+`next`는 옆 칸만 바꾼다. 첫 두 명령 뒤 상자를 열고, 이후에도 서버에서 시험 칸을 바꿔 화면을 관찰한다. `raw`는 문자열과 비교식을 함께 보이며 `bench`는 숫자와 막대만 그린다. `gauge`는 최대 32767인 시험용 도구에 피해를 준다. 기록의 `edge`에서 각 `damage`를 차례로 넣으면 같은 50개 경계를 재현한다. 보관한 화면은 Python 3.10 이상과 Pillow가 있는 환경에서 `python trials/addon-runtime/brass-gauge-read.py`로 다시 읽는다. 수동 판독한 네 장을 문자 기준으로 삼았다. 포켓의 상속된 배열을 바꿔 격자가 사라진 실패 화면과 초기 식의 오답도 구분해 남겼다.
+
+Windows 정식 1.26.71.1, 한국어, 클래식과 포켓 UI, 1920×1034, 키보드·마우스, 로컬 크리에이티브 평지, 명령 켬, 실험·멀티플레이 끔, 다른 팩 없음. 팩 최소 엔진은 1.26.70, 실측판만 안정 `@minecraft/server` 2.12.0을 쓴다. 월드에 직접 넣은 리소스와 압축 안의 7개 파일을 대조했다. 파일을 열어 가져오는 절차, 모바일 터치, 좁은 화면과 긴 제목, 외부 서버와 다른 UI 팩은 미측정이다.

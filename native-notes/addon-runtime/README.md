@@ -424,3 +424,7 @@
 ## fuse
 
 [발사체의 수명과 저장 제외를 나눠 읽기](fuse.md)
+
+## brass-gauge
+
+[상자 슬롯의 내구도 값과 막대 표시 조건](brass-gauge.md)
