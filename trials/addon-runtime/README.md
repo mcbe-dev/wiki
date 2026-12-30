@@ -2634,3 +2634,21 @@ node --test scripts/sill.test.mjs
 - `lower`는 10틱 측정 직후 한 번만 높이 0.05로 이동한다. `level`과 `clear`는 10~40틱 매 판독 뒤(미기록 틱 포함) 높이 0.5로 이동하며 각각 속도를 유지하거나 지운다. `cut`은 12틱 판독 후 수레 아래 레일을 없앤다. `contacts`는 번호, 종류, 조준 높이, 공격 전 시선에 잡힌 대상 수, 공격 후 체력과 피해 이벤트 횟수다. [네이티브 판독](../../native-notes/addon-runtime/sill.md)도 대조했다.
 
 **배포본 확인**. `demo` 폴더를 월드에 직접 적용했다. 아카이브 내부 8개 파일과 같은 바이트다. Y=-60과 64에서 일반·비활성 가속·활성 가속 레일 위 외관을 비교했다. Y=64에서 가운데 수레는 상대 좌표 명령으로 생성했다. [제거 전](../../static/img/design/addon-runtime/sill/sky.png) · [제거 후](../../static/img/design/addon-runtime/sill/sky-drop.png) · [레일 복구](../../static/img/design/addon-runtime/sill/sky-back.png) · [두 줄의 전원 교환](../../static/img/design/addon-runtime/sill/switch.png) · [저장 후 재입장](../../static/img/design/addon-runtime/sill/rejoin.png). 이 월드에서는 별도 콘텐츠 로그가 생기지 않았다. 수치 판독은 계측 월드에서만 했다. 파일 연결을 통한 가져오기, 승객, 경사, 곡선, 원격 서버, 모바일은 미측정이다.
+
+## folio
+
+포켓 UI에서 인벤토리 안의 내용만 클래식으로 바꿨을 때 선택한 보기가 어떻게 열리는지 재현한다. [한글](../../docs/json-ui/modifying-vanilla.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/modifying-vanilla.mdx) · [생성기](folio.mjs) · [별도 진단 스크립트](folio.js) · [좌표와 패킷](results/folio.json) · [네이티브](../../native-notes/addon-runtime/folio.md)
+
+```sh
+node trials/addon-runtime/folio.mjs layout
+node --test scripts/folio.test.mjs
+```
+
+Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 휠 마우스와 키보드를 썼다. 포켓은 Windows UI 프로필이다. 터치는 미확인이다.
+
+1. **RP 단독 재현.** `layout/Folio.mcpack`은 화면 변수 두 개만 바꾼다. 새 크리에이티브 시험 월드 한 곳에 적용한다. 설정의 UI 프로필을 포켓으로 바꾼 후 E로 인벤토리를 열고, 위쪽 세 버튼 중 맨 오른쪽 가방을 누른다. Esc로 닫고 E로 열면 전체 목록이 다시 보인다. 닫고 클래식으로 돌린 뒤 다시 열면 가방이 나온다. 처음 보던 전체 목록으로 되돌린 뒤 설정도 원복한다. 이 팩은 현상을 재현한다.
+2. **대조군.** 팩 폴더는 각기 다른 새 월드에 적용한다. `trace`는 BP만, `folio`는 같은 RP와 BP, `atlas`와 `linen`은 각각 `cache_screen`만 true와 false로 추가했다. 실측판 BP는 안정판 `@minecraft/server` 2.12.0이다.
+3. **표식 확인.** 빈 시험 월드에서 치트를 허용하고 플레이어 본인이 `/scriptevent aw:folio read before`, `/scriptevent aw:folio sample` 순으로 실행한다. 36칸이 모두 비었을 때만 1번에 금 삽과 10번에 가죽 모자를 한 개씩 둔다. 각 아이템에 원래 슬롯 번호 표식이 있다. 두 칸을 옮기지 않는다. 보기 선택 후 닫고 `/scriptevent aw:folio read after`로 34개 빈칸과 표식 쌍, 선택한 핫바 슬롯을 확인한다. 월드 재입장도 같은 방식으로 확인한다. 크리에이티브와 서바이벌을 비교한 뒤 원래 모드로 돌린다.
+4. **정리.** `/scriptevent aw:folio restore`는 두 아이템의 슬롯·종류·개수·표식이 모두 맞을 때 두 시험 아이템만 지운다. 위치를 바꾸면 원래 칸으로 되돌린 뒤 실행한다. `/scriptevent aw:folio read final`로 36칸이 비고 표식이 없는지 확인한다. 최종 프로필은 클래식으로 복구했다.
+
+The standalone RP reproduces the issue in a fresh Creative world. Under Pocket UI choose the bag, close and reopen, then switch back to Classic and look again. The lab's `AW-FOLIO` lines check only the marked pair, free slot count, selected hotbar slot and game mode. The record pairs screen captures with outbound `SetPlayerInventoryOptions` bodies. No packet was injected. All lab worlds began and ended with empty inventories. Mobile touch and remote persistence are untested.
