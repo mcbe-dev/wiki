@@ -592,9 +592,50 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
 - Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
-- `rail_movement` entities are lifted above rails, so fit them with `tryTeleport` with the keep-velocity option. `minecraft:dimension_bound` for portal blocking affects both dimensions.
+- Cart height with `rail_movement` depends on [rail power and gravity](#why-a-cart-rises-on-an-unpowered-rail). `minecraft:dimension_bound` for portal blocking affects both dimensions.
 - To let a custom entity walk on brittle ice without breaking it, one answer gives it `minecraft:can_stand_on_brittle_ice`. The bedrock-samples entity files do not use it yet. `{single report}`
 - Making vehicles climb slabs and stairs `{code}`: psybox checks each registered vehicle entity every 2 ticks, finds the first non-air block downward from its feet, and if a neighbor in one of four directions is "a slab one step higher with air above it" (or a step down from a slab to air, or a step from a bottom slab to a top slab (`top_slot_bit`)), it applies `applyImpulse` in that direction. The force factor shrinks toward 0 with `cos` when the vehicle yaw is nearly perpendicular to the slope (within 20 degrees) and is 2 otherwise, a downward y force equal to the vehicle's weight is added, and nothing is pushed when the speed along the direction is almost zero. For stairs, the stair block's direction state gives the climbing direction (the repository uses another add-on's stair state `weirdo_direction` 0 to 3). At the same time it triggers the entity events `phy_front`, `phy_back`, with a `_rotation` suffix, and `phy_normal` to switch tilt animations (source: psybox, `src/physics.ts`).
+
+import Sill from '@site/src/examples/Sill.mdx';
+
+### Why a cart rises on an unpowered rail
+
+**To keep a custom cart level on flat rails without a runtime ID**, turn gravity off on the track and adjust the model and hit test separately. If the cart needs to coast like a minecart, compare travel distances before adopting this setup.
+
+![The cart on the center unpowered rail sits higher than the carts on ordinary and powered rails](/img/design/addon-runtime/sill/raw.png)
+
+**Diagnosis.** Measure from the bottom face of the block containing the rail. A cart with gravity and `minecraft:rail_movement` started at height 0.28. On ordinary rail it went from 0.421589 on tick 2 to 0 on tick 8 and back to 0.4216 on tick 9. On unpowered golden rail it stayed at 0.5 for all three readings. Collision box heights of 0.25 and 1.8 gave the same result. [Removing rail movement](/img/design/addon-runtime/sill/loose.png) let all three carts reach the floor.
+
+- `{code}` In this build the unpowered brake path zeros vertical velocity. It compares squared horizontal speed with about 0.0009. Lower speeds stop and the other branch halves horizontal velocity. In both Z directions an impulse of 0.0299 produced no displacement on tick one. At 0.03 the cart moved 0.015 blocks.
+- A single `tryTeleport` with velocity preserved succeeded at height 0.05 on tick 10. Height returned to 0.5 on the next tick. When correcting to 0.5 every tick on ordinary rail, the cart kept moving only with `keepVelocity` enabled. Corrections began on tick 10. Z on tick 40 was 1.694142 with the option and 1.273571 without it.
+
+**Script-free example.** Run `node trials/addon-runtime/sill.mjs Sill.mcaddon` with the [Sill generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sill.mjs). Enable both packs. Stand on flat north–south track and run `/summon aw:sill_runner ~ ~ ~-2` to place the cart on a rail two blocks north.
+
+1. Disable gravity **at spawn** and add `aw:coast`. [Waiting for the sensor](/img/design/addon-runtime/sill/sensor.png) left the cart at 0.421589 on ordinary rail and 0.5 on unpowered golden rail.
+2. Check ordinary, golden, activator and detector rails with `in_block` in `minecraft:environment_sensor`. Off the track, remove `aw:coast`, add `aw:drop` to restore gravity and clear the client-synced boolean `aw:latched`. Reverse those changes when the rail returns.
+3. Put the first object in BP `component_groups` and the second in RP `animations`. Play the animation continuously from the client entity's `scripts.animate`. The wheels start at this model's origin. Moving them down 5.6 model units (0.35 blocks) puts their bottoms at 0.15. The bottom of `getAABB()` remains near 0.5.
+
+<Sill />
+
+![Wheels on all three flat tracks at the same height with the demo packs](/img/design/addon-runtime/sill/demo.png)
+
+After rail removal on tick 12 the property was off by tick 14 and the cart reached the floor by tick 19. The demo packs alone also showed the change on [removal](/img/design/addon-runtime/sill/sky-drop.png) and [replacement](/img/design/addon-runtime/sill/sky-back.png). The three carts still looked level after swapping power between tracks and [reopening the world](/img/design/addon-runtime/sill/rejoin.png).
+
+**Check the actual hit.** The player punched a stationary cart on unpowered golden rail twice per aim height from three horizontal blocks away. Height is where the line of sight crosses the Z plane through the cart's center. Cells show **view ray before the punch / damage dealt**. A hit reduced health from 50 to 49.
+
+| Aim height | Lowered model only | Adjusted model and hit test |
+| --- | --- | --- |
+| 0.05 and 0.15 | [No / No](/img/design/addon-runtime/sill/paint-lower.png) | [Yes / Yes](/img/design/addon-runtime/sill/runner-lower.png) |
+| 0.25 | No / Yes | Yes / Yes |
+| 0.65 | Yes / Yes | Yes / Yes |
+| 1.04 | Yes / Yes | Yes / No |
+| 1.199 and 1.35 | [Yes / Yes](/img/design/addon-runtime/sill/paint-upper.png) | [No / No](/img/design/addon-runtime/sill/runner-upper.png) |
+
+Using `getEntitiesFromViewDirection` alone to predict hits would misclassify 0.25 and 1.04. In a separate scan with 13 horizontal rays, the adjusted cart and the [vanilla minecart](/img/design/addon-runtime/sill/vanilla.png) registered at the same seven heights.
+
+**Travel distance.** On ordinary rail with a Z impulse of 0.1, the baseline custom cart traveled 0.981103 blocks in 40 ticks, the demo 0.340529, and both vanilla and the [minecart runtime control](/img/design/addon-runtime/sill/runtime.png) 1.931121 each. The demo has no seats or automatic propulsion.
+
+`{measured}` Windows release 1.26.71.1, local flat north–south tracks, experiments off. Entity format 1.26.70. Only the lab packs use stable `@minecraft/server` 2.12.0. Two fresh Creative worlds ran 26 cases across seven lanes. All 633 records matched after excluding absolute ticks. The separate Survival comparison used 28 punches. Curves, slopes, riders, remote servers and mobile remain untested. [Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sill) · [Readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sill.json) · [Brake logic](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sill.md)
 
 ## 7. Riding (rideable) and seats
 

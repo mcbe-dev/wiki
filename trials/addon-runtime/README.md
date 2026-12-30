@@ -2593,3 +2593,44 @@ node --test scripts/ohmprint.test.mjs
 5. **계측기 시연판**은 `Ohmprint.mcaddon`의 두 팩만 별도 평지에 켜고 `/give @s aw:ohmprint`를 실행한다. [손에 들고 줄 옆에서 바라보면](../../static/img/design/addon-runtime/ohmprint/front.png) 시선에 가로놓인 가루의 숫자가 5틱마다 표시된다. 같은 높이에서 양쪽 8칸씩 읽다가 끊기면 멈춘다. [18칸 줄에 17개 표시](../../static/img/design/addon-runtime/ohmprint/limit.png)와 [장비를 내려놓은 뒤](../../static/img/design/addon-runtime/ohmprint/released.png)를 비교했다. 파티클 수명은 0.32초다. 짧은 펄스를 놓칠 수 있다. 두 시연 팩은 압축을 풀어 직접 월드에 설치했다. OS 파일 연결을 통한 가져오기와 다른 플레이어에게도 보이는지는 미측정이다.
 
 [생성기](ohmprint.mjs) · [검사 명령](ohmprint-rp.mjs) · [상태 읽기](ohmprint-probe.js) · [표시 코드](ohmprint.js) · [화면과 로그](results/ohmprint.json) · [네이티브 판독](../../native-notes/addon-runtime/ohmprint.md)
+
+## sill
+
+Windows 정식판 1.26.71.1, 평지 오버월드, 단독, 명령 허용, 실험 끔. 2026-12-30. 다른 팩이 없는 **새 시험 월드**를 모드별로 만든다. 팩 UUID가 같아 모드를 겹치지 않는다. 행동·리소스 팩 형식 2, 최저 엔진 1.26.70, 엔티티 형식 1.26.70. 두 계측 모드만 안정 `@minecraft/server` 2.12.0을 쓴다. 준비 명령이 원점 주위 바닥과 블록, 시각, 날씨, 게임 규칙, 카메라, 모드와 위치를 바꾼다. `stop`은 시험체와 화면을 정리하지만 지형과 게임 규칙은 복구하지 않는다.
+
+```powershell
+node trials/addon-runtime/sill.mjs Sill.mcaddon
+node trials/addon-runtime/sill.mjs SillLab lab
+node trials/addon-runtime/sill.mjs SillAim aim
+node trials/addon-runtime/sill.mjs SillDemo demo
+```
+
+- **demo**. BP와 RP만 활성화한다. 남북으로 곧은 평지 레일에서 두 칸 북쪽에 레일이 있도록 서서 `/summon aw:sill_runner ~ ~ ~-2`를 실행한다. 다른 높이에서 시험할 때는 레일 자체가 놓인 블록의 정수 Y를 지정한다. 탑승·보관·추진 기능은 넣지 않았다. 열차용 속도 모델로 쓰려면 별도 조정이 필요하다.
+- **lab**. 위의 월드 준비 절차로 생성 폴더를 적용한다. 크리에이티브로 `/scriptevent aw:sill setup`을 실행하고 전원 반영을 기다린 뒤 `/scriptevent aw:sill sweep`을 한 번 실행한다. 완료까지 약 1,066틱이다. `finished` 뒤 `/scriptevent aw:sill stop`으로 정리한다. 개별 조건은 `sweep` 자리에 `wagon 0.28`처럼 넣는다. 수동 재현 전에는 선로를 다시 설치한다. 전체 실험은 새 월드 두 개에서 각각 처음부터 진행했다.
+- **aim**. 손을 비우고 `/scriptevent aw:sill setup`으로 생존 모드와 비활성 가속 레일을 준비한다. `/scriptevent aw:sill aim runner 0.25`처럼 매번 새 대상을 만들고 1초 기다린다. 자동 회전 직후의 `before`는 시선이 수평으로 남아 판정에 쓰지 않았다. `/tp @s -5.5 -61 3.5 180 5.143`처럼 각도를 명시하고 `/scriptevent aw:sill check` → 맨손 공격 한 번 → 0.55초 이상 대기 → 같은 `check` 순으로 진행한다. 두 판독 모두 `after`이고 첫 행이 공격 직전이다. `/scriptevent aw:sill stop`으로 크리에이티브에 돌려놓는다.
+
+| 목표 높이 | aim 인수 | tp 피치(도) |
+| ---: | ---: | ---: |
+| 0.05 | 0.25 | 8.904 |
+| 0.15 | 0.25 | 7.031 |
+| 0.25 | 0.25 | 5.143 |
+| 0.65 | 0.65 | -2.481 |
+| 1.04 | 1.04 | -9.833 |
+| 1.20 | 1.04 | -12.771 |
+| 1.35 | 1.04 | -15.465 |
+
+`paint`와 `runner`를 각각 높이 0.25, 0.65, 1.04, 0.05, 0.15, 1.20, 1.35 순으로 번갈아 한 번씩 시험하고 역순으로 반복한다. 7번은 중간에 끼운 `regular` 대조다. 체력 값이 없어 28회 집계에서 뺐다. 피치는 눈의 상대 Y가 0.52001인 이 월드 기준이다. 실제 높이는 첫 판독의 눈과 시선으로 대상 중심 Z 평면과의 교점을 계산한다. 1.20의 실측은 반올림하면 1.199였다. 수레 앞면과의 교점이나 실제 피해 지점으로 해석하지 않는다.
+
+**판독**. 콘텐츠 파일 기록을 켜고 각 월드를 저장 후 종료한다. 아래 순서로 각 로그를 넣는다. `sill-read.mjs`는 두 sweep에서 첫 `finished`까지의 `[sill]` JSON과 aim의 전체 JSON을 보존한다. 파일 출력을 앞당기려고 쓴 `pad` 행은 제외한다. 다른 사람이 보낸 채팅이나 사용자 정보가 있는 원본 로그는 올리지 않는다.
+
+```powershell
+node trials/addon-runtime/sill-read.mjs sweep1.txt sweep2.txt aim.txt comparison.json
+node --test scripts/sill.test.mjs
+```
+
+- [측정값](results/sill.json)의 `events`와 `repeat`는 각각 633행이다. 절대 틱 `t`만 빼면 모두 일치했다. `m`은 종류, 소환 높이, +Z 충격량과 선택 동작이다. `start.s`는 소환 시점의 종류·방향·전원 상태다. `tracks`는 설치 직후라 전원 반영 전일 수 있다.
+- X 좌표 -8.5부터 9.5까지 3칸씩 일반, 가속 꺼짐·켜짐, 활성화 꺼짐·켜짐, 감지, 레일 없음 순이다. 최초 Z는 0.5다. `read.rows`의 각 열은 위치 Y, AABB 하단 Y, AABB 높이, 월드 Z, 속도 Y·Z, 접지 여부, `aw:latched`(-1은 속성 없음)다. 두 Y는 -60 기준이다. 소환 후 1~16, 19, 20, 22, 30, 40틱에 읽었다. `rays`의 각 자리는 `rayHeights` 순서대로 -Z 수평 탐지가 됐는지 표시한다.
+- `wagon`은 기본, `loose`는 레일 이동 제거, `light`는 중력 제거, `low`·`tall`은 높이 변경, `regular`는 광산 수레 런타임 ID 사용, `vanilla`는 실제 광산 수레다. `sensor`는 소환 뒤 중력을 끈다. `paint`와 `runner`는 처음부터 끈 뒤 선로를 벗어나면 복구한다. 둘 중 `runner`에만 선로용 피격 상자가 있다.
+- `lower`는 10틱 측정 직후 한 번만 높이 0.05로 이동한다. `level`과 `clear`는 10~40틱 매 판독 뒤(미기록 틱 포함) 높이 0.5로 이동하며 각각 속도를 유지하거나 지운다. `cut`은 12틱 판독 후 수레 아래 레일을 없앤다. `contacts`는 번호, 종류, 조준 높이, 공격 전 시선에 잡힌 대상 수, 공격 후 체력과 피해 이벤트 횟수다. [네이티브 판독](../../native-notes/addon-runtime/sill.md)도 대조했다.
+
+**배포본 확인**. `demo` 폴더를 월드에 직접 적용했다. 아카이브 내부 8개 파일과 같은 바이트다. Y=-60과 64에서 일반·비활성 가속·활성 가속 레일 위 외관을 비교했다. Y=64에서 가운데 수레는 상대 좌표 명령으로 생성했다. [제거 전](../../static/img/design/addon-runtime/sill/sky.png) · [제거 후](../../static/img/design/addon-runtime/sill/sky-drop.png) · [레일 복구](../../static/img/design/addon-runtime/sill/sky-back.png) · [두 줄의 전원 교환](../../static/img/design/addon-runtime/sill/switch.png) · [저장 후 재입장](../../static/img/design/addon-runtime/sill/rejoin.png). 이 월드에서는 별도 콘텐츠 로그가 생기지 않았다. 수치 판독은 계측 월드에서만 했다. 파일 연결을 통한 가져오기, 승객, 경사, 곡선, 원격 서버, 모바일은 미측정이다.
