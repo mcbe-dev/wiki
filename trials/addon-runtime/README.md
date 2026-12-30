@@ -2561,3 +2561,13 @@ Windows 정식판 1.26.71.1, 로컬 평지에서 각 조합의 BP와 RP 한 쌍�
 4. 캡처에서 각 칸 중앙을 읽었다. 회색은 RGB 94·94·94, 청록색은 19·49·59, 갈색은 67·42·38이었다. JPEG 압축에 따라 약간 다를 수 있다. `ui_tree`의 자식 이름이 `default`, `hover`, `pressed` 중 어느 것인지 함께 대조했다.
 
 Run `/scriptevent aw:linen card` in the demo and edit Dye before Thread. Check the second field's border and the value order. Try `same` and `stock` for the stock layout. The record contains outgoing response bodies, lab log lines and SHA-256 for the raw JPEGs. The Pocket repetition used a Windows UI setting. Touch, locked fields and remote servers are untested. An earlier dynamic layout ended an isolated client session. Its cause remains unknown. All three kits here use static rows.
+
+## braid
+
+[실측 절차](braid/README.md) · [화면 판독](results/braid.json) · [오류 로그](results/braid-content.txt) · [정적 판독](../../native-notes/addon-runtime/braid.md)
+
+Windows 정식 1.26.71.1, 실험·멀티플레이를 끈 로컬 크리에이티브 평지. 각 변형을 전용 월드 하나에 따로 적용했다. 최소 엔진 및 BP·CE 형식 1.26.70, 입자와 컨트롤러 1.10.0, 애니메이션 1.8.0, 지오메트리 1.12.0. 스크립트 없음.
+
+- **체험판** `node trials/addon-runtime/braid/build.mjs lamp braid-demo`로 만든 BP와 RP를 켠다. 동쪽을 보고 `/summon braid:lamp ~4 ~ ~ 0 0`을 한 번 실행한다. `pre_animation`이 바꾼 변수 부호를 컨트롤러가 읽어 같은 효과에 ±1을 넘긴다. 손잡이와 분사 방향이 4초마다 바뀌고 48초 타이머 뒤 사라진다.
+- `bright`, `bench`, `strict`, `axis`는 함수가 방을 채우고 카메라를 옮기므로 **전용 빈 월드에서만** 실행한다. `bright`의 `/function braid/board`, `/function braid/first`, `/function braid/on` 다음 `/function braid/swap`을 실행하면 4~6행만 반전한다. `public`을 둬도 1·2행은 수직으로 남았다. `/function braid/off`로 상태를 나오면 상태에 직접 넣은 5·6행만 멎었다. `axis`에서는 명령, 로케이터와 로컬 공간에 따라 같은 벡터의 방향이 달라졌다.
+- `strict`의 오류는 172건이다. `scalar`는 BP 형식 1.26.70의 타이머에 숫자 하나만 넣어 로드에 실패한 대조군이다. 두 변형 모두 의도적으로 실패 조건을 남겼다. `node --test scripts/braid.test.mjs`로 모든 변형과 화면 33장을 검사한다. 다른 엔티티 각도나 모바일과 원격 클라이언트는 미시험이다.

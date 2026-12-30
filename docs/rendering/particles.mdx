@@ -190,6 +190,61 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 꺼짐, `@minecraft/server` 2.
 
 [두 월드의 색과 로그](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [식 평가와 액터 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
 
+### 엔티티의 이동 부호로 입자 방향 바꾸기
+
+import BraidSwitch from '@site/src/examples/BraidSwitch.mdx';
+import BraidJet from '@site/src/examples/BraidJet.mdx';
+
+**`pre_animation`에서 계산한 값이 +1 또는 −1이라면 엔티티 쪽에서 부호를 판정한다.** 애니메이션 컨트롤러가 두 상태 중 하나를 고르고, 각 상태의 `pre_effect_script`가 입자 쪽에 상수 하나를 쓴다. 같은 이름을 써도 두 변수를 직접 공유할 필요가 없다.
+
+[체험판 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/braid)에서 **`lamp`**를 빌드해 BP와 RP를 적용한다. 동쪽(+X)을 보고 `/summon braid:lamp ~4 ~ ~ 0 0`을 한 번 실행한다. 엔티티의 `pre_animation`은 `v.movement_sign = math.mod(q.life_time, 8) < 4 ? 1 : -1;`로 4초마다 방향을 바꾼다. 실제 팩에서는 오른쪽 식에 이동 조건을 넣는다.
+
+![손잡이와 초록 입자가 왼쪽을 향하는 시험용 표지등](/img/rendering/braid/lamp-first.png)
+
+[손잡이가 반대쪽으로 옮겨간 직후](/img/rendering/braid/lamp-change.png)에는 이전 방향의 점도 남는다. 점의 수명은 1초다. [잠시 뒤](/img/rendering/braid/lamp-next.png)에는 새 방향만 보인다. 표지등 자체는 48초 뒤 사라지게 했다.
+
+BP 엔티티 형식 `1.26.70`에서 `minecraft:timer`의 `time`에 숫자 `48`을 넣은 첫 판은 `expected an object`가 기록됐고 [소환할 수 없었다](/img/rendering/braid/scalar-reload.png). 체험판은 `{"min":48,"max":48}`을 쓴다.
+
+클라이언트 엔티티에서 `bus`를 `braid:bus`로 등록하고 애니메이션 컨트롤러를 실행한다. 아래는 컨트롤러 한 개와 입자 `components` 일부다. `out5`는 모델에 붙인 로케이터다. 이 예제에는 0이 없다. 멈춤이 필요하면 각 방향에서 0일 때 `off`로 돌아가는 전환을 넣는다.
+
+<BraidSwitch />
+
+<BraidJet />
+
+#### 변수를 직접 읽을 때와 비교하기
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 네 엔티티의 부호를 한 번씩 뒤집었다. A·C는 일반 변수이고 B·D만 클라이언트 엔티티의 `scripts.variables`에서 `"variable.movement_sign": "public"`을 지정했다. [반전 전](/img/rendering/braid/bright-start.png)과 다음 화면을 비교한다.
+
+![반전 후 주황색 1·2행은 수직이다. 분홍색 3행과 아래 세 행의 방향이 서로 다르다](/img/rendering/braid/bright-swap.png)
+
+| 행 | [`direction`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/emitter_shape_point?view=minecraft-bedrock-stable)에 넣은 Z 성분 | 부호 반전 후 |
+| --- | --- | --- |
+| 1 | `v.movement_sign ?? 0` | 네 열 모두 수직 |
+| 2 | 애니메이션 키에서 `v.side = v.movement_sign ?? 0;` | 네 열 모두 수직 |
+| 3 | 같은 키에서 동기화한 속성으로 부호 결정 | 처음 방향 유지 |
+| 4 | 새 점을 만들 때마다 `q.property`로 부호 결정 | 반전 |
+| 5 | 컨트롤러 상태별로 같은 효과에 상수 지정 | 반전 |
+| 6 | 상태별로 방향이 고정된 별칭 두 개 중 하나 선택 | 반전 |
+
+1·2행의 `?? 0`을 빼자 두 위치 모두 [변수를 찾지 못했다는 오류](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/braid-content.txt)가 났다. `public`도 이 경로로 값을 전달하지 못했다. 수치가 연속으로 바뀌면 위의 [속성 조회](#freeze-a-particle-color-at-launch-or-update-it-in-flight)를 먼저 검토하자.
+
+**상태를 벗어날 때 방출도 멈춰야 한다면** 5·6행처럼 상태의 `particle_effects`에 둔다. [끄고 기다린 화면](/img/rendering/braid/bright-off.png)에서 이 두 줄은 비었다. 애니메이션 시각 키로 시작한 1~4행의 반복 방출은 남았다. [다시 켜자](/img/rendering/braid/bright-renew.png) 3행에는 예전 방향과 새 방향이 계속 함께 보였다.
+
+#### 같은 방향이 로케이터에서 뒤집힐 때
+
+[실측판](/img/rendering/braid/axis-start.png)의 A·B는 `[0,-1,1]`, C·D는 `[0,-1,-1]`이다. 동쪽을 보고 섰으므로 화면 오른쪽이 +Z다. 다음은 두 가지 엔티티 각도에서 **+1을 준 A·B**의 방출점부터 뻗은 방향이다.
+
+| 행 | 조건 | Y 회전 0° | 180° |
+| --- | --- | --- | --- |
+| 1 | 명령으로 월드에 생성 | ↘ | ↘ |
+| 2 | 엔티티에 붙이고 로케이터 생략 | ↙ | ↘ |
+| 3 | 회전하지 않는 뼈의 로케이터 | ↖ | ↗ |
+| 4 | 3에 로컬 공간 `position: true` | ↗ | ↗ |
+| 5 | 4에 `rotation: true` | ↖ | ↗ |
+| 6 | 3에 `bind_to_actor: false` | ↘ | ↘ |
+
+[두 엔티티를 제자리에서 돌리자](/img/rendering/braid/axis-spin.png) 2·3·5행만 좌우가 바뀌었다. 반대 부호를 준 C·D는 각 조건에서 좌우가 반대였다. 방향이 어긋나면 부호를 바꾸기 전에 방출점과 로컬 공간 설정부터 확인하자. [좌표 변환 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/braid.md) · [전체 판독](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/braid.json). 움직이는 뼈와 다른 각도, 모바일과 원격 클라이언트는 여기서 시험하지 않았다.
+
 import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
 
 ### 모델 없이 앞뒤가 구분되는 입자 고리 만들기

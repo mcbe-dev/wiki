@@ -190,6 +190,61 @@ In a separate world without the `q.is_alive` checks, row 5 was gold on both side
 
 [Colors and logs for both worlds](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#relaydot) · [Expression evaluation and actor checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/relaydot.md).
 
+### Using an entity variable to choose a particle direction
+
+import BraidSwitch from '@site/src/examples/BraidSwitch.mdx';
+import BraidJet from '@site/src/examples/BraidJet.mdx';
+
+**When `pre_animation` produces +1 or −1, test the sign on the entity.** Have the animation controller choose one of two states. Each state's `pre_effect_script` then writes a constant on the particle side. The variables can have the same name without sharing storage.
+
+Build **`lamp`** with the [generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/braid) and enable both BP and RP. Face east (+X) and run `/summon braid:lamp ~4 ~ ~ 0 0` once. The entity's `pre_animation` uses `v.movement_sign = math.mod(q.life_time, 8) < 4 ? 1 : -1;` to switch sides every four seconds. Replace the right-hand side with your movement condition.
+
+![The indicator and green particles point left on the test lamp](/img/rendering/braid/lamp-first.png)
+
+[Just after the indicator switches sides](/img/rendering/braid/lamp-change.png), some dots still travel in the old direction. Each lasts one second. [A little later](/img/rendering/braid/lamp-next.png), only the new direction remains. The lamp itself is set to disappear after 48 seconds.
+
+With BP entity format `1.26.70`, setting `time` in `minecraft:timer` to the number `48` logged `expected an object` and [the summon failed](/img/rendering/braid/scalar-reload.png). The working demo uses `{"min":48,"max":48}`.
+
+Register `bus` as `braid:bus` in the client entity and run the animation controller. Below are one controller and selected particle `components`. The model has a locator named `out5`. This example never produces zero. For a stationary state, add a transition back to `off` at zero in both directions.
+
+<BraidSwitch />
+
+<BraidJet />
+
+#### Comparing a direct variable read
+
+`{measured}` Windows release 1.26.71.1 in a local flat world with experiments off. We flipped the signs of four entities. A and C use ordinary variables. Only B and D declare `"variable.movement_sign": "public"` in `scripts.variables` on the client entity. Compare the [initial state](/img/rendering/braid/bright-start.png) with this image.
+
+![After the flip the top two orange rows stay vertical. The pink row points opposite to the three below it.](/img/rendering/braid/bright-swap.png)
+
+| Row | Source of Z in [`direction`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/emitter_shape_point?view=minecraft-bedrock-stable) | After the flip |
+| --- | --- | --- |
+| 1 | `v.movement_sign ?? 0` | Vertical in all four columns |
+| 2 | Animation key sets `v.side = v.movement_sign ?? 0;` | Vertical in all four columns |
+| 3 | Same key derives sign from a synced property | Original direction |
+| 4 | Read `q.property` when emitting each new dot | Flipped |
+| 5 | Controller states set constants on one effect | Flipped |
+| 6 | States select between two fixed-direction aliases | Flipped |
+
+Removing `?? 0` in rows 1 and 2 produced [unknown variable errors](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/braid-content.txt) in both places. Declaring the variable `public` did not pass it through this route. For continuous values, first consider the [property lookup](#freeze-a-particle-color-at-launch-or-update-it-in-flight) above.
+
+**To stop emission when leaving a state**, place `particle_effects` on the state as in rows 5 and 6. [After switching off and waiting](/img/rendering/braid/bright-off.png), those rows cleared. Looping emitters started by animation time keys in rows 1–4 persisted. [After reactivation](/img/rendering/braid/bright-renew.png), both directions stayed visible in row 3.
+
+#### When a locator reverses a direction
+
+On the [axis chart](/img/rendering/braid/axis-start.png), A and B use `[0,-1,1]`, C and D use `[0,-1,-1]`. The camera looks east, so right is +Z. The table follows the trails away from their source in **A and B with positive Z** at two entity headings.
+
+| Row | Setup | Yaw 0° | 180° |
+| --- | --- | --- | --- |
+| 1 | World command | ↘ | ↘ |
+| 2 | Bound to entity without a locator | ↙ | ↘ |
+| 3 | Locator on an unrotated bone | ↖ | ↗ |
+| 4 | Row 3 plus local space `position: true` | ↗ | ↗ |
+| 5 | Row 4 plus `rotation: true` | ↖ | ↗ |
+| 6 | Row 3 plus `bind_to_actor: false` | ↘ | ↘ |
+
+[Turning the entities in place](/img/rendering/braid/axis-spin.png) flipped only rows 2, 3 and 5 horizontally. C and D showed the opposite horizontal direction in each setup. Check the emitter attachment and local space settings before changing signs. [Coordinate transforms](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/braid.md) · [Full readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/braid.json). Moving bones, other angles, mobile and remote clients were outside this test.
+
 import OrbitalGate from '@site/src/examples/OrbitalGate.mdx';
 
 ### Build particle rings with depth and no model
