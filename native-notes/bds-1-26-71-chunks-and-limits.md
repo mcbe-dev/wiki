@@ -1,6 +1,6 @@
 # Windows BDS 1.26.71.1 chunks, packet serialization, blob cache, and packet limits
 
-Static read-only PE64 verification on Windows Dedicated Server `1.26.71.1` (`bedrock_server.exe` was never executed; `D:\XboxGames` was never touched).
+Static read-only PE64 verification on Windows Dedicated Server `1.26.71.1` (`bedrock_server.exe` was never executed; the installed client binary was never touched).
 
 - Binary: `bedrock_server.exe` (`244,324,208` bytes)
 - SHA-256: `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`

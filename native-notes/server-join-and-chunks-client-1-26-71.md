@@ -1,6 +1,6 @@
 # Windows client 1.26.71.1 server join, resource packs, and chunk/cache notes
 
-Binary: `D:\XboxGames\Minecraft for Windows\Content\Minecraft.Windows.exe` (read-only)
+Binary: Windows GDK Client `1.26.71.1` `Minecraft.Windows.exe` (read-only)
 Size: `342,161,224` bytes | `ImageBase`: `0x140000000` | `TimeDateStamp`: `0x6B1C57C1` | `SizeOfImage`: `0x149EE000`
 SHA-256: `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`
 

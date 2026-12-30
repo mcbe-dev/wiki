@@ -1,6 +1,6 @@
 # Vanilla `1.26.71.1` Attachables, Skeleton Pivots & Item Animations Reference
 
-> Source: Official Minecraft Bedrock `1.26.71.1` client resource packs (`vanilla_base`, `vanilla`, `vanilla_1.14` .. `vanilla_1.26.71`; 59 `vanilla*` packs scanned, deduplicated to latest effective entry). Supplemental off-hand parity definitions are extracted from `offhand_parity` and explicitly tagged `{vanilla/offhand_parity}`. All coordinates, pivots, rotations, positions, scales, and Molang expressions are verbatim extracted JSON values — nothing invented.
+> Source: Official Minecraft Bedrock `1.26.71.1` client resource packs (`vanilla_base`, `vanilla`, `vanilla_1.14` .. `vanilla_1.26.71`; 59 `vanilla*` packs scanned, deduplicated to latest effective entry). Client binary: `Minecraft.Windows.exe` (SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`). Supplemental off-hand parity definitions are extracted from `offhand_parity` and explicitly tagged `{vanilla/offhand_parity}`. All coordinates, pivots, rotations, positions, scales, and Molang expressions are verbatim extracted JSON values — nothing invented.
 >
 > **`.brarchive` v1 note**: All `1.26.71.1` resource packs store assets inside `__brarchive/*.brarchive` (`magic=0x267052a0b125277d`, `u32 count`, `u32 version==1`, followed by `count` fixed 256-byte entries: `u8 nameLen <= 246`, `char name[247]`, `u32 relOffset`, `u32 size`, payload starting at `16 + count * 256`).
 >

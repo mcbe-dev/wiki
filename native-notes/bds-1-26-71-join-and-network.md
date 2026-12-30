@@ -1,6 +1,6 @@
 # BDS `1.26.71.1` Join, Network, and Resource Pack Delivery (Static Analysis)
 
-- **Target binary**: `D:\개발빠른\04_modding\mcbe-modding\references\binaries\bds\1.26.71.1\windows\bedrock_server.exe`
+- **Target binary**: Official Windows BDS `1.26.71.1` `bedrock_server.exe`
 - **File size**: `244,324,208` bytes
 - **SHA-256**: `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`
 - **PE layout**: PE32+ (`0x020b`), `Machine = 0x8664`, `ImageBase = 0x140000000`, `TimeDateStamp = 0x6b1c5807`, `SizeOfImage = 0x0eb88000`

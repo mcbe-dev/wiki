@@ -1,6 +1,7 @@
 param(
-    [Parameter(Mandatory = $false)]
-    [string]$BdsDir = 'C:\Users\user\.gemini\antigravity\brain\90380eef-b3b2-4c48-96c1-f1cfd7d1ed6e\scratch\bds-trial-12671',
+    # Path to a disposable Windows BDS 1.26.71.1 directory (e.g. '<disposable-bds-1.26.71.1-dir>')
+    [Parameter(Mandatory = $true)]
+    [string]$BdsDir,
 
     [Parameter(Mandatory = $false)]
     [string]$OutDir = '',

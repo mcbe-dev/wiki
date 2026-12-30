@@ -1,6 +1,6 @@
 # Client & BDS `1.26.71.1` — Block State Bit-Packing, Permutation Bake & Zero-Permutation Visual Mechanisms
 
-Binary analysis of **BDS `1.26.71.1`** (`bedrock_server.exe`, ImageBase `0x140000000`) and **Client `1.26.71.1`** (`Minecraft.Windows.exe`, ImageBase `0x140000000`).
+Binary analysis of **BDS `1.26.71.1`** (`bedrock_server.exe`, ImageBase `0x140000000`, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`) and **Client `1.26.71.1`** (`Minecraft.Windows.exe`, ImageBase `0x140000000`, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`).
 
 Evidence tags:
 - `{code}` — directly verified from disassembly / `.rdata` strings in `1.26.71.1`.
