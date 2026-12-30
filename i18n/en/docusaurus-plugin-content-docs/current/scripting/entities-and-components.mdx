@@ -117,6 +117,40 @@ The [`minecraft:addrider` reference](https://learn.microsoft.com/en-us/minecraft
 
 The demo uses format 1.26.70 with the array. A separate trial world runs the deliberately invalid controls. [Reproduction and pack build](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#waycar) · [Positions, form responses and twenty formats](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waycar.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waycar.md)
 
+## Retire distant projectiles
+
+**Record the launch position and tick. Remove only tracked shots on the first check at or beyond their range or lifetime.** [`isValid`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#isvalid) checks whether script can manipulate the entity. [`isChunkLoaded`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded) checks availability at a location. With the first true and the second false a projectile could still be flying or have stopped.
+
+| Straight up | Horizontal |
+| --- | --- |
+| ![The selector found the bare shot past build height. The next read returned Y 511.](/img/design/addon-runtime/fuse/sky.png) | ![Both selectors found the shot at the horizontal boundary. The two timed shots were still listed.](/img/design/addon-runtime/fuse/boundary.png) |
+| The location check was true at Y=319 and false at 328. The shot reached 1144 on tick 400 and [1267 later](/img/design/addon-runtime/fuse/higher.png). | At tick 50 it reached Z=80.5 and stayed there through tick 1017. Velocity still read +1.5. [Approaching it](/img/design/addon-runtime/fuse/resume.png) let it move again to Z=160. |
+
+`{measured}` Windows release 1.26.71.1, local flat Creative world, experiments off, stable `@minecraft/server` 2.12.0. The [custom projectile](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) started at Y=−56 with zero gravity and air inertia 1. In both cases `/testfor`, `world.getEntity` and a family query still found it while the location check returned false. A failed query at a given height does not establish that the entire chunk unloaded. The observed boundary depends on the setup.
+
+**Try the demo** with the [Signal Comet](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#fuse) BP and RP. In clear space point up for `/scriptevent aw:comet fast` and horizontally for `/scriptevent aw:comet slow`. The displayed distance is straight-line displacement from the shot's spawn point.
+
+| Range limit | Time limit |
+| --- | --- |
+| ![The rising shot reached 24 blocks in 16 ticks.](/img/design/addon-runtime/fuse/range.png) | ![The slow shot expired at 4 blocks after 80 ticks.](/img/design/addon-runtime/fuse/time.png) |
+
+1. The [launcher](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-demo.js) sets the projectile owner, calls `track(entity, 24, 80)` and then calls `shoot`. This example fires only `aw:fuse_guided`. An earlier [floor impact](/img/design/addon-runtime/fuse/floor.png) can remove it through `remove_on_hit`.
+2. The [tracker](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-core.js) stores origin coordinates, dimension ID, starting tick, range and lifetime in `c`. It checks only registered shots each tick. Pass the current dimension ID, position and [`system.currentTick`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/system?view=minecraft-bedrock-stable#currenttick) to this function and call `remove()` if it returns a reason. A shot can overshoot or collide between checks.
+
+import Fuse from '@site/src/examples/Fuse.mdx';
+
+<Fuse />
+
+3. Drop invalid references from the table. For types that can load again, restore the rule from a dynamic property on `entityLoad` and check it immediately. Expire the shot if the clock goes backwards past the start. The disposable demo shot also has [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable) to skip saving.
+
+**We checked the clock and persistence separately.**
+
+- With `dodaylightcycle false`, [`world.getAbsoluteTime()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable#getabsolutetime) stayed at 30000 for 400 ticks. With daylight enabled it increased by 80 over 80 ticks. The revised `system.currentTick` guard expired both shots at tick 80 even with daylight frozen.
+- The observer moved 608 blocks away on tick 12. At tick 80 the script removed two shots that had moved only 0.6 block. The pair with a [three-second timer](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable) disappeared at tick 61 when nearby and at tick 242 after returning on tick 240. A timer alone cannot guarantee the same expiry point.
+- The shot with only `transient` was still present at the horizontal boundary at tick 400. [A separate volley](/img/design/addon-runtime/fuse/row.png) had six shots left at the last sample on tick 65 before saving. On reentry we observed loads for the four without `transient`. The script rechecked and removed the one tracked survivor. [Three remained](/img/design/addon-runtime/fuse/rejoin.png).
+
+Tick continuity across all restarts is unproven. Remote servers, multiple players, other simulation distances and vanilla arrows are untested. [Records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fuse.json) · [Save path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fuse.md)
+
 ## ItemStack and containers
 
 With four items in a barrel slot, mutating the `ItemStack` returned by `getItem(0)` did not change the slot. A fresh read showed the original count and name until `setItem(0, item)` wrote back the new count (`2`) and name (Windows 1.26.70.3, `@minecraft/server` 2.6.0). [Container API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable).

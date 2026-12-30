@@ -2408,3 +2408,36 @@ Windows 1.26.71.1 정식, 로컬 평지 크리에이티브, 실험·멀티플레
 - `/particle pennant:random ~ ~1 ~3`은 같은 난수를 사인과 코사인에 넣는다. 세 실험에서 18개의 남북 화면을 대조했다. 표식마다 방위각 하나로 양쪽의 폭을 계산한 최대 오차는 0.732픽셀이었다. 옆면만 남으면 폭이 한 픽셀까지 줄어든다.
 - `bench`와 `tilt`는 BP와 RP를 함께 켠다. 함수가 방을 채우고 카메라를 바꾸므로 **전용 빈 월드에서만** 실행한다. `bench`에서 `/function pennant/xy` 후 `/function pennant/xy_minus`로 뒷면을 확인한다. `tilt`의 `/function pennant/xz`는 2.562°와 2.563° 사이에서 단면이 보이는 쪽이 바뀐다. `bench`의 `/function pennant/rack`은 뼈를 돌렸을 때 판과 그림이 각각 얼마나 도는지 보여 준다.
 - `node --test scripts/pennant.test.mjs`로 네 변형과 저장한 화면을 다시 확인한다. [각도 계산](pennant/headings.mjs)은 화면에 맞춘 추정이다. 등호 경계와 영벡터, 실제 플레이어 팔과 임의의 복합 회전, 다른 그래픽 경로, 모바일·원격 클라이언트는 미측정이다.
+
+## fuse
+
+[위키](../../docs/scripting/entities-and-components.mdx#retire-distant-projectiles) · [발사](fuse-demo.js) · [추적](fuse-core.js) · [실측 제어](fuse-lab.js) · [기록](results/fuse.json) · [화면](../../static/img/design/addon-runtime/fuse) · [저장 분기](../../native-notes/addon-runtime/fuse.md)
+
+```sh
+node trials/addon-runtime/fuse.mjs SignalComet.mcaddon
+node trials/addon-runtime/fuse.mjs comet-clock pilot
+node trials/addon-runtime/fuse.mjs comet-tick lab
+node --test scripts/fuse.test.mjs
+```
+
+Windows 정식 1.26.71.1, 로컬 크리에이티브 평지, 명령 켬, 멀티플레이와 실험 기능 끔. BP와 RP 한 쌍만 적용한다. 최소 엔진과 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 같은 UUID와 식별자를 공유하므로 변형별로 월드를 나눈다. 풀어 놓은 팩의 파일을 실측했으며 파일 연결을 통한 설치는 시험하지 않았다.
+
+**시연판**은 `/scriptevent aw:comet fast`를 트인 하늘로, `/scriptevent aw:comet slow`를 수평으로 발사한다. 한 발씩 쏘고 액션바의 상태, 생성점부터의 거리와 경과 틱을 읽는다. 바닥을 내려다보고 짧은 거리에서 충돌도 확인한다. 전용 탄이 남았는지는 `/testfor @e[type=aw:fuse_guided]`로 확인한다. 장식용이며 피해를 주도록 구성하지 않았다. 시연판을 빈 시험 월드에만 적용한다.
+
+**실측판**은 바닥 윗면이 Y=−60인 새 평지에서 플레이어와 여덟 발을 지정 좌표로 옮긴다. `pilot`의 추적 시계는 `world.getAbsoluteTime()`, `lab`은 `system.currentTick`이다. 이 외에는 같은 파일을 쓴다. 아래에서 `low` 대신 한 종류씩 실행하고, 400틱 후 `show`로 목록을 읽은 다음 `clear`로 시험용 계열을 정리한다. `clear`는 실측판의 `aw_fuse` 계열이면서 `aw:fuse_`로 시작하는 식별자만 지우므로 같은 이름의 다른 팩을 섞지 않는다.
+
+```text
+/gamerule dodaylightcycle false
+/time set noon
+/tp @s 0.5 -60 0.5 0 -10
+/scriptevent aw:fuse low
+/scriptevent aw:fuse show
+/scriptevent aw:fuse clear
+```
+
+- `low`는 +Z 0.05다. `pilot`에서 낮밤을 멈추고 한 번, `/gamerule dodaylightcycle true`로 다시 한 번 쏜다. `lab`에서는 낮밤을 멈추고 시험한다. 스크립트 시계와 BP 타이머는 별개다.
+- `away`는 같은 속도로 쏜 뒤 12틱에 608블록 떨어진 곳으로 플레이어를 옮기고 240틱에 복귀한다. 스크립트는 직접 추적한 발사체만 검사한다.
+- `sky`는 위로 3이다. 150틱 전후에 `/testfor @e[type=aw:fuse_bare]`와 `/testfor @e[type=aw:fuse_bare,x=-7,y=320,z=5,dx=1,dy=700,dz=1]`을 실행하고 `show`로 Y를 읽는다. 뒤의 범위는 검사를 기다리는 사이 벗어날 수 있다.
+- `lane`은 +Z 1.5다. `/testfor @e[type=aw:fuse_bare,x=-7,y=-56,z=80,dx=1,dy=1,dz=1]`은 이번 배치에서 나온 좌표다. `/scriptevent aw:fuse scan`을 실행하고 `/tp @s 0 -60 80`으로 다가가 몇 초 뒤 같은 검사를 한다. 다음 발사 전에는 정리 후 시작점으로 돌아온다.
+- `hold`를 쏘고 80틱 전 저장 종료한 뒤 다시 연다. 종료 대기 중에도 틱이 흐를 수 있다. `show`와 `[fuse]` 로그의 `loaded`, `policy`를 검사한다. `pilot`의 마지막 기록은 도중에 중단됐고 다음 실행에 저장된 월드를 열었다. 저장 직전 65틱 표본과 메뉴 재입장 비교는 `lab`이다.
+- 네 월드 중 `selectors`는 `lab`과 같은 파일로 명령 선택자를 다시 시험했다. `demo` 수치는 액션바에서 읽었다. 실측판 로그의 `t`는 현재 틱, `at`은 월드 시간, `dt`는 발사 후 틱이다. 수동 `scan`의 `dt`는 항상 0이므로 `t` 차이를 쓴다. 시간과 위치의 단위, 대조군 순서는 결과 파일 앞부분에 적었다.

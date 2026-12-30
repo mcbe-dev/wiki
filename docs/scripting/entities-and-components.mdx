@@ -117,6 +117,40 @@ import Waycar from '@site/src/examples/Waycar.mdx';
 
 시연 팩의 차량은 형식 1.26.70과 배열을 쓴다. 위 비교의 의도적인 오류는 별도 실험 월드에서만 발생시켰다. [재현과 팩 빌드](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#waycar) · [좌표, 폼 응답과 20가지 형식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waycar.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waycar.md)
 
+## 멀리 날아간 발사체 정리하기
+
+**발사할 때 원점과 틱을 기록하고, 관리하는 탄만 사거리 또는 수명에 도달한 첫 검사에서 지운다.** [`isValid`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#isvalid)는 스크립트로 다룰 수 있는지, [`isChunkLoaded`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded)는 지정 위치를 쓸 수 있는지 확인한다. 두 값이 각각 참과 거짓이어도 탄이 날고 있을 수 있고 멈춰 있을 수도 있다.
+
+| 위로 쏜 탄 | 수평으로 쏜 탄 |
+| --- | --- |
+| ![높이 제한을 지난 기본 탄을 선택자로 찾았다. 직후 조회한 Y는 511이다.](/img/design/addon-runtime/fuse/sky.png) | ![수평 경계의 기본 탄도 두 선택자 모두에 잡혔다. 타이머가 있는 두 발도 남아 있다.](/img/design/addon-runtime/fuse/boundary.png) |
+| Y=319에서는 위치 확인값이 참, 328에서는 거짓이었다. 400틱에는 1144, [나중에는 1267](/img/design/addon-runtime/fuse/higher.png)까지 올라갔다. | 50틱에 Z=80.5로 이동한 뒤 1017틱까지 그 자리에 머물렀다. 속도는 계속 +1.5였다. [플레이어가 다가가자](/img/design/addon-runtime/fuse/resume.png) 다시 움직여 Z=160에 도달했다. |
+
+`{실측}` Windows 정식 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0이다. 중력이 없고 공기 관성이 1인 [커스텀 발사체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)를 Y=−56에서 쐈다. 위와 수평 모두 위치 확인값이 거짓인 동안 `/testfor`, `world.getEntity`와 계열 조회에서 찾았다. 특정 높이의 조회 실패를 청크 전체의 언로드로 단정하지 않는다. 경계 좌표는 월드 설정에 따라 달라질 수 있다.
+
+**시연 팩**은 [Signal Comet](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#fuse)의 BP와 RP를 함께 쓴다. 빈 곳에서 `/scriptevent aw:comet fast`를 위로 쏘고, `/scriptevent aw:comet slow`를 수평으로 쏜다. 표시한 거리는 탄을 생성한 곳부터 현재 위치까지의 직선거리다.
+
+| 사거리로 제거 | 수명으로 제거 |
+| --- | --- |
+| ![위로 쏜 탄이 16틱에 사거리 24블록으로 사라졌다.](/img/design/addon-runtime/fuse/range.png) | ![수평으로 천천히 날아간 탄은 80틱에 4블록 떨어진 곳에서 사라졌다.](/img/design/addon-runtime/fuse/time.png) |
+
+1. [발사 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-demo.js)에서 발사체의 소유자를 정하고 `track(entity, 24, 80)`을 호출한 다음 `shoot`한다. 이 예제는 `aw:fuse_guided`만 발사한다. 가까운 [바닥에 맞으면](/img/design/addon-runtime/fuse/floor.png) `remove_on_hit`으로 먼저 사라진다.
+2. [추적 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-core.js)는 `c`에 생성 좌표, 차원 ID, 시작 틱, 사거리와 수명을 담는다. 매 틱 표에 있는 탄만 검사한다. 아래 함수에 현재 차원 ID, 위치와 [`system.currentTick`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/system?view=minecraft-bedrock-stable#currenttick)을 넣고 이유가 있으면 `remove()`한다. 판정은 이산적이라 한 틱 사이에 사거리를 넘거나 먼저 충돌할 수 있다.
+
+import Fuse from '@site/src/examples/Fuse.mdx';
+
+<Fuse />
+
+3. 유효하지 않은 참조는 표에서 뺀다. 다시 로드되는 종류에는 탄에 저장한 동적 속성을 `entityLoad`에서 읽어 재검사한다. 시작 틱보다 현재 틱이 작아지면 만료시킨다. 이 시연판은 다시 쓸 필요가 없는 탄에 [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable)도 넣어 저장에서 제외한다.
+
+**시간과 저장을 따로 확인했다.**
+
+- `dodaylightcycle false`에서 [`world.getAbsoluteTime()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable#getabsolutetime)은 400틱 동안 30000이었다. 낮밤 주기를 켜면 80틱 뒤 값도 80 늘었다. `system.currentTick`으로 바꾼 판은 낮밤을 멈춰도 80틱에 처리했다.
+- 플레이어가 12틱에 608블록 떨어진 곳으로 이동했다. 스크립트는 80틱에 0.6블록 이동한 두 발을 지웠다. [3초 타이머](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable)로 제거하게 한 두 발은 가까이 있을 때 61틱, 멀어졌다가 240틱에 돌아온 경우 242틱에 사라졌다. 타이머만으로 같은 만료 시점을 보장할 수 없다.
+- `transient`만 넣은 탄은 수평 경계에서도 400틱까지 남았다. [별도로 발사한 묶음](/img/design/addon-runtime/fuse/row.png)은 저장 직전 65틱에 여섯 발이 남았다. 다시 열 때 `transient`가 없는 네 발의 로드가 관찰됐고, 그중 스크립트에 등록한 한 발은 다시 검사해 지웠다. [조회 결과는 세 발](/img/design/addon-runtime/fuse/rejoin.png)이었다.
+
+같은 틱 값이 모든 재시작에서 이어진다고 보장할 수 없다. 원격 서버, 여러 플레이어, 다른 시뮬레이션 거리와 바닐라 화살은 시험하지 않았다. [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fuse.json) · [저장 경로 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fuse.md)
+
 ## ItemStack과 컨테이너
 
 처음 4개가 든 통에서 `getItem(0)`으로 꺼낸 `ItemStack`의 수량과 이름을 바꿔도, `getItem(0)`을 다시 읽으면 원래 값이 나왔다. `setItem(0, item)`을 호출한 뒤에만 `2`와 새 이름이 반영됐다(Windows 1.26.70.3, `@minecraft/server` 2.6.0). [Container API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable).
