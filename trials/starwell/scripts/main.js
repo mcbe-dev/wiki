@@ -6,7 +6,7 @@ import {translator} from "./translate.js";
 import {installGuard,protect} from "./guard.js";
 import {budget,challenges,digChips,duration,implants,mirror,moduleMax,modulePrice,relics,tips,trialChips,trialGoal} from "./exploration.js";
 import {awayHours,burstMs,bursting,cargoSeconds,chargeFull,cometMs,comboMs,depthMax,doubleStar,earnedSeals,goalState,learnable,mastered,nextNature,nextStars,routed,sealed,starPoints,talentMax,talentPrice,talents,totalDepth,turnPrice,vowChoices,vowed} from "./progress.js";
-import {act,automate,bulkModes,clearEffects,combo,comet,cometChance,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowRate} from "./game.js";
+import {act,automate,bulkModes,clearEffects,combo,comet,cometChance,complete,crystal,finished,fmt,hold,impactFields,levelText,maxLevel,maxStars,message,nearMilestone,order,power,preview,price,prismAt,prismValue,rateText,read,sectors,settle,start,tick,tools,vowRate} from "./game.js";
 
 const ID="starwell:console", KEY="starwell:save";
 const sessions=new Map();
@@ -100,7 +100,7 @@ function render(s,now) {
   set(98,"+"+goal.chips);
   set(94,boosted ? 100-Math.ceil((u.burst-now)/burstMs(g)*100) : chargeFull-g.charge);
   set(19,message(g,u,now));
-  const funded=g.dust>=price(g),relic=g.records[g.zone]>0,ended=last && finished(g);
+  const funded=g.dust>=price(g),relic=g.records[g.zone]>0,ended=last && complete(g);
   set(20,ended ? 0 : funded && !relic ? 100 : Math.max(0,100-Math.floor(g.dust/price(g)*100)));
   set(21,ended ? fmt(g.dust) : funded && !relic ? t("needrelic") : fmt(g.dust)+" / "+fmt(price(g)));
   set(22,!relic ? t("find") : last ? t(ended?"done":"newstar") : t("travel",t(sectors[g.zone+1].name)));
@@ -123,15 +123,15 @@ function render(s,now) {
   set(97,t("bulk."+u.bulk));
   const counts={36:g.hits,124:g.best,37:g.total,117:g.comets,119:g.bursts,128:g.missions};
   for(const id of Object.keys(counts)) set(Number(id),fmt(counts[id]));
-  const born=nextStars(g,maxStars),earned=earnedSeals(g),closed=g.stars<maxStars && vowChoices(g,maxStars).length===1;
+  const born=nextStars(g,maxStars),earned=earnedSeals(g),closed=finished(g) || (g.stars<maxStars && vowChoices(g,maxStars).length===1);
   const nature=k=>t("nature",t("nature."+k),t("gift."+k)),natureLine=g.stars ? nature(g.nature) : "";
-  set(38,g.stars===maxStars ? t("sealrun") : t(mastered(g) ? "boost" : "boostpoint",g.stars+1,born+1,born-g.stars));
+  set(38,g.stars===maxStars ? t(finished(g) ? "goalrun" : "sealrun") : t(mastered(g) ? "boost" : "boostpoint",g.stars+1,born+1,born-g.stars));
   const swap=u.turn ? t("turnpaid",turnPrice*u.turn) : g.chips<turnPrice ? t("turnshort",g.chips,turnPrice) : t("turnask",turnPrice);
   set(130,t("nextnature",nature(nextNature(g,u.turn)))+"   "+swap);
   set(116,closed ? t("keeplist") : !u.pick ? t(g.stars===maxStars ? "vowlast" : "vowfree") :
     t("vowcost",Math.round((1-vowRate(earned,u.pick))*100),t(tools[u.pick-1]))+" · "+
     t(doubleStar(earned,u.pick) && born+2<=maxStars ? "vowdouble" : earned>>(u.pick-1)&1 ? "vowowned" : "vowgain"));
-  set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : finished(g) ? t("done") : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
+  set(118,(natureLine && natureLine+"   ·   ")+(g.vow ? t("vow."+g.vow) : complete(g) ? t("done") : t("seals",[0,1,2].filter(k=>sealed(g,k)).length)));
   const [keys,amounts]=impactFields(u,now);
   set(41,amounts);
   set(40,keys);
@@ -169,7 +169,7 @@ function render(s,now) {
   set(112,mastered(g) ? t("mastered") : t("points",starPoints(g)));
   set(113,t("stars",g.stars,g.stars+1));
   const pips=n ? (n-1)%5+1 : 0,research=g.modules.map((v,j)=>v<moduleMax && g.chips>=modulePrice(g,j));
-  const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,r2:affordable>7,u1:g.levels[1]>=9,
+  const lit={o1:boosted,c1:!boosted && g.charge===chargeFull,r1:goal.done,r2:affordable>7,r3:affordable>7 || (g.stars<3 && u.tab>0 && !u.trial && affordable>0),u1:g.levels[1]>=9,
     t1:learnable(g),y0:closed,y1:!closed,x1:!!u.trial,f1:!!flight && now>=flight.end,
     m9:research.some(Boolean) || (g.worn<0 && g.records.includes(3))};
   // The sun in the sky and on the confirmation screen shows the nature of the star.

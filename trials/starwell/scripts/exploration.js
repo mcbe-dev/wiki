@@ -60,6 +60,7 @@ export function hitTrial(g,u,hit,i,rand) {
     return "deny";
   }
   t.count++;
+  g.struck++;
   if(t.count>=t.goal) {
     u.trial=null;
     const chips=trialChips(g);

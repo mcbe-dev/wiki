@@ -171,7 +171,7 @@ function planet(k,x,y,w,h,l,lamps=false) {
   ],l);
 }
 // Whole texels of the 186x144 planet: 1.25 screen units each on desktop and 1 on touch.
-const planetStart={desktop:[-102,0,232.5,180],touch:[-86,-22,186,144]};
+const planetStart={desktop:[-102,0,232.5,180],touch:[-94,-22,186,144]};
 const startFace=(x,y,w)=>[plate(teal,x,y,w,24,4),box(white,x,y-10,w-8,1,5,.35),{...plate(white,x,y,w,24,5,0),anims:["@starwell.startA"]}];
 const titleText=[
   bob("rocket",-151,40,32,32,12),
@@ -181,7 +181,7 @@ const titleText=[
 // The native Open control in the recorded mobile layout is centred at ~80% height.
 // Give it a clear lane. Neither the prompt nor its chevron handles input.
 const mobileText=[
-  bob("rocket",-128,9,24,24,12),
+  bob("rocket",-136,9,24,24,12),
   img("word",72,-48,141,24,4),label("starwell.title",72,-22,163,white,1.21),
   label("starwell.tagline",72,-1,181,blue,.87)
 ];
@@ -300,7 +300,7 @@ for(let i=0;i<3;i++) {
   sw["upgrade"+i]=group(0,0,380,210,[animate(plate(toolColor[i],100,cardY(i),162,29),upgradeFlash)]);
   for(let k=0;k<2;k++) flashes["U"+i+k]="upgrade"+i;
 }
-sw.catchLight=group(0,0,380,210,[group(22,-96,1,1,[animate(img("shock",0,0,10,10),shockSize,shockFade)])]);
+sw.catchLight=group(0,0,380,210,[group(33,-96,1,1,[animate(img("shock",0,0,10,10),shockSize,shockFade)])]);
 flashes.C0=flashes.C1="catchLight";
 sw.ignite=group(0,0,380,210,[group(-94,-2,1,1,[animate(img("wave",0,0,20,20),
   motion("igniteSize","size",[20,20],[122,122],.45),motion("igniteFade","alpha",1,0,.45,"in_quad"))])]);
@@ -348,7 +348,7 @@ const nova=[
       motion("novaFade","alpha",1,0,.5,"in_quad",.5)),
     ...chipMotion.slice(0,8).map(([drift,fall,fade])=>animate(group(0,0,1,1,[animate(img("chip_gold",0,0,7,8),fall)],4),drift,fade))])
 ];
-for(const [key,text] of [["N","birth"],...["stars10","stars25","stars50","relicsall","goalsall"].map((text,k)=>["Y"+k,text])]) {
+for(const [key,text] of [["N","birth"],...["stars10","stars25","stars50","relicsall","goalsall","stars75"].map((text,k)=>["Y"+k,text])]) {
   sw["nova"+key]=group(0,0,380,210,[...nova,...banner("starwell."+text)]);
   for(let k=0;k<2;k++) flashes[key+k]="nova"+key;
 }
@@ -403,7 +403,7 @@ for(let i=0;i<8;i++) {
   const target=button(42+way%2,0,0,42,38,t=>[
     rare ? {...img("wave",0,0,38,38,3),color:rgb(violet),anims:["@starwell.pulseUp"]} : img("halo",0,0,t?42:37,t?42:37,3),
     img(rare?"prism":"comet",0,0,t?27:23,t?27:23,4),
-    ...(rare ? [plate(ink,0,14,42,10,5,.92),label("starwell.rarebonus",0,16,54,"f3d9ff",.95,6)] :
+    ...(rare ? [plate(ink,0,14,42,10,5,.92),label("starwell.rarebonus",0,16,54,"f3d9ff",.85,6)] :
       [plate(ink,0,15,42,8,5,.7),label("starwell.cometbonus",0,17,54,gold,.72,6)])
   ]);
   // Fit the entire hit rectangle and the trailing sparks inside the planet.
@@ -422,7 +422,7 @@ function tab(j) {
       [plate(panel,0,0,39,20,0),...themed(0,0,39,20,theme=>[plate(theme.fill,0,0,39,20)],-1)]),
     when(59,j,0,0,39,20,[plate("235663",0,0,39,20),box(teal,0,9,33,2,2)],14),
     j===1?live(82,0,1,39,white,.9,18):label("starwell."+["gear","","archive","star"][j],0,1,39,white,.9,18),
-    has(["r2","f1","m9","t1"][j],15,-6,5,5,[{...box(gold,0,0,4,4),anims:["@starwell.glowUp"]}],19)
+    has(["r3","f1","m9","t1"][j],15,-6,5,5,[{...box(gold,0,0,4,4),anims:["@starwell.glowUp"]}],19)
   ],10);
 }
 function tile(i,x,y,w,h,c) {
@@ -439,7 +439,7 @@ function constellation() {
       const [x,y]=talentAt(k);
       return [tile(100+k,x,y,80,40,edge),img(icon,x-28,y-9,16,16,16),
         label("starwell.talent."+k,x+9,y-9,58,white,.95,16),
-        label("starwell.effect."+k,x,y+4,78,blue,.8,16),...pips(106+k,"star5",x-6,y+13,60,8,gold,16),
+        label("starwell.effect."+k,x,y+4,78,blue,.8,16),...pips(106+k,"star7",x-8,y+13,56,8,gold,16),
         has("q"+k,x+31,y+15,18,9,[label("starwell.tier",0,0,18,"7f97b5",.72)],16),
         has("a"+k,x+31,y+15,18,9,[label("starwell.tier",0,0,18,gold,.72)],17)];
     }),
@@ -449,7 +449,7 @@ function constellation() {
 function expedition() {
   return [
     group(100,-19,162,70,rest(162,70),0),
-    img("radar",38,-34,28,28,4),
+    img("radar",36,-36,24,24,4),
     live(60,113,-43,124,white,1.02),
     live(61,113,-29,136,blue,.87),
     live(81,100,-15,150,gold,.85),
@@ -610,8 +610,8 @@ sw.playView=group(0,0,380,210,[
     live(23,-94,-68,156,white,1.12),
     plate(ink,-94,-60,54,6,1,.9),
     ...[1,2,3,4,5].flatMap(k=>[plate(dim,-124+10*k,-60,8,4,2),has("n"+k,-124+10*k,-60,8,4,[plate(k===5?white:gold,0,0,8,4)],4)]),
-    img("word",-149,-96,70.5,12,5),live(24,-80,-94,64,blue,.82),live(17,-17,-94,58,white,.95),
-    img("ore",22,-96,14,14,6),live(15,67,-95,72,gold,1.32),live(16,117,-94,68,teal,.95),
+    img("word",-149,-96,70.5,12,5),live(24,-80,-94,64,blue,.82),live(17,-12,-94,58,white,.95),
+    img("ore",33,-96,14,14,6),live(15,67,-95,72,gold,1.32),live(16,117,-94,68,teal,.95),
     ...strip(0,-82,376,1,4,"rim"),
     button(9,168,-97,44,30,t=>[desktop(label("Esc",-7,3,24,t?gold:blue,.8)),...[-3,1,5].flatMap(y=>[
       desktop(box(t?gold:white,12,y,13,2)),touch(box(t?gold:white,1,y,18,2))])],keys)
@@ -638,8 +638,8 @@ function menu(confirm,virtual=false) {
       img(icon,x,12,14,14,17),label("starwell.vowpick."+k,x,27,55,white,.8,17),
       has("s"+k,x+22,9,4,4,[box(teal,0,0,4,4)],17)];
   });
-  const vows=[has("y0",0,18,234,28,[plate("3a2b66",0,0,234,28),label("starwell.keep",0,2,230,white,1,3),label("starwell.reset",0,-29,270,blue,.95)]),
-    has("y1",0,0,380,210,[...chips,button(129,0,-10,262,26,t=>t?surface(white,"294367",262,16):rest(262,16)),live(130,0,-8,258,gold,.88,17)])];
+  const vows=[has("y0",0,22,262,38,[plate("3a2b66",0,0,262,38),label("starwell.keep",0,-6,250,white,1,3),live(116,0,10,258,violet,.92,3),label("starwell.reset",0,-33,270,blue,.95)]),
+    has("y1",0,0,380,210,[...chips,button(129,0,-10,262,26,t=>t?surface(white,"294367",262,16):rest(262,16)),live(130,0,-8,258,gold,.88,17),live(116,0,43,272,violet,.92)])];
   const stats=[[36,"shard"],[124,"prism"],[37,"ore"],[117,"comet"],[119,"bolt"],[128,"rocket"]].flatMap(([id,icon],k)=>{
     const x=-90+90*(k%3),y=-37+26*Math.floor(k/3);
     return [group(x,y,86,24,rest(86,24),2),img(icon,x-31,y,icon==="bolt"?11:14,14,5),
@@ -648,7 +648,7 @@ function menu(confirm,virtual=false) {
   return [...rest(286,190),
     ...(confirm ? suns.map((_,k)=>sun(k,0,-75,24,4)) : [img("word",0,-81,94,16,4)]),
     label(confirm?"starwell.confirm":"starwell.log",0,confirm?-50:-60,232,white,1.3),
-    ...(confirm?[live(38,0,-26,264,teal),...vows,live(116,0,43,272,violet,.92)]:
+    ...(confirm?[live(38,0,-26,264,teal),...vows]:
     [...stats,live(118,0,12,260,violet,.9),label("starwell.tip",0,25,272,white,.88),
      ...(virtual?[options]:[desktop(label("starwell.quithelp",0,43,268,blue,.9)),touch(options)])]),
     item(9,-61,confirm?"starwell.cancel":"starwell.resume",teal),item(confirm?11:10,61,confirm?"starwell.create":"starwell.back",confirm?gold:blue)];

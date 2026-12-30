@@ -199,10 +199,10 @@ paint("pip3",24,6,(c,b)=>{
   for(let i=0;i<3;i++) for(let y=0;y<5;y++) for(let x=0;x<5;x++)
     if(Math.abs(x-2)+Math.abs(y-2)<3) b(white2,i*8+1+x,y);
 });
-paint("star5",60,8,(c,b)=>{
-  for(let i=0;i<5;i++) for(let y=0;y<7;y++) for(let x=0;x<7;x++) {
+paint("star7",56,8,(c,b)=>{
+  for(let i=0;i<7;i++) for(let y=0;y<7;y++) for(let x=0;x<7;x++) {
     const u=Math.abs(x-3),v=Math.abs(y-3);
-    if(u*v===0 || u+v<3) b(white2,i*12+2+x,y);
+    if(u<3 && (u*v===0 || u+v<3)) b(white2,i*8+x,y);
   }
 });
 paint("halo",46,46,(c,b,g)=>{g(23,23,23,"#ffc930dd");for(let i=0;i<80;i++){

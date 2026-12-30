@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {clearEffects,impactFields,impactWidth,amountWidth,lanes} from "./scripts/game.js";
 import assert from "node:assert/strict";
-import {fresh,offerQuietMs,read,start as newSession,tick,act,automate,combo,comet,cometChance,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
+import {fresh,offerQuietMs,read,start as newSession,tick,act,automate,combo,comet,cometChance,complete,crystal,finished,holdMs,levelText,message,milestoneRate,nearMilestone,order,preview as previewText,prismAt,prismMs,prismValue,rareChance,rareRate,rate,settle,cost,power,price,sectors,maxLevel,maxStars,fmt} from "./scripts/game.js";
 import {addCharge,allSeals,awayHours,burstMs,burstRate,chargeFull,cometMs,cometSeconds,comboMs,contracts,contractsFrom,depthMax,goals,goalState,learnable,natures,skipPrice,starPoints,surgeRate,swapPrice,talentMax,talents,turnPrice,vowChoices} from "./scripts/progress.js";
 
 import {dictionary} from "./languages.mjs";
@@ -337,7 +337,7 @@ test("inventory buttons are gated by current screen and limits",()=>{
   assert.equal(act(g,s,10,0),"exit");
   assert.equal(act(g,s,14,0),"options");
   act(g,s,9,0);
-  g.zone=3;g.records[3]=1;g.stars=maxStars;g.seals=allSeals;g.dust=price(g);
+  g.zone=3;g.records[3]=1;g.stars=maxStars;g.seals=allSeals;g.goal=goals.length;g.dust=price(g);
   g.levels[1]=maxLevel;
   assert.equal(act(g,s,8,0),"deny");
   assert.equal(act(g,s,6,0),"deny");
@@ -429,8 +429,8 @@ test("an excavation returning mid-trial never moves the goalposts",()=>{
 });
 test("the goal order stays fixed because saves store an index",()=>{
   assert.equal(goals.map(goal=>goal.how+goal.need).join(" "),
-    "mine5 drone1 streak5 relic1 planet1 burst1 research1 comet1 planet2 streak10 mission3 planet3 comet5 relic5 star1 talent1 streak20 burst10 relic12 research12 streak30 star5 comet50 star10 star15 star20 "+
-    "star30 depth10 streak40 star40 star60 star80 star99 depth40");
+    "mine5 drone1 streak5 relic1 planet1 burst1 research1 comet1 planet2 streak10 mission1 planet3 comet5 relic4 star1 talent1 streak20 burst10 relic12 research12 streak30 star5 comet50 star10 star15 star20 "+
+    "star30 star40 star50 star60 star70 star80 star90 star99 streak40 depth10 depth40");
 });
 test("goals pay once, in order, only when reached",()=>{
   const g=fresh(0),u=start(g);
@@ -559,7 +559,7 @@ test("a new star opens the star tab only when a talent is affordable",()=>{
 test("the head start talent lowers every voyage price",()=>{
   const g=fresh(0),full=price(g);
   g.talents[4]=talentMax;
-  assert.equal(price(g),full*.75);
+  assert.equal(price(g),full*.65);
 });
 test("the third piece points to the archive while no relic is worn",()=>{
   const g=fresh(0),u=start(g);
@@ -814,6 +814,19 @@ test("the last star offers no vow once every tool is sealed",()=>{
   const stuck={...fresh(0),stars:maxStars,seals:allSeals,vow:3};
   assert.equal(read(JSON.stringify(stuck),0).vow,0);
 });
+test("the last star repeats until every long goal is claimed",()=>{
+  const g={...fresh(0),stars:maxStars,seals:allSeals,zone:3,records:[3,3,3,3],goal:goals.length-1,deal:{k:0,from:0}},u=start(g);
+  g.dust=price(g);
+  assert.equal(act(g,u,8,1000),"menu");
+  assert.equal(act(g,u,11,3000),"born");
+  assert.deepEqual([g.stars,g.zone,g.vow,u.accent.slice(0,-1)],[maxStars,0,0,"N"]);
+  assert.equal(complete(g),false);
+  Object.assign(g,{zone:3,goal:goals.length});
+  g.dust=price(g);
+  act(g,u,49,5000);
+  assert.equal(act(g,u,8,6000),"deny");
+  assert.equal(complete(g),true);
+});
 test("vows stay closed until the first new star",()=>{
   const g=fresh(0),u=start(g);
   Object.assign(g,{zone:3,records:[1,1,1,1],dust:1e12});
@@ -869,7 +882,8 @@ test("a save without the goal order returns to the first star goal",()=>{
     const {order,...old}=fresh(0);
     return read(JSON.stringify({...old,stars:5,goal,...extra}),0);
   };
-  for(const [goal,kept] of [[13,13],[14,14],[15,14],[16,14],[17,14],[18,18]]) assert.deepEqual([load(goal).goal,load(goal).order],[kept,1]);
+  for(const [goal,kept] of [[13,13],[14,14],[15,14],[16,14],[17,14],[18,18]]) assert.deepEqual([load(goal).goal,load(goal).order],[kept,2]);
+  [26,27,27,27,28,30,32,34,37].forEach((kept,k)=>assert.equal(load(26+k,{order:1}).goal,kept));
   assert.equal(load(16,{order:1}).goal,16);
 });
 const offered=(stars=3,rolls=[0,0],props={})=>{
@@ -964,11 +978,11 @@ test("the longest lines stay inside their labels",()=>{
       [t("milestone",tool,"Lv. 60",11.39),178,.95],[t("deeper",15,20,60),178,.95],[t("charging",95),178,.95],
       [t("depthup",14,20,60,15),150,.85],[t("depth",15,20,60),150,.85],[t("prism","999.9M"),156,1.12],[t("prismkeep","999.9M"),156,1.12],
       ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",92,tool)+" · "+t(key),272,.92]),
-      ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon","stars50","relicsall","goalsall"].map(key=>[t(key),176,1.4]),
+      ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon","stars50","stars75","relicsall","goalsall"].map(key=>[t(key),176,1.4]),
       ...["wrong","wrongmirror","how.burst","how.comet"].map(key=>[t(key),178,.95]),
       ...["auto","manual","speed"].flatMap(k=>[[t(k)+"  +1500%",97,.89],[t("research",t(k),1500),178,.95]]),[t("cost",98),42,.92],
       ...goals.flatMap((goal,k)=>k<contractsFrom ? [] : [[t("nextgoal",t("goal."+k),goal.need,goal.need),178,.95]]),
-      [t("vowfree"),272,.92],[t("keeplist"),272,.92],[t("tip"),272,.88],[t("chooseroute"),156,1.12],
+      [t("vowfree"),272,.92],[t("goalrun"),264,1],[t("keeplist"),258,.92],[t("rarebonus"),42,.85],[t("tip"),272,.88],[t("chooseroute"),156,1.12],
       ...each("route",6,k=>k).flatMap(k=>[[t(k),70,.9],[t(k+".a"),70,.76],[t(k+".b"),70,.76],[t("landed",t(k)),178,.95]]),
       ...each("vowpick",4,k=>[t(k),55,.8]),...each("effect",6,k=>[t(k),78,.8])
     ];
@@ -1037,9 +1051,9 @@ test("research continues past thirty while the fossil route stops there",()=>{
 });
 test("a paid contract names the next long goal",()=>{
   const g=fresh(0),u=newSession(g,(k,...a)=>[k,...a].join("|"));
-  Object.assign(g,{goal:27,depth:[3,0,0,0],deal:{k:0,from:0},hits:150});
+  Object.assign(g,{goal:35,depth:[3,0,0,0],deal:{k:0,from:0},hits:150});
   act(g,u,91,0);
-  assert.equal(u.note,"nextgoal|goal.27|3|10");
+  assert.equal(u.note,"nextgoal|goal.35|3|10");
   assert.equal(g.deal.k,1);
 });
 test("the fifth hit in a row shows the burst effect",()=>{
@@ -1075,6 +1089,13 @@ test("a swap or skip question leaves the status line when it expires",()=>{
   expires(91,ko("skipask",skipPrice),"hint.2",21000);
   assert.equal(g.chips,50);
 });
+test("correct trial hits count for the trial contract and wrong ones do not",()=>{
+  const g=fresh(0),u=start(g);
+  act(g,u,50,0);act(g,u,52,0);
+  act(g,u,correct(g,u),1000);
+  act(g,u,(correct(g,u)+1)%5,1500);
+  assert.equal(g.struck,1);
+});
 test("automatic levels announce only a tool bonus",()=>{
   const g={...fresh(0),stars:5,seals:7,dust:1e6,levels:[7,0,0]},u=start(g);
   assert.equal(automate(g,u,3000),false);
@@ -1094,8 +1115,8 @@ test("star marks, the last star and the last seal show their own effect",()=>{
     act(g,u,8,1000);act(g,u,11,2000);
     return u.accent.slice(0,-1);
   };
-  assert.deepEqual([born(0),born(9),born(8,4,3),born(24),born(49),born(97),born(98),born(99,3,3),born(99,1,3)],
-    ["N","Y0","Y0","Y1","Y2","N","W","W","N"]);
+  assert.deepEqual([born(0),born(9),born(8,4,3),born(24),born(49),born(74),born(97),born(98),born(99,3,3),born(99,1,3)],
+    ["N","Y0","Y0","Y1","Y2","Y5","N","W","W","N"]);
 });
 test("the last relic and the last goal show their own banner",()=>{
   const g={...fresh(0),records:[3,3,3,2],flight:{kind:0,zone:3,duration:1000,end:1000,reward:0}},u=start(g);

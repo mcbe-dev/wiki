@@ -28,11 +28,13 @@ export function read(data,now) {
   if (g.v===3) Object.assign(g,freshDepth(),{v:4});
   if (g.v===4 && g.goal>=contractsFrom && g.deal===null) deal(g,0);
   g.nature??=g.stars%natures.length;
-  // Saves without an order field hold goals 14 to 17 in another sequence.
-  if(g.order!==1) {
-    if(g.goal>=14 && g.goal<=17) g.goal=14;
-    g.order=1;
+  // The order field names the goal sequence that the saved index belongs to.
+  if(g.order!==1 && g.order!==2 && g.goal>=14 && g.goal<=17) g.goal=14;
+  if(g.order!==2) {
+    g.goal=[27,27,27,28,30,32,34,37][g.goal-27]??g.goal;
+    g.order=2;
   }
+  g.struck??=0;
   g.site??=-1;
   g.offer??=null;
   if (g.v!==4 || !checkArchive(g) || !Array.isArray(g.levels) || g.levels.length!==3 ||
@@ -75,8 +77,9 @@ export const priceGrowth=3.2;
 const vowPrice=[1,.5,.4,.15],doublePrice=.08;
 export const vowRate=(seals,vow)=>doubleStar(seals,vow) ? doublePrice : vowPrice[vow];
 export function price(g) { return Math.round(sectors[g.zone].goal*(1+g.stars)**priceGrowth*vowRate(g.seals,g.vow)*voyageRate(g)); }
-// The last star can be repeated only to win the seals that are still missing.
+// The last star can be repeated until every seal is won and every long goal is claimed.
 export const finished=g=>g.stars===maxStars && g.seals===allSeals;
+export const complete=g=>finished(g) && g.goal===goals.length;
 // A sealed tool buys itself while one level costs at most a tenth of the balance and leaves a funded voyage funded.
 export function automate(g,s,now) {
   if(now<s.nextAuto) return false;
@@ -252,17 +255,17 @@ function overcharge(g,s,now) {
   accent(s,"B",now);
   return "travel";
 }
-const starMarks=[10,25,50];
+const starMarks=[10,25,50,75],markEffects=[0,1,2,5];
 function rebirth(g,s,now) {
   const {v,time,dust,levels,zone,...kept}=g,seals=earnedSeals(g),won=seals!==g.seals;
   Object.assign(g,fresh(now),kept,freshRoute(),{stars:nextStars(g,maxStars),seals,vow:s.pick,nature:nextNature(g,s.turn),chips:g.chips-turnPrice*s.turn});
   g.levels=[0,1,2].map(k=>k<2 && !vowed(g,k) ? headStart(g) : 0);
-  const last=finished(g) || (g.stars===maxStars && kept.stars<maxStars);
+  const last=(won && finished(g)) || (g.stars===maxStars && kept.stars<maxStars);
   const mark=starMarks.findIndex(n=>kept.stars<n && n<=g.stars);
   Object.assign(s,start(g,s.t),{first:now,bulk:s.bulk,tab:learnable(g) ? 3 : 0,
     note:won ? s.t("vowwon",s.t(tools[kept.vow-1])) : last ? s.t("ending",maxStars) : s.t("reborn",s.t("nature."+g.nature),s.t("gift."+g.nature))});
   quiet(s,now);
-  accent(s,last ? "W" : mark<0 ? "N" : "Y"+mark,now,last ? 2600 : 1500);
+  accent(s,last ? "W" : mark<0 ? "N" : "Y"+markEffects[mark],now,last ? 2600 : 1500);
   return "born";
 }
 // Turning past the last nature or past the available chips returns to the free one.
@@ -317,7 +320,7 @@ function press(g,s,i,now,rand) {
     return "menu";
   }
   if (s.menu===2 && i===129) return g.stars ? turnNature(g,s) : "deny";
-  if (s.menu===2 && i===11 && g.zone===sectors.length-1 && g.dust>=price(g) && g.records[g.zone]>0 && !g.flight?.kind && !finished(g))
+  if (s.menu===2 && i===11 && g.zone===sectors.length-1 && g.dust>=price(g) && g.records[g.zone]>0 && !g.flight?.kind && !complete(g))
     return rebirth(g,s,now);
   if (s.menu) return "";
   if (!tabKeys.includes(i)) s.waiting=0;
@@ -387,7 +390,7 @@ function press(g,s,i,now,rand) {
   }
   if(i===8 && s.trial) { s.tab=1; quiet(s,now); s.note=s.t("finishtrial"); return "deny"; }
   if(i===8 && g.zone===3 && g.flight?.kind) { s.tab=1; s.note=s.t("claimfirst"); return "deny"; }
-  if(i===8 && g.zone===sectors.length-1 && finished(g)) { s.note=s.t("complete"); return "deny"; }
+  if(i===8 && g.zone===sectors.length-1 && complete(g)) { s.note=s.t("complete"); return "deny"; }
   const batch=i<8 ? order(g,k,bulkModes[s.bulk]) : null;
   const needed=batch ? batch.total : price(g);
   if (g.dust<needed) {
