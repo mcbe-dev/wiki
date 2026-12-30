@@ -500,3 +500,7 @@
 ## chimebell
 
 [Entity timer schemas, reinitialization and expiry](chimebell.md)
+
+## dosemark
+
+[Impact damage, legacy conversion and speed at contact](dosemark.md)

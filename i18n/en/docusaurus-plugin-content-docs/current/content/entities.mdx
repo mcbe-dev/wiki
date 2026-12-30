@@ -1064,6 +1064,42 @@ In the [demo script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-run
 
 [Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#widthline) · [1,400 launches](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/widthline.json) · [Native hit and filter paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/widthline.md)
 
+import Dosemark from '@site/src/examples/Dosemark.mdx';
+
+### Keep projectile damage constant across speeds
+
+**For an ordinary projectile in format 1.26.70, set both damage endpoints to 6, `power_multiplier` to 0 and `difficulty_randomization` to `"none"`.** Put the following object inside the entity's `components`. Gravity and inertia here keep the comparison shots horizontal.
+
+<Dosemark />
+
+From left to right, we launched at 0.5, 1, 1.5, 2, 2.5 and 3 blocks per tick. Six cyan tiles show base damage. Orange tiles show extra damage. The floor shows rounded HP loss. [A multiplier of zero](/img/design/addon-runtime/dosemark/steady.png) gave 6 every time. Changing only the multiplier to 2 gave 7 through 12.
+
+![Six targets with one through six orange extra damage tiles at increasing speeds](/img/design/addon-runtime/dosemark/v70two.png)
+
+#### Check legacy fields
+
+The [numeric and object formats for damage](#projectile-damage-by-file-format) change at 1.26.50. **A separate conversion changed between entity formats 1.26.39 and 1.26.40.** These shots started at base damage 6. Each field below used the exact spelling shown.
+
+| Extra field | Format 1.26.39 | Format 1.26.40 |
+| --- | --- | --- |
+| Omitted | All 6 | All 6 |
+| `power_multiplier: 2` | All 6 | 7, 8, 9, 10, 11, 12 |
+| `semi_random_diff_damage: false` | About 7.65–12.57 | All 6 |
+
+- **Below 1.26.40**, remove both `semi_random_diff_damage` and `semirandomdiffdamage`, along with `power_multiplier` and `powermultiplier`. Even `false` activates a conversion that sets `additive` and supplies a missing multiplier of 2. Starting with this [1.21.120 example](/img/design/addon-runtime/dosemark/v120off.png), setting only the multiplier to 0 still gave about 5.66–6.87 over 54 shots on Easy, Normal and Hard. Omitting both fields gave exactly 6 on all 54.
+- **When updating to 1.26.70**, convert the damage range too. Scalar 6, an array, a `range_min` and `range_max` object, the old `semi_random_diff_damage` field, a quoted multiplier `"0"` and the randomization mode `"false"` each caused a definition error. All six definitions then failed `spawnEntity` with `InvalidArgumentError`.
+- **For fractional damage between 6 and 7**, change just `max` to 7. The [range example](/img/design/addon-runtime/dosemark/variable.png) produced 6.001–6.97086 across 54 repeat shots on three difficulties. This can give intermediate values. Enabling `ceil_pre_critical_damage` rounded 6.5, 7 and 7.5 up to 7, 7 and 8 with a multiplier of 1.
+
+The [component reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) describes a speed term added to base damage. Inertia 0.9, launch speed 2 and multiplier 2 gave 8.916. With identical `shoot()` vectors, changing projectile `power` from 1 to 3 left flight speed unchanged. In a separate `minecraft:shooter` setup, both projectile powers settled at speed 1 with shooter `power` set to 1. Increasing the shooter's value to 2 gave speed 2 and 10 damage with the multiplier set to 2.
+
+#### Measure your own shots
+
+With the [demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/dosemark.js), leave five clear blocks on level ground and run `/scriptevent aw:dosemark place` to place a temporary target. An [obstructed lane](/img/design/addon-runtime/dosemark/blocked.png) prevents placement. [One arrow](/img/design/addon-runtime/dosemark/arrow.png) took the target from 40 to 32.70 HP. The next [snowball](/img/design/addon-runtime/dosemark/snow.png) registered one contact, zero damage and 32.70 HP remaining. Fire one shot at a time because the display groups notifications in the same tick. Wait 30 seconds or run `/scriptevent aw:dosemark clear` to remove the target.
+
+`{measured}` Windows retail 1.26.71.1 local world, experiments off, stable `@minecraft/server` 2.12.0. Of 879 launches, 878 hit. The slowest shot with inertia 0.9 did not reach the target in 14 ticks. The comparison target had no armor. High speeds, remote play, previous game builds and the original user's pack remain untested.
+
+[Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#dosemark) · [Launch and input logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/dosemark.json) · [Native conversion and damage paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/dosemark.md)
+
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ### Ricochet off walls and floors

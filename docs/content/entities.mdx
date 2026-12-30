@@ -1064,6 +1064,42 @@ import Widthline from '@site/src/examples/Widthline.mdx';
 
 [재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#widthline) · [1,400발 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/widthline.json) · [판정과 필터의 네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/widthline.md)
 
+import Dosemark from '@site/src/examples/Dosemark.mdx';
+
+### 속도가 달라도 투사체 피해를 일정하게 유지하기
+
+**형식 1.26.70의 일반 투사체는 `impact_damage`에서 피해의 양 끝을 6으로 맞추고 `power_multiplier: 0`과 `difficulty_randomization: "none"`을 쓴다.** 아래는 엔티티의 `components` 안에 넣을 예제다. 중력과 관성은 수평 비교용 설정이다.
+
+<Dosemark />
+
+왼쪽부터 속도를 틱당 0.5, 1, 1.5, 2, 2.5, 3블록으로 달리했다. 각 줄의 청록색 여섯 칸이 기본 피해이고 주황색은 초과분이다. 바닥은 체력 감소를 반올림해 그렸다. [배율 0](/img/design/addon-runtime/dosemark/steady.png)은 전부 6이었고 아래처럼 배율만 2로 바꾸면 7부터 12까지 올라갔다.
+
+![속도가 증가하면서 주황색 추가 피해가 한 칸에서 여섯 칸으로 늘어난 여섯 표적](/img/design/addon-runtime/dosemark/v70two.png)
+
+#### 구형 팩에 남은 필드 확인
+
+[피해의 숫자와 객체 표기](#projectile-damage-by-file-format)가 갈리는 1.26.50과는 별개로, **1.26.39와 1.26.40 사이에서 구형 변환 방식이 달랐다.** 다음은 기본 피해 6에 한 필드만 더한 결과다. 밑줄이 있는 이름 그대로 시험했다.
+
+| 추가한 필드 | 형식 1.26.39 | 형식 1.26.40 |
+| --- | --- | --- |
+| 없음 | 모두 6 | 모두 6 |
+| `power_multiplier: 2` | 모두 6 | 7, 8, 9, 10, 11, 12 |
+| `semi_random_diff_damage: false` | 약 7.65~12.57 | 모두 6 |
+
+- **1.26.40 미만의 옛 파일**에서는 `semi_random_diff_damage`와 `semirandomdiffdamage`를 키째 빼고 옛 배율 `power_multiplier`와 `powermultiplier`도 지운다. `false`여도 키가 남으면 변환기가 `additive`를 설정하고, 배율이 없을 때 2를 넣는다. [1.21.120 예시](/img/design/addon-runtime/dosemark/v120off.png)와 같은 조건에서 배율만 0으로 고쳐도 쉬움·보통·어려움 합계 54발이 약 5.66~6.87이었다. 해당 키와 배율을 생략하면 54발 모두 6이었다.
+- **1.26.70으로 올릴 때**는 예제처럼 피해 범위까지 바꾼다. 숫자 6, 배열, `range_min`·`range_max`를 쓴 객체, 옛 `semi_random_diff_damage`, 문자열 `"0"` 배율과 `"false"` 난이도 모드는 각각 정의 로드 오류가 났다. 이 여섯 정의는 `spawnEntity`에서도 `InvalidArgumentError`로 실패했다.
+- **6~7 사이의 실수 피해**가 필요하면 `max`만 7로 올린다. [시연](/img/design/addon-runtime/dosemark/variable.png)과 같은 조합으로 세 난이도에서 반복한 54발은 6.001~6.97086이었다. 정수 6과 7 중 하나만 고르는 방식과 다르다. `ceil_pre_critical_damage`를 켜자 배율 1에서 나온 6.5, 7, 7.5가 각각 7, 7, 8이 됐다.
+
+[공식 컴포넌트 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)에서 말하는 배율은 속도에 곱한 뒤 기본 피해에 더한다. 관성 0.9, 초기 속도 2, 배율 2에서는 8.916이었다. `shoot()`에 같은 벡터를 주고 투사체 `power`만 1에서 3으로 바꿔도 비행 속도가 같았다. 별도 `minecraft:shooter` 실험에서도 발사기 `power`가 1이면 투사체 `power`와 무관하게 비행 중 속도가 1로 수렴했다. 발사기만 2로 바꾸자 속도 2, 배율 2의 피해는 10이었다.
+
+#### 직접 만든 탄의 피해 읽기
+
+[시연판](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/dosemark.js)에서 평지 앞쪽을 다섯 칸 비우고 `/scriptevent aw:dosemark place`로 임시 표적을 둔다. [막힌 자리](/img/design/addon-runtime/dosemark/blocked.png)에는 만들지 않는다. [활 한 발](/img/design/addon-runtime/dosemark/arrow.png)은 체력 40에서 32.70으로 줄었고, 이어 [눈덩이](/img/design/addon-runtime/dosemark/snow.png)는 접촉 1, 피해 0, 체력 32.70 유지였다. 같은 틱의 통지를 합산하므로 한 번에 한 발씩 쏜다. 30초를 기다리거나 `/scriptevent aw:dosemark clear`로 치운다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 끔, 안정 `@minecraft/server` 2.12.0. 879발 중 878발이 명중했고 관성 0.9의 가장 느린 한 발은 14틱 동안 닿지 않았다. 기본 피해를 비교한 표적에는 방어구가 없었다. 고속 발사, 원격 플레이, 이전 게임 빌드와 실제 질문자 팩은 검증하지 않았다.
+
+[재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#dosemark) · [발사와 잘못된 입력 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/dosemark.json) · [변환과 피해 계산 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/dosemark.md)
+
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
 ### 벽과 바닥에서 투사체 튕기기

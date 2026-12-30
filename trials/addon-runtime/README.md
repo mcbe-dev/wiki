@@ -2805,3 +2805,14 @@ Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로�
 
 - `node trials/addon-runtime/chimebell/build.mjs bell chime-demo`의 두 팩을 함께 켠다. `chime:bell`과 `chime:watch`를 소환하고 `/event entity @e[family=chime] chime:use`로 누른다. 왼쪽 일회용 타이머는 매번 40틱, 오른쪽 반복 타이머는 34·24·19틱 동안 태그를 유지했다. `/event entity @e[family=chime] chime:remove`로 치운다.
 - Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔. 11개 엔티티 파일 형식의 네 가지 시간 표기법, 그룹 시작과 교체, 재사용 시도를 두 차례씩 대조했다. `schema`와 `legacy`는 오류를 내는 전용 대조군이다. `node --test scripts/chime.test.mjs`로 신호와 원본 24장을 확인한다.
+
+## dosemark
+
+**시험판은 비어 있는 폐기용 평지에서만 쓴다.** Windows 정식판 1.26.71.1 로컬 크리에이티브, 명령 허용, 멀티플레이 및 실험 끔, 전용 BP·RP, 안정 `@minecraft/server` 2.12.0. 시험판은 X −19…19, Y 63, Z −12…21을 덮고 플레이어, 날씨, 시간, 카메라, 난이도와 게임 규칙을 바꾼다. 탄이 지나갈 뒤쪽까지 비운다. 지형과 규칙은 자동 복구하지 않는다.
+
+1. `node trials/addon-runtime/dosemark.mjs DosemarkLab lab`으로 새 폴더를 생성해 두 팩을 전용 월드에 적용한다. [정의](dosemark.mjs) · [시험 코드](dosemark-lab.js) · [기록](results/dosemark.json). 명령은 `/scriptevent aw:dosemark` 뒤에 적는다. `start`로 준비하고 `run`, `repeat`, `auto` 순서로 시험한다. 각 작업은 약 70초, 55초, 40초 걸린다. 마친 뒤 `flush`로 ContentLog의 `[dosemark]` 중 `done` 행을 확인한다. `repeat`는 쉬움, 보통, 어려움에서 여섯 속도별로 3회씩 쏜다. `auto`는 발사기 `power`, 탄 `power`와 배율을 나눠 대조한다. 첫 비행 틱의 속도는 다를 수 있어 연속 측정값을 남겼다.
+2. `v70two`, `steady`, `v120off`, `variable`을 한 번씩 실행하면 [배율 2](../../static/img/design/addon-runtime/dosemark/v70two.png), [고정 6](../../static/img/design/addon-runtime/dosemark/steady.png), [옛 필드가 false](../../static/img/design/addon-runtime/dosemark/v120off.png), [범위 6~7](../../static/img/design/addon-runtime/dosemark/variable.png)의 비교판이 된다. 왼쪽부터 속도는 0.5~3으로 0.5씩 증가한다. 청록색과 주황색의 합은 HP 감소를 반올림한 값이다. `clear`로 카메라·HUD와 소환 개체를 치운다. 첫 월드 `primary`는 789발이다. 두 번째 새 월드 `boundary`는 `start` 후 `window`로 엔티티 형식 1.26.39와 1.26.40을 90발로 대조한다. 콘텐츠 오류는 두 월드 모두 0건이었다.
+3. `node trials/addon-runtime/dosemark.mjs DosemarkReject reject`는 의도적으로 틀린 입력 여섯 가지만 담는다. 세 번째 새 월드에서 `/scriptevent aw:dosemark reject`, `/scriptevent aw:dosemark flush`로 정의 로드와 생성 결과를 확인한다. Log 오류 일곱 건에 Actor 요약 여섯 건이 이어진다. 경로를 뺀 진단과 생성 예외는 `errors`와 `invalid`에 있다. 발사 횟수에서 제외한다.
+4. `node trials/addon-runtime/dosemark.mjs Dosemark.mcaddon demo`는 [표적용 시연판](dosemark.js)이다. 별도 월드에 압축 안 두 팩을 풀어 적용했다. 앞이 빈 평지에서 `/scriptevent aw:dosemark place` 후 [활](../../static/img/design/addon-runtime/dosemark/arrow.png)과 [눈덩이](../../static/img/design/addon-runtime/dosemark/snow.png)를 한 번씩 썼다. [막힌 사선](../../static/img/design/addon-runtime/dosemark/blocked.png), 중복 설치 거부, `/scriptevent aw:dosemark clear`, 30초 타이머 후 재설치도 확인했다. 무기와 발사 동작은 제공하지 않는다. 표시는 한 틱 합산이며 원격 동시 사격과 OS 가져오기는 미측정이다.
+
+[네이티브 판독](../../native-notes/addon-runtime/dosemark.md) · [검사](../../scripts/dosemark.test.mjs)
