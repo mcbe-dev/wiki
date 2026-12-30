@@ -1,6 +1,6 @@
 // Beta-only pack. Gameplay and saves stay in the stable pack.
 import {world,system,ItemStack,ScriptEventSource} from "@minecraft/server";
-import {eventIn,eventOut,MARK,TAG,frame,changes,decodeEvent} from "./layout.js";
+import {eventIn,eventOut,MARK,TAG,frame,changes,decodeEvent} from "./scripts/layout.js";
 
 const views=new Map();
 function reply(v,kind,value=null) {

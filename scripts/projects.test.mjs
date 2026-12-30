@@ -18,13 +18,27 @@ test('every project has a release, a source folder and a listed page in both lan
 });
 
 test('release files carry the released version, a size and both labels', () => {
-  for (const [id, { version, files }] of Object.entries(releases)) {
+  for (const [id, { version, files, editions }] of Object.entries(releases)) {
     assert.match(version, /^\d+\.\d+\.\d+$/, id);
+    assert.equal(new Set(files.map(file => file.name)).size, files.length, id);
+    assert.deepEqual(new Set(files.map(file => file.edition)), new Set(editions ? Object.keys(editions) : [undefined]), id);
+    for (const { title, detail } of Object.values(editions ?? {})) {
+      assert.ok(title.ko && title.en && detail.ko && detail.en, id);
+    }
     for (const { name, size, label } of files) {
       assert.ok(name.includes(version), name);
       assert.match(name, /^[\w.-]+\.(mcworld|mcaddon)$/);
       assert.ok(size > 0, name);
       assert.ok(label.ko && label.en, name);
     }
+  }
+});
+
+test('each STARWELL edition offers both world modes and a standalone add-on', () => {
+  const { version, files } = releases.starwell;
+  for (const edition of ['standard', 'lite']) {
+    const base = 'Starwell-' + version + (edition === 'lite' ? '-lite' : '');
+    assert.deepEqual(files.filter(f => f.edition === edition).map(f => f.name),
+      [base + '-beta.mcworld', base + '-stable.mcworld', base + '.mcaddon']);
   }
 });

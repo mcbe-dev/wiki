@@ -3,8 +3,9 @@ import {fileURLToPath} from "node:url";
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
 import {createCanvas} from "@napi-rs/canvas";
 import {aura,cells,clouds,globe,lights,palettes,ring,sheets} from "./planet.mjs";
-const out="build/rp/textures/starwell/";
-if(fs.existsSync("build")) fs.rmSync("build",{recursive:true});
+import {out as build} from "./profile.mjs";
+const out=build+"rp/textures/starwell/";
+if(fs.existsSync(build)) fs.rmSync(build,{recursive:true});
 fs.mkdirSync(out,{recursive:true});
 let seed=314159;
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
@@ -240,7 +241,7 @@ paint("icon",128,128,(c,b,g)=>{
 // The mobile Open action shares a HUD channel with the movement controls.
 // Keep native hit testing, paint only the actions the game can use.
 for(const folder of ["gui/controls","ui"]) {
-  const dest="build/rp/textures/"+folder+"/";
+  const dest=build+"rp/textures/"+folder+"/";
   fs.mkdirSync(dest,{recursive:true});
   const save=(name,canvas)=>fs.writeFileSync(dest+name+".png",canvas.toBuffer("image/png"));
   const blank=(name,size=22)=>save(name,createCanvas(size,size));

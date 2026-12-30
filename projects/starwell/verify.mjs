@@ -8,13 +8,15 @@ import {cells,palettes,sheets} from "./planet.mjs";
 import {crossingMs,flightRange,lanes} from "./scripts/game.js";
 import {routes,routeZone} from "./scripts/progress.js";
 import {inputs,startSlot,virtualIndex} from "./scripts/layout.js";
-const get=ext=>readFileSync(new URL("./build/Starwell."+ext,import.meta.url));
+import {lite,out,title} from "./profile.mjs";
+import {expandUI} from "./ui-pack.mjs";
+const get=ext=>readFileSync(new URL(out+"Starwell."+ext,import.meta.url));
 const addon=unzipSync(get("mcaddon")),beta=unzipSync(get("mcworld"));
-const world=unzipSync(readFileSync(new URL("./build/Starwell-stable.mcworld",import.meta.url)));
+const world=unzipSync(readFileSync(new URL(out+"Starwell-stable.mcworld",import.meta.url)));
 const hasBeta=w=>Buffer.from(w["level.dat"]).includes(Buffer.from([1,8,0,...Buffer.from("gametest"),1]));
 assert.ok(hasBeta(beta) && !hasBeta(world));
-assert.equal(Buffer.from(beta["levelname.txt"]).toString(),"STARWELL");
-assert.equal(Buffer.from(world["levelname.txt"]).toString(),"STARWELL · Stable");
+assert.equal(Buffer.from(beta["levelname.txt"]).toString(),title);
+assert.equal(Buffer.from(world["levelname.txt"]).toString(),title+" · Stable");
 const parse=buf=>JSON.parse(Buffer.from(buf).toString());
 const bp=parse(addon["bp/manifest.json"]),rp=parse(addon["rp/manifest.json"]);
 const bridge=parse(addon["bridge/manifest.json"]);
@@ -41,7 +43,9 @@ for(const [prefix,folder,m] of [["bp","behavior_packs",bp],["rp","resource_packs
 assert.deepEqual(Object.keys(world).filter(k=>k.startsWith("db/")),["db/"]);
 assert.equal(Buffer.from(world["level.dat"]).readUInt32LE(4),world["level.dat"].length-8);
 for(const f of parse(addon["rp/ui/_ui_defs.json"]).ui_defs) assert.ok(addon["rp/"+f]);
-const ui=parse(addon["rp/ui/starwell.json"]);
+const packedUI=addon["rp/ui/starwell.json"];
+assert.ok(packedUI.length<600000,"UI exceeds 600 KB");
+const ui=expandUI(parse(packedUI));
 for(const [n,profile] of ["desktop","touch"].entries()) {
   const start=ui.launch.controls[3+n]["n"+(3+n)].controls[0].n0;
   assert.deepEqual(ui[profile+"Orbit"].from,start.offset);
@@ -62,17 +66,34 @@ for(const touch of [true,false]) {
   assert.equal(labels.includes("starwell.settingshint"),!touch);
 }
 for(const prefix of ["bp","rp"]) assert.deepEqual(parse(addon[prefix+"/texts/languages.json"]),locales);
+const labels=new Set(["pack.bp","pack.rp","pack.desc"]);
+(function visit(node){
+  if(!node || typeof node!=="object") return;
+  if(node.type==="label" && node.localize) labels.add(node.text.slice(9));
+  Object.values(node).forEach(visit);
+})(ui);
+const script=Buffer.from(addon["bp/scripts/main.js"]).toString();
 for(const locale of locales) {
-  assert.deepEqual(Buffer.from(addon["rp/texts/"+locale+".lang"]),readFileSync(new URL("./texts/"+locale+".lang",import.meta.url)));
+  const lang=Buffer.from(addon["rp/texts/"+locale+".lang"]).toString().trimEnd().split("\n");
+  assert.equal(lang.length,labels.size);
+  for(const key of labels) {
+    const suffix=lite && ["pack.bp","pack.rp"].includes(key)?" · Lite":"";
+    assert.ok(lang.includes("starwell."+key+"="+dictionary[locale][key]+suffix),locale+" "+key);
+  }
+  for(const value of Object.values(dictionary[locale])) assert.ok(script.includes(value),locale+" "+value);
 }
-assert.equal(Buffer.from(addon["bp/scripts/dictionary.js"]).toString(),"export default "+JSON.stringify(dictionary)+";\n");
-const sample=unzipSync(readFileSync(new URL("./build/Starwell-cursor-test.mcworld",import.meta.url)));
-const sampleBP=parse(sample["behavior_packs/Starwell/manifest.json"]);
-const sampleRP=parse(sample["resource_packs/Starwell/manifest.json"]);
-assert.notEqual(sampleBP.header.uuid,bp.header.uuid);
-assert.notEqual(sampleRP.header.uuid,rp.header.uuid);
-assert.equal(sampleBP.dependencies[0].uuid,sampleRP.header.uuid);
-assert.equal(parse(sample["resource_packs/Starwell/ui/chest_screen.json"]).small_chest_screen.should_steal_mouse,true);
+assert.deepEqual(Object.keys(addon).filter(k=>k.endsWith(".js")).sort(),["bp/scripts/main.js","bridge/scripts/virtual.js"]);
+assert.ok(!addon["rp/textures/starwell/icon.png"]);
+assert.deepEqual(addon["rp/pack_icon.png"],addon["bp/pack_icon.png"]);
+if(!lite) {
+  const sample=unzipSync(readFileSync(new URL(out+"Starwell-cursor-test.mcworld",import.meta.url)));
+  const sampleBP=parse(sample["behavior_packs/Starwell/manifest.json"]);
+  const sampleRP=parse(sample["resource_packs/Starwell/manifest.json"]);
+  assert.notEqual(sampleBP.header.uuid,bp.header.uuid);
+  assert.notEqual(sampleRP.header.uuid,rp.header.uuid);
+  assert.equal(sampleBP.dependencies[0].uuid,sampleRP.header.uuid);
+  assert.equal(parse(sample["resource_packs/Starwell/ui/chest_screen.json"]).small_chest_screen.should_steal_mouse,true);
+}
 assert.ok(!parse(addon["rp/ui/chest_screen.json"]).small_chest_screen.should_steal_mouse);
 const count=new Set();
 const deposits=Array.from({length:5},()=>[]);
@@ -188,6 +209,7 @@ for(const [texture,chains] of spun) {
     for(let key=name+0;!seen.includes(key);key=ui[key].next.slice(10)) seen.push(key);
     assert.deepEqual(seen,steps.map((_,i)=>name+i));
     for(const [i,[x,y]] of steps.entries()) {
+      assert.equal(ui[name+i].duration,sheets[name].seconds/steps.length,texture);
       assert.deepEqual(ui[name+i].from,[x,y]);
       assert.deepEqual(ui[name+i].to,[x,y]);
       assert.ok(x+sheets[name].size[0]<=width && y+sheets[name].size[1]<=height,texture);
@@ -201,5 +223,7 @@ const covers=(o,x=0,y=0)=>{
 };
 assert.deepEqual([0,1,2,3].map(k=>covers(ui["backdrop"+k])),[2,4,4,3]);
 assert.equal(covers(ui.pause),1);
-assert.ok(get("mcaddon").length<1000000);
+const limit=lite?600000:925000;
+assert.ok(get("mcaddon").length<limit,"Add-on exceeds "+limit+" bytes");
+assert.ok(Object.values(addon).reduce((sum,data)=>sum+data.length,0)<(lite?1200000:1550000),"Extracted size");
 console.log("Pack dependencies, textures, touch title, "+inputs.length+" inputs, world and size OK");

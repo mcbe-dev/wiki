@@ -5,10 +5,11 @@ import path from "node:path";
 import os from "node:os";
 import {fileURLToPath} from "node:url";
 import pngjs from "pngjs";
+import {out} from "./profile.mjs";
 
 const root=fileURLToPath(new URL(".",import.meta.url));
 const filesIn=dir=>fs.readdirSync(dir,{recursive:true}).map(f=>path.join(dir,f));
-export function optimizePng(files,source=false) {
+export function optimizePng(files,compression=["-o","4"]) {
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"starwell-png-"));
   try {
     // Validate the full batch before touching any original.
@@ -18,7 +19,6 @@ export function optimizePng(files,source=false) {
       return {file,original,candidate};
     });
     if(!jobs.length) return;
-    const compression=source?["-o","max","--zopfli"]:["-o","4"];
     const result=spawnSync("oxipng",[...compression,"--strip","safe","--threads","2","--quiet",...jobs.map(j=>j.candidate)],{encoding:"utf8"});
     if(result.error || result.status!==0) throw Error("oxipng failed. Check PATH. "+(result.error??result.stderr));
     let before=0,after=0;
@@ -41,8 +41,15 @@ export function optimizePng(files,source=false) {
 }
 
 export function optimizePacks() {
-  const files=["rp","bp","bridge"].flatMap(kind=>filesIn(path.join(root,"build",kind)));
-  optimizePng(files.filter(f=>f.endsWith(".png")));
+  const files=["rp","bp","bridge"].flatMap(kind=>filesIn(path.join(root,out,kind)));
+  const png=files.filter(f=>f.endsWith(".png"));
+  optimizePng(png);
+  if(process.argv.includes("--release")) {
+    // The four full-size globes did not shrink with Zopfli. Lite has different
+    // scanlines, so try those too. Keep only smaller, pixel-identical results.
+    const candidates=png.filter(f=>!/^globe\d+\.png$/.test(path.basename(f)) || process.argv.includes("--lite"));
+    optimizePng(candidates,["-o","max","--fast","--zopfli"]);
+  }
   const json=files.filter(f=>f.endsWith(".json"));
   let saved=0;
   for(const file of json) {
@@ -57,5 +64,5 @@ export function optimizePacks() {
 }
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  optimizePng(filesIn(path.join(root,"assets")).filter(f=>f.endsWith(".png")),true);
+  optimizePng(filesIn(path.join(root,"assets")).filter(f=>f.endsWith(".png")),["-o","max","--zopfli"]);
 }

@@ -4,7 +4,13 @@ import Translate from '@docusaurus/Translate';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import releases from '@site/projects/releases.json';
 
-type Release = { version: string; minEngine: string; files: { name: string; size: number; label: { ko: string; en: string } }[] };
+type Label = { ko: string; en: string };
+type Release = {
+  version: string;
+  minEngine: string;
+  editions?: Record<string, { title: Label; detail: Label }>;
+  files: { name: string; size: number; label: Label; edition?: string }[];
+};
 const registry = releases as Record<string, Release>;
 const repo = 'https://github.com/mcbe-dev/wiki';
 
@@ -15,15 +21,31 @@ export default function ProjectDownload({ id }: { id: string }): React.ReactElem
   const tag = `${id}-v${release.version}`;
   const anchor = 'release-' + id;
   useBrokenLinks().collectAnchor(anchor);
+  const links = (edition?: string) => release.files.filter(file => file.edition === edition).map((file, i) => {
+    const label = file.label[lang];
+    const size = Math.round(file.size / 1000) + ' KB';
+    const title = edition && release.editions?.[edition].title[lang];
+    return (
+      <a key={file.name} className={'button ' + (i ? 'button--secondary' : 'button--primary')}
+        aria-label={title ? `${title} · ${label} · ${size}` : undefined}
+        href={`${repo}/releases/download/${tag}/${file.name}`}>
+        <span>{label}</span> <span className="project-download__size">{size}</span>
+      </a>
+    );
+  });
   return (
     <div className="addon-download" id={anchor}>
-      <div className="project-download">
-        {release.files.map((file, i) => (
-          <a key={file.name} className={'button ' + (i ? 'button--secondary' : 'button--primary')} href={`${repo}/releases/download/${tag}/${file.name}`}>
-            {file.label[lang]} · {(file.size / 1024).toFixed(0)} KB
-          </a>
-        ))}
-      </div>
+      {release.editions ? (
+        <div className="project-editions">
+          {Object.entries(release.editions).map(([key, edition]) => (
+            <section key={key} aria-label={edition.title[lang]} className="project-edition">
+              <strong>{edition.title[lang]}</strong>
+              <div className="project-edition__detail">{edition.detail[lang]}</div>
+              {links(key)}
+            </section>
+          ))}
+        </div>
+      ) : <div className="project-download">{links()}</div>}
       <div className="addon-download__meta">
         v{release.version}
         {' · '}
