@@ -731,9 +731,9 @@ test("an unfinished goal opens its panel and says how, except during a trial",()
   g.goal=goals.findLastIndex(goal=>goal.how==="relic");
   g.records[0]=3;
   act(g,u,91,0);
-  assert.equal(u.note,ko("how.relicfull"));
+  assert.deepEqual([u.tab,u.note],[0,ko("how.relicfull")]);
   g.goal=goals.findIndex(goal=>goal.how==="research");
-  act(g,u,52,0);act(g,u,91,0);
+  act(g,u,50,0);act(g,u,52,0);act(g,u,91,0);
   assert.equal(u.tab,1);
   for(const lang of Object.values(dictionary)) for(const goal of goals) assert.ok(lang["how."+goal.how]);
 });
@@ -979,7 +979,7 @@ test("the longest lines stay inside their labels",()=>{
       [t("depthup",14,20,60,15),150,.85],[t("depth",15,20,60),150,.85],[t("prism","999.9M"),156,1.12],[t("prismkeep","999.9M"),156,1.12],
       ...["vowgain","vowowned","vowdouble"].map(key=>[t("vowcost",92,tool)+" · "+t(key),272,.92]),
       ...["relic.0","relic.1","relic.2","relic.3","setdone","trialwon","stars50","stars75","relicsall","goalsall"].map(key=>[t(key),176,1.4]),
-      ...["wrong","wrongmirror","how.burst","how.comet"].map(key=>[t(key),178,.95]),
+      ...["wrong","wrongmirror","how.burst","how.comet","how.relicfull"].map(key=>[t(key),178,.95]),
       ...["auto","manual","speed"].flatMap(k=>[[t(k)+"  +1500%",97,.89],[t("research",t(k),1500),178,.95]]),[t("cost",98),42,.92],
       ...goals.flatMap((goal,k)=>k<contractsFrom ? [] : [[t("nextgoal",t("goal."+k),goal.need,goal.need),178,.95]]),
       [t("vowfree"),272,.92],[t("goalrun"),264,1],[t("keeplist"),258,.92],[t("rarebonus"),42,.85],[t("tip"),272,.88],[t("chooseroute"),156,1.12],

@@ -226,8 +226,9 @@ function claim(g,s,now) {
       s.t("goalpaid",goal.chips,fmt(dust));
     accent(s,"G",now);
   } else if(!goal.contract) {
-    if(goal.tab!==undefined && !s.trial) s.tab=goal.tab;
-    s.note=s.t(goal.how==="relic" && g.records[g.zone]===3 ? "how.relicfull" : "how."+goal.how);
+    const full=goal.how==="relic" && g.records[g.zone]===3;
+    if(goal.tab!==undefined && !s.trial) s.tab=full ? 0 : goal.tab;
+    s.note=s.t("how."+(full ? "relicfull" : goal.how));
     hold(s,now);
     return "menu";
   } else {
