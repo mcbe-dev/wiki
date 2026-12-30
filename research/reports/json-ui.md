@@ -39,7 +39,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 91 |
-| 네이티브 참조 | 105 |
+| 네이티브 참조 | 109 |
 | 두 신호가 같은 행 | 6 |
 | 코드 표기 | 59 |
 | 바닐라 표기 | 2 |
@@ -49,8 +49,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 145 |
-| 추가 확인 후보 | 130 |
+| 재현 자료 경로 | 175 |
+| 추가 확인 후보 | 135 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -76,7 +76,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/alternatives](../../docs/json-ui/alternatives.mdx) | 0 | 0 | 2 | 1 | 0 | 0 |
 | [json-ui/bindings](../../docs/json-ui/bindings.mdx) | 2 | 14 | 6 | 3 | 0 | 0 |
 | [json-ui/checklist](../../docs/json-ui/checklist.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
-| [json-ui/collections-and-factory](../../docs/json-ui/collections-and-factory.mdx) | 2 | 5 | 6 | 4 | 0 | 0 |
+| [json-ui/collections-and-factory](../../docs/json-ui/collections-and-factory.mdx) | 2 | 5 | 7 | 5 | 0 | 0 |
 | [json-ui/community-reports-hud-and-expressions](../../docs/json-ui/community-reports-hud-and-expressions.mdx) | 0 | 4 | 1 | 7 | 0 | 0 |
 | [json-ui/community-reports-screens](../../docs/json-ui/community-reports-screens.mdx) | 0 | 5 | 0 | 17 | 0 | 0 |
 | [json-ui/community-reports-versions-and-bugs](../../docs/json-ui/community-reports-versions-and-bugs.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
@@ -88,11 +88,11 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/factory-synthesis](../../docs/json-ui/factory-synthesis.mdx) | 2 | 0 | 20 | 3 | 0 | 0 |
 | [json-ui/files-and-definitions](../../docs/json-ui/files-and-definitions.mdx) | 2 | 15 | 2 | 9 | 0 | 1 |
 | [json-ui/images-and-animation](../../docs/json-ui/images-and-animation.mdx) | 2 | 3 | 10 | 1 | 0 | 1 |
-| [json-ui/input-buttons-toggles](../../docs/json-ui/input-buttons-toggles.mdx) | 2 | 7 | 4 | 5 | 0 | 1 |
-| [json-ui/modifying-vanilla](../../docs/json-ui/modifying-vanilla.mdx) | 2 | 1 | 1 | 2 | 0 | 0 |
+| [json-ui/input-buttons-toggles](../../docs/json-ui/input-buttons-toggles.mdx) | 2 | 7 | 5 | 6 | 0 | 1 |
+| [json-ui/modifying-vanilla](../../docs/json-ui/modifying-vanilla.mdx) | 2 | 1 | 2 | 3 | 0 | 0 |
 | [json-ui/recipes-toast-and-widgets](../../docs/json-ui/recipes-toast-and-widgets.mdx) | 1 | 1 | 0 | 0 | 0 | 0 |
 | [json-ui/recipes](../../docs/json-ui/recipes.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
-| [json-ui/renderers/item](../../docs/json-ui/renderers/item.mdx) | 1 | 0 | 1 | 1 | 0 | 0 |
+| [json-ui/renderers/item](../../docs/json-ui/renderers/item.mdx) | 1 | 0 | 2 | 3 | 0 | 0 |
 | [json-ui/renderers/other](../../docs/json-ui/renderers/other.mdx) | 1 | 3 | 2 | 6 | 0 | 1 |
 | [json-ui/renderers/player-and-entity](../../docs/json-ui/renderers/player-and-entity.mdx) | 1 | 1 | 2 | 4 | 0 | 0 |
 | [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 1 | 2 | 1 | 3 | 0 | 0 |
@@ -118,7 +118,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/alternatives ([123](../../docs/json-ui/alternatives.mdx#L123))
 - json-ui/bindings ([263](../../docs/json-ui/bindings.mdx#L263), [357](../../docs/json-ui/bindings.mdx#L357), [367](../../docs/json-ui/bindings.mdx#L367))
 - json-ui/checklist ([19](../../docs/json-ui/checklist.mdx#L19), [56](../../docs/json-ui/checklist.mdx#L56))
-- json-ui/collections-and-factory ([62](../../docs/json-ui/collections-and-factory.mdx#L62), [343](../../docs/json-ui/collections-and-factory.mdx#L343), [396](../../docs/json-ui/collections-and-factory.mdx#L396), [406](../../docs/json-ui/collections-and-factory.mdx#L406))
+- json-ui/collections-and-factory ([62](../../docs/json-ui/collections-and-factory.mdx#L62), [343](../../docs/json-ui/collections-and-factory.mdx#L343), [396](../../docs/json-ui/collections-and-factory.mdx#L396), [406](../../docs/json-ui/collections-and-factory.mdx#L406), [454](../../docs/json-ui/collections-and-factory.mdx#L454))
 - json-ui/community-reports-hud-and-expressions ([61](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L61), [81](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L81), [104](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L104), [116](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L116), [179](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L179), [280](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L280), [282](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L282), [303](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L303))
 - json-ui/community-reports-screens ([16](../../docs/json-ui/community-reports-screens.mdx#L16), [33](../../docs/json-ui/community-reports-screens.mdx#L33), [42](../../docs/json-ui/community-reports-screens.mdx#L42), [50](../../docs/json-ui/community-reports-screens.mdx#L50), [63](../../docs/json-ui/community-reports-screens.mdx#L63), [65](../../docs/json-ui/community-reports-screens.mdx#L65), [75](../../docs/json-ui/community-reports-screens.mdx#L75), [77](../../docs/json-ui/community-reports-screens.mdx#L77), [101](../../docs/json-ui/community-reports-screens.mdx#L101), [125](../../docs/json-ui/community-reports-screens.mdx#L125), [146](../../docs/json-ui/community-reports-screens.mdx#L146), [164](../../docs/json-ui/community-reports-screens.mdx#L164), [165](../../docs/json-ui/community-reports-screens.mdx#L165), [172](../../docs/json-ui/community-reports-screens.mdx#L172), [181](../../docs/json-ui/community-reports-screens.mdx#L181), [182](../../docs/json-ui/community-reports-screens.mdx#L182), [195](../../docs/json-ui/community-reports-screens.mdx#L195), [197](../../docs/json-ui/community-reports-screens.mdx#L197))
 - json-ui/community-reports-versions-and-bugs ([29](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L29), [56](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L56), [70](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L70), [74](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L74), [110](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L110))
@@ -129,10 +129,10 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/factory-synthesis ([50](../../docs/json-ui/factory-synthesis.mdx#L50), [68](../../docs/json-ui/factory-synthesis.mdx#L68), [195](../../docs/json-ui/factory-synthesis.mdx#L195))
 - json-ui/files-and-definitions ([251](../../docs/json-ui/files-and-definitions.mdx#L251), [254](../../docs/json-ui/files-and-definitions.mdx#L254), [256](../../docs/json-ui/files-and-definitions.mdx#L256), [260](../../docs/json-ui/files-and-definitions.mdx#L260), [277](../../docs/json-ui/files-and-definitions.mdx#L277), [278](../../docs/json-ui/files-and-definitions.mdx#L278), [292](../../docs/json-ui/files-and-definitions.mdx#L292), [316](../../docs/json-ui/files-and-definitions.mdx#L316), [336](../../docs/json-ui/files-and-definitions.mdx#L336))
 - json-ui/images-and-animation ([52](../../docs/json-ui/images-and-animation.mdx#L52))
-- json-ui/input-buttons-toggles ([76](../../docs/json-ui/input-buttons-toggles.mdx#L76), [98](../../docs/json-ui/input-buttons-toggles.mdx#L98), [330](../../docs/json-ui/input-buttons-toggles.mdx#L330), [385](../../docs/json-ui/input-buttons-toggles.mdx#L385), [426](../../docs/json-ui/input-buttons-toggles.mdx#L426))
-- json-ui/modifying-vanilla ([276](../../docs/json-ui/modifying-vanilla.mdx#L276), [281](../../docs/json-ui/modifying-vanilla.mdx#L281))
+- json-ui/input-buttons-toggles ([76](../../docs/json-ui/input-buttons-toggles.mdx#L76), [98](../../docs/json-ui/input-buttons-toggles.mdx#L98), [330](../../docs/json-ui/input-buttons-toggles.mdx#L330), [385](../../docs/json-ui/input-buttons-toggles.mdx#L385), [426](../../docs/json-ui/input-buttons-toggles.mdx#L426), [455](../../docs/json-ui/input-buttons-toggles.mdx#L455))
+- json-ui/modifying-vanilla ([143](../../docs/json-ui/modifying-vanilla.mdx#L143), [297](../../docs/json-ui/modifying-vanilla.mdx#L297), [302](../../docs/json-ui/modifying-vanilla.mdx#L302))
 - json-ui/recipes ([429](../../docs/json-ui/recipes.mdx#L429))
-- json-ui/renderers/item ([48](../../docs/json-ui/renderers/item.mdx#L48))
+- json-ui/renderers/item ([50](../../docs/json-ui/renderers/item.mdx#L50), [66](../../docs/json-ui/renderers/item.mdx#L66), [74](../../docs/json-ui/renderers/item.mdx#L74))
 - json-ui/renderers/other ([24](../../docs/json-ui/renderers/other.mdx#L24), [71](../../docs/json-ui/renderers/other.mdx#L71), [77](../../docs/json-ui/renderers/other.mdx#L77), [130](../../docs/json-ui/renderers/other.mdx#L130), [131](../../docs/json-ui/renderers/other.mdx#L131), [139](../../docs/json-ui/renderers/other.mdx#L139))
 - json-ui/renderers/player-and-entity ([149](../../docs/json-ui/renderers/player-and-entity.mdx#L149), [160](../../docs/json-ui/renderers/player-and-entity.mdx#L160), [164](../../docs/json-ui/renderers/player-and-entity.mdx#L164), [220](../../docs/json-ui/renderers/player-and-entity.mdx#L220))
 - json-ui/screen-hosts-and-data ([144](../../docs/json-ui/screen-hosts-and-data.mdx#L144), [200](../../docs/json-ui/screen-hosts-and-data.mdx#L200), [333](../../docs/json-ui/screen-hosts-and-data.mdx#L333))

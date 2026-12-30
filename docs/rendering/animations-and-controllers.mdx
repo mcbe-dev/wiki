@@ -106,6 +106,38 @@ BP 컨트롤러는 `on_entry`와 `on_exit`에 슬래시 명령(`/say hi`), 엔�
 - `q.all_animations_finished`를 쓰고 즉시 반복되지 않도록 대기 루프 상태를 세 번째로 둔다.
 - 레버 같은 토글은 `up`, `down`, `pull_up`, `pull_down` 상태와 `q.property(...)` 전환을 쓴다. `q.all_animations_finished`는 한 프레임 깜빡임을 일으켜 `q.anim_time > N`이 더 나았다.
 
+import Handbell from '@site/src/examples/Handbell.mdx';
+
+### 연달아 눌러도 동작을 끝까지 재생하기
+
+**재생 중 들어온 입력을 한 번 더 보여 주려면 `on_entry`에서 입력 번호를 기억한다.** 문을 여는 동안 다시 눌러도 무시하려면 같은 대입문을 `on_exit`으로 옮긴다. 두 방식 모두 현재 동작이 끝날 때까지 기다린다.
+
+[같은 개체의 종 세 개](/img/design/addon-runtime/handbell-board.png)에 1.6초짜리 동일한 움직임을 넣었다. 빈손으로 16틱 간격으로 두 번 우클릭했다. 아래는 각 종이 처음 위치에서 올라간 높이로, 단위는 픽셀이다.
+
+| 표식 | [화면 04](/img/design/addon-runtime/handbell-double-04.png) | [화면 05](/img/design/addon-runtime/handbell-double-05.png) | [화면 11](/img/design/addon-runtime/handbell-double-11.png) |
+| --- | ---: | ---: | ---: |
+| 왼쪽 분홍 · 기본 `/playanimation` | 159 | 18 | 0 |
+| 가운데 청록 · `on_exit` | 158.5 | 139.5 | 0 |
+| 오른쪽 연두 · `on_entry` | 159 | 140 | 160 |
+
+![두 번째 입력 뒤 분홍은 아래로 돌아가고 청록과 연두는 아직 높은 위치다](/img/design/addon-runtime/handbell-double-05.png)
+
+처음 두 화면 사이에 분홍만 141픽셀 내려갔다. 청록과 연두는 19픽셀씩 내려갔다. 첫 동작 중 [세 번 눌러도](/img/design/addon-runtime/handbell-triple3-09.png) 청록은 한 번, 연두는 두 번 움직였다. [42틱 간격](/img/design/addon-runtime/handbell-split3-12.png)이면 세 종 모두 두 번 움직였다. 이 값은 간격을 두고 찍은 화면을 비교한 결과다. 매 프레임의 변화량은 알 수 없다.
+
+1. BP에서 상호작용할 때마다 동기화한 정수 `aw:ring`을 1 늘린다. 255 다음은 0이다.
+2. RP는 처음에 현재 번호를 기억한다. 대기 중 번호가 달라지면 동작을 시작한다. 한 번 재생하는 `pending`은 시작과 끝의 자세를 같게 만든다.
+3. `on_entry`에서 기억한 번호와 끝날 때의 번호가 다르면 대기로 돌아간 뒤 한 번 더 움직인다. 다음 재생 도중에 누르면 [그다음 한 번](/img/design/addon-runtime/handbell-extend-15.png)도 가능하다. `on_exit`에서 기억하면 나갈 때까지의 입력을 모두 처리한 것으로 친다.
+
+아래는 기존 정의에 합칠 부분이다. 모델, 텍스처, 키프레임은 [Handbell 생성기와 재현 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#handbell)에 있다.
+
+<Handbell />
+
+[스크립트 없는 예제](/img/design/addon-runtime/handbell-demo.png)는 새 시험 월드에 BP와 RP를 함께 적용하고 `/summon aw:handbell ~ ~ ~4 180 0`으로 불러온다. 가까이서 빈손으로 우클릭한다. 세 번 연달아 눌러 [두 번째 동작](/img/design/addon-runtime/handbell-taps-10.png)을 확인했다. 재입장 뒤 두 번 더 누르자 번호가 4, 5, 6으로 바뀌었다.
+
+**이 번호로 보상 횟수를 세지 않는다.** 매우 빠르게 여덟 번 누른 시험에서 실제 상호작용 요청은 네 건이었다. 클라이언트는 중간 번호를 건너뛸 수 있고 번호가 한 바퀴 돌면 차이를 구별하지 못한다. 게임 효과는 BP나 서버에서 처리한다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 마우스와 키보드로 측정했다. 비교용 개체의 기록에만 `@minecraft/server` 2.12.0을 썼다. 원격 서버, 모바일, 화면 밖 개체, 다른 명령 옵션은 미검증이다. [측정 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/handbell.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/handbell.md)
+
 ## 마지막 프레임 유지와 깜빡임
 
 - hold-on-last-frame은 불안정하다. 모든 본의 마지막 키프레임을 선형으로 하면 된다는 보고가 있고, `loop: "hold_on_last_frame"`이 마지막 자세를 유지한다.
@@ -132,7 +164,7 @@ BP 컨트롤러는 `on_entry`와 `on_exit`에 슬래시 명령(`/say hi`), 엔�
 - 애니메이션 속도: `anim_time_update: "query.anim_time + query.delta_time * 1.05"`(상수 대신 `query.ground_speed`도 가능).
 - 나머지는 `math.mod(a, b)`로 구한다. [Molang에서 거부되는 연산자](./molang.mdx#freezes-and-crashes)를 참고한다.
 - 끊김 없는 회전: Y 회전 키프레임 하나에 `math.mod(query.anim_time * 360, 360)`을 쓴다(빠르게 하려면 720). 0에서 360으로 가는 키프레임 루프는 끝과 시작 각도가 달라 튄다.
-- property 기반 부드러운 본 회전: pre-animation에서 `q.bone_orientation_trs(bone)`(`queryable_geometry` 필요, 특수 좌표계)로 `t.old_rotation`을 얻고 `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time)`로 한다. property 범위는 0~360이다. `q.bone_orientation_trs().r.y`는 -90~90(오일러)으로 제한되므로 완전한 360도 회전에는 z도 바꿔야 한다.
+- 속성으로 뼈의 회전을 부드럽게 바꾸는 방법이 보고됐다. `pre_animation`에서 `t.trs = q.bone_orientation_trs('bone'); t.old_rotation = t.trs.r.y;`로 각도를 얻고 `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time);`를 쓴다. 이 예에서 속성은 0~360°이고 오일러 Y값은 −90~90° 범위라서 한 바퀴를 표현하려면 Z도 조정한다 `{문서}`. [단일 모델에서 Z 회전을 읽은 시험](./particles.mdx#reading-the-angle-on-the-actor)에서는 `queryable_geometry`를 생략해도 첫 호출을 미루면 읽을 수 있었다. 이 시험은 Y축 보간을 다루지 않았다.
 - 무작위 대기는 [가끔 고개를 돌리는 대기 동작](#occasional-head-turns-during-idle)처럼 시작 전에 한 번씩 뽑는다.
 - 이징과 스냅: 한 본 채널 안의 축별 이징은 지원되지 않는다. Blockbench 키프레임이 0.833 등에 스냅되면 애니메이션 스냅 설정을 바꾼다(애니메이션 더블클릭). 인간형 애니메이션에서 머리·팔에 위치 키프레임을 두면 자세가 깨지니 위치 키를 지운다.
 

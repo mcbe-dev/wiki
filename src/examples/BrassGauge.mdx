@@ -1,0 +1,44 @@
+```js
+const now = '#item_durability_current_amount';
+const max = '#item_durability_total_amount';
+const stack = 'container_items';
+const detail = { binding_type: 'collection_details', binding_collection_name: stack };
+const cell = binding_name => ({
+  binding_type: 'collection', binding_collection_name: stack, binding_name, binding_condition: 'always',
+});
+const view = (source_property_name, target_property_name) => ({
+  binding_type: 'view', source_property_name, target_property_name, binding_condition: 'always',
+});
+
+function readAmount(source, stem) {
+  const bindings = [];
+  let previous = '0';
+  for (let bit = 14; bit >= 0; bit--) {
+    const weight = 2 ** bit;
+    const next = '#' + stem + bit;
+    const test = '(' + source + ' > ' + previous + ' + ' + (weight - 1) + ')';
+    bindings.push(view('(' + previous + ' + ' + weight + ' * ' + test + ')', next));
+    previous = next;
+  }
+  return bindings;
+}
+
+const stages = [...readAmount(now, 'br_current'), ...readAmount(max, 'br_total')];
+const amount = {
+  type: 'label', text: '#text', localize: false,
+  property_bag: Object.fromEntries(stages.map(b => [b.target_property_name, 0])),
+  bindings: [
+    cell(now), cell(max), ...stages,
+    view("('§r' + #br_current0 + ' / ' + #br_total0)", '#text'),
+    view('(' + max + ' > 0)', '#visible'),
+  ],
+};
+
+const readout = {
+  type: 'collection_panel', collection_name: stack, size: [92, 12],
+  controls: [{ row: {
+    type: 'panel', collection_index: 0,
+    bindings: [detail], controls: [{ amount }],
+  } }],
+};
+```

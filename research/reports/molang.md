@@ -12,14 +12,14 @@
 
 **완료 기준**  동일 모델에서 쿼리와 variable.is_first_person을 서로 다른 본에 연결한다. 카메라 전환·리로드 전후와 파일 형식별 결과를 기록한다.
 
-[molang.mdx L638](../../docs/rendering/molang.mdx#L638) · [animations-and-controllers.mdx L261](../../docs/rendering/animations-and-controllers.mdx#L261)
+[molang.mdx L676](../../docs/rendering/molang.mdx#L676) · [animations-and-controllers.mdx L293](../../docs/rendering/animations-and-controllers.mdx#L293)
 
 ## 본문 근거 신호
 
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 9 |
-| 네이티브 참조 | 0 |
+| 네이티브 참조 | 1 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 2 |
 | 바닐라 표기 | 0 |
@@ -29,18 +29,18 @@
 | 추론 표기 | 3 |
 | 실측과 버전 언급 | 5 |
 | 실측과 환경 언급 | 5 |
-| 재현 자료 경로 | 2 |
-| 추가 확인 후보 | 5 |
+| 재현 자료 경로 | 10 |
+| 추가 확인 후보 | 6 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [rendering/molang](../../docs/rendering/molang.mdx) | 1 | 9 | 0 | 5 | 0 | 0 |
+| [rendering/molang](../../docs/rendering/molang.mdx) | 1 | 9 | 1 | 6 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
-- rendering/molang ([64](../../docs/rendering/molang.mdx#L64), [117](../../docs/rendering/molang.mdx#L117), [638](../../docs/rendering/molang.mdx#L638), [649](../../docs/rendering/molang.mdx#L649), [656](../../docs/rendering/molang.mdx#L656))
+- rendering/molang ([64](../../docs/rendering/molang.mdx#L64), [117](../../docs/rendering/molang.mdx#L117), [325](../../docs/rendering/molang.mdx#L325), [676](../../docs/rendering/molang.mdx#L676), [687](../../docs/rendering/molang.mdx#L687), [694](../../docs/rendering/molang.mdx#L694))

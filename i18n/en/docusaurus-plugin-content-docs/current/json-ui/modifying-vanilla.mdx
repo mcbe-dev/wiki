@@ -12,6 +12,7 @@ sources:
 ---
 
 import HoverSlotExample from '@site/src/examples/HoverSlot.en.mdx';
+import Folio from '@site/src/examples/Folio.mdx';
 
 ## Concept: three ways to modify vanilla
 
@@ -120,6 +121,26 @@ How to read the examples above: use `control_name` when a control is the referen
 ```
 
 The core of the rules below is that for (1) and (2), if several packs write the same property only one remains, and only (3) accumulates.
+
+## Why a Classic inventory can reopen on the wrong tab in Pocket UI
+
+**Use the Classic UI profile when you need the bag to reopen as selected.** With Pocket selected and Classic contents substituted, choosing the bag still led back to the full catalog in Creative or the split view in Survival. This is the entire `ui/inventory_screen_pocket.json` used to reproduce the issue. The pack leaves the player's UI setting unchanged.
+
+<Folio />
+
+| Profile and mode | Selection | After closing and reopening |
+| --- | --- | --- |
+| Stock Classic, Creative | Split or bag | Kept [split](/img/design/addon-runtime/folio-classic-after-split.jpg) or [bag](/img/design/addon-runtime/folio-classic-after-bag.jpg) as selected |
+| Stock Pocket, Creative | Left inventory tab | [Kept the inventory tab](/img/design/addon-runtime/folio-pocket-after-inv.jpg) |
+| Pocket with the two variables, Creative | [Split](/img/design/addon-runtime/folio-two-split.jpg) or [bag](/img/design/addon-runtime/folio-two-bag.jpg) | [Full catalog](/img/design/addon-runtime/folio-two-after-bag.jpg) for both |
+| Classic, Survival | Bag | [Kept the bag](/img/design/addon-runtime/folio-scl-after-bag.jpg) |
+| Pocket with the two variables, Survival | Bag | [Split view](/img/design/addon-runtime/folio-spk-after-bag.jpg) |
+
+**Was the choice saved?** In Creative with the two variables applied, selecting split and then bag sent `InventoryLayout` 2 and 1 in the client's `SetPlayerInventoryOptions` packets. Both reopened on the catalog. Changing the UI profile back to Classic revealed the [saved bag view](/img/design/addon-runtime/folio-two-return.jpg). The [same view survived a world rejoin](/img/design/addon-runtime/folio-two-rejoin.jpg). Check the opening view and the stored selection separately.
+
+The outer screen was still `inventory_screen_pocket`. On this build the controller reads the saved value and then recalculates the initial layout for the Pocket profile. Setting `cache_screen` to [true](/img/design/addon-runtime/folio-on-after-bag.jpg) or [false](/img/design/addon-runtime/folio-off-after-bag.jpg) gave the same result. To support Pocket, keep its tab controls and style individual children.
+
+Measured with a mouse and keyboard in local flat worlds on Windows release 1.26.71.1 with experiments off. A separate lab used `@minecraft/server` 2.12.0 to check two marked items at zero-based slots 1 and 10. Both stayed in place across rejoining. The reproduction pack ships without scripts. Mobile touch, crafting tables, furnaces, other UI packs and remote servers are untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#folio) · [Record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folio.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/folio.md)
 
 ## Rules
 

@@ -427,6 +427,33 @@ Windows 정식판 1.26.71.1의 로컬 월드에서 실험 기능을 끄고 클�
 - 모바일에서 받을 수 있는 입력은 `menu_select`(탭)와 `menu_cancel`(뒤로 가기)뿐이므로, 키보드 단축키는 화면 버튼의 보조로만 쓴다.
 - 처음 호버를 없애고 방향키 이동은 남기려면, 버튼은 그대로 두고 보이지 않는 작은 버튼(`button_mappings` 없음)에 버튼들보다 큰 `default_focus_precedence`를 준다(6절, PC 실측). 버튼에 음수를 주는 방법은 서버 폼에서 이동을 막고 상자 화면에서는 호버를 없애지 못했다.
 
+import Reed from '@site/src/examples/Reed.mdx';
+
+### 인벤토리에서 숫자 키로 바꿀 수 없을 때
+
+**툴팁이 떠도 숫자 키가 참조하는 칸은 비어 있을 수 있다.** 생존 인벤토리를 열어 커서를 빈손으로 두고 가방의 아이템 위에서 4와 5를 따로 시험한다. 숫자 키가 핫바 내용을 바꾸는 동작과 손에 들 칸을 선택하는 동작은 구분한다.
+
+| 증상 | 먼저 볼 곳 |
+| --- | --- |
+| [4만 안 되고](/img/design/addon-runtime/reed-blind-i-inv4.jpg) [5는 된다](/img/design/addon-runtime/reed-blind-i-inv5.jpg) | `crafting.inventory_screen_base`의 `button_mappings`에서 입력 `button.slot4`가 대상 `button.slot_4`로 이어지는지 확인한다. 밑줄은 대상에만 있다. |
+| [강조와 툴팁](/img/design/addon-runtime/reed-quiet-i-inv4.jpg)이 뜨고 [마우스로 집히지만](/img/design/addon-runtime/reed-quiet-i-lift.jpg) 4와 5가 둘 다 안 된다 | `crafting.inventory_container_slot_button`에서 `button.container_slot_hovered`로 보내는 `pressed` 매핑을 확인한다. 실제 칸의 컬렉션 정보도 남긴다. |
+| [강조가 안 뜨고 클릭도 안 된다](/img/design/addon-runtime/reed-glass-i-before.jpg) | 칸 위를 덮은 버튼을 확인한다. `focus_enabled: false`인 버튼도 `button.menu_select`를 받으면 두 동작이 막혔다. 같은 크기에 같은 높이로 올린 [장식 패널](/img/design/addon-runtime/reed-shine-i-before.jpg)에서는 둘 다 됐다. |
+| [4를 눌렀는데 다섯째 칸](/img/design/addon-runtime/reed-front-i-inv4.jpg)으로 간다 | 중복 입력을 찾는다. 같은 배열에서 4를 `button.slot_5`로 보내는 행을 앞에 넣으면 다섯째, [뒤에 넣으면](/img/design/addon-runtime/reed-later-i-inv4.jpg) 넷째 칸으로 갔다. |
+
+[바닐라에서 4를 누르면](/img/design/addon-runtime/reed-plain-four.jpg) 인벤토리 22번과 핫바 3번이 교환됐다. 슬롯은 0부터 센다. 화면의 4번 매핑이나 버튼의 호버 매핑을 각각 지운 경우 4를 눌러도 이동 요청이 없었다. 두 팩 모두 [작은 상자](/img/design/addon-runtime/reed-quiet-c-box4.jpg)의 13번과 핫바 3번은 교환됐다. 상자 화면은 `common.inventory_screen_common`에 있는 별도 매핑을 쓴다.
+
+전체를 덮는 [`input_panel`](/img/design/addon-runtime/reed-empty-i-before.jpg)은 키 매핑이 없어도 이 시험에서 호버와 클릭을 막았다. 패널을 모서리 16×16픽셀로 줄이고 4를 `button.slot_5`로 보내는 전역 매핑을 넣자 [마우스로는 집혔지만](/img/design/addon-runtime/reed-small-i-lift.jpg) [4와 5 모두 다섯째 칸](/img/design/addon-runtime/reed-small-i-inv4.jpg)으로 보냈다. 크기를 유지한 채 [레이어만 106에서 6으로 낮춰도](/img/design/addon-runtime/reed-under-i-inv4.jpg) 4는 다섯째 칸으로 보냈다. 가리는 영역과 전역 매핑을 따로 확인한다. 일반 `panel`에 `button_mappings`를 넣은 대조군은 알 수 없는 속성이라는 UI 오류가 났다.
+
+Reed는 기본 정의에 4번 행과 호버 행을 한 줄씩 다시 넣는 예제다. 자기 팩에서는 필요한 쪽만 합친다. `remove`는 맞는 첫 행 하나를 지우므로 중복 행이 여러 개면 먼저 정리한다. `button_mappings` 전체를 대체하면 다른 키도 빠질 수 있다.
+
+<Reed />
+
+[예제와 재현 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#reed)에서 `Reed.mcpack` 하나를 새 월드에 적용했다. [사과를 가리키고](/img/design/addon-runtime/reed-stand-i-before.jpg) 1~9를 각각 눌러 [첫째](/img/design/addon-runtime/reed-stand-i-inv1.jpg)부터 [아홉째](/img/design/addon-runtime/reed-stand-i-inv9.jpg)까지 교환하고 같은 키로 되돌렸다. 18건 모두 수락됐다.
+
+4번 매핑만 빼는 팩을 함께 적용하고 `world_resource_packs.json`의 순서를 바꿨다. [Reed가 먼저](/img/design/addon-runtime/reed-ahead-i-inv4.jpg)이면 4가 됐고 [다른 팩이 먼저](/img/design/addon-runtime/reed-below-i-inv4.jpg)이면 4만 안 됐다. 바닐라와 크게 다른 화면이나 여러 팩을 쓰는 프로젝트에서는 실제 칸을 만드는 정의를 찾아 합친다.
+
+Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지 생존, 클래식 UI, 키보드와 마우스로 확인했다. 위의 서버 폼 실험과 환경이 다르다. 여기서는 진단 중 가방과 핫바의 물건이 바뀌어도 플레이어가 선택한 핫바 칸은 0번으로 유지됐다. 진단에만 `@minecraft/server` 2.12.0을 썼다. 원 질문의 팩이 없어 같은 증상을 따로 재현했다. 모바일, 게임패드, 원격 서버와 커스텀 키 설정은 미검증이다. [패킷·화면 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reed.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reed.md)
+
 ## StarLibV2의 클라이언트 검색 필터(SLB)
 
 StarLibV2(`jb-starlibv2`, GPL-3.0)는 입력창 글자로 서버 폼 버튼을 걸러 내는 방법을 쓴다. 기법만 다시 적었다.

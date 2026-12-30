@@ -1,0 +1,52 @@
+```json title="BP/entities/handbell.json → minecraft:entity"
+{
+  "description": {
+    "properties": {
+      "aw:ring": { "type": "int", "range": [0, 255], "default": 0, "client_sync": true }
+    }
+  },
+  "components": {
+    "minecraft:interact": {
+      "interactions": [{
+        "on_interact": { "event": "aw:ring", "target": "self" },
+        "interact_text": "action.interact.use",
+        "use_item": false,
+        "swing": true,
+        "cooldown": 0
+      }]
+    }
+  },
+  "events": {
+    "aw:ring": { "set_property": { "aw:ring": "math.mod(q.property('aw:ring') + 1, 256)" } }
+  }
+}
+```
+
+```json title="RP/entity/handbell.entity.json → minecraft:client_entity.description"
+{
+  "animations": {
+    "pending": "animation.aw.handbell.pending",
+    "ctrl_pending": "controller.animation.aw.handbell.pending"
+  },
+  "scripts": {
+    "initialize": ["v.pending_seen = q.property('aw:ring');"],
+    "animate": ["ctrl_pending"]
+  }
+}
+```
+
+```json title="RP/animation_controllers/handbell.controller.json → animation_controllers"
+{
+  "controller.animation.aw.handbell.pending": {
+    "initial_state": "idle",
+    "states": {
+      "idle": { "transitions": [{ "ring": "q.property('aw:ring') != v.pending_seen" }] },
+      "ring": {
+        "animations": ["pending"],
+        "on_entry": ["v.pending_seen = q.property('aw:ring');"],
+        "transitions": [{ "idle": "q.all_animations_finished" }]
+      }
+    }
+  }
+}
+```

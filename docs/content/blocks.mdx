@@ -453,7 +453,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 ### bone_visibility
 
-- `minecraft:geometry` 객체 안에 `{"identifier": ..., "bone_visibility": {...}}`로 쓰며 값은 boolean이나 Molang이다. 1.26.20 이상에서는 raw boolean이 `invalid string`으로 실패하므로 `"true"`/`"false"` 문자열이나 0/1을 쓴다(MCPE-238524). 키는 그 뼈 바로 아래 큐브만 제어하고 중첩 그룹은 무시하며 키 끝에 `*`를 붙이면 중첩 뼈도 포함된다(Windows 1.26.71.1에서 큐브 없는 부모 뼈에 붙이자 `bone ... is invalid`로 거부됐다 `{실측}`). 항목은 64개까지다 `{실측}`. 뼈 가시성은 퍼뮤테이션 사이에 누적되지 않으므로 발광이끼식 6면 블록은 64 퍼뮤테이션이 모두 필요하다.
+- `minecraft:geometry` 객체 안에 `{"identifier": ..., "bone_visibility": {...}}`로 쓰며 값은 boolean이나 Molang이다. 1.26.20 이상에서는 raw boolean이 `invalid string`으로 실패하므로 `"true"`/`"false"` 문자열이나 0/1을 쓴다(MCPE-238524). 큐브를 가진 뼈 이름을 정확히 적는다. 중첩 그룹과 `*` 접미사는 [오색 창문 실측](#hiding-nested-block-bones)에서 비교했다. 항목은 64개까지다 `{실측}`. 뼈 가시성은 퍼뮤테이션 사이에 누적되지 않으므로 발광이끼식 6면 블록은 64 퍼뮤테이션이 모두 필요하다.
 - 팩 크기: 모양마다 지오메트리를 하나씩 두는 대신, 블록 종류마다 모든 부품을 뼈로 가진 지오메트리 하나를 두고 퍼뮤테이션별 `bone_visibility`로 그 모양의 뼈만 켠다. 연결 모양 지오메트리 640개(큐브 3,808개, 서로 다른 큐브는 43개)가 든 파일 하나가 1,476 KB(메인 팩의 64.6%)였는데 뼈 방식으로 31 KB가 됐다. 식별자만 다른 지오메트리 세 개(161 KB)는 공유 지오메트리 하나(45 KB, 축소 뒤 약 6 KB)로 합쳤다. 게임에서 모양은 그대로였다 `{실측}`(2026-11-09). 암호화 팩에서 이 차이가 더 커지는 이유는 [팩 배포, 암호화, 난독화](../basics/pack-delivery-and-encryption.mdx)에 있다.
 - 용도: 화분에 꽃 보이기, 문/경첩, 케이크 단계, 횃불 벽 변형, 울타리 연결. 꽃 화분 예:
 
@@ -463,6 +463,30 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
   "flower": { "texture": "flower_1", "render_method": "alpha_test_single_sided" }
 }
 ```
+
+### 중첩된 블록 뼈 숨기기
+
+import Oriel from '@site/src/examples/Oriel.mdx';
+
+**그룹을 한꺼번에 숨기려면 큐브가 붙은 뼈마다 같은 조건을 준다.** 오색 창문은 블록 하나에 두 갈래로 뼈를 나눴다. 부모를 꺼도 자식의 큐브는 남는다.
+
+| 대조군 | 배치한 블록의 변화 |
+| --- | --- |
+| [모두 켜기](/img/design/addon-runtime/oriel-base.jpg) | 왼쪽부터 분홍 부모, 노랑 자식, 민트 손자, 보라 이웃, 파랑 이웃의 자식 |
+| [`bank` 끄기](/img/design/addon-runtime/oriel-parent.jpg) | 분홍만 사라졌다. 이름의 앞부분이 같은 `bank_trim`도 남았다. |
+| [`pane` 끄기](/img/design/addon-runtime/oriel-child.jpg) | 노랑만 사라졌다. [`leaf`를 끄면](/img/design/addon-runtime/oriel-grand.jpg) 민트만 사라졌다. |
+| [`holder` 끄기](/img/design/addon-runtime/oriel-empty.jpg) | 직접 붙은 큐브가 없는 부모다. 다섯 색이 그대로였다. |
+| [세 이름을 각각 끄기](/img/design/addon-runtime/oriel-chain.jpg) | 분홍·노랑·민트가 함께 사라지고 옆 갈래가 남았다. |
+
+**여기서 별표는 이름의 일부다.** [`bank*`라는 뼈가 없을 때](/img/design/addon-runtime/oriel-star.jpg)는 같은 키로 다섯 색 중 어느 것도 끄지 못했다. 보라 뼈의 이름을 `bank*`로 바꾸고 파랑 뼈의 부모 이름도 맞추자 [같은 키로 보라만 꺼졌다](/img/design/addon-runtime/oriel-literal.jpg). 그 자식인 파랑은 여전히 보였다. 하위 그룹까지 제어하려면 뼈 이름을 각각 적는다.
+
+<Oriel />
+
+BP의 `aw:phase` 상태에는 0, 1, 2, 3을 선언했다. 함께 움직일 뼈에 같은 식을 쓴다. 별도 시험에서는 하나의 블록에 네 색을 제어하는 비트 4개를 두고 16가지 조합을 모두 바꿨다. [마지막 조합](/img/design/addon-runtime/oriel-mask15.jpg)은 네 색이 꺼져도 식을 지정하지 않은 파랑이 남았다. [0으로 되돌리면](/img/design/addon-runtime/oriel-mask00.jpg) 전부 다시 보였다. 상태를 바꾸는 동안 블록 식별자는 같았다.
+
+오색 창문 예제는 상호작용할 때마다 컴포넌트가 상태를 한 단계 넘긴다. `/give @s aw:oriel 1`로 받아 [배치한 다음](/img/design/addon-runtime/oriel-open.jpg) 빈손으로 사용한다. [두 칸](/img/design/addon-runtime/oriel-left-off.jpg), [세 칸](/img/design/addon-runtime/oriel-right-off.jpg), [틀만 남은 상태](/img/design/addon-runtime/oriel-closed.jpg)를 거쳐 [다섯 칸](/img/design/addon-runtime/oriel-reopen.jpg)으로 돌아간다. 틀만 보일 때 월드를 닫으면 [다시 접속해도 그 상태가 유지됐다](/img/design/addon-runtime/oriel-kept.jpg). 선택 상자는 그대로여서 창이 모두 꺼져도 다시 누를 수 있다.
+
+Windows 정식판 1.26.71.1의 로컬 평지 월드에서 실험 기능을 끄고 확인했다. 블록 포맷 1.26.70, 지오메트리 1.21.0, 정식 `@minecraft/server` 2.12.0을 썼다. 월드에 놓인 블록으로 확인했다. 아이템 아이콘, 어태처블, 엔티티 렌더 컨트롤러, 모바일과 원격 플레이는 확인하지 않았다.
 
 ### 충돌/선택 박스
 
@@ -711,6 +735,32 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
 
+import Ohmprint from '@site/src/examples/Ohmprint.mdx';
+
+### 레드스톤 가루 위에 신호 세기 표시하기
+
+**숫자 0~15가 필요하면 기존 가루의 `redstone_signal`을 읽고 플레이어에게만 숫자 파티클을 띄운다.** [시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ohmprint)의 계측기를 `/give @s aw:ohmprint`로 얻어 손에 들고 줄 옆에서 가루를 바라본다. 시선에 가로놓인 직선의 같은 높이에서 좌우 최대 8칸씩 읽는다. 가루가 [끊기면 멈춘다](/img/design/addon-runtime/ohmprint/gap.png). 회로에 블록을 더 놓을 필요가 없다.
+
+![왼쪽 전원부터 가루 위에 15에서 0까지 한 칸씩 숫자가 떠 있다.](/img/design/addon-runtime/ohmprint/demo.png)
+
+시선이 닿은 한 칸만 읽는 코드는 다음과 같다. [통과 가능한 블록을 포함](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockraycastoptions?view=minecraft-bedrock-stable#includepassableblocks)해야 이 시험에서 받침 대신 가루를 찾았다. [상태 읽기](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getstate)의 결과가 0인 경우와 읽을 값이 없는 `undefined`를 구분한다. 대상이 없거나 청크가 내려가는 경우도 처리한다.
+
+<Ohmprint />
+
+- **회로가 달라지지 않았나?** 한쪽 전원, [반대쪽 전원](/img/design/addon-runtime/ohmprint/meter-reverse.png), [양쪽 전원](/img/design/addon-runtime/ohmprint/both.png), [전원 없음](/img/design/addon-runtime/ohmprint/meter-off.png) 순으로 두 번 시험했다. 각 조건에서 계측기를 들기 전·중·후에 읽은 16칸의 상태가 같았다. [전력 조회](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getredstonepower)와도 384회 모두 일치했다.
+- **표시는 얼마나 빠른가?** 시연판은 5틱마다 [플레이어 파티클](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#spawnparticle)을 만든다. 수명은 0.32초로 설정했다. 빠른 펄스를 기록하는 용도로는 부적합하다. [1인칭](/img/design/addon-runtime/ohmprint/front.png)에서는 가까운 숫자가 화면을 많이 차지할 수 있다.
+
+**리소스 팩만 쓸 때**는 강한 쪽을 알아보게 할 수 있었다. [가루의 면별 텍스처](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blocksjsonfilestructure?view=minecraft-bedrock-stable)에 대응하는 `redstone_dust_cross`, `redstone_dust_line`에 숫자 16장씩을 넣었다. 각 칸의 상태가 맞을 때만 아래 검사 줄을 연두색으로 바꿨다. 양털 줄은 위치 표시다.
+
+| 숫자 배열 순서 | 교차부의 무늬 | 전원을 옮기면 |
+| --- | --- | --- |
+| 0부터 15 | [전부 0](/img/design/addon-runtime/ohmprint/atlas.png) | [0은 그대로, 밝기 순서만 반대](/img/design/addon-runtime/ohmprint/atlas-reverse.png) |
+| 15부터 0 | [전부 15](/img/design/addon-runtime/ohmprint/reverse.png) | 이동 미측정 |
+
+직선에서는 숫자의 일부만 보였다. 별도 RP인 `OhmprintBand.mcpack`은 흰 바탕에 순수한 초록색 창을 그렸다. [낮의 화면](/img/design/addon-runtime/ohmprint/band.png)에서 이 창의 초록 채널 중앙값은 세기 0~12에서 0, 13·14·15에서 각각 6·27·49였다. [전원을 옮겨도](/img/design/addon-runtime/ohmprint/band-reverse.png) 같은 순서로 바뀌었다. 13은 거의 검게 보이므로 이 색만 보고 정확한 수치를 판정하기 어렵다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 기능 끔. RP 단독 시험과 안정 `@minecraft/server` 2.12.0을 쓴 계측기 시험을 분리했다. 다른 조명·렌더러, 원격 플레이어별 표시, 다른 RP 기법은 미측정이다. [화면과 로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/ohmprint.json) · [색 계산 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ohmprint.md)
+
 import TorchInput from '@site/src/examples/TorchInput.mdx';
 
 ### 레드스톤 횃불을 벽에 붙였을 때
@@ -751,7 +801,7 @@ import TorchInput from '@site/src/examples/TorchInput.mdx';
 
 ## 15. 블록으로 만드는 패턴
 
-- 문: `onPlayerInteract(event, definition)`에서 `permutation.withState`로 불리언 상태를 토글하고 `dimension.playSound(sound, block.center())`로 소리를 낸다. 파라미터 예는 `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`다. 열림/경첩은 `bone_visibility` Molang(`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`)으로 처리한다. 2칸 문은 멀티블록을 쓴다. 지오메트리는 base에 한 번 정의한다. 블록과 아이템은 `block_placer` + `replace_block_item`으로 합치고 `minecraft:is_axe_item_destructible` 태그를 쓴다.
+- 문: `onPlayerInteract(event, definition)`에서 `permutation.withState`로 불리언 상태를 토글하고 `dimension.playSound(sound, block.center())`로 소리를 낸다. 파라미터 예는 `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`다. 열림/경첩은 `bone_visibility` Molang(`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`)으로 처리한다. 2칸 문은 멀티블록을 쓴다. 지오메트리는 base에 한 번 정의한다. 블록과 아이템은 `block_placer` + `replace_block_item`으로 합치고 `minecraft:is_axe_item_destructible` 태그를 쓴다. 바닐라 문은 [열림과 광선 통과를 따로 확인](../scripting/world-and-dimensions.mdx#door-state-and-ray-clearance)한다.
 - 뚜껑문은 `onPlayerInteract({block, dimension})`에서 `block.permutation.withState("ns:open", !isOpen)`을 하고 `open.wooden_trapdoor`/`close.wooden_trapdoor`를 `block.center()`에 재생한다. 압력판은 `onStepOn`/`onStepOff`로 불리언을 토글하지만 높이 제약 때문에 얇은 판은 어렵다.
 - 반블록은 두 뼈를 가진 full-block 지오메트리 하나를 `vertical_half`로 전환하고 double 상태를 둔다. 바닐라 반블록 동작을 복제하려면 `minecraft:support {shape:"stair"}` + `minecraft:vertical_half`(cardinal/facing 트레이트 없이)를 쓴다. support는 퍼뮤테이션에 둘 수 없으니 겹반블록은 별도 블록 파일로 둔다. 겹치기는 스크립트가 필요하다. 방법 1: `ns:is_double_slab` 상태와 `beforeEvents.playerInteractWithBlock`에서 `minecraft:vertical_half`, `blockFace`, 들고 있는 아이템을 확인하고 `event.cancel = true` 후 `system.run`에서 `withState(state, true)`를 한다. 방법 2: 아이템 `"minecraft:block_placer": {"aligned_placement": true, "block": "...", "replace_block_item": true, "use_on": [{"tags": "q.any_tag('this_tag_should_not_be_used_on_any_block')"}]}`로 스스로 설치하지 않게 하고 아이템 커스텀 컴포넌트가 설치와 병합을 처리한다. 방법 3: 아이템 컴포넌트 `onUseOn`에서 `usedOnBlockPermutation`, `blockFace`, `faceLocation.y`를 보고 인접 칸에 반쪽을 놓는다(`faceLocation.y`는 y가 0 이하일 때 뒤집혀 있어 MCPE-236442 보정 필요). 26.20 이후 겹반블록 설치 시 유령 블록이 보인다.
 - 계단은 26.0 안정 트레이트(`placement_direction` + `vertical_half` + `corner_and_cardinal_direction`) 조합으로 40 퍼뮤테이션이 된다. UV lock은 UV 매핑만 바꾸고 회전된 계단에서 제대로 동작하지 않는다. 충돌은 다중 박스 두 개를 쓰고 선택 박스는 꽉 찬 큐브로 남는다. 계단 자기 코너링 버그는 MCPE-234801이다.

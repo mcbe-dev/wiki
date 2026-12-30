@@ -400,3 +400,163 @@
 ## clamp
 
 [고정 블록 위아래와 피스톤의 왕복](clamp.md)
+
+## cirrus
+
+[부모 입자의 이벤트 위치와 자식의 시간](cirrus.md)
+
+## first-ink
+
+[모달 폼을 열고 클릭하기 전에 문자 받기](first-ink.md)
+
+## twins
+
+[내용물을 건드리지 않고 큰 상자의 짝 추정하기](twins.md)
+
+## tread
+
+[차체 기준으로 전진과 후진 구별하기](tread.md)
+
+## pennant
+
+[입자 표식이 보이는 면과 방위각, 뼈의 Z축 회전](pennant.md)
+
+## fuse
+
+[발사체의 수명과 저장 제외를 나눠 읽기](fuse.md)
+
+## brass-gauge
+
+[상자 슬롯의 내구도 값과 막대 표시 조건](brass-gauge.md)
+
+## shutter
+
+[탄이 방패를 지나갈 때 검사하는 값](shutter.md)
+
+## skein
+
+[입자 좌표를 다시 쓰는 시점과 수명에서 복원한 번호](skein.md)
+
+## passlight
+
+[태그를 읽는 시점과 투사체로 입힌 피해](passlight.md)
+
+## quayside
+
+[빈 목록의 높이와 스크롤 막대 계산](quayside.md)
+
+## linen
+
+[입력 행 하나의 배경과 컨트롤 판독](linen.md)
+
+## braid
+
+[엔티티에서 선택한 부호와 입자의 초기 방향](braid.md)
+
+## ohmprint
+
+[레드스톤 가루의 상태값, 색, 텍스처 번호](ohmprint.md)
+
+## sill
+
+[가속 레일의 제동과 커스텀 수레 높이](sill.md)
+
+## folio
+
+[포켓 UI 프로필과 클래식 인벤토리의 첫 화면](folio.md)
+
+## leafmask
+
+[머리 장식의 잔디 무늬와 면별 UV](leafmask.md)
+
+## loupe
+
+[아이콘 너비와 슬롯 클릭 경계](loupe.md)
+
+## spool
+
+[움직이는 팔의 회전과 입자 쿼리의 평가 위치](spool.md)
+
+## caddy
+
+[엔티티 보관함의 열기, 호퍼와 사망 처리](caddy.md)
+
+## aftermark
+
+[투사체 이벤트를 보낸 개체와 예약 명령의 위치](aftermark.md)
+
+## brass
+
+[태그 조건과 입자·방출기의 만료 판독](brass.md)
+
+## widthline
+
+[투사체의 외형, 충돌 상자와 표적의 판정 여유](widthline.md)
+
+## carrack
+
+[Chest minecart display block, scale and persistent slots](carrack.md)
+
+## chimebell
+
+[Entity timer schemas, reinitialization and expiry](chimebell.md)
+
+## dosemark
+
+[Impact damage, legacy conversion and speed at contact](dosemark.md)
+
+## handbell
+
+[Finishing a motion under repeated input](handbell.md)
+
+## potpath
+
+[Target names and goal offsets for move_to_block](potpath.md)
+
+## gleam
+
+[Spell data, active colour and particle material comparison](gleam.md)
+
+## reed
+
+[Inventory number keys, hovered slots and blocking panels](reed.md)
+
+## quietmark
+
+[Repeated contacts, legacy damage and first allowed hits](quietmark.md)
+
+## jamb
+
+[Door pair reads, single-half writes and horizontal ray bounds](jamb.md)
+
+## tabor
+
+[Summon choices, cast signals and teleport timing](tabor.md)
+
+## cadence
+
+[Timer queues, interval rearming and after callbacks](cadence.md)
+
+## windrose
+
+[Equipment slots and first-person offhand poses](windrose.md)
+
+## plumb
+
+[Structure rotation, offsets and placement coordinates](plumb.md)
+
+## morsel
+
+[Food consumption, completion and item stack snapshots](morsel.md)
+
+## oriel
+
+[Literal bone names and nested block visibility](oriel.md)
+
+## azimuth
+
+[Camera replay and key validation](azimuth.md)
+
+## joint
+
+[Block connection policy and the current four directions](joint.md)

@@ -115,6 +115,37 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Other Block APIs**: `block.hasTag/getTags`, `getLightLevel()`/`dimension.getLightLevel(pos)` (stable), `getSkyLightLevel` (a downward raycast, not the sun position), `getRedstonePower`, `getMapColor()` (once beta, 0~1 RGB floats, undefined for many vanilla blocks; the `minecraft:map_color` component only for some blocks; a case of generating a static table of map colors for 1084 blocks), `getItemStack()` (pick-block), `localizationKey`, `SignComponent.setText(text, SignSide.Front)`/`setWaxed` (no glow setter), `isAir`, `isSolid` (still beta in 2026-11 so undefined in stable 2.11, and a single report that `isAir`/`isLiquid` are the same; no plan to stabilize - alternatives are `getBlockFromRay` with `includePassableBlocks:false` or an 8-corner raycast full-block check), `isValid`. The block collision box cannot be changed (use states/permutations), block dynamic tint is impossible (entity render controller), and explosion resistance is not exposed (table). `minecraft:replaceable` cannot be turned off by permutation. For connecting tables/chairs, `minecraft:connection_rule`.
 - **`setText()` round trip:** On Windows 1.26.70.3 (API 2.6.0), a standing sign accepted four lines of nine individually color-coded characters. `getText()` returned the original 111-character string, including formatting codes and line breaks. This does not measure display or the maximum length.
 
+#### Door state and ray clearance
+
+**Read `open_bit` to check a door.** If you already know the block is a vanilla door, use `block.permutation.getState('open_bit') === true`. The [26.70 change log](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog) documents a fix for the upper half always reporting closed. Both halves now report the same value. An open door can still intercept a ray along the side of the opening.
+
+Place [`jamb-pair.js`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/jamb-pair.js) beside the script below. It checks `upper_block_bit`, steps down if necessary and requires two halves of the same type. The `match` field compares the two open bits. Skip the decision if the neighbor is unavailable or the block is outside the supported set. Trapdoors and fence gates also have `open_bit`. Checking the state alone would include those blocks.
+
+<Jamb />
+
+`{measured}` Windows retail 1.26.71.1, local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. We placed oak, cherry, warped, dark oak, bamboo, copper, oxidized copper and iron doors in opposite orders in two fresh worlds. All 114 paired reads agreed.
+
+| Action | Observation |
+| --- | --- |
+| Manual use | For 28 non-iron interactions, `beforeEvents` showed the previous value and `afterEvents` showed the new value in the same tick. Both iron door attempts produced only a before event and left it closed. |
+| `setPermutation` on one half | Writing `open_bit` below changed both halves immediately. An upper-only `withState` produced the requested permutation, but installing it left both world values unchanged. Direction and hinge writes affected only the edited half. We read both positions immediately and six ticks after each of 192 writes across eight door types. |
+| Redstone | After adding or removing power on normally placed doors, tick 1 still showed the prior state and tick 6 showed the new one. In a separate oak test, **closing an open door by script and placing a redstone block beside it in the same tick** left it closed in all three trials, once observed through tick 120. In the other 37 trials the door was already closed or we waited at least one tick after closing. It opened two or three ticks after power placement. |
+
+**Trace the actual line to check for an obstruction.** This example casts north toward a door whose lower block is at `(0, -60, 0)` in a loaded flat area. Here `minecraft:cardinal_direction` was `east` and `door_hinge_bit` was `false`.
+
+<JambRay />
+
+| State | Center at x=0.5 | Edge at x=0.15 |
+| --- | --- | --- |
+| Closed | Hit | Hit |
+| Open | Through | Hit |
+
+We tested 25 offsets along two axes at both heights in an oak door. On the open panel side x=0.1825 hit and 0.1826 cleared it. Reversing the hinge made x=0.8174 clear and 0.8175 hit. We independently assigned directions and hinges to the two halves across 128 combinations twice. **Lower direction and upper hinge** matched all 256 observations. Changing `includePassableBlocks` left these door rays unchanged. At the center of an open fence gate, `false` passed through and `true` hit. A single line cannot establish clearance for an entire mob.
+
+![Aiming at the edge of an open door shows the lower half and the Y coordinate of its base.](/img/design/addon-runtime/jamb/edge.png)
+
+Enable the [Jamb reader BP](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jamb) and run `/scriptevent aw:jamb on`. [Open the upper half](/img/design/addon-runtime/jamb/used-upper.png) to see a brief interaction result. Move the crosshair from the [clear center](/img/design/addon-runtime/jamb/open-center.png) onto the panel to read it again. Run `/scriptevent aw:jamb off` to stop. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/jamb.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/jamb.md). Migrated saves, custom doors, touch clients and remote servers remain untested.
+
 #### Block lookup, fill, raycast
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: Returns a ListBlockVolume, iterated with `getBlockLocationIterator()` (a BlockVolume built from a small corner can produce relative coordinates so you must add the origin). An efficient way to find blocks in a range (`includeTypes`; a measurement where a `getBlock` loop took 9 seconds and `getBlocks` 3 seconds). It gives only a location iterator, so cache any Block references you need separately. `ListBlockVolume` is also used to detect blocks a player touched. A report in 2.8.0 that it returned a cut volume. A case where `containsBlock(volume, {blockFilter})` gave true without obsidian, and a bug where `excludeTypes` is wrong when a waterlogged stair is in the subchunk (MCPE-241274). `CompoundBlockVolume` cannot be passed to `containsBlocks`/`fillBlocks`. For simple volume checks, computing directly is faster than `isInside`.
@@ -136,6 +167,8 @@ function fix(hit){ const f = hit.faceLocation;
 - **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (signed displacement including contact, see the two-block door example below), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
 
 import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+import Jamb from '@site/src/examples/Jamb.mdx';
+import JambRay from '@site/src/examples/JambRay.mdx';
 
 #### Find the entity belonging to a two-block door
 
@@ -224,6 +257,31 @@ Call `remove()` in a writable phase only if `findDoorMarker(dimension, location,
 - **`player.camera`**: `setCamera("minecraft:free", {location, facingLocation, rotation, easeOptions:{easeTime, easeType:"Linear"}})` (a free camera does not follow dimension changes, so clear after moving and reapply; looking with `targetEntity`/`offsetFromTargetCenter` did not work), `setCamera("minecraft:first_person", {entityOffset, easeOptions})` (moves only the visual, the server eye height and interaction raycast stay, so there is no workaround other than `minecraft:scale`), `"minecraft:follow_orbit"` (`viewOffset`), `clear()` (only returns to the last client perspective and does not force first person; for first person use `setCamera('minecraft:first_person', {ease:{easeTime:0}})`), `fade({fadeColor, fadeTime:{fadeInTime, holdTime, fadeOutTime}})` (RGB only, no alpha, hold maximum ~10 seconds, minimum 0.5 seconds), `setFov` (about 30~110, ease options, no `getFov` to read the current FOV), `attachToEntity({entity, locator: EntityAttachPoint.Head})` (beta; only in third-person/orbit presets, so true first-person spectating is impossible, and a report that it did not work in 2026-04), `playAnimation(spline, options)` (Catmullrom/Linear splines; the game crashes if `rotationKeyFrames` is empty, "Linear needs at least 2 control points" actually needs 3, rotation interpolation does not take the shortest path so make yaw/pitch/roll continuous values (356, 360, 361...); clear may not erase the animation; initially position only), `addShake` (beta 2.11/26.50 preview; if missing, the npm types are old). In first person you can use only FOV, shake and fade. A free camera has no roll, but the Vector3 rotation keyframes of `camera.playAnimation` can give roll on a predetermined path (not possible while riding). A Catmullrom spline actually needs 4 control points, and the "move camera to point" method ignores rotation. The `control_scheme` of a camera preset is not applied, while the `/controlscheme` command is. The real camera position cannot be read (Molang `query.camera_rotation`, `distance_from_camera`). Documentation: `https://jaylydev.github.io/scriptapi-docs/latest/classes/_minecraft_server.Camera-1.html` , `https://learn.microsoft.com/en-us/minecraft/creator/documents/camerasystem/cameracommandintroduction?view=minecraft-bedrock-stable`
 - **Camera orbiting behind a form**: In `system.runInterval`, compute a position around the player every tick and call `player.camera.setCamera("minecraft:free", { location, facingEntity: player, easeOptions: { easeType: EasingType.Linear, easeTime: 0.5 } })`, then show the `ActionFormData`. When the form closes, call `system.clearRun` and `player.camera.clear()`. `{single report}`
 - **Ride camera**: To change the camera by script, the experimental camera features were needed, and repeated camera commands overwrite `/camera @s clear`. Following a fast mount with a free camera + teleport jitters (unresolved). The death camera cannot be removed (instant respawn + your own presentation). There is no clean way to force-close the inventory (damage/dimension change; `/camera fade` does not close it).
+
+#### Replaying a camera spline
+
+**When the angle changes in script but the view stays put, check how far apart the two starts were.** Calling `clear()` and setting `minecraft:free` again just before [`Camera.playAnimation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/camera?view=minecraft-bedrock-stable#playanimation) sometimes left the old direction visible. Keep the next request separately and start it after the first shot ends.
+
+`{measured}` Windows retail 1.26.71.1, fresh local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. Shot A rises vertically for five seconds at 0°. Shot B has a new angle on both rotation keys. The action bar reports the requested stage and elapsed script ticks. We identified the actual view by the wall in the centre. Blue is north, lime west, red south and yellow east.
+
+| Start of B | Request and visible wall |
+| --- | --- |
+| 40 ticks after A | A fresh path requested 90°. Both received keys also held 90°. [86 ticks into B](/img/design/addon-runtime/azimuth/b-fresh-3.png) the view was still blue, as for 0°. [Reusing the path](/img/design/addon-runtime/azimuth/b-shared-2.png) and [waiting five more ticks after clearing](/img/design/addon-runtime/azimuth/b-gap-2.png) also left blue visible in the sampled frames. |
+| 99 ticks | [Run 18](/img/design/addon-runtime/azimuth/b-bound3-2.png) requested 180° but still faced blue 48 ticks into B. |
+| 100 ticks | Two 90° requests showed lime with a [fresh object](/img/design/addon-runtime/azimuth/b-bound4-2.png) and blue with a [reused one](/img/design/addon-runtime/azimuth/b-bound20-2.png), both 48 ticks into B. This pair alone cannot establish object reuse as the cause. |
+| 120 ticks | [Run 23](/img/design/addon-runtime/azimuth/b-bound8-2.png) requested 90° and showed lime. The demo also applied its last pending request. |
+
+**To match ordinary horizontal yaw**, wrap `180 - yaw` into one revolution in this setup. Zero faced south with `setCamera` and north on this spline. The centre wall matched at four cardinal and six intermediate angles. Equal angles on both keys hold the view steady during the ascent. Use different angles to turn.
+
+import Azimuth from '@site/src/examples/Azimuth.mdx';
+
+<Azimuth />
+
+Start both progress and rotation at zero seconds and leave **more than 0.05 seconds** between adjacent keys. For each kind, 0.05 seconds threw and 0.051 seconds was accepted. This measures validation at the script boundary.
+
+The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#azimuth) accepts ordinary camera yaw. Leave at least three blocks of headroom. Run `/scriptevent aw:azimuth 0` and immediately repeat with 180 and 90. Only the [last pending request](/img/design/addon-runtime/azimuth/demo-next.png) [played](/img/design/addon-runtime/azimuth/demo-second.png) 120 ticks after the first start. `/scriptevent aw:azimuth stop` clears the camera and pending request. The current waiting period still runs out.
+
+The 120 ticks include a margin chosen for this sample. Script ticks and display time can diverge. The cause of the retained direction after receipt, non-horizontal rotations, mobile and remote play remain unverified. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/azimuth.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/azimuth.md)
 
 #### Debug shapes and TextPrimitive
 
@@ -672,6 +730,37 @@ At Y=200.5, all 13 sampled interior columns filled. At Y=201, the nearest block 
 ### Structure rotation and stair direction states
 
 Two dedicated worlds on Windows BDS 1.26.70.3 saved an oak stair and its east-adjacent gold block as a two-cell in-memory structure. `StructureManager.place` placed it at empty destinations with no rotation and with 90, 180, and 270 degree rotations. The stair's `weirdo_direction` read back as 0, 2, 1, and 3, respectively. `upside_down_bit` remained `false`. With no rotation and with 90 degrees, the stair occupied the placement origin and gold was at +X and +Z, respectively. With 180 and 270 degrees, gold occupied the origin and the stair was at +X and +Z, respectively. This result covers state and coordinate readback for the tested 2-wide, 1-deep structure.
+
+import PlumbPlace from '@site/src/examples/PlumbPlace.mdx';
+
+### Aligning a rotated structure
+
+To place the same shop on opposite sides of a road, **choose the doorway's destination and subtract the rotated offset of the doorway**. In these runs, `location` in [`StructureManager.place`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structuremanager?view=minecraft-bedrock-stable) was the minimum X, Y and Z corner of the box **after** rotation. A different block can land at that corner on each turn.
+
+![From left to right, 0, 90, 180 and 270 degrees. With the same minimum corner in each plot, only the last yellow doorway meets the white diamond.](/img/rendering/plumb/board-min.png)
+
+Let `W = structure.size.x` and `D = structure.size.z`. Count `(x,y,z)` in blocks from the minimum corner of the source, starting at zero. With north up, +X points right and +Z points down. The vertical offset stays `y`.
+
+| [StructureRotation](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structurerotation?view=minecraft-bedrock-stable) | New width × depth | Doorway X, Z offset |
+| --- | --- | --- |
+| `None` | W × D | `x, z` |
+| `Rotate90` | D × W | `D - 1 - z, x` |
+| `Rotate180` | W × D | `W - 1 - x, D - 1 - z` |
+| `Rotate270` | D × W | `z, W - 1 - x` |
+
+The yellow cell `(1,0,2)` in a 4×1×3 structure moves to `(0,0,1)` at 90°. To put it at `(-3,92,-5)`, place at `(-3,92,-6)`. The opposite corner is `(-1,92,-3)`. Each inclusive endpoint equals `min + size - 1`.
+
+![Subtracting the rotated doorway offset puts all four yellow cells under their white diamonds.](/img/rendering/plumb/board-pin.png)
+
+Use inclusive `plot.min` and `plot.max` coordinates. Copy [the geometry helpers](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/plumb/placement.mjs) to `placement.js`. Pass `anchor` as `{ local, target }`, both integer block positions. Omit it to [center the footprint](/img/rendering/plumb/board-center.png). If a horizontal margin has an odd number of spare cells, the extra cell goes to +X or +Z.
+
+<PlumbPlace />
+
+Call this in a writable phase for a small empty plot. It throws before placement if the box crosses a boundary or contains an occupied cell. Reads in unloaded chunks can also fail. For a batch, check every plot before writing any of them. Each call here checks one plot.
+
+**Measured scope.** Windows release 1.26.71.1 on local flat worlds with experiments off and stable `@minecraft/server` 2.12.0. We placed solid two-layer structures 128 times each with `createEmpty` and `createFromWorld`. Squares, rectangles, single rows, negative coordinates, crossings of zero and fractional inputs accounted for 5,424 cells. Their materials and positions matched the calculation immediately and two ticks later. `(-8.75,-23.75,-9.75)` gave minimum coordinates `(-9,-24,-10)`. Apply `Math.floor` to each player coordinate before planning. Mirrors, entities, animated placement and remote clients were outside the test.
+
+[Particle preview and reproduction steps](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/plumb) · [Coordinates at 90°](/img/rendering/plumb/preview-bounds-90.png) · [Placement log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/plumb-content.txt) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/plumb.md)
 
 ### A legacy block item in a structure chest
 

@@ -12,6 +12,7 @@ sources:
 ---
 
 import HoverSlotExample from '@site/src/examples/HoverSlot.mdx';
+import Folio from '@site/src/examples/Folio.mdx';
 
 ## 개념: 바닐라를 고치는 세 가지 길
 
@@ -120,6 +121,26 @@ Swap the position of the existing `#example_binding_1` and `#example_binding_2` 
 ```
 
 (1)과 (2)는 같은 속성을 여러 팩이 쓰면 하나만 남고, (3)만 누적된다는 것이 아래 규칙의 핵심이다.
+
+## 포켓 설정에서 클래식 인벤토리의 탭 선택이 풀릴 때
+
+**가방으로 다시 열려야 한다면 게임의 UI 프로필도 클래식으로 맞춘다.** 포켓 설정에서 화면 내용만 클래식으로 교체하면 가방을 선택해도 다음에 열 때 크리에이티브에서는 전체 목록, 서바이벌에서는 분할 화면이 나온다. 아래는 이 현상을 재현한 `ui/inventory_screen_pocket.json`의 전부다. 플레이어 설정은 바꾸지 않는다.
+
+<Folio />
+
+| UI 프로필과 월드 | 선택한 보기 | 닫고 다시 연 결과 |
+| --- | --- | --- |
+| 기본 클래식, 크리에이티브 | 분할 또는 가방 | [분할](/img/design/addon-runtime/folio-classic-after-split.jpg)과 [가방](/img/design/addon-runtime/folio-classic-after-bag.jpg) 각각 유지 |
+| 기본 포켓, 크리에이티브 | 왼쪽의 보관함 탭 | [보관함 탭 유지](/img/design/addon-runtime/folio-pocket-after-inv.jpg) |
+| 포켓에 위 두 변수만 적용, 크리에이티브 | [분할](/img/design/addon-runtime/folio-two-split.jpg) 또는 [가방](/img/design/addon-runtime/folio-two-bag.jpg) | 둘 다 [전체 목록](/img/design/addon-runtime/folio-two-after-bag.jpg) |
+| 클래식, 서바이벌 | 가방 | [가방 유지](/img/design/addon-runtime/folio-scl-after-bag.jpg) |
+| 포켓에 위 두 변수만 적용, 서바이벌 | 가방 | [분할 화면](/img/design/addon-runtime/folio-spk-after-bag.jpg) |
+
+**선택한 값은 어디에 남을까?** 크리에이티브에서 두 변수를 적용한 채 분할과 가방을 차례로 눌렀다. 클라이언트가 보낸 `SetPlayerInventoryOptions`의 `InventoryLayout`은 2와 1이었다. 두 번 모두 다시 열면 전체 목록이 나왔지만, 프로필을 클래식으로 돌리자 [가방이 나왔다](/img/design/addon-runtime/folio-two-return.jpg). [월드 재입장 뒤에도](/img/design/addon-runtime/folio-two-rejoin.jpg) 가방으로 열렸다. 화면에 처음 보이는 탭과 저장된 선택을 나눠서 확인한다.
+
+바깥 화면은 `inventory_screen_pocket`이다. 이 빌드의 컨트롤러는 포켓 프로필에서 저장값을 읽은 뒤 첫 레이아웃을 다시 계산한다. `cache_screen`을 [켜거나](/img/design/addon-runtime/folio-on-after-bag.jpg) [꺼도](/img/design/addon-runtime/folio-off-after-bag.jpg) 같은 결과였다. 포켓을 지원하려면 기본 탭을 유지한 채 필요한 자식만 꾸미는 쪽을 권한다.
+
+Windows 정식판 1.26.71.1의 로컬 평지에서 실험 기능을 끄고 마우스와 키보드로 측정했다. 진단용 `@minecraft/server` 2.12.0으로 1번과 10번 슬롯의 표식이 있는 아이템 두 개를 대조했다. 두 아이템은 재입장 뒤에도 같은 자리에 있었다. 배포용 재현 팩에는 스크립트가 없다. 모바일 터치, 제작대와 화로, 다른 UI 팩과 원격 서버는 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#folio) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folio.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/folio.md)
 
 ## 규칙
 

@@ -205,6 +205,65 @@ Basic form:
 - `can_always_eat: false` is ignored. It is a game bug that lets you eat even when full (MCPE-178647) `{community confirmed}`. On 1.26.65 a format 1.26.30 item was still eaten at hunger 20/20 `{measured}` ([record](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). In the 27.0.20 preview, food that also has `minecraft:use_modifiers` respects `can_always_eat: false` and cannot be eaten when full (MCPE-188410, changelog and a community test) `{community confirmed}`. The only workaround is to use `minecraft:food` (`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"` on a format `1.20.40` item, but custom components and composting stop working (composting by script).
 - The trim sound cannot be turned off (the chewing/drinking sound is decided by `minecraft:use_animation`). Putting block_placer and `minecraft:food` in one item made the texture invisible (no answer).
 
+import Morsel from '@site/src/examples/Morsel.mdx';
+
+#### Trigger an effect once after eating
+
+For food you define, register [`onConsume`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable) on an [item custom component](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/components-tutorial?view=minecraft-bedrock-stable). For vanilla food or items you cannot edit, filter `world.afterEvents.itemCompleteUse` by `event.itemStack.typeId` instead. Attach each effect to one handler. [`itemStopUse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstopuseafterevent?view=minecraft-bedrock-stable) also fires when the player releases early or switches slots.
+
+The [Morsel demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/morsel.js) shows a diamond to the player after they finish the apple from `/give @s aw:morsel_apple 1`. The variant below replaces **one designated test pad** with a diamond block. Register the `aw_morsel` icon in the RP, place smooth stone at `(-2, 63, -2)` in the Overworld and stand on it to eat. Relative coordinates in `source.runCommand` use the player who ate the food. At `(-1.3, 64, -1.7)` the block that changed was `(-2, 63, -2)`.
+
+<Morsel />
+
+<details>
+<summary>Compare the adjacent block and the target with the code above</summary>
+
+![Eating on the adjacent block leaves both smooth stone pads intact](/img/design/addon-runtime/morsel/adjacent.png)
+![Eating at the target changes only the designated pad](/img/design/addon-runtime/morsel/example.png)
+
+</details>
+
+[`minecraft:food`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_food?view=minecraft-bedrock-stable) and [`minecraft:use_modifiers`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_use_modifiers?view=minecraft-bedrock-stable) are sibling components. `use_duration` is in seconds. We used 1.6 seconds on Windows retail 1.26.71.1, item format 1.26.70, stable `@minecraft/server` 2.12.0, experiments off and one BP/RP pair per local single-player world. The table shows selected Survival cases. Inventory reads happened **during the callback**. The counters show Consume for `onConsume`, Complete for `itemCompleteUse` and Stop for `itemStopUse`.
+
+| Action | `onConsume` | `itemCompleteUse` | Inventory and pad |
+| --- | ---: | ---: | --- |
+| Finish the last apple, 3 trials | 3 | 3 | Empty hand, pad changed |
+| Eat one of three | 1 | 1 | Two left, pad changed |
+| Hold use to finish both apples, 2 trials | 4 | 4 | Empty hand, only first completion in each trial changed the pad |
+| Tap and release, 3 trials | 0 | 0 | Apple kept, 3 `itemReleaseUse` and 3 `itemStopUse` |
+| Switch to a stick 5 ticks after starting, 2 trials | 0 | 0 | Both apples kept, 2 stops and no releases |
+| Cancel in `beforeEvents.itemUse`, 3 trials | 0 | 0 | Apple kept, no start |
+| Omit the custom component, 2 trials | 0 | 2 | Global handler changed the pad |
+
+![One of three apples eaten, leaving two in the selected slot](/img/design/addon-runtime/morsel/stack.png)
+
+<details>
+<summary>Last serving, early release and slot switch</summary>
+
+![Finishing the last apple leaves an empty hand and a diamond block](/img/design/addon-runtime/morsel/last.png)
+![Releasing early produces a stop and leaves the pad intact](/img/design/addon-runtime/morsel/release.png)
+
+![The slot switch retains both apples and leaves the pad alone](/img/design/addon-runtime/morsel/swap.png)
+
+</details>
+
+**Read the consumed item's identity from the event.** Both the [`onConsume` argument](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcomponentconsumeevent?view=minecraft-bedrock-stable) and the [global completion event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcompleteuseafterevent?view=minecraft-bedrock-stable) carried the earlier ID and amount. The amount was 3 when the slot dropped to 2 and 1 when the last apple disappeared. With `using_converts_to` the last serving left a bowl in the player's hand while the event still named the food. In Creative, three completions across two trials left the original apple in place.
+
+<details>
+<summary>Bowl replacement and the standalone demo</summary>
+
+![One serving replaced with a bowl while both completion notifications fire](/img/design/addon-runtime/morsel/bowl.png)
+![An interrupted use keeps the apple in the demo](/img/design/addon-runtime/morsel/abort.png)
+![The standalone demo shows a diamond when the player finishes eating](/img/design/addon-runtime/morsel/demo.png)
+
+</details>
+
+One of 28 primary recordings ended 21 ticks after use started, before any end signal. The raw data retains it outside the totals. In the other 27 trials the 20 completions on foods with the component each triggered `onCompleteUse`, `onConsume` and `itemCompleteUse` once in the same tick. Awarding the same benefit in all three would duplicate it. Holding use can start another serving. The `can_always_eat: false` control was edible twice each at hunger 20 and 12 in this build.
+
+**Migrating old `on_consume` items takes two checks.** In a separate world both 1.16.100 foods failed registration with a diagnostic requiring 1.20.0 or later, including the control without old events. Moving to 1.26.70 and updating the use duration still left two separate schema errors for `minecraft:food.on_consume` and item-level `events`. Remove both keys and use a current handler. Older clients, other engine minimums, multiplayer and remote servers remain untested.
+
+[Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#morsel) · [Raw records and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/morsel.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/morsel.md)
+
 ### Cooldown
 
 - Set `category` and `duration` in seconds on `minecraft:cooldown`. The lasso in item format 1.26.70 used `aw_lasso` as its category and omitted `type`. Scripts read it with `player.getItemCooldown(category)` and start it with `player.startItemCooldown(category, ticks)` (category is any string and need not be defined beforehand). Use your own category, not `wind_charge`. Items of the same category share the cooldown, so using the item name as the category is recommended. A `type: "attack"` cooldown is accepted in format 1.21.120/1.21.130 and was rejected in 1.20.80.
@@ -391,13 +450,36 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ### Binding and position
 
-- If the item does not attach to the hand and appears at the feet or floats, the geometry bone has no binding. Give `"binding": "q.item_slot_to_bone_name(c.item_slot)"` (works for both main hand and offhand) or `"'rightitem'"` with the edit binding of Blockbench (Element > Binding) or on the root bone of the geo file (for example `root_item`). Binding needs geometry format_version 1.16 or higher. For back/body attachment bind to `body`. The player arm bone is `rightArm` (not "right arm"), and if the parent bone name is wrong it does not follow the arm animation. `{community confirmed}`
+- If the item does not attach to the hand and appears at the feet or floats, check the geometry bone's binding. Use `"binding": "q.item_slot_to_bone_name(c.item_slot)"` to follow the equipped hand, or `"'rightitem'"` to keep it on the right. Edit the binding in Blockbench (Element > Binding) or edit the root bone of the geo file (for example `root_item`). Binding needs geometry format_version 1.16 or higher. For back/body attachment bind to `body`. The player arm bone is `rightArm` (not "right arm"), and if the parent bone name is wrong it does not follow the arm animation. `{community confirmed}`
 - Use only one of `binding` and setting the arm bone name as parent (a case fixed an attachable floating in the world with `binding`). A held 3D model must be in Bedrock Entity format in Blockbench. `binding` accepts Molang, so it can attach per view as in `c.is_first_person ? 'head' : 'rightitem'`, and there is also a case of binding an offhand item to the head.
 - If a 2D icon shows instead of 3D, check whether you used the plural key `"render_controllers": [...]` and whether the same ID is in the render controller file. The broken UV after "import as attachable" was because Blockbench exported the UV size as 32x32 instead of 64x64.
 - There is a report that giving an attachable `min_engine_version >= 1.17.0` turns the attachable off. `{conflict}`
 - First person and third person have different coordinate systems. In the attachable `scripts.animate` you must use `c.is_first_person`/`context.is_first_person`, and `query.is_first_person` and `variable.is_first_person` do not work (negate with `!`). Giving the rotation/position of the bone `rightItem` as `c.is_first_person ? a : b` is also correct. The Blockbench first-person preview is only a starting point, so fit each axis in game by binary search and check with `/reload all`. Example values: root bone third person `rotation [90,0,0]`, `position [0.5,22.5,-0.5]`, first-person root rotation -180, third person 0.
 - `item_display_transforms` (the Blockbench Display panel) has no effect on attachables. Attachable bones are relative to the player bones, so only rotation shows, and position and scale are given by first-person/third-person animations. Block-style `display` transforms apply only to block items. To make the first-person and third-person models different you need an attachable.
 - To make it bigger, use an animation that scales the bone. If the attachable is transparent with no error, check the default material (`entity_alphatest`), and the `texture` field of the geo must point to a texture key defined in the attachable (for example `"default"`).
+
+### Holding the same attachable in both hands
+
+import Windrose from '@site/src/examples/Windrose.mdx';
+
+**Check equipment, binding and camera pose separately.** We used `/give @s aw:windrose 2` to get two copies of one item and moved one into the [offhand slot](/img/design/addon-runtime/windrose-show-on-ui.jpg). A model appeared in each hand in both [first person](/img/design/addon-runtime/windrose-show-first.jpg) and [front third person](/img/design/addon-runtime/windrose-show-front.jpg). The packs leave the player definition intact. If both disappear, check [Hide Hand](../rendering/attachables-and-items.mdx) first. Here `gfx_hidehand` was 0.
+
+| Symptom | Where to look | Windrose control |
+| --- | --- | --- |
+| You cannot drop the icon into the offhand slot | `minecraft:allow_off_hand` on the BP item | A mouse transfer worked with `true`. With the component [omitted](/img/design/addon-runtime/windrose-omit-ui.jpg) or [set to false](/img/design/addon-runtime/windrose-false-ui.jpg), the cursor retained the item and no transfer request went to the offhand slot. |
+| The model appears in an empty main hand | The root bone's `binding` in the RP geometry | With only the offhand occupied, [a fixed `'rightitem'`](/img/design/addon-runtime/windrose-pinned-front.jpg) put it on the right hand. [The slot query](/img/design/addon-runtime/windrose-solo-front.jpg) put it on the left. |
+| The model floats over the body | Missing root `binding` | Omitting the binding with the same pose put the model [over the face in front view](/img/design/addon-runtime/windrose-loose-front.jpg). The position depends on the mesh. |
+| Two models appear in third person but only one in first person | `context.is_first_person` and `context.item_slot` | [Reusing the main-hand pose](/img/design/addon-runtime/windrose-same-first.jpg) lost the offhand markers in first person. [Third person](/img/design/addon-runtime/windrose-same-front.jpg) still showed both. |
+
+The `socket` bone selects the attachment point. The query maps `main_hand` to `rightitem` and `off_hand` to `leftitem`. The `grip` bone positions the model and rotates it around the handle. Below are the BP item, the bone list with cubes omitted and the actual pose animation. With `menu_category` omitted, the lab created the items from script but `/give` returned a syntax error. The standalone pack sets `category` to `items`. In the attachable, map `pose` to `animation.aw.windrose.pose` in `animations` and add `"pose"` to `scripts.animate`.
+
+<Windrose />
+
+**Mark asymmetric parts with different colors and check the front view.** In the [base model](/img/design/addon-runtime/windrose-dual-front.jpg), both hands show pink then mint from left to right on screen. Setting the Y rotation of `wing` to `context.item_slot == 'off_hand' ? 180.0 : 0.0` [reverses that order on just the offhand](/img/design/addon-runtime/windrose-turn-front.jpg). This also turns the front of that part to the back.
+
+These values depend on the size and pivots of the model. Start with the handle. Use [temporary cubes eight units apart](/img/design/addon-runtime/windrose-grid-first.jpg) to locate points in view. Here horizontal bars mark positive Z and the mint row is at Y=32. Remove the grid and adjust depth and tilt with the actual model.
+
+Tested on Windows release 1.26.71.1 in local Survival with experiments off, Classic UI, mouse and keyboard. The item uses format 1.21.60, the geometry 1.16.0 and the attachable 1.10.0. The [earlier failure](../design/content-rendering-claims.mdx#8-attachables) and [later success](../design/content-rendering-claims.mdx#19-attachables-and-the-player) used different conditions. This test cannot identify the earlier cause. Other player models, mobile, remote servers and using both items were outside the test.
 
 ### Animation
 
@@ -416,8 +498,8 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ### Offhand and position problems
 
-- An offhand attachable showing in the main hand is because the animation is relative to the main hand. Split with `c.item_slot == 'main_hand'` / `'off_hand'`. The first-person hold animation is not mirrored for the offhand and may be off screen, so move the root bone up about 12px in a separate offhand animation. To hide the first-person offhand model, scale it to 0 when `c.item_slot=='off_hand' && c.is_first_person`. The totem `animation.leftblock.first_person_wield` forces offhand placement.
-- There is a report that custom offhand attachables are not rendered in first person (seems to be special engine handling, not resolved).
+- If the offhand model appears on the right, inspect the root binding before tuning the animation. Split the poses using `c.item_slot == 'main_hand'` and `c.item_slot == 'off_hand'`. One community suggestion raises the root about 12 units for the offhand. The required offset depends on the pivots. To hide the first-person offhand model, scale it to 0 when `c.item_slot=='off_hand' && c.is_first_person`. The totem `animation.leftblock.first_person_wield` forces offhand placement.
+- A report describes custom offhand attachables disappearing in first person. [Windrose](#holding-the-same-attachable-in-both-hands) reproduced a missing model with a shared pose and restored it by adjusting the offhand transform.
 - With the offhand experiment (`offhand_parity`) on, an item without `minecraft:allow_off_hand` goes in the offhand regardless of format_version (checked 1.26.10, 1.26.70 and 1.27.0), and `false` blocks it. Both the F key and `setEquipment` follow this value `{measured}` (2026-12-07, measured on Windows Preview 27.0.20 because no 26.70 build was left). On release 1.26.65 without the experiment, a custom item without the component and a stick did not go in the offhand `{measured}`.
 - In the same preview, custom items and blocks show wrong offhand transforms (position and rotation), and some items appear to have no left-hand transform defined. `{single report}`
 - Hand swapping in 26.70 stable works without the experiment for items that already go in the offhand (shields, maps, nautilus shells) `{single report}`.

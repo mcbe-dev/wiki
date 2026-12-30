@@ -1,0 +1,30 @@
+```js
+import { world, StructureRotation } from "@minecraft/server";
+import { center, fits, pin } from "./placement.js";
+
+const rotations = [
+  StructureRotation.None, StructureRotation.Rotate90,
+  StructureRotation.Rotate180, StructureRotation.Rotate270,
+];
+
+export function placePlot(dim, structure, plot, degrees, anchor) {
+  const box = anchor
+    ? pin(structure.size, anchor.local, anchor.target, degrees)
+    : center(structure.size, plot, degrees);
+
+  if (!fits(box, plot)) throw new RangeError("Outside plot");
+  const { min, max } = box;
+  for (let y = min.y; y <= max.y; y++)
+    for (let z = min.z; z <= max.z; z++)
+      for (let x = min.x; x <= max.x; x++)
+        if (!dim.getBlock({ x, y, z })?.isAir)
+          throw new Error("Occupied or unavailable");
+
+  world.structureManager.place(structure, dim, min, {
+    rotation: rotations[degrees / 90],
+    includeBlocks: true,
+    includeEntities: false,
+  });
+  return box;
+}
+```

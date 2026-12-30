@@ -361,8 +361,34 @@ On attachables use the `entity_alphatest_glint` material or `minecraft:glint` (a
 
 - Animating an item texture is impossible. Imitate it with bone visibility animation, render controller texture swaps, or an animated block that cannot be placed.
 - There is a report (2026-01) that custom materials on attachables are not respected.
-- Fields such as `light_color_multiplier`, `overlay_color` and `held_item_ignores_lighting` of a render controller do not work on attachables. There was no answer on changing an attachable's color with `color` or `overlay_color`.
+- Some reports describe `light_color_multiplier` and `held_item_ignores_lighting` having no effect on attachables. For the tested `color` and `overlay_color` combinations, see [the headpiece comparison](#grass-on-selected-faces).
 - A note (2025-10) says `uv_anim` does not work on attachables, while a note (2026-06) says a flipbook works with `uv_anim` in the attachable render controller (`offset: [0,"math.mod(math.floor(query.life_time*12),12)/12"]`, `scale:[1,"1/12"]`) or with a per-frame texture array; they disagree (`{conflict}`, the latest report says it works).
+
+## Grass on selected faces
+
+import Leafmask from '@site/src/examples/Leafmask.mdx';
+
+**Map only the chosen faces to a grassy side texture.** If you already have separate models for each face, point the two sides you want to `textures/blocks/grass_side_carried`. Use `grass_carried` for the top and `dirt` for the remaining faces. In the [four rotations](/img/design/addon-runtime/leafmask/leaves.png) only the two outer stands show a green fringe facing the camera. The face names are local to the cube and turn with the head. `{measured}`
+
+![From left to right, soil, a complete grassy side, a gray fringe with a gap below, and a custom texture](/img/design/addon-runtime/leafmask/stock.png)
+
+**Using `grass_side` on its own** left a gray strip with the stand visible below it, as shown on the third stand. To choose your own color, paint the fringe and dirt on one tile as on the right, or draw a transparent PNG over the soil. In the [layered version](/img/design/addon-runtime/leafmask/trim.png) only `north` and `east` appear in the second cube's `uv` object. Its `inflate` is 0.08. A separate render controller draws the fringe geometry with its own texture. `{measured}`
+
+The [single cube](/img/design/addon-runtime/leafmask/turn.png) below uses a 32×32 PNG with soil at top left, a grassy side at top right and the top surface at bottom left. The `head` bone pivots at `[0, 24, 0]`. The first snippet is one entry in `cubes`. In a test world with just `LeafmaskGrass.mcpack`, the command replaces the closest husk's existing headgear.
+
+<Leafmask />
+
+In the [rig check](/img/design/addon-runtime/leafmask/rig.png), the two middle cubes with explicit binding and a pivot at the origin appeared near the feet. This test changed the pivot and binding together. `{measured}`
+
+In the [attachable description](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/attachablereference/examples/attachabledefinitions/attachable) we used `aw:leafmask_grass` as `identifier` and `minecraft:grass_block` as `item`. Compare the husks [before](/img/design/addon-runtime/leafmask/unworn.png) and [after](/img/design/addon-runtime/leafmask/worn.png) equipping the block. On stands, using [a separate identifier](/img/design/addon-runtime/leafmask/linkedproof.png) and [the same identifier as the grass block](/img/design/addon-runtime/leafmask/match.png) gave identical images. Lime floor tiles confirm that `hasitem` matched the head slot. `{measured}`
+
+**Check the main hand too.** Replace the string in `render_controllers` with `{ "controller.render.aw_leafmask.baked_base": "c.item_slot == 'head'" }`. Yellow tiles indicate grass in the main hand and none on the head. [Without this check](/img/design/addon-runtime/leafmask/unguarded.png), merely holding grass also displayed a headpiece. With the check, [hand only](/img/design/addon-runtime/leafmask/guarded.png), [head only](/img/design/addon-runtime/leafmask/grass.png) and [both slots](/img/design/addon-runtime/leafmask/both.png) were distinct. Apply the same condition to each layer. `{measured}`
+
+**Color controls.** For [`entity_alphatest`](/img/design/addon-runtime/leafmask/entity.png) and [`armor`](/img/design/addon-runtime/leafmask/armor.png) the left three stands used plain gray, green `overlay_color` and green `color` in that order. The RGB medians at the fringe remained neutral on all three. [Isolating the gray fringe](/img/design/addon-runtime/leafmask/fringe.png) also left it gray. [Applying a green PNG](/img/design/addon-runtime/leafmask/layers.png) at the same position showed green on both materials. `{measured}`
+
+Tested in local Creative worlds on Windows retail 1.26.71.1 with experiments off. The standalone RP and the BP/RP [two-item sample](/img/design/addon-runtime/leafmask/custom.png) contain no scripts. Only the lab used stable `@minecraft/server` 2.12.0 for 40 equipment checks on [husks](/img/design/addon-runtime/leafmask/mob.png) and stands. Automatic biome tinting, other materials and remote clients remain untested.
+
+[Reproduce and build both samples](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#leafmask) · [Generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/leafmask.mjs) · [Equipment and pixel log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/leafmask.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/leafmask.md)
 
 ## Glow
 

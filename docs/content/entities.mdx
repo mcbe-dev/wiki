@@ -176,11 +176,61 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
 - `minecraft:timer`는 엔티티당 하나만 유효하다. 다른 그룹에 있어도 나중 것이 앞의 것을 덮어쓴다. 우회법은 `minecraft:ageable`(`is_baby`)을 두 번째 타이머로 쓰거나 BP 애니메이션/컨트롤러의 timeline 명령으로 다시 만드는 것이다.
 - 반복 효과: 반복 `minecraft:timer`(time 0.2)의 `time_down_event`가 반경에 효과를 주는 `queue_command`를 실행한다. 무작위 깜빡임 같은 idle은 시간 범위를 무작위로 준 반복 타이머로 만든다. (출처: bedrock-wiki, entities/timers) [1.26.70 형식 시험](#finding-and-chasing-a-player-90-blocks-away)에서는 고정 시간도 `min`과 `max`가 같은 객체로 넣었다.
-- 엔티티 `format_version`을 1.26.70으로 올리자 콘텐츠 로그가 `time`에 객체를 요구했고, `"time": 30.0` 대신 `"time": { "min": 5, "max": 5 }`처럼 범위 객체로 쓰니 해결됐다는 보고가 있다 `{단일 보고}`. 새 형식은 위키 문서보다 최신 바닐라 샘플과 변경 기록을 따른다.
+- [쿨다운과 파일 형식 비교](#reusing-a-two-second-cooldown)에서 고정 시간의 표기법과 그룹 재추가에 따른 차이를 확인할 수 있다.
 - 엔티티별 근접 처리는 스크립트에서 모든 엔티티를 순회하지 말고, 엔티티 JSON의 timer가 이벤트를 발동하게 해서 `dimension.getPlayers({location, maxDistance})`로 확인한다.
 - N초 후 디스폰은 timer와 `instant_despawn` 그룹으로 한다.
-- 다른 타이머 후보: `minecraft:attack_cooldown`(번식 쿨다운 초기화에도 쓴 사례), `minecraft:ageable`(아기로 동작), 물에서 초기화되는 마르는 타이머. 그룹 안의 타이머가 발동하지 않았다는 보고와 죽어 가는 동안 timer가 돌지 않는다는 보고가 있다. `{단일 보고}`
+- 다른 타이머 후보: `minecraft:attack_cooldown`(번식 쿨다운 초기화에도 쓴 사례), `minecraft:ageable`(아기로 동작), 물에서 초기화되는 마르는 타이머. 죽어 가는 동안 timer가 돌지 않는다는 보고가 있다. `{단일 보고}`
 - `minecraft:scheduler`(`min_delay_secs`, `max_delay_secs`, `scheduled_events`)는 environment_sensor보다 가벼운 주기 검사다. 같은 이벤트가 계속 발동하지 않도록 bool 속성으로 막는다.
+
+#### 2초 쿨다운 다시 쓰기
+
+**2초마다 태그를 지우려면** 기본 `components`에 반복 타이머를 한 번 둔다. **사용한 뒤 2초를 보장하려면** 사용 이벤트가 일회용 타이머 그룹을 추가하게 한다. 만료 이벤트에서만 그룹을 추가하면 처음에는 타이머 자체가 없어 시작할 수 없다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 확인했다. 아래 두 예제는 독립적이다. 엔티티 형식 1.26.70의 `minecraft:entity` 안에 해당 키를 병합한다. `@s`는 타이머를 가진 엔티티다. 플레이어에게 붙인 태그를 다른 엔티티의 `@s`로 지울 수는 없다.
+
+**일정한 주기로 지우기.** 태그를 붙인 시각과 관계없이 스폰 기준 40, 80, 120, 160틱에 이벤트가 왔다. `looping`을 생략해도 같았다.
+
+import ChimePeriodic from '@site/src/examples/ChimePeriodic.mdx';
+
+<ChimePeriodic />
+
+**사용 후 대기하기.** `chime:use`를 실행한다. 대기 중이면 필터가 재시작을 막고, 만료되면 `chime:release`가 태그와 그룹을 해제한다. 새로 사용하면 타이머를 다시 만든다.
+
+import ChimeDelay from '@site/src/examples/ChimeDelay.mdx';
+
+<ChimeDelay />
+
+[실습 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/chimebell)의 `bell`은 스크립트 없이 동작한다. 명령을 켠 테스트 월드에 BP와 RP를 적용하고 한 줄씩 실행한다. **왼쪽**은 사용 후 대기하는 `bell`, **오른쪽**은 주기적으로 확인하는 `watch`다. 북쪽을 바라본다.
+
+```mcfunction
+/summon chime:bell ~-1.5 ~1 ~-5 0 0
+/summon chime:watch ~1.5 ~1 ~-5 0 0
+/event entity @e[family=chime] chime:use
+```
+
+![주황색 빼기 기호인 왼쪽은 대기 중이고 녹색 더하기 기호인 오른쪽은 다시 사용할 수 있다](/img/content/chimebell/bell-busy.png)
+
+[두 표시가 녹색으로 돌아오면](/img/content/chimebell/bell-released.png) 마지막 명령을 다시 실행할 수 있다. 끝나면 `/event entity @e[family=chime] chime:remove`로 이 예제의 두 종류를 치운다. 색은 동기화된 `chime:busy` 값이다. 해제 직후에는 태그가 먼저 사라지고 그다음 틱 표본에서 속성이 바뀌었다.
+
+**태그가 유지된 틱 수.** 같은 두 엔티티를 안정판 `@minecraft/server` 2.12.0으로 170틱씩 두 번 측정했다. 5, 25, 55, 100틱에 사용을 시도했다. 25틱의 요청은 첫 대기 시간을 연장하지 않았다.
+
+| 방식 | 첫 번째 | 두 번째 | 세 번째 |
+| --- | --- | --- | --- |
+| 사용 시 시작 | 6→46 (40틱) | 56→96 (40틱) | 101→141 (40틱) |
+| 스폰부터 반복 | 6→40 (34틱) | 56→80 (24틱) | 101→120 (19틱) |
+
+**그룹을 다시 넣을 때 주의할 점.** [비교판](/img/content/chimebell/matrix-first.png)의 숫자는 만료 횟수다. 5틱에 스크립트로 그룹을 추가하자 반복 타이머는 46, 86, 126, 166틱에 만료됐다. `looping: false`는 46틱 한 번이었다. 그런데 만료 때마다 같은 그룹을 다시 추가하면 세 설정 모두 46, 87, 128, 169틱에 만료됐다. 이 경로의 간격은 41틱이다. 25틱에 미리 같은 그룹을 다시 추가해도 첫 만료가 66틱으로 밀렸다.
+
+두 효과를 같은 엔티티에서 따로 세려면 타이머 그룹 두 개에 맡기지 않는다. 5틱에 2초짜리 A를 넣고 25틱에 1초짜리 B를 넣었더니 B만 울렸다. 55틱에 B를 빼도 A가 돌아오지 않았고, **이전 그룹 A만 빼도 B가 멈췄다.** B를 뺀 뒤 70틱에 A를 명시적으로 다시 넣자 111, 151틱에 A가 울렸다.
+
+**엔티티가 안 보이거나 타이머가 울리지 않으면** BP 엔티티 파일의 `format_version`을 먼저 본다. 팩 `min_engine_version`은 1.26.70으로 고정하고 파일 형식만 바꿨다.
+
+| 엔티티 형식 | `2`, `[2,2]` 또는 `{"range_min":2,"range_max":2}` | `{"min":2,"max":2}` |
+| --- | --- | --- |
+| 1.21.0, 1.21.80, 1.21.130, 1.26.0부터 1.26.50까지 10 간격 | 작동 | 엔티티는 생성되지만 `range_min`·`range_max` 누락 오류와 만료 0회 |
+| 1.26.60, 1.26.70 | 엔티티 로드 실패 | 작동 |
+
+[숫자와 min/max 쌍](/img/content/chimebell/schema-first.png)에서 아래쪽 두 쌍은 숫자 자리가 비어 있다. [배열과 기존 범위 객체](/img/content/chimebell/legacy-first.png)는 아래쪽 두 쌍 모두 비었다. [틱 기록과 오류](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chimebell-content.txt) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chimebell.md). 같은 클라이언트에서 파일 형식을 비교했다. 구버전 엔진, 모바일, 원격 서버, 비활성 청크나 같은 틱에 여러 사용자가 누르는 경우는 따로 확인해야 한다.
 
 ### 센서
 
@@ -460,8 +510,8 @@ import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
 - 스크립트로 A* 같은 길찾기를 직접 만들 때의 걸림돌: Y축까지 탐색하면 연산이 크게 늘고, 엔티티가 시뮬레이션 거리 밖에서 언로드되면 경로가 끊기며, 메모리에만 둔 경로는 월드를 다시 열면 사라진다. `{단일 보고}`
 - `behavior.move_to_block`은 권장되는 경로/웨이포인트 도구다. 블록을 웨이포인트로 놓고 `on_reach`에서 그룹을 바꿔 다음 블록 종류를 노리게 하며, 최우선순위로 두어 떨림을 막는다. 제한은 다음과 같다.
   - 약 20블록 안만 감지한다(64는 너무 큼). 목록이 크거나 주변 블록이 많으면 아주 느리다(동굴에서 30~60초). 21개 목록은 실패했다.
-  - 충돌 박스가 `goal_radius`보다 크면 바로 앞에서 멈춘다. 충돌 박스를 줄이고 `custom_hit_test`를 쓰거나 도착 시 컴포넌트를 제거한다.
-  - flower_pot, cauldron, hopper, brewing_stand, cake는 대상이 되지 않았다. 블록 아이템이 없는 커스텀 블록도 실패할 수 있다.
+  - 몸이 커서 앞에서 멈추면 충돌 박스를 줄이고 `custom_hit_test`를 쓰거나 도착 시 컴포넌트를 제거한다. 폭이 `goal_radius`보다 커도 도착하는 경우가 있어 실제 `on_reach`를 확인한다.
+  - 화분·가마솥·호퍼·양조기·케이크는 일반 이름으로 찾지 못했다. 아래의 `tile.minecraft:flower_pot` 표기와 바닥 표식을 비교한다. 블록 아이템이 없는 커스텀 블록도 실패할 수 있다.
   - 아이템과 ID를 공유하는 블록은 `tile.` 접두사(`tile.ns:block`)로 잡히지만 `replace_block_item`을 쓰는 블록은 엔티티가 무시한다(`behavior.avoid_block`도).
   - 태그 형식 `"tags": "q.any_tag('x')"`는 move_to_block에서 문서화되어 있지 않다(`behavior.tempt`의 `items`에서는 최신 버전에서 동작).
   - 수중 엔티티는 y 거리를 키워도 위아래로 잘 움직이지 못한다(육상 몹과 `minecraft:flocking` 물고기는 동작). 임시책은 `goal_radius`를 키우는 것이다. 내비게이션의 breaching이 원인으로 의심돼 껐고(끄면 돌고래가 망가진다는 보고), 드라운드도 물속에서 위로 가는 길찾기에 비슷한 문제가 있다. `{단일 보고}`
@@ -469,6 +519,33 @@ import LookoutTarget from '@site/src/examples/LookoutTarget.mdx';
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost`(높을수록 덜 선택되고 1이 가장 선호), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. iron golem이 쓴다. 이 컴포넌트를 가진 몹은 공격 중에도 비용이 낮은 블록을 벗어나지 않았다는 보고가 두 건 있다.
 - 길찾기 버그와 제한: 1.21.114에서 커스텀 문을 통과하는 길찾기가 실패했고, 흙길 위 길찾기 문제는 MCPE-160960이다. 큰 히트박스 몹이 벽을 따라 움직이는 문제는 해결되지 않았다. 불을 피하게 하려면 내비게이션의 `avoid_damage_blocks`를 쓴다.
 - `navigation.walk.blocks_to_avoid`는 `[{"tags": "query.any_tag('trapdoors')"}]`로 태그 기준 회피가 된다. 블록을 통과하게 하는 것은 불가능하다. `behavior.mount_pathing`은 탄 상태에서도 길을 찾지만 플레이어가 조종하지 않을 때만이다.
+
+import Potpath from '@site/src/examples/Potpath.mdx';
+
+### 화분이나 호퍼 앞까지 이동시키기
+
+화분·양조기·가마솥·호퍼를 직접 찾으려면 엔티티 파일의 `format_version`을 `1.26.0`으로 두고 `target_blocks`에 `tile.minecraft:flower_pot`처럼 **네임스페이스 앞에** `tile.`을 붙인다. 엔티티 형식 `1.26.70`을 유지하려면 대상 한 칸 앞 바닥에 금 블록을 넣어 그쪽으로 유도한다. Windows 정식판 1.26.71.1 로컬 평지에서 두 방법을 스크립트 없는 팩으로 확인했다. `{실측}`
+
+![꽃을 심은 화분 앞에서 도착 이벤트로 청록색이 된 딱정벌레](/img/design/addon-runtime/potpath/petal.png)
+
+아래는 `tp:seek_pot` 컴포넌트 그룹에 넣는 [이동 목표](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_move_to_block?view=minecraft-bedrock-stable)다. 걸어가는 엔티티에 `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:movement`와 물리·점프를 구성했다. 생성 시 그룹을 추가하고 `tp:sit_in_pot`에서 그룹을 빼면서 `minecraft:variant`를 0에서 1로 바꿨다. 이 이벤트는 가까워졌다는 신호다. **화분에 앉히는 동작은 따로 구현해야 한다.**
+
+<Potpath />
+
+| 점검할 부분 | 같은 월드 조건에서 관찰한 결과 |
+| --- | --- |
+| 이름 | `flower_pot`, `minecraft:flower_pot`, `tile.flower_pot`, `minecraft:tile.flower_pot`으로는 도달하지 않았다. 네 종류와 케이크에서 `tile.minecraft:`가 통했다. 금 블록·매끈한 돌 반 블록·책장은 일반 이름으로도 도달했다. |
+| 엔티티 형식 | `tile.minecraft:`로 1.21.120, 1.26.0, 1.26.39에서 도달했다. 1.26.40과 1.26.70도 이동했지만 `Missing referenced asset`이 남아 별도 실험으로 분리했다. 설치할 때의 게임 버전은 같았다. |
+| 블록 상태 | 물이 찬 가마솥과 방향을 바꾼 호퍼에도 도달했다. 시연판은 실제로 양귀비를 심은 화분을 찾았다. `update_bit`만으로 꽃의 유무를 판별하지 않았다. |
+| 길과 거리 | 화분을 3칸 높이의 벽으로 막거나 바닥 속에 내리면 올바른 이름이어도 도착하지 않았다. 한 칸 앞에서 시작하면 눈에 띄는 이동 없이 3틱째 도착했다. |
+| 오프셋 | 반경 0.5에서 가마솥과 호퍼에 `[0, 0, 0]`을 쓰면 수평 거리 1.281까지 접근했지만 150틱 동안 도착하지 않았다. `[0, 0.5, 0]`은 점프 중 도착했다. 폭 0.55, 반경 0.15에서도 수평 거리 0.775에서 발동했다. |
+
+바닥 표식은 `target_blocks`에 `["minecraft:gold_block"]`, `target_offset`에 `[0, 1, 0]`, `goal_radius`에 `0.75`를 쓴다. 가마솥과 호퍼 **바로 아래**에 넣은 금 블록은 두 가지 높이 오프셋에서 모두 실패했다. 한 칸 앞에서 위가 빈 곳을 고른다. 표식 자체를 찾으므로 주변의 다른 금 블록으로도 갈 수 있다.
+
+- 시험판의 [일반 이름](/img/design/addon-runtime/potpath/direct.png)은 오른쪽 금 블록만 도달했다. [접두사를 붙인 경우](/img/design/addon-runtime/potpath/names.png)는 마지막을 케이크로 바꿔도 모두 도달했다. 빨간 바닥은 전진과 도착이 모두 없었고 연두색은 도착한 칸이다.
+- [바로 아래 표식](/img/design/addon-runtime/potpath/middle.png)과 [한 칸 앞 표식](/img/design/addon-runtime/potpath/porch.png)을 비교한다. 시연판에서는 `/summon aw:potpath_beetle`로 [출발](/img/design/addon-runtime/potpath/beetlestart.png)과 [직접 도착](/img/design/addon-runtime/potpath/beetle.png)을 보고 `/summon aw:potpath_guide`로 [표식을 향한 이동](/img/design/addon-runtime/potpath/guide.png)을 본다. 둘 다 30초 뒤 사라진다.
+
+[Potpath 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#potpath) · [4개 월드의 437회 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/potpath.json) · [목표 목록 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/potpath.md). 실험 기능을 끈 로컬 환경에서 움직임과 이벤트를 기록했다. 내부 경로 탐색 큐·다른 몹·원격 서버는 확인하지 않았다.
 
 ### 물, 비행, 수영
 
@@ -592,9 +669,50 @@ import CheckpointStop from '@site/src/examples/CheckpointStop.mdx';
 - 공 물리(1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant`(movement_type "bobbing"), `pushable_by_entity` 프리셋(`push_mode: "ball"`, 차기 속도 필드).
 - 이동 정지는 movement 값 0이다(0이면 몹이 씰룩거린다). 스크립트는 `Entity.clearVelocity()`다.
 - 블록처럼 행동(회전/배치)은 `minecraft:body_rotation_blocked`와 `minecraft:rotation_axis_aligned`로 한다. `rotation_axis_aligned`는 90도 단위로 고정되고 움직이는 몹에서는 이동을 깨뜨리니, 그때는 `-q.body_y_rotation` 애니메이션으로 시각적으로만 고정한다. facing 텔레포트로 즉시 회전시킬 수 있지만 개구리 회전은 tp로 고정되지 않았고(북쪽 yaw 180), `max_turn`은 효과가 없었다. 텔레포트 보간은 끌 수 없고 애니메이션으로 보정할 뿐이다.
-- `rail_movement` 엔티티는 레일 위로 들리므로 keep-velocity 옵션을 준 `tryTeleport`로 맞춘다. 포털 차단용 `minecraft:dimension_bound`는 양쪽 차원 모두에 영향을 준다.
+- `rail_movement` 수레의 높이는 [레일 전원과 중력](#why-a-cart-rises-on-an-unpowered-rail)에 따라 달라진다. 포털 차단용 `minecraft:dimension_bound`는 양쪽 차원 모두에 영향을 준다.
 - brittle ice 위를 깨뜨리지 않고 걷게 하려면 커스텀 엔티티에 `minecraft:can_stand_on_brittle_ice`를 준다는 답이 있다. bedrock-samples 엔티티 파일에는 아직 나오지 않는다. `{단일 보고}`
 - 차량이 반블록과 계단을 오르게 하기 `{코드}`: psybox는 등록된 차량 엔티티마다 2틱 간격으로 발밑부터 아래로 첫 비공기 블록을 찾고, 네 방향 이웃이 "한 칸 높은 반블록 + 그 위 공기"(또는 반블록에서 공기로 내려가는 곳, 아래 반블록에서 위 반블록(`top_slot_bit`)으로 가는 곳)이면 그 방향으로 `applyImpulse`를 준다. 힘의 배율은 차량 yaw가 비탈 방향과 거의 직각(20도 안)이면 `cos`로 0 쪽으로 줄이고 그 밖이면 2이며, y에는 차량별 무게만큼 아래로 힘을 더하며, 진행 방향 속도가 거의 없으면 밀지 않는다. 계단은 계단 블록의 방향 상태로 오를 방향을 정한다(저장소는 다른 애드온의 계단 상태 `weirdo_direction` 0~3을 쓴다). 동시에 `phy_front`, `phy_back`, `_rotation` 접미사, `phy_normal` 엔티티 이벤트를 불러 기울기 애니메이션을 바꾼다(출처: psybox, `src/physics.ts`).
+
+import Sill from '@site/src/examples/Sill.mdx';
+
+### 평지에서 수레가 가속 레일 위로 떠오를 때
+
+**런타임 ID 없이 수레의 높이를 일정하게 보이려면** 평평한 레일 위에서 중력을 끄고 모델과 피격 상자를 각각 내린다. 광산 수레처럼 멀리 굴러가야 한다면 이동 거리도 먼저 비교한다.
+
+![왼쪽 일반 레일과 오른쪽 전원이 들어온 가속 레일보다 가운데 비활성 가속 레일의 수레가 높다](/img/design/addon-runtime/sill/raw.png)
+
+**원인 확인.** 높이의 기준은 레일이 들어 있는 블록의 아래 면이다. 중력이 있는 `minecraft:rail_movement` 수레를 0.28에 놓았다. 일반 레일에서는 2틱에 0.421589, 8틱에 0, 9틱에 0.4216으로 오르내렸다. 전원이 꺼진 가속 레일에서는 세 번 모두 0.5였다. 충돌 상자의 높이를 0.25와 1.8로 바꿔도 같았다. [레일 이동을 빼자](/img/design/addon-runtime/sill/loose.png) 셋 다 바닥에 닿았다.
+
+- `{코드}` 이 빌드의 비활성 가속 레일 제동 경로는 수직 속도를 0으로 쓴다. 수평 속력의 제곱을 약 0.0009와 비교해 작으면 수평 이동도 멈추고, 나머지는 수평 속도를 절반으로 줄인다. +Z와 -Z 양방향에서 0.0299로 밀자 첫 틱에 멈췄고 0.03에서는 0.015블록 이동했다.
+- `tryTeleport` 한 번으로 낮은 위치가 유지되지는 않았다. 10틱에 속도를 보존하며 0.05로 내리자 성공했지만 다음 틱에 0.5로 돌아왔다. 일반 레일에서 매 틱 0.5로 맞출 때는 `keepVelocity`를 켜야 계속 이동했다. 10틱부터 보정하자 40틱의 Z는 켰을 때 1.694142, 껐을 때 1.273571이었다.
+
+**스크립트 없는 예제.** [Sill 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sill.mjs)로 `node trials/addon-runtime/sill.mjs Sill.mcaddon`을 실행한다. 두 팩을 켠 뒤 남북으로 놓인 평지 선로에서 두 칸 북쪽의 레일에 `/summon aw:sill_runner ~ ~ ~-2`로 소환한다.
+
+1. **소환할 때부터** 기본 중력을 끄고 `aw:coast`를 넣는다. [소환 뒤 센서로 끄면](/img/design/addon-runtime/sill/sensor.png) 일반 레일 0.421589, 비활성 가속 레일 0.5로 차이가 남았다.
+2. `minecraft:environment_sensor`의 `in_block`으로 일반·가속·활성화·감지 레일을 검사한다. 레일을 벗어나면 `aw:coast`를 제거하고 `aw:drop`을 넣어 중력을 복구한다. 클라이언트에 동기화하는 불리언 속성 `aw:latched`도 끈다. 레일을 다시 만나면 반대로 바꾼다.
+3. 첫 코드는 BP의 `component_groups`, 두 번째는 RP의 `animations` 안에 넣는다. 클라이언트 엔티티의 `scripts.animate`에서 애니메이션을 계속 재생한다. 바퀴 아래가 원점인 이 모델은 5.6모델 단위(0.35블록)를 내려 바퀴를 0.15에 맞췄다. 실제 `getAABB()` 하단은 여전히 약 0.5다.
+
+<Sill />
+
+![평지 레일 세 줄에서 수레 바퀴가 같은 높이에 놓인 예제](/img/design/addon-runtime/sill/demo.png)
+
+12틱에 레일을 없애자 14틱에 속성이 꺼졌고 19틱에 바닥에 닿았다. 배포용 팩만 넣은 월드에서도 [제거](/img/design/addon-runtime/sill/sky-drop.png)와 [복구](/img/design/addon-runtime/sill/sky-back.png)를 확인했다. 두 줄의 전원을 바꿔 [저장 후 다시 들어와도](/img/design/addon-runtime/sill/rejoin.png) 세 수레가 같은 높이로 보였다.
+
+**맞는 위치도 확인한다.** 비활성 가속 레일의 정지한 수레를 수평 거리 3블록에서 맨손으로 두 번씩 공격했다. 표의 높이는 시선이 수레 중심의 Z 평면을 지나는 높이다. 각 칸은 **공격 전 시선 조회 / 실제 피해** 순서다. 명중한 경우 체력이 50에서 49로 줄었다.
+
+| 조준 높이 | 모델만 내림 | 모델과 피격 상자 조정 |
+| --- | --- | --- |
+| 0.05·0.15 | [없음 / 없음](/img/design/addon-runtime/sill/paint-lower.png) | [있음 / 있음](/img/design/addon-runtime/sill/runner-lower.png) |
+| 0.25 | 없음 / 있음 | 있음 / 있음 |
+| 0.65 | 있음 / 있음 | 있음 / 있음 |
+| 1.04 | 있음 / 있음 | 있음 / 없음 |
+| 1.199·1.35 | [있음 / 있음](/img/design/addon-runtime/sill/paint-upper.png) | [없음 / 없음](/img/design/addon-runtime/sill/runner-upper.png) |
+
+`getEntitiesFromViewDirection`만으로 공격 성공을 판단하면 0.25와 1.04를 잘못 분류한다. 별도 수평 레이 13개에서는 피격 상자를 조정한 수레와 [바닐라 광산 수레](/img/design/addon-runtime/sill/vanilla.png)가 같은 높이 7개에서 잡혔다.
+
+**이동 거리의 차이.** 일반 레일에서 Z 충격량 0.1을 주고 40틱을 기다렸다. 기본 커스텀 수레는 0.981103블록, 이 예제는 0.340529블록, 바닐라와 [광산 수레 런타임 ID 대조군](/img/design/addon-runtime/sill/runtime.png)은 각각 1.931121블록 이동했다. 예제에 탑승이나 자동 추진 기능은 없다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 끔, 평평한 남북 선로. 엔티티 형식 1.26.70. 계측 팩만 안정 `@minecraft/server` 2.12.0. 크리에이티브에서 26조건 × 7줄을 두 월드에서 반복했다. 절대 틱을 뺀 633행이 일치했다. 생존 맨손 비교는 28회다. 곡선·경사·승객·원격 서버·모바일은 미측정이다. [재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sill) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sill.json) · [제동 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sill.md)
 
 ## 7. 탑승(rideable)과 좌석
 
@@ -799,7 +917,7 @@ import Fender from '@site/src/examples/Fender.mdx';
   줍지 못하는 화살은 `remove_on_hit`/stick-in-ground를 쓴다.
 - 바닐라 arrow.json의 `damage`는 0이고 실제 피해는 `power_multiplier`가 곱해져 나온다. 투사체도 엔티티라 모델은 geometry만 있으면 되지만, 메시(평면 텍스처) 모델은 엔티티에서 지원되지 않는다.
 - 바닐라 fireball은 `is_summonable`이 false라 `/summon`할 수 없다. 투사체 `shoot_sound`는 동작하지 않는 것으로 보이고 `hit_sound`/`hit_ground_sound`는 동작한다. 아이템으로 쏘는 투사체는 아이템 정의와 스크립트 중 한 곳에서만 만든다(양쪽에서 만들면 두 개 스폰된다).
-- 충돌 박스 없는 투사체도 피해를 준다. 크기 0인 박스로 취급되며 맞힘 여유가 틱당 0.05씩 최대 0.3블록까지 커진다. `on_hit`은 충돌 박스 없이도 발생한다. 반대로 `collision_box`를 1블록 넘게 키워도 맞힘 범위는 커지지 않는다.
+- `collision_box`를 생략한 탄도 `on_hit`이 발생한다. 이때 `getAABB()`로 읽은 실제 크기는 0.6 × 1.8 × 0.6이었다. [탄의 크기와 명중 범위](#custom-projectile-hit-width)에서 비행 시간과 표적 크기를 따로 확인할 수 있다.
 - runtime_identifier 영향:
   - `minecraft:arrow`만 중력 0이 제대로 동작하고 owner와 방향도 맞았다는 보고가 있다. 아래 [벽 반사 실험](#ricochet-off-walls-and-floors)의 1.26.70 정의에서는 런타임 ID 없이도 수평으로 날았다. `{충돌}`
   - `minecraft:snowball`이 블록 배치 방해와 포물선 문제를 고치지만 다른 컴포넌트를 깨뜨렸다는 보고가 있다. 사수에게 반격하게 하려면 눈덩이가 꼭 필요하다는 주장은 [발사 방식별 시험](#who-the-target-fights-back-against)과 달랐다. `{충돌}`
@@ -807,13 +925,12 @@ import Fender from '@site/src/examples/Fender.mdx';
   - 투사체 `isolated_physics`는 바닐라 투사체 런타임 ID와 함께 쓰면 효과가 없다(프리뷰 보고 및 Windows 정식판 1.26.71.1의 arrow·snowball 진단).
 - 런타임 ID가 필요한 컴포넌트가 따로 있으나 목록은 알려지지 않았다. 가능하면 runtime_identifier를 피한다.
 - 직선 비행은 중력 0 + `inertia`, 물속 감속은 `liquid_inertia`다. homing 플래그는 동작하지 않았다.
-- `ignored_entities` `{충돌}`: 바닐라 ID에는 동작하지만 커스텀 ID에는 불안정했다(실험적). 확실한 우회법은 방패 엔티티에 바닐라 `runtime_identifier`를 주고 그 바닐라 ID를 넣는 것이다. 다른 사용자는 format 1.21.40/1.26.0에서 커스텀 ID도 동작했다고 했다.
-- 방패를 통과할 때 일찍 터지는 문제는 터지지 않는 투사체 그룹으로 시작해(`minecraft:entity_spawned`에서 0.1~0.3초 타이머) 터지는 그룹으로 바꾼다.
+- `ignored_entities` `{충돌}` 커스텀 ID와 타이머 동작은 [방패와 뒤 표적을 함께 둔 시험](#let-allied-shots-pass-through-a-shield)에서 발사 방식과 탄속에 따라 대조했다.
 - 명중 시 폭발은 그룹 안의 `minecraft:explode`로 하되 흑요석과 기반암 파괴는 막을 수 없었다. `minecraft:shooter` `power` 0.2는 "즉시 제거" 버그를 냈다. `impact_damage.catch_fire`는 화염 면역 몹이 피해를 받지 않게 한다.
 - 반사: `minecraft:reflect_projectiles`(`azimuth_angle`, `reflection_scale`)는 커스텀 투사체를 반사하지 않았다. 투사체 `reflect_on_hurt`도 있다.
-- `definition_event` on_hit은 엔티티 명중에서 발동하지 않을 수 있으니 스크립트 투사체 명중 이벤트를 쓴다. 투사체 충돌은 RP에서 감지할 수 없으니 스크립트로 속성을 설정한다.
+- `on_hit.definition_event`로 탄에 이벤트를 보냈을 때 피해를 거부한 방패에서도 발동했다. 엔티티 명중에서 발동하지 않았다는 보고도 있다. 접촉마다 상대를 판정하려면 스크립트의 투사체 명중 이벤트를 쓰고 RP에 전달할 값은 속성으로 설정한다.
 - 2026년 8월 무렵 power 50을 넘는 투사체 피해가 약 6에서 100 이상으로 뛰었다는 보고가 있다. 아래 `power: 1` 실험은 서로 다른 두 속도에서 피해 3이었고 높은 power는 시험하지 않았다. 연사 총은 피해 면역 틱 때문에 맞힘을 잃으므로 면역을 무시하는 override 피해를 쓴다.
-- 화살 넉백은 커스텀 투사체나 명중 시 스크립트로 준다. 태그가 있는 플레이어를 통과시키려면 `player.json` damage_sensor에 `has_tag` 필터를 쓴다. `skin_id` 변형 투사체를 쏘려면 엔티티 파일을 따로 만든다. 투사체는 시각적으로 완벽히 동기화되지 않아 닿지 않은 것처럼 보이는 대상에 "맞고" 사라질 수 있다.
+- 화살 넉백은 커스텀 투사체나 명중 시 스크립트로 준다. [태그가 있는 플레이어만 통과하는 탄](#let-shots-pass-through-tagged-players)은 스크립트로 구현했다. `skin_id` 변형 투사체를 쏘려면 엔티티 파일을 따로 만든다. 투사체는 시각적으로 완벽히 동기화되지 않아 닿지 않은 것처럼 보이는 대상에 "맞고" 사라질 수 있다.
 - `minecraft:projectile`의 `offset`/`anchor`는 업데이트 후 동작이 바뀌었다는 보고가 있다. 그룹 안의 `offset`은 원거리 공격 몹이 공중에서 떨어지고 충돌을 잃게 한 원인이었다. `minecraft:shooter`의 커스텀 소리는 버그가 있다.
 
 ### 방향
@@ -860,6 +977,182 @@ import Retaliation from '@site/src/examples/Retaliation.mdx';
 <Retaliation />
 
 실제 바닐라 `minecraft:fireball`을 자동으로 쏘면 이 사수는 평지에서 바닥을 맞혔다. 사수를 한 블록 올리자 첫 명중 피해 6은 사수, 다음 폭발 피해는 탄으로 기록됐고 긴 관찰에서 119틱에 사수에게 반격했다. 런타임 ID만 빌린 탄과 구분한다. 다른 몹의 우선순위·진영 필터, 원격 서버와 다른 버전은 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
+
+import Shutter from '@site/src/examples/Shutter.mdx';
+
+### 아군의 탄만 방패를 지나게 하기
+
+**누가 쐈는지로 가르려면 방패가 사수의 계열을 검사하게 한다.** 화살 런타임 ID를 준 커스텀 탄 한 종류로 시험했다. 청록색 사수가 쏘면 방패는 체력 40을 유지하고 뒤 표적은 37이 됐다. 분홍색 사수가 쏘면 방패만 37이 됐다. 빨갛게 변한 쪽이 피해를 받았다.
+
+| 청록색 사수 | 분홍색 사수 |
+| --- | --- |
+| ![가운데 방패는 파랗고 오른쪽 표적이 빨갛다.](/img/design/addon-runtime/shutter/team-pass.png) | ![가운데 방패가 빨갛고 오른쪽 표적은 연두색이다.](/img/design/addon-runtime/shutter/team-stop.png) |
+
+첫 코드는 방패의 `components`다. 사수의 `minecraft:type_family.family`에 `aw_teal`을 넣는다. 두 번째 코드는 탄의 `components`에 넣고, 탄의 `description.runtime_identifier`를 `minecraft:arrow`로 둔다. [시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shutter)은 스크립트 없이 동작한다.
+
+<Shutter />
+
+- [방패의 피해 센서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable)는 해당 사수에게서 받은 투사체 피해만 거부한다. [투사체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)의 `multiple_targets`가 다음 엔티티를 맞힐 수 있게 한다. 피해를 주면 `destroy_on_hit`으로 탄을 제거한다. 피해를 입혀야 제거하는 기본 조건을 유지하고 `remove_on_hit`은 붙이지 않는다.
+- `minecraft:shooter`로 자동 사격하거나 스크립트에서 `shoot` 전에 `owner`에 사수를 넣었다. 소유자가 없으면 방패가 맞았다. [회전하는 방패](/img/design/addon-runtime/shutter/orbit-team.png)와 [두 겹 방패](/img/design/addon-runtime/shutter/two-panels.png)도 같은 탄으로 통과했다. 런타임 ID를 뺀 일반 탄은 두 사수 모두 방패가 맞았다. [피해 귀속](#who-the-target-fights-back-against)을 같이 확인한다.
+- **탄 종류만 가르려면** 일반 커스텀 탄에 `aw_signal` 계열을 넣고 방패 필터를 `"subject": "damager", "value": "aw_signal"`로 바꾼다. `/function shutter/marked`와 `/function shutter/blank`가 이 대조다. 이 방식은 적이 같은 표시의 탄을 쏴도 통과한다. 탄속 0.7로 통과한 한 발에 앞 방패 명중 이벤트가 세 번, 뒤 표적은 한 번 왔다. 명중 효과는 별도로 걸러야 한다.
+
+**돌벽도 한 겹 놓고 시험한다.** `stick_in_ground`를 빼니 14·15틱에 돌과 접촉한 탄이 19틱에 [뒤 표적까지 맞혔다](/img/design/addon-runtime/shutter/raw-wall.png). 속도 0.35·0.7·1.4에서 이 항목을 넣은 탄은 [돌에 박혔다](/img/design/addon-runtime/shutter/stop-wall.png). 뒤 표적은 체력 40을 유지했다.
+
+**앞 명중 이벤트까지 없어야 할 때**는 무시할 범위를 먼저 정한다. 돼지 런타임 ID를 준 방패에 대해 탄의 `ignored_entities`에 [방패의 커스텀 ID](/img/design/addon-runtime/shutter/proxy-id.png)를 넣었을 때는 앞이 맞았다. [`minecraft:pig`를 넣으니](/img/design/addon-runtime/shutter/proxy.png) 앞 명중 없이 뒤가 맞았다. 실제 돼지도 무시하고 다른 사수가 같은 탄을 쏴도 통과한다. 방패가 다른 런타임의 동작까지 물려받을 수 있다.
+
+- 커스텀 ID도 동작했다는 보고와 달리 엔티티 형식 `1.21.40`과 `1.26.0`에서 숫자 피해 3으로 시험하자 방패가 맞았다. [형식에 맞지 않는 피해 표기](#projectile-damage-by-file-format)를 넣은 때는 양쪽 다 명중해도 피해가 0이었다.
+- **폭발을 켜는 타이머에는 고정 정답이 없다.** 화염구 런타임의 커스텀 탄에 0.3초 뒤 `definition_event`를 붙였다. [자동 사격](/img/design/addon-runtime/shutter/six-auto.png)에서는 뒤 표적에서, [스크립트로 쏜 0.7 속도](/img/design/addon-runtime/shutter/six-ticks.png)에서는 방패에서 터졌다. 0.45초로 바꾸면 속도 0.35·0.7·1.4에서 각각 앞 방패·뒤 표적·맨 뒤 벽 순이었다. 활성화 전의 [가까운 돌벽](/img/design/addon-runtime/shutter/early-wall.png)까지 지나친 경우도 있었다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 크리에이티브, 실험 기능 끔, 기본 엔티티 형식 1.26.70, 실험판만 안정 `@minecraft/server` 2.12.0. 커스텀 방패는 사수 5블록 앞, 표적은 12블록 앞에 뒀다. 원격 서버와 다른 엔진 버전은 미측정이다. [183개 조합](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shutter.json) · [타입 비교 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shutter.md)
+
+import Passlight from '@site/src/examples/Passlight.mdx';
+
+### 태그가 있는 플레이어만 탄이 지나게 하기
+
+**생존 플레이어에게 닿았을 때 태그를 읽고 피격을 취소한다.** 탄은 여러 대상을 맞힐 수 있게 하고 피해를 줘야 사라지게 한다. 같은 탄을 보통 난이도에서 한 발씩 쏜 결과다. 플레이어는 처음에 체력 20, 뒤 표적은 40이다.
+
+| 조건 | 플레이어 | 뒤 표적 | 한 발에 발생한 일 |
+| --- | ---: | ---: | --- |
+| [태그 없음](/img/design/addon-runtime/passlight/off.png) | 19 | 40 | 플레이어가 맞고 탄이 사라졌다. |
+| [태그 있음, `cancel = true`](/img/design/addon-runtime/passlight/cancel.png) | 20 | 39 | 플레이어 피격을 두 번 취소했다. 뒤 표적은 한 번 맞았다. |
+| [태그 있음, `damage = 0`](/img/design/addon-runtime/passlight/zero.png) | 20 | 40 | 플레이어의 피해 0 사후 이벤트가 한 번 왔다. 탄은 더 날아가지 않았다. |
+| 태그 있음, 다른 종류의 탄 | 19 | 40 | 종류가 달라 취소하지 않았다. |
+
+아래 첫 코드는 `aw:passlight_bolt`의 `components`에 넣는다. 이 탄에 런타임 ID는 없다. 두 번째 코드는 행동 팩의 스크립트다. `/tag @s add aw_passlight`로 표시하고 `/tag @s remove aw_passlight`로 해제한다. `player.json`을 바꾸지 않았다.
+
+<Passlight />
+
+**직접 비교하려면** [시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#passlight)을 설치한 새 평지에서 혼자 보통 난이도 생존으로 선다. 체력 8 이상에서 위 태그를 붙이고 동쪽을 본다. `/scriptevent aw:passlight cancel`을 실행하면 [표적이 39](/img/design/addon-runtime/passlight/demo-cancel.png)가 된다. 10초 뒤 `/scriptevent aw:passlight zero`를 실행하면 [표적이 40](/img/design/addon-runtime/passlight/demo-zero.png)에 머문다.
+
+- **언제 태그를 읽나?** 발사 2틱 뒤, 첫 피격 4틱 전에 태그를 붙이면 뒤 표적이 맞고 떼면 플레이어가 맞았다. [피격 전 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityhurtbeforeevent?view=minecraft-bedrock-stable) 안에서 [피해자 태그](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#hastag)를 검사한다. [피해 원인](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitydamagesource?view=minecraft-bedrock-stable)의 `damagingProjectile`로 탄을 고른다. `damagingEntity`는 일반 탄에서 탄 자체, 같은 사수를 지정한 화살 런타임 탄에서 사수였다.
+- **왜 관통이 막히나?** `multiple_targets`를 빼거나, `remove_on_hit`을 더하거나, `destroy_on_hit_requires_damage`를 거짓으로 바꾼 경우는 모두 피격을 취소해도 뒤가 맞지 않았다. [표적 앞 돌벽까지 관통한 경우](/img/design/addon-runtime/passlight/no-wall-stop.png)도 있었다. [돌벽](/img/design/addon-runtime/passlight/wall.png)에 막히게 하려면 `stick_in_ground`를 유지한다.
+- **명중 효과는 따로 검사한다.** 속도 0.35에서 같은 플레이어에 대한 [명중 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable)가 다섯 번 왔다. `ignored_entities`에 `minecraft:player`를 넣으면 태그 유무와 무관하게 플레이어 명중이 사라졌다.
+- **대조군부터 확인한다.** 태그가 없는 플레이어의 체력은 쉬움·보통에서 19, 어려움에서 18.5였다. 평화로움에서는 태그가 없어도 플레이어 피격 전 이벤트 없이 뒤가 맞았다. 크리에이티브에서도 같은 차이를 놓치기 쉽다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 엔티티 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 한 플레이어로 태그를 바꿔 가며 각 난이도에서 41개 조합을 시험했다. 여러 실제 플레이어의 동시 관통, 원격 서버, `player.json`의 `has_tag` 센서 대안은 미측정이다. [로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/passlight.json) · [태그와 피해 원인 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/passlight.md)
+
+import Aftermark from '@site/src/examples/Aftermark.mdx';
+
+### 몹은 맞았는데 예약한 효과가 안 보일 때
+
+**명중 효과의 기준점은 `projectileHitEntity`와 `projectileHitBlock`의 `event.location`으로 잡는다.** 아이템 `onHitEntity`는 [그 아이템으로 대상을 때릴 때](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable) 들어오는 콜백이다. 아이템 사용으로 새로 만든 투사체는 [투사체 명중 통지](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable)에서 추적한다.
+
+아래 그림의 바닥 칸은 표적에 가까운 쪽부터 하늘색이 충돌 통지, 금색이 `aw:impact` 이벤트, 초록색이 `queue_command`의 실행, 빨강이 피해 통지다. 짙은 회색은 해당 기록이 없다는 뜻이다.
+
+![왼쪽 두 줄은 탄을 유지하고 오른쪽 두 줄은 피해 시 제거했다. 세 번째 줄의 초록색 칸만 비었다.](/img/design/addon-runtime/aftermark/pair.png)
+
+- **같은 틱에 탄이 제거됐는지 본다.** `destroy_on_hit: false`인 왼쪽 두 줄은 표적과 돌벽 모두 예약 명령을 실행했다. 이 값만 `true`로 바꾼 오른쪽 두 줄에서, 표적은 피해와 이벤트 통지가 왔지만 명령이 실행되지 않았다. 돌벽은 여전히 실행됐다. [`queue_command` 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/queue_command?view=minecraft-bedrock-stable)도 실행 전에 개체가 제거되면 명령이 취소된다고 명시한다. [제거 방식 비교](/img/design/addon-runtime/aftermark/retire.png)에서 왼쪽부터 유지, `remove_on_hit`, 피해 시 제거, 명령 뒤 제거 예약 순이다. `{실측}`
+- **명령은 실행됐는데 자리가 다른지도 본다.** [좌표 비교](/img/design/addon-runtime/aftermark/map.png)에서 입력 속도는 8이다. 탄에 예약한 `setblock ~ 63 ~ lime_concrete`는 표적을 지나 Z −2.5에서 실행되어 Z −3에 연두색 블록을 놓았다. 오른쪽으로 한 칸 비켜 놓은 명중 표시는 Z 1이다. 돌에 박힌 탄은 두 표시 모두 Z 1이었다. 마지막에 제거를 예약한 두 줄도 같았다. `{실측}`
+- **한 발에 한 번만 표시하려면** 자신이 쏜 탄의 ID를 저장하고 첫 통지 때 지운다. 기본 눈덩이 런타임 대조군은 한 발로 표적에 세 번, [허스크](/img/design/addon-runtime/aftermark/mobs.png)에 두 번 명중 통지를 보냈다. 피해에만 반응해야 한다면 `entityHurt`의 피해량도 별도로 검사한다. `{실측}`
+
+<Aftermark />
+
+`launch`에는 생성한 탄과 발사자, 속도 벡터를 넘긴다. 예제 파티클 두 개는 [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aftermark.mjs)에 있다. 22틱은 이 시연판의 1초 수명에 맞춘 값이다. `Aftermark.mcaddon`을 켜고 시험 월드에서 `/scriptevent aw:aftermark fire`를 실행하면 [몹](/img/design/addon-runtime/aftermark/actor.png)과 [블록](/img/design/addon-runtime/aftermark/block.png)에 서로 다른 표시가 뜬다. 시연판은 겹침을 줄이려고 명중 위치에서 발사자 쪽으로 0.1블록 옮긴 고리를 그린다. `impact_damage`는 넣지 않았다.
+
+Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 전용 BP·RP와 안정 `@minecraft/server` 2.12.0에서 기본 58발과 화면 대조 16발을 시험했다. 주 비교는 `1.21.120` 형식, `minecraft:snowball` 런타임, `stick_in_ground`, `affect_projectile: true`와 `event_trigger.target: "self"`를 썼다. 입력 속도 0.45~8에서 측정했다. 고속 한계, 번개, 원격 클라이언트는 시험하지 않았다.
+
+[재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#aftermark) · [명중·명령·제거 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aftermark.json) · [네이티브 판독과 수신자 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aftermark.md)
+
+import Widthline from '@site/src/examples/Widthline.mdx';
+
+### 투사체를 키워도 옆으로 빗나갈 때
+
+**탄의 판정 폭을 직접 정하려면 표적의 상자를 원하는 만큼 넓힌 뒤 경로와 겹치는지 검사한다.** `collision_box`와 `scale`로 탄 자체의 상자를 키워도 같은 비행 조건에서 옆으로 더 넓게 맞히지 못했다.
+
+폭 1인 표적의 중심에서 오른쪽으로 0, 0.49, 0.60, 0.75, 0.79, 0.81, 1.20블록 빗겨 쐈다. 아래는 `width: 2`와 `scale: 2`를 준 탄이다. 탄의 실제 폭은 4였다. 10블록 앞에서 쏘면 앞의 다섯 칸이 연두색으로 바뀌었고 [2블록 앞](/img/design/addon-runtime/widthline/near.png)에서는 두 칸만 바뀌었다.
+
+![10블록 거리에서 왼쪽 다섯 표적만 피해를 입었다. 표적 앞의 흰색 줄은 밀림이 없었다는 뜻이다.](/img/design/addon-runtime/widthline/scaled.png)
+
+| 수평 발사 조건 | 맞은 바깥쪽 오프셋 | 바로 다음 빗나간 오프셋 |
+| --- | --- | --- |
+| 거리 10, 속도 1, 탄 폭 0.005~4의 시험값 | 0.79 | 0.81 |
+| 거리 2, 속도 1 | 0.49 | 0.51 |
+| 거리 6, 속도 2 / 1 / 0.5 | 0.54 / 0.69 / 0.79 | 0.56 / 0.71 / 0.81 |
+| 거리 10, 속도 1, 표적 폭 0.6 / 2 | 0.59 / 1.29 | 0.61 / 1.31 |
+
+`isolated_physics: true`에서 중심으로 쏜 탄이 도착한 틱을 `t`라고 하면 표적의 반폭에 `clamp((t - 2) × 0.05, 0, 0.3)`을 더한 값 부근에서 갈렸다. 정확히 경계에 걸친 발사는 결과가 갈리기도 했다. 같은 출발 속도라도 `isolated_physics`를 끈 커스텀 탄은 10블록에서 7틱에 접촉했고 0.69와 0.71 사이에서 갈렸다.
+
+#### 밀리는데 피해가 없을 때
+
+[`impact_damage.filter` 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)을 읽고 커스텀 계열 이름으로 대상을 제한하려 했다면 주의한다. `"blaze"`를 지정하자 [일반 표적이 밀렸지만 체력은 40](/img/design/addon-runtime/widthline/source.png)이었다. 노란 칸은 접촉만, 보라색은 이동을 뜻한다. [필터만 빼면](/img/design/addon-runtime/widthline/open.png) 같은 다섯 표적의 체력이 37이 됐다. `entityHurt`에도 피해 0 통지가 와서 콜백 횟수만으로는 체력 감소를 판단할 수 없다.
+
+- `"blaze"`와 `"minecraft:blaze"`에서는 블레이즈와 블레이즈 런타임을 쓰는 표적만 피해를 받았다. `type_family`에 `blaze`만 넣은 표적은 제외됐다. `"pig"`에서도 돼지와 돼지 런타임만 피해를 받았다.
+- 커스텀 계열명, 커스텀 엔티티 식별자, 없는 이름은 모두 필터를 생략했을 때처럼 여섯 표적 전부에 피해를 줬다. 아군 보호가 필요하면 기본 타격 피해를 빼고 스크립트에서 허용한 대상만 처리한다. 충돌 자체를 무시하는 `ignored_entities`과도 역할이 다르다.
+
+#### 폭을 지정하는 판정 예제
+
+`entry`는 시작점과 단위 방향 벡터, 표적의 [`getAABB()` 결과](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/aabb?view=minecraft-bedrock-stable), 원하는 반폭과 사거리를 받는다. `extent`는 이미 반 크기다. 반환값은 축에 나란한 정육면체가 처음 닿을 때까지의 거리다. 빗나가면 `undefined`를 돌려준다.
+
+<Widthline />
+
+[시연판 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/widthline.js)에서 `/scriptevent aw:widthline narrow`는 [폭 0.2로 허스크를 비껴가고](/img/design/addon-runtime/widthline/narrow.png), `/scriptevent aw:widthline wide`는 [폭 2로 허스크를 표시한다](/img/design/addon-runtime/widthline/wide.png). 플레이어에게만 선과 판정 결과를 보여 준다. [앞벽](/img/design/addon-runtime/widthline/block.png)이 중앙을 가리면 `Block`이다. [옆벽](/img/design/addon-runtime/widthline/corner.png)이 표적만 가리면 중앙은 `Clear`여도 표적을 고르지 않는다. 두 광선으로 가림을 확인하므로 폭 전체의 벽 충돌이나 이동 표적의 연속 판정까지 보장하지 않는다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 중력 0, 관성 1, 수평 `shoot()`, 엔티티 형식 1.26.0과 1.26.70에서 대조했다. 필터 비교는 1.26.0에서 했다. 서버와 원격 플레이어는 미측정이다.
+
+[재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#widthline) · [1,400발 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/widthline.json) · [판정과 필터의 네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/widthline.md)
+
+import Dosemark from '@site/src/examples/Dosemark.mdx';
+
+### 속도가 달라도 투사체 피해를 일정하게 유지하기
+
+**형식 1.26.70의 일반 투사체는 `impact_damage`에서 피해의 양 끝을 6으로 맞추고 `power_multiplier: 0`과 `difficulty_randomization: "none"`을 쓴다.** 아래는 엔티티의 `components` 안에 넣을 예제다. 중력과 관성은 수평 비교용 설정이다.
+
+<Dosemark />
+
+왼쪽부터 속도를 틱당 0.5, 1, 1.5, 2, 2.5, 3블록으로 달리했다. 각 줄의 청록색 여섯 칸이 기본 피해이고 주황색은 초과분이다. 바닥은 체력 감소를 반올림해 그렸다. [배율 0](/img/design/addon-runtime/dosemark/steady.png)은 전부 6이었고 아래처럼 배율만 2로 바꾸면 7부터 12까지 올라갔다.
+
+![속도가 증가하면서 주황색 추가 피해가 한 칸에서 여섯 칸으로 늘어난 여섯 표적](/img/design/addon-runtime/dosemark/v70two.png)
+
+#### 구형 팩에 남은 필드 확인
+
+[피해의 숫자와 객체 표기](#projectile-damage-by-file-format)가 갈리는 1.26.50과는 별개로, **1.26.39와 1.26.40 사이에서 구형 변환 방식이 달랐다.** 다음은 기본 피해 6에 한 필드만 더한 결과다. 밑줄이 있는 이름 그대로 시험했다.
+
+| 추가한 필드 | 형식 1.26.39 | 형식 1.26.40 |
+| --- | --- | --- |
+| 없음 | 모두 6 | 모두 6 |
+| `power_multiplier: 2` | 모두 6 | 7, 8, 9, 10, 11, 12 |
+| `semi_random_diff_damage: false` | 약 7.65~12.57 | 모두 6 |
+
+- **1.26.40 미만의 옛 파일**에서는 `semi_random_diff_damage`와 `semirandomdiffdamage`를 키째 빼고 옛 배율 `power_multiplier`와 `powermultiplier`도 지운다. `false`여도 키가 남으면 변환기가 `additive`를 설정하고, 배율이 없을 때 2를 넣는다. [1.21.120 예시](/img/design/addon-runtime/dosemark/v120off.png)와 같은 조건에서 배율만 0으로 고쳐도 쉬움·보통·어려움 합계 54발이 약 5.66~6.87이었다. 해당 키와 배율을 생략하면 54발 모두 6이었다.
+- **1.26.70으로 올릴 때**는 예제처럼 피해 범위까지 바꾼다. 숫자 6, 배열, `range_min`·`range_max`를 쓴 객체, 옛 `semi_random_diff_damage`, 문자열 `"0"` 배율과 `"false"` 난이도 모드는 각각 정의 로드 오류가 났다. 이 여섯 정의는 `spawnEntity`에서도 `InvalidArgumentError`로 실패했다.
+- **6~7 사이의 실수 피해**가 필요하면 `max`만 7로 올린다. [시연](/img/design/addon-runtime/dosemark/variable.png)과 같은 조합으로 세 난이도에서 반복한 54발은 6.001~6.97086이었다. 정수 6과 7 중 하나만 고르는 방식과 다르다. `ceil_pre_critical_damage`를 켜자 배율 1에서 나온 6.5, 7, 7.5가 각각 7, 7, 8이 됐다.
+
+[공식 컴포넌트 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)에서 말하는 배율은 속도에 곱한 뒤 기본 피해에 더한다. 관성 0.9, 초기 속도 2, 배율 2에서는 8.916이었다. `shoot()`에 같은 벡터를 주고 투사체 `power`만 1에서 3으로 바꿔도 비행 속도가 같았다. 별도 `minecraft:shooter` 실험에서도 발사기 `power`가 1이면 투사체 `power`와 무관하게 비행 중 속도가 1로 수렴했다. 발사기만 2로 바꾸자 속도 2, 배율 2의 피해는 10이었다.
+
+#### 직접 만든 탄의 피해 읽기
+
+[시연판](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/dosemark.js)에서 평지 앞쪽을 다섯 칸 비우고 `/scriptevent aw:dosemark place`로 임시 표적을 둔다. [막힌 자리](/img/design/addon-runtime/dosemark/blocked.png)에는 만들지 않는다. [활 한 발](/img/design/addon-runtime/dosemark/arrow.png)은 체력 40에서 32.70으로 줄었고, 이어 [눈덩이](/img/design/addon-runtime/dosemark/snow.png)는 접촉 1, 피해 0, 체력 32.70 유지였다. 같은 틱의 통지를 합산하므로 한 번에 한 발씩 쏜다. 30초를 기다리거나 `/scriptevent aw:dosemark clear`로 치운다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 끔, 안정 `@minecraft/server` 2.12.0. 879발 중 878발이 명중했고 관성 0.9의 가장 느린 한 발은 14틱 동안 닿지 않았다. 기본 피해를 비교한 표적에는 방어구가 없었다. 고속 발사, 원격 플레이, 이전 게임 빌드와 실제 질문자 팩은 검증하지 않았다.
+
+[재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#dosemark) · [발사와 잘못된 입력 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/dosemark.json) · [변환과 피해 계산 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/dosemark.md)
+
+import Quietmark from '@site/src/examples/Quietmark.mdx';
+
+### 태그로 효과를 막아도 피해가 반복될 때
+
+태그가 있는 플레이어를 지나 바닥에서 발동할 탄이라면 **`impact_damage`를 빼고 `multiple_targets: true`를 명시한다.** 플레이어의 태그는 명중 시점에 읽고, 실제로 발동할 때만 탄을 제거한다. 첫 접촉에서 끝내려면 `multiple_targets: false`에 `"on_hit": { "remove_on_hit": {} }`를 쓴다. 두 방식 모두 직접 피해 없이 시험했다. `{실측}`
+
+![형식 1.26.39에서 옛 옵션을 false로 남긴 왼쪽만 체력이 감소했다. 세 칸 모두 접촉은 21회, 스크립트 발동은 0회다.](/img/design/addon-runtime/quietmark/flags.png)
+
+Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 생존·보통 난이도에서 방어구와 자연 회복 없이 한 발을 속도 0.06으로 쐈다. 태그로 스크립트 발동(`Pulse`)을 막고 기본 피해도 0으로 뒀다. [투사체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)의 **엔티티 파일 형식**을 바꿔 다음 두 조건을 나눴다.
+
+| 점검 | 관찰 |
+| --- | --- |
+| 1.26.40 미만의 피해 보정 | 형식 1.26.39에서 `semi_random_diff_damage: false`를 남기고 `multiple_targets`와 배율을 생략하자 접촉 21회, `entityHurt` 5회, 최종 체력 감소 1.94847이었다. 옛 키를 지우면 피해 0회였다. 배율만 0으로 바꾸면 6회가 남았다. 옛 키를 남긴 대조를 네 차례 더 반복해도 매번 4~6회였다. 1.26.40에서는 같은 옛 키로도 피해가 없었다. |
+| 1.26.50 미만의 다중 대상 | [`multiple_targets`를 생략](/img/design/addon-runtime/quietmark/boundary.png)하면 1.21.120·1.26.39·1.26.40·1.26.49에서 21회, 1.26.50·1.26.70에서 1회 접촉했다. `false`를 명시하면 모두 1회, `true`면 모두 21회였다. 이 대조군은 피해 0 설정을 유지했다. |
+
+[배율 1인 탄](/img/design/addon-runtime/quietmark/hold.png)은 1.26.70에서도 `multiple_targets: true`일 때 10·20·30틱에 0.06씩 피해를 줬다. 반대로 [피해 처리를 통째로 뺀 탄](/img/design/addon-runtime/quietmark/run.png)은 `multiple_targets: false`만 두면 같은 자리에 남아 34번 접촉하고 체력은 그대로였다. [다섯 발 연사](/img/design/addon-runtime/quietmark/train.png)와 한 발의 반복 접촉은 탄 ID로 구분한다. 피해량을 확인할 때는 이벤트 합과 전후 체력을 함께 본다. 옛 키가 있으면 자연 회복을 꺼도 체력이 오르는 틱이 있었다.
+
+아래 JSON은 1.26.70 엔티티의 `components`에 넣을 통과용 탄 설정이다. 스크립트에서는 [엔티티 명중](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable)과 [블록 명중](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitblockafterevent?view=minecraft-bedrock-stable)을 같은 탄 ID로 묶는다. `shoot` 전에 `track(shot, pulse)`를 호출하고 `pulse(location, dimension)`에 실행할 효과를 넘긴다. 예제 팩의 탄 수명은 3초다. 태그가 있는 플레이어를 지날 때는 등록을 유지하고, 허용된 첫 명중에서는 효과 실행 전에 등록을 지운다.
+
+<Quietmark />
+
+[첫 접촉 제거](/img/design/addon-runtime/quietmark/gate.png)에서는 태그가 있으면 0회, 없으면 1회, 바닥만 맞아도 1회 발동했다. [통과 방식](/img/design/addon-runtime/quietmark/finish.png)은 태그가 있는 플레이어에게 3번 닿고 7틱째 바닥에서 한 번 발동했다. 태그를 빼면 3틱째 플레이어에게 한 번 발동했다.
+
+**시연 팩**에서는 생존 모드로 평지에 서서 `/tag @s add aw_quietmark`로 태그를 붙인다. `/scriptevent aw:quietmark test`로 [보호 표시](/img/design/addon-runtime/quietmark/shield.png)를 보고, 마지막 단어를 `line`으로 바꿔 [통과 뒤 바닥 발동](/img/design/addon-runtime/quietmark/line.png)을 본다. `/tag @s remove aw_quietmark` 후 다시 `test`를 실행하면 [플레이어에게 발동](/img/design/addon-runtime/quietmark/open.png)한다. `ground`는 [바닥에 직접 발동](/img/design/addon-runtime/quietmark/ground.png)한다. 명령 사이에 1초 이상 간격을 둔다. 청록색은 건너뛴 접촉, 주황색은 허용된 효과다. 시연은 호출한 플레이어와 블록에만 반응하며 폭발과 실제 범위 피해를 만들지 않는다.
+
+[Quietmark 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#quietmark) · [측정 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quietmark.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quietmark.md). 원래 팩이나 과거 게임 버전의 원인, 원격 멀티플레이는 확인하지 않았다.
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
@@ -981,9 +1274,43 @@ Windows 정식판 1.26.71.1의 실험 기능을 끈 로컬 월드에서 커스�
 - 아이템 줍기는 `behavior.pickup_items`의 옵션, inventory, `behavior.equip_item`을 함께 구성하고, 제외할 아이템은 `excluded_items`(쿼리 필터 가능)로 정한다.
 - inventory와 equippable 슬롯을 함께 쓰면 표시가 깨지고 아이템이 복제됐다. 슬롯을 잠그려면 item lock을 건 자리표시 아이템을 넣는다. `accepted_items`에 `"*"`는 무효다.
 - 백팩/상자 UI는 투명한 컨테이너 엔티티를 쓰는 패턴이 일반적이다.
-- 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). interact 컴포넌트는 인벤토리 열기를 덮어쓴다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
+- 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). 조건이 맞은 `interact` 동작은 인벤토리 열기보다 먼저 처리될 수 있다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
 - 사망 시 인벤토리 드롭은 스크립트로 막을 수 없다(die beforeEvent에서 컨테이너를 쓸 수 없음).
 - 엔티티 인벤토리 제목은 **이름을 설정하는 경로도 함께 확인한다**. Windows 1.26.70.3의 이름표 시험(2026-12-10)에서는 `minecraft:nameable`과 이름표가 모두 있을 때만 이름이 표시됐다 `{실측}`. 나머지는 `알 수 없음`이었다. 같은 lang 파일의 아이템 이름은 보였지만 `entity.<id>.name`은 제목에 쓰이지 않았다. Windows 1.26.71.1 로컬 월드에서 `/summon`으로 지정한 이름은 `nameable`을 추가해야 제목과 이름 선택자에 반영됐다. 반면 스크립트로 `Entity.nameTag`를 설정한 상자는 이 구성 요소 없이도 제목이 보였다. [선물 상자 UI](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [두 방식 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
+
+import Caddy from '@site/src/examples/Caddy.mdx';
+
+#### 길들이지 않은 보관함에 아이템 넣기
+
+**공용 보관함은 `minecraft:inventory`만으로 열 수 있다.** 27칸에 `container_type: "container"`, `can_be_siphoned_from: true`를 주고 나머지 인벤토리 옵션을 생략했다. 길들이기나 `minecraft:is_chested` 없이 맨손으로 열어 단축바의 에메랄드 3개를 [가운데 칸에 넣고](/img/design/addon-runtime/caddy/store.png) 닫았다. [같은 상자를 다시 열어](/img/design/addon-runtime/caddy/reopen.png) [원래 칸에 돌려놓았다](/img/design/addon-runtime/caddy/return.png). 호퍼로 꺼낼 필요가 없으면 아래 예제처럼 호퍼 허용도 끈다.
+
+![일반 보관함과 막대로 표식을 켠 보관함](/img/design/addon-runtime/caddy/pair.png)
+
+**열리지 않을 때 점검할 순서**
+
+| 확인할 곳 | 같은 27칸에서 확인한 동작 |
+| --- | --- |
+| `private`와 `restrict_to_owner` | [비공개](/img/design/addon-runtime/caddy/private.png), [주인 없는 소유자 전용](/img/design/addon-runtime/caddy/owner.png), 둘 다 켠 경우에는 창이 열리지 않았다. 생략하거나 둘 다 끄면 넣고 꺼냈다. |
+| `minecraft:interact` | 조건 없이 태그를 붙이는 상호작용은 사후 이벤트까지 왔지만 [창이 열리지 않았다](/img/design/addon-runtime/caddy/offer.png). 막대를 들었을 때만 실행하도록 걸러 주면 빈손은 보관함을 연다. |
+| `minecraft:tameable` | [길들일 수 있는 상태](/img/design/addon-runtime/caddy/tame.png)에서도 소유자 제한이 없으면 열렸다. 제한을 켠 같은 시험체는 [길들이기 전](/img/design/addon-runtime/caddy/lock.png)에는 열리지 않다가 [밀로 길들인 후](/img/design/addon-runtime/caddy/wheat.png)에는 넣고 꺼냈다. |
+| `container_type` | `container`, `inventory`, `minecart_chest` 세 종류에서 모두 작은 상자 화면으로 넣고 꺼냈다. 다른 화면은 [HOST-16](../json-ui/screen-hosts-and-data.mdx)을 참고한다. |
+
+12조건을 정순과 역순으로 시험했다. 두 번 모두 넣고 꺼낸 7조건에 길들이기 직후 한 번과 표식 상자 한 번을 더해 총 16회 왕복했다. 이동 요청 64건에 모두 성공 응답이 왔다. 한 번은 창이 열려도 클릭에 따른 이동 요청이 없어 같은 상자를 다시 열었다. 열림과 이동 성공은 따로 확인한다.
+
+**호퍼와 사망은 따로 설정한다.** 아래 호퍼가 있는 줄과 사망시키는 줄에 [8조합씩 배치](/img/design/addon-runtime/caddy/bench.png)하고 철 주괴 5개씩 넣었다. 두 월드 모두 호퍼 허용을 켜면 50틱째 5개가 전부 옮겨졌다. 꺼 두면 180틱째에도 5개가 상자에 남았다. 비공개·소유자 제한을 켜도 호퍼 결과는 같았다. `doentitydrops`를 켠 채 `Entity.kill()`로 죽였을 때는 [비공개를 끈 네 곳에서만 5개씩 떨어졌다](/img/design/addon-runtime/caddy/drops.png).
+
+<details>
+<summary>막대로 표식을 바꾸고 맨손으로 여는 예제의 행동 엔티티와 명령</summary>
+
+<Caddy />
+
+</details>
+
+RP가 `aw:marked`에 따라 뚜껑 색을 바꾼다. 막대는 소모되지 않는다. 표식을 켜고 보관한 뒤 저장·종료해도 [빨간 뚜껑](/img/design/addon-runtime/caddy/reload.png)과 [13번 칸의 3개](/img/design/addon-runtime/caddy/again.png)가 남았다. 같은 소환 명령으로 `minecraft:nameable`을 빼면 [알 수 없음](/img/design/addon-runtime/caddy/untitled.png), 넣으면 [Signal](/img/design/addon-runtime/caddy/named.png)이 제목에 표시됐다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 클래식 UI와 마우스, 실험 끔. 생존의 직접 조작과 크리에이티브의 호퍼·사망 시험을 분리했다. BP와 RP 한 쌍, 계측에만 안정 `@minecraft/server` 2.12.0을 썼다. 스크립트를 뺀 두 예제에서도 각각 이동을 확인했다. 다른 플레이어, 원격 서버와 모바일은 미측정이다. `{실측}`
+
+[팩 만들기와 재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [설정값과 열기 판정](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 
@@ -1073,6 +1400,55 @@ import Quiver from '@site/src/examples/Quiver.mdx';
 - 0과 360 사이 blend는 뒤로 튀므로 연쇄 애니메이션에서는 360을 넘는 연속 값을 유지하고 보간 차이는 ±180으로 정규화한다. `q.bone_orientation_trs().r.y`는 -90..90으로 제한된다. Euler 순서는 X, Y, Z다.
 - 탈것 시각 회전 고정은 `-q.body_y_rotation` 애니메이션 후 `query.movement_direction`, `q.position`, 삼각함수로 계산한다. 보트처럼 몸이 향하게 하는 데는 `query.ride_body_y_rotation`, `ride_body_x_rotation`, 트럭 바퀴에는 `query.rider_head_y_rotation(0)`(부호 반전)을 쓴다.
 - 탑승 중 플레이어 몸 고정은 루트 뼈 애니메이션 `"-q.body_y_rotation+math.min(math.max(math.mod(q.body_y_rotation - q.ride_body_y_rotation + 540, 360) - 180, -60), 57)"` + `override_previous_animation`이다. 서서 타게 하려면 플레이어 애니메이션 컨트롤러에서 `query.is_riding`을 `query.is_riding&&!query.is_riding_any_entity_of_type('<your:entity>')`로 바꾼다.
+
+### 소환 주문을 구분하고 순간이동 전에 모션 넣기
+
+**소환 동작은 `q.is_casting`으로 켜고, 두 주문은 현재 주문 색으로 나눈다.** `minecraft:behavior.summon_entity`의 [`do_casting`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_summon_entity?view=minecraft-bedrock-stable)은 시전 중이라는 신호에 영향을 준다. 커스텀 몹의 클립에 `casting`이라는 이름만 붙여서는 재생되지 않았다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔. 아래 비교판에서 맨 위 점은 주문 색, 그 아래 점은 시전 중이면 청록, 표적만 있으면 파랑이다. 각 기둥의 날개는 실제로 움직이는 모델 본이다. 전용 표적을 발견한 뒤 미리 지정한 자식이 소환됐는지 별도로 기록했다.
+
+![시전 중인 여덟 기둥. A와 E는 낮게 머물고 C는 중간, D는 높이 올라갔다](/img/rendering/tabor/cast-day-cast.png)
+
+| 열 | RP에서 켠 조건 | 결과 |
+| --- | --- | --- |
+| A·B | 같은 `casting` 별칭과 `animation.tabor.casting` 클립. B만 `scripts.animate`에서 `q.is_casting`에 연결 | 둘 다 소환했다. B만 움직였다. |
+| C·D | `do_casting: true`, `flare`와 `crescent`를 시전 여부와 색으로 선택 | 빨강은 중간 높이에서 날개를 내리고 파랑은 위로 들었다. [다음 시전](/img/rendering/tabor/cast-day-next.png)에서는 둘이 바뀌었다. |
+| E·F | `do_casting: false`. E는 시전 여부, F는 `q.has_target` | 둘 다 소환하고 색도 바뀌었다. E는 움직이지 않았고 F는 [다음 주문을 기다릴 때](/img/rendering/tabor/cast-day-held.png)도 움직였다. |
+| G·H | G는 `do_casting` 생략, H는 시전 중 다음 주문의 예약 속성을 읽음 | G는 C와 같았다. H는 [예약 변경 직후](/img/rendering/tabor/cast-day-queue.png) 아직 빨강인데도 파랑 모션으로 바뀌었다. |
+
+BP의 `summon_choices` 두 항목에 `particle_color`를 각각 `[255,72,35,255]`와 `[25,145,255,255]`로 준다. RP의 `minecraft:client_entity.description`에서는 아래처럼 [주문 색](../rendering/particles.mdx#matching-spell-particle-colours)의 빨강과 파랑 채널을 비교한다. 두 색의 대소 관계가 같으면 구별할 수 없다. 같은 색이 필요하면 공격을 시작할 때 선택을 동기화 속성에 고정하고 다음 예약과 분리하는 방안을 검토한다. 이 변형은 미측정이다. 소환에만 쓸 때는 `fold`와 `open`을 두 곳에서 모두 뺀다.
+
+import TaborMotion from '@site/src/examples/TaborMotion.mdx';
+
+<TaborMotion />
+
+**순간이동을 예고하려면 이동 기능을 늦게 켠다.** `minecraft:teleport`를 처음부터 넣은 몹은 `minecraft:on_target_acquired`가 기록된 틱에 이미 이동했다. [`on_teleport_sound`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_teleport?view=minecraft-bedrock-stable)는 성공 후에 재생된다.
+
+1. BP에 `tabor:ready`와 `tabor:window`를 기본값 `false`, `client_sync: true`인 불리언 속성으로 선언한다. 표적 획득 때 `target_distance > 5`이면 `tabor:ready`를 켜고 `tabor:windup` 그룹만 붙인다. 5블록 이내는 바로 소환 단계로 보낸다.
+2. 아래 `component_groups` 두 항목처럼 타이머 만료 후에만 이동 기능을 붙인다. 첫 준비 신호 표본에서 실제 위치 변경까지 61틱이었다. `random_teleports: false`에서도 밝기별 확률을 1로 주면 표적 없이도 이동했다. 대상을 향한 이동만 원하면 **밝은 곳·어두운 곳 확률도 모두 0**으로 둔다.
+
+import TaborWarp from '@site/src/examples/TaborWarp.mdx';
+
+<TaborWarp />
+
+3. `events`의 `tabor:try`에서 표적을 다시 확인한다. `minecraft:on_target_escape`에서는 준비와 이동 그룹을 모두 빼고 두 속성을 끈다. 획득 후 60틱에 표적을 치우자 다음 틱에 이탈과 만료가 모두 기록됐다. 아래 필터가 있을 때는 이동 가능 표시가 꺼진 채로 남았다.
+
+import TaborCheck from '@site/src/examples/TaborCheck.mdx';
+
+<TaborCheck />
+
+4. `tabor:done`은 이동 그룹을 빼고 `tabor:window`를 끈 뒤 표적이 남아 있으면 소환을 시작한다. `window`는 **이동을 허용한 시간**이다. 실제 성공이 중요하면 위치도 확인한다. [준비 화면](/img/rendering/tabor/edge-photo-wait.png)과 [이동 후](/img/rendering/tabor/edge-photo-open.png)를 비교한다. 같은 높이에서 설정값 5일 때 거리 4.875와 5에서는 제자리였고 5.125와 9에서는 이동했다.
+
+[실습 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tabor)의 `lantern`을 빌드해 BP와 RP를 함께 켠다. 보통 난이도에서 북쪽을 보고 평평한 곳에 두 개체를 소환한다. 이동 후 첫 소환 모션을 볼 때 세 번째 줄을 실행하면 다음 주문이 바뀐다.
+
+```mcfunction
+/summon tabor:relay ~-5 ~ ~-8 0 0
+/summon tabor:dummy ~4 ~ ~-8 0 0
+/event entity @e[type=tabor:relay] tabor:sky
+/event entity @e[family=tabor] tabor:remove
+```
+
+마지막 줄은 정리용이다. [틱 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor-content.txt) · [원본 판독](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor.json) · [네이티브](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tabor.md). 이동 중인 표적, 경사 지형, 모바일과 원격 멀티플레이의 지연은 검증하지 않았다.
 
 ### 기타 애니메이션 규칙
 

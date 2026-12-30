@@ -1,0 +1,26 @@
+```js
+// For one shot when the previous camera has finished.
+import { LinearSpline, system } from '@minecraft/server';
+
+function rise(player, yaw) {
+  const { x, y, z } = player.getHeadLocation();
+  const path = new LinearSpline();
+  path.controlPoints = [{ x, y, z }, { x, y: y + 1.5, z }, { x, y: y + 3, z }];
+  const direction = (((180 - yaw) % 360) + 360) % 360;
+  player.camera.clear();
+  player.camera.setCamera('minecraft:free', { location: { x, y, z }, rotation: { x: 0, y: yaw } });
+  player.camera.playAnimation(path, {
+    totalTimeSeconds: 5,
+    animation: {
+      progressKeyFrames: [{ alpha: 0, timeSeconds: 0 }, { alpha: 1, timeSeconds: 5 }],
+      rotationKeyFrames: [0, 5].map((timeSeconds) => ({
+        rotation: { x: 0, y: direction, z: 0 },
+        timeSeconds,
+      })),
+    },
+  });
+  system.runTimeout(() => {
+    if (player.isValid) player.camera.clear();
+  }, 120);
+}
+```

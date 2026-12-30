@@ -176,11 +176,61 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 
 - `minecraft:timer` is valid only once per entity. Even in another group, the later one overrides the earlier. Workarounds are to use `minecraft:ageable` (`is_baby`) as a second timer or to rebuild it with timeline commands of a BP animation/controller.
 - Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers) The [format 1.26.70 test](#finding-and-chasing-a-player-90-blocks-away) used an object with identical `min` and `max` even for a fixed time.
-- There is a report that raising an entity's `format_version` to 1.26.70 made the content log demand an object for `time`, and writing a range object such as `"time": { "min": 5, "max": 5 }` instead of `"time": 30.0` fixed it `{single report}`. For newer formats, follow the latest vanilla samples and changelogs over wiki articles.
+- See [cooldowns and file formats](#reusing-a-two-second-cooldown) for the fixed-duration syntax and what happens when the group is added again.
 - For per-entity proximity handling, do not loop over all entities in scripts. Have the timer in the entity JSON fire an event and check with `dimension.getPlayers({location, maxDistance})`.
 - Despawning after N seconds is done with a timer and an `instant_despawn` group.
-- Other timer candidates: `minecraft:attack_cooldown` (also used to reset the breeding cooldown), `minecraft:ageable` (acts as a baby), and a drying timer that resets in water. There are reports that a timer inside a group did not fire and that a timer does not run while dying. `{single report}`
+- Other timer candidates: `minecraft:attack_cooldown` (also used to reset the breeding cooldown), `minecraft:ageable` (acts as a baby), and a drying timer that resets in water. One report says a timer does not run while dying. `{single report}`
 - `minecraft:scheduler` (`min_delay_secs`, `max_delay_secs`, `scheduled_events`) is a periodic check lighter than environment_sensor. Block the same event from firing continuously with a bool property.
+
+#### Reusing a two-second cooldown
+
+**To clear a tag every two seconds**, put a repeating timer in `components` once. **To give each use a full two seconds**, add a one-shot timer group on use. A group added only by its own expiry event has nothing to start the first countdown.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. The two examples below are independent. Merge the relevant keys into `minecraft:entity` in BP entity format 1.26.70. Here `@s` is the actor running the timer. A timer on another actor cannot clear a player's tag using that selector.
+
+**Periodic cleanup.** The events arrived at 40, 80, 120 and 160 ticks from spawn regardless of when the tag was applied. Omitting `looping` gave the same result.
+
+import ChimePeriodic from '@site/src/examples/ChimePeriodic.mdx';
+
+<ChimePeriodic />
+
+**Cooldown after use.** Trigger `chime:use`. While busy, the filter stops further attempts from restarting the timer. At expiry, `chime:release` removes the tag and group. Another use can now start a fresh timer.
+
+import ChimeDelay from '@site/src/examples/ChimeDelay.mdx';
+
+<ChimeDelay />
+
+The `bell` variant in the [example pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/chimebell) runs without scripts. Enable both packs in a test world with commands on. Face north and run one line at a time. The **left** lamp is `bell`, which starts a cooldown on use. The **right** one is `watch`, which checks periodically.
+
+```mcfunction
+/summon chime:bell ~-1.5 ~1 ~-5 0 0
+/summon chime:watch ~1.5 ~1 ~-5 0 0
+/event entity @e[family=chime] chime:use
+```
+
+![The orange minus on the left is busy while the green plus on the right is ready again](/img/content/chimebell/bell-busy.png)
+
+Repeat the last command when [both are green again](/img/content/chimebell/bell-released.png). Run `/event entity @e[family=chime] chime:remove` to remove both example types when done. The colours show the synced `chime:busy` property. At release the tag disappeared first. The property changed in the next tick sample.
+
+**How long the tag stayed on.** Two 170-tick runs with stable `@minecraft/server` 2.12.0 measured the same pair. Use attempts came at ticks 5, 25, 55 and 100. The attempt at tick 25 did not extend the first cooldown.
+
+| Start condition | First | Second | Third |
+| --- | --- | --- | --- |
+| On use | 6→46 (40 ticks) | 56→96 (40 ticks) | 101→141 (40 ticks) |
+| Repeating from spawn | 6→40 (34 ticks) | 56→80 (24 ticks) | 101→120 (19 ticks) |
+
+**Re-adding the group.** Each digit on the [comparison board](/img/content/chimebell/matrix-first.png) counts expiries. A repeating group added by script at tick 5 fired at 46, 86, 126 and 166. `looping: false` fired once at 46. Re-adding the same group at every expiry gave **41-tick intervals** at 46, 87, 128 and 169 with all three settings. Re-adding it early at 25 moved the first expiry to 66.
+
+Avoid two timer groups for independent effects on one entity. Adding a two-second A at 5 and a one-second B at 25 left only B firing. Removing B at 55 did not restore A. **Even removing only the older group A stopped B.** Removing B and explicitly adding A again at 70 produced A events at 111 and 151.
+
+**Missing actor or silent timer?** Check the BP entity file's `format_version`. We varied this field with the pack `min_engine_version` fixed at 1.26.70.
+
+| Entity format | `2`, `[2,2]` or `{"range_min":2,"range_max":2}` | `{"min":2,"max":2}` |
+| --- | --- | --- |
+| 1.21.0, 1.21.80, 1.21.130, 1.26.0 through 1.26.50 in steps of ten | Works | Actor spawned, missing `range_min` and `range_max` error, zero expiries |
+| 1.26.60, 1.26.70 | Actor failed to load | Works |
+
+In [number and min/max pairs](/img/content/chimebell/schema-first.png) the last two number slots are empty. In [array and legacy range pairs](/img/content/chimebell/legacy-first.png) both final pairs are missing. [Tick traces and errors](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chimebell-content.txt) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chimebell.md). These are format checks on one client. Older engines, mobile, remote servers, inactive chunks and multiple users acting in the same tick remain untested.
 
 ### Sensors
 
@@ -460,8 +510,8 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.
   - It detects only within about 20 blocks (64 is too large). It is very slow if the list is large or there are many blocks around (30~60 seconds in caves). A list of 21 failed.
-  - If the collision box is larger than `goal_radius`, it stops right in front. Shrink the collision box and use `custom_hit_test`, or remove the component on arrival.
-  - flower_pot, cauldron, hopper, brewing_stand and cake were not targeted. A custom block with no block item can also fail.
+  - If the body gets stuck, try a smaller collision box with `custom_hit_test` or remove the component on arrival. A mob wider than `goal_radius` can still trigger `on_reach`, so check the event.
+  - Flower pots, cauldrons, hoppers, brewing stands and cakes failed with ordinary names. Compare the `tile.minecraft:flower_pot` form and floor markers below. A custom block with no block item can also fail.
   - A block that shares the ID with an item is caught with the `tile.` prefix (`tile.ns:block`), but entities ignore blocks that use `replace_block_item` (also `behavior.avoid_block`).
   - The tag form `"tags": "q.any_tag('x')"` is undocumented in move_to_block (in `items` of `behavior.tempt` it works in the latest version).
   - Aquatic entities barely move along the y axis even with a larger y distance (land mobs and fish with `minecraft:flocking` work). The stopgap is a larger `goal_radius`. Breaching in the navigation component was suspected and turned off (turning it off was reported to break dolphins), and drowned have a similar problem pathing upward underwater. `{single report}`
@@ -469,6 +519,33 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost` (higher is chosen less and 1 is most preferred), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. The iron golem uses it. There are two reports that a mob with this component did not leave low-cost blocks even while attacking.
 - Pathfinding bugs and limits: in 1.21.114 pathfinding through custom doors failed, and the problem of pathfinding on dirt paths is MCPE-160960. The problem of large-hitbox mobs moving along walls is unresolved. To make it avoid fire, use `avoid_damage_blocks` of navigation.
 - `navigation.walk.blocks_to_avoid` avoids by tag with `[{"tags": "query.any_tag('trapdoors')"}]`. Making it pass through blocks is impossible. `behavior.mount_pathing` also finds paths while ridden, but only when the player is not controlling.
+
+import Potpath from '@site/src/examples/Potpath.mdx';
+
+### Move to a flower pot or hopper
+
+To seek flower pots, brewing stands, cauldrons or hoppers directly, use entity `format_version` `1.26.0` and put `tile.` **before the namespace** in `target_blocks`, as in `tile.minecraft:flower_pot`. To keep entity format `1.26.70`, place a gold block in the floor one cell in front of the destination and seek that instead. Both worked in a script-free pack in a local flat world on Windows retail 1.26.71.1. `{measured}`
+
+![A beetle turned cyan in front of a flower pot holding a poppy](/img/design/addon-runtime/potpath/petal.png)
+
+Put this [movement goal](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_move_to_block?view=minecraft-bedrock-stable) in a `tp:seek_pot` component group. The test mob used `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:movement`, physics and a jump component. Add the group at spawn. In `tp:sit_in_pot`, remove the group and change `minecraft:variant` from 0 to 1. The event reports arrival. **Seating the mob inside the pot takes another action.**
+
+<Potpath />
+
+| Check | Result with the same world settings |
+| --- | --- |
+| Name | `flower_pot`, `minecraft:flower_pot`, `tile.flower_pot` and `minecraft:tile.flower_pot` all failed. `tile.minecraft:` worked for all four blocks and cake. Gold blocks, smooth stone slabs and bookshelves also worked with ordinary names. |
+| Entity format | `tile.minecraft:` worked in 1.21.120, 1.26.0 and 1.26.39. In separate trials, 1.26.40 and 1.26.70 still allowed movement but logged `Missing referenced asset`. The game build stayed the same. |
+| State | The mob reached a full water cauldron and a reoriented hopper. The demo reached a pot with a real poppy. The `update_bit` test alone does not establish the presence of a flower. |
+| Route and distance | A three-block-high wall or sinking the pot into the floor prevented arrival with the working name. Starting one block away triggered arrival on tick 3 without appreciable movement. |
+| Offset | At radius 0.5 with `[0, 0, 0]`, the mob approached to 1.281 horizontal blocks from a cauldron or hopper without arriving in 150 ticks. With `[0, 0.5, 0]` it arrived mid-jump. Even at width 0.55 and radius 0.15 the event fired 0.775 horizontal blocks from center. |
+
+For a floor marker, use `["minecraft:gold_block"]` for `target_blocks`, `[0, 1, 0]` for `target_offset` and `0.75` for `goal_radius`. Gold **directly beneath** a cauldron or hopper failed with both vertical offsets tested. Leave air above the marker one cell in front. Other nearby gold blocks can attract this mob too.
+
+- With [ordinary names](/img/design/addon-runtime/potpath/direct.png) only the gold block at right worked. With [the prefix](/img/design/addon-runtime/potpath/names.png) all five worked even after replacing gold with cake. Red floor tiles mark lanes without forward movement or arrival. Lime marks arrival.
+- Compare [gold underneath](/img/design/addon-runtime/potpath/middle.png) and [gold in front](/img/design/addon-runtime/potpath/porch.png). In the demo, `/summon aw:potpath_beetle` shows [departure](/img/design/addon-runtime/potpath/beetlestart.png) and [direct arrival](/img/design/addon-runtime/potpath/beetle.png). Use `/summon aw:potpath_guide` to [seek gold](/img/design/addon-runtime/potpath/guide.png). Both despawn after 30 seconds.
+
+[Reproduce Potpath](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#potpath) · [437 lanes in four worlds](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/potpath.json) · [Goal list analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/potpath.md). The local tests recorded movement and events with experiments off. The internal pathfinding queue, other mobs and remote servers remain unverified.
 
 ### Water, flight, swimming
 
@@ -592,9 +669,50 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
 - Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
-- `rail_movement` entities are lifted above rails, so fit them with `tryTeleport` with the keep-velocity option. `minecraft:dimension_bound` for portal blocking affects both dimensions.
+- Cart height with `rail_movement` depends on [rail power and gravity](#why-a-cart-rises-on-an-unpowered-rail). `minecraft:dimension_bound` for portal blocking affects both dimensions.
 - To let a custom entity walk on brittle ice without breaking it, one answer gives it `minecraft:can_stand_on_brittle_ice`. The bedrock-samples entity files do not use it yet. `{single report}`
 - Making vehicles climb slabs and stairs `{code}`: psybox checks each registered vehicle entity every 2 ticks, finds the first non-air block downward from its feet, and if a neighbor in one of four directions is "a slab one step higher with air above it" (or a step down from a slab to air, or a step from a bottom slab to a top slab (`top_slot_bit`)), it applies `applyImpulse` in that direction. The force factor shrinks toward 0 with `cos` when the vehicle yaw is nearly perpendicular to the slope (within 20 degrees) and is 2 otherwise, a downward y force equal to the vehicle's weight is added, and nothing is pushed when the speed along the direction is almost zero. For stairs, the stair block's direction state gives the climbing direction (the repository uses another add-on's stair state `weirdo_direction` 0 to 3). At the same time it triggers the entity events `phy_front`, `phy_back`, with a `_rotation` suffix, and `phy_normal` to switch tilt animations (source: psybox, `src/physics.ts`).
+
+import Sill from '@site/src/examples/Sill.mdx';
+
+### Why a cart rises on an unpowered rail
+
+**To keep a custom cart level on flat rails without a runtime ID**, turn gravity off on the track and adjust the model and hit test separately. If the cart needs to coast like a minecart, compare travel distances before adopting this setup.
+
+![The cart on the center unpowered rail sits higher than the carts on ordinary and powered rails](/img/design/addon-runtime/sill/raw.png)
+
+**Diagnosis.** Measure from the bottom face of the block containing the rail. A cart with gravity and `minecraft:rail_movement` started at height 0.28. On ordinary rail it went from 0.421589 on tick 2 to 0 on tick 8 and back to 0.4216 on tick 9. On unpowered golden rail it stayed at 0.5 for all three readings. Collision box heights of 0.25 and 1.8 gave the same result. [Removing rail movement](/img/design/addon-runtime/sill/loose.png) let all three carts reach the floor.
+
+- `{code}` In this build the unpowered brake path zeros vertical velocity. It compares squared horizontal speed with about 0.0009. Lower speeds stop and the other branch halves horizontal velocity. In both Z directions an impulse of 0.0299 produced no displacement on tick one. At 0.03 the cart moved 0.015 blocks.
+- A single `tryTeleport` with velocity preserved succeeded at height 0.05 on tick 10. Height returned to 0.5 on the next tick. When correcting to 0.5 every tick on ordinary rail, the cart kept moving only with `keepVelocity` enabled. Corrections began on tick 10. Z on tick 40 was 1.694142 with the option and 1.273571 without it.
+
+**Script-free example.** Run `node trials/addon-runtime/sill.mjs Sill.mcaddon` with the [Sill generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sill.mjs). Enable both packs. Stand on flat north–south track and run `/summon aw:sill_runner ~ ~ ~-2` to place the cart on a rail two blocks north.
+
+1. Disable gravity **at spawn** and add `aw:coast`. [Waiting for the sensor](/img/design/addon-runtime/sill/sensor.png) left the cart at 0.421589 on ordinary rail and 0.5 on unpowered golden rail.
+2. Check ordinary, golden, activator and detector rails with `in_block` in `minecraft:environment_sensor`. Off the track, remove `aw:coast`, add `aw:drop` to restore gravity and clear the client-synced boolean `aw:latched`. Reverse those changes when the rail returns.
+3. Put the first object in BP `component_groups` and the second in RP `animations`. Play the animation continuously from the client entity's `scripts.animate`. The wheels start at this model's origin. Moving them down 5.6 model units (0.35 blocks) puts their bottoms at 0.15. The bottom of `getAABB()` remains near 0.5.
+
+<Sill />
+
+![Wheels on all three flat tracks at the same height with the demo packs](/img/design/addon-runtime/sill/demo.png)
+
+After rail removal on tick 12 the property was off by tick 14 and the cart reached the floor by tick 19. The demo packs alone also showed the change on [removal](/img/design/addon-runtime/sill/sky-drop.png) and [replacement](/img/design/addon-runtime/sill/sky-back.png). The three carts still looked level after swapping power between tracks and [reopening the world](/img/design/addon-runtime/sill/rejoin.png).
+
+**Check the actual hit.** The player punched a stationary cart on unpowered golden rail twice per aim height from three horizontal blocks away. Height is where the line of sight crosses the Z plane through the cart's center. Cells show **view ray before the punch / damage dealt**. A hit reduced health from 50 to 49.
+
+| Aim height | Lowered model only | Adjusted model and hit test |
+| --- | --- | --- |
+| 0.05 and 0.15 | [No / No](/img/design/addon-runtime/sill/paint-lower.png) | [Yes / Yes](/img/design/addon-runtime/sill/runner-lower.png) |
+| 0.25 | No / Yes | Yes / Yes |
+| 0.65 | Yes / Yes | Yes / Yes |
+| 1.04 | Yes / Yes | Yes / No |
+| 1.199 and 1.35 | [Yes / Yes](/img/design/addon-runtime/sill/paint-upper.png) | [No / No](/img/design/addon-runtime/sill/runner-upper.png) |
+
+Using `getEntitiesFromViewDirection` alone to predict hits would misclassify 0.25 and 1.04. In a separate scan with 13 horizontal rays, the adjusted cart and the [vanilla minecart](/img/design/addon-runtime/sill/vanilla.png) registered at the same seven heights.
+
+**Travel distance.** On ordinary rail with a Z impulse of 0.1, the baseline custom cart traveled 0.981103 blocks in 40 ticks, the demo 0.340529, and both vanilla and the [minecart runtime control](/img/design/addon-runtime/sill/runtime.png) 1.931121 each. The demo has no seats or automatic propulsion.
+
+`{measured}` Windows release 1.26.71.1, local flat north–south tracks, experiments off. Entity format 1.26.70. Only the lab packs use stable `@minecraft/server` 2.12.0. Two fresh Creative worlds ran 26 cases across seven lanes. All 633 records matched after excluding absolute ticks. The separate Survival comparison used 28 punches. Curves, slopes, riders, remote servers and mobile remain untested. [Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sill) · [Readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sill.json) · [Brake logic](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sill.md)
 
 ## 7. Riding (rideable) and seats
 
@@ -799,7 +917,7 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
   For an arrow that cannot be picked up, use `remove_on_hit`/stick-in-ground.
 - The `damage` of the vanilla arrow.json is 0 and the real damage comes from multiplying by `power_multiplier`. A projectile is also an entity so the model needs only geometry, but mesh (flat texture) models are not supported on entities.
 - The vanilla fireball has `is_summonable` false so it cannot be `/summon`ed. The projectile `shoot_sound` seems not to work and `hit_sound`/`hit_ground_sound` work. For a projectile fired by an item, create it in only one of the item definition and the script (creating it in both spawns two).
-- A projectile with no collision box also deals damage. It is treated as a box of size 0 and the hit margin grows by 0.05 per tick up to 0.3 blocks. `on_hit` also fires without a collision box. Conversely, enlarging `collision_box` beyond 1 block does not enlarge the hit range.
+- `on_hit` also fired when the projectile omitted `collision_box`. Its full `getAABB()` size was 0.6 × 1.8 × 0.6. See [projectile size and hit range](#custom-projectile-hit-width) for separate measurements of flight time and target size.
 - Effect of runtime_identifier:
   - One report found that only `minecraft:arrow` handled zero gravity properly with the right owner and direction. In the [wall tests below](#ricochet-off-walls-and-floors) a format 1.26.70 shot also flew horizontally with no runtime ID. `{conflict}`
   - `minecraft:snowball` reportedly fixed block placement interference and trajectory problems but broke other components. The claim that only snowball lets a mob retaliate against the shooter conflicts with [tests of two launch methods](#who-the-target-fights-back-against). `{conflict}`
@@ -807,13 +925,12 @@ The distribution for unequal endpoints, interactions with armor and `power_multi
   - Projectile `isolated_physics` has no effect with a vanilla projectile runtime ID (Preview report and arrow/snowball diagnostics on Windows release 1.26.71.1).
 - Some components need a runtime ID, but the list is not known. Avoid runtime_identifier if possible.
 - Straight flight is gravity 0 + `inertia`, and slowdown in water is `liquid_inertia`. The homing flag did not work.
-- `ignored_entities` `{conflict}`: it works for vanilla IDs but was unstable for custom IDs (experimental). The reliable workaround is to give the shield entity a vanilla `runtime_identifier` and put that vanilla ID in. Another user said custom IDs also worked in format 1.21.40/1.26.0.
-- For the problem of exploding early when passing through a shield, start with a non-exploding projectile group (a 0.1~0.3 second timer in `minecraft:entity_spawned`) and then switch to the exploding group.
+- `ignored_entities` `{conflict}` We checked custom IDs and timing at several speeds and with two launch methods in the [shield and target tests](#let-allied-shots-pass-through-a-shield).
 - Explosion on hit is done with `minecraft:explode` inside a group, but breaking obsidian and bedrock could not be blocked. `minecraft:shooter` `power` 0.2 gave an "instantly removed" bug. `impact_damage.catch_fire` makes fire-immune mobs take no damage.
 - Reflection: `minecraft:reflect_projectiles` (`azimuth_angle`, `reflection_scale`) did not reflect custom projectiles. There is also the projectile `reflect_on_hurt`.
-- The `definition_event` on_hit may not fire on an entity hit, so use the script projectile hit event. Projectile collision cannot be detected in the RP, so set a property from scripts.
+- In the shield tests `on_hit.definition_event` fired on the projectile even when the shield rejected damage. There are also reports of it failing to fire on an entity hit. Use the script projectile hit event to check each contact and set a property to pass a result to the RP.
 - A report around August 2026 saw damage jump from about 6 to 100 or more with power above 50. The `power: 1` trials below dealt 3 at two different speeds. High power was not tested. Automatic guns lose hits because of damage immunity ticks, so use override damage that ignores immunity.
-- Arrow knockback is given by a custom projectile or by scripts on hit. To let a tagged player pass through, use a `has_tag` filter in the `player.json` damage_sensor. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
+- Arrow knockback is given by a custom projectile or by scripts on hit. See [shots passing through tagged players](#let-shots-pass-through-tagged-players) for a script example. To fire `skin_id` variant projectiles, make separate entity files. Projectiles are not perfectly synced visually and can "hit" and vanish on a target that looks out of reach.
 - There is a report that the behavior of `offset`/`anchor` of `minecraft:projectile` changed after an update. An `offset` inside a group was the cause of ranged mobs dropping out of the air and losing collision. Custom sounds of `minecraft:shooter` are buggy.
 
 ### Direction
@@ -860,6 +977,182 @@ import Retaliation from '@site/src/examples/Retaliation.mdx';
 <Retaliation />
 
 When this shooter fired an actual vanilla `minecraft:fireball` on level ground, it hit the floor. Raising the shooter one block yielded an initial hit of 6 credited to the shooter, then blast damage credited to the shot. In an extended run the sentry struck the shooter at tick 119. Keep this case separate from a custom projectile using the same runtime ID. Other mobs' priorities and faction filters, remote servers and other builds remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#retaliation) · [Logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/retaliation.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/retaliation.md)
+
+import Shutter from '@site/src/examples/Shutter.mdx';
+
+### Let allied shots pass through a shield
+
+**Have the shield check the shooter's family when both sides fire the same projectile.** Here the custom projectile uses the arrow runtime ID. A shot from the cyan turret left the shield at 40 health and the target at 37. The pink turret reduced only the shield to 37. Red marks the prop that took damage.
+
+| Cyan turret | Pink turret |
+| --- | --- |
+| ![The shield stays blue and the target on the right turns red.](/img/design/addon-runtime/shutter/team-pass.png) | ![The shield turns red and the target on the right stays green.](/img/design/addon-runtime/shutter/team-stop.png) |
+
+The first example belongs in the shield's `components`. Add `aw_teal` to the shooter's `minecraft:type_family.family` array. Put the second example in the projectile's `components` and set its `description.runtime_identifier` to `minecraft:arrow`. The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shutter) runs without scripts.
+
+<Shutter />
+
+- The [damage sensor](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_damage_sensor?view=minecraft-bedrock-stable) rejects projectile damage from the matching shooter. On the [projectile](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable), `multiple_targets` permits another entity hit. `destroy_on_hit` removes the projectile when it deals damage. Keep the default requirement to deal damage and omit `remove_on_hit`.
+- We tested automatic fire through `minecraft:shooter` and scripted fire with `owner` set before `shoot`. Without an owner the shield took damage. The same round got through a [moving shield](/img/design/addon-runtime/shutter/orbit-team.png) and [two shields in a row](/img/design/addon-runtime/shutter/two-panels.png). Without a runtime ID, both shooters damaged the shield. Check [damage attribution](#who-the-target-fights-back-against) as well.
+- **To filter by ammunition**, give a plain custom projectile the `aw_signal` family and use `"subject": "damager", "value": "aw_signal"` in the shield filter. Compare `/function shutter/marked` with `/function shutter/blank`. Anyone firing the marked round gets through. One shot at speed 0.7 produced three entity hit events on the shield and one on the target. Filter impact effects separately.
+
+**Put a one-block stone wall behind the shield.** Without `stick_in_ground` the projectile registered stone at ticks 14 and 15 and [damaged the target](/img/design/addon-runtime/shutter/raw-wall.png) at tick 19. With the field present the shot [lodged in stone](/img/design/addon-runtime/shutter/stop-wall.png) at speeds 0.35, 0.7 and 1.4. The target stayed at 40 health.
+
+**If the shield must receive no hit events**, decide how broad the exclusion can be. We gave a shield the pig runtime ID. Listing [the shield's custom ID](/img/design/addon-runtime/shutter/proxy-id.png) in the projectile's `ignored_entities` still led to a hit on the shield. With [`minecraft:pig`](/img/design/addon-runtime/shutter/proxy.png) only the target registered a hit. This also skips actual pigs and applies to any shooter firing that round. Borrowing a runtime ID can change other behavior too.
+
+- There are reports of custom IDs working in formats `1.21.40` and `1.26.0`. With a numeric damage value of 3 the shield still took damage in both formats. With a [mismatched damage format](#projectile-damage-by-file-format), hits registered on both entities for zero damage.
+- **Time the effect against actual travel.** We added `definition_event` to a custom projectile with the fireball runtime after 0.3 seconds. It exploded on the target with [automatic fire](/img/design/addon-runtime/shutter/six-auto.png) and on the shield with a [scripted launch at 0.7](/img/design/addon-runtime/shutter/six-ticks.png). With a 0.45-second delay and speeds 0.35, 0.7 and 1.4 it exploded at the shield, target and far wall respectively. It even got through a [nearby stone wall](/img/design/addon-runtime/shutter/early-wall.png) before the effect became active.
+
+`{measured}` Windows retail 1.26.71.1, local Creative, experiments off, entity format 1.26.70 unless noted, stable `@minecraft/server` 2.12.0 in the lab only. We placed the custom shield five blocks from the shooter and the target twelve blocks away. Remote servers and other engine builds are untested. [183 cases](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shutter.json) · [Native type comparisons](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shutter.md)
+
+import Passlight from '@site/src/examples/Passlight.mdx';
+
+### Let shots pass through tagged players
+
+**Check the Survival player's tag when the hit would deal damage and cancel the hurt event.** Let the projectile hit multiple targets and require damage before removing it. Each row below fired one shot on Normal. The player started at 20 health and the rear target at 40.
+
+| Setup | Player | Rear target | What happened to one shot |
+| --- | ---: | ---: | --- |
+| [No tag](/img/design/addon-runtime/passlight/off.png) | 19 | 40 | The player took damage and the shot disappeared. |
+| [Tag and `cancel = true`](/img/design/addon-runtime/passlight/cancel.png) | 20 | 39 | Two attempts to hurt the player were canceled. The rear target took one hit. |
+| [Tag and `damage = 0`](/img/design/addon-runtime/passlight/zero.png) | 20 | 40 | One after-event reported zero damage to the player. The shot stopped there. |
+| Tag and a different projectile | 19 | 40 | The projectile type did not match, so the hit went through on the player. |
+
+Put the first example in the `components` of `aw:passlight_bolt`. This projectile has no runtime ID. The second example belongs in the behavior pack script. Use `/tag @s add aw_passlight` to mark yourself and `/tag @s remove aw_passlight` to clear it. The test left `player.json` unchanged.
+
+<Passlight />
+
+**Try both outcomes** in a new flat world with the [sample pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#passlight). Stand alone facing east in Survival on Normal with at least 8 health and add the tag above. Run `/scriptevent aw:passlight cancel` to see the [target at 39](/img/design/addon-runtime/passlight/demo-cancel.png). Wait ten seconds and run `/scriptevent aw:passlight zero` to see it [stay at 40](/img/design/addon-runtime/passlight/demo-zero.png).
+
+- **When does the tag matter?** Adding the tag two ticks after launch and four ticks before the first contact let the shot reach the target. Removing it at the same time let the shot damage the player. Read the [victim's tag](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#hastag) inside the [before-event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityhurtbeforeevent?view=minecraft-bedrock-stable). Select the shot by `damagingProjectile` in the [damage source](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitydamagesource?view=minecraft-bedrock-stable). With the same owner assigned, `damagingEntity` referred to the shot for a plain custom projectile and to the shooter for an arrow-runtime projectile.
+- **Why might the shot stop?** Dropping `multiple_targets`, adding `remove_on_hit` or setting `destroy_on_hit_requires_damage` to false each prevented a rear hit even with cancellation. [A shot also crossed stone](/img/design/addon-runtime/passlight/no-wall-stop.png) when the wall response was omitted. Keep `stick_in_ground` to stop the shot at a [stone wall](/img/design/addon-runtime/passlight/wall.png).
+- **Filter impact effects separately.** At speed 0.35 one shot produced five [hit events](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) on the same player. Adding `minecraft:player` to `ignored_entities` skipped player hits regardless of the tag.
+- **Start with an untagged player.** After one shot they had 19 health on Easy and Normal and 18.5 on Hard. On Peaceful the shot reached the target without a player hurt before-event, even with no tag. Creative can hide the same distinction.
+
+`{measured}` Windows retail 1.26.71.1, local world, experiments off, entity format 1.26.70, stable `@minecraft/server` 2.12.0. We changed one player's tag across 41 cases per difficulty. Multiple real players in the same lane, remote servers and a `has_tag` sensor override in `player.json` remain untested. [Log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/passlight.json) · [Tag and damage source trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/passlight.md)
+
+import Aftermark from '@site/src/examples/Aftermark.mdx';
+
+### Projectile contact and queued effects
+
+**Place the effect at `event.location` from `projectileHitEntity` or `projectileHitBlock`.** The item callback `onHitEntity` runs when [the item hits an entity](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable). Track a projectile spawned on item use through [projectile hit events](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable).
+
+Read the floor strips starting at each target. Cyan records a collision callback, gold an `aw:impact` event, green a command executed by `queue_command`, and red a damage callback. Dark gray means that signal was absent.
+
+![The two left lanes keep the projectile. The two right lanes destroy it when it deals damage. Only the third lane lacks a green cell.](/img/design/addon-runtime/aftermark/pair.png)
+
+- **Check whether the projectile disappeared in the same tick.** On the left, `destroy_on_hit: false` allowed the command to run against both the target and the stone wall. Changing only this field to `true` on the right preserved the target's damage and the impact event but lost the queued command. It still ran on the wall. The [`queue_command` reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/eventactions/queue_command?view=minecraft-bedrock-stable) says that removing the entity before execution cancels its command. The [removal comparison](/img/design/addon-runtime/aftermark/retire.png) shows an intact shot, `remove_on_hit`, destruction on damage and removal queued last, from left to right. `{measured}`
+- **Check where the command ran.** In the [position comparison](/img/design/addon-runtime/aftermark/map.png) we used a launch speed of 8. The projectile passed through the target and executed `setblock ~ 63 ~ lime_concrete` at Z −2.5, placing the lime block at Z −3. The contact marker, shifted one block to the right for visibility, sat at Z 1. When the projectile stuck in stone, both markers were at Z 1. Queuing removal last gave the same pattern. `{measured}`
+- **To mark a shot once**, store its ID when you fire it and consume that ID on the first callback. Our custom projectile with the snowball runtime generated three entity hit callbacks on a single target and two on a [husk](/img/design/addon-runtime/aftermark/mobs.png). For damage-dependent effects, check the amount in `entityHurt` separately. `{measured}`
+
+<Aftermark />
+
+Pass the spawned projectile, shooter and velocity vector to `launch`. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aftermark.mjs) includes both particle effects. The 22-tick cleanup matches this sample's one-second lifetime. Enable `Aftermark.mcaddon` in a test world and use `/scriptevent aw:aftermark fire` to see different markers on [mobs](/img/design/addon-runtime/aftermark/actor.png) and [blocks](/img/design/addon-runtime/aftermark/block.png). The sample draws the ring 0.1 blocks toward the shooter to reduce clipping and omits `impact_damage`.
+
+We tested 58 shots and 16 visual checks on Windows retail 1.26.71.1 in local Creative with experiments off, a dedicated BP/RP pair and stable `@minecraft/server` 2.12.0. The main comparison used entity format `1.21.120`, runtime `minecraft:snowball`, `stick_in_ground`, `affect_projectile: true` and `event_trigger.target: "self"`. Launch speeds ranged from 0.45 to 8. Extreme speeds, lightning and remote clients remain untested.
+
+[Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#aftermark) · [Contact, command and removal log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aftermark.json) · [Native notes and recipient checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aftermark.md)
+
+import Widthline from '@site/src/examples/Widthline.mdx';
+
+### Custom projectile hit width
+
+**To control the width of a shot, expand the target box by the desired half-width and test the path against it.** Increasing `collision_box` and `scale` enlarged the projectile's own box. At the same flight time, the lateral hit range stayed the same.
+
+Each target was one block wide. From left to right, shots passed 0, 0.49, 0.60, 0.75, 0.79, 0.81 and 1.20 blocks to the right of center. The projectile had `width: 2` and `scale: 2`, giving it a measured width of 4. Five tiles turned lime from ten blocks away. From [two blocks away](/img/design/addon-runtime/widthline/near.png) only two did.
+
+![The five targets on the left took damage at ten blocks. White tiles in the front row indicate no displacement.](/img/design/addon-runtime/widthline/scaled.png)
+
+| Horizontal shot | Outermost hit tested | Next miss tested |
+| --- | --- | --- |
+| Distance 10, speed 1, sampled shot widths from 0.005 to 4 | 0.79 | 0.81 |
+| Distance 2, speed 1 | 0.49 | 0.51 |
+| Distance 6, speed 2 / 1 / 0.5 | 0.54 / 0.69 / 0.79 | 0.56 / 0.71 / 0.81 |
+| Distance 10, speed 1, target width 0.6 / 2 | 0.59 / 1.29 | 0.61 / 1.31 |
+
+With `isolated_physics: true`, let `t` be the elapsed ticks to the first contact of the centered shot. The transition was near the target's half-width plus `clamp((t - 2) × 0.05, 0, 0.3)`. Results varied exactly on the boundary. With `isolated_physics` off, the custom shot reached a target ten blocks away in seven ticks despite the same initial speed. The transition was between 0.69 and 0.71.
+
+#### Impact filter runtime type
+
+Take care when using [`impact_damage.filter`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) to select a custom family. With `"blaze"`, the [ordinary targets moved but stayed at 40 HP](/img/design/addon-runtime/widthline/source.png). Yellow shows contact without HP loss. Purple shows movement. [Removing just the filter](/img/design/addon-runtime/widthline/open.png) left the same five targets at 37 HP. `entityHurt` also reported damage of zero, so check HP before counting a damaging hit.
+
+- `"blaze"` and `"minecraft:blaze"` only damaged the blaze and the custom target using the blaze runtime. Giving a target the `blaze` family alone did not qualify. `"pig"` only damaged the pig and the custom target using the pig runtime.
+- A custom family, a custom identifier and an unknown name each damaged all six targets, as did omitting the filter. To protect allies, omit built-in impact damage and process only eligible targets in script. `ignored_entities` controls whether a collision happens at all.
+
+#### Projectile width preview
+
+Pass `entry` the origin, a unit direction vector, the target's [`getAABB()` result](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/aabb?view=minecraft-bedrock-stable), the desired half-width and the reach. `extent` already holds half the size. The result is the distance to first contact for an axis-aligned cube, or `undefined` for a miss.
+
+<Widthline />
+
+In the [demo script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/widthline.js), `/scriptevent aw:widthline narrow` [misses the husk at width 0.2](/img/design/addon-runtime/widthline/narrow.png). `/scriptevent aw:widthline wide` [marks it at width 2](/img/design/addon-runtime/widthline/wide.png). Only the caller sees the preview. A [wall across the center ray](/img/design/addon-runtime/widthline/block.png) gives `Block`. A [side wall](/img/design/addon-runtime/widthline/corner.png) hides the target even when the center reads `Clear`. These two sight checks do not resolve wall collisions across the full width or track moving targets over time.
+
+`{measured}` Windows retail 1.26.71.1 local world, experiments off, stable `@minecraft/server` 2.12.0. Horizontal `shoot()`, gravity 0, inertia 1, entity formats 1.26.0 and 1.26.70. Filter tests used 1.26.0. Dedicated servers and remote players remain untested.
+
+[Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#widthline) · [1,400 launches](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/widthline.json) · [Native hit and filter paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/widthline.md)
+
+import Dosemark from '@site/src/examples/Dosemark.mdx';
+
+### Keep projectile damage constant across speeds
+
+**For an ordinary projectile in format 1.26.70, set both damage endpoints to 6, `power_multiplier` to 0 and `difficulty_randomization` to `"none"`.** Put the following object inside the entity's `components`. Gravity and inertia here keep the comparison shots horizontal.
+
+<Dosemark />
+
+From left to right, we launched at 0.5, 1, 1.5, 2, 2.5 and 3 blocks per tick. Six cyan tiles show base damage. Orange tiles show extra damage. The floor shows rounded HP loss. [A multiplier of zero](/img/design/addon-runtime/dosemark/steady.png) gave 6 every time. Changing only the multiplier to 2 gave 7 through 12.
+
+![Six targets with one through six orange extra damage tiles at increasing speeds](/img/design/addon-runtime/dosemark/v70two.png)
+
+#### Check legacy fields
+
+The [numeric and object formats for damage](#projectile-damage-by-file-format) change at 1.26.50. **A separate conversion changed between entity formats 1.26.39 and 1.26.40.** These shots started at base damage 6. Each field below used the exact spelling shown.
+
+| Extra field | Format 1.26.39 | Format 1.26.40 |
+| --- | --- | --- |
+| Omitted | All 6 | All 6 |
+| `power_multiplier: 2` | All 6 | 7, 8, 9, 10, 11, 12 |
+| `semi_random_diff_damage: false` | About 7.65–12.57 | All 6 |
+
+- **Below 1.26.40**, remove both `semi_random_diff_damage` and `semirandomdiffdamage`, along with `power_multiplier` and `powermultiplier`. Even `false` activates a conversion that sets `additive` and supplies a missing multiplier of 2. Starting with this [1.21.120 example](/img/design/addon-runtime/dosemark/v120off.png), setting only the multiplier to 0 still gave about 5.66–6.87 over 54 shots on Easy, Normal and Hard. Omitting both fields gave exactly 6 on all 54.
+- **When updating to 1.26.70**, convert the damage range too. Scalar 6, an array, a `range_min` and `range_max` object, the old `semi_random_diff_damage` field, a quoted multiplier `"0"` and the randomization mode `"false"` each caused a definition error. All six definitions then failed `spawnEntity` with `InvalidArgumentError`.
+- **For fractional damage between 6 and 7**, change just `max` to 7. The [range example](/img/design/addon-runtime/dosemark/variable.png) produced 6.001–6.97086 across 54 repeat shots on three difficulties. This can give intermediate values. Enabling `ceil_pre_critical_damage` rounded 6.5, 7 and 7.5 up to 7, 7 and 8 with a multiplier of 1.
+
+The [component reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) describes a speed term added to base damage. Inertia 0.9, launch speed 2 and multiplier 2 gave 8.916. With identical `shoot()` vectors, changing projectile `power` from 1 to 3 left flight speed unchanged. In a separate `minecraft:shooter` setup, both projectile powers settled at speed 1 with shooter `power` set to 1. Increasing the shooter's value to 2 gave speed 2 and 10 damage with the multiplier set to 2.
+
+#### Measure your own shots
+
+With the [demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/dosemark.js), leave five clear blocks on level ground and run `/scriptevent aw:dosemark place` to place a temporary target. An [obstructed lane](/img/design/addon-runtime/dosemark/blocked.png) prevents placement. [One arrow](/img/design/addon-runtime/dosemark/arrow.png) took the target from 40 to 32.70 HP. The next [snowball](/img/design/addon-runtime/dosemark/snow.png) registered one contact, zero damage and 32.70 HP remaining. Fire one shot at a time because the display groups notifications in the same tick. Wait 30 seconds or run `/scriptevent aw:dosemark clear` to remove the target.
+
+`{measured}` Windows retail 1.26.71.1 local world, experiments off, stable `@minecraft/server` 2.12.0. Of 879 launches, 878 hit. The slowest shot with inertia 0.9 did not reach the target in 14 ticks. The comparison target had no armor. High speeds, remote play, previous game builds and the original user's pack remain untested.
+
+[Reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#dosemark) · [Launch and input logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/dosemark.json) · [Native conversion and damage paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/dosemark.md)
+
+import Quietmark from '@site/src/examples/Quietmark.mdx';
+
+### Stop repeated hits on tagged players
+
+For a shot that should pass a tagged player and trigger on the ground, **omit `impact_damage` and set `multiple_targets: true` explicitly.** Read the player's tag on contact and remove the shot only when it should trigger. To end the shot on the first contact instead, use `multiple_targets: false` and `"on_hit": { "remove_on_hit": {} }`. Both approaches worked without direct damage. `{measured}`
+
+![Only the left lane, format 1.26.39 with a legacy flag set to false, lost HP. Each lane shows 21 contacts and zero script pulses.](/img/design/addon-runtime/quietmark/flags.png)
+
+One shot traveled at 0.06 toward an unarmored Survival player on Windows retail 1.26.71.1, Normal difficulty, in a local world with natural regeneration and experiments off. The tag suppressed the script effect (`Pulse`) and base damage was zero. Changing the [projectile](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable) **entity file format** revealed two separate conditions.
+
+| Check | Observation |
+| --- | --- |
+| Damage conversion before 1.26.40 | In 1.26.39 with `semi_random_diff_damage: false` and no `multiple_targets` or multiplier, one shot produced 21 contacts, five `entityHurt` events and a net loss of 1.94847 HP. Removing the legacy key gave no hurt events. Setting only the multiplier to zero left six. Four more trials with the original flag and no multiplier gave four to six each. Format 1.26.40 gave no damage with the same legacy key. |
+| Multiple targets before 1.26.50 | [Omitting `multiple_targets`](/img/design/addon-runtime/quietmark/boundary.png) gave 21 contacts in 1.21.120, 1.26.39, 1.26.40 and 1.26.49, then one in 1.26.50 and 1.26.70. Explicit `false` gave one and `true` gave 21 in all six formats. These controls kept zero impact damage. |
+
+In 1.26.70, [a multiplier of 1](/img/design/addon-runtime/quietmark/hold.png) with `multiple_targets: true` dealt 0.06 on ticks 10, 20 and 30. [Omitting the damage handler](/img/design/addon-runtime/quietmark/run.png) with `multiple_targets: false` alone left a shot at the same point for 34 contacts with no HP loss. Match by projectile ID to distinguish [a five-shot burst](/img/design/addon-runtime/quietmark/train.png) from repeated contact by a single shot. Check both the event total and net HP change. With the legacy key present, health increased on some ticks even with natural regeneration off.
+
+Put this pass-through definition in `components` on a 1.26.70 entity. The script matches [entity hits](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitentityafterevent?view=minecraft-bedrock-stable) and [block hits](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/projectilehitblockafterevent?view=minecraft-bedrock-stable) by projectile ID. Call `track(shot, pulse)` before `shoot` and supply a `pulse(location, dimension)` callback for your effect. The sample projectile lasts three seconds. A tagged player leaves the entry active. The first permitted hit deletes it before running the callback.
+
+<Quietmark />
+
+[Removing on first contact](/img/design/addon-runtime/quietmark/gate.png) gave zero pulses on tagged players, one on untagged players and one on a direct floor hit. [Allowing passage](/img/design/addon-runtime/quietmark/finish.png) gave three contacts with a tagged player, then one pulse on the floor at tick 7. Without the tag the shot triggered once on the player at tick 3.
+
+**In the demo** stand on flat ground in Survival. Run `/tag @s add aw_quietmark` followed by `/scriptevent aw:quietmark test` to see the [skip marker](/img/design/addon-runtime/quietmark/shield.png). Change the last word of the script event to `line` for [passage and a floor pulse](/img/design/addon-runtime/quietmark/line.png). Remove the tag with `/tag @s remove aw_quietmark` and repeat `test`. The shot [triggers on the player](/img/design/addon-runtime/quietmark/open.png). Use `ground` for a [direct floor pulse](/img/design/addon-runtime/quietmark/ground.png). Allow at least one second between tests. Cyan marks a skipped contact and orange marks an allowed effect. The demo responds only to the caller and blocks. It creates no explosions or splash damage.
+
+[Reproduce Quietmark](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#quietmark) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quietmark.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quietmark.md). The cause in the original pack, earlier game builds and remote multiplayer remain unverified.
 
 import Ricochet from '@site/src/examples/Ricochet.mdx';
 
@@ -981,9 +1274,43 @@ Sand still qualified when `target_blocks` specified only clay. With `["minecraft
 - For picking up items, configure the options of `behavior.pickup_items`, inventory and `behavior.equip_item` together, and decide items to exclude with `excluded_items` (query filters possible).
 - Using inventory and equippable slots together broke the display and duplicated items. To lock a slot, put a placeholder item with an item lock. `"*"` in `accepted_items` is invalid.
 - For backpack/chest UIs the common pattern is to use a transparent container entity.
-- Opening/closing the inventory cannot be detected (no event). The interact component overrides opening the inventory. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
+- Opening/closing the inventory cannot be detected (no event). A matching `interact` action can take precedence over inventory opening. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
 - Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
 - For entity inventory titles, **check how the name was set**. The name tag test on Windows 1.26.70.3 (2026-12-10) showed the name only with both `minecraft:nameable` and a name tag `{measured}`. Other cases showed `Unknown`. Item names in the same lang file appeared but `entity.<id>.name` did not supply a title. In a local Windows 1.26.71.1 world, names passed to `/summon` matched the title and name selector only after adding `nameable`. Setting `Entity.nameTag` in script produced a visible title even without that component. [Gift box layout](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [Compare both methods](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
+
+import Caddy from '@site/src/examples/Caddy.mdx';
+
+#### Storing items without taming
+
+**A shared crate can open with just the inventory component.** We set 27 slots, `container_type: "container"` and `can_be_siphoned_from: true`, leaving other inventory settings at their defaults. With no taming or `minecraft:is_chested`, we used an empty hand, [deposited three emeralds in the center](/img/design/addon-runtime/caddy/store.png) and closed the screen. We [reopened the same crate](/img/design/addon-runtime/caddy/reopen.png) and [returned them to the original slot](/img/design/addon-runtime/caddy/return.png). Disable hopper extraction as in the example below if it is unnecessary.
+
+![A regular crate and a crate marked with a stick](/img/design/addon-runtime/caddy/pair.png)
+
+**What to check if the screen stays closed**
+
+| Setting | What happened with 27 slots |
+| --- | --- |
+| `private` and `restrict_to_owner` | A [private crate](/img/design/addon-runtime/caddy/private.png), an [owner-only crate without an owner](/img/design/addon-runtime/caddy/owner.png) and one with both flags stayed closed. Omitting both or setting both to false allowed storage. |
+| `minecraft:interact` | An unconditional interaction added a tag and fired the after event but [did not open the screen](/img/design/addon-runtime/caddy/offer.png). Filtering the action for a stick left empty-hand use free to open the crate. |
+| `minecraft:tameable` | An [untamed crate](/img/design/addon-runtime/caddy/tame.png) opened with no owner restriction. With that restriction, the same actor stayed [closed before taming](/img/design/addon-runtime/caddy/lock.png) and [accepted items after taming with wheat](/img/design/addon-runtime/caddy/wheat.png). |
+| `container_type` | `container`, `inventory` and `minecart_chest` all allowed storage and retrieval through the small chest screen. See [HOST-16](../json-ui/screen-hosts-and-data.mdx) for other screens. |
+
+We ran 12 conditions in both orders. Seven allowed storage in both runs. One more round trip after taming and one in the marked crate brought the total to 16. All 64 move requests received success responses. On one opening a click produced no move request, so we reopened the same crate. Check opening and item transfer separately.
+
+**Configure hopper access and death drops independently.** Two rows of [eight combinations](/img/design/addon-runtime/caddy/bench.png) held five iron ingots per crate. One row had hoppers below it. In both worlds all five moved by tick 50 with siphoning enabled. All five were still inside at tick 180 with siphoning disabled. Private and owner restrictions did not affect that outcome. With `doentitydrops` on, `Entity.kill()` on the other row [dropped five at each of the four non-private positions](/img/design/addon-runtime/caddy/drops.png).
+
+<details>
+<summary>Behavior entity and commands for marking with a stick and opening with an empty hand</summary>
+
+<Caddy />
+
+</details>
+
+The RP changes the lid color using `aw:marked`. The stick remains in hand. Saving and rejoining preserved the [red lid](/img/design/addon-runtime/caddy/reload.png) and [three emeralds in slot 13](/img/design/addon-runtime/caddy/again.png). With the same summon command the title was [Unknown](/img/design/addon-runtime/caddy/untitled.png) without `minecraft:nameable` and [Signal](/img/design/addon-runtime/caddy/named.png) with it.
+
+Windows release 1.26.71.1, local flat worlds, Classic UI, mouse, experiments off. We tested player input in Survival and hoppers and death in Creative. One BP/RP pair used stable `@minecraft/server` 2.12.0 for instrumentation only. Both script-free example crates also allowed transfers. Other players, remote servers and mobile remain untested. `{measured}`
+
+[Build the pack and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [Records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [Flags and opening checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 
@@ -1073,6 +1400,55 @@ The [after-spawn handler](https://learn.microsoft.com/en-us/minecraft/creator/sc
 - Blending between 0 and 360 jumps backward, so keep a continuous value beyond 360 in chained animations and normalize interpolation differences to +-180. `q.bone_orientation_trs().r.y` is limited to -90..90. Euler order is X, Y, Z.
 - Locking the visual rotation of a mount is calculated with a `-q.body_y_rotation` animation and then `query.movement_direction`, `q.position` and trigonometry. To make the body face like a boat, use `query.ride_body_y_rotation` and `ride_body_x_rotation`, and for truck wheels `query.rider_head_y_rotation(0)` (sign inverted).
 - Fixing the player body while riding is the root bone animation `"-q.body_y_rotation+math.min(math.max(math.mod(q.body_y_rotation - q.ride_body_y_rotation + 540, 360) - 180, -60), 57)"` + `override_previous_animation`. To ride standing, change `query.is_riding` to `query.is_riding&&!query.is_riding_any_entity_of_type('<your:entity>')` in the player animation controller.
+
+### Custom summoning and teleport animations
+
+**Gate the motion with `q.is_casting`, then distinguish the two spells by the active spell colour.** The [`do_casting` field](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_summon_entity?view=minecraft-bedrock-stable) on `minecraft:behavior.summon_entity` affected the casting signal. Registering a clip called `casting` alone did not play it on a custom mob.
+
+`{measured}` Windows retail 1.26.71.1, local flat world, experiments off. The top dot shows the spell colour. The next one is turquoise while casting and blue with a target alone. The wings are animated model bones. A separate script recorded actual children summoned after the mob acquired its dedicated target.
+
+![Eight lanterns on the first cast. A and E remain low, C rises to the middle and D reaches the top](/img/rendering/tabor/cast-day-cast.png)
+
+| Columns | RP wiring | Observation |
+| --- | --- | --- |
+| A and B | Both registered `casting` and `animation.tabor.casting`. Only B connected the alias to `q.is_casting` in `scripts.animate`. | Both summoned. Only B moved. |
+| C and D | `do_casting: true` with `flare` and `crescent` chosen by cast state and colour | Red lowered the wings at middle height. Blue raised them at the top. The two swapped on the [next cast](/img/rendering/tabor/cast-day-next.png). |
+| E and F | `do_casting: false`. E checked casting, F checked `q.has_target`. | Both summoned and changed colour. E stayed still. F kept moving [between casts](/img/rendering/tabor/cast-day-held.png). |
+| G and H | G omitted `do_casting`. H read the next spell's queued property during the cast. | G matched C. H [switched early](/img/rendering/tabor/cast-day-queue.png) to the blue motion while still casting red. |
+
+Set `particle_color` to `[255,72,35,255]` and `[25,145,255,255]` in the two BP `summon_choices`. In the RP `minecraft:client_entity.description` compare the red and blue channels of the [spell colour](../rendering/particles.mdx#matching-spell-particle-colours). This only works if their ordering distinguishes the spells. For identical colours, consider freezing a synchronized property when the attack starts, separate from the next request. That variant was not measured. For summoning alone, remove `fold` and `open` from both places.
+
+import TaborMotion from '@site/src/examples/TaborMotion.mdx';
+
+<TaborMotion />
+
+**To show a wind-up, delay enabling teleportation.** With `minecraft:teleport` already active, the mob had moved on the very tick we logged `minecraft:on_target_acquired`. [`on_teleport_sound`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_teleport?view=minecraft-bedrock-stable) plays after a successful teleport.
+
+1. Declare `tabor:ready` and `tabor:window` as BP boolean properties, initially `false` with `client_sync: true`. On target acquisition, if `target_distance > 5` set `tabor:ready` and add just `tabor:windup`. At five blocks or closer, start summoning directly.
+2. Use the two `component_groups` entries below to enable teleportation only after the timer expires. The first change in position followed the first ready sample by 61 ticks. With `random_teleports: false` and the applicable light or dark chance at 1, the actor could still move without a target. For target-only movement, **zero both lighting chances**.
+
+import TaborWarp from '@site/src/examples/TaborWarp.mdx';
+
+<TaborWarp />
+
+3. Recheck the target in the `tabor:try` entry under `events`. On `minecraft:on_target_escape` remove both groups and clear both properties. Removing the target 60 ticks after acquisition produced both escape and expiry events on the next tick. The filter below kept the window indicator off.
+
+import TaborCheck from '@site/src/examples/TaborCheck.mdx';
+
+<TaborCheck />
+
+4. In `tabor:done` remove the movement group, clear `tabor:window` and start summoning if the target remains. The window marks **permission to move**. Check position if success matters. Compare [the wind-up](/img/rendering/tabor/edge-photo-wait.png) with [the result](/img/rendering/tabor/edge-photo-open.png). At equal height and a threshold of 5, the mob stood still at 4.875 and 5 blocks and moved at 5.125 and 9.
+
+Build `lantern` from the [example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tabor) and enable both packs. On Normal difficulty, face north on flat ground and summon the pair. Run the third command during the first summoning motion after teleportation to change the next spell.
+
+```mcfunction
+/summon tabor:relay ~-5 ~ ~-8 0 0
+/summon tabor:dummy ~4 ~ ~-8 0 0
+/event entity @e[type=tabor:relay] tabor:sky
+/event entity @e[family=tabor] tabor:remove
+```
+
+The last line cleans up. [Tick log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor-content.txt) · [Capture readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tabor.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tabor.md). Moving targets, slopes, mobile and remote multiplayer latency remain untested.
 
 ### Other animation rules
 

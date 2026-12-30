@@ -8,6 +8,8 @@ sources:
   - private-research
 ---
 
+import Loupe from '@site/src/examples/Loupe.mdx';
+
 `inventory_item_renderer` draws an item from one number, `#item_id_aux`. The value is `item number x 65536 + data value`, and the enchantment glint adds 32768 (ANI-23). Unlike drawing from a texture path, blocks show in 3D and the glint shows.
 
 The problem is that item numbers change with the version and with the custom items turned on. For a static icon, write the item identifier in `#item_name` and the game fills in the number when the world is entered. An item picked at run time needs the number bound.
@@ -46,6 +48,30 @@ A name given by a variable (`"$n"`) or a binding, and a number bound at run time
 ## Other keys the code reads
 
 These are keys `inventory_item_renderer` reads besides `#item_id_aux` `{code (binary)}` (Windows 1.26.65, 1.26.70.3): `#fade_in_icon_time_seconds`, `#item_lodestone_tracking_handle`, `#banner_patterns`, `#banner_colors`, `#shield_base_color`, `#shield_is_active`, `#decorated_pot_sherds`, `#serialized_actor_pose`, `#armor_trim_material`. This list is separate from the keys in ANI-61 above. The on-screen effect of each key was not verified.
+
+## Drawing an icon beyond its slot
+
+**An icon can extend beyond its slot. Clicks still follow the original cells.** Leave space around a large display item. If neighboring cells are interactive, keep their icons clear of one another.
+
+![One marker in controls sized 8×8, 16×16, 24×24, 32×16, 16×32 and 32×32](/img/design/addon-runtime/loupe-board.png)
+
+Compare the fourth and fifth samples. `size: [32, 16]` produced 128×128 pixels. `[16, 32]` produced 64×64. Here one GUI unit equaled four pixels. **Width sets the side of the square icon.** Height affects layout and can shift its starting point. This build's native draw path passes a single scale factor equal to width divided by 16.
+
+| Target | What changed in the client |
+| --- | --- |
+| Classic chest | Setting `$item_renderer_size` on `chest_grid_item` enlarged [only the chest contents](/img/design/addon-runtime/loupe-release-classic-chest.png). [A larger parent panel](/img/design/addon-runtime/loupe-parent-classic-chest.png) left the icon unchanged. |
+| Pocket chest | Setting the same variable on `pocket_containers.inventory_grid` affected [both the chest and player panes](/img/design/addon-runtime/loupe-release-pocket-chest.png). |
+| HUD hotbar | Changing the default size of `hotbar_hud_item_icon` had no effect. Set `size` on the [actual icon](/img/design/addon-runtime/loupe-release-classic-hud.png). |
+
+These three files from the test RP also affect other items on those screens. Both profiles used the first hotbar path with a keyboard. The second path is unverified on touch devices.
+
+<Loupe />
+
+**Which item gets picked up?** A [128×128 marker](/img/design/addon-runtime/loupe-large-classic-chest.png) sat in a 72×72 Classic chest cell. Clicking its overhang above the empty neighbor left it in place. After [adding a cyan marker to the right](/img/design/addon-runtime/loupe-pair-classic-chest.png), two clicks on cyan pixels picked up [pink from slot 13](/img/design/addon-runtime/loupe-hover-pink-classic-chest.png) and [cyan from slot 14](/img/design/addon-runtime/loupe-hover-blue-classic-chest.png) respectively. Slots start at zero. Pocket behaved the same way. One return to slot 14 dropped the marker. We recovered it and repeated the pickup and return at the same position successfully.
+
+Check scale and screen edges. Parts of the oversized marker disappeared at the [bottom of the HUD](/img/design/addon-runtime/loupe-large-classic-hud.png) and in the [first row of the Pocket player pane](/img/design/addon-runtime/loupe-large-pocket-chest.png).
+
+Measured with mouse and keyboard on Windows release 1.26.71.1 in local flat worlds with experiments off. The marker and slot checks used `@minecraft/server` 2.12.0. We also tested vanilla items with the standalone RP. Touch, remote servers and other GUI scales remain untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loupe) · [Raw results](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loupe.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loupe.md)
 
 ## Layer
 

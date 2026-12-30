@@ -171,6 +171,34 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** Water counts a depth of zero immediately above in the source check. Drop cost starts at zero below the first neighbor.
 - **Open question** The channel trials have not been repeated with bucket input, on BDS, mobile or in multiplayer.
 
+### Show signal strength above redstone dust<RuleAnchor id="tech-ohmprint" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** Across 384 samples before, during and after holding the meter, dust state and getRedstonePower agreed. The signal array stayed the same for each setup.
+- **Observed · Windows · 1.26.71.1** All dust crosses showed the first of sixteen textures regardless of signal strength. Reversing the order changed every 0 to 15.
+- **Observed · Windows · 1.26.71.1** Median G on a green patch was zero for strengths 0 to 12, then 6, 27 and 49 at 13, 14 and 15.
+- **Code review · Windows · 1.26.71.1** The green and blue channels use the squared signal fraction with a divisor of 15. Tint calculation is separate from the observed texture choice.
+- **Open question** Do other lighting and rendering paths yield the same colors? Can another resource pack technique show all levels?
+
+### Toggle visibility across nested block bones<RuleAnchor id="tech-oriel" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** Hiding the parent left children and grandchildren visible. The key bank&#42; did not select a prefix. It hid just the bone literally named bank&#42;.
+- **Observed · Windows · 1.26.71.1** An unlisted bone stayed visible across all 16 masks. A window cycled through 5, 2, 3 and 0 visible panes. The last state survived rejoining and the next interaction restored all five.
+- **Code review · Windows · 1.26.71.1** The block geometry path compares bone key lengths and bytes.
+- **Open question** Icons, attachables, entity render controllers, mobile and remote play remain untested.
+
+### Read a block connection policy and its current directions<RuleAnchor id="tech-joint" />
+
+[Read the guide](../content/blocks-reports-rendering.mdx)
+
+- **Observed · Windows · 1.26.71.1** None of eight block types returned connection&#95;rule through component lookup. Five custom types with copies in tags and custom component parameters exposed those copies through both paths.
+- **Observed · Windows · 1.26.71.1** North-only and closed policies both showed current directions 0010. Allowed cobblestone wall sides went from none on placement to short one tick later.
+- **Code review · Windows · 1.26.71.1** Connection policy and directional state are separate. Component and permutation state lookups have distinct entry points.
+- **Open question** Dynamic permutation changes and remote sessions remain untested.
+
 ## Items and crafting
 
 ### Check item hand offset formats<RuleAnchor id="tech-render-offsets" />
@@ -317,6 +345,26 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** In attachable part&#95;visibility the maximum and remainder queries reported a missing item. query.item&#95;remaining&#95;durability failed to resolve.
 - **Code review · Windows · 1.26.71.1** The slot query and script read damage through the equipment container. The other two queries test a different context field. The script getters validate their stack reference.
 - **Open question** When do values refresh for slot 4, other mobs, mobile and remote players?
+
+### Equip the same attachable in both hands and show the offhand<RuleAnchor id="tech-windrose" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** The signal moved into the offhand with allow&#95;off&#95;hand enabled. When false or omitted it stayed on the cursor. Pinning the bone to rightitem showed an offhand model on the empty main hand.
+- **Observed · Windows · 1.26.71.1** Sharing the main-hand pose showed two models in third person and one in first person. An offhand pose restored both and a conditional half-turn reversed only its ornament.
+- **Observed · Windows · 1.26.71.1** In the script-free sample, two copies equipped and remained visible after rejoining.
+- **Code review · Windows · 1.26.71.1** The permission component is independent of the slot-to-bone query.
+- **Open question** Other player models, mobile, remote servers and using both items remain untested.
+
+### Apply one effect on finishing a food item<RuleAnchor id="tech-morsel" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** Each of 20 completed custom foods fired onCompleteUse, onConsume and itemCompleteUse once in one tick. Early release, cancellation and slot changes did not complete.
+- **Observed · Windows · 1.26.71.1** The event retained the original food even when the hand emptied or a bowl replaced it. For a stack falling from three to two, the event reported three.
+- **Observed · Windows · 1.26.71.1** Format 1.16.100 failed registration with and without a legacy event. Both on&#95;consume and events produced schema errors when isolated in 1.26.70.
+- **Code review · Windows · 1.26.71.1** Consumption, completion and stop have separate event builders. A separate diagnostic reports the lower format bound.
+- **Open question** Older game builds, different engine minima and multiplayer remain untested.
 
 ## Entities
 
@@ -503,6 +551,115 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** Immediate correction left half a block in four of eight cases. Checking source, destination and arm restored the marker on the next tick in all 52 corrections over two cycles per direction.
 - **Code review · Windows · 1.26.71.1** The client code includes a search interval reaching 0.05 above the stone and a separate exit notification.
 - **Open question** Do vertical pistons, remote servers or a rapid clock need different delays?
+
+### Let allied shots pass through a shield<RuleAnchor id="tech-shutter" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With an arrow-runtime shot and a shooter family check on the shield, allied fire dealt 3 damage only to the target and opposing fire only to the shield. Front hit events still fired for the ally.
+- **Observed · Windows · 1.26.71.1** Listing the custom ID hit the pig-runtime shield. Listing minecraft:pig skipped the shield with no front hit and also skipped a real pig.
+- **Observed · Windows · 1.26.71.1** A shot that touched stone at ticks 14 and 15 and hit the target at tick 19 stopped at stone with stick&#95;in&#95;ground.
+- **Observed · Windows · 1.26.71.1** With a 0.3 second delay the fireball burst at the target under automatic fire and at the shield when scripted at speed 0.7.
+- **Code review · Windows · 1.26.71.1** The ignore list converts names to numeric values for comparison with the candidate’s ActorTypeComponent. Hit, damage and removal are separate decisions.
+- **Open question** Do remote servers and other builds classify shooter families and projectile types the same way?
+
+### Let shots pass through tagged players<RuleAnchor id="tech-passlight" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** On Normal Survival the untagged player and target had 19 and 40 health. Canceling hurt on a tagged player gave 20 and 39. Setting damage to zero gave 20 and 40.
+- **Observed · Windows · 1.26.71.1** A tag changed two ticks after launch affected the hurt decision. One shot at speed 0.35 generated five hit events on the same player.
+- **Observed · Windows · 1.26.71.1** An untagged player took 1, 1 and 1.5 damage on Easy, Normal and Hard. On Peaceful and in Creative the target was hit without a player hurt before-event.
+- **Code review · Windows · 1.26.71.1** Player tags and the two entities on the damage source are read separately. Cancellation and the damage amount also use distinct setters.
+- **Open question** Can one shot pass tagged players on a remote server with multiple players in line?
+
+### Level a custom cart and align its hit test on flat rails<RuleAnchor id="tech-sill" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** The custom cart with gravity held at 0.5 on unpowered golden rails. In either direction 0.0299 stopped and 0.03 moved 0.015 blocks on tick one.
+- **Observed · Windows · 1.26.71.1** Starting without gravity and restoring it off track leveled the cart at 0.5 on ordinary and golden rail. Travel distance differed from a minecart.
+- **Observed · Windows · 1.26.71.1** The adjusted hit test allowed punches at the two lowest aim heights. At 0.25 and 1.04 the view ray and actual damage could disagree.
+- **Code review · Windows · 1.26.71.1** Both unpowered brake branches zero vertical velocity. Squared horizontal speed selects a stop or deceleration.
+- **Open question** Do the same offsets and hit results carry over to curves, slopes or riders on remote worlds?
+
+### Open an untamed crate and control hopper access<RuleAnchor id="tech-caddy" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Three 27-slot types accepted deposits and retrievals without taming. All 64 moves in 16 round trips succeeded.
+- **Observed · Windows · 1.26.71.1** An owner-only crate opened after wheat taming. An unconditional interaction set a tag without opening. The stick mark and items survived a rejoin.
+- **Observed · Windows · 1.26.71.1** Hopper extraction followed can&#95;be&#95;siphoned&#95;from. Only the four non-private cases dropped contents on death. Owner restriction changed neither outcome.
+- **Code review · Windows · 1.26.71.1** Three separate bytes store the flags. The owner comparison and the hopper candidate filter read different fields.
+- **Open question** Do ownership and mark conditions carry over to other players, mobile UI and remote servers?
+
+### Distinguish projectile contact from a queued command<RuleAnchor id="tech-aftermark" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With same-tick removal on dummy impact, damage and the event were recorded but the queued command was missing. It ran on stone.
+- **Observed · Windows · 1.26.71.1** At launch speed 8 the entity hit was at Z 1 but the projectile command ran at Z −2.5. Both were at Z 1 on stone.
+- **Observed · Windows · 1.26.71.1** One snowball-runtime shot reported three contacts on a dummy and another reported two on a husk.
+- **Code review · Windows · 1.26.71.1** The definition&#95;event reader separates four receiver flags from event&#95;trigger. queue&#95;command has a separate execution path.
+- **Open question** Do removal and effect positions carry over to higher speeds, lightning or remote clients?
+
+### Separate projectile hit width and damage filtering<RuleAnchor id="tech-widthline" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** From 10 blocks at speed 1, widths from 0.005 through 4 hit a one-block target at 0.79 and missed at 0.81. The boundary varied with distance and speed.
+- **Observed · Windows · 1.26.71.1** In format 1.26.0 impact&#95;damage.filter distinguished blaze and pig runtimes. A custom family allowed damage to all six targets. A zero-damage hit could still move a target.
+- **Code review · Windows · 1.26.71.1** One branch subtracts two from a counter, multiplies by 0.05 and clamps to 0–0.3 to expand the target box.
+- **Open question** Do hit ranges and damage filtering carry over to projectiles fired by remote players on a server?
+
+### Separate periodic tag removal from a two-second cooldown<RuleAnchor id="tech-chimebell" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** One-shot timers started on use held the tag for 40 ticks each. Under the same requests, a repeating timer from spawn held it for 34, 24 and 19 ticks.
+- **Observed · Windows · 1.26.71.1** Re-adding the group on expiry produced events at ticks 46, 87, 128 and 169 even with looping disabled. Removing a superseded group stopped its replacement.
+- **Observed · Windows · 1.26.71.1** On the same engine nine tested formats through 1.26.50 accepted a number, an array or range&#95;min and range&#95;max. Only the min and max object worked at 1.26.60 and 1.26.70.
+- **Code review · Windows · 1.26.71.1** Timer initialization adds the duration to the clock and stores the next deadline. The update callback exits for an expired non-looping timer.
+- **Open question** How do unloaded chunks and simultaneous remote users affect the cooldown?
+
+### Check projectile damage across speeds and file formats<RuleAnchor id="tech-dosemark" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With damage 6–6, multiplier 0 and randomization none in format 1.26.70, all 54 shots across three difficulties dealt 6. The 6–7 range yielded fractional damage.
+- **Observed · Windows · 1.26.71.1** With semi&#95;random&#95;diff&#95;damage set to false and no multiplier, format 1.26.39 dealt about 7.65–12.57. Format 1.26.40 dealt 6 at all six speeds.
+- **Observed · Windows · 1.26.71.1** At inertia 0.9 a launch speed of 2 and multiplier 2 produced 8.916 damage including base damage 6.
+- **Code review · Windows · 1.26.71.1** The legacy conversion checks for the difficulty key. On that path it supplies 2 if both multiplier keys are absent.
+- **Open question** How do previous engines, remote play, armor and high launch speeds affect these results?
+
+### Move an entity to a flower pot or hopper<RuleAnchor id="tech-potpath" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With entity format 1.26.0 the tile.minecraft: prefix reached flower pots, brewing stands, cauldrons and hoppers. Formats 1.26.40 and 1.26.70 reached them with unresolved references.
+- **Observed · Windows · 1.26.71.1** Gold directly under the cauldron or hopper failed as a goal. The same floor marker one cell in front worked. Direct targeting also distinguished vertical offsets 0 and 0.5.
+- **Code review · Windows · 1.26.71.1** A legacy single target and each list entry pass through the same item input routine.
+- **Open question** Do other mobs, custom blocks and remote servers give the same arrival events and pathfinding behavior?
+
+### Prevent repeated hits on tagged players<RuleAnchor id="tech-quietmark" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Without direct damage and with multiple&#95;targets enabled, three contacts on a tagged player preceded one floor activation at tick 7. Without the tag the player triggered it at tick 3.
+- **Observed · Windows · 1.26.71.1** With multiple&#95;targets omitted, tested formats through 1.26.49 reported 21 contacts. Formats 1.26.50 and 1.26.70 reported one.
+- **Observed · Windows · 1.26.71.1** Even with zero base damage one format 1.26.39 shot retaining semi&#95;random&#95;diff&#95;damage false caused five hurt events across 21 contacts and a loss of 1.94847 HP.
+- **Code review · Windows · 1.26.71.1** The legacy damage and multiple-target default branches have distinct format thresholds of 1.26.40 and 1.26.50.
+- **Open question** Will remote multiplayer, earlier engines or the original pack show the same results?
+
+### Choose a casting animation and telegraph a teleport<RuleAnchor id="tech-tabor" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both mobs summoned with the same named clip, but only the one wired to q.is&#95;casting moved. Reading the active spell colour kept the current motion when queuing another spell.
+- **Observed · Windows · 1.26.71.1** With teleport enabled from the start, acquisition and movement shared a tick. With a windup timer, movement followed the first ready sample by 61 ticks. At equal elevation the mob stayed at distance 5 and moved at 5.125.
+- **Observed · Windows · 1.26.71.1** When the windup expired on the same tick as target escape, the mob that rechecked has&#95;target did not enable teleportation.
+- **Code review · Windows · 1.26.71.1** Summon choice and casting state use separate paths. One teleport path returns at or below the squared distance threshold.
+- **Open question** Moving targets, slopes, mobile and remote sessions remain untested.
 
 ## Script API and commands
 
@@ -851,6 +1008,65 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The travel check and rider list can be traced separately. The addrider registration includes both a single field and an array.
 - **Open question** What happens to seats with multiple players, dimension changes and remote servers?
 
+### Infer double chest pairs without touching item slots<RuleAnchor id="tech-twins" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** In 19 layouts, all 84 resolved halves out of 124 blocks matched the shared slots. Six blocks were single chests and the key deferred on the remaining 34.
+- **Observed · Windows · 1.26.71.1** Two 2×2 layouts had the same states and size 54, yet their pairs ran along X and Z respectively. Only the rotated layout split into four 27-slot chests on rejoin.
+- **Observed · Windows · 1.26.71.1** The survivor read 27 in the break tick. At the X 15/16 seam the visible half retained 54 for 50 ticks while its neighbor was unavailable.
+- **Code review · Windows · 1.26.71.1** Container size reflects a live link. The save path handles the partner coordinates separately.
+- **Open question** How should deferral work during concurrent edits or on a remote server?
+
+### Retire distant projectiles<RuleAnchor id="tech-fuse" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both shots remained queryable after the location check returned false. The rising shot kept climbing. The horizontal one stopped at Z=80.5 and resumed as the observer approached.
+- **Observed · Windows · 1.26.71.1** The guard removed shots at 24 blocks or 80 ticks. Absolute time stayed fixed with daylight frozen. The timer pair ended on tick 61 nearby and tick 242 with the observer away.
+- **Observed · Windows · 1.26.71.1** Four of six sampled shots loaded on reentry, all without transient. Rechecking removed one expired shot.
+- **Code review · Windows · 1.26.71.1** The save path returns false on finding TransientComponent before it processes the identifier or position.
+- **Open question** How do motion and expiry change on a remote server when another player stays near a shot?
+
+### Check door state and clearance along a ray<RuleAnchor id="tech-jamb" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** Both halves agreed on open&#95;bit in all 114 samples across eight door types. In 28 manual toggles the value changed between before and after on the same tick. Iron doors emitted no after event.
+- **Observed · Windows · 1.26.71.1** Writing open&#95;bit below immediately updated both halves. An upper-only edit did not persist. An open oak door closed by script and powered in that tick stayed closed in all three trials.
+- **Observed · Windows · 1.26.71.1** The rotated panel of an open oak door still intercepted rays. Lower direction and upper hinge predicted the ray results in 256 trials with independently assigned states.
+- **Code review · Windows · 1.26.71.1** The executable distinguishes half, open, hinge and direction. One path compares and updates the open state across two positions.
+- **Open question** Migrated saves, custom doors, mobile and remote servers remain untested.
+
+### Coordinate repeating callbacks and after events in one tick<RuleAnchor id="tech-cadence" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** For each of 16 lever uses, breaks, placements and snowball uses, all three existing intervals ran before the corresponding after notifications on the ticks that delivered them.
+- **Observed · Windows · 1.26.71.1** When a lever after callback registered an interval of 0, 1 or 2, the first call followed at offsets 0, 1 or 2 ticks. After the first call, interval 0 repeated every tick.
+- **Observed · Windows · 1.26.71.1** Across 24 toggles a batch keyed by tick and lever delivered both signals once on the next tick. Reentrant input followed one tick later.
+- **Code review · Windows · 1.26.71.1** The timer path distinguishes the initial delay from the repeat delay. When rearming, a zero interval becomes one.
+- **Open question** Other API versions, heavy load, cross-pack ordering and remote timing remain untested.
+
+### Align a rotated structure entrance with a target block<RuleAnchor id="tech-plumb" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** In 256 placements across two sources and four orientations, the floored position was the minimum corner after rotation. All 5,424 cells across two layers matched immediately and two ticks later.
+- **Observed · Windows · 1.26.71.1** Subtracting the rotated entrance offset from the target aligned the doorway in all four plots.
+- **Code review · Windows · 1.26.71.1** The placement path floors coordinates, computes (size − 1) / 2 and adds the placement offset after rotation.
+- **Open question** Mirroring, entities, delayed placement and remote sessions remain untested.
+
+### Avoid a retained direction when replaying camera splines<RuleAnchor id="tech-azimuth" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** A 90° request 40 ticks into a five-second vertical shot arrived with both yaw values at 90°, yet the view still faced north 86 ticks after the request. A 100-tick gap gave mixed results.
+- **Observed · Windows · 1.26.71.1** With 0, 180 and 90 requested in sequence the demo played 0 then 90, 120 ticks apart. The cancellation control had only one start.
+- **Observed · Windows · 1.26.71.1** For both progress and rotation, a first interval from zero to 0.05 seconds failed. From zero to 0.051 seconds the call was accepted.
+- **Code review · Windows · 1.26.71.1** Both lists require a time above the previous time plus single-precision 0.05. The camera system includes a path interpolating three rotation components.
+- **Open question** The retained direction after receipt, pitch, roll, mobile and remote play need more testing.
+
 ## JSON UI
 
 ### Read riding state on the HUD<RuleAnchor id="tech-hud-riding" />
@@ -1046,6 +1262,36 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.71.1** Compare initial arrays with global binding requests.
 
+### Read remaining and maximum durability for one chest slot<RuleAnchor id="tech-brass-gauge" />
+
+[Read the guide](../json-ui/collections-and-factory.mdx)
+
+- **Observed · Windows · 1.26.71.1** A sword with 100 damage showed no digits through direct concatenation. Fifteen comparisons per input produced 150 / 250.
+- **Observed · Windows · 1.26.71.1** Clearing the first slot gave -- / -- and a bow gave 377 / 384. When watching slot 27, changing slots 1 and 26 did not affect the reading.
+- **Observed · Windows · 1.26.71.1** All 50 readings on a custom item with maximum 32767 matched, including values around powers of two.
+- **Observed · Windows · 1.26.71.1** Inserting into the inherited list in the Pocket panel hid both grids. Adding the label to the header preserved both grids.
+- **Code review · Windows · 1.26.71.1** The callbacks return the maximum and maximum minus damage as floats. The vanilla bar has a separate visibility check.
+- **Open question** Where can the label fit on a phone with a narrow screen and a long chest name?
+
+### Why a Classic inventory can reopen on the wrong Pocket tab<RuleAnchor id="tech-folio" />
+
+[Read the guide](../json-ui/modifying-vanilla.mdx)
+
+- **Observed · Windows · 1.26.71.1** Under the Pocket profile the two Classic overrides reopened the catalog in Creative and the split view in Survival after a bag selection. Toggling the cache did not change that outcome.
+- **Observed · Windows · 1.26.71.1** Split and bag selections sent InventoryLayout 2 and 1 respectively. After returning to Classic the bag view and two marked slots survived rejoining.
+- **Code review · Windows · 1.26.71.1** The controller can recompute the opening layout after reading a saved choice on the Pocket profile.
+- **Open question** Do touch devices and remote servers retain the same selection?
+
+### Separate oversized inventory icons from their click targets<RuleAnchor id="tech-loupe" />
+
+[Read the guide](../json-ui/renderers/item.mdx)
+
+- **Observed · Windows · 1.26.71.1** At four pixels per UI unit a 32×16 renderer produced a 128×128 icon, and 16×32 produced 64×64.
+- **Observed · Windows · 1.26.71.1** Where icons overlapped in both UI profiles, points of the same color picked slots 13 and 14 separately. One return failed. The marker was recovered and the point retested.
+- **Observed · Windows · 1.26.71.1** A Classic chest override enlarged only the chest icons. Editing the Pocket shared grid also affected player icons.
+- **Code review · Windows · 1.26.71.1** This build's inventory&#95;item&#95;renderer passes a single drawing scale derived from width divided by 16.
+- **Open question** Do other GUI scales and mobile touch give the same clipping and hit targets?
+
 ### Compare UI frame times<RuleAnchor id="tech-ui-cost-lab" />
 
 [Read the guide](../design/json-ui-performance/index.mdx) · [ui-cost-lab](https://github.com/mcbe-dev/wiki/tree/main/addons/ui-cost-lab)
@@ -1077,6 +1323,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.71.1** In the Windows 1.26.71.1 records, dirty had 56 titles. Alerts had 56 titles and 21 action bars. Split had 56 titles and 76 subtitles.
 - **Open question** Does display order hold with another title sender or multiple connected players?
+
+### Diagnose missing number-key swaps in the inventory<RuleAnchor id="tech-reed" />
+
+[Read the guide](../json-ui/input-buttons-toggles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Removing the inventory binding for 4 disabled that key alone. Without the slot hover mapping, highlighting, tooltips and mouse pickup still worked but neither 4 nor 5 sent a swap request.
+- **Observed · Windows · 1.26.71.1** A covering input&#95;panel blocked hover and click even without mappings. After shrinking it, a global mapping still routed 4 to the fifth slot.
+- **Observed · Windows · 1.26.71.1** The standalone RP completed 18 swaps and returns with keys 1–9. Reversing pack order with a pack that removed the fourth binding disabled 4 alone.
+- **Code review · Windows · 1.26.71.1** The input button.slot4 and destination button.slot&#95;4 are distinct. The destination callback passes a slot index.
+- **Open question** Does this hold on remote servers, touch devices, gamepads or with custom key bindings?
 
 ## Server UI and inventory
 
@@ -1386,6 +1642,35 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** Client controls address form values by row index. Positions allocated by hidden controls can still appear in a response.
 - **Open question** Do touch, controllers, other scales and languages, or independent clients retain this positioning and response order?
 
+### Accept typing before the first click in a modal form<RuleAnchor id="tech-first-ink" />
+
+[Read the guide](../server-ui/reskinning-server-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** The stock field submitted Ink with the pointer still and an empty string after movement outside. A factory row lost immediate typing even with priority and always&#95;listening together.
+- **Observed · Windows · 1.26.71.1** A field placed after generated&#95;form at creation and gated on the edit box accepted Blue outside the panel without changing the ordinary form.
+- **Observed · Windows · 1.26.71.1** After typing Blue, clicking the next field and typing Red produced separate values. The second Esc after Mint cancelled the form.
+- **Code review · Windows · 1.26.71.1** The listener flag and initial focus precedence are separate properties.
+- **Open question** Does the touch keyboard open automatically? What changes with controllers, Korean IME input or remote play?
+
+### Why an empty button list can scroll<RuleAnchor id="tech-quayside" />
+
+[Read the guide](../server-ui/reskinning-server-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** With a viewport of 80 and a content parent fixed at 160, an empty grid, an empty stack and a childless parent all moved 319 pixels. Increasing the parent height from 80 to 81 changed travel from 0 to 4 pixels.
+- **Observed · Windows · 1.26.71.1** At a viewport height of 12, an auto-sized empty grid kept one row and moved 32 pixels. An empty stack stayed still. Four rows fit a height of 80 and a fifth produced 80 pixels of travel in both layouts.
+- **Observed · Windows · 1.26.71.1** On both Windows profiles the demo scrolled 0, 0 and 638 pixels for 0, 4 and 12 rows. The final route returned index 11 in each profile.
+- **Code review · Windows · 1.26.71.1** Scrollbar calculations use the ratio between the viewport and content. Button count and scrollbar position are handled separately.
+- **Open question** Does shrinking a list yield the same result with touch input or a different UI pack?
+
+### Skin one text field in a form<RuleAnchor id="tech-linen" />
+
+[Read the guide](../server-ui/reskinning-server-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** A row with both background variables on the wrapper stayed gray. The second row used a dedicated edit control and showed teal at rest and brown on hover and while typing.
+- **Observed · Windows · 1.26.71.1** The custom rows appeared only with a matching title and submit label. Entering the second field first kept response order on both Windows UI profiles.
+- **Code review · Windows · 1.26.71.1** The edit control and its background images follow distinct parsing paths. Reusing the hover background during typing is a choice in this UI definition.
+- **Open question** Will the same arrangement work for a locked field or touch input on a phone?
+
 ## Ore UI and DDUI
 
 ### Test a DDUI layout in a user pack<RuleAnchor id="tech-ddui-layout" />
@@ -1427,6 +1712,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** Changing a copied four-level field to 27 left the source at 13.
 - **Observed · Windows · 1.26.71.1** Assignment through a temporary retained 100 with a field-only source. Explicitly setting the parent to zero after creating the field overwrote 100 with zero.
 - **Open question** Does the same order dependence hold in other builds or server-side Molang?
+
+### Turn vehicle wheels forward and backward<RuleAnchor id="tech-tread" />
+
+[Read the guide](../rendering/molang.mdx)
+
+- **Observed · Windows · 1.26.71.1** For 50 vehicles in two motion modes and five headings, projected position differences separated forward from reverse and stayed neutral during strafing. The speed light showed both directions alike.
+- **Observed · Windows · 1.26.71.1** With a rider, forward components were +8.61234 and −2.65970 blocks for W and S. The absolute projection stayed within 0.00001 block for A and D.
+- **Observed · Windows · 1.26.71.1** Half a block of forward and reverse motion turned the wheel markers by about 76 degrees in opposite directions.
+- **Code review · Windows · 1.26.71.1** The speed function loses sign in the square root of a sum of squares. The direction function normalizes all three components together.
+- **Open question** How do rendering gaps or position corrections on a remote server affect spin?
 
 ## Rendering and sound
 
@@ -1645,6 +1940,26 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The flipbook uses distinct outer UV entries and inner variants. A branch selects one variant or visits the whole list.
 - **Open question** How do other platforms, pack stacks, distant mipmaps and items choose and animate variants?
 
+### Put grass on selected faces of a headpiece<RuleAnchor id="tech-leafmask" />
+
+[Read the guide](../rendering/attachables-and-items.mdx)
+
+- **Observed · Windows · 1.26.71.1** Per-face UVs with a finished grass texture or a colored fringe displayed green on two of four stand rotations. All 40 equipment checks matched.
+- **Observed · Windows · 1.26.71.1** Vanilla grass in a husk’s main hand alone displayed a headpiece. A head-slot condition on each controller removed that result.
+- **Observed · Windows · 1.26.71.1** Gray strips stayed neutral at sampled positions with green color or overlay&#95;color on entity&#95;alphatest and armor. A colored PNG gave a green strip.
+- **Code review · Windows · 1.26.71.1** The model loader reads per-face UVs. The render controller parser handles color and overlay&#95;color separately.
+- **Open question** Do biome tinting, other materials or remote clients show the same results?
+
+### Hide the display block or the whole shop minecart<RuleAnchor id="tech-carrack" />
+
+[Read the guide](../rendering/render-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** A new chest minecart showed only its shell with CustomDisplayTile set to 1 and air as its display block. Hiding bones or disabling the render controller still left the chest.
+- **Observed · Windows · 1.26.71.1** The RP hid all chest minecarts or only a chest cart named carrack in lowercase. Its label, ordinary carts, chest blocks and the chest item remained visible.
+- **Observed · Windows · 1.26.71.1** Across the three standalone demos a diamond left in slot 13 of the 27-slot cart could be retrieved from that slot after rejoining.
+- **Code review · Windows · 1.26.71.1** The cart render path reads a separate block and offset. The loader checks CustomDisplayTile and DisplayBlock.
+- **Open question** Do storage and retrieval work on moving carts, remote servers and touch devices?
+
 ## Animation
 
 ### Check kart countersteering<RuleAnchor id="tech-kart-steering" />
@@ -1745,6 +2060,15 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.71.1** Connect a spell windup to its release.
 
+### Replay once or ignore repeated input during an animation<RuleAnchor id="tech-handbell" />
+
+[Read the guide](../rendering/animations-and-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** Three clicks during the first motion yielded one play with the counter latched on exit and two with it latched on entry. With a 42-tick gap both played twice.
+- **Observed · Windows · 1.26.71.1** Eight fast clicks produced four interaction requests in one burst. In the script-free demo two clicks after rejoining advanced the counter from 4 to 6.
+- **Code review · Windows · 1.26.71.1** The short playanimation command uses query.any&#95;animation&#95;finished. The any and all completion queries have separate registrations.
+- **Open question** What happens on remote servers, touch clients or when the actor is off screen?
+
 ## Particles
 
 ### Check impact speed<RuleAnchor id="tech-particle-speed" />
@@ -1770,7 +2094,7 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** Only the emitter&#95;bound child followed the clock of an animation-emitted parent. Command-emitted parents and children did not respond.
 - **Code review · Windows · 1.26.71.1** The clock query checks a context pointer and event parsing distinguishes child types.
 - **Observed · Windows · 1.26.71.1** A child with clock-driven tint and alpha appeared white on both backgrounds at noon and showed the background at midnight.
-- **Open question** Do positions match with locators and repeated emission in motion?
+- **Open question** Does each repeated emission from a moving locator keep the parent and child aligned?
 
 ### Pass particle spawn coordinates<RuleAnchor id="tech-particle-position" />
 
@@ -1835,6 +2159,79 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** With bind&#95;to&#95;actor omitted the controller emitter moved with the mob. Explicit true was rejected in four combinations. False left it at the original location.
 - **Code review · Windows · 1.26.71.1** Controller effect entries, emitter-local space, repeat emission and the survival of individual particles were traced separately.
 - **Open question** Do particles with initial velocity and remote clients behave the same way?
+
+### Match a child particle to a moving locator and the time of day<RuleAnchor id="tech-cirrus" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Bound children read time at sunset and started at the locator. Matching offsets and local position on both effects kept them together when the bone moved.
+- **Observed · Windows · 1.26.71.1** With local position on the parent, the initial emitter and manual children lined up with the world origin from two views. Children delayed by two seconds appeared at the locator.
+- **Observed · Windows · 1.26.71.1** Reversing the effect list moved the read-only row C from one to three blocks. Row D using another temporary name stayed at zero.
+- **Code review · Windows · 1.26.71.1** Particle event position, local parent space and actor binding take distinct branches.
+- **Open question** Will player overrides, remote play or mobile preserve these offsets and channels?
+
+### Control the visible face and heading of particle signs<RuleAnchor id="tech-pennant" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Viewed from behind, the single face disappeared, the two-sided arrow was mirrored and two back-to-back faces pointed to the viewer’s right on either side.
+- **Observed · Windows · 1.26.71.1** One fixed heading per arrow fit both measured widths to within a pixel for all 18 signs across three runs. The camera-facing control missed by at least 62 pixels.
+- **Observed · Windows · 1.26.71.1** The visible face switched between 2.562° and 2.563° from the Y axis, including with the vector scaled by six.
+- **Observed · Windows · 1.26.71.1** After a 90° bone roll the local-position emitter&#95;transform&#95;xy arrows pointed down. Only the lookat&#95;xyz column with a rotation expression driven by the same property pointed up.
+- **Code review · Windows · 1.26.71.1** The native path evaluates three custom direction components and compares normalized Y with ±0.999. Local position and rotation have separate flags.
+- **Open question** Which faces and directions remain visible with other graphics modes or remote clients?
+
+### Move individual points after emission<RuleAnchor id="tech-skein" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Six initially separated points overlapped at a single position with a constant relative&#95;position.
+- **Observed · Windows · 1.26.71.1** Preparing the value for X on update separated the points. Preparing it on render placed them in one vertical line at the edge.
+- **Observed · Windows · 1.26.71.1** Of 192 integer lifetimes from 64 to 255 seconds, 177 matched directly, 185 after flooring and 192 after adding 0.5 before flooring.
+- **Observed · Windows · 1.26.71.1** After reconstructing the edge and position along it, one cube frame matched the expected color at 175 of 176 projected positions.
+- **Code review · Windows · 1.26.71.1** Position expressions run in X, Y, Z order after the update expression. Single-precision lifetime storage and reconstruction introduce small errors.
+- **Open question** Do the results hold on a moving entity or a remote client?
+
+### Choose a particle direction from an entity’s movement sign<RuleAnchor id="tech-braid" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** When the controller picked a state from the movement sign and supplied a constant to one shared effect, new particles reversed direction after a sign change.
+- **Observed · Windows · 1.26.71.1** Both normal and public variables fell back to zero in the two direct reads. Without a fallback the animation key and the particle direction both logged undefined-variable errors.
+- **Observed · Windows · 1.26.71.1** After leaving the state and waiting, both state-owned rows were empty while the four rows started by animation keys remained.
+- **Observed · Windows · 1.26.71.1** Rotating the entity 180 degrees reversed the horizontal direction only in rows 2, 3 and 5.
+- **Code review · Windows · 1.26.71.1** Public declarations and undefined-variable diagnostics have separate paths. The emitter evaluates direction during creation and applies initial speed afterward.
+- **Open question** Do the same axes apply to moving bones and remote clients?
+
+### Align particles on locators with a moving arm<RuleAnchor id="tech-spool" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** An emitter&#95;transform&#95;xy marker on the arm locator followed the arm. Adding its +60° a second time changed the south view from −60° to −120°.
+- **Observed · Windows · 1.26.71.1** Reading .r.z from a stored result on the entity followed the arm under all four single-model settings. The call in pre&#95;effect&#95;script lacked an animation component.
+- **Observed · Windows · 1.26.71.1** Immediate queries logged a missing bone. Delaying the first read removed that message on two summons. The largest gap was 1.9° across 11 frames showing both markers.
+- **Code review · Windows · 1.26.71.1** Parsing, missing animation components and bone lookup failures have distinct diagnostic paths.
+- **Open question** Does the same technique track multi-model actors and combined rotations?
+
+### Stop and restart particles with entity tags and events<RuleAnchor id="tech-brass" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** q.any&#95;tag failed to load in particle expiration. A BP tag filter and a synced property allowed independent stop and restart of the two fountains.
+- **Observed · Windows · 1.26.71.1** Expiring particles alone left new creation signals. Combining state exit or emitter deactivation with particle expiry removed both signals and tails and allowed restart.
+- **Observed · Windows · 1.26.71.1** Increasing the manual child emitter active time from one to 120 seconds exposed white marks on the first two rows.
+- **Code review · Windows · 1.26.71.1** The entity tag filter differs from item and block tag queries. Emitter activation, emitter expiration and particle expiration each read a separate expression.
+- **Open question** How many ticks does each condition take on remote and mobile clients and what is its cost?
+
+### Match spell particle colours and distinguish queued choices<RuleAnchor id="tech-gleam" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** In Fancy an opaque red spell on a white texture over blue appeared red with particles&#95;blend and magenta with particles&#95;add. Vibrant Visuals gave different pixel values.
+- **Observed · Windows · 1.26.71.1** The six-digit colour string had zero alpha in 1.21.50 and 1.26.30. In the three-input comparison at 1.26.40 and 1.26.70 only the four-element array loaded.
+- **Observed · Windows · 1.26.71.1** When the queued colour was reset near cast selection, 11 of 12 active spells stayed pink. The summon results likewise split into eleven pink and one green.
+- **Code review · Windows · 1.26.71.1** The summon attack parser reads particle&#95;color and packs the four channels into distinct byte positions.
+- **Open question** How do mobile clients, multiplayer, different shaders or colour management affect the result?
 
 ## Servers and protocols
 
