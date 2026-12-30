@@ -484,3 +484,7 @@
 ## aftermark
 
 [투사체 이벤트를 보낸 개체와 예약 명령의 위치](aftermark.md)
+
+## brass
+
+[태그 조건과 입자·방출기의 만료 판독](brass.md)

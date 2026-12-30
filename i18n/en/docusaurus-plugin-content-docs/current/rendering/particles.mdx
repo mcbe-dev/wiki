@@ -531,6 +531,70 @@ The [official format table](https://learn.microsoft.com/en-us/minecraft/creator/
 
 [Build the signal and reproduce the board](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vane) · [Screen positions and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vane.json) · [Format and local-space checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vane.md) · [Official entity integration guide](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particleentityintegration?view=minecraft-bedrock-stable)
 
+### Stopping and restarting particles by command
+
+import BrassSwitch from '@site/src/examples/BrassSwitch.mdx';
+import BrassSensor from '@site/src/examples/BrassSensor.mdx';
+import BrassGate from '@site/src/examples/BrassGate.mdx';
+import BrassExpiry from '@site/src/examples/BrassExpiry.mdx';
+
+**To stop new emissions and clear existing dots**, use the same entity property to leave the emitting controller state and expire individual particles. **To let the tail fade naturally**, leave that condition out of the particle lifetime.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. Build **`fountain`** with the [Brass generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/brass) and enable both packs. Run the commands one at a time with a few seconds between them. After the first two, step west and look east. Both fountains disappear after about 90 seconds.
+
+```mcfunction
+/summon brass:manual ~ ~ ~-1.5 0 0
+/summon brass:tagged ~ ~ ~1.5 0 0
+/tag @e[type=brass:tagged] add off
+/event entity @e[type=brass:manual] brass:off
+/tag @e[type=brass:tagged] remove off
+/event entity @e[type=brass:manual] brass:on
+```
+
+![Only the gold stream remains after adding the off tag to the turquoise fountain](/img/rendering/brass/fountain-tag.png)
+
+[Both running](/img/rendering/brass/fountain-before.png) · [Both stopped](/img/rendering/brass/fountain-off-long.png) · [Only turquoise restarted](/img/rendering/brass/fountain-tag-full.png) · [Both restarted](/img/rendering/brass/fountain-on.png)
+
+#### Turning a tag into a synced property
+
+Putting `q.any_tag('off')` directly in the particle’s `expiration_expression` produced `Failed to resolve query` and `unrecognized token` in the [content log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/brass-content.txt). The registered description covers item and block tags. Read an entity’s `/tag` with the BP filter `has_tag`.
+
+Both BP entities use this property and these events in `minecraft:entity`. The gold fountain takes direct `/event` commands.
+
+<BrassSwitch />
+
+Add this sensor to `components` on the turquoise fountain. It sends an event only when the tag and property disagree. The tag controls the property, so the sensor corrects a change made with `/event` alone.
+
+<BrassSensor />
+
+#### Separating emission from particle removal
+
+In the RP, map `stream` to the particle in `particle_effects` and add a `spout` locator to the geometry. These excerpts show the controller body run by `scripts.animate` and part of the particle’s `components`.
+
+<BrassGate />
+
+<BrassExpiry />
+
+To let each particle live out its five seconds, keep `max_lifetime` and omit `expiration_expression`. The `q.is_alive` check requests expiry when the attached actor is gone. Only rows 1 and 5 appeared when we [called the effects directly with `/particle`](/img/rendering/brass/local-unbound.png) without an actor. This setup cannot select arbitrary particles already in the world.
+
+![B has stopped. Row 2 lost its pink dots but kept its white marks. Rows 3 and 5 still have a tail.](/img/rendering/brass/bound-tag-early.png)
+
+A on the left uses manual events. B on the right senses tags. We added the `off` tag to both. The table shows B. Each white mark below a colored stream is a separate 0.7-second effect created by the parent particle’s `creation_event` using `emitter_bound`. Compare [the initial streams](/img/rendering/brass/bound-baseline.png), [more than five seconds after tagging](/img/rendering/brass/bound-tag-late.png) and [after restarting](/img/rendering/brass/bound-resume-late.png).
+
+| Row | Stop condition | Colored stream after stopping | White marks while off | On again |
+| --- | --- | --- | --- | --- |
+| 1 | Direct `q.any_tag` | Unchanged | Visible | Still running |
+| 2 | Expire particles only | Gone | **Still visible** | Resumes |
+| 3 | Expire emitter only | Tail drains | Gone | Stays off |
+| 4 | Expire emitter and particles | Gone | Gone | Stays off |
+| 5 | Leave controller state | Tail drains | Gone | Resumes |
+| 6 | Leave state and expire particles | Gone | Gone | Resumes |
+| 7 | Deactivate emitter and expire particles | Gone | Gone | Resumes |
+
+Creation events continued after row 2 lost its color. In rows 3 and 4 we reset only the property after expiry and remained in the same controller state. Row 7 set `emitter_lifetime_expression.activation_expression` to `q.is_alive ? !q.property('brass:off') : 0` and left emitter `expiration_expression` at 0. [Screen readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/brass.json) · [Tag filters and three conditions](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/brass.md). Exact stop ticks, processing cost, mobile and remote clients remain unmeasured.
+
+If you use a manual emitter with a `particle` event for the white marks, check **the child emitter’s active time**. Changing just the child `active_time` from 1 to 120 seconds took rows 1 and 2 from [no white marks](/img/rendering/brass/witness-both-late.png) to [visible marks](/img/rendering/brass/long-both-late.png). Missing marks alone cannot establish that the parent has stopped.
+
 ## Spawning particles from the Script API
 
 In API 2.6.0 on Windows 1.26.70.3, `MolangVariableMap` exposed `setColorRGB` and `setColorRGBA`, but not `setRGBA`. Use the [documented `setColorRGBA` method](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/molangvariablemap?view=minecraft-bedrock-stable) to pass an alpha value.
@@ -548,7 +612,7 @@ A `variable.color` passed from script changes only vanilla particles that read t
 - Molang JIT: Heavy particles hitch when first created. Since you cannot make structs with temp variables, there is a case that imitated an array with 256 temp variables of 16 entries and a ternary binary search. `{single report}`
 - `t.` and `v.`: Do not use `t.` for data that must persist across frames. Changing `t.last_offset_index` to `v.` fixed a multi-particle block outline drawn with `spawnParticle` and `MolangVariableMap`.
 - Per-particle values: For values that differ per particle (size) from one emitter, encode the data in the particle lifetime (veka's suggestion). Offset trick: `emitter_initialization.creation_expression "v.i = 0;"` and an `emitter_shape_point.offset` expression that increments `v.i`. A report says giving `emitter_shape_point.offset` per particle with a `creation_expression` counter or `particle_initialization.per_render_expression` did not work as expected. On Windows 1.26.65.1 (2026-11-19) the counter worked: with `v.spawn_counter = 0;` in the `creation_expression` of `emitter_initialization` and `v.size_counter = 0;` in its `per_update_expression`, an `emitter_shape_point.offset` expression raising `v.spawn_counter` by 1 and a billboard `size` expression raising `v.size_counter` by 1, each used as an index, placed 8 instantly emitted particles 0.6 apart with sizes growing one by one. The sizes stayed the same 2 seconds later ([record](../design/content-rendering-claims.mdx#4-particles)). When `particle_initialization.per_render_expression` raised an emitter counter used as an index, every particle read the same value and they grew together. A `max_lifetime` expression (`v.index = v.index + 1; return 2 + v.index * 2;`) was evaluated once per particle, so five particles got different lifetimes, which the size expression read back through `v.particle_lifetime`. The lifetime is read as a 32-bit float, so the last value 159 packed into `1200100159` became 96; keep a packed integer below 16777216. The billboard size expression runs before the `particle_appearance_tinting` color expression whatever the JSON order, so a variable changed in the color expression is used for the size in the next frame ([record](../design/content-rendering-claims.mdx#15-on-screen-controls-for-particle-expressions-lifetimes-and-directions), 2026-12-16 Windows 1.26.71.1). `loop(5, {...})` and `break` inside an emitter expression also worked ([measurement record](../design/content-rendering-claims.mdx#4-particles)). Inside a particle emitted by an entity animation, `q.property('...')` and `query.can_fly` were the emitting entity's values: an entity with property 8 and no `can_fly` gave a large red particle, and one with property 2 and `minecraft:can_fly` gave a small blue particle ([record](../design/content-rendering-claims.mdx#4-particles)).
-- Forced expiry: Compare counts in `particle_lifetime_expression.expiration_expression`. Example: if you create it with `variable.particle_count = 2` given by `MolangVariableMap`, `q.effect_emitter_count < q.effect_particle_count` becomes true. You must also add `emitter_lifetime_expression.expiration_expression` with the same condition for the emitter to end together with the particles. With per-player particles (`player.spawnParticle`) expiry is simple. `query.any_tag` looks up item and block tags, not entity `/tag`, so it cannot be used as an expiry trigger.
+- One `MolangVariableMap` example supplies `variable.particle_count = 2` and uses `q.effect_emitter_count < q.effect_particle_count` as the particle’s `expiration_expression`. To expire the emitter too, the same condition can go in `emitter_lifetime_expression.expiration_expression`. For an attached effect that needs to restart, [combine a controller state with particle expiry](#stopping-and-restarting-particles-by-command).
 - Camera and LOD queries: The Windows 1.26.65.1 client has no query named `q.distance_to_camera`; the camera distance query it registers is `q.distance_from_camera` `{code}`. There is a report that `q.rotation_to_camera(...)` does not work in particles. As an expiry expression `q.lod_index(10,20) == 1` worked but `q.lod_index(10) >= 1` did not, and `q.distance_from_camera > 50` expired immediately. A particle's `query.position` updates at 40 Hz regardless of FPS, and `query.log` is registered in Windows 1.26.65.1 too, but its function only returns its argument and writes nothing to the content log `{code}`. There is also a report that `q.camera_rotation` is 0 in first person. On Windows 1.26.65.1, `q.camera_rotation(1)` inside a particle was 0 in both first and third person. `q.distance_from_camera` made `> 3` true in a color expression (only that the value is above 3 was confirmed), but a particle at the same distance with the expiration expression `q.distance_from_camera > 50` disappeared at once. In the code this value is filled in the same context before the expiration expression is evaluated, so the explanation that the value is empty at expiration is wrong, and whether the reference point is the camera is not settled `{code}`. In a later measurement the expiration expression `q.distance_from_camera < 6` survived at distances 9 and 13 and disappeared at 2 and 5, matching the real distance, but the `>` forms (`> 6`, `> 60`, `6 < q.distance_from_camera`) showed no particle at any distance, so only the `<` results are explained `{measured}` ([measurement record](../design/content-rendering-claims.mdx#4-particles)).
 - **Trail memory use** — Check for a `max_particles` error before measuring. Compare the [same motion with effects off](#gaps-and-memory-use-in-particle-trails).
 - Sound: Particle events can use only vanilla sound events, and playing a new (custom) sound from a particle is not supported (MCPE-101714). If you need a custom sound, play it with script. The questions about the client-side per-tick spawn probability and particle lifetime set by a variable had no answer.

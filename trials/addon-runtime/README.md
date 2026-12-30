@@ -2754,3 +2754,11 @@ node --test scripts/aftermark.test.mjs
 4. [시연판](aftermark.js)은 별도 새 월드에서 두 팩을 켜고 약 6블록 앞을 조준해 `/scriptevent aw:aftermark fire`를 실행한다. [허스크](../../static/img/design/addon-runtime/aftermark/actor.png)는 하늘색, [블록](../../static/img/design/addon-runtime/aftermark/block.png)은 주황색 고리다. 표시는 1.8초이고 같은 플레이어가 20틱 안에 요청한 두 번째 발사는 무시한다. 시연판은 `impact_damage`와 지형 편집 명령이 없다. 첫 빌드의 숫자형 타이머가 거부되어 `time`을 `{"min":1,"max":1}`로 바꾸고, 새 평지에 배포용 압축을 풀어 적용한 뒤 촬영했다. 빗나간 탄은 생성 직후 조회되고 약 1.6초 뒤 조회되지 않았다. OS를 통한 가져오기, 번개, 원격 멀티플레이는 미측정이다.
 
 [네이티브 판독](../../native-notes/addon-runtime/aftermark.md) · [실측 기록](results/aftermark.json) · [검사](../../scripts/aftermark.test.mjs)
+
+## brass
+
+[명령으로 입자 끄기](../../docs/rendering/particles.mdx#stopping-and-restarting-particles-by-command) · [재현 및 조작](brass/README.md) · [화면 판독](results/brass.json) · [오류](results/brass-content.txt) · [네이티브](../../native-notes/addon-runtime/brass.md)
+
+- Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지 월드. `node trials/addon-runtime/brass/build.mjs fountain brass-demo`의 BP와 RP를 켠다. `/summon brass:manual ~ ~ ~-1.5 0 0`과 `/summon brass:tagged ~ ~ ~1.5 0 0`으로 만든 분수는 약 90초 뒤 사라진다.
+- 금색은 `/event entity @e[type=brass:manual] brass:off`, 청록색은 `/tag @e[type=brass:tagged] add off`로 끈다. 각각 `brass:on`과 `remove off`로 다시 켠다. 청록색은 BP 센서가 태그를 동기화 속성으로 바꾼다.
+- 입자 만료만으로는 새 생성 이벤트가 이어졌다. 상태를 나오거나 방출기를 비활성화한 뒤 입자도 만료하면 둘 다 멈췄다. 방출기를 아예 만료시키면 같은 상태에서 속성만 바꿔 재개되지 않았다. 비교판에는 고의로 실패하는 쿼리와 지형을 바꾸는 함수가 있어 **전용 빈 월드에서만** 쓴다. `node --test scripts/brass.test.mjs`로 원본 96장과 변형 8개를 확인한다.
