@@ -7,6 +7,7 @@ sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wi
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
 import FirstInk from '@site/src/examples/FirstInk.mdx';
+import Linen from '@site/src/examples/Linen.mdx';
 import Quayside from '@site/src/examples/Quayside.mdx';
 
 The text and buttons of a server form are decided by the server, but the shape is decided by the client's `server_form.json`. If the server sends a resource pack along and edits this file, the same form data can draw completely different screens (chest, table, advancement tree, shop). This page organizes the method in the order of concept, structure example, rules and measurements. The vanilla form structure is in section 8 of [Server form API and form types](./modal-forms.mdx).
@@ -455,6 +456,28 @@ The proceed button is a button that has `$pressed_button_name: "button.form_butt
 - **Text that holds only a number** `{record}`: Values that read as numbers (`" 219"`, `"1,532/4,096"`) did not show in a label. Send them as text that starts with a color code, or make them a string with `'§r' + value` inside a variable expression (EXP-15). A one-digit numeric flag also becomes a number and breaks text comparison, so write flags as letters (`a` to `k`). Chest-UI uses the unknown format code `§z` as a prefix to keep the result a string: `(('§z') + (('%.8s' * T) - ('%.6s' * T)))` (TXT-18).
 - **Expressions in the variables block** `{record}`: A count expression only evaluated when placed in the label's own `variables` block. Expressions in the parent panel's `variables` or `('§r' + $variable)` inside `text` were not evaluated. Using an expression from a variables block inside another expression was also not evaluated.
 - **Input form text** `{record}`: The text of the vanilla input field is white, so it is invisible on a light card.
+
+### Change the background of just one form input
+
+**Set `$control_name` on the target row to your own edit control.** The `server_form.custom_input` row groups the label and settings. The field inside it is `settings_common.option_text_edit_control`. Passing both background variables to the outer row left the [first box gray](/img/design/addon-runtime/linen-wrapper-hover-0.jpg). The second row used a derived edit control and showed a [gold border on hover](/img/design/addon-runtime/linen-wrapper-hover-1.jpg).
+
+These definitions go in `ui/server_form.json`. Add `linen_entry` to the target form's scrolling content. Supply namespaced image control names for `$text_background_default` and `$text_background_hover`. Each image's `texture` holds its PNG path without the extension. Leave `ui_common.json` intact.
+
+<Linen />
+
+| Backgrounds set on `common.text_edit_box` | Default | Hover | Pressed while typing |
+| --- | --- | --- | --- |
+| [Default only](/img/design/addon-runtime/linen-split-hover-1.jpg) | Teal | Gray | Gray |
+| [Hover only](/img/design/addon-runtime/linen-split-typed-1.jpg) | Gray | Brown | Brown |
+| [Both](/img/design/addon-runtime/linen-card-typed-1.jpg) | Teal | Brown | Brown |
+
+The visible child while typing was `pressed`. It and `hover` use the [same background variable](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L1741). [First Ink](#first-ink) tests keyboard focus and caret behavior separately.
+
+Linen hides the stock rows only when both the title `Linen` and the submit text `Check card` match. The fields are Thread and Dye, in that order. [Entering Dye first](/img/design/addon-runtime/linen-inverse-typed-0.jpg) still returned `["Blue","Red"]`. A [title-only match](/img/design/addon-runtime/linen-same-hover-0.jpg) and a [different title](/img/design/addon-runtime/linen-stock-hover-1.jpg) each kept both stock fields. Choose a distinctive pair of markers and match the number and order of your form fields.
+
+The [Windows Pocket UI repeat](/img/design/addon-runtime/linen-pocket-typed-0.jpg) also returned `["Quay","Ink"]` in row order. The demo leaves `ui_common.json` unchanged.
+
+Measured with a mouse and keyboard in local flat worlds on Windows release 1.26.71.1 with stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. Experiments were off. The client quit while opening an early dynamic layout. The cause remains unknown. The example and results here use two static rows in fresh worlds. Locked fields, mobile touch, other UI packs and remote servers are untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#linen) · [Record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/linen.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/linen.md)
 
 ### First Ink
 

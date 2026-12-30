@@ -2543,3 +2543,21 @@ Windows 정식판 1.26.71.1 로컬 평지, 클래식 UI, 1920×1034 화면과 48
 배포본을 Windows 포켓 UI로 바꾸고 `empty`, `fit`, `all`을 반복한 뒤 클래식으로 돌렸다. 이동량은 각각 0·0·638px, 12번째 항로 응답은 `11`이었다. 휴대폰의 터치 동작은 확인하지 않았다.
 
 The English article covers the layout and measurements. Run `/scriptevent aw:quays all` in the demo, scroll and choose West Ferry. Use the separate trace pair for the commands under `cmd` in the record. Prefix each command with `/scriptevent aw:quays `. The `rows` field counts rows reported by the default UI tree before and after scrolling. Response bodies are recorded without the packet header. Only the lab logs form results. Touch, other UI packs and remote servers are untested.
+
+## linen
+
+한 모달 폼의 두 번째 입력칸에만 이미지 두 장을 적용한다. [한글](../../docs/server-ui/reskinning-server-forms.mdx) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/reskinning-server-forms.mdx) · [생성기](linen.mjs) · [스크립트](linen.js) · [측정](results/linen.json) · [네이티브](../../native-notes/addon-runtime/linen.md)
+
+```sh
+node trials/addon-runtime/linen.mjs sample-linen
+node --test scripts/linen.test.mjs
+```
+
+Windows 정식판 1.26.71.1, 로컬 평지에서 각 조합의 BP와 RP 한 쌍만 사용했다. 실험 기능은 껐다. 최소 엔진 1.26.70, 안정판 `@minecraft/server` 2.12.0, `@minecraft/server-ui` 2.4.0이다. 마우스와 키보드를 사용했다.
+
+1. 새 시험 월드에서 `sample-linen/Linen.mcaddon` 또는 `sample-linen/linen`의 BP와 RP를 켠다. 치트를 허용하고 플레이어 본인이 `/scriptevent aw:linen card`를 보낸다. Thread와 Dye에 차례로 포인터를 올리고 Mint와 Clay를 넣은 뒤 Check card를 누른다. 두 번째 입력칸만 청록색과 갈색으로 전환된다. 다시 열고 Dye에 Red부터, Thread에 Blue를 입력해 제출한다. 응답 배열에서 Thread가 첫 값이다.
+2. `card`를 `same`으로 바꾸면 제목이 같고 제출 문구만 다르다. `stock`은 제출 문구가 같고 제목만 다르다. 두 폼에는 맞춤 입력칸이 없어야 한다. 배포본은 본인 채팅에 두 값의 문자열 길이만 알린다. 항목을 저장하거나 다른 플레이어에게 보내지 않는다.
+3. 별도 새 월드 두 개에 각각 `trace`와 `atlas`를 쓴다. `trace`는 첫 행의 바깥 옵션에 두 변수만 건네고, 두 번째에는 전용 입력 컨트롤을 지정한다. `atlas`는 `common.text_edit_box` 두 개에 각각 기본 배경과 호버 배경 한 가지만 준다. 같은 입력과 역순 입력을 반복한다. 진단판은 고정한 예시 단어만 `AW-LINEN`에 기록한다. 다른 문자열은 가린다. 실측용 가상 단어만 쓴다.
+4. 캡처에서 각 칸 중앙을 읽었다. 회색은 RGB 94·94·94, 청록색은 19·49·59, 갈색은 67·42·38이었다. JPEG 압축에 따라 약간 다를 수 있다. `ui_tree`의 자식 이름이 `default`, `hover`, `pressed` 중 어느 것인지 함께 대조했다.
+
+Run `/scriptevent aw:linen card` in the demo and edit Dye before Thread. Check the second field's border and the value order. Try `same` and `stock` for the stock layout. The record contains outgoing response bodies, lab log lines and SHA-256 for the raw JPEGs. The Pocket repetition used a Windows UI setting. Touch, locked fields and remote servers are untested. An earlier dynamic layout ended an isolated client session. Its cause remains unknown. All three kits here use static rows.
