@@ -2066,5 +2066,181 @@
         ]
       }
     ]
+  },
+  {
+    "id": "morsel",
+    "title": {
+      "ko": "음식을 다 먹었을 때 한 번만 효과 주기",
+      "en": "Apply one effect on finishing a food item"
+    },
+    "page": "content/items",
+    "rules": [],
+    "trials": [],
+    "tasks": [],
+    "addons": [],
+    "claims": [
+      {
+        "key": "finish",
+        "text": {
+          "ko": "커스텀 컴포넌트가 있는 음식 20개를 다 먹자 매번 onCompleteUse, onConsume, itemCompleteUse가 같은 틱에 한 번씩 왔다. 중단, 취소와 칸 변경은 완료로 집계되지 않았다.",
+          "en": "Each of 20 completed custom foods fired onCompleteUse, onConsume and itemCompleteUse once in one tick. Early release, cancellation and slot changes did not complete."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "나머지 27개에서 컴포넌트가 있는 음식의 완료 20번"
+          },
+          {
+            "file": "docs/content/items.mdx",
+            "find": "인벤토리는 **콜백 실행 중** 읽었다."
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[27810,\"evt\",1,\"customComplete\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[27810,\"evt\",1,\"consume\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[27810,\"evt\",1,\"complete\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[28267,\"begin\",2,\"release\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[28834,\"begin\",5,\"swap\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[28936,\"begin\",6,\"cancel\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "새 로컬 월드에서 직접 누르고 손을 떼거나 칸을 바꾼다. 각 콜백의 횟수와 틱을 비교하고 종료가 기록되지 않은 1회는 제외한다.",
+            "en": "Compare ticks and counts after eating, releasing early or switching slots. Exclude the one trial that ended recording prematurely."
+          }
+        }
+      },
+      {
+        "key": "stack",
+        "text": {
+          "ko": "음식을 다 먹고 손이 비거나 그릇이 남아도 이벤트는 원래 음식을 가리켰다. 스택이 3개에서 2개가 됐을 때 이벤트 수량은 3이었다.",
+          "en": "The event retained the original food even when the hand emptied or a bowl replaced it. For a stack falling from three to two, the event reported three."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "`event.itemStack.typeId`로 거른다."
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[27810,\"evt\",1,\"consume\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[28379,\"evt\",3,\"consume\""
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "[30417,\"evt\",10,\"consume\""
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "완료 시점에 이벤트와 실제 칸의 식별자 및 개수를 동시에 읽는다.",
+            "en": "Read the event and live inventory during consumption and compare identifiers and counts."
+          }
+        }
+      },
+      {
+        "key": "migrate",
+        "text": {
+          "ko": "아이템 형식 1.16.100은 옛 이벤트를 빼도 등록되지 않았다. 1.26.70에서 옛 on_consume과 events는 각각 스키마 오류였다.",
+          "en": "Format 1.16.100 failed registration with and without a legacy event. Both on_consume and events produced schema errors when isolated in 1.26.70."
+        },
+        "status": "observed",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "1.16.100 형식의 두 음식은 옛 이벤트 유무와 관계없이"
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": "To use item 'aw:morsel_baseline'"
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": " -> components -> minecraft:food -> on_consume:"
+          },
+          {
+            "file": "trials/addon-runtime/results/morsel.json",
+            "find": " -> events: this member"
+          }
+        ],
+        "experiment": {
+          "method": "game",
+          "platform": "Windows",
+          "build": "1.26.71.1",
+          "procedure": {
+            "ko": "격리한 두 월드에서 구형 정의와 현재 형식에 남긴 옛 필드를 각각 확인한다.",
+            "en": "Check old definitions and isolated legacy fields in the current format using separate worlds."
+          }
+        }
+      },
+      {
+        "key": "native",
+        "text": {
+          "ko": "소비, 사용 완료와 사용 중단은 별개 이벤트를 구성한다. 구형 아이템 형식의 하한을 알리는 경로도 확인했다.",
+          "en": "Consumption, completion and stop have separate event builders. A separate diagnostic reports the lower format bound."
+        },
+        "status": "code",
+        "sources": [
+          {
+            "file": "native-notes/addon-runtime/morsel.md",
+            "find": "## 완료와 소비 핸들러"
+          },
+          {
+            "file": "native-notes/addon-runtime/morsel.md",
+            "find": "## 스택의 형식"
+          },
+          {
+            "file": "native-notes/addon-runtime/morsel.md",
+            "find": "## 옛 JSON 키"
+          }
+        ],
+        "experiment": {
+          "method": "native",
+          "platform": "Windows",
+          "build": "1.26.71.1"
+        }
+      },
+      {
+        "key": "scope",
+        "text": {
+          "ko": "구버전 게임, 다른 최소 엔진 버전과 멀티플레이 환경은 미확인이다.",
+          "en": "Older game builds, different engine minima and multiplayer remain untested."
+        },
+        "status": "open",
+        "sources": [
+          {
+            "file": "docs/content/items.mdx",
+            "find": "구버전 게임, 다른 엔진 최소 버전, 멀티플레이 및 원격 서버는 미확인이다."
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -544,3 +544,7 @@
 ## plumb
 
 [Structure rotation, offsets and placement coordinates](plumb.md)
+
+## morsel
+
+[Food consumption, completion and item stack snapshots](morsel.md)

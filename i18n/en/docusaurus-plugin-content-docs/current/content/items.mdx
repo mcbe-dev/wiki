@@ -205,6 +205,65 @@ Basic form:
 - `can_always_eat: false` is ignored. It is a game bug that lets you eat even when full (MCPE-178647) `{community confirmed}`. On 1.26.65 a format 1.26.30 item was still eaten at hunger 20/20 `{measured}` ([record](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). In the 27.0.20 preview, food that also has `minecraft:use_modifiers` respects `can_always_eat: false` and cannot be eaten when full (MCPE-188410, changelog and a community test) `{community confirmed}`. The only workaround is to use `minecraft:food` (`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"` on a format `1.20.40` item, but custom components and composting stop working (composting by script).
 - The trim sound cannot be turned off (the chewing/drinking sound is decided by `minecraft:use_animation`). Putting block_placer and `minecraft:food` in one item made the texture invisible (no answer).
 
+import Morsel from '@site/src/examples/Morsel.mdx';
+
+#### Trigger an effect once after eating
+
+For food you define, register [`onConsume`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable) on an [item custom component](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/components-tutorial?view=minecraft-bedrock-stable). For vanilla food or items you cannot edit, filter `world.afterEvents.itemCompleteUse` by `event.itemStack.typeId` instead. Attach each effect to one handler. [`itemStopUse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstopuseafterevent?view=minecraft-bedrock-stable) also fires when the player releases early or switches slots.
+
+The [Morsel demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/morsel.js) shows a diamond to the player after they finish the apple from `/give @s aw:morsel_apple 1`. The variant below replaces **one designated test pad** with a diamond block. Register the `aw_morsel` icon in the RP, place smooth stone at `(-2, 63, -2)` in the Overworld and stand on it to eat. Relative coordinates in `source.runCommand` use the player who ate the food. At `(-1.3, 64, -1.7)` the block that changed was `(-2, 63, -2)`.
+
+<Morsel />
+
+<details>
+<summary>Compare the adjacent block and the target with the code above</summary>
+
+![Eating on the adjacent block leaves both smooth stone pads intact](/img/design/addon-runtime/morsel/adjacent.png)
+![Eating at the target changes only the designated pad](/img/design/addon-runtime/morsel/example.png)
+
+</details>
+
+[`minecraft:food`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_food?view=minecraft-bedrock-stable) and [`minecraft:use_modifiers`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_use_modifiers?view=minecraft-bedrock-stable) are sibling components. `use_duration` is in seconds. We used 1.6 seconds on Windows retail 1.26.71.1, item format 1.26.70, stable `@minecraft/server` 2.12.0, experiments off and one BP/RP pair per local single-player world. The table shows selected Survival cases. Inventory reads happened **during the callback**. The counters show Consume for `onConsume`, Complete for `itemCompleteUse` and Stop for `itemStopUse`.
+
+| Action | `onConsume` | `itemCompleteUse` | Inventory and pad |
+| --- | ---: | ---: | --- |
+| Finish the last apple, 3 trials | 3 | 3 | Empty hand, pad changed |
+| Eat one of three | 1 | 1 | Two left, pad changed |
+| Hold use to finish both apples, 2 trials | 4 | 4 | Empty hand, only first completion in each trial changed the pad |
+| Tap and release, 3 trials | 0 | 0 | Apple kept, 3 `itemReleaseUse` and 3 `itemStopUse` |
+| Switch to a stick 5 ticks after starting, 2 trials | 0 | 0 | Both apples kept, 2 stops and no releases |
+| Cancel in `beforeEvents.itemUse`, 3 trials | 0 | 0 | Apple kept, no start |
+| Omit the custom component, 2 trials | 0 | 2 | Global handler changed the pad |
+
+![One of three apples eaten, leaving two in the selected slot](/img/design/addon-runtime/morsel/stack.png)
+
+<details>
+<summary>Last serving, early release and slot switch</summary>
+
+![Finishing the last apple leaves an empty hand and a diamond block](/img/design/addon-runtime/morsel/last.png)
+![Releasing early produces a stop and leaves the pad intact](/img/design/addon-runtime/morsel/release.png)
+
+![The slot switch retains both apples and leaves the pad alone](/img/design/addon-runtime/morsel/swap.png)
+
+</details>
+
+**Read the consumed item's identity from the event.** Both the [`onConsume` argument](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcomponentconsumeevent?view=minecraft-bedrock-stable) and the [global completion event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcompleteuseafterevent?view=minecraft-bedrock-stable) carried the earlier ID and amount. The amount was 3 when the slot dropped to 2 and 1 when the last apple disappeared. With `using_converts_to` the last serving left a bowl in the player's hand while the event still named the food. In Creative, three completions across two trials left the original apple in place.
+
+<details>
+<summary>Bowl replacement and the standalone demo</summary>
+
+![One serving replaced with a bowl while both completion notifications fire](/img/design/addon-runtime/morsel/bowl.png)
+![An interrupted use keeps the apple in the demo](/img/design/addon-runtime/morsel/abort.png)
+![The standalone demo shows a diamond when the player finishes eating](/img/design/addon-runtime/morsel/demo.png)
+
+</details>
+
+One of 28 primary recordings ended 21 ticks after use started, before any end signal. The raw data retains it outside the totals. In the other 27 trials the 20 completions on foods with the component each triggered `onCompleteUse`, `onConsume` and `itemCompleteUse` once in the same tick. Awarding the same benefit in all three would duplicate it. Holding use can start another serving. The `can_always_eat: false` control was edible twice each at hunger 20 and 12 in this build.
+
+**Migrating old `on_consume` items takes two checks.** In a separate world both 1.16.100 foods failed registration with a diagnostic requiring 1.20.0 or later, including the control without old events. Moving to 1.26.70 and updating the use duration still left two separate schema errors for `minecraft:food.on_consume` and item-level `events`. Remove both keys and use a current handler. Older clients, other engine minimums, multiplayer and remote servers remain untested.
+
+[Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#morsel) · [Raw records and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/morsel.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/morsel.md)
+
 ### Cooldown
 
 - Set `category` and `duration` in seconds on `minecraft:cooldown`. The lasso in item format 1.26.70 used `aw_lasso` as its category and omitted `type`. Scripts read it with `player.getItemCooldown(category)` and start it with `player.startItemCooldown(category, ticks)` (category is any string and need not be defined beforehand). Use your own category, not `wind_charge`. Items of the same category share the cooldown, so using the item name as the category is recommended. A `type: "attack"` cooldown is accepted in format 1.21.120/1.21.130 and was rejected in 1.20.80.

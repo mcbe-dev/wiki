@@ -1,0 +1,50 @@
+```json
+{
+  "format_version": "1.26.70",
+  "minecraft:item": {
+    "description": {
+      "identifier": "aw:morsel_apple"
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "aw_morsel"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "Diamond Apple"
+      },
+      "minecraft:max_stack_size": 16,
+      "minecraft:use_animation": "eat",
+      "minecraft:food": {
+        "nutrition": 2,
+        "saturation_modifier": 0.6,
+        "can_always_eat": true
+      },
+      "minecraft:use_modifiers": {
+        "use_duration": 1.6,
+        "movement_modifier": 0.35
+      },
+      "aw:morsel_finish": {}
+    }
+  }
+}
+```
+
+```js
+import { Player, system } from '@minecraft/server';
+
+system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
+  itemComponentRegistry.registerCustomComponent('aw:morsel_finish', {
+    onConsume({ source, itemStack }) {
+      if (!(source instanceof Player) || itemStack.typeId !== 'aw:morsel_apple') return;
+      const { x, y, z } = source.location;
+      const pad = { x: Math.floor(x), y: Math.floor(y) - 1, z: Math.floor(z) };
+      if (source.dimension.id !== 'minecraft:overworld' ||
+          pad.x !== -2 || pad.y !== 63 || pad.z !== -2) return;
+      if (source.dimension.getBlock(pad)?.typeId !== 'minecraft:smooth_stone') return;
+      source.runCommand('setblock ~ ~-1 ~ diamond_block');
+    }
+  });
+});
+```
