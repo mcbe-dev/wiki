@@ -606,6 +606,60 @@ Each group of 64 covers four edges parallel to X, Y or Z. Each edge requests 16 
 
 `{measured}` On Windows release 1.26.71.1 in a local flat world, three RP effects in particle format 1.10.0 were compared on screen. Moving the position math into the render expression and feeding offset variables initialized to zero produced a single visible spot. For another particle, the render expression `v.late=v.particle_age>3?1:0;` changed a small red square to a larger green square. Its center stayed fixed despite using the same variable in the X offset `v.late*2`. See `edges` in `trials/addon-runtime/README.md` for both captures and commands.
 
+## Moving individual points after emission
+
+import SkeinLine from '@site/src/examples/SkeinLine.mdx';
+import SkeinIndex from '@site/src/examples/SkeinIndex.mdx';
+
+For a fixed shape, use the `offset` from the preceding example. To rotate a boundary after spawning its points, recompute the **whole position in `relative_position`** on [`minecraft:particle_motion_parametric`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/particle_motion_parametric?view=minecraft-bedrock-stable). Include the original spacing in that calculation if you want to keep it.
+
+`{measured}` Windows release 1.26.71.1 in a local flat world with experiments off. In the first row of the [test chart](/img/rendering/skein/bench-spread.png), A spaces six points using `offset` alone. On the same emitter, adding `relative_position` of `[0,0,0]` in B left one visible spot in the middle. Using `[0.42,0,0]` in C left one spot to the right. Adding 0.42 to all six starting positions would have preserved their spacing.
+
+### When to calculate a position variable
+
+![Six tints form diagonals in A, B and D. The six in C form a vertical line.](/img/rendering/skein/dial-early.png)
+
+To tell overlapping points apart, give them six different heights. In each cell the points run from 0 in red at the bottom to 5 in cyan at the top. Rows 1 and 2 use opposite signs for X. Rows 3 and 4 flip every six seconds. All six points are visible in every cell [after the flip](/img/rendering/skein/dial-late.png) and [on the return](/img/rendering/skein/dial-early2.png).
+
+| Column | Source of X | Result |
+| --- | --- | --- |
+| A | Compute directly in X of `relative_position` | A different X for each point |
+| B | Compute in [`per_update_expression`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/particle_initialization?view=minecraft-bedrock-stable), read in X | Same diagonal as A |
+| C | Compute in `per_render_expression`, read in X | All six aligned vertically at one end |
+| D | Compute the spacing in X and reuse it in Y | Same diagonal as A |
+
+These are the positioning entries from `components` in B3. C3 reads `v.late` in X instead of `v.early`. Reversing the order of the initialization and motion entries in the JSON in row 4 gave the same result. The [client code](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/skein.md) calls the update expression before calculating positions and runs the render expression separately while drawing.
+
+<SkeinLine />
+
+### Recovering an integer index from lifetime
+
+`{measured}` **For an index encoded in positive whole seconds, add 0.5 before taking the floor.** This chart counts from 64 to 255, starting in the top left with 16 per row. Green matches the assigned integer. Red is lower and blue is higher.
+
+![Phase A compares the lifetime directly. Seven results are low and eight are high.](/img/rendering/skein/precision-raw.png)
+
+| Expression | Matches |
+| --- | --- |
+| A · `v.particle_lifetime` | 177 / 192 |
+| [B · Floor](/img/rendering/skein/precision-floor.png) · `math.floor(v.particle_lifetime)` | 185 / 192 |
+| [C · Round](/img/rendering/skein/precision-round.png) · `math.floor(v.particle_lifetime + 0.5)` | 192 / 192 |
+
+For example, the ninth point in the top row starts at 72 seconds. Reproducing the [storage and readback calculation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/skein.md) gives about 71.999992 seconds. Flooring alone would duplicate index 71. Keep fractional lifetimes intact when the fractional part matters.
+
+### Keeping the edges of a rotating cube
+
+![A rotating cube with gold, cyan and blue edges for the three axes](/img/rendering/skein/cage-full.png)
+
+Build just **`cage`** with the [generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/skein) and enable the single RP. In open space face south (+Z) and run `/particle skein:cage ~ ~2 ~5` once. It needs no BP or script. These entries come from `components` in particle format 1.10.0.
+
+<SkeinIndex />
+
+1. Set `max_lifetime` to 64 through 255 seconds in emission order. Recover the index 0 through 191 at each update with `math.floor(v.particle_lifetime + 0.5) - 64`. Rereading the creation counter `v.i` later can put all the points in one spot, as in [column D, rows 2–7](/img/rendering/skein/bench-spread.png).
+2. Divide the index by 16. The integer quotient selects the edge and the remainder selects the point on it. The [full expression](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/skein/cage.mjs) sets up the starting coordinates and the rotation of `v.particle_age * 24` degrees in X, then reuses them for Y and Z.
+3. **This changes the actual lifetimes.** Use `expiration_expression` to remove all points at 24 seconds. For colour or size driven by normalized time, use `v.particle_age / 24` for the whole group. Avoid this numbering scheme when the effect needs its original `max_lifetime`.
+
+With [two calls](/img/rendering/skein/field-both.png), the [older cube on the left disappeared first](/img/rendering/skein/field-right.png). The [readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skein.json) project 176 positions after counting each corner once. In the image above, 175 had the expected colour. Screenshots cannot establish a particle count or an exact tick. Attachment to a moving entity, mobile and remote clients remain untested.
+
 ## Example: passing a value to a particle emitted by an entity animation
 
 This set has the particle read a BP entity property with `q.property` and pass the variable `v.pe` through `pre_effect_script` on the emit keyframe. Inside a particle emitted by an animation, `q.property('...')` was the emitting entity's value ([measurement record](../design/content-rendering-claims.mdx#4-particles)), and `v.pe` put in with `pre_effect_script` reached the particle while `v.ev` from the entity `pre_animation` did not ([measurement record](../design/content-rendering-claims.mdx#4-particles)). The files below merge the files used in those measurements (`juc_emit`, `juc_prop`, `juc_pvars`, `juc_pfx`, `juc.animation.json`) into one set and rename them, and this exact combination gave the same result `{measured}` ([example measurement record](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65). The path of each file is as follows.

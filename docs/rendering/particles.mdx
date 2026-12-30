@@ -606,6 +606,60 @@ import EdgeSpawn from '@site/src/examples/EdgeSpawn.mdx';
 
 `{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 입자 형식 1.10.0의 RP에서 세 효과를 동시에 비교했다. 같은 위치 계산을 렌더 식으로 옮기고 offset에 초기값 0인 변수를 넣은 대조는 한 점처럼 보였다. 별도 입자의 렌더 식 `v.late=v.particle_age>3?1:0;`을 크기와 색에 연결하자 빨간색에서 초록색으로 커졌다. 같은 변수를 쓴 X 오프셋 `v.late*2`에도 화면 중심 좌표는 그대로였다. 두 캡처와 재현 명령은 `trials/addon-runtime/README.md`의 `edges`에 있다.
 
+## 방출한 뒤에도 점마다 위치 바꾸기
+
+import SkeinLine from '@site/src/examples/SkeinLine.mdx';
+import SkeinIndex from '@site/src/examples/SkeinIndex.mdx';
+
+처음 모양만 정하려면 위의 `offset`으로 충분하다. 이미 나온 점으로 회전하는 경계선을 그리려면 [`minecraft:particle_motion_parametric`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/particle_motion_parametric?view=minecraft-bedrock-stable)의 **`relative_position`에서 매번 위치 전체를 계산**한다. 시작 간격을 유지하려면 그 간격도 식에 넣는다.
+
+`{실측}` Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 평지로 시험했다. [비교판](/img/rendering/skein/bench-spread.png) 첫 줄 A는 `offset`만으로 점 여섯 개를 벌렸다. 같은 방출기에 `relative_position`을 추가하자 B의 `[0,0,0]`은 중앙 한 점, C의 `[0.42,0,0]`은 오른쪽 한 점으로 보였다. 처음 벌린 거리에 0.42가 더해지는 방식이면 여섯 점이 그대로 보여야 한다.
+
+### 위치 계산에 쓸 변수를 정하는 시점
+
+![A, B, D열에서는 색마다 가로 위치가 다르고 C열에서는 세로로만 갈라진 여섯 점](/img/rendering/skein/dial-early.png)
+
+이번에는 겹친 점을 세려고 Y를 여섯 단계로 나눴다. 각 칸 아래 빨강부터 위 하늘색까지가 0~5번이다. 1행과 2행의 X 방향은 서로 반대다. 3행과 4행은 6초마다 방향을 바꾼다. [반대로 움직인 화면](/img/rendering/skein/dial-late.png)과 [돌아온 화면](/img/rendering/skein/dial-early2.png)에도 칸마다 여섯 점이 있다.
+
+| 열 | X를 구한 방법 | 결과 |
+| --- | --- | --- |
+| A | `relative_position`의 X 식에서 직접 계산 | 점마다 다른 X |
+| B | [`per_update_expression`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/particle_initialization?view=minecraft-bedrock-stable)에서 계산하고 X에서 읽기 | A와 같은 대각선 |
+| C | `per_render_expression`에서 계산하고 X에서 읽기 | 여섯 점 모두 같은 쪽 끝에 세로로 모임 |
+| D | X에서 간격을 구하고 Y에서 그 값 재사용 | A와 같은 대각선 |
+
+아래는 B3의 `components` 중 위치 관련 부분이다. C3은 X에서 `v.early` 대신 `v.late`를 읽는다. 4행처럼 초기화와 이동 항목의 JSON 순서를 맞바꿔도 결과는 같았다. [클라이언트 코드](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/skein.md)에서 갱신 식은 위치 계산에 앞서 호출되고, 렌더 식은 화면에 그릴 때 별도로 호출된다.
+
+<SkeinLine />
+
+### 입자 수명에서 정수 번호 복원하기
+
+`{실측}` **양의 정수 초로 번호를 넣었다면 0.5를 더한 뒤 버린다.** 각 칸에서 입자를 하나씩 만든다. 왼쪽 위 64초부터 오른쪽 아래 255초까지 한 줄에 16개씩 배치했다. 초록은 설정한 정수와 같고, 빨강은 작고, 파랑은 크다.
+
+![실제 수명을 비교한 A 단계. 7개는 예상보다 작고 8개는 크다](/img/rendering/skein/precision-raw.png)
+
+| 읽는 식 | 원래 정수와 같은 칸 |
+| --- | --- |
+| A · `v.particle_lifetime` | 177 / 192 |
+| [B · 버림](/img/rendering/skein/precision-floor.png) · `math.floor(v.particle_lifetime)` | 185 / 192 |
+| [C · 반올림](/img/rendering/skein/precision-round.png) · `math.floor(v.particle_lifetime + 0.5)` | 192 / 192 |
+
+예를 들어 첫 줄 아홉 번째의 72초는 [저장과 복원 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/skein.md)을 따라가면 약 71.999992초다. 버림만 쓰면 71번과 겹친다. 이 결과는 소수점 이하에도 의미가 있는 수명을 반올림하라는 뜻은 아니다.
+
+### 회전하는 큐브의 모서리 유지하기
+
+![회전하며 크기가 변하는 큐브의 세 방향 모서리가 금색, 하늘색, 파란색으로 나뉜다](/img/rendering/skein/cage-full.png)
+
+[생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/skein)의 **`cage`만** 빌드해 RP 하나를 켠다. 남쪽(+Z)을 보고 트인 곳에서 `/particle skein:cage ~ ~2 ~5`를 한 번 실행한다. BP나 스크립트가 필요 없다. 아래는 입자 형식 1.10.0의 `components` 일부다.
+
+<SkeinIndex />
+
+1. `max_lifetime`에서 생성 순서에 따라 64~255초를 배정한다. 이동할 때마다 `math.floor(v.particle_lifetime + 0.5) - 64`로 0~191번을 복원한다. 생성 때 쓴 `v.i`를 나중에 그대로 읽으면 [비교판 D열의 2~7행](/img/rendering/skein/bench-spread.png)처럼 한곳에 모일 수 있다.
+2. 번호를 16으로 나눈 몫으로 모서리를, 나머지로 그 위의 점을 정한다. [전체 식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/skein/cage.mjs)은 X에서 기준 좌표와 `v.particle_age * 24`도만큼의 회전을 준비하고 Y와 Z에 재사용한다.
+3. **수명이 실제로 달라진다.** `expiration_expression`으로 24초에 함께 지운다. 수명 대비 진행률로 색이나 크기를 바꿀 때도 공통 시간인 `v.particle_age / 24`를 쓰자. 원래 `max_lifetime`이 꼭 필요한 효과에는 이 번호 매기기를 피한다.
+
+[두 번 호출한 화면](/img/rendering/skein/field-both.png)에서는 먼저 나온 [왼쪽 큐브부터 사라졌다](/img/rendering/skein/field-right.png). [판독 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skein.json)은 꼭짓점 중복을 뺀 176개 위치를 화면에 투영한 것이다. 위 큐브의 175곳에서 예상 색이 보였다. 입자 수나 정확한 틱은 화면에서 셀 수 없다. 이동하는 엔티티에 붙인 경우와 모바일·원격 클라이언트는 시험하지 않았다.
+
 ## 예제: 엔티티 애니메이션이 방출한 파티클에 값 넘기기
 
 BP 엔티티의 property를 파티클이 `q.property`로 읽고, 방출 키프레임의 `pre_effect_script`로 변수 `v.pe`를 넘기는 한 벌이다. 애니메이션이 방출한 파티클 안의 `q.property('...')`는 방출한 엔티티의 값이었고([실측 기록](../design/content-rendering-claims.mdx#4-particles)), `pre_effect_script`로 넣은 `v.pe`는 파티클에 닿았지만 엔티티 `pre_animation`의 `v.ev`는 닿지 않았다([실측 기록](../design/content-rendering-claims.mdx#4-particles)). 아래 파일은 그 측정에 쓴 파일(`juc_emit`, `juc_prop`, `juc_pvars`, `juc_pfx`, `juc.animation.json`)을 한 벌로 합쳐 이름을 바꾼 것이고, 이 조합 그대로도 같은 결과가 났다 `{실측}`([예제 실측 기록](../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65). 파일마다 쓰는 경로는 다음과 같다.

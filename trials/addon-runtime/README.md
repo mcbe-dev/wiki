@@ -2495,3 +2495,14 @@ node --test scripts/shutter.test.mjs
 5. **시연판**은 별도의 빈 평지에 두 팩을 켜고 플레이어 기준 동서 7블록, 남쪽(+Z) 5블록 줄과 그 연장선에 다른 대상이 없는 곳에서 쓴다. 정수 높이의 바닥에 서서 +Z를 보며 `/function shutter/ally`를 실행한다. 3초 뒤 [뒤 표적](../../static/img/design/addon-runtime/shutter/demo-ally.png)이 빨갛게 바뀐다. 매번 같은 자리에서 `/function shutter/clear`로 반경 24블록의 시연 장치를 지운 뒤 다음 명령을 쓴다. `/function shutter/foe`에서는 [앞 방패](../../static/img/design/addon-runtime/shutter/demo-foe.png)가 맞는다. 탄 계열만 비교하는 `/function shutter/marked`와 `/function shutter/blank`도 각각 뒤와 앞이 맞는다. 압축한 BP·RP를 풀어 월드에 직접 설치해 확인했다. OS의 파일 연결을 통한 가져오기는 미측정이다.
 
 [정의 생성기](shutter.mjs) · [네이티브 판독](../../native-notes/addon-runtime/shutter.md) · [원본 화면](../../static/img/design/addon-runtime/shutter/)
+
+## skein
+
+[실측 절차와 생성기](skein/README.md) · [화면 34장 판독](results/skein.json) · [정적 판독](../../native-notes/addon-runtime/skein.md)
+
+Windows 1.26.71.1 정식판의 로컬 평지 크리에이티브. 실험 기능과 멀티플레이를 끄고 명령을 허용했다. 입자 형식은 1.10.0, 최소 엔진은 1.26.70, 스크립트는 없다. 변형별로 빈 월드 하나를 썼다.
+
+- 체험용 `node trials/addon-runtime/skein/build.mjs cage skein-demo`로 RP 하나를 만든다. 남쪽을 바라보고 `/particle skein:cage ~ ~2 ~5`를 한 번 실행한다. 세 방향의 모서리 12개를 16점씩 그려 회전하며 24초 뒤 사라진다. `max_lifetime`에 서로 다른 번호를 넣었으므로 만료는 `expiration_expression`으로 처리한다.
+- 비교용 `bench`, `dial`, `precision`은 BP와 RP를 모두 쓰고 함수가 방을 채운다. **버려도 되는 빈 월드에서만** 각각 `/function skein/board`, `/function skein/dial`, `/function skein/precision`을 한 번씩 쓴다. `relative_position`은 시작 간격까지 다시 계산해야 한다. 갱신 식이나 위치 식에서 변수를 만들면 여섯 X 위치가 유지됐다. 렌더 식에서 만든 변수는 여섯 점이 같은 끝 위치를 가리켰다.
+- `precision`은 수명 64~255초를 원래 정수와 비교한다. 그대로 읽으면 177칸, 버리면 185칸, `math.floor(v.particle_lifetime + 0.5)`를 쓰면 192칸이 맞았다. 양의 정수 초에만 적용한 결과다.
+- `node --test scripts/skein.test.mjs`로 팩과 화면을 대조한다. 투영 결과는 화면에서 맞춘 추정이다. 정확한 틱, 엔티티를 따라가는 움직임, 다른 그래픽 경로, 모바일과 원격 클라이언트는 시험하지 않았다.
