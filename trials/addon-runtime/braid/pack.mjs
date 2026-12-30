@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { zipSync } from 'fflate';
 
-export function writePair(directory, namespace, stage, ids, populate, display = stage) {
+export function writePair(directory, namespace, stage, ids, populate, display = stage, options = {}) {
   if (!/^[a-z]+$/.test(namespace) || !/^[a-z]+$/.test(stage) || !Array.isArray(ids) || ids.length !== 4)
     throw Error('Unknown trial variant');
   mkdirSync(directory);
@@ -24,17 +24,28 @@ export function writePair(directory, namespace, stage, ids, populate, display = 
     ['resource', 'resources', rp, ids[0], ids[1]],
     ['behavior', 'data', bp, ids[2], ids[3]],
   ]) {
+    const script = type === 'data' && options.script;
     put('manifest.json', {
       format_version: 2,
       header: {
         name: namespace + ' ' + display + ' ' + channel,
-        description: 'Particle trial',
+        description: options.description ?? 'Particle trial',
         uuid,
         version,
         min_engine_version: [1, 26, 70],
       },
-      modules: [{ type, uuid: module, version }],
-      ...(type === 'data' && { dependencies: [{ uuid: ids[0], version }] }),
+      modules: [
+        { type, uuid: module, version },
+        ...(script
+          ? [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: script.uuid, version }]
+          : []),
+      ],
+      ...(type === 'data' && {
+        dependencies: [
+          { uuid: ids[0], version },
+          ...(script ? [{ module_name: '@minecraft/server', version: script.version }] : []),
+        ],
+      }),
     });
     write('world_' + channel + '_packs.json', [{ pack_id: uuid, version }]);
   }

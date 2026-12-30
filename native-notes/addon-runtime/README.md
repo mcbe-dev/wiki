@@ -496,3 +496,7 @@
 ## carrack
 
 [Chest minecart display block, scale and persistent slots](carrack.md)
+
+## chimebell
+
+[Entity timer schemas, reinitialization and expiry](chimebell.md)

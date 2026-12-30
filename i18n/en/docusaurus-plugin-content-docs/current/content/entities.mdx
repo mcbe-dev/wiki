@@ -176,11 +176,61 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 
 - `minecraft:timer` is valid only once per entity. Even in another group, the later one overrides the earlier. Workarounds are to use `minecraft:ageable` (`is_baby`) as a second timer or to rebuild it with timeline commands of a BP animation/controller.
 - Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers) The [format 1.26.70 test](#finding-and-chasing-a-player-90-blocks-away) used an object with identical `min` and `max` even for a fixed time.
-- There is a report that raising an entity's `format_version` to 1.26.70 made the content log demand an object for `time`, and writing a range object such as `"time": { "min": 5, "max": 5 }` instead of `"time": 30.0` fixed it `{single report}`. For newer formats, follow the latest vanilla samples and changelogs over wiki articles.
+- See [cooldowns and file formats](#reusing-a-two-second-cooldown) for the fixed-duration syntax and what happens when the group is added again.
 - For per-entity proximity handling, do not loop over all entities in scripts. Have the timer in the entity JSON fire an event and check with `dimension.getPlayers({location, maxDistance})`.
 - Despawning after N seconds is done with a timer and an `instant_despawn` group.
-- Other timer candidates: `minecraft:attack_cooldown` (also used to reset the breeding cooldown), `minecraft:ageable` (acts as a baby), and a drying timer that resets in water. There are reports that a timer inside a group did not fire and that a timer does not run while dying. `{single report}`
+- Other timer candidates: `minecraft:attack_cooldown` (also used to reset the breeding cooldown), `minecraft:ageable` (acts as a baby), and a drying timer that resets in water. One report says a timer does not run while dying. `{single report}`
 - `minecraft:scheduler` (`min_delay_secs`, `max_delay_secs`, `scheduled_events`) is a periodic check lighter than environment_sensor. Block the same event from firing continuously with a bool property.
+
+#### Reusing a two-second cooldown
+
+**To clear a tag every two seconds**, put a repeating timer in `components` once. **To give each use a full two seconds**, add a one-shot timer group on use. A group added only by its own expiry event has nothing to start the first countdown.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. The two examples below are independent. Merge the relevant keys into `minecraft:entity` in BP entity format 1.26.70. Here `@s` is the actor running the timer. A timer on another actor cannot clear a player's tag using that selector.
+
+**Periodic cleanup.** The events arrived at 40, 80, 120 and 160 ticks from spawn regardless of when the tag was applied. Omitting `looping` gave the same result.
+
+import ChimePeriodic from '@site/src/examples/ChimePeriodic.mdx';
+
+<ChimePeriodic />
+
+**Cooldown after use.** Trigger `chime:use`. While busy, the filter stops further attempts from restarting the timer. At expiry, `chime:release` removes the tag and group. Another use can now start a fresh timer.
+
+import ChimeDelay from '@site/src/examples/ChimeDelay.mdx';
+
+<ChimeDelay />
+
+The `bell` variant in the [example pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/chimebell) runs without scripts. Enable both packs in a test world with commands on. Face north and run one line at a time. The **left** lamp is `bell`, which starts a cooldown on use. The **right** one is `watch`, which checks periodically.
+
+```mcfunction
+/summon chime:bell ~-1.5 ~1 ~-5 0 0
+/summon chime:watch ~1.5 ~1 ~-5 0 0
+/event entity @e[family=chime] chime:use
+```
+
+![The orange minus on the left is busy while the green plus on the right is ready again](/img/content/chimebell/bell-busy.png)
+
+Repeat the last command when [both are green again](/img/content/chimebell/bell-released.png). Run `/event entity @e[family=chime] chime:remove` to remove both example types when done. The colours show the synced `chime:busy` property. At release the tag disappeared first. The property changed in the next tick sample.
+
+**How long the tag stayed on.** Two 170-tick runs with stable `@minecraft/server` 2.12.0 measured the same pair. Use attempts came at ticks 5, 25, 55 and 100. The attempt at tick 25 did not extend the first cooldown.
+
+| Start condition | First | Second | Third |
+| --- | --- | --- | --- |
+| On use | 6→46 (40 ticks) | 56→96 (40 ticks) | 101→141 (40 ticks) |
+| Repeating from spawn | 6→40 (34 ticks) | 56→80 (24 ticks) | 101→120 (19 ticks) |
+
+**Re-adding the group.** Each digit on the [comparison board](/img/content/chimebell/matrix-first.png) counts expiries. A repeating group added by script at tick 5 fired at 46, 86, 126 and 166. `looping: false` fired once at 46. Re-adding the same group at every expiry gave **41-tick intervals** at 46, 87, 128 and 169 with all three settings. Re-adding it early at 25 moved the first expiry to 66.
+
+Avoid two timer groups for independent effects on one entity. Adding a two-second A at 5 and a one-second B at 25 left only B firing. Removing B at 55 did not restore A. **Even removing only the older group A stopped B.** Removing B and explicitly adding A again at 70 produced A events at 111 and 151.
+
+**Missing actor or silent timer?** Check the BP entity file's `format_version`. We varied this field with the pack `min_engine_version` fixed at 1.26.70.
+
+| Entity format | `2`, `[2,2]` or `{"range_min":2,"range_max":2}` | `{"min":2,"max":2}` |
+| --- | --- | --- |
+| 1.21.0, 1.21.80, 1.21.130, 1.26.0 through 1.26.50 in steps of ten | Works | Actor spawned, missing `range_min` and `range_max` error, zero expiries |
+| 1.26.60, 1.26.70 | Actor failed to load | Works |
+
+In [number and min/max pairs](/img/content/chimebell/schema-first.png) the last two number slots are empty. In [array and legacy range pairs](/img/content/chimebell/legacy-first.png) both final pairs are missing. [Tick traces and errors](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chimebell-content.txt) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chimebell.md). These are format checks on one client. Older engines, mobile, remote servers, inactive chunks and multiple users acting in the same tick remain untested.
 
 ### Sensors
 

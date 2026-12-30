@@ -176,11 +176,61 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
 - `minecraft:timer`는 엔티티당 하나만 유효하다. 다른 그룹에 있어도 나중 것이 앞의 것을 덮어쓴다. 우회법은 `minecraft:ageable`(`is_baby`)을 두 번째 타이머로 쓰거나 BP 애니메이션/컨트롤러의 timeline 명령으로 다시 만드는 것이다.
 - 반복 효과: 반복 `minecraft:timer`(time 0.2)의 `time_down_event`가 반경에 효과를 주는 `queue_command`를 실행한다. 무작위 깜빡임 같은 idle은 시간 범위를 무작위로 준 반복 타이머로 만든다. (출처: bedrock-wiki, entities/timers) [1.26.70 형식 시험](#finding-and-chasing-a-player-90-blocks-away)에서는 고정 시간도 `min`과 `max`가 같은 객체로 넣었다.
-- 엔티티 `format_version`을 1.26.70으로 올리자 콘텐츠 로그가 `time`에 객체를 요구했고, `"time": 30.0` 대신 `"time": { "min": 5, "max": 5 }`처럼 범위 객체로 쓰니 해결됐다는 보고가 있다 `{단일 보고}`. 새 형식은 위키 문서보다 최신 바닐라 샘플과 변경 기록을 따른다.
+- [쿨다운과 파일 형식 비교](#reusing-a-two-second-cooldown)에서 고정 시간의 표기법과 그룹 재추가에 따른 차이를 확인할 수 있다.
 - 엔티티별 근접 처리는 스크립트에서 모든 엔티티를 순회하지 말고, 엔티티 JSON의 timer가 이벤트를 발동하게 해서 `dimension.getPlayers({location, maxDistance})`로 확인한다.
 - N초 후 디스폰은 timer와 `instant_despawn` 그룹으로 한다.
-- 다른 타이머 후보: `minecraft:attack_cooldown`(번식 쿨다운 초기화에도 쓴 사례), `minecraft:ageable`(아기로 동작), 물에서 초기화되는 마르는 타이머. 그룹 안의 타이머가 발동하지 않았다는 보고와 죽어 가는 동안 timer가 돌지 않는다는 보고가 있다. `{단일 보고}`
+- 다른 타이머 후보: `minecraft:attack_cooldown`(번식 쿨다운 초기화에도 쓴 사례), `minecraft:ageable`(아기로 동작), 물에서 초기화되는 마르는 타이머. 죽어 가는 동안 timer가 돌지 않는다는 보고가 있다. `{단일 보고}`
 - `minecraft:scheduler`(`min_delay_secs`, `max_delay_secs`, `scheduled_events`)는 environment_sensor보다 가벼운 주기 검사다. 같은 이벤트가 계속 발동하지 않도록 bool 속성으로 막는다.
+
+#### 2초 쿨다운 다시 쓰기
+
+**2초마다 태그를 지우려면** 기본 `components`에 반복 타이머를 한 번 둔다. **사용한 뒤 2초를 보장하려면** 사용 이벤트가 일회용 타이머 그룹을 추가하게 한다. 만료 이벤트에서만 그룹을 추가하면 처음에는 타이머 자체가 없어 시작할 수 없다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 확인했다. 아래 두 예제는 독립적이다. 엔티티 형식 1.26.70의 `minecraft:entity` 안에 해당 키를 병합한다. `@s`는 타이머를 가진 엔티티다. 플레이어에게 붙인 태그를 다른 엔티티의 `@s`로 지울 수는 없다.
+
+**일정한 주기로 지우기.** 태그를 붙인 시각과 관계없이 스폰 기준 40, 80, 120, 160틱에 이벤트가 왔다. `looping`을 생략해도 같았다.
+
+import ChimePeriodic from '@site/src/examples/ChimePeriodic.mdx';
+
+<ChimePeriodic />
+
+**사용 후 대기하기.** `chime:use`를 실행한다. 대기 중이면 필터가 재시작을 막고, 만료되면 `chime:release`가 태그와 그룹을 해제한다. 새로 사용하면 타이머를 다시 만든다.
+
+import ChimeDelay from '@site/src/examples/ChimeDelay.mdx';
+
+<ChimeDelay />
+
+[실습 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/chimebell)의 `bell`은 스크립트 없이 동작한다. 명령을 켠 테스트 월드에 BP와 RP를 적용하고 한 줄씩 실행한다. **왼쪽**은 사용 후 대기하는 `bell`, **오른쪽**은 주기적으로 확인하는 `watch`다. 북쪽을 바라본다.
+
+```mcfunction
+/summon chime:bell ~-1.5 ~1 ~-5 0 0
+/summon chime:watch ~1.5 ~1 ~-5 0 0
+/event entity @e[family=chime] chime:use
+```
+
+![주황색 빼기 기호인 왼쪽은 대기 중이고 녹색 더하기 기호인 오른쪽은 다시 사용할 수 있다](/img/content/chimebell/bell-busy.png)
+
+[두 표시가 녹색으로 돌아오면](/img/content/chimebell/bell-released.png) 마지막 명령을 다시 실행할 수 있다. 끝나면 `/event entity @e[family=chime] chime:remove`로 이 예제의 두 종류를 치운다. 색은 동기화된 `chime:busy` 값이다. 해제 직후에는 태그가 먼저 사라지고 그다음 틱 표본에서 속성이 바뀌었다.
+
+**태그가 유지된 틱 수.** 같은 두 엔티티를 안정판 `@minecraft/server` 2.12.0으로 170틱씩 두 번 측정했다. 5, 25, 55, 100틱에 사용을 시도했다. 25틱의 요청은 첫 대기 시간을 연장하지 않았다.
+
+| 방식 | 첫 번째 | 두 번째 | 세 번째 |
+| --- | --- | --- | --- |
+| 사용 시 시작 | 6→46 (40틱) | 56→96 (40틱) | 101→141 (40틱) |
+| 스폰부터 반복 | 6→40 (34틱) | 56→80 (24틱) | 101→120 (19틱) |
+
+**그룹을 다시 넣을 때 주의할 점.** [비교판](/img/content/chimebell/matrix-first.png)의 숫자는 만료 횟수다. 5틱에 스크립트로 그룹을 추가하자 반복 타이머는 46, 86, 126, 166틱에 만료됐다. `looping: false`는 46틱 한 번이었다. 그런데 만료 때마다 같은 그룹을 다시 추가하면 세 설정 모두 46, 87, 128, 169틱에 만료됐다. 이 경로의 간격은 41틱이다. 25틱에 미리 같은 그룹을 다시 추가해도 첫 만료가 66틱으로 밀렸다.
+
+두 효과를 같은 엔티티에서 따로 세려면 타이머 그룹 두 개에 맡기지 않는다. 5틱에 2초짜리 A를 넣고 25틱에 1초짜리 B를 넣었더니 B만 울렸다. 55틱에 B를 빼도 A가 돌아오지 않았고, **이전 그룹 A만 빼도 B가 멈췄다.** B를 뺀 뒤 70틱에 A를 명시적으로 다시 넣자 111, 151틱에 A가 울렸다.
+
+**엔티티가 안 보이거나 타이머가 울리지 않으면** BP 엔티티 파일의 `format_version`을 먼저 본다. 팩 `min_engine_version`은 1.26.70으로 고정하고 파일 형식만 바꿨다.
+
+| 엔티티 형식 | `2`, `[2,2]` 또는 `{"range_min":2,"range_max":2}` | `{"min":2,"max":2}` |
+| --- | --- | --- |
+| 1.21.0, 1.21.80, 1.21.130, 1.26.0부터 1.26.50까지 10 간격 | 작동 | 엔티티는 생성되지만 `range_min`·`range_max` 누락 오류와 만료 0회 |
+| 1.26.60, 1.26.70 | 엔티티 로드 실패 | 작동 |
+
+[숫자와 min/max 쌍](/img/content/chimebell/schema-first.png)에서 아래쪽 두 쌍은 숫자 자리가 비어 있다. [배열과 기존 범위 객체](/img/content/chimebell/legacy-first.png)는 아래쪽 두 쌍 모두 비었다. [틱 기록과 오류](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/chimebell-content.txt) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/chimebell.md). 같은 클라이언트에서 파일 형식을 비교했다. 구버전 엔진, 모바일, 원격 서버, 비활성 청크나 같은 틱에 여러 사용자가 누르는 경우는 따로 확인해야 한다.
 
 ### 센서
 

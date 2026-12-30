@@ -2798,3 +2798,10 @@ Windows 정식판 1.26.71.1, 1920×1034, GUI 480×259, 실험 기능을 끈 로�
 **진단용** `carts/stock`, `bones`, `gates`, `scale`, `named`, `lower`, `upper`, `blank`, `fruit`, `crate`는 각각 별도 새 시험 월드에서 해당 BP와 RP 쌍을 적용한다. 진단에만 `@minecraft/server` 2.12.0을 쓴다. 위 위치에서 인벤토리 36칸을 비우고 주변에 다른 엔티티가 없는 상태로 `/scriptevent aw:carrack place`를 실행한다. 구조물은 잠시 기다린 뒤 `/scriptevent aw:carrack read aim`으로 수레와 대조군을 확인한다. 빈손으로 열고 표식이 있는 다이아몬드를 같은 칸으로 옮긴다. 창을 닫고 `/scriptevent aw:carrack read stored`를 실행한다. 진단 월드에서는 같은 세션에 다시 열어 2번에 되돌리고 `/scriptevent aw:carrack remove`를 실행한다. 대조군 상자를 비우고 표식 두 개가 원위치여야 정리된다. 로그에서 `AW-CARRACK`과 `removed:true`를 확인한다.
 
 이 시험은 정지한 수레의 표시와 보관 동작을 확인한다. 결제나 접근 제어는 별도로 구현한다. 이동 중 보관함, 원격 서버와 모바일 조작은 확인하지 않았다.
+
+## chimebell
+
+[2초 쿨다운과 주기 검사](../../docs/content/entities.mdx#reusing-a-two-second-cooldown) · [재현 및 조작](chimebell/README.md) · [화면 판독](results/chimebell.json) · [틱 기록](results/chimebell-content.txt) · [네이티브](../../native-notes/addon-runtime/chimebell.md)
+
+- `node trials/addon-runtime/chimebell/build.mjs bell chime-demo`의 두 팩을 함께 켠다. `chime:bell`과 `chime:watch`를 소환하고 `/event entity @e[family=chime] chime:use`로 누른다. 왼쪽 일회용 타이머는 매번 40틱, 오른쪽 반복 타이머는 34·24·19틱 동안 태그를 유지했다. `/event entity @e[family=chime] chime:remove`로 치운다.
+- Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔. 11개 엔티티 파일 형식의 네 가지 시간 표기법, 그룹 시작과 교체, 재사용 시도를 두 차례씩 대조했다. `schema`와 `legacy`는 오류를 내는 전용 대조군이다. `node --test scripts/chime.test.mjs`로 신호와 원본 24장을 확인한다.
