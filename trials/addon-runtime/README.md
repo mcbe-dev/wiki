@@ -3179,3 +3179,12 @@ From the repo root run `node trials/addon-runtime/parcel/build.mjs lab ParcelLab
 5. Guide only. Install `ParcelDemo/Parcel.mcpack` or enable the expanded BP as tested. Place `parcel:seal`, `parcel:mast` and `parcel:depot` separately with `/setblock 8 -60 8` followed by the ID. Use an empty hand to increment the seal then break it, toggle both parts of the mast twice, or open a plain titled container. No inventory writes, rewards or lab commands in guide mode.
 
 [Measurements](results/parcelblock.json) · [Screens](../../static/img/rendering/parcelblock) · [Native](../../native-notes/addon-runtime/parcelblock.md)
+
+## dialpad
+
+Build one variant per fresh disposable world with `node trials/addon-runtime/dialpad/build.mjs guide OUT`. Use a new directory for each. Guide includes FieldDial.mcaddon. The retail Windows 1.26.71.1 runs used the unpacked pair, checked byte for byte against the 11 entries of that archive for guide. Item format and engine minimum 1.26.70, server 2.12.0, server-ui 2.0.0 declared.
+
+1. In a flat test world with cheats, use `/give @s dial:reader 1`. Select it in slot 5 with apples and bread in 8 and 9. Right-click the air, try Inspect and Reload, then repeat Reload at capacity. Map spends one charge per entry. The state is shared by the player's readers.
+2. For `keys`, put another reader in slot 1 and start on it. This lab replaces global HUD mappings. Press 1, 2, 3, then right-click, press Esc and try 3, 2, 1, 4. Compare [screenshots](../../static/img/design/addon-runtime/dialpad) and [events](results/dialpad.json). The number keys probe the same target IDs as the HUD controls. Touch was not tested.
+3. For `trace` and guide, teleport with `/tp @s 0.5 -60 0.5 0 0` and apply the terrain commands from the results only in a disposable flat world. Open Map and select East then West. Repeat facing east (yaw −90). In trace, open the main menu with another reader in slot 2 and remove it before selecting Reload. Check the next scan balance.
+4. In the trace rows, tick and action precede payload. Inspect, load and scan show slot, charge, reserve and refill amount. Frames show center X/Z, player X/Z, heading and rows of color codes. See [native notes](../../native-notes/addon-runtime/dialpad.md).
