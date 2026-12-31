@@ -461,6 +461,41 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - 액자는 서버로도 커스텀 블록에 붙일 수 없다. 액자 블록 엔티티는 바닐라 `minecraft:frame`, `minecraft:glow_frame` 블록에만 생기고, `block_id`를 액자 번호로 적은 커스텀 이름이나 다른 블록에 실은 `id: ItemFrame` NBT는 받아들여지지 않는다. 서버가 `minecraft:frame` 이름으로 정의를 다시 보내도 액자 클래스는 유지되지만, `full_block` 지오메트리를 보낸 시험에서 모양은 바뀌지 않았다. 액자 틀은 블록 테셀레이터가 고정 모양으로 그리고, 테두리는 자작나무 판자 텍스처, 뒤판은 `blocks.json`의 `frame`/`glow_frame` 텍스처다. 리소스 팩으로 두 텍스처를 투명하게 하면 틀이 사라지지 않고 검게 그려진다. 아이템은 블록 엔티티 렌더러가 따로 그리며(`Item`, `ItemRotation` Float 각도, 발광 액자는 밝기 15 고정), 선반 렌더러도 같은 아이템 그리기 함수를 쓴다. 그래서 커스텀 모양에 액자식 아이템 표시를 붙이려면 위의 `shelf_block` 원형 블록을 쓰는 편이 맞다. 바닐라 액자는 받침 블록이 없으면 떨어진다. `{실측, 코드(바이너리)}` (2026-12-04 Windows 1.26.65)
 - 화분도 액자와 같다. 화분 블록 엔티티(종류 7)는 바닐라 `minecraft:flower_pot`의 블록 클래스만 갖고, 그 클래스는 바닐라 블록 등록에서만 만들어지며 원형 목록에도 없다. 그래서 커스텀 블록을 화분으로 만들 수 없다. 화분이 담는 것도 아이템이 아니라 블록 상태(`PlantBlock`)이고, 커스텀 블록을 바닐라 화분에 담는 것은 `minecraft:flower_pottable`과 `minecraft:embedded_visual`로 한다. `{코드(바이너리)}` (Windows 1.26.65)
 
+### 블록별 값을 저장할 때 켜야 하는 옵션
+
+Windows 1.26.71.1 로컬 크리에이티브에서 실험을 끄고 BP 하나로 다음 네 가지를 비교했다. 팩 최소 버전과 기본 블록 포맷은 1.26.70, 서버 모듈은 2.12.0이다. `{실측, 코드(바이너리)}`
+
+블록의 `minecraft:block_entity` 안에 `"dynamic_properties": true`를 넣고 `block.getComponent('minecraft:dynamic_properties')`로 얻은 컴포넌트에서 `set('code', 14)`와 `get('code')`를 호출한다.
+
+| 블록 엔티티 설정 | 다시 읽은 값 | 보관함 |
+| --- | --- | --- |
+| 생략, 빈 객체 또는 저장 비활성 | 컴포넌트 없음 | 없음 |
+| 저장 활성 | 14 | 없음 |
+| 9칸 컨테이너만 | 컴포넌트 없음 | 9칸 |
+| 둘 다 활성 | 16 | 9칸 |
+
+블록 파일 포맷만 1.26.40과 1.26.50으로 바꿔도 각각 18과 19가 돌아왔다. 이전 엔진의 지원 범위까지 확인한 것은 아니다.
+
+### 파괴된 블록의 값을 회수하는 시점
+
+직접 부순 블록에서 `code` 73을 읽은 시점은 `world.beforeEvents.playerBreakBlock`뿐이었다. 같은 틱의 `onPlayerBreak`, `onBreak`, `world.afterEvents.playerBreakBlock`은 모두 현재 위치가 공기였다. `brokenBlockPermutation`으로 원래 종류는 알 수 있었다.
+
+취소하면 73이 남고 파괴 전 알림만 왔다. 예비 시험에서는 취소한 입력으로 이 알림이 한 틱에 두 번 오기도 했다. 보상은 파괴 전 값을 플레이어·차원·좌표별로 잠시 저장하고 같은 틱에 원래 종류까지 맞는 파괴 후 알림을 받았을 때 한 번만 처리한다. 만료도 필요하다. 스크립트로 공기를 덮어쓰면 `onBreak`만 와서 교체 전에 직접 읽어야 한다.
+
+### 보관함 제목과 전력 표시, 호퍼 이송
+
+`container` 안에 `"slot_count": 9`와 `"title": "Parcel Depot"`를 나란히 넣으면 한 줄짜리 창 위에 제목이 떴다. 제목을 생략하면 그 자리가 비었다. `minecraft:redstone_consumer`의 최소 전력을 0으로 설정하고 `onRedstoneUpdate`에서 4번 슬롯을 바꾸니 창을 연 채로 전력 0 → 15 → 0에 따라 석탄 → 다이아몬드 → 석탄으로 바뀌었다. 이 예시는 가운데 칸을 표시 전용으로 덮어쓴다. 실제 보관함에는 사용자 물건을 보호할 별도 표시가 필요하다.
+
+아래 호퍼, 가운데 보관함, 위 호퍼에 사과를 각각 0·2·3개 넣었다. 100틱 뒤 통은 5·0·0, 커스텀 보관함은 0·2·3이었다. 위아래 자동 이송이 필요하면 별도로 구현한다.
+
+### 두 칸짜리 블록의 상태와 저장값 함께 유지하기
+
+위로 쌓은 두 부분에 각각 100과 101을 썼다. `getParts()`로 얻은 각 부분의 기존 순열에 `withState('parcel:on', true)`를 적용하고 같은 틱에 두 번 `setPermutation`을 호출한다. 아래부터 바꿔도 위부터 바꿔도 20틱 뒤 두 값이 모두 남았다. 아래부터 바꾼 뒤 저장하고 다시 들어와도 두 값이 유지됐다.
+
+한쪽만 켜면 직후에는 두 상태가 달랐고 20틱 뒤에는 양쪽이 공기였다. 아래를 먼저 바꾸고 한 틱 쉬자 이미 위가 사라져 있었다. 두 순열을 미리 준비해 기다림 없이 적용한다. 원격 동시 파괴, 생존 모드, 터치 입력은 확인하지 않았다.
+
+[실험과 체험판](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#parcelblock) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcelblock.json) · [게임 화면](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/parcelblock) · [네이티브 분석](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcelblock.md)
+
 ## 7. 지오메트리, 크기, 충돌/선택 박스
 
 ### 모델 크기와 형식

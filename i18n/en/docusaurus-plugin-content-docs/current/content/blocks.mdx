@@ -461,6 +461,41 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
 - An item frame cannot be put on a custom block even from a server. The item frame block entity only exists on the vanilla `minecraft:frame` and `minecraft:glow_frame` blocks; a custom name whose `block_id` is the frame's number, or `id: ItemFrame` NBT on another block, is not accepted. A server can send a definition named `minecraft:frame` again and the frame class stays, but in a test that sent `full_block` geometry the shape did not change. The block tessellator draws the frame model as a fixed shape: the border uses the birch planks texture and the back panel the `frame`/`glow_frame` texture from `blocks.json`. Making both textures transparent with a resource pack does not remove the frame; it draws black. The item is drawn separately by the block entity renderer (`Item`, `ItemRotation` as a Float angle, the glow frame fixes light at 15), and the shelf renderer uses the same item drawing function. So to show items frame-style on a custom shape, use the `shelf_block` archetype block above. A vanilla frame with no supporting block falls off. `{measured, code (binary)}` (2026-12-04 Windows 1.26.65)
 - Flower pots are the same as item frames. Only the block class of the vanilla `minecraft:flower_pot` has the flower pot block entity (type 7), that class is built only by vanilla block registration, and the archetype list has no flower pot. So a custom block cannot be made into a flower pot. A flower pot also holds a block state (`PlantBlock`), not an item; putting a custom block into the vanilla flower pot is done with `minecraft:flower_pottable` and `minecraft:embedded_visual`. `{code (binary)}` (Windows 1.26.65)
 
+### Enabling per-block storage
+
+Four checks used a single BP in Windows 1.26.71.1 local Creative with experiments off. Both the pack minimum and the default block format were 1.26.70. The server module was 2.12.0. `{Measured, Code (binary)}`
+
+Set `"dynamic_properties": true` inside `minecraft:block_entity`. Call `set('code', 14)` and `get('code')` on the component from `block.getComponent('minecraft:dynamic_properties')`.
+
+| Block entity settings | Read back | Inventory |
+| --- | --- | --- |
+| Omitted, empty object or storage disabled | No component | None |
+| Storage enabled | 14 | None |
+| Nine-slot container only | No component | Nine slots |
+| Both enabled | 16 | Nine slots |
+
+Changing only the block file format to 1.26.40 and 1.26.50 returned 18 and 19 respectively. This does not establish compatibility with older engines.
+
+### Capturing a value when a player breaks the block
+
+Only `world.beforeEvents.playerBreakBlock` could read `code` 73 during a manual break. In the same tick, `onPlayerBreak`, `onBreak` and `world.afterEvents.playerBreakBlock` all saw air at that position. The original type was still available through `brokenBlockPermutation`.
+
+Cancellation left 73 in place and produced only before events. In a pilot run two came in the same tick. For a reward, briefly cache the value by player, dimension and coordinates. Consume it once on a matching after event with the same tick and original type. Expire stale entries. Replacing the block with air in script only triggered `onBreak`, so read the value before replacement.
+
+### Container titles, power indicators and hopper transfers
+
+Setting `"slot_count": 9` and `"title": "Parcel Depot"` together inside `container` put the title above one row of slots. Omitting the title left the area blank. With minimum power zero in `minecraft:redstone_consumer`, the `onRedstoneUpdate` handler changed slot 4 from coal to diamond and back while the window stayed open as power went from 0 to 15 to 0. This demo overwrites the middle slot. Use a separate indicator to protect player items in real storage.
+
+We loaded the lower hopper, container and upper hopper with 0, 2 and 3 apples respectively. After 100 ticks the barrel setup held 5, 0 and 0. The custom container setup still held 0, 2 and 3. Implement vertical transfers separately if needed.
+
+### Keeping both states and values on a two-part block
+
+The two vertical parts held 100 and 101. Get each part with `getParts()`, apply `withState('parcel:on', true)` to its own permutation and call `setPermutation` for both in the same tick. Both values survived 20 ticks in either order. They also survived a save and reload after the bottom-first update.
+
+Changing either part alone immediately left mismatched states and both positions held air 20 ticks later. One tick after changing the bottom, the top was already gone. Prepare both permutations and apply them without waiting. Concurrent remote breaks, Survival and touch input remain untested.
+
+[Lab and demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#parcelblock) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcelblock.json) · [Screens](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/parcelblock) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcelblock.md)
+
 ## 7. Geometry, size, collision/selection boxes
 
 ### Model size and format

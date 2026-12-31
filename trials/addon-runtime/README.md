@@ -3167,3 +3167,15 @@ Windows 1.26.71.1 정식 평지, 실험 끔. `node trials/addon-runtime/tally/bu
 Windows 정식 1.26.71.1 평지. `node trials/addon-runtime/pindrop/build.mjs guide OUT`으로 Pindrop.mcpack을 만든다. 실험 기능 없이 플레이어가 탁 트인 곳을 수평으로 보며 `/scriptevent aw:pindrop self`, 끝난 뒤 all을 실행한다. 각 50틱 동안 좌우 5개 위치를 순환한다.
 
 별도 새 월드는 guide 대신 lab으로 만들고 Beta APIs만 켠다. setup으로 오른쪽 X+2에 모의 플레이어를 소환하고 시점을 그대로 두고 self, other, all, other 순서로 실행한다. [기록](results/pindrop.json)의 runs는 대상, 첫·끝 패킷 번호, 시작·끝 초, 송신·수신 수다. capture는 로컬 SpawnParticleEffect의 번호, 초, 방향, X다. demo는 실험을 끈 체험판의 명령별 마지막 100개 중 수신 수와 양 끝 번호다.
+
+## parcelblock
+
+From the repo root run `node trials/addon-runtime/parcel/build.mjs lab ParcelLab` or `node trials/addon-runtime/parcel/build.mjs guide ParcelDemo` using new output folders. Use one BP at a time in disposable flat Creative worlds with grass at Y=-61, cheats on and experiments off. Measured on Windows 1.26.71.1, local solo, Korean Classic UI, mouse and keyboard, server module 2.12.0. No RP is included.
+
+1. Lab only. This **teleports you and clears 7 -60 7 through 19 -57 9**. The power demo overwrites the middle slot. Use empty hands and run `/scriptevent parcel:lab list`. Each following word is a replacement for `list`. Inspect the chat log between runs and wait for the final row of each operation.
+2. Run `seal`, click once to break, then run `read`. Repeat with `deny`. Run `wipe` and `read` without clicking.
+3. Run `bottom`, `top`, `late`, `swap` and `both` individually. After `both` finishes save, quit, return and run `load` before resetting.
+4. Run `depot`, open it and issue `power` then `low` via the test client's direct chat command channel with the UI still open. Close it and open the result of `untitled`. Run `vanilla` and `hopper` separately, waiting over 100 ticks each.
+5. Guide only. Install `ParcelDemo/Parcel.mcpack` or enable the expanded BP as tested. Place `parcel:seal`, `parcel:mast` and `parcel:depot` separately with `/setblock 8 -60 8` followed by the ID. Use an empty hand to increment the seal then break it, toggle both parts of the mast twice, or open a plain titled container. No inventory writes, rewards or lab commands in guide mode.
+
+[Measurements](results/parcelblock.json) · [Screens](../../static/img/rendering/parcelblock) · [Native](../../native-notes/addon-runtime/parcelblock.md)
