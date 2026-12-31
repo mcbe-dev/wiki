@@ -217,6 +217,31 @@ On two rejoins, the first observed call for blocks with a period of nine came si
 
 `{code}` We traced the fixed interval from the block configuration to the scheduling function. The fate of a previous queue entry remains unknown. See `trials/addon-runtime/timer.js`, `results/timer.json` and `results/timer-rapid.json`.
 
+### Settling production after a chunk reload
+
+**Settle once more just before reading or transferring output.** Machines with the same five-tick interval can have different last callback times. Save the last settlement time and unfinished work. Add elapsed ticks to that remainder. For a 20-tick recipe, divide by 20 for the new count and carry the remainder.
+
+![Two presses in front will unload. The pair behind stays loaded.](/img/rendering/shift/rig.png)
+
+Each pair started at 2/20 and 12/20. At tick 31 the player moved 2,048 blocks away. The front pair last ran at tick 30. A single ticking chunk kept the controls loaded. We counted bricks in actual chests 50 ticks after the front chunk loaded again. `{Measured}`
+
+| Wait away | First callback back and bricks added | Last callback (returned / control) | Chest counts (returned / control) |
+| --- | --- | --- | --- |
+| [120 ticks](/img/rendering/shift/pair120.png) | 6 and 6 at tick 152 | 197 / 200 | 9 and 10 / 10 and 10 |
+| [127 ticks](/img/rendering/shift/pair127.png) | 7 and 6 at tick 159 | 204 / 205 | 10 and 10 / 10 and 10 |
+
+At tick 197 the first press had 199 ticks of work including its initial two ticks. [Nine bricks](/img/rendering/shift/chest.png) was correct. In a fresh repeat of the 120-tick run we **settled all four at tick 202**. Only the first chest gained a brick, reaching [ten](/img/rendering/shift/ten.png). A second settlement at the same tick added zero to each. These chests started empty. For limited storage, charge inputs only for accepted output and decide whether work pauses at capacity.
+
+**Choose a clock.** With daylight cycling off, `world.getAbsoluteTime()` stayed at 24501 over 120 ticks. With cycling on it advanced by 120. With `/time add 1200` it advanced by 1,221 over 21 ticks. Across a save and rejoin about 23 real seconds apart the game clock advanced by 56 ticks. This measurement does not establish real time or offline earnings.
+
+**Keeping a machine active.** With [all 120 samples unloaded](/img/rendering/shift/free.png) the five-tick callback ran zero times. [Keeping the chunk loaded](/img/rendering/shift/heldday.png) or [loading it again remotely](/img/rendering/shift/remote.png) yielded 24 calls in that window with either daylight setting. Creation took one and two ticks respectively for one chunk here. Await `createTickingArea` and release only the area you created. Avoid fixed delays.
+
+**Try it.** With the guide BP, place the block from `/give @s shift:press 1`. [Use an empty hand](/img/rendering/shift/back.png) to read virtual units and [sneak and use](/img/rendering/shift/spend.png) to empty the counter. It gives no items. The pack accumulates elapsed `system.currentTick` time with one shared checkpoint every 20 ticks and on use. It resumes from a world dynamic property [after rejoining](/img/rendering/shift/rejoin.png). The tail since the last checkpoint may be lost. At [64 units](/img/rendering/shift/full.png) the counter discards excess work. Breaking and replacing resets it.
+
+Windows release 1.26.71.1, local Creative flat, experiments off, one BP, block format 1.26.70, server module 2.12.0. Concurrent withdrawals, forced shutdown, remote servers and mobile remain untested.
+
+[Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shift) · [Chest logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shift-pair.json) · [Clocks and loading](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shift.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shift.md)
+
 ### When a machine ignores a right-click
 
 **Check whether the input event arrived and whether its effect survived.** Read `block.permutation` immediately before writing a display update and use `withState` to change only the display state. Where practical, keep the control separate from a constantly changing display.

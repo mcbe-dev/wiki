@@ -3095,3 +3095,13 @@ python trials/addon-runtime/wickline-read.py
 4. 계측 전용 `hall/flick`은 새 크리에이티브 평지에 따로 적용한다. 오버월드의 `/tp @s 0.5 -47 0.5 0 18`에서 `/scriptevent aw:wickline check`를 보내 로그에 `air` 2,640칸이 찍혔을 때만 결과 JSON의 `chamber` 명령 19개를 순서대로 실행한다. 해당 영역을 교체하므로 기존 월드에서는 실행하지 않는다.
 5. 스위치·등불·레버를 볼 때 위 좌표에서 X를 각각 0.5, 8.5, -0.5로 바꾼다. 레버는 아래로 24° 기울인다. 조작 뒤 조명이 안정되면 `/scriptevent aw:wickline manual`처럼 표본명을 보낸다. 소문자·숫자·하이픈 1~24자를 쓴다. `manual → both → powered → power-off`에서 수동·전력·점등 상태와 등불 앞 세 칸의 [전체 밝기, 하늘빛]을 대조한다. 전력만 또는 수동만 켜고 월드를 다시 연 뒤 같은 값을 확인한다.
 6. 한 쌍은 `/tp @s 4.5 -47 -3.5 0 7`, 두 등불은 `/tp @s 6.5 -47 -4.5 0 7`에서 비교한다. Pillow를 설치하면 위 Python 명령으로 원본 JPG의 RGB 중앙값을 다시 읽을 수 있다. 클릭 패킷이 없던 두 번은 기록을 남기고 별도로 다시 눌렀다.
+
+## shift
+
+[기계의 생산량 정산](../../docs/content/blocks.mdx#settling-production-after-a-chunk-reload) · [시각과 로드](results/shift.json) · [상자별 틱](results/shift-pair.json) · [네이티브](../../native-notes/addon-runtime/shift.md)
+
+Windows 1.26.71.1 로컬 평지, 실험 끔, 치트 켠 크리에이티브, 한 명, BP 하나. `node trials/addon-runtime/shift/build.mjs guide out-guide`에서 각 모드와 새 경로를 지정한다. `node --test scripts/shift.test.mjs`로 상자 수량과 틱을 재계산한다.
+
+- guide의 Shift.mcpack을 켜고 `/give @s shift:press 1`로 받아 놓는다. 별도 RP가 없어 기본 외형과 번역 키가 보일 수 있다. 빈손으로 사용하면 가상 생산량을 읽고 웅크리고 사용하면 소모한다. 첫 기계는 (8,-60,8)에 명령으로 놓았다. 떠나기 전과 2,048칸 이동 후 복귀, 시각 1,200 추가, 소모, 재접속, 상한을 비교했다. 두 번째는 직접 설치하고 부순 뒤 다시 설치했다.
+- lab과 pair는 바닥 윗면이 Y=-60인 **폐기용** 새 월드만 쓴다. 플레이어를 옮기고 블록을 놓는다. lab은 낮밤 주기를 끄고 `/scriptevent shift:lab free` 실행 후 return을 기다린다. held, remote 순으로 바꿔 반복한다. 주기를 켜고 free, remote, held 순으로 반복한다. save는 시험용 생산량을 덮어쓴다. save, `/time add 1200`, check, save, 저장 후 나가기, 재접속, check 순으로 측정했다.
+- pair는 `/scriptevent shift:pair 120`, `127`, `flush`를 각각 별도 월드에서 한 번만 쓴다. x=8의 두 대와 틱 영역에 둔 x=40의 두 대를 비교한다. z=8과 11, y=-60이고 상자는 그 위다. 최초 두 회차 뒤 flush 분기를 추가했다. flush는 120틱 실행에서 콜백 수량을 읽은 직후 두 번 더 정산한다. 계측판은 한 세션에서만 작동하며 원료 소모나 가득 찬 상자를 구현하지 않는다.
