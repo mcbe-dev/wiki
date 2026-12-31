@@ -582,3 +582,7 @@
 ## elbow
 
 [Structure rotation and six custom pipe flags](elbow.md)
+
+## wickline
+
+[우클릭과 레드스톤으로 원격 등불 제어](wickline.md)

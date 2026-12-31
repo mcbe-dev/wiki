@@ -3078,3 +3078,20 @@ Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, �
 ## elbow
 
 Discord #34528. [Rotated six-face pipe and exterior neighbor repair](elbow.md) · [Logs](results/elbow.json) · [Native](../../native-notes/addon-runtime/elbow.md). Run `node trials/addon-runtime/elbow.mjs Elbow.mcaddon demo` to build the single-player comparison pack or `node trials/addon-runtime/elbow.mjs ElbowLab lab` for a disposable test world. The demo places blocks. Use `/scriptevent aw:elbow start` and `/scriptevent aw:elbow clear` before leaving. The lab changes rules, blocks and the camera.
+
+## wickline
+
+[한국어](../../docs/content/blocks.mdx#switching-a-remote-lamp-by-hand-and-redstone) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/content/blocks.mdx#switching-a-remote-lamp-by-hand-and-redstone) · [Generator](wickline.mjs) · [Core](wickline.js) · [Observer](wickline-lab.js) · [Reader](wickline-read.py) · [Logs](results/wickline.json) · [Native](../../native-notes/addon-runtime/wickline.md)
+
+```sh
+node trials/addon-runtime/wickline.mjs hall
+node --test scripts/wickline.test.mjs
+python trials/addon-runtime/wickline-read.py
+```
+
+1. 새 폴더에 생성한 `hall/Wickline.mcaddon`을 열고 새 월드에 Wickline BP와 RP를 켠다. `hall/wicks`와 같은 일반판이다. 실험 기능은 끄고 두 위치가 모두 로드되도록 한다. Windows 정식판 1.26.71.1 로컬 평지에서 확인했다.
+2. `/give @s aw:wickline_switch 1`, `/give @s aw:wickline_lamp 1`, `/give @s amethyst_shard`, `/give @s lever`로 준비한다. 스위치와 등불은 8칸 이상 띄우고 레버는 스위치 바로 옆 바닥에 놓는다. 생존 시험에서는 18칸을 띄웠다.
+3. 자수정 조각을 들고 스위치와 등불을 차례로 우클릭한다. 1,200틱 안에 연결한 뒤 빈손으로 스위치를 누르고 레버를 켠다. 스위치를 다시 누르면 초록 표시만 사라진다. 레버까지 끄면 등불이 꺼진다. 같은 조합을 자수정 조각으로 다시 지정하면 연결이 풀린다. 이미 연결된 쪽은 먼저 해제해야 한다.
+4. 계측 전용 `hall/flick`은 새 크리에이티브 평지에 따로 적용한다. 오버월드의 `/tp @s 0.5 -47 0.5 0 18`에서 `/scriptevent aw:wickline check`를 보내 로그에 `air` 2,640칸이 찍혔을 때만 결과 JSON의 `chamber` 명령 19개를 순서대로 실행한다. 해당 영역을 교체하므로 기존 월드에서는 실행하지 않는다.
+5. 스위치·등불·레버를 볼 때 위 좌표에서 X를 각각 0.5, 8.5, -0.5로 바꾼다. 레버는 아래로 24° 기울인다. 조작 뒤 조명이 안정되면 `/scriptevent aw:wickline manual`처럼 표본명을 보낸다. 소문자·숫자·하이픈 1~24자를 쓴다. `manual → both → powered → power-off`에서 수동·전력·점등 상태와 등불 앞 세 칸의 [전체 밝기, 하늘빛]을 대조한다. 전력만 또는 수동만 켜고 월드를 다시 연 뒤 같은 값을 확인한다.
+6. 한 쌍은 `/tp @s 4.5 -47 -3.5 0 7`, 두 등불은 `/tp @s 6.5 -47 -4.5 0 7`에서 비교한다. Pillow를 설치하면 위 Python 명령으로 원본 JPG의 RGB 중앙값을 다시 읽을 수 있다. 클릭 패킷이 없던 두 번은 기록을 남기고 별도로 다시 눌렀다.

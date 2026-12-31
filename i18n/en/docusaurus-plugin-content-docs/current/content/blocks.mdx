@@ -735,6 +735,35 @@ In a separate side view, we moved the camera two blocks for each step so it occu
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
 
+import Wickline from '@site/src/examples/Wickline.mdx';
+
+### Switching a remote lamp by hand and redstone
+
+**Store the two inputs separately on the switch. Turn on the paired lamp if either is on.** The green indicator shows the manual setting. The lamp can stay on with a dark indicator if the adjacent lever is on.
+
+1. Enable both packs in the [Wickline example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#wickline). Use `/give @s aw:wickline_switch 1` and `/give @s aw:wickline_lamp 1`. Place the blocks apart.
+2. Hold an amethyst shard. Right-click the [switch](/img/design/addon-runtime/wickline-demo-choose.jpg) and then the [lamp](/img/design/addon-runtime/wickline-demo-pair.jpg) in the same dimension within 1,200 ticks. Repeat the same pair to disconnect.
+3. Right-click the switch with an empty hand. Place a [vanilla lever](/img/design/addon-runtime/wickline-demo-both.jpg) next to it to try the redstone input.
+
+| Manual | Power | Lamp | Light one block in front |
+| --- | ---: | --- | ---: |
+| Off | 0 | [Off](/img/design/addon-runtime/wickline-dark.jpg) | 0 |
+| On | 0 | [On](/img/design/addon-runtime/wickline-manual-wide.jpg) | 14 |
+| On | 15 | [On](/img/design/addon-runtime/wickline-both-wide.jpg) | 14 |
+| Off | 15 | [On](/img/design/addon-runtime/wickline-powered-wide.jpg) | 14 |
+
+We placed the switch eight blocks away in a roofed room. The `getLightLevel()` readings in front of the lamp and at two adjacent positions were 0, 1, 2 when off and 14, 13, 12 when on. All three sky readings were zero. After [moving the link to a lamp twelve blocks away](/img/design/addon-runtime/wickline-new-duo.jpg), the first lamp was off but the reading in front of it was 10. Nearby light sources can affect this value. Check the lamp's own state to see whether it is on.
+
+**Avoid toggling on every redstone callback.** One lever action produced two `0 → 15` reports. Changing the manual setting could also trigger a power callback. Set the [consumer](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_redstone_consumer?view=minecraft-bedrock-stable) threshold `min_power` to zero. In `onRedstoneUpdate`, write `powerLevel > 0` to `aw:powered`. Only an empty-hand click flips `aw:manual`. This excerpt combines the two inputs.
+
+<Wickline />
+
+The lamp changes the panel material on the same model and sets `minecraft:light_emission` to 0 or 15 based on `aw:lit`. The world stores each partner's position in a dynamic property keyed by dimension and block coordinates. Both ends must point to each other. To switch lamps, [disconnect the existing pair first](/img/design/addon-runtime/wickline-occupied.jpg). Breaking the switch cleared the link and turned off the lit lamp. Replacing a broken lamp with stone left the stone unaffected.
+
+In a separate Survival world, we [placed the blocks by hand 18 blocks apart in different chunks](/img/design/addon-runtime/wickline-demo-yard.jpg). With the lever on and manual input off, the [lamp stayed lit on reentry](/img/design/addon-runtime/wickline-day-kept.jpg) and [went dark when we lowered the lever](/img/design/addon-runtime/wickline-day-drop.jpg).
+
+Windows release 1.26.71.1, local flat worlds, experiments off, block format 1.26.70 and stable `@minecraft/server` 2.12.0. Use the pair with both positions loaded in the same dimension. The example neither forces chunk loading nor queues missed signals. Recovery when chunks load separately, cross-dimension links, mobile and remote multiplayer remain untested.
+
 import Ohmprint from '@site/src/examples/Ohmprint.mdx';
 
 ### Show signal strength above redstone dust

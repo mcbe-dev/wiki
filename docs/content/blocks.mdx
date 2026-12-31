@@ -735,6 +735,35 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
 
+import Wickline from '@site/src/examples/Wickline.mdx';
+
+### 우클릭과 레드스톤으로 무선 조명 켜기
+
+**스위치에 두 입력을 따로 저장하고, 둘 중 하나라도 켜져 있으면 연결된 등불을 켠다.** 예제의 초록 표시는 수동 스위치 상태다. 표시가 어두워도 옆의 레버가 올라가 있으면 등불은 켜져 있다.
+
+1. [Wickline 예제](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#wickline)의 BP와 RP를 켠다. `/give @s aw:wickline_switch 1`과 `/give @s aw:wickline_lamp 1`로 받은 두 블록을 떨어뜨려 놓는다.
+2. 자수정 조각을 손에 들고 [스위치](/img/design/addon-runtime/wickline-demo-choose.jpg)를 우클릭한 뒤 1,200틱 안에 같은 차원의 [등불](/img/design/addon-runtime/wickline-demo-pair.jpg)을 우클릭한다. 같은 조합을 다시 누르면 연결이 풀린다.
+3. 빈손으로 스위치를 우클릭한다. 옆에 [바닐라 레버](/img/design/addon-runtime/wickline-demo-both.jpg)를 놓으면 레드스톤 입력도 따로 시험할 수 있다.
+
+| 수동 입력 | 전력 | 등불 | 등불 바로 앞 밝기 |
+| --- | ---: | --- | ---: |
+| 꺼짐 | 0 | [꺼짐](/img/design/addon-runtime/wickline-dark.jpg) | 0 |
+| 켜짐 | 0 | [켜짐](/img/design/addon-runtime/wickline-manual-wide.jpg) | 14 |
+| 켜짐 | 15 | [켜짐](/img/design/addon-runtime/wickline-both-wide.jpg) | 14 |
+| 꺼짐 | 15 | [켜짐](/img/design/addon-runtime/wickline-powered-wide.jpg) | 14 |
+
+표는 지붕을 덮은 방에서 8칸 떨어진 스위치를 사용한 결과다. 등불 앞과 옆 두 지점의 `getLightLevel()` 값은 꺼졌을 때 0, 1, 2였고 켜지면 14, 13, 12였다. 세 지점의 하늘빛은 모두 0이었다. [12칸 떨어진 등불로 연결을 옮기니](/img/design/addon-runtime/wickline-new-duo.jpg) 이전 등불은 꺼졌지만 바로 앞 밝기는 10이었다. 주변 빛이 들어오므로 점등 여부는 등불 자체의 상태에서 읽는다.
+
+**레드스톤 콜백마다 상태를 뒤집지 않는다.** 레버를 한 번 올렸는데 `0 → 15`가 두 번 들어왔다. 수동 입력을 바꿀 때도 전력 콜백이 왔다. [소비자](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_redstone_consumer?view=minecraft-bedrock-stable)의 `min_power`를 0으로 두고 `onRedstoneUpdate`에서는 `powerLevel > 0`을 `aw:powered`에 쓴다. 빈손으로 우클릭할 때만 `aw:manual`을 뒤집는다. 다음은 두 입력을 합치는 부분이다.
+
+<Wickline />
+
+등불은 `aw:lit`에 따라 같은 모델의 유리 재질을 바꾸고 `minecraft:light_emission`을 0 또는 15로 정한다. 연결은 월드 동적 속성에 차원과 각 블록의 좌표를 키로 삼아 상대 좌표를 양쪽에 저장한다. 서로 가리키는 한 쌍만 동작한다. 다른 등불로 바꾸려면 [기존 연결을 먼저 해제한다](/img/design/addon-runtime/wickline-occupied.jpg). 스위치를 부수자 연결이 지워지고 켜진 등불이 꺼졌다. 등불을 부수고 같은 자리에 놓은 돌은 바뀌지 않았다.
+
+별도 생존 월드에서는 두 블록을 [서로 다른 청크에 18칸 간격으로 직접 배치했다](/img/design/addon-runtime/wickline-demo-yard.jpg). 레버를 올리고 수동 입력을 끈 상태에서 [다시 들어와도 불이 켜져 있었고](/img/design/addon-runtime/wickline-day-kept.jpg) [레버를 내리자 꺼졌다](/img/design/addon-runtime/wickline-day-drop.jpg).
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 블록 포맷 1.26.70, 정식 `@minecraft/server` 2.12.0에서 확인했다. 두 위치가 모두 로드된 같은 차원에서 쓴다. 예제는 청크를 강제로 불러오거나 놓친 신호를 저장하지 않는다. 청크가 따로 로드될 때의 복구, 차원 간 연결, 모바일과 원격 멀티플레이는 미확인이다.
+
 import Ohmprint from '@site/src/examples/Ohmprint.mdx';
 
 ### 레드스톤 가루 위에 신호 세기 표시하기
