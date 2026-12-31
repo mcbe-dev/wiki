@@ -415,6 +415,37 @@ Keep other commands from writing to `picked`. Atomic execution of the multi-comm
 - **Hitscan bullet spread**: For spread without projectiles, add (or multiply) a random value scaled by a spread factor to each axis of the view direction vector, then raycast with the new vector. Real projectiles use the `uncertainty` field of `ProjectileShootOptions` `{single report}`.
 - **Size/hitbox**: `entity.getAABB()` (2.4.0, around 1.21.120) gives width `extent.x*2`, height `extent.y*2` (head ~0.85). Because of the survival-mode attack range check, a custom hitbox larger than ~6 blocks cannot be hit (creative can). The block collision box is not exposed. The size of slimes and magma cubes is also judged with `getAABB()`.
 
+import Tideboard from '@site/src/examples/Tideboard.mdx';
+
+#### Put three buttons on a single entity
+
+**An empty-hand right-click on a panel in the world can trigger a different action at each location.** On the dive station, AIR gives Water Breathing, EYE gives Night Vision and FIN gives Speed for 600 ticks. The border marks the last successful key. It persisted after quitting the game and reopening the world. It does not show remaining effect time.
+
+![AIR pressed on a rotated dive station](/img/rendering/tideboard/turnLeft.png)
+
+Use `target` in `world.beforeEvents.playerInteractWithEntity` to identify the board. Neither the Windows 1.26.71.1 registration nor the stable `@minecraft/server` 2.12.0 declarations exposed `faceLocation` or `isFirstEvent`. The pack computes the key itself. `{code (binary)}`
+
+1. The upright panel is 2.5 blocks wide and 1.625 blocks high. Its front plane is 2/16 of a block forward of the entity origin. Its top edge is 30/16 above the origin. The entity's facing direction is the plane normal.
+2. Start the ray 1.62 blocks above the feet of a standing first-person player. Compute the distance `t` along the ray to the front face. Measure right and down on that plane in pixels of a 160×104 image. A seven-pixel gap separates each pair of keys. This function returns 0, 1 or 2 from left to right, or −1 outside the keys.
+
+<Tideboard />
+
+3. In the pack a full block such as stone in front of the contact point stops the action. **The event still arrived for a hidden panel** when its wide hitbox extended in front of a stone wall. We gave `getBlockFromRay` a search budget of 10 and compared the distance to the [block contact point](./world-and-dimensions.mdx#splitting-a-block-face-into-cells) against `t`. Thin shapes need separate checks.
+4. Cancel the default interaction inside the event, save the selection and recheck the player and board in `system.run`. Skip effects that are already active. Update the synced `tide:last` property only on a new grant. The player gets the effect. The entity stores the display state.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off, Survival, mouse. We pressed each key from three positions at panel yaw 0°, 37°, 90°, −135° and 180°. The first pass yielded 44 correct results in 45 attempts and one missing event record. Five repeats at that position all worked. On a second pass with 85 ms between mouse down and up, all 45 keys and ten gap presses behaved as expected.
+
+| Check | Result |
+| --- | --- |
+| Use `getHeadLocation()` directly | Standing head height was 1.52. Empty row 25 above EYE activated it, and row 84 inside the key missed. |
+| Add 1.62 to foot height and repeat | Row 25 did nothing. Row 84 gave Night Vision. |
+| Back, grazing side, stick in hand, stone wall in front | None granted an effect. Removing the wall allowed Night Vision. |
+| Require at least ten ticks between interactions per player | FIN eight ticks after EYE was ignored. At 19 ticks both effects remained active. |
+
+[Build the trial or demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tideboard) · [Per-press log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tideboard.json) · [Event registration](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tideboard.md)
+
+In a test world with both packs, stand on clear level ground. Run `/scriptevent tide:board place` to place a board three blocks ahead. `/scriptevent tide:board remove` removes the nearest board within five blocks. These calculations assume a standing, grounded player in standard first person. Tilted boards, modified cameras, touch and remote multiplayer remain untested.
+
 #### Spawning, removal, properties
 
 - **Spawn**: `dimension.spawnEntity(id, loc, { spawnEvent: "ns:event", initialPersistence: true, initialRotation })` - variants/babies through `spawnEvent` (`minecraft:entity_born`), `initialPersistence` prevents despawning outside simulation distance (name tags and ticking areas did not work), and `initialRotation` is Y only. Spawn at the block center (x+0.5, z+0.5) or `block.center()`. Outside the world height there is an out-of-bounds error. Spawning many in one tick (80 projectiles) lags, so keep it to ~10 per tick. A vanilla fireball cannot be summoned (a clone entity with `is_summonable` or a structure). Tag after spawn: `const e = spawnEntity(...); e.addTag("t")` (`setProperty()` is void so no chaining).

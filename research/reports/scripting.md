@@ -22,19 +22,19 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 109 |
-| 네이티브 참조 | 24 |
+| 실측 표기 | 110 |
+| 네이티브 참조 | 26 |
 | 두 신호가 같은 행 | 3 |
-| 코드 표기 | 95 |
+| 코드 표기 | 96 |
 | 바닐라 표기 | 4 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 3 |
 | 커뮤니티 언급 | 103 |
 | 추론 표기 | 17 |
-| 실측과 버전 언급 | 72 |
-| 실측과 환경 언급 | 72 |
-| 재현 자료 경로 | 153 |
-| 추가 확인 후보 | 141 |
+| 실측과 버전 언급 | 73 |
+| 실측과 환경 언급 | 73 |
+| 재현 자료 경로 | 154 |
+| 추가 확인 후보 | 142 |
 | 충돌 표시 후보 | 7 |
 
 ## 본문별 대조
@@ -47,7 +47,7 @@
 | [scripting/commands](../../docs/scripting/commands.mdx) | 1 | 3 | 1 | 4 | 0 | 0 |
 | [scripting/debugging-and-tooling](../../docs/scripting/debugging-and-tooling.mdx) | 1 | 3 | 0 | 1 | 0 | 0 |
 | [scripting/dynamic-properties-and-storage](../../docs/scripting/dynamic-properties-and-storage.mdx) | 2 | 19 | 2 | 13 | 0 | 0 |
-| [scripting/entities-and-components](../../docs/scripting/entities-and-components.mdx) | 1 | 16 | 5 | 19 | 0 | 0 |
+| [scripting/entities-and-components](../../docs/scripting/entities-and-components.mdx) | 1 | 17 | 7 | 20 | 0 | 0 |
 | [scripting/events](../../docs/scripting/events.mdx) | 3 | 33 | 8 | 23 | 0 | 0 |
 | [scripting/overview-and-modules](../../docs/scripting/overview-and-modules.mdx) | 2 | 3 | 0 | 3 | 0 | 0 |
 | [scripting/pitfalls](../../docs/scripting/pitfalls.mdx) | 0 | 3 | 2 | 4 | 0 | 0 |
@@ -65,7 +65,7 @@
 - scripting/commands ([127](../../docs/scripting/commands.mdx#L127), [175](../../docs/scripting/commands.mdx#L175), [180](../../docs/scripting/commands.mdx#L180), [189](../../docs/scripting/commands.mdx#L189))
 - scripting/debugging-and-tooling ([157](../../docs/scripting/debugging-and-tooling.mdx#L157), [165](../../docs/scripting/debugging-and-tooling.mdx#L165))
 - scripting/dynamic-properties-and-storage ([60](../../docs/scripting/dynamic-properties-and-storage.mdx#L60), [75](../../docs/scripting/dynamic-properties-and-storage.mdx#L75), [77](../../docs/scripting/dynamic-properties-and-storage.mdx#L77), [122](../../docs/scripting/dynamic-properties-and-storage.mdx#L122), [218](../../docs/scripting/dynamic-properties-and-storage.mdx#L218), [273](../../docs/scripting/dynamic-properties-and-storage.mdx#L273), [327](../../docs/scripting/dynamic-properties-and-storage.mdx#L327), [349](../../docs/scripting/dynamic-properties-and-storage.mdx#L349), [363](../../docs/scripting/dynamic-properties-and-storage.mdx#L363), [367](../../docs/scripting/dynamic-properties-and-storage.mdx#L367), [377](../../docs/scripting/dynamic-properties-and-storage.mdx#L377), [379](../../docs/scripting/dynamic-properties-and-storage.mdx#L379), [383](../../docs/scripting/dynamic-properties-and-storage.mdx#L383))
-- scripting/entities-and-components ([72](../../docs/scripting/entities-and-components.mdx#L72), [90](../../docs/scripting/entities-and-components.mdx#L90), [106](../../docs/scripting/entities-and-components.mdx#L106), [152](../../docs/scripting/entities-and-components.mdx#L152), [209](../../docs/scripting/entities-and-components.mdx#L209), [234](../../docs/scripting/entities-and-components.mdx#L234), [343](../../docs/scripting/entities-and-components.mdx#L343), [351](../../docs/scripting/entities-and-components.mdx#L351), [380](../../docs/scripting/entities-and-components.mdx#L380), [407](../../docs/scripting/entities-and-components.mdx#L407), [411](../../docs/scripting/entities-and-components.mdx#L411), [467](../../docs/scripting/entities-and-components.mdx#L467), [468](../../docs/scripting/entities-and-components.mdx#L468), [472](../../docs/scripting/entities-and-components.mdx#L472), [498](../../docs/scripting/entities-and-components.mdx#L498), [510](../../docs/scripting/entities-and-components.mdx#L510), [524](../../docs/scripting/entities-and-components.mdx#L524), [536](../../docs/scripting/entities-and-components.mdx#L536), [552](../../docs/scripting/entities-and-components.mdx#L552))
+- scripting/entities-and-components ([72](../../docs/scripting/entities-and-components.mdx#L72), [90](../../docs/scripting/entities-and-components.mdx#L90), [106](../../docs/scripting/entities-and-components.mdx#L106), [152](../../docs/scripting/entities-and-components.mdx#L152), [209](../../docs/scripting/entities-and-components.mdx#L209), [234](../../docs/scripting/entities-and-components.mdx#L234), [343](../../docs/scripting/entities-and-components.mdx#L343), [351](../../docs/scripting/entities-and-components.mdx#L351), [380](../../docs/scripting/entities-and-components.mdx#L380), [407](../../docs/scripting/entities-and-components.mdx#L407), [411](../../docs/scripting/entities-and-components.mdx#L411), [447](../../docs/scripting/entities-and-components.mdx#L447), [498](../../docs/scripting/entities-and-components.mdx#L498), [499](../../docs/scripting/entities-and-components.mdx#L499), [503](../../docs/scripting/entities-and-components.mdx#L503), [529](../../docs/scripting/entities-and-components.mdx#L529), [541](../../docs/scripting/entities-and-components.mdx#L541), [555](../../docs/scripting/entities-and-components.mdx#L555), [567](../../docs/scripting/entities-and-components.mdx#L567), [583](../../docs/scripting/entities-and-components.mdx#L583))
 - scripting/events ([124](../../docs/scripting/events.mdx#L124), [178](../../docs/scripting/events.mdx#L178), [227](../../docs/scripting/events.mdx#L227), [266](../../docs/scripting/events.mdx#L266), [317](../../docs/scripting/events.mdx#L317), [353](../../docs/scripting/events.mdx#L353), [375](../../docs/scripting/events.mdx#L375), [377](../../docs/scripting/events.mdx#L377), [416](../../docs/scripting/events.mdx#L416), [444](../../docs/scripting/events.mdx#L444), [480](../../docs/scripting/events.mdx#L480), [517](../../docs/scripting/events.mdx#L517), [548](../../docs/scripting/events.mdx#L548), [567](../../docs/scripting/events.mdx#L567), [632](../../docs/scripting/events.mdx#L632), [642](../../docs/scripting/events.mdx#L642), [682](../../docs/scripting/events.mdx#L682), [689](../../docs/scripting/events.mdx#L689), [691](../../docs/scripting/events.mdx#L691), [696](../../docs/scripting/events.mdx#L696), [732](../../docs/scripting/events.mdx#L732), [734](../../docs/scripting/events.mdx#L734), [777](../../docs/scripting/events.mdx#L777), [801](../../docs/scripting/events.mdx#L801))
 - scripting/overview-and-modules ([28](../../docs/scripting/overview-and-modules.mdx#L28), [245](../../docs/scripting/overview-and-modules.mdx#L245), [360](../../docs/scripting/overview-and-modules.mdx#L360))
 - scripting/pitfalls ([94](../../docs/scripting/pitfalls.mdx#L94), [100](../../docs/scripting/pitfalls.mdx#L100), [186](../../docs/scripting/pitfalls.mdx#L186), [189](../../docs/scripting/pitfalls.mdx#L189))

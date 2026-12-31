@@ -415,6 +415,37 @@ import TargetLink from '@site/src/examples/TargetLink.mdx';
 - **히트스캔 탄 퍼짐**: 투사체 없이 퍼지게 하려면 시선 벡터의 각 축에 퍼짐 계수를 곱한 난수를 더하거나 곱한 뒤 그 벡터로 레이캐스트한다. 실제 투사체는 `ProjectileShootOptions`의 `uncertainty`를 쓴다 `{단일 보고}`.
 - **크기/히트박스**: `entity.getAABB()`(2.4.0, 1.21.120 무렵)로 너비 `extent.x*2`, 높이 `extent.y*2`(머리 ~0.85). 생존 모드 공격 사거리 검사 때문에 ~6블록보다 큰 커스텀 히트박스는 맞출 수 없다(크리에이티브는 됨). 블록 충돌 박스는 비공개. 슬라임과 마그마 큐브의 크기도 `getAABB()`로 판정한다.
 
+import Tideboard from '@site/src/examples/Tideboard.mdx';
+
+#### 엔티티 한 개의 표면에 버튼 세 개 만들기
+
+**월드에 세워 둔 판을 맨손으로 우클릭하면 누른 곳에 따라 다른 동작을 실행할 수 있다.** 잠수 보급대 예제에서 AIR는 수중 호흡, EYE는 야간 투시, FIN은 신속을 600틱 동안 준다. 버튼 테두리는 가장 최근에 동작한 키를 표시한다. 게임을 종료하고 월드를 다시 열어도 이 표시는 남았다. 효과의 남은 시간은 표시하지 않는다.
+
+![판을 돌려 세운 뒤 왼쪽 AIR를 누른 모습](/img/rendering/tideboard/turnLeft.png)
+
+`world.beforeEvents.playerInteractWithEntity`의 `target`으로 판을 식별한다. Windows 1.26.71.1의 등록부와 안정판 `@minecraft/server` 2.12.0의 타입 선언에 `faceLocation`과 `isFirstEvent`가 없어 어느 키를 눌렀는지는 직접 계산했다. `{코드(바이너리)}`
+
+1. 수직인 판의 너비는 2.5칸, 높이는 1.625칸이다. 앞면은 엔티티 원점에서 앞쪽으로 2/16칸, 윗변은 원점에서 위로 30/16칸이다. 판이 향하는 방향이 앞면의 법선이다.
+2. 서 있는 1인칭 플레이어의 발에서 1.62칸 위를 시선의 시작점으로 삼는다. 시선과 앞면이 만나는 점까지의 거리 `t`를 구하고, 판의 오른쪽과 아래쪽으로 잰 거리를 160×104 그림의 픽셀로 바꾼다. 사이 간격은 7픽셀이다. 아래 함수는 왼쪽부터 0, 1, 2를, 범위 밖이면 −1을 돌려준다.
+
+<Tideboard />
+
+3. 실제 팩은 앞면에 닿기 전에 돌 같은 완전한 블록을 맞히면 동작을 막는다. 엔티티의 넓은 판정 상자가 돌벽 앞으로 튀어나오면 **가려진 판에도 우클릭 이벤트가 왔다.** `getBlockFromRay`의 검색 길이는 10으로 두고 [면 좌표에서 맞힌 지점](./world-and-dimensions.mdx#splitting-a-block-face-into-cells)까지의 거리와 `t`를 비교했다. 얇은 모양의 블록은 별도 확인이 필요하다.
+4. 이벤트 안에서 기본 조작을 취소하고, 선택 결과를 저장한 뒤 `system.run`에서 플레이어와 판의 유효성을 확인한다. 같은 효과가 이미 있으면 갱신하지 않는다. 새 효과를 받은 경우에만 판의 동기화 속성 `tide:last`를 바꾼다. 효과는 누른 플레이어에게 가고, 판에 표시할 값은 엔티티 하나가 보관한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 생존, 마우스. 판 방향 0°, 37°, 90°, −135°, 180°에서 각각 세 위치로 옮겨 세 버튼을 눌렀다. 첫 시도 45회 중 44회는 맞았고 1회는 이벤트 기록이 없었다. 누락 조건에서 다섯 번 다시 눌러 모두 맞았다. 두 번째 순회에서 마우스 누름과 뗌 사이에 85ms를 두자 버튼 45회와 빈칸 10회가 모두 예상대로 동작했다.
+
+| 확인한 조건 | 결과 |
+| --- | --- |
+| `getHeadLocation()`을 그대로 사용 | 서 있을 때 높이가 1.52였다. 위쪽 빈칸 25행에서 효과가 생기고 버튼 안 84행은 놓쳤다. |
+| 발 위치에 1.62를 더해 다시 조준 | 25행은 무반응, 84행은 야간 투시였다. |
+| 뒤, 옆에서 비스듬히, 막대기를 든 손, 앞에 돌벽이 있는 경우 | 네 가지 모두 효과가 없었다. 돌벽을 치우자 야간 투시가 켜졌다. |
+| 연속 입력 간격을 플레이어마다 최소 10틱으로 설정 | EYE 직후 FIN을 8틱 뒤 누르면 무시했다. 19틱 뒤에는 두 효과가 함께 남았다. |
+
+[시험 코드와 팩 생성법](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tideboard) · [클릭별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tideboard.json) · [이벤트 속성 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tideboard.md)
+
+예제 팩을 적용한 시험 월드에서 평평한 빈터에 서서 `/scriptevent tide:board place`를 입력하면 세 칸 앞에 판이 생긴다. `/scriptevent tide:board remove`는 다섯 칸 안에서 가장 가까운 판 하나를 없앤다. 이 계산은 땅에 서 있는 기본 1인칭 시점에 맞췄다. 수평 회전 이외의 기울기, 카메라 변경, 터치 입력, 원격 멀티플레이는 검증하지 않았다.
+
 #### 스폰, 제거, 속성
 
 - **스폰**: `dimension.spawnEntity(id, loc, { spawnEvent: "ns:event", initialPersistence: true, initialRotation })`: `spawnEvent`로 변종/새끼(`minecraft:entity_born`), `initialPersistence`로 시뮬레이션 거리 밖 소멸 방지(이름표·ticking area로는 안 됐음), `initialRotation`은 Y만. 블록 중심(x+0.5, z+0.5)이나 `block.center()`에 스폰. 월드 높이 밖은 out-of-bounds 오류. 한 틱에 많이(투사체 80개) 스폰하면 렉이 생기므로 틱당 ~10개. 바닐라 화염구는 소환 불가(`is_summonable` 복제 엔티티나 구조물). 스폰 후 태그: `const e = spawnEntity(...); e.addTag("t")`(`setProperty()`는 void라 체이닝 불가).

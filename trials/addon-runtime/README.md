@@ -10,6 +10,10 @@
 
 [Solwing](solwing/README.md) · 동일한 아이템의 두 스택을 양손에 들고 서로 다른 색과 날개 모양을 전환했다. [필드](../../native-notes/addon-runtime/solwing.md)
 
+## tideboard
+
+[회전판 위의 세 버튼](tideboard/README.md) · [실측 130행](results/tideboard.json) · [네이티브 판독](../../native-notes/addon-runtime/tideboard.md). 두 번째 순회에서 45회와 빈칸 10회를 맞췄다. 첫 순회에서 이벤트 한 건이 기록되지 않았다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
