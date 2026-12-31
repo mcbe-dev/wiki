@@ -14,6 +14,10 @@
 
 [회전판 위의 세 버튼](tideboard/README.md) · [실측 130행](results/tideboard.json) · [네이티브 판독](../../native-notes/addon-runtime/tideboard.md). 두 번째 순회에서 45회와 빈칸 10회를 맞췄다. 첫 순회에서 이벤트 한 건이 기록되지 않았다.
 
+## press
+
+[Crumb](press/README.md)으로 제작대에서 그릇 개수와 연속 제작을 비교하고 자동 제작기의 수거 통을 비우거나 채워 본다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
