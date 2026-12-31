@@ -241,6 +241,30 @@ sources:
 
 Windows 1.26.71.1에서 [열어 둔 엔티티 상자의 진행 막대](../../server-ui/inventory-menus.mdx#live-progress-in-an-open-entity-chest)를 0%에서 100%까지 올렸다가 다시 내렸다 `{실측}`. 표시용 칸의 남은 내구도 1–101이 막대 길이를 정하고, 아이템 이름으로 붙인 백분율은 툴팁의 첫 줄만 보이게 잘랐다. 일반 상자 창에서는 `ItemLockMode.slot`도 표시 아이템을 꺼내는 동작을 막지 못했다.
 
+#### Quarry
+
+창을 열어 둔 채 **한 칸의 종이 한 장으로 아홉 개의 수량 라벨을 갱신**했다. `/quarry:sample`을 입력하고 정면에 나타나는 책을 우클릭한다. 같은 화면에서 100틱 간격으로 두 예시가 바뀐다. 실제 아이템의 개수는 계속 1이다.
+
+![정수의 모든 자릿수가 보이는 예시 A](/img/design/addon-runtime/quarry/sample-a.png)
+
+![같은 창에 반복값이 들어온 예시 B](/img/design/addon-runtime/quarry/sample-b.png)
+
+- [인코더](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/codec.js)는 십진 문자열을 한 자리씩 올린다. `9007199254740993`, `18446744073709551615`, `99999999999999999999`를 포함해 아홉 값이 그대로 보였다. 최댓값에서 멈추도록 정했다.
+- 잠긴 종이의 이름은 `QL:` 뒤에 23바이트 필드 아홉 개가 이어진다. 예시 모드에서는 `QA:` 또는 `QB:`로 시작한다. 각 필드는 색 코드 `§e` 3바이트와 왼쪽을 `~`로 채운 20자리 숫자 부분이다. 0번 칸의 `#hover_text`에서 `§o`, `§f`, `§r`을 빼고 `#line`에 넣는다. 잠금 안내가 뒤에 붙어도 마지막 필드까지만 읽는다.
+- [라벨 식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/ui.mjs)에서 0부터 센 칸 번호를 `i`라 하면, 앞의 `3 + 23 × i`바이트를 빼고 다음 23바이트를 읽는다. 각 접두어는 필드에 없는 `Q`로 시작해 같은 수량이 반복돼도 한 번만 제거된다. 아래는 **두 번째** 값이다.
+
+```text
+(('%.23s' * (#line - ('%.26s' * #line))) - '~')
+```
+
+`~`만 지우고 `§e`를 끝까지 남긴다. [다른 표식을 지우던 판](/img/design/addon-runtime/quarry/numeric.png)에서는 아홉 개 중 네 개만 보였다. [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quarry.md)에서 `%.Ns`가 바이트 단위로 자른 뒤 결과의 타입을 다시 판정한다. 이 방식의 출력은 **표시용 텍스트**다. `actor_id`에 정수를 넣거나 구조물 좌표 배열을 만드는 데에는 쓸 수 있다고 확인하지 않았다.
+
+`/quarry:open`은 직접 캔 광석 블록 수를 읽는다. 일반·심층암 다이아몬드 광석을 한 개씩, 에메랄드 광석과 돌을 한 개씩 캔 뒤 생존에서 금광석을 하나 캤다. [재입장 후](/img/design/addon-runtime/quarry/returned.png) 금 1, 다이아몬드 2, 에메랄드 1이었다. 설치한 광석도 집계하므로 경제 보상에 연결할 때는 출처를 따로 확인한다. Esc로 닫고 `/quarry:close`로 책을 치운다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 영어 클래식 UI, 키보드·마우스, 실험 기능 끔, BP·RP 한 쌍, `@minecraft/server` 2.12.0에서 측정했다. 일반 상자는 [기본 칸과 사과 7개](/img/design/addon-runtime/quarry/chest.png)를 표시했다. 포켓 UI·터치·컨트롤러·다른 팩 조합·멀티플레이는 미검증이다. 화면을 바꾸는 다른 팩이 실제 종이를 노출할 수 있다.
+
+[예제 생성과 실험 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/quarry) · [표시값과 실패 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quarry.json)
+
 ### 2.5 스크립트로 가는 버튼
 
 JSON UI에서 스크립트로 바로 가는 통로는 서버 폼 버튼뿐이다. 컨테이너 화면에서 서버까지 가는 것은 칸 조작이므로, 보이는 버튼을 숨긴 칸의 빠른 이동으로 바꾼다.

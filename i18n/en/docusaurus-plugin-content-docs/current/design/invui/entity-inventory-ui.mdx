@@ -241,6 +241,30 @@ A variable inside a size array such as `[160, "$line_h"]` gave a height of 0 and
 
 On Windows 1.26.71.1, the [live progress bar in an open entity chest](../../server-ui/inventory-menus.mdx#live-progress-in-an-open-entity-chest) went from 0% to 100% and back `{measured}`. Remaining durability 1–101 set the length. A clipped tooltip showed the item name as the percentage on its first line. In the stock chest layout, `ItemLockMode.slot` still allowed taking the display item.
 
+#### Quarry
+
+**One sheet of paper in one slot updates nine quantity labels** while the window stays open. Run `/quarry:sample` and use the book in front of you. The two samples alternate every 100 ticks. The actual stack size stays at one.
+
+![Sample A showing all digits of the large counts](/img/design/addon-runtime/quarry/sample-a.png)
+
+![Sample B showing repeated values in the same window](/img/design/addon-runtime/quarry/sample-b.png)
+
+- The [encoder](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/codec.js) increments decimal strings one digit at a time. All nine values displayed intact, including `9007199254740993`, `18446744073709551615` and `99999999999999999999`. The counter stops at that last value by design.
+- The locked paper's name starts with `QL:`, followed by nine fields of 23 bytes each. Samples use `QA:` or `QB:`. Each field contains a three-byte color code `§e` and a 20-character number padded on the left with `~`. Read `#hover_text` from slot 0, remove `§o`, `§f` and `§r`, and store the result as `#line`. Reading only up to the last field excludes any lock notice that follows.
+- For zero-based field `i`, the [label expression](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/ui.mjs) removes the first `3 + 23 × i` bytes and takes the next 23. The prefix always begins with `Q`, which cannot occur inside a field. This keeps repeated values intact. Here is the **second** field.
+
+```text
+(('%.23s' * (#line - ('%.26s' * #line))) - '~')
+```
+
+Remove only `~` and keep `§e` through the final operation. An [earlier expression that removed a different marker](/img/design/addon-runtime/quarry/numeric.png) showed only four of the nine values. The [native code](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quarry.md) slices by bytes for `%.Ns` and classifies the resulting value again. This produces **display text**. We have no evidence here of passing a typed integer to `actor_id` or an array to a structure renderer.
+
+`/quarry:open` reads the player's ore block counts. We broke one diamond ore, one deepslate diamond ore, one emerald ore and one stone in Creative, then mined gold ore in Survival. [After rejoining](/img/design/addon-runtime/quarry/returned.png) the journal showed one gold, two diamond and one emerald. Placed ores also count. Check their origin separately before awarding currency. Use Esc to exit and `/quarry:close` to remove the book.
+
+Tested on Windows retail 1.26.71.1 in a local flat world with English Classic UI, keyboard and mouse, experiments off, one BP/RP pair and `@minecraft/server` 2.12.0. A [regular chest](/img/design/addon-runtime/quarry/chest.png) showed the standard slots and seven apples. Pocket UI, touch, controllers, competing packs and multiplayer are untested. Another UI pack might expose the paper.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/quarry) · [Readings and failed controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quarry.json)
+
 ### 2.5 A button that reaches the script
 
 In JSON UI, the only direct path to a script is a server form button. What reaches the server from a container screen is a slot action, so the visible button is mapped to a quick move of a hidden slot.
