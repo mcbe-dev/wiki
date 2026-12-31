@@ -17,6 +17,7 @@ sources:
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
 import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+import SiftPickup from '@site/src/examples/SiftPickup.mdx';
 
 ## 이벤트의 네 갈래
 
@@ -637,8 +638,41 @@ Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP 하나, 안정�
 - **`world.afterEvents.playerInventoryItemChange`**(stable): `beforeItemStack`/`itemStack`, 빈 슬롯 픽업 시 before가 undefined, 드롭 시 itemStack undefined이므로 `?.typeId`. 스택 단위로 묶여 발생. 장비(갑옷) 슬롯은 미포함이고 갑옷 착용 이벤트도 없음(5~20틱 폴링). 월드 로드/입장 시 아이템마다 발생, `/reload`에선 아님. 플레이어 전용(엔티티/블록 인벤토리 변경 이벤트가 없어 10~20틱 슬롯 폴링). before 버전 없음. lore 설정 시 재귀 루프 주의.
 - **`world.afterEvents.entityItemDrop`**: `items`는 아이템 *엔티티* 배열이므로 `entity.getComponent('minecraft:item').itemStack`으로 읽는다. `for...of`가 throw하는 오래된 버그가 있어 `Array.from(items)`/`forEach`를 쓴다. 몹 루트 드롭에도 발생(`inventory` 컴포넌트 드롭만; 장비·디스펜서 제외), `entitySpawn` 다음에 발생. 플레이어 사망 시 장비 슬롯(갑옷, 그리고 회전 0 판정상 주손 포함)은 빠지므로 갑옷만 있으면 발생하지 않는다. ItemStack 사본의 `nameTag` 변경은 안 되므로 아이템 엔티티에 설정. 26.10에서 안정화.
 - **떨어진 아이템과 `entitySpawn`** `{실측}`(Windows 1.26.70.3, 2026-12-09): 블록 파괴(플레이어, `/setblock destroy`, 폭발, 피스톤)와 몹 사망으로 떨어진 아이템은 `entitySpawn`의 `cause` `Spawned`로 온다. 블록 드롭은 파괴와 같은 틱, 몹 드롭은 `entityDie` 다음 틱이다. 상자에 루트를 넣는 일(`/loot insert`, 루트 상자 채우기)은 이벤트를 내지 않는다.
-- **`world.beforeEvents.entityItemPickup`**: `cancel` 가능(픽업 지연), `event.item`은 아이템 엔티티(`typeId`는 항상 `minecraft:item`)이므로 `item.getComponent("minecraft:item").itemStack`으로 읽는다. 아이템 엔티티의 `amount`는 읽기 전용 사본이므로 취소하고 엔티티를 제거한 뒤 새 스택을 지급한다. 호퍼 마인카트에는 발생 안 함. after 버전도 있음(ItemStack 반환). `dimension.spawnItem()` 아이템은 impulse를 줘도 즉시 주워진다.
+- **`world.beforeEvents.entityItemPickup`**에서 습득할 주체는 `event.entity`, 바닥에 놓인 대상은 `event.item`이다. [선택해서 차단하는 예제](#sift)에서 실제 수량과 재시도를 확인한다.
+- 호퍼 광산 수레에서 알림이 없었고, `dimension.spawnItem()` 직후 밀어도 바로 주웠다는 별도 보고가 있다. 이 두 조건은 아래 실험에서 재검증하지 않았다.
 - **컨테이너 UI**: `EntityContainerOpenedAfterEvent` / `EntityContainerClosedAfterEvent`(프리뷰 beta 2026-04, 인벤토리 포함 컨테이너 UI에만), `blockContainerOpened`, 프리뷰 문서의 `BlockContainerOpenedAfterEvent`/`BlockContainerClosedAfterEvent`. "GUI 열림" 불리언은 없다. 다른 UI가 열려 있는지는 폼을 띄워 `UserBusy`가 오는지로 추정할 수 있지만 플레이를 방해한다. 상자 로그: 열 때 스냅샷 + 인벤토리 변경 diff.
+
+#### Sift
+
+**특정 아이템을 바닥에 남기려면 매번 습득 전 이벤트에서 취소하고, 실제 주운 수량은 습득 후에 센다.** `before`의 `event.item.typeId`는 다이아몬드도 에메랄드도 `minecraft:item`이었다. 아래는 모든 플레이어의 다이아몬드 습득을 막는 최소 예다. `after`의 `items`에는 이 빌드에서 `Symbol.iterator`가 없어 `Array.from`으로 읽었다.
+
+<SiftPickup />
+
+실사용 팩은 `/sift:filter`에서 본인의 차단 목록을 고른다. 인벤토리, 5블록 안의 가까운 드롭 최대 8개, 이미 차단한 종류에서 고를 수 있다. 켜진 종류가 차단된다. **Save filter**로 저장하고, 풀려면 해당 항목을 끄고 저장한다. 아이템 ID 기준이라 이름이 달라도 같은 종류를 막는다. 최대 16종은 예제 자체의 제한이다.
+
+![다이아몬드만 차단한 선택 화면](/img/design/addon-runtime/sift/select.png)
+
+치트를 끈 서바이벌에서 손으로 잔디 블록을 깨고, 빈 가방으로 근처의 흙을 골랐다. 구덩이에 내려가도 발밑에 남은 흙이 차단을 풀자 첫 칸으로 들어갔다.
+
+![차단한 흙이 발밑에 남은 모습](/img/design/addon-runtime/sift/dirtBefore.png)
+![차단 해제 후 흙이 들어간 첫 칸](/img/design/addon-runtime/sift/dirtAfter.png)
+
+별도 실험 팩에서 7개짜리 묶음 하나를 플레이어 위치에 만들고 64틱 동안 확인했다. 아래 각 조건에서 두 번의 결과가 같았다. 부분 습득 시험의 다른 칸은 모두 돌로 채웠다.
+
+| 조건 | 습득 전 호출 | 습득 후 수량 합 | 바닥에 남은 수량 |
+|---|---:|---:|---:|
+| 빈 가방, 허용 | 1 | 7 | 0 |
+| 62개인 칸 하나, 허용 | 1 | 2 | 5 |
+| 62개와 61개인 두 칸, 허용 | 1 | 5 | 2 |
+| 62개인 칸 하나, 차단 | 64 | 0 | 7 |
+| 빈자리 없음, 허용 또는 차단 | 0 | 0 | 7 |
+| 빈 가방, 첫 호출만 취소 | 2 | 7 | 0 |
+
+가득 찬 가방에서 24틱 뒤 한 칸을 비우면 25틱째 처음 호출돼 7개가 들어갔다. Q로 버린 다이아몬드 한 개는 180틱 관찰 중 같은 엔티티로 133번 재시도했다. 차단 중에는 매번 안내문을 보내거나 보상을 주지 않는다. 저장 후 재입장해도 차단이 유지됐고, 해제하자 가방 수량이 2개에서 3개가 됐다. 필터는 아이템을 제거하거나 다시 지급하지 않는다. 바닥 아이템의 소멸이나 다른 주체의 습득은 막지 않는다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 각 월드에 BP 하나, `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. 단축 명령을 찾지 못하면 두 모듈의 버전 충돌부터 콘텐츠 로그에서 확인한다. 독립된 두 플레이어, 호퍼 광산 수레, 모바일은 이번 시험에 포함하지 않았다.
+
+[팩 생성과 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sift) · [수량과 틱 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sift.json) · [이벤트의 필드와 취소 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sift.md)
 
 #### 전투·투사체·사망 이벤트
 

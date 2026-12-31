@@ -2,6 +2,10 @@
 
 2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
 
+## sift
+
+[Sift](sift/README.md) · `/sift:filter`로 습득 종류를 정하고 일부만 들어가는 칸과 가득 찬 칸, 블록 드롭과 직접 버린 물건을 비교했다. [수량](results/sift.json) · [필드](../../native-notes/addon-runtime/sift.md)
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

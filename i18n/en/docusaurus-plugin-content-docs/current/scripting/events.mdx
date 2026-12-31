@@ -17,6 +17,7 @@ sources:
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
 import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+import SiftPickup from '@site/src/examples/SiftPickup.mdx';
 
 ## Four branches of events
 
@@ -637,8 +638,41 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **`world.afterEvents.playerInventoryItemChange`** (stable): `beforeItemStack`/`itemStack`; when picking up into an empty slot before is undefined, and on drop itemStack is undefined, so use `?.typeId`. It fires per stack. Equipment (armor) slots are not included, and there is no armor wear event (poll every 5~20 ticks). It fires for every item on world load/join, not on `/reload`. Player only (no entity/block inventory change events, so poll slots every 10~20 ticks). There is no before version. Beware of a recursive loop when setting lore.
 - **`world.afterEvents.entityItemDrop`**: `items` is an array of item *entities*, so read `entity.getComponent('minecraft:item').itemStack`. An old bug makes `for...of` throw, so use `Array.from(items)`/`forEach`. It also fires for mob loot drops (only drops of the `inventory` component; equipment and dispensers excluded), and fires after `entitySpawn`. On player death the equipment slots (armor, and the main hand by the rotation 0 judgment) are left out, so it does not fire if there is only armor. Changing the `nameTag` of an ItemStack copy does not work, so set it on the item entity. Stabilized in 26.10.
 - **Dropped items and `entitySpawn`** `{measured}`(Windows 1.26.70.3, 2026-12-09): Items dropped by block breaking (player, `/setblock destroy`, explosion, piston) and by mob death arrive in `entitySpawn` with `cause` `Spawned`. A block drop comes in the same tick as the break, a mob drop in the tick after `entityDie`. Putting loot into a chest (`/loot insert`, filling a loot chest) emits no event.
-- **`world.beforeEvents.entityItemPickup`**: `cancel` possible (pickup delay), `event.item` is an item entity (`typeId` is always `minecraft:item`), so read `item.getComponent("minecraft:item").itemStack`. The `amount` of an item entity is a read-only copy, so cancel, remove the entity, then give a new stack. It does not fire for hopper minecarts. An after version also exists (returns an ItemStack). An item from `dimension.spawnItem()` is picked up immediately even if you give it an impulse.
+- In **`world.beforeEvents.entityItemPickup`**, `event.entity` is the collector and `event.item` is the drop. See [the selective pickup example](#sift) for actual amounts and retries.
+- Separate reports describe no pickup notification for hopper minecarts and immediate collection despite applying an impulse after `dimension.spawnItem()`. The test below did not revisit those conditions.
 - **Container UI**: `EntityContainerOpenedAfterEvent` / `EntityContainerClosedAfterEvent` (Preview beta 2026-04, only for container UIs including the inventory), `blockContainerOpened`, and `BlockContainerOpenedAfterEvent`/`BlockContainerClosedAfterEvent` in the Preview documentation. There is no "GUI is open" boolean. Whether another UI is open can be guessed by showing a form and seeing whether `UserBusy` comes back, but it disturbs play. Chest log: snapshot on open + inventory change diff.
+
+#### Sift
+
+**Cancel each pickup attempt to leave a type on the ground. Count collected items in the after event.** In the before event, `event.item.typeId` was `minecraft:item` for both diamonds and emeralds. This minimal example blocks diamonds for all players. The after event's `items` lacked `Symbol.iterator` on this build, so the example uses `Array.from`.
+
+<SiftPickup />
+
+In the playable pack, run `/sift:filter` to edit your own list. Choose from inventory items, up to eight nearby drops within five blocks, and previously blocked types. Turn a switch on to block that type and press **Save filter**. Turn it off and save to collect the item again. The filter checks the item ID, so renaming an item keeps it in the same group. The pack sets its own limit of 16 blocked types.
+
+![Only diamonds selected in the filter](/img/design/addon-runtime/sift/select.png)
+
+In Survival with cheats disabled, we broke a grass block by hand and selected nearby dirt with an empty inventory. The dirt stayed at our feet after we stepped into the hole. Unblocking it moved it into the first slot.
+
+![Blocked dirt on the ground](/img/design/addon-runtime/sift/dirtBefore.png)
+![The first slot after unblocking dirt](/img/design/addon-runtime/sift/dirtAfter.png)
+
+A separate lab pack spawned a single stack of seven at the player and watched for 64 ticks. Both runs gave the same results for each condition below. All other slots were full of stone in the partial pickup tests.
+
+| Condition | Before calls | Total in after events | Left on ground |
+|---|---:|---:|---:|
+| Empty inventory, allowed | 1 | 7 | 0 |
+| One stack of 62, allowed | 1 | 2 | 5 |
+| Two stacks of 62 and 61, allowed | 1 | 5 | 2 |
+| One stack of 62, blocked | 64 | 0 | 7 |
+| No space, allowed or blocked | 0 | 0 | 7 |
+| Empty inventory, cancel first attempt only | 2 | 7 | 0 |
+
+Freeing a slot after 24 ticks in a full inventory triggered the first attempt on tick 25 and collected seven. A single diamond dropped with Q triggered 133 attempts on the same entity in 180 ticks. Avoid sending a message or granting a reward on every attempt. The block list survived saving and rejoining. Unblocking the diamond raised the count from two to three. The filter never removes or reissues items. Drops remain subject to despawning and collection by others.
+
+Windows release 1.26.71.1, local flat worlds, experiments off, one BP per world, `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. If the command is missing, check the content log for module version conflicts. Two independent players, hopper minecarts and mobile were outside this test.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sift) · [Counts and ticks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sift.json) · [Event fields and cancellation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sift.md)
 
 #### Combat, projectile and death events
 
