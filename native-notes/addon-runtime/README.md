@@ -594,3 +594,7 @@
 ## routebox
 
 [파이프 분배와 상자 슬롯 이동의 반환 형식](routebox.md)
+
+## kilnbox
+
+[엔티티 화로의 진행도와 잔열](kilnbox.md)

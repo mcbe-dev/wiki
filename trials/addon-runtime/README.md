@@ -3121,3 +3121,20 @@ node --test scripts/routebox.test.mjs
 - 6칸 안에서 입력 상자를 조준해 `/scriptevent routebox:send run`으로 시작한다. 전송 중 입력에서 8칸 안에 머문다. `/scriptevent routebox:send stop`으로 중지한다. 전체 27칸을 비우거나 27회 보내면 끝난다. 경로 단절·포화·64개 초과 시 중단한다. 복구 후 다시 시작하면 출구 순서도 초기화된다. 기존 장식과 연결된 금 블록은 구별하지 못한다. 멀티플레이 권한 검사가 없는 1인 시험용이다.
 - 사과 6묶음이 비워지면 0번과 1번 칸에 빵 4개와 7개를 두고 재시작한다. 첫 전송 직후 다음 20틱 이내에 `/setblock 0 80 -1 air destroy`로 공통 구간을 끊었다. `/setblock 0 80 -1 gold_block`으로 복구하고 다시 실행해 양쪽 상자를 연다.
 - 계측판 `route-lab`은 **폐기할 별도 월드**에서만 쓴다. 원점 근처에 서서 `/scriptevent routebox:lab start`를 한 번 실행한다. (-6,79,-5)부터 (6,80,3)까지 빈 영역에 플랫폼과 상자 세 개를 만들고 카메라를 이동한다. 채팅의 `RB` JSON을 수집한다. `occupied`와 `same`은 점유 칸을 직접 덮어쓰는 대조군이다. 이후 `start` 대신 `cut`, `loop`, `occupied`를 각각 보내 재측정했다. 반복 명령은 세 상자를 비우고 경로를 초기화한다. `/scriptevent routebox:lab clear`는 카메라만 해제한다.
+
+## kilnbox
+
+[한국어](../../docs/server-ui/inventory-menus.mdx#separate-work-and-heat-in-an-entity-kiln) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/inventory-menus.mdx#separate-work-and-heat-in-an-entity-kiln) · [Processor](kilnbox/step.js) · [Live script](kilnbox/main.js) · [Raw observations](results/kilnbox.json) · [Native](../../native-notes/addon-runtime/kilnbox.md)
+
+```sh
+node trials/addon-runtime/kilnbox/build.mjs out-kiln
+node trials/addon-runtime/kilnbox/build.mjs out-control --unfiltered
+node --test scripts/kilnbox.test.mjs
+python trials/addon-runtime/kilnbox/pixels.py  # optional, requires Pillow
+```
+
+- Use the guide's Kilnbox.mcaddon in a fresh world with cheats, both packs, Classic UI and no experiments. Do not combine the two variants. Aim at the top of an empty floor with two clear cells above it within six blocks and run `/scriptevent aw:kilnbox place`. A nearby entity can block placement. Use `/scriptevent aw:kilnbox read` for the nearest machine within six blocks. Display slots are zero-based 7 and 8.
+- For the recorded controls use the setup array only on disposable Creative flats. It builds a platform at Y=61, moves the player, spawns the machine, grants supplies and changes game mode. In Survival open the window and move items by mouse. Read before and after each change. The snapshots in results are Script API observations recorded from incoming chat. For a live chamber use `/replaceitem entity @e[type=aw:kilnbox,c=1] slot.inventory 2 brick 64` to prepare a full stack. This replaces the target stack.
+- Unfiltered control, rows in order. Put dirt into output, clay into input and sticks into fuel. Remove dirt, then take out the clay partway and put it back. Let fuel expire and take the bricks. Set output to 64 bricks and fuel to one stick. Save and rejoin. Change output to 63 bricks. After completion remove the products and work meter. Put four sand in slot 0 and let heat run out. Return the meter, lift it again, put a wooden sword with damage 5 in its place and restore the meter. Add one stick. Open the adjacent vanilla chest for comparison.
+- Guide. Let three clay balls and two sticks finish, then manually take the three bricks. Compare the sword again and restore the meter. Add four sand and one stick, then repeat the sword control. Place a second machine from (-2.5,62,-2.5) facing yaw 0, pitch 28. Give that machine four clay balls and three sticks and read both machines separately. Changing active input resets work when the script samples the new type. Removing and replacing it between samples can go unnoticed.
+- Measurements used the generated directories directly. The pack archive contains those same files. Item, fuel and property writes are separate. This demonstration has no access controls, loss recovery or offline progress.
