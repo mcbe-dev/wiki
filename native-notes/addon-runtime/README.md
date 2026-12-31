@@ -614,3 +614,11 @@
 ## parcelblock
 
 [블록 저장값과 파괴 알림, 보관함, 다중 블록](parcelblock.md)
+
+## dialpad
+
+[HUD 버튼, 도구 메뉴와 지형 지도](dialpad.md)
+
+## aimline
+
+[표적 선택과 발사 순서, 물속 투사체](aimline.md)

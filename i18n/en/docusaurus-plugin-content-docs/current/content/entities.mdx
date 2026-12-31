@@ -1178,6 +1178,47 @@ Save the BP entity as `entities/dart.json` and the script as `scripts/rebound.js
 
 The example assumes straight flight at constant speed between hits, with zero gravity and air inertia 1. Gravity or water drag may change the incoming speed. Thin blocks, simultaneous corner contacts, recovery across chunk unloads or reconnects, and real remote players remain untested.
 
+### Stop shooting a player who holds an emerald
+
+Check when the player equips the item. Under `entity_types` in `minecraft:behavior.nearest_attackable_target`, combine the player family and `has_equipment` in `all_of`. Use subject `other`, domain `hand`, operator `!=` and value `minecraft:emerald`. The player stood 11 blocks away and held each state for 74 ticks.
+
+| Condition | Held from the start | Equipped again after acquisition with an empty hand |
+| --- | --- | --- |
+| No equipment check | 3 shots | 4 shots |
+| Hand check | 0 shots | 3 shots |
+| Hand check and removal of attack goals on re-equipping | 0 shots | 0 shots |
+
+With `reselect_targets: true` and `scan_interval: 10`, the counter [reached six after re-equipping](/img/design/addon-runtime/aimline/hand.png). In the third run we explicitly removed the group containing target selection and `ranged_attack` at tick 148 and restored it at 222. The shot fired at 145 hit at 155. Firing resumed at 244. Protecting against shots in flight requires a separate check. No target escape event was recorded.
+
+With domain `inventory`, the turret fired from the first phase in separate tests with the selected slot, unselected hotbar slot six and an extra emerald in the first inventory slot. For bag-wide protection, consider checking slots in script and switching the group on changes. The trial scheduled those changes directly. Disabling the entire turret would affect other players too.
+
+### Alternate two projectiles from one turret
+
+Count actual spawns. The [switch code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aimline/change.js) filters `world.afterEvents.entitySpawn` to two projectile IDs. It checks the projectile component's `owner` and changes that turret's `minecraft:shooter` group to B after A and to A after B. The sequence advances before the shot hits or misses.
+
+Over 155 ticks the fixed turret fired six A shots. The switching turret fired A B A B A B A. The first shots came at ticks 31 and 23 respectively, followed by intervals of 21 ticks on both. The last alternating shot had no recorded hit by cleanup.
+
+Enable the [guide variant](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/aimline) on an empty flat world. Leave a nine-block lane clear seven blocks ahead and run `/scriptevent aw:aimline start` to see [seven shots with their ticks](/img/design/addon-runtime/aimline/relay.png). Use `/scriptevent aw:aimline clear` to stop early. The demo targets only its own dummy.
+
+### Reduce projectile drift in flowing water
+
+Setting `liquid_inertia` to 1 preserved forward speed but [the shot drifted sideways](/img/design/addon-runtime/aimline/cross.png). We measured displacement in blocks after 20 ticks with zero gravity and initial Z velocity 0.32 in a one-block-deep channel flowing along X.
+
+| Condition | Sideways X | Forward Z |
+| --- | ---: | ---: |
+| Air | 0 | 6.4 |
+| Liquid inertia 0.6 | 0.648 | 0.8 |
+| Liquid inertia 1 | 2.94 | 6.4 |
+| 1, `isolated_physics` off | 2.022 | 2.847 |
+| 1, clear velocity and shoot again each tick | 0.28 | 6.4 |
+| 1, also set X velocity to −0.014 on each shot | 0 | 6.4 |
+
+The compensation matched only this current. The dummy was free to move and the corrected shot missed. After filling the far end with source blocks even the launch area lost its sideways push. In that run liquid inertia 1 alone produced a hit at tick 26. The same compensation caused 0.35 blocks of drift the other way at tick 25.
+
+For a floor marker, try firing down. A shot started at rest with liquid inertia 1 drifted 2.94 blocks by tick 20. When fired into glass with Y velocity −0.45, samples from ticks 1 through 35 all showed X displacement 0.006 with or without `stick_in_ground`.
+
+All three trials used Windows release 1.26.71.1, local flat single player, no experiments, one BP and one RP, entity format 1.26.70 and `@minecraft/server` 2.12.0. Player tests used Normal Survival with Resistance V. Other currents, simultaneous volleys, mobile and remote multiplayer remain untested. [Procedure](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#aimline) · [Tick log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aimline.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aimline.md)
+
 ## 9. Breeding, taming, age
 
 - The taming pattern is `minecraft:tameable`, `minecraft:is_tamed` and `behavior.follow_owner` (priority 1, speed 1.5, start_distance 16, stop_distance 10). A custom taming entity needs both `is_tamed` and `tameable`. Vanilla mobs lose `tameable`/`tame_mount` after taming (intended).
