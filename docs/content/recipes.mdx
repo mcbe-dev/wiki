@@ -61,7 +61,7 @@ import ToolWear from '@site/src/examples/ToolWear.mdx';
 | 스미딩 변환 | `minecraft:recipe_smithing_transform` | tags, template, base, addition, result |
 | 스미딩 트림 | `minecraft:recipe_smithing_trim` | base, addition, template |
 
-- `priority`는 낮은 숫자가 높은 우선순위다. `assume_symmetry`(기본 true)를 false로 하면 좌우 반전 레시피를 따로 정의해 다른 결과를 줄 수 있다.
+- `priority`는 낮은 숫자가 높은 우선순위다. 다만 [자동 제작기에 같은 배치를 두 번 등록한 실험](#pantry)에서는 이 숫자만 바꿔도 선택이 바뀌지 않았다. `assume_symmetry`(기본 true)를 false로 하면 좌우 반전 레시피를 따로 정의해 다른 결과를 줄 수 있다.
 - 화로 레시피의 `output`은 `{ "item": ... }`가 아니라 문자열 `"ns:item"`이다.
 - 클라이언트 코드의 레시피 종류는 8개이고, 그중에 `minecraft:recipe_material_reduction`(`input` 재료 하나, `output` 재료 배열)이 있다. 화로 레시피에는 `priority`(정수, 기본 0)가 있다. 재료 감소는 `input` 문자열과 `output` 문자열 배열, `input` 객체와 `output` 객체 배열(`count` 3) 모두 로그 없이 받아졌으나 `CraftingData`에 들어갔는지는 확인하지 못했다 `{코드, 실측}`. 같은 `input`에 `output`이 다른 화로 레시피 둘이 있으면 파일 이름 순서로 먼저 읽힌 쪽이 이기고 뒤의 것은 `Skipping duplicate furnace recipe.`로 버려진다. `priority`는 이를 바꾸지 못했다 `{실측}`. 자세한 내용은 [루트 테이블과 거래 테이블 5절](./loot-and-trading.mdx#5-client-code-and-measurements-windows-126651).
 - 아이템 서술자는 문자열(`"minecraft:planks"`, 데이터 접미사 `"minecraft:planks:2"`)이거나 객체(`{"item": "minecraft:planks", "data": 2, "count": 3}`)다. 객체의 `count`는 제작과 화로 결과에서만 동작하고 쌓이지 않는 아이템에 1보다 큰 값을 주면 오류다. 서술자에는 함수를 쓸 수 없다. 스폰 알의 데이터는 Molang도 된다(`"data": "q.get_actor_info_id('minecraft:chicken')"`). 기본 물약은 문자열에만 `minecraft:potion_type:strength` 형식 식별자를 쓴다(water, awkward, mundane, thick, healing, regeneration, swiftness, strength, harming, poison, slowness, weakness, water_breathing, fire_resistance, nightvision, invisibility, leaping, slow_falling). 투척/잔류 물약 변형은 없다.
@@ -175,6 +175,41 @@ import CrumbPress from '@site/src/examples/CrumbPress.mdx';
 다른 모양 있는 레시피는 꿀병 두 개를 쓰고 두 번째 결과에 빈 병 `count: 2`를 줬다. 양쪽에서 쿠키 6개와 빈 병 2개를 받았다. 모양 없는 대조 조합에서 세 종류의 결과를 지정한 경우와 모양 있는 조합에서 쿠키만 지정한 경우는 양쪽 모두 쿠키 4개만 받았다.
 
 Windows 1.26.71.1 로컬 서바이벌, 클래식 UI, 실험 기능 끔. 월드마다 행동 팩 하나를 적용했다. 일반판은 스크립트가 없고 실험판은 `@minecraft/server` 2.12.0으로 수량을 읽었다. 한 번의 입력으로 일괄 제작, 모바일, 원격 멀티플레이는 미확인이다. [팩 생성과 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/press) · [칸별 수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/press.json) · [네이티브 결과 순회](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/press.md)
+
+import Pantry from '@site/src/examples/Pantry.mdx';
+
+### Pantry
+
+**자동 제작기에 든 재료로 다음에 무엇을 만들지 확인하려면 `minecraft:recipe_processing`의 `getOutputItem()`을 읽는다.** 레드스톤 신호를 보내거나 아이템을 꺼낼 필요가 없다. 제작기 블록의 일반 `minecraft:inventory`는 얻지 못했다.
+
+일반판에서는 책을 들고 제작기를 우클릭한다. 앞 숫자는 재료가 놓인 칸 수와 전체 칸 수다. 원목 4개를 한 칸에 넣으면 **1/9 → 참나무 판자 ×4**가 뜬다. 깃털을 옆 칸에 추가하면 결과가 `–`로 바뀐다. 깃털을 빼고 원목만 남기면 판자 4개가 다시 보인다. 빈손으로는 기존 제작기 화면이 열린다.
+
+![책으로 확인한 첫 결과와 사용 중인 한 칸](/img/design/addon-runtime/pantry/demoResume.png)
+
+제작기에 책을 사용할 때 `playerInteractWithBlock`의 첫 입력에서 아래 함수를 한 번 호출하고 반환한 메시지를 `system.run`으로 액션바에 표시한다. 책으로 사용하는 경우에만 기본 조작을 취소한다. 컴포넌트가 없거나 읽기에 실패하면 일반판은 `?`로 표시한다.
+
+<Pantry />
+
+- **한 번 만들 양**이다. 책으로 확인한 뒤 통을 앞에 두고 전원을 한 번 켜자 원목 3개가 남고 판자 4개가 들어갔다.
+- **첫 번째 결과**만 보인다. [그릇을 돌려주는 레시피](#crumb)는 미리보기에 쿠키 4개만 보이지만 실제 제작하면 그릇과 빈 병도 나온다. 이 값만큼만 공간을 비우면 부산물이 넘칠 수 있다.
+- **가상의 조합**은 실험판에서 별도의 빈 제작기에 9칸을 지정해 확인했다. 한 틱에 11개 배치를 시험했고, 오른쪽 아래로 옮긴 2×2 조합은 인식했지만 같은 재료를 앞에서부터 네 칸에 연달아 놓으면 실패했다. 사용자 정의 아이템을 결과나 재료로 쓴 조합도 읽혔다. [시험 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/pantry/sample.js)는 실제 슬롯에 쓴 뒤 비우므로 플레이어의 제작기에 실행하지 않는다.
+
+Windows 1.26.71.1 로컬 서바이벌, 클래식 UI, 실험 기능 끔, 월드마다 행동 팩 하나와 안정판 `@minecraft/server` 2.12.0. 일반 제작대에서는 같은 컴포넌트를 얻지 못했다. 모바일, 멀티플레이, 호퍼와 동시에 쓰는 경우는 미검증이다. [빌드와 실측](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/pantry) · [조회 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pantry.md)
+
+import PantryMirror from '@site/src/examples/PantryMirror.mdx';
+
+#### 같은 재료로 두 가지 결과 고르기
+
+**두 결과를 선택하게 하려면 배치를 구분한다.** 이 예제는 모양 있는 레시피 두 개에서 `assume_symmetry`를 모두 `false`로 설정한다. 아래 파일을 복사해 두 번째 파일의 식별자를 `pantry:split_apple`, 패턴을 `["YX"]`, 결과를 `{"item":"minecraft:apple","count":3}`으로 바꾼다.
+
+<PantryMirror />
+
+종이와 부싯돌을 왼쪽부터 놓으면 쿠키 2개, 순서를 바꾸면 사과 3개였다. 책과 제작기 화면에 보인 대로 신호 한 번에 통으로 들어갔다. 이 두 조합은 실험판 D에 들어 있다. 책으로 확인하는 일반판에는 레시피가 없다.
+
+![왼쪽에 종이를 넣어 쿠키 두 개가 보이는 제작기](/img/design/addon-runtime/pantry/paperFirstGrid.png)
+![왼쪽에 부싯돌을 넣어 사과 세 개가 보이는 제작기](/img/design/addon-runtime/pantry/flintFirstGrid.png)
+
+**배치까지 같은 경우** 자동 제작기의 조회는 후보를 나열하지 않았다. 모양 있는 조합끼리, 모양 없는 조합끼리, 둘을 섞은 경우 모두 `priority` 1과 9를 맞바꿔도 쿠키 2개였다. 두 식별자의 결과물만 맞바꾸면 사과 3개가 됐다. 신호를 줘도 미리보기와 일치했다. 파일 이름이나 등록 순서로 항상 같은 결과를 고를 수 있는지는 확인하지 않았다. [네 월드의 대조 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry-priority.json)
 
 import BenchGrid from '@site/src/examples/BenchGrid.mdx';
 

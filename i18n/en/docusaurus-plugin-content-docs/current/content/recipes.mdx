@@ -61,7 +61,7 @@ The vanilla bread recipe (bedrock-samples, format 1.20.10) consists of `pattern:
 | smithing transform | `minecraft:recipe_smithing_transform` | tags, template, base, addition, result |
 | smithing trim | `minecraft:recipe_smithing_trim` | base, addition, template |
 
-- For `priority`, a lower number is a higher priority. Setting `assume_symmetry` (default true) to false lets you define the mirrored recipe separately to give a different result.
+- For `priority`, a lower number is a higher priority. Swapping those numbers alone did not change the winner in the [crafter test with overlapping inputs](#pantry). Setting `assume_symmetry` (default true) to false lets you define the mirrored recipe separately to give a different result.
 - The `output` of a furnace recipe is the string `"ns:item"`, not `{ "item": ... }`.
 - The client code has 8 recipe kinds, including `minecraft:recipe_material_reduction` (`input` one ingredient, `output` an ingredient array). Furnace recipes have `priority` (integer, default 0). Material reduction was accepted without a log line with a string `input` and a string `output` array, and with an object `input` and an object `output` array (`count` 3), but whether it reached `CraftingData` was not confirmed `{code, measured}`. When two furnace recipes have the same `input` and different `output`, the one read first in file name order wins and the later one is dropped with `Skipping duplicate furnace recipe.`. `priority` did not change this `{measured}`. Details are in [section 5 of Loot tables and trade tables](./loot-and-trading.mdx#5-client-code-and-measurements-windows-126651).
 - An item descriptor is a string (`"minecraft:planks"`, with a data suffix `"minecraft:planks:2"`) or an object (`{"item": "minecraft:planks", "data": 2, "count": 3}`). The `count` of an object works only in crafting and furnace results, and giving a value greater than 1 to a non-stackable item is an error. Functions cannot be used in a descriptor. The data of a spawn egg can also be Molang (`"data": "q.get_actor_info_id('minecraft:chicken')"`). Base potions use identifiers of the form `minecraft:potion_type:strength` in strings only (water, awkward, mundane, thick, healing, regeneration, swiftness, strength, harming, poison, slowness, weakness, water_breathing, fire_resistance, nightvision, invisibility, leaping, slow_falling). There are no splash/lingering potion variants.
@@ -175,6 +175,41 @@ A full barrel still allowed the crafter to consume ingredients. Check capacity b
 A second shaped recipe consumed two honey bottles and specified `count: 2` for empty bottles in its second result. Both stations gave six cookies and two empty bottles. A shapeless control listing three outputs and a shaped control listing only cookies each gave four cookies alone at both stations.
 
 Windows 1.26.71.1 local Survival, Classic UI, experiments off, one BP per world. The playable pack has no scripts. The lab used `@minecraft/server` 2.12.0 for counts. Single-input bulk crafting, mobile and remote multiplayer remain unverified. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/press) · [Slot counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/press.json) · [Native result traversal](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/press.md)
+
+import Pantry from '@site/src/examples/Pantry.mdx';
+
+### Pantry
+
+**Read `getOutputItem()` on `minecraft:recipe_processing` to see what the crafter would make next.** Leave the power off and the ingredients in place. The crafter did not expose an ordinary `minecraft:inventory` component.
+
+In the playable pack, hold a book and right-click the crafter. The fraction shows occupied input slots over all slots. Put four oak logs in one slot to see **1/9 → Oak Planks ×4**. Adding a feather beside the logs changes the result to `–`. Taking the feather out brings the four planks back. An empty hand still opens the regular crafter screen.
+
+![One occupied slot and a book preview of four planks](/img/design/addon-runtime/pantry/demoResume.png)
+
+On the first `playerInteractWithBlock` event for each use, call this function and show its message on the action bar via `system.run`. Cancel the default interaction only when using a book on a crafter. The playable pack shows `?` if the component is missing or the read fails.
+
+<Pantry />
+
+- **One craft.** After previewing the result, one pulse with a barrel at the output left three logs in the crafter and put four planks in the barrel.
+- **First result only.** The [recipe that returns a bowl](#crumb) previews just four cookies. A real pulse also returns a bowl and an empty bottle. Reserving just enough space for the preview can cause overflow.
+- **Hypothetical inputs.** The lab tried 11 arrangements in one tick on a dedicated empty crafter. Shifting the 2×2 pattern to the lower right worked. Filling the first four slots in sequence with the same ingredients failed. A custom item worked both as an output and as an ingredient. The [lab function](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/pantry/sample.js) writes and clears real slots. Keep it away from players’ crafters.
+
+Windows 1.26.71.1 local Survival, Classic UI, experiments off, one BP per world, stable `@minecraft/server` 2.12.0. A regular crafting table did not expose this component. Mobile, multiplayer and concurrent hopper access remain untested. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/pantry) · [Preview log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pantry.md)
+
+import PantryMirror from '@site/src/examples/PantryMirror.mdx';
+
+#### Choose between two outputs with the same ingredients
+
+**Give the player two distinct layouts.** Set `assume_symmetry` to `false` on both shaped recipes. Duplicate the example below. In the second file, change the identifier to `pantry:split_apple`, the pattern to `["YX"]` and the result to `{"item":"minecraft:apple","count":3}`.
+
+<PantryMirror />
+
+Paper on the left and flint on the right produced two cookies. Reversing the order produced three apples. The book, the crafter screen and the barrel after one pulse all agreed. These recipes are in lab D. The playable book pack adds no recipes.
+
+![Paper on the left previews two cookies](/img/design/addon-runtime/pantry/paperFirstGrid.png)
+![Flint on the left previews three apples](/img/design/addon-runtime/pantry/flintFirstGrid.png)
+
+**With identical layouts**, the preview did not list competing recipes. Swapping `priority` values 1 and 9 still yielded two cookies with two shaped recipes, two shapeless recipes or one of each. Swapping just the two result definitions yielded three apples. The actual pulse agreed with the preview. These observations establish no general rule about file names or registration order. [Four-world comparison](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry-priority.json)
 
 import BenchGrid from '@site/src/examples/BenchGrid.mdx';
 
