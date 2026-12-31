@@ -3158,6 +3158,6 @@ node --test scripts/slotmark.test.mjs
 
 Windows 1.26.71.1 정식 평지, 실험 끔. `node trials/addon-runtime/tally/build.mjs guide OUT`으로 만든 Tally.mcpack에서 `/scriptevent aw:tally sample` 두 번, 이어 read, clear를 실행한다. 이 BP의 시험 키 64개만 쓴다.
 
-대량 시험은 별도 폐기 월드에서만 guide 대신 lab을 쓴다. keys 실행 후 저장하고 클라이언트를 완전히 종료한 뒤 read로 비교한다. 별도 월드의 idle은 초기 검증까지만 확인했다. BDS는 접속자 없이 pause-when-empty-seconds=0으로 각 모드를 새 월드에서 한 번씩 실행한다. idle은 채운 뒤 유지, tiny는 숫자 갱신, half는 문자열 절반과 숫자 갱신, same은 같은 값 재기록, rewrite는 한 키에 384번 쓴다. save 접두사는 문서의 저장 명령을 병행한 실행이다. savetiny 재시작 후 bigread로 문자열을 확인한다.
+대량 시험은 별도 폐기 월드에서만 guide 대신 lab을 쓴다. keys 실행 후 저장하고 클라이언트를 완전히 종료한 뒤 read로 비교한다. 별도 월드의 idle은 초기 검증 후 클라이언트를 종료하고 다시 열어 bigread로 대조했다. BDS는 접속자 없이 pause-when-empty-seconds=0으로 각 모드를 새 월드에서 한 번씩 실행한다. idle은 채운 뒤 유지, tiny는 숫자 갱신, half는 문자열 절반과 숫자 갱신, same은 같은 값 재기록, rewrite는 한 키에 384번 쓴다. save 접두사는 문서의 저장 명령을 병행한 실행이다. savetiny 재시작 후 bigread로 문자열을 확인한다.
 
 [선별 기록](results/tally.json)의 실험 행은 모드, 경과 틱, 단계, 키 수, API 바이트, 부가 값 순이다. verified 뒤의 부가 값은 일치 수, 기대 수, 길이다. demo는 명령과 전후 키 수·바이트다. hold, ready, resumed는 콘솔 응답, warning은 표시 MB다.
