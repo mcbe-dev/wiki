@@ -1,0 +1,42 @@
+# Plectrum · Hotbar selection and local sound output
+
+Windows x64 release 1.26.71.1, preferred base `0x140000000`, SHA-256 `8d9be19a58716ce402234cb84feafcc87ff34ba4264506ef08e80f699df8cdad`. REA resource inspection `ev_9b389dca85ab9604b5dbe40771128f2e20b516af3ffd8fa09bacd9b4409c6baa`. Addresses below are static virtual addresses for this image.
+
+[Generator](../../trials/addon-runtime/plectrum.mjs) · [Cue](../../trials/addon-runtime/plectrum.js) · [Diagnostic entry](../../trials/addon-runtime/plectrum-lab.js) · [Session meter](../../trials/addon-runtime/plectrum-meter.py) · [Observations](../../trials/addon-runtime/results/plectrum.json)
+
+## Event name and fields
+
+The documented [selected slot change](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerhotbarselectedslotchangeafterevent?view=minecraft-bedrock-stable) has an optional stack referring to the **new** selection. We checked the stable `@minecraft/server` 2.12.0 declarations independently of the game image.
+
+- At `0x14d48ba8b` the initializer stores length 30. Two overlapping copies at `0x14d48ba9b` and `0x14d48baa6` build `playerHotbarSelectedSlotChange`. The initializer passes the address `0x145470720` in R8 and R9 to the call at `0x14d48baf7`.
+- That target builds `PlayerHotbarSelectedSlotChangeAfterEvent` at `0x14547078e–0x1454707a3`. It also builds `player` at `0x145470958` and `previousSlotSelected` at `0x145470cc0`. The other two property names can be easy to miss in a string search. The little-endian immediates at `0x145470fe5` and `0x145470ff6` hold “newSlotS” and “Selected”, copied at offsets 0 and 7. At `0x145471329` “itemStac” is followed by byte 0x6b at `0x14547133a`.
+- This identifies the signal and the fields to read. It does not establish which inputs produce an event or whether a restored selection is replayed on joining. The records below address those questions.
+
+## Successful call and output are separate observations
+
+The stable [Player.playSound](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#playsound) API targets a player. We tested with one player.
+
+1. In `0x14cd70540` the name at `0x14cd70df5` is `playSound`. At `0x14cd7141e` the caller supplies an output area at RBP+0x330 in RDX. It calls `0x1419aed70` at `0x14cd71432`. The caller checks the byte at RBP+0x458 against 1 and branches on inequality to `0x14cd714bf`. That branch builds “Player::playSound: Failed to create sound instance.” at `0x14cd71513–0x14cd71529`.
+2. The callee moves RDX into RSI at `0x1419aed9d`. The early path at `0x1419aedb0` writes zero into RSI+0x128. A populated result sets the byte to one at `0x1419af855`. The offset matches the caller's check because 0x330 + 0x128 = 0x458. This is a result of creating a sound instance. It cannot measure audio samples at the output device.
+3. Packet metadata is independently identifiable. At `0x143ada53b` a routine that names `PlaySoundPacket` at `0x143ada56c` calls `0x143adb250`. The latter names `PlaySoundPacketPayload` at `0x143adb2bf` and describes Name, Position, Volume, Pitch and Loop Count at `0x143adb307`, `0x143adb447`, `0x143adb57d`, `0x143adb6b3` and `0x143adb7d4`. Additional fields include a server sound handle and playback timing. This describes the packet fields. We did not trace all intermediate routing or the mixer.
+
+## Process-specific output
+
+The Windows helper looks up the [session process ID](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid) and requires exactly one active session for that client on the default output. It polls [GetPeakValue](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nf-endpointvolume-iaudiometerinformation-getpeakvalue) about every 5 ms, rounding to eight decimal places and keeping the maximum in each 20 ms interval. A null bin means no sample. The meter reports normalized peaks from prior device periods, not instantaneous pressure at the listener. The script reads neither microphone data nor PCM samples. No volume, mute or focus setting was changed.
+
+The experiment used a stationary player in a fresh flat world. Music was already off. The session can include environmental and interface sounds, so a positive peak alone cannot identify a sound. Controls use the same camera and inventory context. Input times bracket the command or key submission in host milliseconds after the meter started. Packet times are relative to the client capture and log ticks are relative to the script. No end-to-end latency estimate follows from these clocks. An initial attempt to sample the reference ended before input finished. The log retains that extra reference call. Only the subsequent, time-bracketed run is used for the reference peak.
+
+## Observed requests and peaks
+
+- Two independent client launches used fresh local Creative flat worlds with no experiments, one script BP each and no RP. `pluck` uses the diagnostic callback, which plays every matching selection without a spawn check. `chord` uses the guarded demo with no messages. Both use the same cue function. Slot indices below start at zero.
+- In the diagnostic world, tick 26922 was a fresh spawn on empty slot 0. Filling the selected slot and then clearing it by command generated inventory callbacks at ticks 29592 and 30069. The selection count stayed at zero. The corresponding `PlayerHotBar` packets had `SelectHotBarSlot` false. The held stack also changed in `MobEquipment` without a selection event. We then put maces in slots 1 and 2 and a stick in 3. The incoming inventory at 8698 confirmed distinct stack network IDs 2 and 3 for the maces.
+- A control with the registered sound at volume 0.25 and pitch 1.3 produced an incoming `PlaySound` at 5458 and a meter peak of 0.06661854. Volume zero at 6288 and a deliberately absent name at 6540 each returned a sound instance addressed to the player and produced an incoming packet. Both left all meter samples at zero.
+- The first mace and the other mace gave one received cue each at 8934 and 9381 with the same 0.06661854 peak. Pressing the active key again yielded no selection event, no incoming sound and no measured output. Switching to a stick and to an empty slot yielded selection events with no cue. The wheel produced one cue going to the mace at 10305 and none on return.
+- In the five-key sequence 2, 3, 2, 1, 3 the stack sequence was mace, mace, mace, empty, mace. Inbound sound packets 11588, 11604, 11619 and 11653 corresponded to the four mace selections. The combined peak was 0.0755343. The meter cannot separate overlapping sounds.
+
+## Rejoining and the guarded pack
+
+- Restoring saved slot 2 with a mace in the diagnostic world produced a 0 to 2 event at tick 31952 before initial spawn at 31958. The same pair repeated at 32679 and 32687. There were incoming sound packets 12274 and 15230. Returning with a mace in saved slot 0 produced no selection event, no sound packet and zero cues at initial spawn 33486. All three restores showed the saved stack. The reloaded inventory produced callbacks too, so counting inventory events alone is unreliable for reconstructing key presses.
+- Two timed menu entries in that world, one with a sound packet and one without, gave only a short peak near the world menu click. Both peaked at 0.06743808. We did not isolate a distinct cue during loading. A packet received at that point must not be reported as an audible cue.
+- In a second fresh world the demo waited for `playerSpawn` and removed the player's ID on leaving. The two first mace switches gave incoming packets 3170 and 3621. The saved selection was slot 2. On reentry, `PlayerHotBar` 3975 restored it but no sound was requested. The short menu peak again reached 0.06743808. Switching from a stick back to a mace by wheel gave an incoming packet 6310 and a keyboard switch from empty to a mace gave 6747. Each had the reference peak. The stick and empty selections remained at zero. At the end of each world the test stacks were removed, the selection returned to slot 0 and command feedback was restored.
+- The spawn check addresses the ordering observed on this client. It cannot identify every source of a selection change. A script reload discards the in-memory set. Runtime reloads, other multiplayer clients, mobile input, custom resource definitions and listener loudness were outside these tests.

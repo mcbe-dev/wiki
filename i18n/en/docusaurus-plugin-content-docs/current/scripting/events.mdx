@@ -351,6 +351,30 @@ For contact, read `damagingEntity` and `hitEntity` from `entityHitEntity`. To co
 
 Eye height in other poses, mobile touch controls, remote server ordering and a maximum input rate remain untested.
 
+import Plectrum from '@site/src/examples/Plectrum.mdx';
+
+### Playing a sound when selecting a mace
+
+**Read the stack in the newly selected slot and play the cue for that player.** A behavior pack is sufficient. The [selection event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerhotbarselectedslotchangeafterevent?view=minecraft-bedrock-stable) can omit `itemStack` when the slot is empty. Replace `minecraft:mace` with your item's identifier to use this with a custom item.
+
+<Plectrum />
+
+**Handle a player who joins holding a mace.** In a diagnostic pack with no spawn check, [restoring a mace in slot 3](/img/design/addon-runtime/plectrum-return-third.jpg) produced a selection change from slot 1 to 3 before `playerSpawn` on both attempts. No key was pressed. [Rejoining with a mace in slot 1](/img/design/addon-runtime/plectrum-return-first.jpg) gave no selection event. The example adds players to `ready` on spawn. In a separate [demo that restored slot 3](/img/design/addon-runtime/plectrum-demo-return.jpg), there was no playback request on entry. Selecting a mace manually afterwards produced a sound.
+
+| Action | Event and sound |
+| --- | --- |
+| [Empty hand to mace in slot 2](/img/design/addon-runtime/plectrum-first.jpg) | One cue. [Pressing the same key again](/img/design/addon-runtime/plectrum-repeat.jpg) gave no event and no cue. |
+| [Mace in slot 2 to mace in slot 3](/img/design/addon-runtime/plectrum-another.jpg) | Another cue even though both stacks had the same item type. |
+| Select a [stick](/img/design/addon-runtime/plectrum-stick.jpg) or an [empty slot](/img/design/addon-runtime/plectrum-empty.jpg) | The event fired without a cue. |
+| Scroll [onto a mace](/img/design/addon-runtime/plectrum-wheel-in.jpg) and [back to empty](/img/design/addon-runtime/plectrum-wheel-out.jpg) | Only the switch to the mace produced a cue. |
+| [Insert a mace](/img/design/addon-runtime/plectrum-fill.jpg) into the selected slot and [remove it](/img/design/addon-runtime/plectrum-vacate.jpg) by command | `playerInventoryItemChange` fired. No selection event or cue. |
+
+The table numbers slots like the keyboard, 1–9. Script and command indices are 0–8. A quick sequence of keys 2, 3, 2, 1, 3 requested a cue on all four mace selections. Add a further condition if you want to suppress consecutive cues when switching between maces.
+
+**Check playback requests and output separately.** While stationary, [selecting a mace in the demo](/img/design/addon-runtime/plectrum-demo-first.jpg) and calling the same `note.pling` directly both produced a game audio session peak of 0.0666. Zero volume and an undefined sound name both returned a sound instance and delivered a `PlaySound` packet with a peak of zero. During reentry we could not distinguish a mace cue from the menu click.
+
+We used Windows release 1.26.71.1, local flat worlds, experiments off and stable `@minecraft/server` 2.12.0. Reloading scripts resets `ready`, so an already connected player needs to spawn again. Mobile, remote multiplayer and loudness at the speakers remain untested. [Build the pack and inspect the runs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#plectrum)
+
 import HoldTag from '@site/src/examples/HoldTag.mdx';
 
 ### Keep a tag only while a button is held

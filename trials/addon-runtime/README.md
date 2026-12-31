@@ -3041,3 +3041,20 @@ Windows retail 1.26.71.1, new local flat Creative worlds, cheats on, experiments
 - **실측**. `node trials/addon-runtime/fortitude.mjs fortitude-lab lab`으로 만든 팩을 콘텐츠 로그를 켠 폐기용 평지에서만 쓴다. [실험 스크립트](fortitude-lab.js)의 `start`는 게임 규칙을 바꾸고 Y=63에 바닥, Z=-5에 벽을 만든다. 명령 앞에 `/scriptevent aw:fortitude `를 붙인다. `start` 뒤 기록의 `primary`에서 `begin`의 네 번째 원소를 차례로 실행하고 매번 `done`까지 기다린다. `edges`에서 각 경계 양쪽에 새 표적을 세 번씩 쓰고 `repeat`에서는 한 표적에 10틱 간격으로 10을 최대 8회 가한다. 둘의 사망 기준은 `entityDie`다.
 - `sample none all 1 3 4 5 10 20`과 `edges` 뒤에 `board bare absorb cut`, `board iron diamond armorres`, `board low resist both`로 표를 확인한다. 판독용 표적이 측정 대상은 아니다. `clear`는 지형이나 규칙을 복원하지 않는다. 장비 컴포넌트가 없는 표적은 명령으로 장착했고, 최종 월드의 각 장비 조건에서 첫 표적은 `hasitem`으로 확인했다.
 - B2의 570건과 예비 A3의 446건, B1의 88건은 서로 다른 실행이다. A1·A2는 엔티티 형식 오류로 제외했다. `node --test scripts/fortitude.test.mjs scripts/fortitude-guide.test.mjs`로 로그, 화면, 예제, 양쪽 언어의 표와 방어식 대조를 재검사한다.
+
+## plectrum
+
+[한국어](../../docs/scripting/events.mdx#playing-a-sound-when-selecting-a-mace) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/scripting/events.mdx#playing-a-sound-when-selecting-a-mace) · [생성기](plectrum.mjs) · [신호음](plectrum.js) · [접속 처리](plectrum-main.js) · [진단](plectrum-lab.js) · [출력 측정](plectrum-meter.py) · [로그·수신 패킷·피크](results/plectrum.json) · [네이티브](../../native-notes/addon-runtime/plectrum.md)
+
+```sh
+node trials/addon-runtime/plectrum.mjs notes
+node --test scripts/plectrum.test.mjs
+```
+
+Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, 실험 기능 끔, 정식 `@minecraft/server` 2.12.0, 키보드와 휠. 팩은 월드마다 BP 한 개만 사용한다. 별도 RP가 필요 없다.
+
+1. 체험판은 `notes/Plectrum.mcpack`이다. `chord`와 동일한 BP를 담았다. 빈 핫바에서 1번을 선택하고 2번과 3번에 철퇴를 하나씩, 4번에 막대기를 넣는다. 2, 2, 3을 차례로 누른다. 처음과 마지막에만 소리가 난다. 3번을 든 채 월드를 닫고 다시 연다. 재접속 때는 요청이 없었다. 4번을 누르고 휠을 한 칸 올려 철퇴에 돌아오면 다시 소리가 났다.
+2. 다른 새 월드에서 `pluck`의 BP만 사용한다. 이 진단 팩은 생성 검사를 생략하고 선택 이벤트와 호출 결과를 액션 바와 AW-PLECTRUM 로그에 남긴다. 같은 3번을 복원할 때 첫 생성 전에 1→3으로 바뀌었다. 1번 칸에 철퇴를 넣고 그 칸을 선택한 채 다시 들어오는 경우와 비교한다. `/scriptevent aw:plectrum read`로 현재 상태를 읽는다.
+3. 진단 월드에서 제자리에 서서 `/scriptevent aw:plectrum reference`를 실행한다. 마지막 단어를 `muted`, `missing`으로 바꿔 음량 0과 정의 없는 소리를 대조한다. 셋 모두 반환값과 수신 패킷이 있었지만 뒤의 둘은 세션 피크가 0이었다. 재접속 중 짧은 피크는 메뉴 클릭과 구별할 수 없었다.
+4. 선택한 빈칸과 철퇴를 교대로 만들 때는 **비어 있는 시험 월드에서만** `/replaceitem entity @s slot.hotbar 0 keep minecraft:mace 1`을 실행한 뒤 방금 넣은 아이템만 제거한다. 핫바 키 번호에서 1을 빼면 명령 인덱스다. 내용 변경 이벤트와 선택 이벤트를 구분한다.
+5. 선택 사항으로 Windows용 Python 환경에 pycaw, comtypes와 psutil을 설치하고 `python trials/addon-runtime/plectrum-meter.py <PID> 5000`을 실행한다. 대상 클라이언트 PID를 지정하고 두 번째 인수의 밀리초 안에 한 가지 입력만 준다. 스크립트는 해당 클라이언트의 기본 출력 활성 세션 하나에서만 피크를 읽는다. 20 ms 단위의 최대값이며 마이크 녹음이나 음량 변경은 없다. 다른 환경음이 없는 구간에서 무음 대조군도 측정한다. 실제 음압이나 개별 음원의 파형은 알 수 없다.

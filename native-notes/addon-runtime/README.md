@@ -564,3 +564,7 @@
 ## fortitude
 
 [피격 전 이벤트의 피해 수치와 취소 플래그](fortitude.md)
+
+## plectrum
+
+[핫바 선택 이벤트와 효과음 출력](plectrum.md)
