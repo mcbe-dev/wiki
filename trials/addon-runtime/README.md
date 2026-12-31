@@ -3105,3 +3105,19 @@ Windows 1.26.71.1 로컬 평지, 실험 끔, 치트 켠 크리에이티브, 한 
 - guide의 Shift.mcpack을 켜고 `/give @s shift:press 1`로 받아 놓는다. 별도 RP가 없어 기본 외형과 번역 키가 보일 수 있다. 빈손으로 사용하면 가상 생산량을 읽고 웅크리고 사용하면 소모한다. 첫 기계는 (8,-60,8)에 명령으로 놓았다. 떠나기 전과 2,048칸 이동 후 복귀, 시각 1,200 추가, 소모, 재접속, 상한을 비교했다. 두 번째는 직접 설치하고 부순 뒤 다시 설치했다.
 - lab과 pair는 바닥 윗면이 Y=-60인 **폐기용** 새 월드만 쓴다. 플레이어를 옮기고 블록을 놓는다. lab은 낮밤 주기를 끄고 `/scriptevent shift:lab free` 실행 후 return을 기다린다. held, remote 순으로 바꿔 반복한다. 주기를 켜고 free, remote, held 순으로 반복한다. save는 시험용 생산량을 덮어쓴다. save, `/time add 1200`, check, save, 저장 후 나가기, 재접속, check 순으로 측정했다.
 - pair는 `/scriptevent shift:pair 120`, `127`, `flush`를 각각 별도 월드에서 한 번만 쓴다. x=8의 두 대와 틱 영역에 둔 x=40의 두 대를 비교한다. z=8과 11, y=-60이고 상자는 그 위다. 최초 두 회차 뒤 flush 분기를 추가했다. flush는 120틱 실행에서 콜백 수량을 읽은 직후 두 번 더 정산한다. 계측판은 한 세션에서만 작동하며 원료 소모나 가득 찬 상자를 구현하지 않는다.
+
+## routebox
+
+[한국어](../../docs/scripting/entities-and-components.mdx#routing-stacks-between-chests) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/scripting/entities-and-components.mdx#routing-stacks-between-chests) · [Route](routebox/route.js) · [Logs](results/routebox.json) · [Native](../../native-notes/addon-runtime/routebox.md)
+
+```sh
+node trials/addon-runtime/routebox/build.mjs guide route-guide
+node trials/addon-runtime/routebox/build.mjs lab route-lab
+node --test scripts/routebox.test.mjs
+```
+
+- Windows 정식 1.26.71.1, 키보드·마우스, 월드별 BP 하나, 최소 엔진 1.26.70, 안정 서버 모듈 2.12.0. 실험 꺼짐, 치트를 켠 1인 크리에이티브 평지에서 실행했다. 두 출력 폴더는 새 경로를 쓴다.
+- 체험판은 `route-guide/Routebox.mcpack`이다. BP를 새 월드에 넣어 시험했다. 외부 가져오기 화면은 확인하지 않았다. 철 블록 위에 단일 상자 하나, 에메랄드 블록 위에 단일 상자 두 개를 놓는다. [T자](../../static/img/rendering/routebox/path.png)처럼 상자 높이의 금 블록을 가로세로로 잇는다. 예제 좌표로 재현하려면 결과 JSON의 `guide.setup` 명령을 빈 시험 월드에서만 순서대로 실행한다. 영역과 상자 내용물을 덮어쓴다.
+- 6칸 안에서 입력 상자를 조준해 `/scriptevent routebox:send run`으로 시작한다. 전송 중 입력에서 8칸 안에 머문다. `/scriptevent routebox:send stop`으로 중지한다. 전체 27칸을 비우거나 27회 보내면 끝난다. 경로 단절·포화·64개 초과 시 중단한다. 복구 후 다시 시작하면 출구 순서도 초기화된다. 기존 장식과 연결된 금 블록은 구별하지 못한다. 멀티플레이 권한 검사가 없는 1인 시험용이다.
+- 사과 6묶음이 비워지면 0번과 1번 칸에 빵 4개와 7개를 두고 재시작한다. 첫 전송 직후 다음 20틱 이내에 `/setblock 0 80 -1 air destroy`로 공통 구간을 끊었다. `/setblock 0 80 -1 gold_block`으로 복구하고 다시 실행해 양쪽 상자를 연다.
+- 계측판 `route-lab`은 **폐기할 별도 월드**에서만 쓴다. 원점 근처에 서서 `/scriptevent routebox:lab start`를 한 번 실행한다. (-6,79,-5)부터 (6,80,3)까지 빈 영역에 플랫폼과 상자 세 개를 만들고 카메라를 이동한다. 채팅의 `RB` JSON을 수집한다. `occupied`와 `same`은 점유 칸을 직접 덮어쓰는 대조군이다. 이후 `start` 대신 `cut`, `loop`, `occupied`를 각각 보내 재측정했다. 반복 명령은 세 상자를 비우고 경로를 초기화한다. `/scriptevent routebox:lab clear`는 카메라만 해제한다.

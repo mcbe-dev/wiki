@@ -210,6 +210,31 @@ After reopening, the rotated blocks each read 27 and [the opened chest](/img/des
 
 [Demo build and commands](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#twins) · [170 recorded rows](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twins.json) · [Deferral on a 2×2 grid](/img/design/addon-runtime/twins/defer.jpg)
 
+## Routing stacks between chests
+
+**Trace the path on each attempt, find an empty destination slot and call `moveItem` once.** Do not assume an occupied slot swaps or merges items. In a direct control, a slot containing three bread ended up with [only one apple](/img/rendering/routebox/occupied.png). Moving one apple onto another with the same name also left only one at the destination. We did not track item entities on the ground. `{Measured}`
+
+![A T of gold blocks. The input is in front and the outputs are at the left and right ends.](/img/rendering/routebox/path.png)
+
+With the [Routebox behavior pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#routebox), place the input chest on iron and each output on emerald. Use **single chests with 27 slots**. Join them at chest height with 1–64 gold blocks touching horizontally along cardinal directions. Connected gold decorations also count as pipe.
+
+1. Put [six stacks of apples](/img/rendering/routebox/guide-in.png) in the input, aim at it from within six blocks and run `/scriptevent routebox:send run`. The pack sends [one stack](/img/rendering/routebox/guide-send.png) every 20 ticks. Run `/scriptevent routebox:send stop` to interrupt it.
+2. The outputs take turns by **stack**. The [left chest](/img/rendering/routebox/guide-left.png) received 1, 5 and 13 apples and the [right chest](/img/rendering/routebox/guide-right.png) received 2, 8 and 21. Three stacks each gave totals of 19 and 31.
+3. [Breaking the shared path after the first stack](/img/rendering/routebox/guide-cut.png) stopped the job with [seven bread still at the input](/img/rendering/routebox/guide-hold.png). Rebuilding and running again reset the output order. [Both bread stacks, four and seven, arrived in separate slots on the left](/img/rendering/routebox/guide-retry.png).
+
+| Lab with 50 named apples | Input | Left | Right |
+| --- | ---: | ---: | ---: |
+| T or [loop](/img/rendering/routebox/loop.png) | 0 | 19 | 31 |
+| No empty slot on the left | 0 | 0 | 50 |
+| No empty slots on either side | 50 | 0 | 0 |
+| Cut the right and shared segments and restore in stages | 0 | 21 | 29 |
+
+The [routing function](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/routebox/route.js) tracks visited coordinates and starts checking after the previous output. It skips a chest with no empty slots even if it could merge stacks. The lab retries on the next step after a cut. The guide stops on an empty input, missing path, no free destination or 27 transfers. It also stops beyond eight blocks from the input block coordinates.
+
+Windows release 1.26.71.1, two fresh local flat worlds, single-player Creative, cheats on, experiments off, one BP per world, stable `@minecraft/server` 2.12.0. The whole network was loaded. Changes in chunk availability, mobile, concurrent remote access and interference from other packs remain untested.
+
+[Inventory records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/routebox.json) · [Native return types](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/routebox.md)
+
 ## Custom components
 
 A custom component is attached by name in block/item JSON, and is connected by registering a script event function for that name in `system.beforeEvents.startup`. The official documentation describes this as "a combination of JSON-based configuration and script". The event functions are stateless, and the arguments tell which block (or item) the call is about (Source: ms-learn, `creator/Documents/scripting/custom-components.md`).
