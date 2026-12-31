@@ -3161,3 +3161,9 @@ Windows 1.26.71.1 정식 평지, 실험 끔. `node trials/addon-runtime/tally/bu
 대량 시험은 별도 폐기 월드에서만 guide 대신 lab을 쓴다. keys 실행 후 저장하고 클라이언트를 완전히 종료한 뒤 read로 비교한다. 별도 월드의 idle은 초기 검증 후 클라이언트를 종료하고 다시 열어 bigread로 대조했다. BDS는 접속자 없이 pause-when-empty-seconds=0으로 각 모드를 새 월드에서 한 번씩 실행한다. idle은 채운 뒤 유지, tiny는 숫자 갱신, half는 문자열 절반과 숫자 갱신, same은 같은 값 재기록, rewrite는 한 키에 384번 쓴다. save 접두사는 문서의 저장 명령을 병행한 실행이다. savetiny 재시작 후 bigread로 문자열을 확인한다.
 
 [선별 기록](results/tally.json)의 실험 행은 모드, 경과 틱, 단계, 키 수, API 바이트, 부가 값 순이다. verified 뒤의 부가 값은 일치 수, 기대 수, 길이다. demo는 명령과 전후 키 수·바이트다. hold, ready, resumed는 콘솔 응답, warning은 표시 MB다.
+
+## pindrop
+
+Windows 정식 1.26.71.1 평지. `node trials/addon-runtime/pindrop/build.mjs guide OUT`으로 Pindrop.mcpack을 만든다. 실험 기능 없이 플레이어가 탁 트인 곳을 수평으로 보며 `/scriptevent aw:pindrop self`, 끝난 뒤 all을 실행한다. 각 50틱 동안 좌우 5개 위치를 순환한다.
+
+별도 새 월드는 guide 대신 lab으로 만들고 Beta APIs만 켠다. setup으로 오른쪽 X+2에 모의 플레이어를 소환하고 시점을 그대로 두고 self, other, all, other 순서로 실행한다. [기록](results/pindrop.json)의 runs는 대상, 첫·끝 패킷 번호, 시작·끝 초, 송신·수신 수다. capture는 로컬 SpawnParticleEffect의 번호, 초, 방향, X다. demo는 실험을 끈 체험판의 명령별 마지막 100개 중 수신 수와 양 끝 번호다.

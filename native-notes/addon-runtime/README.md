@@ -606,3 +606,7 @@
 ## tally
 
 [월드 속성 개수와 저장 경고 구분하기](tally.md)
+
+## pindrop
+
+[한 플레이어에게만 파티클 보내기](pindrop.md)
