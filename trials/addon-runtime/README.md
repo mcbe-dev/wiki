@@ -3074,3 +3074,7 @@ Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, �
 
 - `node trials/addon-runtime/roost/build.mjs guide roost-demo`로 예제 BP·RP를 만든다. 빈 시험 월드에서 `roost:fixed`를 한 대 소환해 `[0,5.3,2.3]`에 탄다. `roost:key`를 사용하면 사과나 빵 한 묶음을 실제 보관함의 빈칸으로 옮길 수 있다. 초기 설정용 `replaceitem`은 대상 첫 칸을 덮어쓴다.
 - Windows 정식판 1.26.71.1 로컬에서 원래 좌석의 기본 창은 생존 6회·크리에이티브 2회 모두 닫혔다. 원점 보정 대조 2회는 직접 닫았다. 별도 폼은 수량이 달라지거나 플레이어가 내렸을 때 이동하지 않았다. `lab`은 폐기할 월드만 쓴다. `node --test scripts/roost.test.mjs scripts/loft-box.test.mjs`로 두 시험을 확인한다.
+
+## elbow
+
+Discord #34528. [Rotated six-face pipe and exterior neighbor repair](elbow.md) · [Logs](results/elbow.json) · [Native](../../native-notes/addon-runtime/elbow.md). Run `node trials/addon-runtime/elbow.mjs Elbow.mcaddon demo` to build the single-player comparison pack or `node trials/addon-runtime/elbow.mjs ElbowLab lab` for a disposable test world. The demo places blocks. Use `/scriptevent aw:elbow start` and `/scriptevent aw:elbow clear` before leaving. The lab changes rules, blocks and the camera.

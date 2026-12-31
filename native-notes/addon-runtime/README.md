@@ -578,3 +578,7 @@
 [고정 좌석의 기본 창과 별도 화물 메뉴](roost.md) · [재현](../../trials/addon-runtime/roost/README.md)
 
 탑승물 컨테이너 열림과 닫힘 이벤트의 등록 경로, `ActionFormData.show`에서 폼의 버튼과 그림을 구성하는 경로, `Container.moveItem` 등록을 확인했다. 창 번호별 첫 회신과 폼 응답은 구분한다. 거리 후보에서 창을 닫는 호출까지는 확인하지 못했다.
+
+## elbow
+
+[Structure rotation and six custom pipe flags](elbow.md)
