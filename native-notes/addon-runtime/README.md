@@ -568,3 +568,7 @@
 ## plectrum
 
 [핫바 선택 이벤트와 효과음 출력](plectrum.md)
+
+## sconce
+
+[좌표의 빛과 발광 설정](sconce.md)

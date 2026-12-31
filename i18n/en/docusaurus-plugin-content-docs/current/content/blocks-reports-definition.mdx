@@ -34,8 +34,24 @@ These are individual reports from community research (2025-10-22 ~ 2026-11-13) t
 - **Where geometry and name translations go**: block geometry files go in RP `models/blocks/` (not `models/entity/`). Block name translations go in RP `texts/en_US.lang`. `/reload` rereads only scripts, and `/reload all` rereads everything.
 - **Blocks of a removed pack**: the identifier and states remain in the world and are restored when the pack is turned on again. Meanwhile they look like missing textures, and you cannot specify a replacement block or delete them automatically.
 - **traits location**: put `traits` inside `description`.
-- **Subfolders**: subfolders of `blocks/` usually work too. One user got `light_emission` working by moving the file directly under `blocks/`, but it is not confirmed as general (the cause in another case was bridge. not saving). `{single report}`
+- **Subfolders**: subfolders of `blocks/` usually work too. One user got `light_emission` working by moving the file directly under `blocks/`, but it is not confirmed as general (the cause in another case was bridge. not saving). `{single report}` See the controlled comparison below.
 - **Minimal light emission example (valid in 1.26.30)**: `"minecraft:geometry": {"identifier":"minecraft:geometry.full_block"}`, `material_instances`, `"minecraft:light_emission": 15`. The spelling is `light_dampening` (not "damping").
+
+#### Checking a light in a subfolder
+
+Measure the **adjacent air** in a sealed room after light has had time to update. In two fresh worlds we swapped the same two block files between `BP/blocks/` and `BP/blocks/other/`. Both registered in both locations. Even [two levels down](/img/rendering/sconce/b-deep.png), emission 15 gave 14, 13 and 12 in air one to three blocks east. The center read 0, just like vanilla glowstone. The original failure did not recur. Its cause remains unknown. `{Measured}`
+
+| File or control | Center, then east 1–3 at tick 20 |
+| --- | --- |
+| [two in other](/img/rendering/sconce/two.png), [two at root](/img/rendering/sconce/b-two.png), glowstone | 0, 14, 13, 12 |
+| [seven in other](/img/rendering/sconce/b-seven.png) | 0, 6, 5, 4 |
+| Emission 0, stone, air | 0, 0, 0, 0 |
+
+After switching from 15 to 7 the ID changed immediately while the first neighbor still read 14. It read 6 at ticks 1, 5 and 20. Recheck until stable. A one-tick delay may be insufficient elsewhere. With the guide BP, aim within eight blocks and run `/scriptevent sconce:read`. Compare total and sky light at each position. [Indoors](/img/rendering/sconce/indoor.png) the six neighbors read 14/0. [Outside](/img/rendering/sconce/outdoor.png) even the air above stone read 15/15 at noon.
+
+Windows release 1.26.71.1, local flat, experiments off, one BP, server 2.12.0. The paired files used format 1.26.20 and only mining, explosion and emission components. A nested 1.26.70 control also worked. Check the exported file and loaded ID first. Pack overrides, mobile and remote servers remain untested.
+
+[Procedure](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sconce) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sconce.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sconce.md)
 
 #### Reading the Content Log
 

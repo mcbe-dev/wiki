@@ -3058,3 +3058,12 @@ Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, �
 3. 진단 월드에서 제자리에 서서 `/scriptevent aw:plectrum reference`를 실행한다. 마지막 단어를 `muted`, `missing`으로 바꿔 음량 0과 정의 없는 소리를 대조한다. 셋 모두 반환값과 수신 패킷이 있었지만 뒤의 둘은 세션 피크가 0이었다. 재접속 중 짧은 피크는 메뉴 클릭과 구별할 수 없었다.
 4. 선택한 빈칸과 철퇴를 교대로 만들 때는 **비어 있는 시험 월드에서만** `/replaceitem entity @s slot.hotbar 0 keep minecraft:mace 1`을 실행한 뒤 방금 넣은 아이템만 제거한다. 핫바 키 번호에서 1을 빼면 명령 인덱스다. 내용 변경 이벤트와 선택 이벤트를 구분한다.
 5. 선택 사항으로 Windows용 Python 환경에 pycaw, comtypes와 psutil을 설치하고 `python trials/addon-runtime/plectrum-meter.py <PID> 5000`을 실행한다. 대상 클라이언트 PID를 지정하고 두 번째 인수의 밀리초 안에 한 가지 입력만 준다. 스크립트는 해당 클라이언트의 기본 출력 활성 세션 하나에서만 피크를 읽는다. 20 ms 단위의 최대값이며 마이크 녹음이나 음량 변경은 없다. 다른 환경음이 없는 구간에서 무음 대조군도 측정한다. 실제 음압이나 개별 음원의 파형은 알 수 없다.
+
+## sconce
+
+[조명 진단](../../docs/content/blocks-reports-definition.mdx#하위-폴더의-블록이-빛을-내는지-확인하기) · [기록](results/sconce.json) · [판독](../../native-notes/addon-runtime/sconce.md)
+
+`node trials/addon-runtime/sconce/build.mjs a out-a`로 생성한다. `b out-b`와 `guide out-guide`도 각각 새 경로에 만든다. Windows 정식 1.26.71.1, 실험 끔, 최소 엔진 1.26.70, 서버 모듈 2.12.0. 치트를 켠 새 로컬 평지 세 곳에 각각 한 BP만 적용한다.
+
+- a와 b는 폐기할 크리에이티브 월드 전용이다. 원점 근처에서 혼자 `/scriptevent sconce:lab start`를 한 번 실행한다. (-6,130,-6)부터 (6,137,6)까지 빈 공간에 석실을 만들고 카메라를 옮긴다. 9개 순서가 끝나면 `/scriptevent sconce:lab sconce:two` 등으로 다시 표시한다. `/scriptevent sconce:lab clear`는 카메라만 해제한다. a는 one이 루트, b는 two가 루트다.
+- guide의 Sconce.mcpack에는 측정 명령만 있다. 같은 석실을 `/fill -6 130 -6 6 137 6 smooth_stone hollow`로 만든 뒤 (0,132,0)에 발광석을 두고 실내에서 겨눈다. 정오에 지붕 위 (0,139,0)에 돌을 두고 밖에서도 측정한다. `/scriptevent sconce:read`의 각 쌍은 전체/하늘빛이다. 로드하지 못한 칸은 `-`로 표시한다.

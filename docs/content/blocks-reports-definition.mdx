@@ -34,8 +34,24 @@ sources:
 - **지오메트리와 이름 번역 위치**: 블록 지오메트리 파일은 RP `models/blocks/`에 둔다(`models/entity/` 아님). 블록 이름 번역은 RP `texts/en_US.lang`에 둔다. `/reload`는 스크립트만, `/reload all`은 전부 다시 읽는다.
 - **제거된 팩의 블록**: 식별자와 상태가 월드에 남아 팩을 다시 켜면 복원된다. 그동안 누락 텍스처로 보이며 대체 블록 지정이나 자동 삭제는 할 수 없다.
 - **traits 위치**: `traits`는 `description` 안에 둔다.
-- **하위 폴더**: `blocks/` 하위 폴더도 보통 동작한다. 한 사용자는 파일을 `blocks/` 바로 아래로 옮기자 `light_emission`이 동작했지만 일반적인지는 확인되지 않았다(다른 사례의 원인은 bridge.가 저장하지 않은 것). `{단일 보고}`
+- **하위 폴더**: `blocks/` 하위 폴더도 보통 동작한다. 한 사용자는 파일을 `blocks/` 바로 아래로 옮기자 `light_emission`이 동작했지만 일반적인지는 확인되지 않았다(다른 사례의 원인은 bridge.가 저장하지 않은 것). `{단일 보고}` 아래에서 같은 파일의 위치를 바꿔 비교했다.
 - **Light emission 최소 예(1.26.30에서 유효)**: `"minecraft:geometry": {"identifier":"minecraft:geometry.full_block"}`, `material_instances`, `"minecraft:light_emission": 15`. 철자는 `light_dampening`이다("damping" 아님).
+
+#### 하위 폴더의 블록이 빛을 내는지 확인하기
+
+빛을 차단한 방에서 **옆 공기 칸**을 여러 틱에 걸쳐 읽는다. 새 월드 두 곳에서 같은 두 파일을 `BP/blocks/`와 `BP/blocks/other/` 사이에서 맞바꿨다. 두 위치 모두 등록됐고 [두 단계 아래](/img/rendering/sconce/b-deep.png)에서도 발광량 15의 동쪽 세 칸은 14, 13, 12였다. 중심은 바닐라 발광석과 마찬가지로 0이었다. 원래 보고의 실패는 재현되지 않았고 원인도 미상이다. `{실측}`
+
+| 파일 또는 대조군 | 20틱 뒤 중심과 동쪽 1~3칸 |
+| --- | --- |
+| [other의 two](/img/rendering/sconce/two.png), [루트의 two](/img/rendering/sconce/b-two.png), 발광석 | 0, 14, 13, 12 |
+| [other의 seven](/img/rendering/sconce/b-seven.png) | 0, 6, 5, 4 |
+| 발광량 0, 돌, 공기 | 0, 0, 0, 0 |
+
+15에서 7로 바꾼 직후 식별자는 바뀌어도 옆 칸은 14였다. 1·5·20틱에는 6이었다. 다른 환경에서도 한 틱이면 충분하다고 가정하지 말고 안정될 때까지 다시 읽는다. 진단 BP에서 8칸 이내를 조준하고 `/scriptevent sconce:read`로 위치별 전체 밝기와 하늘빛을 비교한다. [실내 발광석](/img/rendering/sconce/indoor.png)의 여섯 이웃은 14/0이었다. [야외](/img/rendering/sconce/outdoor.png)에서는 정오에 돌 위도 15/15였다.
+
+Windows 정식 1.26.71.1 로컬 평지, 실험 끔, BP 하나, 서버 2.12.0. 비교한 두 파일은 형식 1.26.20에 채굴·폭발·발광 컴포넌트만 넣었다. 하위 폴더의 1.26.70 대조군도 동작했다. 내보낸 파일과 실제 등록 ID부터 확인한다. 다른 팩의 덮어쓰기와 모바일, 원격 서버는 시험하지 않았다.
+
+[절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sconce) · [실측값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sconce.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sconce.md)
 
 #### 콘텐츠 로그 읽기
 
