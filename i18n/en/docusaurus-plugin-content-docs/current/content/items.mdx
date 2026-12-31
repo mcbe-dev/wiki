@@ -480,7 +480,7 @@ Set `color` on the stack copy to an RGB value in the 0–1 range and equip it ag
 
 **Five colors with wings either folded or open** gave ten states while the offhand stayed unchanged. Color and enchantments followed [both stacks](/img/rendering/solwing/dual.png) through [a swap](/img/rendering/solwing/swap.png) and [a full client restart](/img/rendering/solwing/restart.png). Compare the survival inventory [before](/img/rendering/solwing/inventory.png) and [after](/img/rendering/solwing/inventory2.png) a manual swap. The [red glint-only control](/img/rendering/solwing/glint.png) used `minecraft:glint`. Its icon glinted but its wings stayed folded.
 
-Tested on Windows release 1.26.71.1 in local flat worlds with experiments off, one BP/RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0 and keyboard and mouse. The ten-state run used creative mode and the demo controls were tested in survival. Switching by name or potion attributes alone, mobile and remote multiplayer remain unverified.
+Tested on Windows release 1.26.71.1 in local flat worlds with experiments off, one BP/RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0 and keyboard and mouse. The ten-state run used creative mode and the demo controls were tested in survival. Selecting by name or potion attributes in the RP alone, mobile and remote multiplayer remain unverified. [Glasswork](#glasswork) shows how a script reads the selected potion.
 
 ### Holding the same attachable in both hands
 
@@ -560,7 +560,37 @@ Tested on Windows release 1.26.71.1 in local Survival with experiments off, Clas
 - Hand and slot textures can be split (a 2D icon in the hotbar, a 3D model in the hand). Only the held look drawn by the attachable can change with a Molang condition; the hotbar and inventory icon cannot be switched with Molang `{single report}`. The item shows a 16x16 icon and the attachable uses a 32x32 texture. The higher-resolution hand model breaks the vanilla holding animation, so rebuild that animation inside the attachable. To use a block as an attachable, make a `block_placer` item and give that item the attachable.
 - To hide the held item for a 2D item, copy a sample attachable, change the identifier and use an empty geometry or a transparent texture. To hide the hand item together with a wearable, scale the `rightItem` bone to 0 (there is a report that it was still visible in first person).
 - For an animated texture in an attachable, use `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]` in the render controller. A sprite sheet totem animation uses an attachable with many textures and the render controller `controller.render.item_animation_totem`.
-- There is no query for per-item dynamic textures (potion kind/level/duration, item name). Send a variable from the BP through a player property. Potion textures cannot change by level or duration without a UI overlay.
+- For potion variants and custom names, see [Glasswork](#glasswork) for the distinction between held models and icons.
+
+### Glasswork
+
+import Glasswork from '@site/src/examples/Glasswork.mdx';
+
+**To keep a vanilla icon and change the model in the hand, match the attachable identifier to the item.** A single RP replaced the held `minecraft:iron_axe` without editing any icon or item definition. The [survival inventory](/img/rendering/glasswork/axeInv.png) kept the vanilla icon and tooltip. The [plain axe has a teal crystal](/img/rendering/glasswork/axe.png). With Unbreaking I, `v.is_enchanted` switches on [a scarlet gem and edge](/img/rendering/glasswork/axeEnchanted.png). Right-clicking [an oak log](/img/rendering/glasswork/axeLog.png) still [stripped the bark](/img/rendering/glasswork/axeStripped.png).
+
+**A script reading the selected stack can distinguish effects, stronger and longer variants, and custom names on the single ID `minecraft:potion`.** The example changes the bottle in the hand. The hotbar keeps the vanilla icons.
+
+![The held Healing II bottle is red with gold horns. Its vanilla potion icon remains in the hotbar.](/img/rendering/glasswork/k4s6.png)
+
+| Potion | Effect ID and ticks read by the script | Held result |
+| --- | --- | --- |
+| [Water](/img/rendering/glasswork/k0s2.png) | `water` 0 | Blue |
+| Fire resistance [regular](/img/rendering/glasswork/k1s3.png) and [extended](/img/rendering/glasswork/k2s4.png) | `fire_resistance` 3,600 / `long_fire_resistance` 9,600 | Orange, two gold bands on extended |
+| Healing [I](/img/rendering/glasswork/k3s5.png) and [II](/img/rendering/glasswork/k4s6.png) | `healing` 1 / `strong_healing` 1 | Both last one tick. Only II gains horns, selected by ID. |
+| Poison [regular](/img/rendering/glasswork/k5s7.png), [extended](/img/rendering/glasswork/k6s8.png) and [strong](/img/rendering/glasswork/k7s9.png) | `poison` 900 / `long_poison` 2,400 / `strong_poison` 450 | Green, bands on extended, horns on strong |
+| Healing II `nameTag` | `Moon tonic` → `Tonic` → `Moon tonic` | Same slot, diamond [on](/img/rendering/glasswork/jname0.png), [off](/img/rendering/glasswork/jname1.png), [on again](/img/rendering/glasswork/jname2.png) |
+
+1. Read the selected stack on `playerHotbarSelectedSlotChange` and on `playerInventoryItemChange` for that slot. The function below shows four potion families. Start with a color from 0 to 15, then add 16 for longer duration, 32 for stronger effects and 64 for the name badge. Pass only the resulting number in the expression. Keep the actual name out of it.
+2. In the RP, define `animation.aw_glasswork.signal` with a length of 0.15 seconds and no bone tracks. Place the first JSON in the attachable's `description.scripts` to read the player variable into a local one. The second JSON belongs in the render controller. Register 16 textures in color order in `Array.aw_tones` and define the `long`, `strong` and `moon` bones on the model.
+3. **Sending different expressions under the same controller name left an old color on screen.** One fixed name per code and `return 1.0` matched all ten selections, including revisits. Reuse these names across events. Sending just once at tick 20 after spawn left [a gray bottle on a restart](/img/rendering/glasswork/jreloaded.png), so the example reads the current slot at ticks 20, 60 and 140.
+
+<Glasswork />
+
+In the demo, renaming the bottle to `달빛 약병` in a survival [anvil](/img/rendering/glasswork/anv2.png) added the [diamond](/img/rendering/glasswork/kmoon.png). After two full client restarts the [ordinary Healing II](/img/rendering/glasswork/kstart.png) and [renamed Healing II](/img/rendering/glasswork/krejoin.png) each regained their appearance. The badge also appeared in [third person](/img/rendering/glasswork/kcam1.png). [Drinking](/img/rendering/glasswork/ksip.png) extended Fire Resistance left [an empty bottle and the effect](/img/rendering/glasswork/kdrank.png).
+
+In the [RP-only control](/img/rendering/glasswork/glass3.png) with `entity_alphatest_change_color`, all six tested drinkable bottles had white bodies. Static inspection also found a potion color path returning constant white. The tested splash and lingering definitions left those two items looking unchanged.
+
+Tested each pack separately on Windows release 1.26.71.1, local flat survival worlds with experiments off and keyboard and mouse. The potion demo needs stable `@minecraft/server` 2.12.0 and its RP. It leaves player definitions, scoreboards and UI files untouched. The signal represents the current player's main hand. For two simultaneous stacks of one item ID see [Solwing](#solwing). Other devices, remote players, pack combinations and the lifetime of temporaries across versions remain unverified.
 
 ## 11. Block items, 3D icons, animated items
 

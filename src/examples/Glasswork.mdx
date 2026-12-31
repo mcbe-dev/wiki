@@ -1,0 +1,35 @@
+```js
+export function showPotion(player, stack) {
+  if (stack?.typeId !== 'minecraft:potion') return;
+  const effect = stack.getComponent('minecraft:potion')?.potionEffectType;
+  const id = effect?.id.replace(/^minecraft:/, '') ?? '';
+  const colors = { water: 1, fire_resistance: 2, healing: 3, poison: 4 };
+  const color = colors[id.replace(/^(long|strong)_/, '')] ?? 0;
+  const variant = id.startsWith('long_') ? 16 : id.startsWith('strong_') ? 32 : 0;
+  const badge = /moon|달빛/i.test(stack.nameTag ?? '') ? 64 : 0;
+  const code = color + variant + badge;
+  player.playAnimation('animation.aw_glasswork.signal', {
+    controller: 'aw_glasswork_' + code,
+    blendOutTime: 0,
+    stopExpression: 'v.aw_glass_code = ' + code + '.0; return 1.0;'
+  });
+}
+```
+
+```json
+{
+  "parent_setup": "t.aw_glass_temp = v.aw_glass_code ?? 0.0;",
+  "pre_animation": ["v.aw_glass_local = t.aw_glass_temp ?? 1.0;"]
+}
+```
+
+```json
+{
+  "textures": ["Array.aw_tones[math.mod(v.aw_glass_local,16)]"],
+  "part_visibility": [
+    { "long": "math.mod(math.floor(v.aw_glass_local / 16),2)" },
+    { "strong": "math.mod(math.floor(v.aw_glass_local / 32),2)" },
+    { "moon": "v.aw_glass_local >= 64" }
+  ]
+}
+```
