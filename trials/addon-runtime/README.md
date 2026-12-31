@@ -38,6 +38,10 @@
 
 [Trilock](trilock/README.md)의 세 표시등에 자재 보유 상태를 저장했다. [별도 HUD 실험](results/trilock.json)에서는 같은 종류의 아이템에서 RGB 세 값을 읽어 다른 아이콘을 표시했다.
 
+## stepcast
+
+[Stepcast](stepcast/README.md)로 직선 계단 세 단을 네 방향에서 오르내렸다. [이동 좌표와 판정](results/stepcast.json)에서는 중심 레이 하나로 실제 발 높이를 결정하기 어려운 지점을 구분했다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

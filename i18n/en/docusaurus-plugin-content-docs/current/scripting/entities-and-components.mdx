@@ -13,6 +13,7 @@ sources:
 
 import Foothold from '@site/src/examples/Foothold.mdx';
 import Shaftline from '@site/src/examples/Shaftline.mdx';
+import Stepcast from '@site/src/examples/Stepcast.mdx';
 
 ## Entities and players
 
@@ -110,6 +111,47 @@ On interruption check both the flag and the top of the block underfoot. The [`sh
 The sample does not extend existing Slow Falling. It distinguishes top and bottom halves for oak, spruce and smooth stone slabs only. Stairs and unknown shapes occupy a full cell in the model. Entity collisions, protruding special blocks, shafts deep enough to outlast the effect, touch and remote servers remain untested.
 
 [Position and damage by tick](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shaftline.json) · [Reproduction and velocity controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/README.md)
+
+## Follow the player's view up and down stairs
+
+**A single downward ray through the center of the player cannot determine standing height on stairs.** Use the view direction to pick a lane. Separately check whether the player's footprint overlaps the high tread.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, `@minecraft/server` 2.12.0, keyboard and mouse. The trial dropped the player onto straight oak stairs at Y=64 and waited 15 ticks. All four orientations gave the same results.
+
+| Position measured from the low edge toward the high side | Downward ray `faceLocation.y` | Surface Y at that point | Standing feet Y |
+| --- | --- | --- | --- |
+| 0.10 | 0.5 | 64.5 | 64.5 |
+| 0.19 | 0.5 | 64.5 | 64.5 |
+| 0.21 | 0.5 | 64.5 | **65** |
+| 0.90 | 0 | 65 | 65 |
+
+The high sides for `weirdo_direction` values 0, 1, 2 and 3 were +X, −X, +Z and −Z. The function takes a downward ray hit at the same X and Z as the player's feet. A half-width of 0.30 reproduces this table on one straight oak stair. Exactly 0.20 and feet overlapping other blocks were not tested with this formula.
+
+<Stepcast />
+
+### When a top face returns zero
+
+`{measured}` Downward rays at Y=64 and −20 returned `Up` and `faceLocation.y` of 0 on stone and top slabs. Bottom slabs returned 0.5. [One BlockRaycastHit path in this build](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/stepcast.md) takes the fractional part with `modff` and clears its sign. The fractional part of 1 is 0. Apply this correction only to the tested top faces. Block interaction events and other faces require separate checks.
+
+### Find six passable blocks
+
+Get the [Stepcast cleat](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/stepcast) with `/give @s stair:stride`. Stand in the center of a block and use it while facing a cardinal direction. The lab version changes the terrain and belongs in a fresh disposable world.
+
+| Approach the stairs | Look back from the top | Low ceiling |
+| --- | --- | --- |
+| ![Facing the staircase](/img/rendering/stepcast/approach.png) | ![The starting point seen from the top](/img/rendering/stepcast/summit.png) | ![A block at head level stops the trip](/img/rendering/stepcast/refused.png) |
+
+1. The [path code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/path.js) divides the lane and height into half-blocks. Every 0.25 blocks, find the highest surface within 0.32 blocks forward or back. That half-width includes a small margin. Require support under the center as well.
+2. Allow at most half a block of rise or drop per move. Move up before advancing and advance before moving down. Require two clear blocks of headroom throughout each segment.
+3. Check the entire path before moving and recheck the next segment each tick. Stop on a conflicting terrain change, an item switch or sneaking.
+
+`{measured}` All eight runs up and down three oak stairs in four directions covered six blocks in 24 ticks. Spruce and stone brick stairs also worked uphill. The tool refused a wall, a full-block step, a stone at head height, a hole, the back or side of a stair, an upside-down stair and an outer corner before moving. Inserting a wall at Z=4 during travel stopped the player at Z=3.5. Removing the floor there stopped the player at Z=3.75.
+
+The 35 conditions yielded 16 arrivals, 15 refusals before movement and four interruptions. The wall and sneak trials each needed a retry after a missing tool event. Those two inputs and one failed request to send the stop key are excluded from the count.
+
+The sample chooses the distance, alignment tolerance and corner exclusion. It supports a limited block list. Diagonal travel, entity collisions, riding, mobile and remote multiplayer remain untested.
+
+[Heights and rays](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast-heights.json) · [Movement log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast.json) · [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/README.md)
 
 ## Teleporting a vehicle with a coordinate form
 
