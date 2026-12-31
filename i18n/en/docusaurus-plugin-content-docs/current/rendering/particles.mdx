@@ -1073,6 +1073,22 @@ The parent set `v.span = -2;`. On the [transfer board](/img/rendering/cirrus/tes
 
 **Another effect that only reads the name can pick up a previous value.** Of seven rows, only B wrote −1 and E wrote −3. The others only read. D used a separate name. Row C moved one block in [forward order](/img/rendering/cirrus/check-relay.png) and three with the controller's `particle_effects` [listed in reverse](/img/rendering/cirrus/check-back.png). D stayed at zero both times. With [another actor of the same type](/img/rendering/cirrus/check-again.png), even the first row moved three blocks. Avoid relying on the lifetime of a temporary. Have both effects read a synchronized property or give each the same known offset.
 
+**When a child needs the random position of its parent particle**, the position picked by `minecraft:emitter_shape_disc` cannot be read, so write the disc distribution yourself as an expression in `minecraft:emitter_shape_point`. Pass `v.particle_random_1` and `v.particle_random_2` to the child, and the same expression gives the same position again. This is a disc of radius 1024. `{single report}`
+
+```json
+{
+  "minecraft:emitter_shape_point": {
+    "offset": [
+      "1024 * math.sqrt(v.particle_random_2) * math.sin(v.particle_random_1 * 360)",
+      0,
+      "1024 * math.sqrt(v.particle_random_2) * math.cos(v.particle_random_1 * 360)"
+    ]
+  }
+}
+```
+
+One opinion is that passing the random values through temporaries is widely used and has never broken, but as measured above another effect's value can be read, so give the temporaries unique names. To avoid temporaries, a suggestion is to make several events holding precomputed random values and run one at random, which sets the same values on the parent and the child. `{unverified}`
+
 See the [static trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/cirrus.md) and [screen readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/cirrus.json). Player overrides, remote clients and mobile remain untested.
 
 import SpawnCoords from '@site/src/examples/SpawnCoords.mdx';
