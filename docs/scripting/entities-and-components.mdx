@@ -12,6 +12,7 @@ sources:
 ---
 
 import Foothold from '@site/src/examples/Foothold.mdx';
+import Shaftline from '@site/src/examples/Shaftline.mdx';
 
 ## 엔티티와 플레이어
 
@@ -70,6 +71,45 @@ for (const skeleton of overworld.getEntities({ type: "minecraft:skeleton" })) {
 <Foothold />
 
 검사 폭은 이 예제에서 정한 중심 좌우 0.38칸이다. 앞뒤로는 블록 중심에서 0.1칸 안에 서야 한다. 반 블록, 울타리, 액체와 미등록 블록을 모두 거절하며 다른 엔티티와의 충돌은 검사하지 않는다. 원격 서버, 다른 빌드, 청크를 넘는 장거리 이동은 확인하지 않았다. [틱별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [재현 방법](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## 원목까지 견인하고 공중에서 줄 풀기
+
+**도착은 원목과 발 위치로 확인한다.** 견인 도중 `isOnGround` 하나로 줄을 풀어도 되는지 판정하면 추락 피해를 받을 수 있다. 착지했는데도 이탈로 판정한 경우도 있었다.
+
+| 원목을 조준한 뒤 사용 | 줄을 감는 동안 | 반대편에서 내려다본 출발점 |
+| --- | --- | --- |
+| ![검정과 노랑 사이의 원목을 조준](/img/rendering/shaftline/mine.png) | ![원목 위로 뻗은 주황색 줄](/img/rendering/shaftline/reel.png) | ![도착한 원목 위에서 내려다본 갱도](/img/rendering/shaftline/arrival.png) |
+
+[갱도 견인기 예제](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/shaftline)에서는 `/give @s shaft:reel`로 도구를 받고 땅 위에 서서 참나무·가문비나무·짙은 참나무 원목을 조준한다. 껍질을 벗긴 종류도 허용한다. 사용하면 원목의 윗면 중앙으로 이동한다. 웅크리거나 다른 슬롯을 선택하면 멈춘다.
+
+영문 작업대 검색창에서 `shaft`를 찾으면 철 주괴 2개, 구리 주괴 2개, 실 1개로 만들 수 있다. 처음에는 제작 결과가 `item.shaft:reel`로 표시되고 검색해도 나오지 않았다. `minecraft:display_name`에 번역 키를 지정한 뒤 [검색과 재료 자동 배치](/img/rendering/shaftline/craft.png)를 확인했다.
+
+1. 발보다 1.62칸 위에서 시선 방향으로 블록 레이를 쏜다. 처음 맞은 블록이 대상 원목이어야 한다. 수평 거리가 2칸 이상이고 높이 차가 8칸 이내이며 도착점까지 직선거리가 14칸 이내여야 한다.
+2. 높은 쪽보다 0.12칸 위에서 모서리를 넘도록 경로를 꺾는다. 이동할 각 선분과 블록의 교차를 검사한다. 이때 블록의 범위를 수평으로 0.33칸, 아래로 1.84칸 늘려 발 좌표가 지나가면 몸이 닿는 곳까지 포함한다.
+3. 출발 전에 경로 전체를 검사한 뒤 매 틱 다음 구간과 착지 공간, 원목 종류를 다시 확인하고 최대 0.42칸씩 `tryTeleport`한다. 마지막 이동 다음 틱에 목표 중심까지 거리 0.15칸 이내, 발 높이 오차 0.01칸 이내인지 확인한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, BP·RP 한 쌍, `@minecraft/server` 2.12.0, 마우스와 키보드에서 시험했다.
+
+| 조건 | 결과 |
+| --- | --- |
+| 수평 9칸, 위로 6칸 또는 아래로 6칸 | 각각 30번 이동해 도착했다. 대각선의 껍질 벗긴 짙은 참나무 원목도 30번 이동했다. |
+| 발 높이에 참나무 반 블록 배치 | 아래쪽 반 블록은 24번 이동해 도착했다. 같은 칸의 위쪽 반 블록과 계단은 출발 전에 멈췄다. |
+| 돌벽, 돌 표적, 착지점의 낮은 천장, 중간 돌출부, 거리 초과 | 다섯 조건 모두 한 번도 이동하지 않았다. |
+| 이동 중에 벽 추가, 원목 제거 | 각각 18회, 14회 이동한 뒤 멈췄다. 추가된 벽은 Z=6에서 시작했고 발 중심은 Z=5.522였다. |
+
+### 공중에서 지면 플래그 확인하기
+
+`{실측}` 평지에서 Y=64에서 69로 한 번 옮겼다. 발밑은 공기였지만 직후와 1·2틱 뒤에도 `isOnGround`가 참이었다. 3틱 뒤 Y=68.922에서 거짓이 됐다. 반대로 원목 위 `(0.5, 69, 9.5)`에서는 정확히 도착하고도 판정 순간에는 거짓이었다. [이 빌드의 읽기 함수](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shaftline.md)는 지면 플래그를 조회한다. 이 지연을 일정한 틱 수로 가정하지 않는다.
+
+중단 시에는 지면 플래그와 발밑 블록의 윗면을 함께 확인한다. 아래의 [`shape`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/route.js)는 공기면 값을 반환하지 않고 다른 블록은 칸 안에서 차지하는 높이의 하한과 상한을 반환한다. 예를 들어 아래쪽 반 블록은 `[0, 0.5]`다.
+
+<Shaftline />
+
+`{실측}` 17회 이동한 뒤 Y=69.202에서 슬롯을 바꿨다. 처음에는 지면 플래그가 참이라 보호를 건너뛰어 체력이 20에서 18로 줄었다. 발밑도 검사해 느린 낙하 160틱을 적용하자 체력 20으로 착지했다. 적용 직후 효과를 없앤 대조에서는 다시 낙하 피해 2가 발생했다.
+
+예제는 기존 느린 낙하 효과를 연장하지 않는다. 참나무·가문비나무·매끄러운 돌 반 블록만 위아래를 나누며 계단과 알 수 없는 모양은 한 칸으로 본다. 엔티티 충돌, 특수 블록의 돌출부, 효과가 끝날 만큼 깊은 수직갱, 터치와 원격 서버는 검증하지 않았다.
+
+[틱별 위치·피해 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shaftline.json) · [재현 절차와 속도 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/README.md)
 
 ## 좌표 입력창으로 차량과 승객 함께 옮기기
 

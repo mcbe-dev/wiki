@@ -26,6 +26,10 @@
 
 [Glasswork](glasswork/README.md)에서 철 도끼의 마법과 물약의 효과·이름에 맞춰 손에 든 모델을 교체한다. [실측 기록](results/glasswork.json).
 
+## shaftline
+
+[원목을 조준해 갱도 건너기](shaftline/README.md) · [도착 8회, 사전 거절 7회, 중단 5회](results/shaftline.json). 공중에서 견인을 중단할 때 발판을 확인한 뒤 느린 낙하를 적용했다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

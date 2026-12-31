@@ -12,6 +12,7 @@ sources:
 ---
 
 import Foothold from '@site/src/examples/Foothold.mdx';
+import Shaftline from '@site/src/examples/Shaftline.mdx';
 
 ## Entities and players
 
@@ -70,6 +71,45 @@ The [roll, vault and climb](./events.mdx#roll-vault-and-climb) example uses this
 <Foothold />
 
 The example checks 0.38 blocks on either side of center. Along the travel axis the player must start within 0.1 blocks of the cell center. It rejects slabs, fences, liquids and all unlisted blocks. It does not check collisions with other entities. Remote servers, other builds and long moves across chunks remain untested. [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## Reel a player onto a log and release midair
+
+**Check the log and the player's feet on arrival.** Relying on `isOnGround` alone cost the player health when the cable was released. It also reported a missed landing with the player at the exact destination.
+
+| Aim and use | Reel in | Look back from the log |
+| --- | --- | --- |
+| ![A log between black and yellow markers](/img/rendering/shaftline/mine.png) | ![Amber line leading to the top of the log](/img/rendering/shaftline/reel.png) | ![Looking down into the shaft from the other side](/img/rendering/shaftline/arrival.png) |
+
+In the [Shaftline sample](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/shaftline), run `/give @s shaft:reel`. Stand on the ground and aim at an oak, spruce or dark oak log. Stripped variants work too. Use the reel to move to the center of the top face. Sneak or change slots to release.
+
+Search for `shaft` in the English crafting table to make the reel from two iron ingots, two copper ingots and one string. The output initially displayed `item.shaft:reel` and a search found nothing. Setting a translation key in `minecraft:display_name` enabled [search and automatic ingredient placement](/img/rendering/shaftline/craft.png).
+
+1. Cast a block ray from 1.62 blocks above the feet along the view direction. The first block hit must be an allowed log. Require at least two blocks of horizontal travel, at most eight blocks of vertical travel and a straight-line distance of at most 14 blocks.
+2. Bend the route 0.12 blocks above the higher endpoint to clear the ledge. Check each segment against the blocks along it. Extend each block by 0.33 horizontally and 1.84 downwards so a test against the path of the feet also accounts for the body.
+3. Check the entire route before starting. Recheck the next segment, landing clearance and log type each tick, then use `tryTeleport` to move at most 0.42 blocks. On the tick after the last move, require a distance of at most 0.15 from the target and a foot height within 0.01 of the surface.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, `@minecraft/server` 2.12.0, keyboard and mouse.
+
+| Setup | Result |
+| --- | --- |
+| Nine blocks horizontally and six up or down | Both took 30 moves. A diagonal trip to a stripped dark oak log also took 30. |
+| Oak slab at foot level | With a bottom slab the player landed after 24 moves. A top slab or stairs in the same cell stopped the trip before takeoff. |
+| Stone wall, stone target, low landing ceiling, mid-route overhang or excessive range | No movement in all five cases. |
+| Insert a wall or remove the log during travel | Stopped after 18 or 14 moves respectively. The wall began at Z=6 and the center of the feet stopped at Z=5.522. |
+
+### Check the ground flag in midair
+
+`{measured}` A single lift from Y=64 to 69 left `isOnGround` true immediately and one and two ticks later despite air directly below. It became false at Y=68.922 three ticks later. In the other direction the flag was false during the arrival check at exactly `(0.5, 69, 9.5)` on top of the log. [The getter in this build](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shaftline.md) reads a ground flag. Do not assume a fixed delay.
+
+On interruption check both the flag and the top of the block underfoot. The [`shape` helper](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/route.js) returns nothing for air and the lower and upper bounds of other blocks relative to their cells. A bottom slab returns `[0, 0.5]`.
+
+<Shaftline />
+
+`{measured}` Changing slots after 17 moves at Y=69.202 initially skipped protection because the ground flag was true. Health fell from 20 to 18. Checking support and applying Slow Falling for 160 ticks brought the player down with 20 health. Removing the effect immediately caused two points of fall damage again.
+
+The sample does not extend existing Slow Falling. It distinguishes top and bottom halves for oak, spruce and smooth stone slabs only. Stairs and unknown shapes occupy a full cell in the model. Entity collisions, protruding special blocks, shafts deep enough to outlast the effect, touch and remote servers remain untested.
+
+[Position and damage by tick](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shaftline.json) · [Reproduction and velocity controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/README.md)
 
 ## Teleporting a vehicle with a coordinate form
 
