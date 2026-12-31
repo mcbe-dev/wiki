@@ -348,6 +348,32 @@ C3처럼 타고 인벤토리 키를 누르면 창은 열려도 거리에 따라 
 
 [시험 절차와 예제 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loft-box) · [좌표·창·수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loft-box.json) · [코드 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loft-box.md)
 
+import RoostCargo from '@site/src/examples/RoostCargo.mdx';
+
+### 원점과 좌석을 고정한 보관함
+
+**한 엔티티에서 원점과 좌석 `[0, 5.3, 2.3]`을 모두 지켜야 한다면, 물건을 옮길 때만 열쇠로 별도 메뉴를 연다.** [전망대 한 대](/img/rendering/roost/lab-tower.png)에 그대로 탄 채 [열쇠](/img/rendering/roost/guide-key.png)를 사용했다. [사과 7개 꺼내기](/img/rendering/roost/guide-take.png)를 누르자 [단축바 세 번째 칸](/img/rendering/roost/guide-carrying.png)에 들어왔다. 다시 열면 [넣기](/img/rendering/roost/guide-store.png)가 뜬다. 빵 3개도 같은 방법으로 옮겨 [둘 다 보관함에 있는 상태](/img/rendering/roost/guide-both.png)를 확인했다. `{실측}`
+
+| 조작 | 관측 |
+| --- | --- |
+| 원래 좌석에서 인벤토리 키 | 생존 6회와 크리에이티브 2회 모두 477–527ms 후 닫혔다. 그중 스크립트로 열림·닫힘을 함께 기록한 6회는 9–10틱 차이였다. |
+| 원점을 3블록 올리고 좌석 Y를 2.3으로 줄인 대조군 | [생존](/img/rendering/roost/lab-raised-survival.png) 95틱, [크리에이티브](/img/rendering/roost/lab-raised-creative.png) 258틱 후 직접 Esc를 누를 때까지 열려 있었다. |
+| 원래 좌석에서 열쇠 사용 | 첫 시험은 메뉴 요청 후 약 18.48초 뒤에 눌러도 옮겨졌다. 열기 전 → 꺼낸 뒤 → 다시 넣은 뒤의 사과 수는 보관함과 플레이어 순으로 `[7, 0] → [0, 7] → [7, 0]`이었다. |
+
+인벤토리 키로 여는 기본 창의 거리 제한을 끄는 설정은 확인하지 못했다. 이 예제에서는 [`ActionFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable)로 묶음별 버튼을 만든다. 보관 장소는 탑승물의 실제 `minecraft:inventory` 27칸이다. 기본 창의 끌어서 놓기나 묶음 나누기는 제공하지 않는다.
+
+[예제 생성 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roost)에서 `guide` BP와 RP를 적용한다. 치트를 켠 빈 시험 월드에서 Y=63에 바닥을 준비하고, 근처에 다른 `roost:fixed`가 없는 상태로 한 번만 실행한다. 네 번째 명령이 보관함 첫 칸을 덮어쓴다.
+
+<RoostCargo />
+
+1. 열쇠를 들고 공중에 사용한다. 플레이어 명령 `/scriptevent roost:open cargo`로도 열 수 있다. 번호는 **보내는 쪽**의 칸을 1부터 센다.
+2. [메뉴 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/menu.js)는 응답을 받은 뒤 `minecraft:riding`의 `entityRidingOn.id`를 다시 비교한다. [이동 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/cargo.js)는 원래 칸의 종류·수량·겹치기 가능 여부를 재검사하고 빈칸에만 [`moveItem`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable)을 한 번 호출한다.
+3. 창을 연 사이 사과를 7개에서 6개로 바꾸거나 플레이어를 내렸을 때는 이동하지 않았다. 취소하거나 받는 쪽에 빈칸이 없어도 마찬가지였다. 예제는 이름·설명·동적 속성·잠금·사망 시 유지 표시가 없는 사과와 빵만 다룬다. 공유 창고라면 응답 시점에도 소유자나 권한을 검사한다.
+
+Windows 정식판 1.26.71.1 한국어 로컬, 키보드·마우스, 정지한 탑승물, 월드별 BP·RP 한 쌍, 실험 기능 꺼짐. `@minecraft/server` 2.12.0을 썼고 `@minecraft/server-ui`는 2.0.0을 선언했으나 로그에는 2.4.0으로 올라갔다. 폼 이동은 생존에서 시험했다. 움직이는 탈것, 터치, 패드, 원격 서버와 여러 플레이어의 동시 접근은 미측정이다.
+
+[입력별 창과 패킷](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost.json) · [틱과 수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost-content.txt) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roost.md)
+
 ## 4. 실측 요약 (1.26.63 모바일, 2026-11-14)
 
 | 확인한 것 | 결과 |

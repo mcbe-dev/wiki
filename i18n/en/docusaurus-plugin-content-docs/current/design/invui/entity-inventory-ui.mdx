@@ -348,6 +348,32 @@ With `[5.58, 0.4, 0]` unchanged, moving only the entity's X to 0.9 made the scre
 
 [Reproduction and generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loft-box) · [Positions, screens and counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loft-box.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loft-box.md)
 
+import RoostCargo from '@site/src/examples/RoostCargo.mdx';
+
+### Roost cargo
+
+**If one entity must keep its origin and seat at `[0, 5.3, 2.3]`, use a key to open a separate cargo menu.** While riding [one tower](/img/rendering/roost/lab-tower.png), we used the [key](/img/rendering/roost/guide-key.png) and chose [Take 7 apples](/img/rendering/roost/guide-take.png). They appeared in the [third hotbar slot](/img/rendering/roost/guide-carrying.png). Reopening the menu offered [Store](/img/rendering/roost/guide-store.png). We also moved three loaves and saw [both stacks in the tower](/img/rendering/roost/guide-both.png). `{measured}`
+
+| Input | Observation |
+| --- | --- |
+| Inventory key on the original seat | The screen closed after 477–527 ms in six Survival and two Creative attempts. Six attempts also logged both script events, 9–10 ticks apart. |
+| Control with the origin raised three blocks and seat Y reduced to 2.3 | It stayed open until we pressed Esc after 95 ticks in [Survival](/img/rendering/roost/lab-raised-survival.png) and 258 ticks in [Creative](/img/rendering/roost/lab-raised-creative.png). |
+| Cargo key on the original seat | In the first run we selected a button about 18.48 s after the request and the transfer succeeded. Apple totals in the tower and player inventories went from `[7, 0]` to `[0, 7]` and back to `[7, 0]`. |
+
+We found no setting that disabled the distance check on the built-in screen. The example uses [`ActionFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable) to present one button per stack. The mount's real 27-slot `minecraft:inventory` stores the items. The form has no drag-and-drop or split-stack controls.
+
+[Build and activate](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roost) the `guide` BP and RP. Use a fresh test world with cheats on, a floor at Y=63 and no other `roost:fixed` nearby. Run these commands once. The fourth command overwrites the tower's first slot.
+
+<RoostCargo />
+
+1. Hold the key and use it in the air. A player can also run `/scriptevent roost:open cargo`. Numbers count slots on the **sending side**, starting at one.
+2. After the response, the [menu](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/menu.js) rechecks `entityRidingOn.id` on `minecraft:riding`. The [transfer](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/cargo.js) rechecks type, count and stack compatibility in the original slot. It calls [`moveItem`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable) once, targeting an empty slot.
+3. Changing the apple count from seven to six or ejecting the player while the form was open prevented the move. Canceling or filling every destination slot also left the stacks alone. The example accepts apples and bread without a custom name, lore, dynamic properties, a lock or keep-on-death. For shared storage, check ownership or permissions again when the response arrives.
+
+Windows retail 1.26.71.1, Korean local world, keyboard and mouse, stationary mount, one BP/RP pair per world, experiments off. The pack requested `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.0.0. The log shows the UI module promoted to 2.4.0. We tested form transfers in Survival. Moving vehicles, touch, controllers, remote servers and concurrent players remain untested.
+
+[Window and packet data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost.json) · [Ticks and counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost-content.txt) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roost.md)
+
 ## 4. Test summary (1.26.63 mobile, 2026-11-14)
 
 | Checked | Result |

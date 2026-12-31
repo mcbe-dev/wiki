@@ -3067,3 +3067,10 @@ Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, �
 
 - a와 b는 폐기할 크리에이티브 월드 전용이다. 원점 근처에서 혼자 `/scriptevent sconce:lab start`를 한 번 실행한다. (-6,130,-6)부터 (6,137,6)까지 빈 공간에 석실을 만들고 카메라를 옮긴다. 9개 순서가 끝나면 `/scriptevent sconce:lab sconce:two` 등으로 다시 표시한다. `/scriptevent sconce:lab clear`는 카메라만 해제한다. a는 one이 루트, b는 two가 루트다.
 - guide의 Sconce.mcpack에는 측정 명령만 있다. 같은 석실을 `/fill -6 130 -6 6 137 6 smooth_stone hollow`로 만든 뒤 (0,132,0)에 발광석을 두고 실내에서 겨눈다. 정오에 지붕 위 (0,139,0)에 돌을 두고 밖에서도 측정한다. `/scriptevent sconce:read`의 각 쌍은 전체/하늘빛이다. 로드하지 못한 칸은 `-`로 표시한다.
+
+## roost
+
+[원점과 좌석을 고정한 보관함](../../docs/design/invui/entity-inventory-ui.mdx#roost-cargo) · [사용과 시험](roost/README.md) · [창과 폼](results/roost.json) · [이벤트와 수량](results/roost-content.txt) · [네이티브](../../native-notes/addon-runtime/roost.md)
+
+- `node trials/addon-runtime/roost/build.mjs guide roost-demo`로 예제 BP·RP를 만든다. 빈 시험 월드에서 `roost:fixed`를 한 대 소환해 `[0,5.3,2.3]`에 탄다. `roost:key`를 사용하면 사과나 빵 한 묶음을 실제 보관함의 빈칸으로 옮길 수 있다. 초기 설정용 `replaceitem`은 대상 첫 칸을 덮어쓴다.
+- Windows 정식판 1.26.71.1 로컬에서 원래 좌석의 기본 창은 생존 6회·크리에이티브 2회 모두 닫혔다. 원점 보정 대조 2회는 직접 닫았다. 별도 폼은 수량이 달라지거나 플레이어가 내렸을 때 이동하지 않았다. `lab`은 폐기할 월드만 쓴다. `node --test scripts/roost.test.mjs scripts/loft-box.test.mjs`로 두 시험을 확인한다.
