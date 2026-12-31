@@ -667,14 +667,56 @@ Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP 하나, 안정�
 #### `world.beforeEvents.entityHurt` (EntityHurtBeforeEvent)
 
 - **연혁**: 2025-12-03 프리뷰(1.21.13x / 26.0.23, server 2.6.0-beta)에 추가, 2026-02 안정판 Minecraft에서 Beta APIs로 사용 가능, 이후 @minecraft/server 2.6.0(약 1.26.10)에서 안정(2026-04-19 확인). 그 이전 stable 1.21.131 등에서는 `cannot read property 'subscribe' of undefined`이었고 대안은 `damage_sensor`/player.json 편집. `{커뮤니티 확인}`
-- **필드**: `hurtEntity`, `damage`(쓰기 가능, 저항 등 적용 후 최종값: 4뎀에 저항 IV면 0.8; 원래 데미지는 없음; 정수로 반올림된다는 보고와 좀비류는 자연 방어로 ~0.94라는 보고가 공존), `damageSource`(`cause`, `damagingEntity`, `damagingProjectile`; `/damage`나 원인 없는 스크립트 데미지는 cause undefined), `cancel`. 데미지 변경에 `system.run` 불필요.
+- **필드**: `hurtEntity`, `damage`(쓰기 가능, 저항 적용 뒤에도 실제 체력 감소와 다를 수 있음: 4뎀에 저항 IV면 0.8; 원래 데미지는 없음; 정수로 반올림된다는 보고와 좀비류는 자연 방어로 ~0.94라는 보고가 공존), `damageSource`(`cause`, `damagingEntity`, `damagingProjectile`; `/damage`나 원인 없는 스크립트 데미지는 cause undefined), `cancel`. 데미지 변경에 `system.run` 불필요.
 - **체력 관찰 시점**. 아래의 철검 시험에서는 `health.currentValue`에 피해가 이미 반영돼 있었다. 이 값에서 `event.damage`를 한 번 더 빼면 생존하는 공격도 치명적인 것으로 잘못 분류할 수 있다. 토템, 다른 리스너의 변경, `/kill`은 구분해 시험한다.
 - **취소가 막는 것/못 막는 것**: 피해와 피해자의 흉갑 소모는 막았고 공격자의 검과 활은 소모됐다(아래 실측). `/kill`의 `selfDestruct`도 취소된다는 보고가 있다. 넉백(스프린트/인챈트/메이스/투사체 포함)도 2026-03-24 프리뷰부터 막는다(2026-04, 2026-07 테스트). 화염 부여 점화(`system.run`으로 `extinguishFire`해도 반 칸 손실), 몹 어그로, 타격 시 효과, 메이스 스매시, 피격 플래시가 남는다는 보고가 있다. 취소 후 후속 피해가 허용된 조건은 아래 표 다음에 설명한다. 비생물 엔티티(마인카트, 갑옷 거치대)와 그림 타격에는 발생 안 함(MCPE-174388). 부수효과까지 막는 before 공격 이벤트는 현재 없다. `world.beforeEvents.playerItemAttackEntity`는 2.12.0-beta(1.26.60~1.26.66)와 26.70 프리뷰 23의 타입에만 있었고, 26.70 프리뷰 24에서 변경 로그 없이 빠져 26.70 정식판의 2.13.0-beta와 27.0.20 프리뷰의 2.14.0-beta에는 없다.
 - **`damage = 0` vs `cancel`**: `damage = 0`은 히트 플래시·크리티컬·넉백을 유지(넉백이 과장돼 보이면 `system.run(() => hurtEntity.clearVelocity())`), 착지 파티클 유지. cancel은 피드백이 늦고 다른 스크립트와 충돌할 수 있다.
 - **무적 프레임 버그**: before에서 `damage`를 낮추면 무적 타이머가 깨져 매 틱 데미지가 들어가던 문제는 2026-06-06 프리뷰에서 수정 확인. 1.0 미만으로 낮추면 i-frame이 생기지 않는다는 보고, i-frame 중에는 데미지를 바꾸지 않으면 이벤트 자체가 미발생한다는 보고(미해결). 바닐라에서도 i-frame 중 더 큰 데미지는 들어간다.
 - **재적용 루프**: 같은 핸들러에서 취소 후 `applyDamage`하면 무한 루프가 되므로 가드 변수 또는 DP(before에서 설정 가능)를 쓴다.
-- **활용 레시피**: 커스텀 토템(주손/보조손 토템 + `damage >= currentValue`면 취소, `system.run`에서 슬롯 비우고 `setCurrentValue`), 낙하 무효(`damageSource.cause === "fall"`이면 `damage = 0`/cancel), 화염 무효(`fireTick`, `fire`, `lava`는 별개 cause), 태그 기반 무적, 팀 데미지(양쪽 `team:` 태그 비교, 캐시 불필요), 근접 데미지 배율(`ev.damage += 5`), 공격 비활성(`damagingEntity instanceof Player` + 주손 확인), 슬라임을 마그마 큐브로 변환(치명 취소 후 다음 틱 교체), 커스텀 사망(취소하고 관전 모드로 바꾼 뒤 인벤토리를 컨테이너 엔티티로 옮기고 무덤 위치를 DP에 저장), 선인장 데미지 무효(cause `"contact"`이고 `damagingEntity`가 없으면 취소; 마그마 블록과 달콤한 열매 덤불도 함께 막힌다), 팬텀 무해화, 서버 검증 근접 공격(취소한 뒤 사거리를 검사하고 `system.run`에서 `applyDamage`). 피해량을 키우면 토템을 뚫는다는 보고 `{미검증}`.
-- **유효 체력 측정**: 리스너를 걸고 `applyDamage(x, {cause})`를 호출한 뒤 `event.damage`를 기록하고, 취소한 다음 해제. effectiveHP = health / (dealt/input).
+- **활용 레시피**: 커스텀 토템(주손/보조손 토템 + 호출 전 체력과 효과를 별도로 추적해 치명타를 판정한 뒤 취소, `system.run`에서 슬롯 비우고 `setCurrentValue`), 낙하 무효(`damageSource.cause === "fall"`이면 `damage = 0`/cancel), 화염 무효(`fireTick`, `fire`, `lava`는 별개 cause), 태그 기반 무적, 팀 데미지(양쪽 `team:` 태그 비교, 캐시 불필요), 근접 데미지 배율(`ev.damage += 5`), 공격 비활성(`damagingEntity instanceof Player` + 주손 확인), 슬라임을 마그마 큐브로 변환(치명 취소 후 다음 틱 교체), 커스텀 사망(취소하고 관전 모드로 바꾼 뒤 인벤토리를 컨테이너 엔티티로 옮기고 무덤 위치를 DP에 저장), 선인장 데미지 무효(cause `"contact"`이고 `damagingEntity`가 없으면 취소; 마그마 블록과 달콤한 열매 덤불도 함께 막힌다), 팬텀 무해화, 서버 검증 근접 공격(취소한 뒤 사거리를 검사하고 `system.run`에서 `applyDamage`). 피해량을 키우면 토템을 뚫는다는 보고 `{미검증}`.
+
+import Fortitude from '@site/src/examples/Fortitude.mdx';
+
+#### 한 번에 쓰러뜨리는 데 필요한 피해량
+
+**한 방에 쓰러지는지 판정하려면 같은 조건의 새 표적에 실제 피해를 한 번씩 주고 사망을 확인한다.** 체력 20에 다이아몬드 방어구 한 벌을 입힌 표적은 입력 35에서 체력 0.75가 남고 36에서 죽었다. 입력 10을 취소하며 읽은 피해는 3이었다. 이 비율로 계산하면 약 66.67까지 필요하다고 잘못 예측한다.
+
+![실험판의 표적 세 개에 추정값, 생존 입력과 사망 입력이 표시된다. 가운데 다이아몬드 장비는 35에서 생존하고 36에서 사망했다.](/img/design/addon-runtime/fortitude/armor.png)
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, Fortitude BP·RP 한 쌍, 안정판 `@minecraft/server` 2.12.0. 원인은 `EntityDamageCause.none`으로 고정했다. 추정값은 **피격 전 체력 × 10 ÷ 취소할 때 읽은 피해**다. 피해 열은 입력 10의 이벤트 값이다. 생존과 사망은 각각 새 표적에 취소 없이 한 번 가한 인접한 정수 입력으로 세 번씩 확인했다. `hasitem`으로 장비 각 부위를 검사했다. 마지막 열은 같은 표적에 10틱마다 10씩 가해 사망하기까지의 횟수다.
+
+| 표적 | 피해 | 추정값 | 생존 → 사망 | 10씩 맞은 횟수 |
+| --- | ---: | ---: | ---: | ---: |
+| 체력 20 | 10 | 20 | 19 → 20 | 2 |
+| 현재 8, 최대 20 | 10 | 8 | 7 → 8 | 1 |
+| 철 흉갑 | 9.52 | 21.01 | 21 → 22 | 3 |
+| 다이아몬드 방어구 한 벌 | 3 | 66.67 | 35 → 36 | 7 |
+| 저항 II | 6 | 33.33 | 33 → 34 | 4 |
+| 저항 II와 흡수 I | 6 | 33.33 | 39 → 40 | 4 |
+| 흡수 I | 10 | 20 | 23 → 24 | 3 |
+| `damage_modifier: -3` | 7 | 28.57 | 22 → 23 | 3 |
+| `damage_multiplier: 0.5` | 5 | 40 | 39 → 40 | 4 |
+| 철 흉갑과 저항 II | 5.712 | 35.01 | 35 → 36 | 4 |
+
+**한 방과 연타를 나눠 설계한다.** 다이아몬드 한 벌을 입으면 36 한 번에 죽지만 10씩 나눠 맞으면 여섯 번째에도 체력 2가 남았다. 흡수 I는 10씩 맞을 때 체력이 14, 4, 0 순이었다.
+
+- **공격 종류와 크기를 맞춘다.** 다이아몬드 장비에서 입력 10과 20의 이벤트 피해는 3과 8이었다. 원인을 `magic`으로 바꾸면 입력 10이 그대로 10이었다. 고정값 3을 빼는 표적도 입력이 커질수록 감소 비율이 작아진다.
+- **체력은 호출 전에 저장한다.** 현재 체력 8에 입력 10을 주자 `before` 안에서는 −2, 취소하고 돌아온 뒤에는 8이었다. 흡수 I에 취소 없이 10을 주자 `before`의 체력은 10, `after`는 14였다. 양쪽 이벤트의 피해는 모두 10이었다. 이때 실제 체력 감소는 6이다.
+- **직전 피격을 분리한다.** 맨몸에 5를 준 다음 9틱 뒤에 다시 5를 주면 반환값은 `true`여도 두 번째 이벤트가 없었다. 8을 주면 추가분 3만 잡혔다. 10틱 뒤에는 각각 5와 8이 잡혔다. 같은 틱에 먼저 10을 취소하고 같은 양을 다시 준 흡수 I 표적은 체력 14로 끝났다.
+
+**방어 수치를 이미 알고 있다면** 아래 방어 공식에 후보 입력을 하나씩 넣어 본다. 철 흉갑은 방어 6과 강인함 0, 다이아몬드 한 벌은 20과 8을 넣었다. 철 흉갑과 저항 II를 함께 쓸 때는 결과에 0.6을 곱했다. 이 세 조건의 단발 72건에서 계산값과 이벤트 피해의 차이는 모두 0.00001 미만이었다. 같은 입력을 반복한 경우도 포함한다. 이 계산에는 흡수와 사용자 센서를 넣지 않았다.
+
+**아래 코드는 연습용 표적에서만 사용한다.** 일반 실행 구간에서 `sampleHit(dummy, 10, EntityDamageCause.none)`을 호출한다. 지정한 표적의 이벤트만 취소하고 호출이 끝나면 즉시 구독을 해제한다. 저항 V는 피해 0, `deals_damage: "no"`는 이벤트가 없어 둘 다 추정값을 비운다. 취소한 일반 표적에서도 반환값이 `true`였으므로 성공 여부만으로 체력 감소를 판단하지 않는다.
+
+같은 팩에서 먼저 등록한 리스너가 피해를 2로 바꾸면 아래 함수도 2를 읽어 100으로 추정했다. 먼저 취소한 경우에도 아래 리스너는 실행됐고 `priorCancel`이 `true`여서 추정값을 비웠다. 값을 바꾼 리스너까지 자동으로 알아내지는 못한다.
+
+<Fortitude />
+
+두 팩을 켜고 빈 평지에서 `/scriptevent aw:fortitude start`를 실행한다. [입력 10](/img/design/addon-runtime/fortitude/demo.png)과 `low`로 바꾼 [입력 4](/img/design/addon-runtime/fortitude/low.png)를 비교한다. 오른쪽 표적은 항상 3을 빼므로 추정값이 28.57에서 80으로 바뀐다. `clear`로 치운다. [보통·흡수·고정 감소](/img/design/addon-runtime/fortitude/boundary.png)와 [남은 체력·저항·흡수](/img/design/addon-runtime/fortitude/effects.png)의 실제 경계는 별도 실험판에서 측정했다.
+
+[실험 팩과 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#fortitude) · [측정 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fortitude.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fortitude.md)
+
+실제 플레이어와 토템, 여러 팩의 처리 순서, 모바일과 원격 서버의 사망 경계는 확인하지 않았다.
 
 import AllyDamage from '@site/src/examples/AllyDamage.mdx';
 
@@ -703,7 +745,7 @@ Windows 로컬은 실험을 끄고 소를 공격자로 지정해 피해 4를 요
 #### `applyDamage`, 무적 프레임, 방어
 
 - **`entity.applyDamage(amount, {cause, damagingEntity, damagingProjectile})`**: `cause`는 문자열이 아니라 `EntityDamageCause.projectile` 같은 enum. cause가 projectile이면 `damagingProjectile` 필요(없으면 오류; Mojang은 버그/미구현으로 보고 MCPE 신고 요청). 데미지 이벤트와 하드코딩된 0.5초 i-frame을 유발해 근접 직후 추가 데미지는 원래 데미지보다 크지 않으면 삼켜진다. 작은 값은 1로 올림, 방어구는 이미 처리됨, 체력 직접 설정은 i-frame을 우회하지만 킬 귀속이 사라진다. `health.setCurrentValue(health.currentValue + 1)`은 데미지 이벤트를 일으키지 않는다 `{단일 보고}`. cause `override`는 i-frame과 방어구/저항을 모두 무시. 엔더 드래곤은 `applyDamage`가 다중 파트 로직에 막히므로 health 컴포넌트로. 일부 엔티티와 원인(질식 포함)에서는 `applyDamage`가 false를 반환하고 `/damage`도 실패한다. `{ damagingEntity: player }`로는 안 되고 `{ damagingProjectile: player }`로는 됐다는 단일 보고가 있다.
-- **i-frame**: 10틱 창. 스크립트에서 몹별 마지막 피격 틱을 추적. 피격 애니메이션만 재생하는 API 없음.
+- **i-frame**: 10틱 창. 스크립트에서 몹별 마지막 피격 틱을 추적. 피격 애니메이션만 재생하는 API 없음. [5와 8을 연속으로 입력한 실측](#measuring-lethal-damage-in-one-hit)에서 간격 9틱과 10틱을 비교했다.
 - **방어 공식**(역설계): `dmg * (1 - min(20, max(def/5, def - 4*dmg/(toughness+8)))/25)`, 저항은 레벨당 20%(5레벨 면역). 방어 수치는 `equippable.totalArmor`/`totalToughness`(플레이어만). 개별 갑옷 아이템의 방어 수치는 읽기 불가.
 - **커스텀 PvP(구버전 방식)**: 나약함 효과로 바닐라 데미지를 무효화하고 직접 데미지/넉백 적용(1.18.0 stable에서도 동작), 또는 무기 JSON 데미지 0 + 스크립트 치유 후 `applyDamage`. player.json `damage_sensor`는 다른 애드온과 충돌.
 - **크리티컬 판정**: hurt 이벤트로는 불가하고 `entityHitEntity`에서 `isFalling && !isOnGround && !isClimbing && !isInWater && !riding && !blindness && !isSprinting`(활공도 `isFalling`). 예: `https://github.com/Visual1mpact/Paradox_AntiCheat/blob/rewrite/penrose/modules/criticals.ts`

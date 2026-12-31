@@ -3031,3 +3031,13 @@ Windows retail 1.26.71.1, new local flat Creative worlds, cheats on, experiments
 
 - `node trials/addon-runtime/joint/build.mjs guide joint-demo`의 BP·RP를 켠다. `/give @s joint:north`로 받은 블록을 놓고 울타리와 돌을 붙인다. 8칸 이내에서 겨냥해 `/scriptevent joint:read look`을 실행한다. 판독기는 복사한 허용 규칙과 현재 북·동·남·서 상태를 본인에게만 알린다.
 - Windows 정식판 1.26.71.1의 로컬 평지에서 7개 중앙 블록과 10가지 이웃을 두 순서로 배치하고 4시점에 읽었다. `survey`는 폐기 세계 전용이다. `node --test scripts/joint.test.mjs`로 스크립트와 원본 화면 14장을 대조한다.
+
+## fortitude
+
+[한 방 사망과 연속 피해](../../docs/scripting/events.mdx#measuring-lethal-damage-in-one-hit) · [생성기](fortitude.mjs) · [기록 및 필드 설명](results/fortitude.json) · [네이티브](../../native-notes/addon-runtime/fortitude.md)
+
+- Windows 정식판 1.26.71.1, 새 로컬 평지, 크리에이티브 1명, 보통 난이도, 실험 및 멀티플레이 끔. 이 BP와 RP만 사용했다. 안정판 `@minecraft/server` 2.12.0. 엔티티 형식과 최소 엔진은 1.26.70이다.
+- **시연**. `node trials/addon-runtime/fortitude.mjs Fortitude.mcaddon demo`로 만든 두 팩을 켠다. 눈앞 7칸 지점에 좌우 4칸과 높이 3칸을 비워 둔다. `/scriptevent aw:fortitude start`는 입력 10을, `/scriptevent aw:fortitude low`는 4를 취소하고 관측값을 표시한다. `/scriptevent aw:fortitude clear`로 지우거나 900틱 기다린다. [시연 코드](fortitude.js)는 플레이어나 기존 몹에 피해를 주지 않는다.
+- **실측**. `node trials/addon-runtime/fortitude.mjs fortitude-lab lab`으로 만든 팩을 콘텐츠 로그를 켠 폐기용 평지에서만 쓴다. [실험 스크립트](fortitude-lab.js)의 `start`는 게임 규칙을 바꾸고 Y=63에 바닥, Z=-5에 벽을 만든다. 명령 앞에 `/scriptevent aw:fortitude `를 붙인다. `start` 뒤 기록의 `primary`에서 `begin`의 네 번째 원소를 차례로 실행하고 매번 `done`까지 기다린다. `edges`에서 각 경계 양쪽에 새 표적을 세 번씩 쓰고 `repeat`에서는 한 표적에 10틱 간격으로 10을 최대 8회 가한다. 둘의 사망 기준은 `entityDie`다.
+- `sample none all 1 3 4 5 10 20`과 `edges` 뒤에 `board bare absorb cut`, `board iron diamond armorres`, `board low resist both`로 표를 확인한다. 판독용 표적이 측정 대상은 아니다. `clear`는 지형이나 규칙을 복원하지 않는다. 장비 컴포넌트가 없는 표적은 명령으로 장착했고, 최종 월드의 각 장비 조건에서 첫 표적은 `hasitem`으로 확인했다.
+- B2의 570건과 예비 A3의 446건, B1의 88건은 서로 다른 실행이다. A1·A2는 엔티티 형식 오류로 제외했다. `node --test scripts/fortitude.test.mjs scripts/fortitude-guide.test.mjs`로 로그, 화면, 예제, 양쪽 언어의 표와 방어식 대조를 재검사한다.

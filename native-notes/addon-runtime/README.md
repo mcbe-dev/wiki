@@ -560,3 +560,7 @@
 ## joint
 
 [Block connection policy and the current four directions](joint.md)
+
+## fortitude
+
+[피격 전 이벤트의 피해 수치와 취소 플래그](fortitude.md)
