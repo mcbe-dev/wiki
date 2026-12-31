@@ -154,6 +154,39 @@ import BagRegion from '@site/src/examples/BagRegion.mdx';
 - JSON-shaped text, arrays with string numbers, `$x`, `#x` or parenthesized expressions as elements, and adding zero to an array failed to show the intended region. Selecting an existing array differs from computing a new one.
 - Send exactly 0 or 1. Handle missing keys and other title traffic in your pack. Constructing arbitrary coordinate triples from server text remains unverified. Two separate visibility-controlled portraits provide the right-hand preview.
 
+### Passing defaults with property_bag_for_children
+
+In a local Windows 1.26.71.1 HUD, the parent panel used the following defaults. Its child renderer showed a diamond cube (B) and a label reading `#note` showed B.
+
+```json
+{
+  "type": "panel",
+  "property_bag_for_children": {
+    "#bottom_left_block": [8, -60, 3],
+    "#top_right_block": [11, -56, 6],
+    "#note": "B"
+  }
+}
+```
+
+- The ordinary parent `property_bag` left the child blank. With `property_bag_for_children`, even grandchildren behind an intermediate panel received B.
+- A closer parent's defaults, the child's own `property_bag` and a child view binding each replaced B with A in separate tests. An ordinary sibling bag had no effect.
+
+![Eight inheritance cases with matching shapes and labels](/img/rendering/region/inherit.png)
+
+### Showing blocks at coordinates absent from the pack
+
+The HUD title changed from 3 to 8 and back. Writing X with `[0]`, `.0`, `/0`, `:0` or `.x` appended to both corner keys left A on screen. Only the last cell selecting predefined array pairs switched A → B → A.
+
+![Array update test with X at 8](/img/rendering/region/axis8.png)
+
+With scripting, keep the renderer fixed and update the blocks it displays. The trial read five cells along each positive axis starting at the coordinates in `/scriptevent region:show -13 -60 7`. After replacing the top lapis block with gold, the next request wrote one cell. Repeating it wrote none.
+
+![First snapshot](/img/rendering/region/c.png)
+![Gold cap after another request](/img/rendering/region/edit.png)
+
+Use only a dedicated test world with empty Overworld space from (0, 280, 0) through (4, 284, 4). Both areas must be loaded. The script copies ten block IDs, maps everything else to air and omits states and entities. All players share one stage updated on request. Run `/scriptevent region:show clear` before leaving. Restarting loses the record of previous writes.
+
 ## `profile_image_renderer` and URL images from item trim text
 
 These were measured on Windows with a test pack (`UII`) that puts an address text into an item's armor trim material and draws the image at that address in each slot (2026-11-16; the game version was not recorded). The slot control is put into the `controls` of `common.item_renderer` with `modifications`, so inventory, chest and HUD hotbar slots all receive it.
