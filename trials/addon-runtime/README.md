@@ -3198,3 +3198,11 @@ Build one variant per fresh disposable world with `node trials/addon-runtime/dia
 3. Send `/scriptevent aw:aimline init`, then replace `init` with `range`, `test`, `tank`, `flow`, `clear` in order. Wait for each chat record (init, done, done, tank, done) before continuing. Stay still. The tank covers the firing range. Resistance V lasts ten minutes. If it expires, start again in a fresh test world.
 4. Compare the fixed and relay emitters, then the five player trials. Count projectile **spawn** ticks separately from target acquisition and hits. The gate is switched explicitly at the two slot changes. It does not test an automatic equipment listener. The tank source row at x=0 produces crossflow in +X. Compare displacements at the same tick in air and water. `steer` compensates only for the measured lane.
 5. For `pool` run `/fill 0 83 8 8 83 14 water` after the first flow and repeat `flow` after the water settles. Run `clear`, then `/fill -1 82 -3 9 84 15 air` and `/replaceitem entity @s slot.inventory 0 emerald 1`. Run `inventory` for `extraInventory`. Confirm the extra item with `/testfor @s[hasitem={item=emerald,location=slot.inventory}]`. Rebuild with `tank`, wait for depths and use `testshot` for `repeat`. End with `clear`.
+
+## fresh
+
+Windows 1.26.71.1, 안정 서버 모듈 2.12.0. `node trials/addon-runtime/fresh/build.mjs guide OUT`으로 만든 Fresh.mcpack을 새 실험 끔 월드에서 켠다. 네 칸을 비우고 `/scriptevent aw:fresh sample`, 한 개짜리 막대로 소 우클릭, `/scriptevent aw:fresh read`, sample 순으로 진행한다.
+
+랩은 지형과 인벤토리를 변경한다. 폐기할 빈 평지에서만 guide 대신 lab을 쓴다. `/scriptevent aw:fresh init`, 1번 칸 막대로 소 우클릭, drop 실행 후 stored를 기다린다. 게임 완전 종료 후 재접속하고 read를 실행한다. 서쪽 상자의 0 기준 4번 칸을 우클릭하고 2번에 놓은 뒤 다시 read를 실행한다. 별도 새 평지에서 pair 빌드와 Beta APIs로 pair를 실행한다. 두 랩은 같은 팩 ID이므로 함께 설치하지 않는다.
+
+[기록](results/fresh.json)의 probe는 종류, 최대 수량, 일반 쓰기 결과, 블록용 컴포넌트 유무, 값이다. merge는 종류, 두 번째 값, 병합 판정, 잔량과 슬롯 목록이다. bind는 쓰기 전후 일치 여부와 대상 종류다. 슬롯 기록은 칸, 종류, 수량, 초, 대상 키 유무다. guide는 칸, 수량, 초 또는 대상 종류다. 배열의 undefined는 null로 기록했다.

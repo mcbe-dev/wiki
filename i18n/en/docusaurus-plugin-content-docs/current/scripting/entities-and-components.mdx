@@ -530,3 +530,31 @@ A dedicated Minecraft for Windows 1.26.70.3 world used a test pack declaring sta
 The ticks are script callback receipt times. The internal command execution ticks and the exact UI close tick were not measured. A separate `/dialogue open` attempt returned a scene packet while the screen stayed in chat, so it was excluded from the UI result. The tester confirmed removal of the single probe NPC and restoration of the original world behavior-pack binding bytes and SHA-256.
 
 The [official scene properties](https://learn.microsoft.com/en-us/minecraft/creator/documents/npcdialogue?view=minecraft-bedrock-stable#scene-properties) define the condition for each hook. [RE10 V-01 a2](https://github.com/mcbe-dev/wiki/blob/a653cb9/addons/re10-probes/README.md#v-01-npc-dialogue-with-the-player-as-npc) observed automatic button close in the same build using a player in the NPC argument. The follow-up adds a right-clicked NPC and a separate ESC-only control.
+
+## Keep a freshness value on a stack without a name or lore
+
+To give a custom stack one expiry time, check `const data = stack.getComponent("minecraft:block_dynamic_properties")`. If present, write `data.set("seconds", 731)` and read `data.get("seconds")`. Put a copy retrieved from an inventory back into its slot. Consider storing one expiry timestamp to avoid updating every slot each second. We tested numeric persistence only.
+
+Windows retail 1.26.71.1, local flat world, experiments off, one BP, item format 1.26.70 and stable `@minecraft/server` 2.12.0. The ordinary custom item `fresh:key64` only specified a stick icon and maximum stack size 64. It had no custom name or lore. The number did not appear in its tooltip after restart.
+
+![Chest tooltip without the value](/img/rendering/fresh/hover.png)
+
+### Does the item need to place a block?
+
+Both custom items without block placement and both custom block items returned 731. Only one block enabled block entity storage. Vanilla apples, stone and chests lacked the component. Ordinary `stack.setDynamicProperty` threw `UnsupportedFunctionalityError` for all six definitions with maximum size 64 even at count one. Only the single-item control succeeded. See [moving a block](./dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item) for placement.
+
+### Merging and splitting
+
+For each of three custom definitions we combined three units marked 731 with two more. Two marked 731 yielded five in one slot. Two marked 732 or missing the key stayed separate. All nine outcomes matched `isStackableWith`.
+
+- Adding three to 63 left 64 and two, both marked 731. Removing an existing key allowed merging with a blank stack. Removing a missing key threw an error. Check `data.get("seconds") !== undefined` first.
+- We picked up spawned drops, moved them into a chest and closed the game. After restarting, right-clicking the three marked 731 split them into two and one, both retaining 731. The adjacent pair kept 732. A split therefore duplicates a per-stack identifier.
+- A separate world enabled Beta APIs and `@minecraft/server-gametest` 1.0.0-beta for a round trip via `transferItem` with a simulated player. Both counts and values survived. Remote trading, villager trades, mobile and other versions remain untested.
+
+![Reading the split stacks](/img/rendering/fresh/manual.png)
+
+## Remember the entity used with a single-item tool
+
+On the same retail build we right-clicked a cow holding `fresh:key1` with maximum size one. Capture the target ID string and selected slot in `world.beforeEvents.playerInteractWithEntity` and cancel the default action. In `system.run`, recheck the player, slot and tool type, call `item.setDynamicProperty("target", id)`, then `container.setItem(slot, item)`. Changing the copy alone left the slot without the ID. It matched after writing back. After dropping, picking up, storing in a chest and restarting, `world.getEntity(id)` resolved the cow.
+
+Check a unique tool identifier as well if another tool of the same type can replace it. An unloaded target may fail to resolve. Keep the ID on a transient lookup failure.
