@@ -34,6 +34,10 @@
 
 [Pantry](pantry/README.md)로 자동 제작기의 다음 결과를 읽는다. 같은 재료의 좌우 배치와 우선순위를 바꿔 [실제 제작과 비교](results/pantry.json)했다.
 
+## trilock
+
+[Trilock](trilock/README.md)의 세 표시등에 자재 보유 상태를 저장했다. [별도 HUD 실험](results/trilock.json)에서는 같은 종류의 아이템에서 RGB 세 값을 읽어 다른 아이콘을 표시했다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

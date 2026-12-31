@@ -592,6 +592,47 @@ RP만으로 `entity_alphatest_change_color`를 적용한 [대조군](/img/render
 
 Windows 정식판 1.26.71.1 로컬 평지, 생존, 실험 기능 끔, 키보드·마우스에서 각 팩을 따로 확인했다. 물약 예제에는 안정 `@minecraft/server` 2.12.0과 전용 RP가 필요하다. 플레이어 정의, 점수판, UI 파일을 수정하지 않는다. 전달값은 현재 플레이어가 선택한 주손용이다. 같은 ID인 스택들을 화면에서 동시에 구분하려면 [Solwing](#solwing)의 스택별 색을 참고한다. 다른 기기, 원격 플레이어, 다른 팩과의 조합, 임시 변수의 버전 간 유지 여부는 미확인이다.
 
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**한 아이템의 아이콘에 독립적인 표시등 세 개를 넣을 수 있다.** 세빛 광물 탐지기(`aw:trilock`)는 사용한 순간의 레드스톤 가루, 에메랄드, 청금석 보유 여부를 기록한다. 새 아이템을 만들거나 UI 파일을 바꾸지 않고, 같은 ID의 스택 여덟 개가 [서로 다른 조합](/img/rendering/trilock/trinv.png)을 동시에 보였다.
+
+![보조 손에는 빨강과 파랑, 주손에는 초록이 켜진 탐지기. 핫바에 여덟 조합과 순백색 대조군이 있다.](/img/rendering/trilock/tr2.png)
+
+- [Solwing](#solwing)처럼 최대 수량 1인 `minecraft:dyeable` 아이템을 쓴다. 16×16 아이콘과 손 모델의 PNG에 순수한 빨강, 초록, 파랑을 각각 알파 255로 칠한다. 금속 테두리는 알파 8을 썼다. 아이콘의 `default`와 `dyed`는 같은 이미지, 어태처블은 `entity_alphatest_change_color` 재질이다.
+- 각 표시등을 끌 때 해당 색 성분에 0, 켤 때 254/255를 썼다. 빨간 픽셀은 초록이나 파랑의 영향을 받지 않아 세 표시등이 따로 켜졌다. 보조 손은 아홉 번 모두 빨강과 파랑으로 유지됐다. 양손에서 모델이 돌아가는 방향 때문에 표시등 순서가 반대로 보인다.
+- 예제에서 `/give @s aw:trilock 2`를 실행한다. 빈 공간을 우클릭하면 현재 보유 상태를 주손 탐지기에 저장한다. [두 재료](/img/rendering/trilock/demoTwo.png)를 기록한 다음 청금석을 얻어도 이전 측정은 남는다. 다른 탐지기에 [세 재료](/img/rendering/trilock/demoThree.png)를 기록해 비교할 수 있다. 웅크리고 우클릭하면 표시등 하나씩 바꾸며 여덟 상태를 순환한다. 외부에서 염색하면 기록도 달라진다.
+
+#### JSON UI에서 읽기
+
+**별도 시험 팩에서는 스크립트가 쓴 색 세 성분을 HUD에서 정수 세 개로 읽었다.** 실제 스택을 쓰므로 전용 슬롯이나 아이템을 마련할 수 있을 때 쓴다. `hotbar_items`를 `collection_name`으로 지정한 스택 패널 아래에 `collection_index`가 0인 패널을 놓고 그 안에 아래 라벨을 넣으면 첫 번째 슬롯의 초록 성분이 보인다. 예를 들어 `writeBytes(container, 0, 18, 52, 86)`은 `G52`를 표시한다.
+
+<Trilock />
+
+`#item_custom_color`는 [부호 있는 ARGB](../json-ui/expressions.mdx)다. [측정한 값](/img/rendering/trilock/tp4.png)에서 `#123456`은 −15584170, `#FFFFFE`는 −2였다. **스택에 순백색을 직접 기록하면 2147483647이었다.** 이 빌드에서 RGB가 모두 255인 경로는 네 번째 성분이 0.5가 되어 상위 바이트가 127이다. 일반 막대기의 −1은 따로 숨긴다. 위 식은 부호를 정리한 다음 하위 24비트를 `#packed`에 남긴다.
+
+| 읽을 성분 | `#cell`에 연결할 정수식 |
+| --- | --- |
+| 빨강 | `(#packed / 65536)` |
+| 초록 | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| 파랑 | `(#packed - ((#packed / 256) * 256))` |
+
+**별도 HUD 그림도 바꿀 수 있었다.** 탐지기 9개의 실제 `#item_id_aux`는 전부 55967744였다. 데이터만 바꿔 [아홉 가지 아이콘](/img/rendering/trilock/tp0.png)을 [역순](/img/rendering/trilock/tp1.png)으로 전환하고 [원래 순서](/img/rendering/trilock/tp2.png)로 복원했다. 이 과정에서 [실제 슬롯의 아이템](/img/rendering/trilock/tIds.png)을 한 번씩 넣어 읽은 숫자 ID를 사용했다.
+
+1. 위 함수의 세 색에 `7`, `(id >> 8) + (aux << 2)`, `id & 255`를 쓴다. 예제는 숫자 ID 10비트와 데이터 6비트를 할당했다. 첫 성분 7은 예제의 표시용 표식이다.
+2. 위 라벨을 `inventory_item_renderer` 커스텀 컨트롤로 바꾸고 `property_bag`에 `#item_id_aux` 초기값 0을 넣는다. `#packed`까지의 바인딩만 유지한 뒤 아래 순서로 view 바인딩을 추가한다.
+3. [마시는 물약, 투척용, 잔류형](/img/rendering/trilock/tpPotions.png)도 [실제 아이템](/img/rendering/trilock/toPotions.png)과 같은 종류의 그림이 나타났다. 기본과 연장의 아이콘 자체가 같으면 이것만으로 구별되지 않는다.
+
+| 대상 속성 | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Windows 정식판 1.26.71.1 로컬 평지 생존, 실험 기능 끔, 단독 BP·RP, 안정 `@minecraft/server` 2.12.0에서 확인했다. 숫자 ID는 [대상 빌드와 팩 구성](../json-ui/renderers/item.mdx)에서 다시 확인한다. 표시용 표식만으로 아이템의 신원을 판단하지 않는다. 다른 렌더러의 임의 속성, 모바일, 원격 멀티플레이는 미확인이다.
+
 ## 11. 블록 아이템, 3D 아이콘, 애니메이션 아이템
 
 - 블록의 자동 아이템을 명시적 아이템으로 교체하려면 같은 식별자로 아이템을 만들고 `minecraft:block_placer {block, replace_block_item:true}`를 둔다. 식별자가 다르면 `replace_block_item`은 효과가 없다. `minecraft:max_stack_size:1`, `minecraft:wearable`, 반짝임 등을 제어할 수 있다. `minecraft:icon`을 빼면 블록 모델이 렌더링된다. `minecraft:foil`은 `minecraft:glint`가 됐다(인벤토리 UI에서만 보이고 손 반짝임에는 어태처블이 필요). replace를 써도 블록과 아이템은 별도 숫자 ID를 갖는다. 블록 아이템 오버라이드는 블록에서 태그를 물려받지만 자동 생성 블록 아이템은 물려받지 않는다. 블록 아이템 replace에는 1.26 이상이 필요하다(위키 기준). 아이템 컴포넌트는 블록에 둘 수 없으니 블록 아이템에 컴포넌트를 주려면 이렇게 명시적 아이템으로 교체한다. 어태처블 없이도 아이템은 기본으로 블록 모습이고, 이름을 맞추려면 아이템 `display_name`에 블록과 같은 현지화 키(`tile.<ns>:<id>.name`)를 준다. 블록을 나타내는 아이템은 블록 상태를 저장하지 못하고, 블록을 부수면 교체한 아이템이 떨어진다. `{단일 보고}`

@@ -592,6 +592,47 @@ In the [RP-only control](/img/rendering/glasswork/glass3.png) with `entity_alpha
 
 Tested each pack separately on Windows release 1.26.71.1, local flat survival worlds with experiments off and keyboard and mouse. The potion demo needs stable `@minecraft/server` 2.12.0 and its RP. It leaves player definitions, scoreboards and UI files untouched. The signal represents the current player's main hand. For two simultaneous stacks of one item ID see [Solwing](#solwing). Other devices, remote players, pack combinations and the lifetime of temporaries across versions remain unverified.
 
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**Three lights on a single item icon can switch independently.** The Trilock meter (`aw:trilock`) records whether you carry redstone dust, an emerald and lapis lazuli when you use it. Eight stacks of one ID showed [different combinations](/img/rendering/trilock/trinv.png) at the same time. The meter uses a single item definition and leaves the UI files alone.
+
+![Blue and red on the offhand meter and green on the main hand. The hotbar contains eight combinations and a white control.](/img/rendering/trilock/tr2.png)
+
+- Like [Solwing](#solwing), the item has `minecraft:dyeable` and a maximum stack size of one. Paint pure red, green and blue areas at alpha 255 in both the 16×16 icon and the held model's PNG. The frame uses alpha 8. Both `default` and `dyed` use the same icon. The attachable uses `entity_alphatest_change_color`.
+- Write 0 for off and 254/255 for on in each channel. Green and blue left the red pixels alone, so the three lights worked independently. The offhand stayed red and blue in all nine captures. The opposite orientation in that hand reverses the order of the lights.
+- In the demo run `/give @s aw:trilock 2`. Right-click air to record your current inventory on the main-hand meter. After recording [two materials](/img/rendering/trilock/demoTwo.png), picking up lapis leaves the old reading intact. Use the other meter to record [all three](/img/rendering/trilock/demoThree.png). Sneak and right-click to step through all eight combinations one light at a time. Dyeing the stack elsewhere changes the reading.
+
+#### Reading the channels in JSON UI
+
+**In the separate lab, HUD bindings recovered three integers from a color written by a script.** Reserve a real item or slot for this. Give a stack panel the `collection_name` value `hotbar_items`, add a child panel with `collection_index` 0 and place this label inside it. It reads green from the first slot. Calling `writeBytes(container, 0, 18, 52, 86)` displays `G52`.
+
+<Trilock />
+
+`#item_custom_color` is [signed ARGB](../json-ui/expressions.mdx). The [sample values](/img/rendering/trilock/tp4.png) included −15584170 for `#123456` and −2 for `#FFFFFE`. **Writing pure white to the stack gave 2147483647.** In this build one color path sets the fourth component to 0.5 when all RGB bytes equal 255. This gives a high byte of 127. Hide the −1 returned for a plain stick separately. The expressions above normalize the signed remainder and leave the low 24 bits in `#packed`.
+
+| Channel | Integer expression for `#cell` |
+| --- | --- |
+| Red | `(#packed / 65536)` |
+| Green | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| Blue | `(#packed - ((#packed / 256) * 256))` |
+
+**A separate HUD icon can also follow this data.** The nine real meters all reported `#item_id_aux` 55967744. Changing only the payload displayed [nine icons](/img/rendering/trilock/tp0.png), [reversed them](/img/rendering/trilock/tp1.png) and [restored the original order](/img/rendering/trilock/tp2.png). The numeric IDs came from first placing the [real items in those slots](/img/rendering/trilock/tIds.png).
+
+1. Pass `7`, `(id >> 8) + (aux << 2)` and `id & 255` as the three bytes. This example allocates ten bits to the numeric ID and six to the data value. The first channel uses 7 as a marker.
+2. Replace the label with an `inventory_item_renderer` custom control, setting the initial `#item_id_aux` to 0 in its `property_bag`. Keep just the bindings through `#packed` and add these view bindings in order.
+3. The [drinkable, splash and lingering potion icons](/img/rendering/trilock/tpPotions.png) matched the [original item families](/img/rendering/trilock/toPotions.png). Regular and extended variants may still have identical icons.
+
+| Target | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Tested on Windows release 1.26.71.1, local flat survival worlds with experiments off, one BP/RP pair and stable `@minecraft/server` 2.12.0. Check numeric IDs again on the [target build and pack stack](../json-ui/renderers/item.mdx). Never rely on a color marker to identify an item. Arbitrary properties of other renderers, mobile and remote multiplayer remain untested.
+
 ## 11. Block items, 3D icons, animated items
 
 - To replace the automatic item of a block with an explicit item, make an item with the same identifier and put `minecraft:block_placer {block, replace_block_item:true}`. If the identifier differs, `replace_block_item` has no effect. You can control `minecraft:max_stack_size:1`, `minecraft:wearable`, glint and so on. If you remove `minecraft:icon`, the block model is rendered. `minecraft:foil` became `minecraft:glint` (visible only in the inventory UI, and the held glint needs an attachable). Even with replace, the block and item have separate numeric IDs. A block item override inherits tags from the block, but an automatically generated block item does not. Block item replace needs 1.26 or higher (per the wiki). Item components cannot be put on a block, so to give a block item components, replace it with an explicit item this way. Without an attachable the item looks like the block by default, and to match the name give the item a `display_name` with the same localization key as the block (`tile.<ns>:<id>.name`). An item that represents a block cannot store block states, and breaking the block drops the replacement item. `{single report}`
