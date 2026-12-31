@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 12쪽 중 본문 11쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 13쪽 중 본문 12쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -19,7 +19,7 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 36 |
-| 네이티브 참조 | 12 |
+| 네이티브 참조 | 13 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 37 |
 | 바닐라 표기 | 0 |
@@ -29,8 +29,8 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 9 |
 | 실측과 환경 언급 | 2 |
-| 재현 자료 경로 | 2 |
-| 추가 확인 후보 | 23 |
+| 재현 자료 경로 | 4 |
+| 추가 확인 후보 | 28 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
@@ -46,6 +46,7 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 | [ore-ui/modifying-pages](../../docs/ore-ui/modifying-pages.mdx) | 0 | 3 | 0 | 1 | 0 | 1 |
 | [ore-ui/overview](../../docs/ore-ui/overview.mdx) | 1 | 9 | 0 | 7 | 0 | 2 |
 | [ore-ui/page-environment](../../docs/ore-ui/page-environment.mdx) | 1 | 5 | 0 | 3 | 0 | 0 |
+| [ore-ui/play-menu](../../docs/ore-ui/play-menu.mdx) | 1 | 0 | 1 | 5 | 0 | 1 |
 | [ore-ui/server-case](../../docs/ore-ui/server-case.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [ore-ui/style](../../docs/ore-ui/style.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
 
@@ -60,3 +61,4 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 - ore-ui/modifying-pages ([129](../../docs/ore-ui/modifying-pages.mdx#L129))
 - ore-ui/overview ([19](../../docs/ore-ui/overview.mdx#L19), [45](../../docs/ore-ui/overview.mdx#L45), [49](../../docs/ore-ui/overview.mdx#L49), [131](../../docs/ore-ui/overview.mdx#L131), [132](../../docs/ore-ui/overview.mdx#L132), [133](../../docs/ore-ui/overview.mdx#L133), [135](../../docs/ore-ui/overview.mdx#L135))
 - ore-ui/page-environment ([65](../../docs/ore-ui/page-environment.mdx#L65), [167](../../docs/ore-ui/page-environment.mdx#L167), [170](../../docs/ore-ui/page-environment.mdx#L170))
+- ore-ui/play-menu ([40](../../docs/ore-ui/play-menu.mdx#L40), [59](../../docs/ore-ui/play-menu.mdx#L59), [65](../../docs/ore-ui/play-menu.mdx#L65), [69](../../docs/ore-ui/play-menu.mdx#L69), [75](../../docs/ore-ui/play-menu.mdx#L75))

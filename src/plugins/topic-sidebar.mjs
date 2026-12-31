@@ -73,6 +73,7 @@ const topics = [
   ]],
   ['ore-ui/forms', '페이지 수정과 DDUI', 3, [
     'guides/ore-ui-ddui',
+    'ore-ui/play-menu',
     'ore-ui/modifying-pages',
     'ore-ui/customizer-tool',
     'ore-ui/ddui-server-guide',
