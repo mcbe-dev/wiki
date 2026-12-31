@@ -6,6 +6,10 @@
 
 [Sift](sift/README.md) · `/sift:filter`로 습득 종류를 정하고 일부만 들어가는 칸과 가득 찬 칸, 블록 드롭과 직접 버린 물건을 비교했다. [수량](results/sift.json) · [필드](../../native-notes/addon-runtime/sift.md)
 
+## solwing
+
+[Solwing](solwing/README.md) · 동일한 아이템의 두 스택을 양손에 들고 서로 다른 색과 날개 모양을 전환했다. [필드](../../native-notes/addon-runtime/solwing.md)
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

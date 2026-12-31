@@ -368,6 +368,8 @@ import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
 
 ### 염색
 
+손에 든 아이템의 PNG 알파와 염색을 직접 비교한 [Solwing 시험](#solwing)에서 0과 1, 255를 구분한다.
+
 - `minecraft:dyeable`은 텍스처 alpha 1 부분이 염색되지 않는다(알파 기반, 개 갑옷 참고). 플레이어가 염색하는 것을 막을 수 없다. 염색 방어구 텍스처는 회색조로 그린다. 알파 채널이 있는 .tga가 필요하고 .png로는 안 됐다는 보고가 있다. `{단일 보고}` Content Log 오류 없이 염색 색이 보이지 않으면 어태처블의 `materials`를 `"default": "entity_alphatest_change_color"`, `"enchanted": "entity_alphatest_change_color_glint"`로 두고 텍스처를 알파 마스크가 있는 TGA로 만든다. 이때 `textures`에 `dyed` 항목은 따로 필요 없다고 한다. 조언을 받은 사람이 나중에 염색이 된다고 알렸다. `{단일 보고}`
 - 블록 아이템 무기의 dyeable은 손에 든 모습만 물들고 인벤토리 아이콘은 물들지 않는다(버그). 제작대 염색은 Java 기능이고, Bedrock의 `minecraft:dyeable` 아이템은 가마솥으로 염색한다는 답이 있었다. 번들처럼 색 변형이 고정된 아이템을 색마다 만들려면 색마다 레시피가 필요하다(약 32개).
 - 가죽 갑옷 색을 정하는 전리품 함수는 없고 `random_dye`가 최선이다(`set_data`로 검은색이 나오지 않음). 늑대 갑옷은 `random_dye`를 받지 않는다(버그로 여겨짐). 몹 스포너는 NBT에 장비 전리품 표를 담지 못하니 염색 갑옷을 입은 좀비를 구조물로 불러온다. 2026-03 시점에는 ItemStack + ItemDyeableComponent로 염색된 가죽 갑옷을 만들 수 없었다.
@@ -457,6 +459,28 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - 1인칭과 3인칭은 좌표계가 다르다. 어태처블 `scripts.animate`에서는 `c.is_first_person`/`context.is_first_person`을 써야 하고 `query.is_first_person`과 `variable.is_first_person`은 동작하지 않는다(부정은 `!`). 뼈 `rightItem`의 회전/위치를 `c.is_first_person ? a : b`로 주는 것도 맞다. Blockbench 1인칭 미리보기는 시작점일 뿐이니 게임에서 축마다 이진 탐색으로 맞추고 `/reload all`로 확인한다. 예시 값: 루트 뼈 3인칭 `rotation [90,0,0]`, `position [0.5,22.5,-0.5]`, 1인칭 루트 회전 -180, 3인칭 0.
 - `item_display_transforms`(Blockbench Display 패널)는 어태처블에 효과가 없다. 어태처블 뼈는 플레이어 뼈를 기준으로 하므로 회전만 보이고 위치와 스케일은 1인칭/3인칭 애니메이션으로 준다. 블록식 `display` 변환은 블록 아이템에만 적용된다. 1인칭과 3인칭 모델을 다르게 하려면 어태처블이 필요하다.
 - 크기 키우기는 뼈를 스케일하는 애니메이션을 쓴다. 어태처블이 투명한데 오류가 없으면 기본 머티리얼(`entity_alphatest`)을 확인하고, geo의 `texture` 필드는 어태처블에 정의된 텍스처 키(예: `"default"`)를 가리켜야 한다.
+
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**아이템 하나에 여러 색과 모양을 줄 때는 스택에 색을 저장하고, 실제 마법 부여 여부로 어태처블의 장식을 바꿀 수 있다.** 같은 `aw:solwing` 등불 두 개에 적용했다. 플레이어 파일, 점수판, 별도 아이템 ID는 쓰지 않았다.
+
+![청록색 보조 손 등불과 날개가 열린 주황색 주손 등불](/img/rendering/solwing/demo.png)
+
+1. BP 아이템에 `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable`을 두고 최대 수량을 1로 설정했다. 색만 필요하면 마법 부여 단계는 생략한다.
+2. RP에서 16×16 아이콘과 손에 든 3D 모델을 따로 그린다. `minecraft:icon.textures`의 `default`와 `dyed`는 같은 PNG에 연결했다. 어태처블은 `materials.default`에 `entity_alphatest_change_color`를 지정하고 `textures`에 `default`와 `hot`을 등록했다.
+3. 예제에서 `/give @s aw:solwing 2`로 등불을 받아 하나를 보조 손에 넣는다. 빈 공간을 우클릭할 때마다 주손의 색이 바뀐다. 웅크리고 우클릭하면 주손에 견고 I을 추가하거나 제거해 날개를 펴고 접는다. 실제 [도움말과 광택](/img/rendering/solwing/tooltip.png)도 바뀐다. 외부에서 붙인 마법은 그대로 둔다.
+
+스크립트에서 스택 복사본의 `color`를 0~1 사이의 RGB로 설정한 다음 다시 장착한다. 예를 들어 `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`을 사용한다. 아래 렌더 컨트롤러는 지오메트리에 `wings` 뼈가 있어야 한다.
+
+<Solwing />
+
+**PNG의 알파 바이트에 따라 염색 강도가 달라졌다.** 흰색에 빨강을 입힌 [12칸 시험](/img/rendering/solwing/alpha.png)에서 0은 배경이 보였고 1은 흰색, 128은 RGB (237, 118, 118), 255는 (237, 0, 0)으로 보였다. 1은 255분의 1이다. 등불은 금속 틀에 8, 보석의 색을 받는 면에 255를 썼다. 이 재질과 PNG 조합에서는 TGA나 `v.is_dyed`가 필요하지 않았다.
+
+**5색과 날개 두 상태를 조합한 10회** 모두 보조 손은 그대로였다. [두 스택](/img/rendering/solwing/dual.png)을 [교환](/img/rendering/solwing/swap.png)하거나 [클라이언트를 다시 켠 뒤](/img/rendering/solwing/restart.png)에도 색과 마법은 스택을 따라갔다. 생존 인벤토리에서도 [교환 전](/img/rendering/solwing/inventory.png)과 [교환 후](/img/rendering/solwing/inventory2.png)를 비교했다. `minecraft:glint`만 켠 [빨간 대조군](/img/rendering/solwing/glint.png)은 아이콘이 빛났으나 날개가 접혀 있었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 단독 BP·RP, 아이템 1.26.70, 안정 `@minecraft/server` 2.12.0과 키보드·마우스로 확인했다. 10회 비교는 크리에이티브, 체험판 조작은 생존에서 했다. 아이템 이름과 물약 속성만으로 외형을 바꾸는 방법, 모바일과 원격 멀티플레이는 미확인이다.
 
 ### 양손에 같은 어태처블을 들기
 

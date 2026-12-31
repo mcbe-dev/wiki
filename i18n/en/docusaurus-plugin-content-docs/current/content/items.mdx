@@ -368,6 +368,8 @@ This experiment did not cover slot 4, other mobs, update timing on mobile or rem
 
 ### Dyeing
 
+The [Solwing test](#solwing) compares PNG alpha bytes 0, 1 and 255 for a held item.
+
 - With `minecraft:dyeable`, the parts of the texture with alpha 1 are not dyed (alpha-based, see dog armor). Players cannot be stopped from dyeing it. Draw dyeable armor textures in grayscale. There is a report that a .tga with an alpha channel was needed and .png did not work. `{single report}` If the dye color does not show and the Content Log has no error, set the attachable `materials` to `"default": "entity_alphatest_change_color"` and `"enchanted": "entity_alphatest_change_color_glint"`, and make the texture a TGA with an alpha mask. A separate `dyed` entry in `textures` is said to be unnecessary. The person who got this advice later reported that dyeing works. `{single report}`
 - For the dyeable of a block item weapon, only the held look is dyed and the inventory icon is not (a bug). Crafting table dyeing is a Java feature, and one answer says Bedrock `minecraft:dyeable` items are dyed in a cauldron. Items with fixed color variants, like bundles, need one recipe per color (about 32).
 - There is no loot function that sets leather armor color, and `random_dye` is the best (`set_data` does not give black). Wolf armor does not accept `random_dye` (seen as a bug). A mob spawner cannot hold an equipment loot table in NBT, so a zombie in dyed armor is brought in with a structure. As of 2026-03 a dyed leather armor could not be made with ItemStack + ItemDyeableComponent.
@@ -457,6 +459,28 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - First person and third person have different coordinate systems. In the attachable `scripts.animate` you must use `c.is_first_person`/`context.is_first_person`, and `query.is_first_person` and `variable.is_first_person` do not work (negate with `!`). Giving the rotation/position of the bone `rightItem` as `c.is_first_person ? a : b` is also correct. The Blockbench first-person preview is only a starting point, so fit each axis in game by binary search and check with `/reload all`. Example values: root bone third person `rotation [90,0,0]`, `position [0.5,22.5,-0.5]`, first-person root rotation -180, third person 0.
 - `item_display_transforms` (the Blockbench Display panel) has no effect on attachables. Attachable bones are relative to the player bones, so only rotation shows, and position and scale are given by first-person/third-person animations. Block-style `display` transforms apply only to block items. To make the first-person and third-person models different you need an attachable.
 - To make it bigger, use an animation that scales the bone. If the attachable is transparent with no error, check the default material (`entity_alphatest`), and the `texture` field of the geo must point to a texture key defined in the attachable (for example `"default"`).
+
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**Store a color on each stack and use its enchantment state to switch parts of the attachable.** Both lanterns used `aw:solwing`. They needed no player file edits, scoreboard or second item identifier.
+
+![Teal offhand lantern and an orange main-hand lantern with open wings](/img/rendering/solwing/demo.png)
+
+1. The BP item used `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable` and a stack size of one. Skip the enchantment step if you only need color.
+2. Give the RP a 16×16 icon and a separate held model. Both `default` and `dyed` in `minecraft:icon.textures` mapped to one PNG. The attachable used `entity_alphatest_change_color` for `materials.default` and registered `default` and `hot` in `textures`.
+3. In the example, run `/give @s aw:solwing 2` and move one lantern to the offhand. Right-click air to cycle the main-hand color. Sneak and right-click to add or remove Unbreaking I and unfold or fold the wings. This changes the [tooltip and glint](/img/rendering/solwing/tooltip.png) too. The demo leaves outside enchantments alone.
+
+Set `color` on the stack copy to an RGB value in the 0–1 range and equip it again. Try `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`. The render controller below needs a bone named `wings`.
+
+<Solwing />
+
+**The PNG alpha byte controlled tint strength.** For a red dye over white, the [12-sample test](/img/rendering/solwing/alpha.png) showed the background at 0, white at 1, RGB (237, 118, 118) at 128 and (237, 0, 0) at 255. Here 1 means 1/255. The lantern used 8 for the metalwork and 255 on the dyed faces of the crystal. This material and PNG worked without TGA or `v.is_dyed`.
+
+**Five colors with wings either folded or open** gave ten states while the offhand stayed unchanged. Color and enchantments followed [both stacks](/img/rendering/solwing/dual.png) through [a swap](/img/rendering/solwing/swap.png) and [a full client restart](/img/rendering/solwing/restart.png). Compare the survival inventory [before](/img/rendering/solwing/inventory.png) and [after](/img/rendering/solwing/inventory2.png) a manual swap. The [red glint-only control](/img/rendering/solwing/glint.png) used `minecraft:glint`. Its icon glinted but its wings stayed folded.
+
+Tested on Windows release 1.26.71.1 in local flat worlds with experiments off, one BP/RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0 and keyboard and mouse. The ten-state run used creative mode and the demo controls were tested in survival. Switching by name or potion attributes alone, mobile and remote multiplayer remain unverified.
 
 ### Holding the same attachable in both hands
 
