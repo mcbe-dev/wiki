@@ -320,8 +320,8 @@ manifest의 `dependencies`에는 두 모듈이 필요하다. 나머지 항목은
 
 - **대상과 타입**: World, 모든 Entity(투사체 포함)·Player, 스택 불가(max stack 1) ItemStack. 값은 string, number, boolean, Vector3만(ItemStack·컴포넌트 객체는 불가하므로 `JSON.stringify`로 바꾼다). 선언 없이 바로 `setDynamicProperty(key, value)`, 미설정 키는 undefined(`== false`로 비교하지 말고 `typeof` 확인). 커맨드로 설정 불가. 리소스 팩·JSON UI는 DP를 읽지 못함(시각용은 `client_sync` 엔티티 속성이나 title로 미러링). `{커뮤니티 확인}`
 - **크기 제한**: 문자열 하나당 32,767 **바이트**("Maximum string size exceeded (x/32767) bytes"; 키도 같음), 큰 데이터는 여러 키로 나눈다. 초기 보고의 ~65,535자는 틀림. 바이트는 UTF-8로 바꾼 뒤 세므로 한글(3바이트)은 10,922자, 이모지(4바이트)는 8,191자가 한도다. 16비트 문자로 채워 넣어도 UTF-8 길이 검사를 거친다 `{코드}`(2026-12-07 역컴파일). 게임에서도 같았고(한글 10,922자, 이모지 8,191자), 고립 서로게이트는 재접속 뒤에도 보존됐지만 **NUL이 든 문자열은 되읽으면 빈 문자열**이었다. 숫자는 double로 무손실 저장되고(`2**53+2`, `5e-324`, `-0`) `NaN`과 `Infinity`는 throw한다. Vector3 성분은 float32로 반올림된다(`16777217`이 `16777216`). 키는 빈 문자열과 `__proto__`도 된다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). 여러 키에 걸친 크기는 [총량 실측](#property-byte-count)을 참고한다. JavaScript의 안전한 정수 범위를 넘는 ID는 처음부터 문자열로 다룬다.
-- **쓰기량 경고**: "X MB of dynamic properties were saved during the last minute, exceeding the 10 MB threshold"(BDS에서 30초마다)는 경고일 뿐이지만 누수 신호. 사례: 블록 설치마다 DP를 기록한 클레임 애드온이 434,962개 항목을 남김(원 팩 안의 정리 스크립트로 제거, 팩 제거 후에도 경고 지속), 저장마다 덮어쓰지 않고 복제한 땅 클레임 스크립트가 1분에 32 MB. 바이트 카운트(월드, 콘솔, `getDynamicPropertyTotalByteCount`)는 서로 다르다. 총량 상한은 문서화돼 있지 않다.
-- **저장 방식과 성능**: DP는 LevelDB에 디스크 저장된다. 월드 DP는 한 NBT 태그에 묶여 있어 하나를 써도 전체를 다시 저장하며, 60초마다 33~55 KB를 자동 저장하자 수 초 렉이 생긴 사례. 대책: 더티 데이터만/덜 자주 저장, 파싱 결과를 메모리 캐시, 레코드당 키 하나(거대 배열 하나 금지), 20~30초마다 일괄 저장 + 퇴장 시 저장. 수백 개 정도의 월드 DP는 문제 없음. 매 틱 `getDynamicProperty`/`getScore`는 낭비이니 Map에 미러링한다. (월드 DP가 "그 자체로는 렉을 안 만든다"는 보고와 위 렉 사례는 데이터량 차이)
+- **저장량 경고**가 뜨면 키 수와 저장 주기를 함께 확인한다. 경고만으로 누수를 확정할 수 없다. 사례: 블록 설치마다 DP를 기록한 클레임 애드온이 434,962개 항목을 남김(원 팩 안의 정리 스크립트로 제거, 팩 제거 후에도 경고 지속), 저장마다 덮어쓰지 않고 복제한 땅 클레임 스크립트가 1분에 32 MB. 바이트 카운트(월드, 콘솔, `getDynamicPropertyTotalByteCount`)는 서로 다르다. 총량 상한은 문서화돼 있지 않다.
+- **저장 방식과 성능**. 60초마다 33~55 KB를 자동 저장하자 수 초 렉이 생겼다는 보고가 있다. 변경된 레코드만 쓰고 파싱 결과를 캐시하는 방법을 같은 월드에서 비교해 본다.
 - **삭제**: `setDynamicProperty(key)` / `(key, undefined)`(문서엔 null이라 되어 있으나 타입상 undefined; 둘 다 삭제된다는 보고). `JSON.parse(undefined)`는 throw하므로 존재 확인 후 파싱. 일괄: `world.setDynamicProperties({k: v})`, 순회: `getDynamicPropertyIds()`.
 - **UUID와 저장 대상** — 월드와 플레이어는 팩 헤더, `ItemStack`은 스크립트 모듈을 먼저 확인한다. [교체와 복구 실측](#missing-values-after-an-update)에서 두 조건을 나눴다. 태그와 스코어보드는 월드에서 공유된다. Realms 롤백 때 동적 속성도 돌아간다는 커뮤니티 보고는 이 로컬 시험의 범위 밖이다.
 - **엔티티 DP는 엔티티와 함께 사라진다**(디스폰·사망; `entityRemove`에서 마지막으로 읽을 수 있음). 보존하려면 `world.setDynamicProperty(entity.id, ...)`나 엔티티를 구조물에 저장. 오프라인 플레이어의 DP는 읽거나 지울 수 없으므로 `playerId:key` 형태로 월드 DP에 두고 마지막 접속 시각으로 오래된 항목 정리, 기존 점수판 참가자를 확인할 수 있으면 [오프라인 점수](#offline-scores)를 바로 바꿀 수 있다. 확인할 수 없으면 대기열에 두고 입장 시 적용한다. 언인스톨 흐름에도 월드 저장이 낫다.
@@ -377,3 +377,25 @@ Windows BDS 1.26.65.1에서 1×1×1 구조물 네 개를 금 블록 위에 각�
 Windows BDS 1.26.65.1, 서버 API 2.6.0에서 같은 본문을 일반 문자열, `{text: …}`, `{rawtext:[{text: …}]}`로 저장했다. ASCII 본문은 단일 text에서 230/231자, 중첩 text에서 216/217자가 각각 성공/거절이었다. `chat.type.text` 번역 인수는 195/196자에서 갈렸다. 번역 결과와 화면 줄바꿈은 미측정이다.
 
 별도 두 월드에서 ASCII·한글·따옴표 본문을 대조했다. 두 RawMessage 형태 모두 입력 객체의 공백 없는 JS JSON이 UTF-8 241바이트일 때 성공했고 242바이트에서는 `ExceedsMaxPageLength`가 발생했다. 같은 본문을 일반 문자열로 넣은 대조는 모두 성공했다. 기존 한 페이지를 먼저 넣은 책도 실패한 `setContents` 뒤에는 0페이지였다. 48개 조건에서 메모리와 통 슬롯 읽기가 일치했다. 공식 문서는 문자열과 RawMessage JSON 표현에 256 한계를 명시한다. 엔진 내부 직렬화 길이는 측정하지 않았다. [공식 책 API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itembookcomponent?view=minecraft-bedrock-stable)
+
+## 월드 속성 500개를 넘기면 어떻게 되나
+
+Windows 정식 1.26.71.1 로컬 평지에서 실험 기능을 끄고 `@minecraft/server` 2.12.0으로 월드 속성을 추가했다. 키는 `tally:k0000`부터, 값은 16자 ASCII다. 500개와 501개에서 각각 14,500과 14,529바이트였다. 4,096개에서 클라이언트를 종료하고 다시 열어 모든 값을 비교했다. 4,096개 모두 일치했고 총량은 118,784바이트였다. 이 조합의 하한이다. 최대 키 수, 모바일과 원격 접속은 미확인이다.
+
+![재시작 후 값 대조](/img/rendering/tally/reopen.png)
+
+기록을 소유한 BP에서 `world.getDynamicPropertyIds().length`와 `world.getDynamicPropertyTotalByteCount()`를 함께 기록한다. 별도 체험 팩에서는 64개를 두 번 덮어써도 5,056바이트가 유지됐고 지우면 0이었다.
+
+## BDS의 10 MB 저장량 경고 읽기
+
+`dynamic properties were saved during the last minute`가 보이면 백업 작업 시간도 확인한다. Windows BDS 1.26.71.1, 접속자 0명, 빈 서버 일시 정지 해제, 같은 API와 실험 설정에서 32,000자 ASCII 값을 채웠다. 별도 월드마다 약 3분을 관찰했다.
+
+| 초기 문자열 수와 추가 작업 | 명시적 저장 없음 | 저장 명령 5세트 실행 시 순서대로 나온 경고(MB) |
+| --- | --- | --- |
+| 384개, 추가 쓰기 없음 | 없음 | 24.59 → 36.88 → 36.88 |
+| 384개, 40틱마다 숫자 하나 변경 | 없음 | 24.59 → 36.88 → 36.88 |
+| 192개, 40틱마다 숫자 하나 변경 | 없음 | 12.29 → 18.44 → 18.44 |
+
+시작 후 약 12·31·71·93·132초에 `save hold`, 2초 뒤 `save query`, 다시 1초 뒤 `save resume`을 요청했다. 명령 세트 수와 경고 수가 다르다. 추가 쓰기가 없어도 세 번 경고했다. 첫 행의 API 총량은 12,292,992바이트였다. 경고 수치를 스크립트가 바꾼 값의 합이나 디스크 쓰기량으로 환산할 수 없다. 두 번째 행은 서버 재시작 후 문자열 384개가 모두 일치했다.
+
+이 빌드의 서버 코드는 카운터가 1,200에 이르면 누적량을 10,000,000과 비교하고 초기화한다. 20 TPS에서는 약 60초다. 경고를 근거로 데이터를 지우기 전에 동일 월드의 키 수, 바이트 수, 백업 이력을 대조한다.

@@ -602,3 +602,7 @@
 ## slotmark
 
 [크리에이티브 검색과 가방의 아이템 표식](slotmark.md)
+
+## tally
+
+[월드 속성 개수와 저장 경고 구분하기](tally.md)
