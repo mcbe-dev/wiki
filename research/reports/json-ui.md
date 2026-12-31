@@ -49,15 +49,15 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 180 |
-| 추가 확인 후보 | 136 |
+| 재현 자료 경로 | 181 |
+| 추가 확인 후보 | 138 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [design/hidden-elements/actor-portrait-renderer](../../docs/design/hidden-elements/actor-portrait-renderer.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
+| [design/hidden-elements/actor-portrait-renderer](../../docs/design/hidden-elements/actor-portrait-renderer.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
 | [design/json-ui-claims](../../docs/design/json-ui-claims.mdx) | 1 | 0 | 0 | 13 | 1 | 2 |
 | [design/json-ui-performance/binding-expression-caching](../../docs/design/json-ui-performance/binding-expression-caching.mdx) | 1 | 0 | 0 | 0 | 1 | 1 |
 | [design/json-ui-performance/catalog-lab](../../docs/design/json-ui-performance/catalog-lab.mdx) | 1 | 0 | 1 | 1 | 1 | 2 |
@@ -93,7 +93,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/recipes-toast-and-widgets](../../docs/json-ui/recipes-toast-and-widgets.mdx) | 1 | 1 | 0 | 0 | 0 | 0 |
 | [json-ui/recipes](../../docs/json-ui/recipes.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
 | [json-ui/renderers/item](../../docs/json-ui/renderers/item.mdx) | 1 | 1 | 3 | 4 | 0 | 0 |
-| [json-ui/renderers/other](../../docs/json-ui/renderers/other.mdx) | 1 | 3 | 2 | 6 | 0 | 1 |
+| [json-ui/renderers/other](../../docs/json-ui/renderers/other.mdx) | 1 | 3 | 2 | 7 | 0 | 1 |
 | [json-ui/renderers/player-and-entity](../../docs/json-ui/renderers/player-and-entity.mdx) | 1 | 1 | 2 | 4 | 0 | 0 |
 | [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 1 | 2 | 1 | 3 | 0 | 0 |
 | [json-ui/text-and-localization](../../docs/json-ui/text-and-localization.mdx) | 1 | 3 | 3 | 1 | 0 | 0 |
@@ -103,6 +103,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
+- design/hidden-elements/actor-portrait-renderer ([62](../../docs/design/hidden-elements/actor-portrait-renderer.mdx#L62))
 - design/json-ui-claims ([16](../../docs/design/json-ui-claims.mdx#L16), [62](../../docs/design/json-ui-claims.mdx#L62), [142](../../docs/design/json-ui-claims.mdx#L142), [156](../../docs/design/json-ui-claims.mdx#L156), [208](../../docs/design/json-ui-claims.mdx#L208), [380](../../docs/design/json-ui-claims.mdx#L380), [435](../../docs/design/json-ui-claims.mdx#L435), [438](../../docs/design/json-ui-claims.mdx#L438), [536](../../docs/design/json-ui-claims.mdx#L536), [545](../../docs/design/json-ui-claims.mdx#L545), [546](../../docs/design/json-ui-claims.mdx#L546), [547](../../docs/design/json-ui-claims.mdx#L547), [549](../../docs/design/json-ui-claims.mdx#L549))
 - design/json-ui-performance/catalog-lab ([12](../../docs/design/json-ui-performance/catalog-lab.mdx#L12))
 - design/json-ui-performance/collection-view-order ([56](../../docs/design/json-ui-performance/collection-view-order.mdx#L56), [58](../../docs/design/json-ui-performance/collection-view-order.mdx#L58), [88](../../docs/design/json-ui-performance/collection-view-order.mdx#L88))
@@ -112,7 +113,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - design/json-ui-performance/radar-lab ([43](../../docs/design/json-ui-performance/radar-lab.mdx#L43))
 - design/json-ui-performance/shared-grid ([58](../../docs/design/json-ui-performance/shared-grid.mdx#L58), [60](../../docs/design/json-ui-performance/shared-grid.mdx#L60))
 - design/pack-ui-patterns ([8](../../docs/design/pack-ui-patterns.mdx#L8), [44](../../docs/design/pack-ui-patterns.mdx#L44))
-- design/structure-renderer ([15](../../docs/design/structure-renderer.mdx#L15), [50](../../docs/design/structure-renderer.mdx#L50), [56](../../docs/design/structure-renderer.mdx#L56))
+- design/structure-renderer ([15](../../docs/design/structure-renderer.mdx#L15), [52](../../docs/design/structure-renderer.mdx#L52), [58](../../docs/design/structure-renderer.mdx#L58))
 - design/ui-framework ([19](../../docs/design/ui-framework.mdx#L19), [21](../../docs/design/ui-framework.mdx#L21), [47](../../docs/design/ui-framework.mdx#L47), [48](../../docs/design/ui-framework.mdx#L48))
 - internals/json-ui-engine-findings ([93](../../docs/internals/json-ui-engine-findings.mdx#L93), [133](../../docs/internals/json-ui-engine-findings.mdx#L133), [192](../../docs/internals/json-ui-engine-findings.mdx#L192), [198](../../docs/internals/json-ui-engine-findings.mdx#L198))
 - json-ui/alternatives ([123](../../docs/json-ui/alternatives.mdx#L123))
@@ -133,7 +134,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/modifying-vanilla ([143](../../docs/json-ui/modifying-vanilla.mdx#L143), [297](../../docs/json-ui/modifying-vanilla.mdx#L297), [302](../../docs/json-ui/modifying-vanilla.mdx#L302))
 - json-ui/recipes ([429](../../docs/json-ui/recipes.mdx#L429))
 - json-ui/renderers/item ([51](../../docs/json-ui/renderers/item.mdx#L51), [71](../../docs/json-ui/renderers/item.mdx#L71), [87](../../docs/json-ui/renderers/item.mdx#L87), [95](../../docs/json-ui/renderers/item.mdx#L95))
-- json-ui/renderers/other ([24](../../docs/json-ui/renderers/other.mdx#L24), [71](../../docs/json-ui/renderers/other.mdx#L71), [77](../../docs/json-ui/renderers/other.mdx#L77), [130](../../docs/json-ui/renderers/other.mdx#L130), [131](../../docs/json-ui/renderers/other.mdx#L131), [139](../../docs/json-ui/renderers/other.mdx#L139))
+- json-ui/renderers/other ([24](../../docs/json-ui/renderers/other.mdx#L24), [71](../../docs/json-ui/renderers/other.mdx#L71), [77](../../docs/json-ui/renderers/other.mdx#L77), [130](../../docs/json-ui/renderers/other.mdx#L130), [131](../../docs/json-ui/renderers/other.mdx#L131), [139](../../docs/json-ui/renderers/other.mdx#L139), [155](../../docs/json-ui/renderers/other.mdx#L155))
 - json-ui/renderers/player-and-entity ([149](../../docs/json-ui/renderers/player-and-entity.mdx#L149), [160](../../docs/json-ui/renderers/player-and-entity.mdx#L160), [164](../../docs/json-ui/renderers/player-and-entity.mdx#L164), [220](../../docs/json-ui/renderers/player-and-entity.mdx#L220))
 - json-ui/screen-hosts-and-data ([144](../../docs/json-ui/screen-hosts-and-data.mdx#L144), [200](../../docs/json-ui/screen-hosts-and-data.mdx#L200), [333](../../docs/json-ui/screen-hosts-and-data.mdx#L333))
 - json-ui/text-and-localization ([98](../../docs/json-ui/text-and-localization.mdx#L98))

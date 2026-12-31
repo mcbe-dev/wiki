@@ -3206,3 +3206,20 @@ Windows 1.26.71.1, 안정 서버 모듈 2.12.0. `node trials/addon-runtime/fresh
 랩은 지형과 인벤토리를 변경한다. 폐기할 빈 평지에서만 guide 대신 lab을 쓴다. `/scriptevent aw:fresh init`, 1번 칸 막대로 소 우클릭, drop 실행 후 stored를 기다린다. 게임 완전 종료 후 재접속하고 read를 실행한다. 서쪽 상자의 0 기준 4번 칸을 우클릭하고 2번에 놓은 뒤 다시 read를 실행한다. 별도 새 평지에서 pair 빌드와 Beta APIs로 pair를 실행한다. 두 랩은 같은 팩 ID이므로 함께 설치하지 않는다.
 
 [기록](results/fresh.json)의 probe는 종류, 최대 수량, 일반 쓰기 결과, 블록용 컴포넌트 유무, 값이다. merge는 종류, 두 번째 값, 병합 판정, 잔량과 슬롯 목록이다. bind는 쓰기 전후 일치 여부와 대상 종류다. 슬롯 기록은 칸, 종류, 수량, 초, 대상 키 유무다. guide는 칸, 수량, 초 또는 대상 종류다. 배열의 undefined는 null로 기록했다.
+
+## bag
+
+Windows 정식 1.26.71.1, RP 한 개, 실험 끔, 명령 허용 평지, Windows 클래식 HUD. [생성기](bag/build.mjs)와 [결과](results/bag.json). `node trials/addon-runtime/bag/build.mjs OUT sample -60129542142 create -68719476735`로 새 폴더에 만든다. 두 ID는 시험 월드에 있던 소와 돼지의 EntityUniqueID다. 다른 월드에서는 실제 음수 ID를 십진수로 넘긴다. 나온 resource_packs/bag을 적용한다. 제목 0과 1을 번갈아 전송한다. 아래 준비 명령은 해당 좌표를 바꾸므로 빈 시험 평지에서만 쓴다.
+
+```text
+/fill 3 -60 3 5 -60 5 gold_block
+/fill 4 -59 4 4 -57 4 redstone_block
+/fill 8 -60 3 10 -58 5 diamond_block
+/title @s times 0 600 0
+/title @s title 0
+/title @s title 1
+```
+
+sample 대신 actors, inherit, factory, region, regionB, vectors, arrays, index, numbers, strings, cast, floats, split, dynamic, switch를 별도 폴더에서 빌드한다. factory는 제목 clear 후 부제목에 해당 ID 문자열을 넣고 제목 apt를 보낸다. 부제목이 실제로 찍힌 화면만 판독했다. dynamic은 제목 9007199254740993과 2를 비교한다. switch는 제목 0, 1, 2를 순서대로 보낸다. 중간 재로딩에서 이전 값이 보이는 경우가 있어 페이지별 컨트롤 이름을 분리하고 sample을 클라이언트 재시작 후 재검증했다.
+
+기록은 화면별 전사다. A는 금판과 붉은 기둥, B는 다이아몬드 큐브다. region0과 region1은 직접 A, 직접 B, view B, 제목, 중간 키, 상속 순이다. regionB는 변수, 숫자 문자열 배열, JSON 텍스트, 다른 컨트롤, +0, 키 선택 순이다. vectors는 숫자, 변수 원소, 식 원소, # 키 원소, 변수 식 원소, 실수 순이다. null은 목표 그림이 보이지 않은 조건이다. offset은 제목별 네 라벨의 클라이언트 픽셀 좌표다. split은 미리 둘로 나눈 정수를 사용했다. 20자리 자동 분리 시험에서 UI 응답이 끊겨 원인과 결과를 확정하지 않았고 해당 분기를 재현 팩에서 뺐다.
