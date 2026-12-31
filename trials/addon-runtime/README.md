@@ -3138,3 +3138,18 @@ python trials/addon-runtime/kilnbox/pixels.py  # optional, requires Pillow
 - Unfiltered control, rows in order. Put dirt into output, clay into input and sticks into fuel. Remove dirt, then take out the clay partway and put it back. Let fuel expire and take the bricks. Set output to 64 bricks and fuel to one stick. Save and rejoin. Change output to 63 bricks. After completion remove the products and work meter. Put four sand in slot 0 and let heat run out. Return the meter, lift it again, put a wooden sword with damage 5 in its place and restore the meter. Add one stick. Open the adjacent vanilla chest for comparison.
 - Guide. Let three clay balls and two sticks finish, then manually take the three bricks. Compare the sword again and restore the meter. Add four sand and one stick, then repeat the sword control. Place a second machine from (-2.5,62,-2.5) facing yaw 0, pitch 28. Give that machine four clay balls and three sticks and read both machines separately. Changing active input resets work when the script samples the new type. Removing and replacing it between samples can go unnoticed.
 - Measurements used the generated directories directly. The pack archive contains those same files. Item, fuel and property writes are separate. This demonstration has no access controls, loss recovery or offline progress.
+
+## slotmark
+
+[한국어](../../docs/json-ui/renderers/item.mdx#badges-in-creative-search-and-inventory) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/renderers/item.mdx#badges-in-creative-search-and-inventory) · [Results](results/slotmark.json) · [Native](../../native-notes/addon-runtime/slotmark.md)
+
+```sh
+node trials/addon-runtime/slotmark.mjs hud MarkDemo
+node --test scripts/slotmark.test.mjs
+```
+
+1. Use a new output directory. Enable only `MarkDemo/Slotmark.mcpack` in a new local Creative world with commands on and experiments off. Windows 1.26.71.1, Classic UI, Korean, mouse and keyboard. No BP. The test installed the expanded RP in each world directly.
+2. Run `/give @s diamond_sword`, `/give @s stone 16` and `/give @s diamond_sword 1 35`. Hold a diamond sword and run `/enchant @s sharpness 2`. Open the search tab and search for a diamond sword, stone and an iron sword in the client language. Click a search result and an empty hotbar slot. Check badges with the inventory closed.
+3. For the exact layout, run the commands and key selections in [the log](results/slotmark.json) on an empty test world. These overwrite items. Search for `다이아몬드 검` and put the result in slot nine. Switch to Survival, hover the 64 stone in the third inventory cell and press 7. Inspect both the bag and HUD. For the chest control place a small chest with a diamond sword and 27 stone in the first and third cells.
+4. Generate `common`, `lab`, `guide` or `hud` separately. The first two show the number prefixed with n. Common patches only the base cell. Lab also patches the crafting cell. Guide removes labels. Hud adds the in-world hotbar. Check the IDs on the exact target pack set. Apply the full pack before world entry. Adding a new HUD file during play and requesting a UI reload did not show badges in the trial.
+5. The lab compared the expressions in the log by changing the gold image's view binding in both files and reloading UI. Its final files use integer division. [Original PNGs](../../static/img/design/addon-runtime/slotmark) include a tooltip occlusion and an unsuccessful reload.

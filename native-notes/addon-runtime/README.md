@@ -598,3 +598,7 @@
 ## kilnbox
 
 [엔티티 화로의 진행도와 잔열](kilnbox.md)
+
+## slotmark
+
+[크리에이티브 검색과 가방의 아이템 표식](slotmark.md)
