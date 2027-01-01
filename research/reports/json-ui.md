@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 59쪽 중 본문 41쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 60쪽 중 본문 42쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -49,8 +49,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 31 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 209 |
-| 추가 확인 후보 | 145 |
+| 재현 자료 경로 | 210 |
+| 추가 확인 후보 | 148 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -75,6 +75,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [internals/json-ui-engine-findings](../../docs/internals/json-ui-engine-findings.mdx) | 0 | 1 | 12 | 4 | 0 | 1 |
 | [json-ui/alternatives](../../docs/json-ui/alternatives.mdx) | 0 | 0 | 2 | 1 | 0 | 0 |
 | [json-ui/bindings](../../docs/json-ui/bindings.mdx) | 2 | 14 | 6 | 3 | 0 | 0 |
+| [json-ui/chat-images-and-buttons](../../docs/json-ui/chat-images-and-buttons.mdx) | 1 | 0 | 0 | 3 | 0 | 0 |
 | [json-ui/checklist](../../docs/json-ui/checklist.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [json-ui/collections-and-factory](../../docs/json-ui/collections-and-factory.mdx) | 2 | 5 | 7 | 5 | 0 | 0 |
 | [json-ui/community-reports-hud-and-expressions](../../docs/json-ui/community-reports-hud-and-expressions.mdx) | 0 | 4 | 1 | 7 | 0 | 0 |
@@ -118,6 +119,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - internals/json-ui-engine-findings ([93](../../docs/internals/json-ui-engine-findings.mdx#L93), [133](../../docs/internals/json-ui-engine-findings.mdx#L133), [192](../../docs/internals/json-ui-engine-findings.mdx#L192), [198](../../docs/internals/json-ui-engine-findings.mdx#L198))
 - json-ui/alternatives ([125](../../docs/json-ui/alternatives.mdx#L125))
 - json-ui/bindings ([263](../../docs/json-ui/bindings.mdx#L263), [357](../../docs/json-ui/bindings.mdx#L357), [367](../../docs/json-ui/bindings.mdx#L367))
+- json-ui/chat-images-and-buttons ([19](../../docs/json-ui/chat-images-and-buttons.mdx#L19), [102](../../docs/json-ui/chat-images-and-buttons.mdx#L102), [137](../../docs/json-ui/chat-images-and-buttons.mdx#L137))
 - json-ui/checklist ([19](../../docs/json-ui/checklist.mdx#L19), [56](../../docs/json-ui/checklist.mdx#L56))
 - json-ui/collections-and-factory ([62](../../docs/json-ui/collections-and-factory.mdx#L62), [343](../../docs/json-ui/collections-and-factory.mdx#L343), [396](../../docs/json-ui/collections-and-factory.mdx#L396), [406](../../docs/json-ui/collections-and-factory.mdx#L406), [454](../../docs/json-ui/collections-and-factory.mdx#L454))
 - json-ui/community-reports-hud-and-expressions ([61](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L61), [81](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L81), [104](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L104), [116](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L116), [179](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L179), [285](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L285), [287](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L287), [308](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L308))

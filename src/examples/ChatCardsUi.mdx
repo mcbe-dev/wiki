@@ -1,0 +1,146 @@
+```json title="ui/chat_cards.json"
+{
+  "namespace": "chat_cards",
+
+  "card": {
+    "type": "stack_panel",
+    "orientation": "horizontal",
+    "size": ["100%", "100%cm"],
+    "$buttons|default": true,
+    "bindings": [
+      { "binding_type": "view", "source_property_name": "(('%.15s' * #text) = '§1§0§7§0§3')", "target_property_name": "#visible" },
+      { "binding_type": "view", "source_property_name": "('@' + #text)", "target_property_name": "#all" },
+
+      { "binding_type": "view", "source_property_name": "('@' + ('%.15s' * #text))", "target_property_name": "#to_id" },
+      { "binding_type": "view", "source_property_name": "(#all - #to_id)", "target_property_name": "#from_id" },
+      { "binding_type": "view", "source_property_name": "(('%.18s' * #from_id) - '§')", "target_property_name": "#id_digits" },
+      { "binding_type": "view", "source_property_name": "(#id_digits - 100000)", "target_property_name": "#message_id" },
+
+      { "binding_type": "view", "source_property_name": "('@' + ('%.33s' * #text))", "target_property_name": "#to_aux" },
+      { "binding_type": "view", "source_property_name": "(#all - #to_aux)", "target_property_name": "#from_aux" },
+      { "binding_type": "view", "source_property_name": "(('%.30s' * #from_aux) - '§')", "target_property_name": "#aux_digits" },
+      { "binding_type": "view", "source_property_name": "(#aux_digits - 1000000000)", "target_property_name": "#aux" },
+
+      { "binding_type": "view", "source_property_name": "('@' + ('%.63s' * #text))", "target_property_name": "#to_image" },
+      { "binding_type": "view", "source_property_name": "(#all - #to_image)", "target_property_name": "#from_image" },
+      { "binding_type": "view", "source_property_name": "(('%.9s' * #from_image) - '§')", "target_property_name": "#image_digits" },
+      { "binding_type": "view", "source_property_name": "(#image_digits - 100)", "target_property_name": "#image_index" },
+      { "binding_type": "view", "source_property_name": "('textures/chat_cards/' + #image_index)", "target_property_name": "#image" },
+
+      { "binding_type": "view", "source_property_name": "('@' + ('%.72s' * #text))", "target_property_name": "#to_body" },
+      { "binding_type": "view", "source_property_name": "(#all - #to_body)", "target_property_name": "#body" }
+    ],
+    "controls": [
+      {
+        "item": {
+          "type": "custom",
+          "renderer": "inventory_item_renderer",
+          "size": [24, 24],
+          "layer": 2,
+          "property_bag": { "#item_id_aux": 0 },
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "card", "resolve_ancestor_scope": true, "source_property_name": "#aux", "target_property_name": "#item_id_aux" }
+          ]
+        }
+      },
+      {
+        "picture": {
+          "type": "image",
+          "size": [24, 24],
+          "texture": "#texture",
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "card", "resolve_ancestor_scope": true, "source_property_name": "#image", "target_property_name": "#texture" }
+          ]
+        }
+      },
+      {
+        "lines": {
+          "type": "stack_panel",
+          "orientation": "vertical",
+          "size": ["fill", "100%c"],
+          "controls": [
+            {
+              "body": {
+                "type": "label",
+                "text": "#body",
+                "localize": false,
+                "shadow": true,
+                "size": ["100%", "default"],
+                "bindings": [
+                  { "binding_type": "view", "source_control_name": "card", "resolve_ancestor_scope": true, "source_property_name": "#body", "target_property_name": "#body" }
+                ]
+              }
+            },
+            {
+              "buttons": {
+                "type": "stack_panel",
+                "orientation": "horizontal",
+                "size": ["100%", 16],
+                "ignored": "(not $buttons)",
+                "controls": [
+                  { "details@chat_cards.button": { "$label": "Details", "$command": "(' /chat_cards:press ' + #id + ' 1')" } },
+                  { "price@chat_cards.button": { "$label": "Ask price", "$command": "(' /chat_cards:press ' + #id + ' 2')" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+
+  "button": {
+    "type": "panel",
+    "size": [60, 16],
+    "controls": [
+      { "send@chat_cards.command_box": { "layer": 1, "$action": "button.send", "$consume": true } },
+      {
+        "select@chat_cards.command_box": {
+          "layer": 2,
+          "$action": "button.text_edit_box_selected",
+          "$consume": false,
+          "default_control": "default",
+          "hover_control": "hover",
+          "controls": [
+            { "command@chat_cards.command_text": {} },
+            { "default@chat_cards.button_face": { "texture": "textures/ui/button_borderless_dark" } },
+            { "hover@chat_cards.button_face": { "texture": "textures/ui/button_borderless_darkhover" } }
+          ]
+        }
+      }
+    ]
+  },
+
+  "command_box": {
+    "type": "edit_box",
+    "size": ["100%", "100%"],
+    "text_box_name": "#message_text_box",
+    "text_control": "command",
+    "max_length": 512,
+    "enabled": true,
+    "always_listening": true,
+    "button_mappings": [
+      { "from_button_id": "button.menu_select", "to_button_id": "$action", "mapping_type": "pressed", "consume_event": "$consume" }
+    ],
+    "controls": [{ "command@chat_cards.command_text": {} }]
+  },
+
+  "command_text": {
+    "type": "label",
+    "text": "#item_name",
+    "visible": false,
+    "localize": false,
+    "property_bag": { "#property_field": "#item_name" },
+    "bindings": [
+      { "binding_type": "view", "source_control_name": "card", "resolve_ancestor_scope": true, "source_property_name": "#message_id", "target_property_name": "#id" },
+      { "binding_type": "view", "source_property_name": "$command", "target_property_name": "#item_name" }
+    ]
+  },
+
+  "button_face": {
+    "type": "image",
+    "size": ["100%", "100%"],
+    "controls": [{ "label": { "type": "label", "text": "$label", "localize": false, "shadow": true, "layer": 1 } }]
+  }
+}
+```

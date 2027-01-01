@@ -1,0 +1,143 @@
+---
+title: 채팅 줄에 이미지와 버튼 넣기
+description: 채팅 메시지마다 다른 아이템 아이콘과 이미지를 그리고, 줄 안의 버튼을 한 번 눌러 커스텀 명령으로 스크립트에 전달하는 JSON UI 구성과 실측 결과
+sidebar_position: 8.5
+sources: [private-research, bedrock-samples]
+---
+
+import ChatCardsUi from '@site/src/examples/ChatCardsUi.mdx';
+import ChatCardsChatScreen from '@site/src/examples/ChatCardsChatScreen.mdx';
+import ChatCardsHud from '@site/src/examples/ChatCardsHud.mdx';
+import ChatCardsScript from '@site/src/examples/ChatCardsScript.mdx';
+
+# 채팅 줄에 이미지와 버튼 넣기
+
+리소스팩과 스크립트만으로 채팅 메시지 한 줄에 아이템 아이콘, 이미지 여러 장, 누를 수 있는 버튼을 넣을 수 있다. 스크립트는 보이지 않는 색 코드에 값을 담아 `world.sendMessage`로 보내고, 채팅 화면의 JSON UI가 그 값을 읽어 그린다. 버튼은 플레이어가 커스텀 명령을 입력한 것과 같은 결과를 낸다.
+
+![채팅 화면의 여러 메시지. 위부터 수락과 거절 버튼, 아이템 아이콘 세 개와 텍스처 세 장, 펼친 글, 투표 막대다](/img/json-ui/chat-cards/chat-lines.png)
+
+이 페이지의 결과는 모두 2027-01-01에 Windows 1.26.71.1 로컬 월드에서 쟀다. 접속자는 월드 주인 한 명, 입력은 키보드와 마우스, GUI 배율은 4다. 여러 명이 접속한 서버, 게임패드, 터치 입력은 확인하지 않았다.
+
+## 확인한 결과
+
+| 확인한 것 | 결과 |
+| --- | --- |
+| 메시지마다 다른 내용 | 아이콘, 텍스처, 글, 버튼 이름이 메시지마다 다르게 나왔다 |
+| HUD 채팅 | 같은 아이콘과 텍스처가 나왔다. 마우스 포인터가 없으므로 버튼은 넣지 않는다 |
+| 버튼 | 한 번 누르면 명령이 전송되고 채팅이 닫혔다. 명령에서 바로 연 서버 폼도 떴다 |
+| 스크롤 | 뒤에 40줄을 더 보내고 위로 스크롤해도 아이콘이 남았고 버튼도 동작했다 |
+| 채팅을 닫았다 열기 | 메시지와 버튼이 남았다. 펼친 상태는 접힌 상태로 돌아갔다 |
+| 월드를 나갔다 들어오기 | 바닐라와 같이 채팅 기록이 비었다 |
+| 오래된 메시지 | 120줄을 더 보내자 사라졌다. 바닐라 채팅 화면의 팩토리 한도는 100개다 |
+| 리소스팩이 없는 화면 | 글만 나왔고 머리 부분의 색 코드는 보이지 않았다 |
+| 플레이어가 머리 부분을 흉내 낸 글 | 일반 채팅, `/me`, `/say` 모두 앞에 이름이 붙어 카드로 바뀌지 않았다 |
+
+## 메시지 형식
+
+머리 부분의 숫자 하나하나 앞에 `§`를 붙인다. `§1`은 색 코드라서 화면에 보이지 않고 UTF-8로 3바이트다. 자릿수를 고정하려고 모든 값에 큰 수를 더한다.
+
+| 바이트 | 값 | 담는 법 |
+| --- | --- | --- |
+| 0~14 | 카드 표시 | `10703` |
+| 15~32 | 메시지 번호 | `100000 + 번호` |
+| 33~62 | 아이템 렌더러에 넣을 값 | `1000000000 + #item_id_aux` |
+| 63~71 | 텍스처 번호 | `100 + 번호` |
+| 72~ | 글 | `§r`로 시작 |
+
+UI는 `'%.15s' * #text`로 앞부분을 잘라 내고, 전체 글에서 앞부분을 빼서 다음 값을 얻는다. 조각에서 `'§'`를 빼면 숫자만 남는다. 문자열 빼기 앞에 `'@'`를 붙이는 이유는 [식과 연산자](./expressions.mdx)의 EXP-30에 있다.
+
+글은 `§r`로 시작하게 한다. 잘라 낸 글이 `-`로 시작하자 라벨이 비었고, 앞에 `§r`을 붙이자 나왔다.
+
+`#item_id_aux`는 `아이템 번호 * 65536 + 데이터 값`이고 `32768`을 더하면 인챈트 광택이 난다. 스크립트 API는 아이템 번호를 알려 주지 않으므로 표가 필요하다. 번호가 바뀌는 조건은 [아이템 ID와 aux](../design/item-aux-id.mdx)를 본다. 아이콘 텍스처를 팩에 넣고 텍스처 번호로 그리면 이 표가 필요 없지만 블록의 입체 아이콘과 광택은 나오지 않는다.
+
+## 버튼이 명령을 보내는 원리
+
+바닐라 전송 버튼의 `button.send`는 채팅 입력칸에 있는 글을 보낸다. 입력칸은 `text_box_name`이 `#message_text_box`인 `edit_box`다. 같은 이름의 숨은 `edit_box` 두 개를 버튼 자리에 겹치면 숨은 글이 전송된다.
+
+- 위쪽 칸은 클릭을 `button.text_edit_box_selected`로 바꾼다. `consume_event`를 `false`로 두어 클릭이 아래 칸에도 가게 한다.
+- 아래쪽 칸은 같은 클릭을 `button.send`로 바꾼다.
+- 두 칸의 `text_control` 라벨은 `#item_name`에 같은 명령을 넣는다.
+
+| 구성 | 한 번 눌렀을 때 |
+| --- | --- |
+| 선택하는 칸과 전송하는 칸을 겹침 | 그 버튼의 명령이 전송됨 |
+| 칸 하나에 전송만 연결 | 채팅만 닫힘 |
+| 칸 하나에 선택과 전송을 함께 연결 | 전송되지 않음 |
+| 선택하는 칸 아래에 일반 버튼으로 전송 | 채팅만 닫힘 |
+| 전송하는 칸의 매핑을 `scope: global`로 둠 | 다른 버튼을 눌러도 이 칸의 명령이 전송됨 |
+
+명령 글은 공백으로 시작한다(`' /chat_cards:press '`). 전송된 명령에는 그 공백이 없었다. 큰따옴표로 감싼 `'"/..."'`도 전송되지만, 그 안에 큰따옴표를 더 넣으면 값이 비었다.
+
+## 최소 예제
+
+메시지 번호, 아이템 아이콘, 텍스처 한 장, 글, 버튼 두 개를 그린다. `ui/_ui_defs.json`에는 `"ui/chat_cards.json"`을 등록하고, 텍스처는 `textures/chat_cards/0.png`, `1.png`처럼 둔다. `@minecraft/server` 2.6.0을 의존성으로 썼다.
+
+![최소 예제의 카드 두 줄. 광택이 있는 다이아몬드 검, 텍스처, 글, Details와 Ask price 버튼이 있다](/img/json-ui/chat-cards/minimal-card.png)
+
+<ChatCardsUi />
+
+<ChatCardsChatScreen />
+
+<ChatCardsHud />
+
+<ChatCardsScript />
+
+`/scriptevent chat_cards:share`를 실행하면 카드가 나온다. 누른 사람은 명령의 `sourceEntity`로 안다. 명령은 플레이어가 직접 입력할 수도 있으므로 메시지 번호가 실제로 보낸 것인지, 그 사람이 누를 수 있는 버튼인지를 스크립트에서 검사한다.
+
+게임이 켜진 상태에서 새 UI 파일을 더하면 `ui_reload`나 월드 재입장으로는 읽히지 않고 게임을 다시 켜야 했다. 이미 있던 파일의 수정은 월드 재입장으로 반영됐다.
+
+## 응용
+
+### 입력칸의 글과 함께 아이템 공유
+
+같은 버튼을 채팅 화면의 입력칸 위에 하나 두고, 플레이어가 쓰던 글을 명령에 넣는다. `my:share`는 String 인자를 선택 인자로 받는 커스텀 명령이다.
+
+```json
+"bindings": [
+  { "binding_name": "#message_text_box_content", "binding_name_override": "#typed" },
+  { "binding_type": "view", "source_property_name": "(' /my:share ' + '\"' + #typed + '\"')", "target_property_name": "#item_name" }
+]
+```
+
+`look at this`를 쓰고 누르자 `/my:share "look at this"` 꼴로 전송됐다. 빈칸이면 `""`가 갔다. 플레이어의 글에 큰따옴표가 있는 경우는 재지 않았다.
+
+아이템 이름은 `{ "translate": item.localizationKey }`를 `rawtext`의 마지막에 둔다. UI는 번역된 글을 받는다. 번역된 이름의 길이는 스크립트가 모르므로 길이를 적지 않아도 되는 마지막 자리여야 한다.
+
+### 글 여러 개를 나눠 쓰기
+
+제목, 설명, 버튼 이름을 따로 쓰려면 머리에 각 글의 UTF-8 바이트 수를 적는다. `('%.' + #n)`에 `'s'`를 붙인 문자열을 글에 곱하면 그 길이만큼 잘린다. 글 사이에 줄바꿈을 한 글자 넣고 UI에서 1바이트를 버리면 팩이 없는 사람에게도 줄이 나뉘어 보인다.
+
+### 줄 안에서 펼치기
+
+줄 안에 `toggle`을 두고 글을 감싼 패널의 `#visible`을 `#toggle_state`에 연결한다. 이름은 `resolve_sibling_scope`로 찾는다. 펼치면 줄의 높이가 늘고 나머지 줄이 밀린다. 서버로 보내는 것은 없다.
+
+### 이미 보낸 메시지의 값 바꾸기
+
+투표 수처럼 바뀌는 값은 메시지 번호와 새 값을 담은 숨은 메시지를 새로 보내서 바꾼다. 투표 줄 안에 `messages_factory`를 하나 더 두고 `max_children_size`를 `1`로 하면, 채팅이 열려 있는 동안 도착한 가장 새 메시지가 그 줄 안에도 만들어진다. 이 항목이 `resolve_ancestor_scope`로 줄의 메시지 번호를 읽고, 번호가 같을 때만 원래 값을 덮어 그린다.
+
+```json
+"live": {
+  "type": "panel",
+  "size": [140, 30],
+  "layer": 20,
+  "factory": {
+    "name": "messages_factory",
+    "max_children_size": 1,
+    "control_ids": { "chat_screen_messages": "chat_screen_messages@my.live_wrap" }
+  }
+},
+"live_wrap@chat.message_tts_wrapper": { "$tts_label_panel": "my.live_cell" }
+```
+
+줄 안의 팩토리에는 채팅을 열기 전에 온 메시지가 들어오지 않는다. 다시 열었을 때의 값은 다음 두 가지로 채웠다.
+
+1. 채팅 화면에 크기 0인 `messages_factory`를 `max_children_size: 1`로 둔다. 가장 새 메시지 하나가 남는다.
+2. 투표 줄에 `#collection_length`로 항목을 만드는 팩토리를 둔다. 이 항목은 늦게 만들어져 1번의 컨트롤을 이름으로 찾는다. 줄에 바로 둔 바인딩은 먼저 만들어져 `control name could not be resolved` 오류를 냈다.
+
+값을 바꾸는 메시지가 마지막일 때 다시 열면 최신 값이 나왔다. 그 뒤에 다른 메시지가 온 경우는 재지 않았지만, 1번에 남는 것이 마지막 메시지 하나뿐이므로 처음 값으로 돌아간다고 보아야 한다. 숨은 메시지도 100개 한도를 쓴다.
+
+## 관련 문서
+
+- [패턴 레시피 (2)](./recipes-toast-and-widgets.mdx)의 PAT-09: 채팅 줄의 글을 읽어 토스트로 쓰기
+- [컬렉션과 팩토리](./collections-and-factory.mdx): 엔진 팩토리를 한 번 더 두기와 개수 한도
+- [아이템 렌더러](./renderers/item.mdx): `#item_id_aux`와 아이콘 크기
