@@ -23,10 +23,10 @@ fs.rmSync("build",{recursive:true,force:true});
 write("bp/manifest.json",{format_version:2,header:header(uuid.bp),modules:[
   {type:"data",uuid:"ff6fd075-3aed-4c97-a801-32b658bece5a",version},
   {type:"script",language:"javascript",uuid:"631be3f5-ffb6-493d-9fe4-73411b3e897b",entry:"scripts/main.js",version}
-],dependencies:[{uuid:uuid.rp,version},script],metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/projects/pocket-2048/"}});
+],dependencies:[{uuid:uuid.rp,version},script],metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/showcase/pocket-2048/"}});
 write("rp/manifest.json",{format_version:2,header:header(uuid.rp),
   modules:[{type:"resources",uuid:"513a5881-ed3b-4c03-b72d-bca477ac154b",version}],
-  metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/projects/pocket-2048/"}});
+  metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/showcase/pocket-2048/"}});
 write("starter/manifest.json",{format_version:2,header:{...header(uuid.starter),name:"Pocket 2048 starter item",description:"Gives one console on the first visit."},
   modules:[{type:"script",language:"javascript",uuid:"ae8fb8a6-e912-414c-b42e-f4ea4affce07",entry:"scripts/main.js",version}],
   dependencies:[{uuid:uuid.bp,version},script]});
@@ -37,7 +37,7 @@ write("bridge/manifest.json",{format_version:2,header:{...header(uuid.bridge),na
   description:"Opens the screen without an entity. Needs the Beta APIs experiment."},
   modules:[{type:"data",uuid:"cb71ef34-7aeb-4956-bf06-9f947553ce88",version},
     {type:"script",language:"javascript",uuid:"95532e5d-0c2c-49cd-a48a-b518ec8a44f5",entry:"scripts/main.js",version}],
-  dependencies:[{uuid:uuid.bp,version},betaScript],metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/projects/pocket-2048/"}});
+  dependencies:[{uuid:uuid.bp,version},betaScript],metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/showcase/pocket-2048/"}});
 write("bridge/scripts/main.js",fs.readFileSync("virtual.js","utf8"));
 write("bridge/scripts/deck.js",fs.readFileSync("scripts/deck.js","utf8"));
 

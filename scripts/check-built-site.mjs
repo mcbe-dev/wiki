@@ -21,7 +21,7 @@ for (const [locale, docs, prefix] of [
 ]) {
   const dir = join('build', prefix);
   for (const [id, release] of Object.entries(releases)) {
-    const html = readFileSync(join(dir, 'projects', id, 'index.html'), 'utf8');
+    const html = readFileSync(join(dir, 'showcase', id, 'index.html'), 'utf8');
     const tag = id + '-v' + release.version;
     for (const file of release.files) {
       const link = 'https://github.com/mcbe-dev/wiki/releases/download/' + tag + '/' + file.name;

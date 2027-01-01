@@ -133,7 +133,7 @@ const config: Config = {
         style: { imageRendering: 'pixelated' },
       },
       items: [
-        { to: '/projects/', label: isEn ? 'Finished add-ons' : '완성 애드온', position: 'left' },
+        { to: '/showcase/', label: isEn ? 'Showcase' : '쇼케이스', position: 'left' },
         { to: '/reference/finder/', label: isEn ? 'Technique finder' : '기술 검색', position: 'left' },
         { to: '/design/gallery/', label: isEn ? 'Add-on gallery' : '애드온 갤러리', position: 'left' },
         { type: 'localeDropdown', position: 'right', className: 'navbar-locale' },

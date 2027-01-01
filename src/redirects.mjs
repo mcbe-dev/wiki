@@ -19,6 +19,9 @@ export const REDIRECTS = [
   { from: '/design/render-mask-measurements', to: '/rendering/render-masks' },
   { from: '/guides/ai-addon-authoring', to: '/guides/ai-addon-workflow' },
   { from: '/json-ui/performance', to: '/design/json-ui-performance' },
+  { from: '/projects', to: '/showcase' },
+  { from: '/projects/pocket-2048', to: '/showcase/pocket-2048' },
+  { from: '/projects/starwell', to: '/showcase/starwell' },
 ];
 
 // Pages removed with no page that replaces them. They return the 404 page.

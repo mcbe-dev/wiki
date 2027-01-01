@@ -12,7 +12,7 @@
 | Choose an implementation | [Guides](docs/guides/index.mdx) | [Experiments and example packs](docs/design/index.mdx) |
 | Change a screen or HUD | [JSON UI](docs/json-ui/index.mdx), [server UI](docs/server-ui/index.mdx), [Ore UI](docs/ore-ui/index.mdx) | [Rule data](rules/), [conflicts](docs/json-ui/conflicts.mdx) |
 | Build an add-on | [Pack basics](docs/basics/index.mdx), [content](docs/content/index.mdx) | [Rendering](docs/rendering/index.mdx), [scripts](docs/scripting/index.mdx) |
-| See techniques combined in a finished add-on | [Finished add-ons](docs/projects/index.mdx) | [Source and release steps](projects/README.md) |
+| See techniques combined in one add-on | [Showcase](docs/showcase/index.mdx) | [Source and release steps](projects/README.md) |
 | Diagnose a server issue | [Server coverage](docs/server/index.mdx) | Match BDS or the specific custom server and protocol version |
 | Trace a claim | [Evidence legend](docs/index.mdx), [sources](sources/) | [Native notes](native-notes/README.md), [trial kits](trials/README.md), [packs](addons/README.md) |
 
