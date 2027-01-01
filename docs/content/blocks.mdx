@@ -881,18 +881,51 @@ Windows 정식판 1.26.71.1 로컬 서바이벌에서 실험을 모두 끄고 �
 
 ## 13. 레드스톤
 
-- `minecraft:redstone_producer`는 버튼에 쓰던 "블록 교체 + 아래 레드스톤 블록" 핵을 대체한다. 퍼뮤테이션별로 power(0 또는 15)를 준다. `strongly_powered_face`는 방향 하나(문자열)이고 생략하면 경고가 난다. 레드스톤 가루가 블록에 연결되게 하려면 `connected_faces`를 쓴다. `transform_relative: true`면 면은 블록 자체 기준이다. 1.26.20부터 base `components`에도 있어야 퍼뮤테이션에 둘 수 있다. 같은 블록이 main components에서 producer이면서 consumer일 수는 없다.
+- `minecraft:redstone_producer`로 퍼뮤테이션별 출력 세기와 연결 면을 정한다. 강한 출력은 `strongly_powered_face`에 방향 하나를 쓴다. 생략 시 경고가 있었다는 제보와 달리 [Spur](#spur)에서는 생략한 세기 9도 동작했다. `transform_relative: true`면 면이 블록 회전을 따른다. 1.26.20부터 기본 `components`에도 생산자를 선언한다. 한 블록의 기본 컴포넌트에 생산자와 소비자를 함께 두지 않는다.
 
 ```json
 "minecraft:transformation": { "rotation": [ 0, 180, 0 ] },
 "minecraft:redstone_producer": { "power": 15, "connected_faces": [ "east", "south" ], "strongly_powered_face": "east", "transform_relative": true }
 ```
 
-- producer 버그: 퍼뮤테이션이 바뀌어도 출력 방향이 갱신되지 않고(MCPE-242205) 인접 가루를 제대로 향하지 않는다(MCPE-242204).
+- 방향이 갱신되지 않거나(MCPE-242205) 이웃 가루를 향하지 않는다는 제보(MCPE-242204)가 있었다. 아래 시험에서는 변경 다음 틱과 회로가 안정된 뒤의 결과가 달랐다.
 - 레드스톤 컴포넌트를 main `components`에만 두면 갱신이나 전환이 제대로 되지 않아 퍼뮤테이션 안에 두라는 보고가 있다. `minecraft:redstone_conductivity`는 퍼뮤테이션 사이에서 갱신되지 않는다는 보고도 있다 `{단일 보고}`([블록 커뮤니티 보고](./blocks-reports-rendering.mdx#redstone)).
-- `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 측면 가루가 연결되려면 `redstone_conductivity.redstone_conductor`가 필요하다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
+- `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 소비자에 평행한 줄을 꺾으려면 전도체가 필요하다는 제보는 [Spur 대조](#spur)에서 재현되지 않았다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
+
+import Spur from '@site/src/examples/Spur.mdx';
+
+### Spur
+
+**블록 옆을 지나는 가루를 T자로 이으려면 가루를 마주 보는 면을 `connected_faces`에 넣는다.** 전원 없이 모양만 이을 때는 생산자에 `power: 0`을 준다. 입력을 받아야 하는 소비자라면 가루 줄의 끝을 블록 쪽으로 돌린다. 그림과 회로 세기는 따로 확인한다.
+
+![북쪽이 위다. 윗줄 네 곳의 가루가 곧고 아랫줄 첫째·둘째·넷째에는 왼쪽으로 가지가 뻗었다](/img/rendering/spur/rack.png)
+
+각 파란 블록의 **동쪽**에 가루를 남북으로 세 칸 놓았다. [줄에 전원을 넣은 화면](/img/rendering/spur/rack-on.png)에서도 갈래 위치는 같았다.
+
+| 왼쪽부터 | 위쪽 네 블록 | 아래쪽 네 생산자 | 아래쪽 결과 |
+| --- | --- | --- | --- |
+| 1 | 컴포넌트 없는 대조군 | 동쪽 0 | T자, 꺼짐 |
+| 2 | 소비자 | 동쪽 15 | T자, 켜짐 |
+| 3 | 소비자와 전도체 | 서쪽 15 | 직선, 꺼짐 |
+| 4 | 전파를 켠 소비자와 전도체 | 동쪽 9, 강한 면 생략 | T자, 켜짐 |
+
+위쪽은 모두 직선이었다. 소비자 5종에서 바로 옆 가루의 세기를 14로 맞췄다. 평행한 줄은 최종 `onRedstoneUpdate` 값이 **0**, 동쪽에서 서쪽으로 블록을 향해 끝나는 줄은 모두 **14**였다. 이때 `propagates_power`를 켜거나 `redstone_conductor`를 추가해도 평행한 줄이 꺾이지 않았다.
+
+**돌 너머로 출력을 보내려면** 강하게 구동할 면도 정한다. 아래 예제는 `minecraft:block.components`에 넣는 항목이다.
+
+<Spur />
+
+이 구성은 동쪽과 북쪽 가루에 모두 8을 보냈다. 읽어 온 연결 면에도 두 방향이 있었다. 바로 옆 가루를 돌로 바꾸자 돌 건너 가루는 북쪽 8, 동쪽 0이었다. 강한 면을 생략한 동쪽 9는 가루에 직접 9를 보냈지만 돌 건너는 0이었다. Y축 90° 회전 시험에서 `transform_relative`가 참이면 동쪽으로 지정한 두 면이 모두 북쪽, 거짓이면 그대로 동쪽이었다.
+
+**직접 만들기.** [Spur 행동 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/spur)을 적용해 레버, 레드스톤 블록, 철괴를 하나씩 [2×2 칸에서 조합한다](/img/rendering/spur/craft.png). 선택기의 동서남북에 각각 가루 두 칸과 램프 한 개를 일렬로 놓고 빈손으로 사용한다. 윗면이 [파랑](/img/rendering/spur/off.png)에서 [빨강·동](/img/rendering/spur/east.png) → [금·남](/img/rendering/spur/south.png) → [초록·서](/img/rendering/spur/west.png) → [하늘·북](/img/rendering/spur/north.png) → [꺼짐](/img/rendering/spur/reset.png) 순서로 바뀐다. 출력 면은 발광석 무늬다.
+
+![북쪽을 고른 상태다. 첫 칸을 돌로 바꿔도 위쪽 램프 하나만 켜졌다](/img/rendering/spur/solid-north.png)
+
+**전환 직후에 검사하면 틀릴 수 있다.** 같은 ID에서 동쪽 15를 서쪽 15로 바꾼 뒤 1틱에는 API가 서쪽을 반환했지만 동쪽 램프가 켜져 있었다. 10틱과 60틱에는 서쪽 램프만 켜졌다. 서쪽 0 → 7로 바꾼 직후에는 두 번의 시험에서 두 번째 가루 값이 달랐다. 두 번 모두 10틱과 60틱에 첫 가루 7, 다음 가루 6이었다. 이 표본이 고정 지연 시간을 정해 주지는 않는다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 끔, 형식 1.26.70, `@minecraft/server` 2.12.0. 계측판에서 재입장 뒤 서쪽 출력을 확인했고 일반판은 서바이벌에서 조합과 두 배선을 시험했다. 실제 모바일, 원격 멀티플레이, 초고속 펄스는 미확인이다. [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spur.json) · [면 판정 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/spur.md)
 
 import Wickline from '@site/src/examples/Wickline.mdx';
 

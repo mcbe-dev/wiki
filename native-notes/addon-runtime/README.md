@@ -149,6 +149,10 @@
 
 [Giltwing](giltwing.md) distinguishes the chest flag from the open and close events that move the lid.
 
+## spur
+
+[Spur](spur.md) follows the neighboring face test, strong face and power byte of a redstone producer.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.

@@ -881,18 +881,51 @@ In a separate side view, we moved the camera two blocks for each step so it occu
 
 ## 13. Redstone
 
-- `minecraft:redstone_producer` replaces the "block swap + redstone block below" hack used for buttons. It gives power (0 or 15) per permutation. `strongly_powered_face` is a single direction (a string) and a warning appears if omitted. To make redstone dust connect to the block, use `connected_faces`. With `transform_relative: true` faces are relative to the block itself. From 1.26.20 it must also be in the base `components` to be placed in a permutation. The same block cannot be both a producer and a consumer in its main components.
+- `minecraft:redstone_producer` sets strength and connected faces per permutation. Use one direction in `strongly_powered_face` for strong output. An earlier report mentioned a warning when omitted. [Spur](#spur) ran at strength 9 without it. With `transform_relative: true` the faces follow block rotation. From 1.26.20 declare the producer in the base `components` as well. Keep a producer and consumer out of the same base component list.
 
 ```json
 "minecraft:transformation": { "rotation": [ 0, 180, 0 ] },
 "minecraft:redstone_producer": { "power": 15, "connected_faces": [ "east", "south" ], "strongly_powered_face": "east", "transform_relative": true }
 ```
 
-- producer bugs: the output direction does not update when the permutation changes (MCPE-242205), and it does not face adjacent dust correctly (MCPE-242204).
+- Reports describe stale output direction (MCPE-242205) and unexpected dust orientation (MCPE-242204). The next-tick reading and settled result differed in the trial below.
 - One report says redstone components placed only in the main `components` do not update or switch correctly and belong inside permutations. Another says `minecraft:redstone_conductivity` does not update between permutations `{single report}`([block community reports](./blocks-reports-rendering.mdx#redstone)).
-- `minecraft:redstone_consumer` has `min_power` and `propagates_power`, is used together with format 1.26.0 or higher and the `onRedstoneUpdate` (`e.powerLevel`) custom component, and is cheaper than a per-tick check. Without turning on `propagates_power` it does not conduct even with full geometry. For side dust to connect, `redstone_conductivity.redstone_conductor` is needed. A consumer has no direction so a repeater cannot be made. A block that is also a consumer cannot give comparator output.
+- `minecraft:redstone_consumer` has `min_power` and `propagates_power`, is used together with format 1.26.0 or higher and the `onRedstoneUpdate` (`e.powerLevel`) custom component, and is cheaper than a per-tick check. Without turning on `propagates_power` it does not conduct even with full geometry. The [Spur controls](#spur) did not reproduce the reported need for a conductor to connect side dust. A consumer has no direction so a repeater cannot be made. A block that is also a consumer cannot give comparator output.
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
+
+import Spur from '@site/src/examples/Spur.mdx';
+
+### Spur
+
+**For a T junction, put the face toward the wire in the producer's `connected_faces`.** Use `power: 0` for an unpowered arm. For an input, terminate the line at the consumer. Check the shape and the signal separately.
+
+![North is up. All four top wires are straight. The first, second and fourth wires below branch left](/img/rendering/spur/rack.png)
+
+Three dust pieces run north–south immediately **east** of each blue block. [Powering each line from its north end](/img/rendering/spur/rack-on.png) kept the same junctions.
+
+| From left | Top row | Producers below | Lower line without external power |
+| --- | --- | --- | --- |
+| 1 | Plain control | East 0 | T, dark |
+| 2 | Consumer | East 15 | T, lit |
+| 3 | Consumer and conductor | West 15 | Straight, dark |
+| 4 | Propagating consumer and conductor | East 9, no strong face | T, lit |
+
+All four upper wires stayed straight. In five consumer configurations the neighboring dust had strength 14. The last `onRedstoneUpdate` value was **0** beside a parallel line and **14** at the end of a line pointing west into the block. Neither enabling `propagates_power` nor adding `redstone_conductor` pulled the parallel line sideways.
+
+**To drive a wire through stone**, choose a strong face as well. This member goes inside the block's `components`.
+
+<Spur />
+
+Both north and east wires received 8. The component also reported both faces. Replacing the inner wires with stone left 8 past the north stone and 0 past the east stone. East 9 without a strong face gave 9 directly and 0 through stone. In the Y 90° trial the connection and strong face both rotated from east to north with `transform_relative` enabled. Both stayed east with it disabled.
+
+**Build a selector.** Apply the [Spur behavior pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/spur). Combine a lever, a redstone block and an iron ingot in the [2×2 crafting grid](/img/rendering/spur/craft.png). Extend two dust pieces and a lamp from each horizontal side. Use the selector with an empty hand. The top cycles from [blue](/img/rendering/spur/off.png) to [red for east](/img/rendering/spur/east.png), [gold for south](/img/rendering/spur/south.png), [emerald for west](/img/rendering/spur/west.png), [diamond for north](/img/rendering/spur/north.png) and [off](/img/rendering/spur/reset.png). The output side looks like glowstone.
+
+![The north lamp alone lights when the first wire in each arm is replaced by stone](/img/rendering/spur/solid-north.png)
+
+**Allow the circuit to settle before checking it.** One tick after the same block changed from east 15 to west 15, the API reported west while the east lamp was still lit. At ticks 10 and 60 only the west lamp was on. Immediately after a west 0 → 7 change, the second wire readings differed between runs. Both runs gave 7 then 6 along that arm at ticks 10 and 60. These samples do not establish a fixed delay.
+
+Windows release 1.26.71.1, local flat world, experiments off, block format 1.26.70 and `@minecraft/server` 2.12.0. The diagnostic selector kept its west output after rejoining. Crafting and both circuits ran in Survival with the playable pack. Mobile devices, remote multiplayer and rapid pulses remain untested. [Samples](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spur.json) · [Face test](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/spur.md)
 
 import Wickline from '@site/src/examples/Wickline.mdx';
 
