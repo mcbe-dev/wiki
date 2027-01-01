@@ -165,6 +165,53 @@ This technique controls a pack's label. It does not force the vanilla tooltip to
 - **[HOST-30]** The HUD actionbar control is created by `hud_actionbar_text_factory` and receives its text through the variable `$actionbar_text`. If you put in `root_panel` a second factory named `hud_actionbar_text_factory` (`"control_ids": { "hud_actionbar_text": "hud_actionbar_text@myns.definition" }`), when an actionbar is sent my control is created along with the vanilla actionbar, and the label inside receives `$actionbar_text` as is. `{vanilla, measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): VN hud_screen.json:2143-2160 and 3406, TP, NB-850 (Windows 1.26.70.3), NB-762 (Windows 1.26.70.3))
 - **[HOST-31]** In 1.26.50 the HUD subtitle changed to `subtitle_container_factory`. Recheck HUD modifications that depended on the subtitle position. The Windows 1.26.70.3 HUD controller requests `subtitle_container_factory` with `control_id: subtitle_container` and `$subtitle_anchor`, `$subtitle_offset`, `$subtitle_panel_anchor` (`top_right` and 50 or `bottom_right` and -50 depending on a setting value), and requests subtitle lines from `subtitle_item_factory` with `control_id: subtitle_item`. In a Windows 1.26.70.3 measurement with subtitles not turned on, this request had already arrived when the HUD opened, and my same-named factory also received a child named `subtitle_container` that read `top_right`, `top_right` and offset y 50. `{vanilla, code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): VN hud_screen.json:3340, NB-419, NB-761, NB-762 (Windows 1.26.70.3), measured: jui70-kc3-3 (Windows 1.26.70.3, 2026-12-12))
 
+### Twin
+
+**Change both scores, then send one action bar message.** With the [Twin resource pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/twin) active in the world, `TW:17|83` draws A at 17 and B at 83, each with its own number and meter. Send integers from 0 to 100 as written. There is no padding, lookup table, behavior pack or script.
+
+![A at 17 and B at 83 with two different fill lengths](/img/rendering/twin/pair.png)
+
+Run one line at a time as a player in a test world with cheats enabled. Run the first two lines once to create the [scoreboard objectives](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/scoreboard?view=minecraft-bedrock-stable). The next two set example scores. For later updates, change the scores and run the [`/titleraw`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/titleraw?view=minecraft-bedrock-stable) line again.
+
+import Twin from '@site/src/examples/Twin.mdx';
+
+<Twin />
+
+In this single-player world the two [`score` components](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/rawmessagejson?view=minecraft-bedrock-stable#score) with `"name":"*"` returned the player's values. A client without the RP may see the raw message.
+
+| Action in order | A, B on screen |
+| --- | --- |
+| Send 17, 83, then set B to 6 and A to 92 | [Still 17, 83](/img/rendering/twin/before-resend.png) |
+| Send once after both changes | [92, 6](/img/rendering/twin/after-resend.png) |
+| Set only A to 0 and send early | [0, 6](/img/rendering/twin/halfway.png) |
+| Set B to 100 and resend | [0, 100](/img/rendering/twin/boundary.png) |
+
+#### Show a short notice with the meters
+
+A separate action bar message replaces the card with [ordinary text](/img/rendering/twin/ordinary.png). **To keep both meters visible, append `~Ready` to the same message.** Use the command below in place of the earlier send.
+
+import TwinCaption from '@site/src/examples/TwinCaption.mdx';
+
+<TwinCaption />
+
+The [test with `~충전 완료`](/img/rendering/twin/caption-ko.png) gave only the notice a three-second fade. The notice was gone [about 4.7 seconds later](/img/rendering/twin/after-caption.png). The meters still showed 9 and 74 [after 16.6 seconds](/img/rendering/twin/still-visible.png). Sending the next action bar message earlier replaces the notice immediately. Keep the complete current score string, such as `TW:9|74`, out of the notice. String subtraction removes every occurrence, which breaks validation.
+
+- Send `/title @s actionbar TW:off` to dismiss the card. It stayed visible after `/title @s clear` followed by `/title @s reset`.
+- F1 hid the card and brought it back. After a JSON UI reload or [reopening the world](/img/rendering/twin/rejoin.png), the scores needed [another send](/img/rendering/twin/restored.png).
+- The prefix `TW:` is reserved. A missing score, a value outside the range or padding such as `007` [hid both rows](/img/rendering/twin/invalid.png) in the tests. A valid [0, 0](/img/rendering/twin/zero.png) keeps both numbers and two empty meters visible.
+
+#### Read values with different digit counts
+
+Inside the control created by the [action bar factory](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3437-L3445), put `$actionbar_text` in `#tw_wire` in the `property_bag`. These are the first three entries of `twin_data.bindings`.
+
+import TwinParse from '@site/src/examples/TwinParse.mdx';
+
+<TwinParse />
+
+Removing `TW:` from `TW:92|6` produces `92|6`, which parses as the leading integer 92 ([EXP-30](./expressions.mdx)). Build `TW:92|` from that integer and remove it from **the original message** to get 6. The full pack reconstructs the message, compares it to the original and checks both ranges. Each label and meter read the same value. Set [`#clip_ratio`](./images-and-animation.mdx) to `(1 - (#tw_a * .01))` and `clip_direction` to `left` to fill from the left according to A.
+
+Tested on Windows release 1.26.71.1 in local Creative with experiments off and only the Twin RP. For 9 and 74, both [Pocket UI](/img/rendering/twin/caption-en.png) and Classic UI showed 36 and 297 solid fill pixels. Mobile devices, touch, remote multiplayer, other HUD packs and successive sends in one tick remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twin.json) · [Factory and numeric conversion](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twin.md)
+
 ### Veil
 
 To hide the coordinates, change the coordinate row in the [vertical HUD stack](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3491-L3547). Choose one RP from the [Veil sources and build instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/veil). Both versions work without a behavior pack or scripts.

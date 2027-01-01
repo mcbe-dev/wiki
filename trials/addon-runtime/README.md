@@ -98,6 +98,10 @@
 
 [Hearthpin](hearthpin/README.md)으로 좌표 세 곳을 기억한다. [기록](results/hearthpin.json)에서 전용 서버 재접속, 시선과 경험치, 두 팩의 한도와 등록 순서를 대조한다.
 
+## twin
+
+[Twin](twin/README.md)은 점수 두 개를 한 번에 보내고 별도 안내만 사라지게 한다. [기록](results/twin.json)에서 전송 전후와 입력 범위를 대조한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
