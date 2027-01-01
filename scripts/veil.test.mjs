@@ -48,8 +48,14 @@ test('each standalone archive has the two measured UI patches, two translations 
 });
 
 test('the shared example matches the two HUD variants and the independent chat label',()=>{
-  const source=readFileSync('src/examples/Veil.mdx','utf8').split('```');
-  assert.deepEqual([1,3,5].map(i=>JSON.parse(source[i].slice(4))),[quiet,badge,chat]);
+  const source=readFileSync('src/examples/Veil.mdx','utf8').replaceAll('\r','');
+  const examples=[...source.matchAll(/^```json title="([^"]+)"\n([\s\S]*?)\n```$/gm)];
+  assert.deepEqual(examples.map(m=>m[1]),[
+    'Veil.mcpack · ui/hud_screen.json',
+    'VeilBadge.mcpack · ui/hud_screen.json',
+    'Veil.mcpack · VeilBadge.mcpack · ui/chat_screen.json',
+  ]);
+  assert.deepEqual(examples.map(m=>JSON.parse(m[2])),[quiet,badge,chat]);
   assert.equal(quiet['root_panel/chat_stack/player_position'].ignored,true);
   assert.deepEqual(Object.keys(badge.player_position),['controls']);
   assert.equal(badge.player_position.controls[0].veil_badge.text,'veil.hidden');
