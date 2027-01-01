@@ -265,6 +265,30 @@ Tested on Windows retail 1.26.71.1 in a local flat world with English Classic UI
 
 [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/quarry) · [Readings and failed controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quarry.json)
 
+#### Slipway
+
+**A resource pack and an anvil are enough to add a folding detail panel to a normal chest.** Rename a chest to `Slipway` and place it as a single chest. Put a renamed piece of paper in the fifth slot of the top row. Hover over Route details to read the name. Click the button to move the inventory, hotbar and button down together while the chest slots stay put. Move an actual stack to the new position. Close and reopen the chest to reset the toggle.
+
+![Expanded destination with seven apples in the moved inventory](/img/design/addon-runtime/slipway/rpMoved.png)
+
+| Ninth slot in the top row | On opening | On click |
+| --- | --- | --- |
+| Empty or another name | Folded | Show a 32-unit detail panel |
+| Named `Auto` or `jamal` | Details visible | Fold |
+| 32 feathers named `Lift` | Band 16 units tall with a fill 64 units wide | Replace the band with the details |
+
+1. Gate the [chest panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chest_screen.json#L86-L115) by title and size. Only the matching chest hides its original root. The new root inherits the chest grid and the [inventory and hotbar templates](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5551-L5606) so only one set is visible.
+2. Read `#hover_text` from indices 4 and 8 of `container_items`. Strip the four formatting codes seen in the test. Keep the name on the paper short. Here `toggle_default_state: true` means folded. The ninth slot can reverse the visibility test. The button changes only the local layout.
+3. Put the detail panel before the inventory in a vertical `stack_panel`. Its visible height moves the following child. For `Lift`, remove formatting from the count text and bind `(#plain * .5)` to `#size_binding_y_absolute`. Bind `((#plain - 0) * 2)` to the child's `#size_binding_x_absolute`. With one item the count string is empty and the band collapses. A diagnostic version with `0.5` inside the expression also gave zero height. This observation concerns expression strings only.
+
+![Band resizing along both axes with the feather count](/img/design/addon-runtime/slipway/rpAgain2.png)
+
+**Test the gap between slots too.** With a plain panel as the root, clicking the gap dropped a name tag on the ground. After inheriting the entire [input panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5675-L5702), the tag followed the cursor after the click and returned to the hotbar on Escape. Check where the slots respond as well as where they render.
+
+Tested on Windows release 1.26.71.1 in local survival with experiments off, English Classic UI, mouse and keyboard. With just the RP, the inventory moved from client y 448 to 580, or 514 with 32 feathers. A separate lab BP provided a 27-slot entity. Large chests, Pocket UI, touch, competing chest packs and remote multiplayer remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/README.md) · [Layout](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/ui.mjs) · [Coordinates per frame](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/slipway.json)
+
 ### 2.5 A button that reaches the script
 
 In JSON UI, the only direct path to a script is a server form button. What reaches the server from a container screen is a slot action, so the visible button is mapped to a quick move of a hidden slot.

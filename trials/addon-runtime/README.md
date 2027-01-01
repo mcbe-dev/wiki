@@ -42,6 +42,10 @@
 
 [Stepcast](stepcast/README.md)로 직선 계단 세 단을 네 방향에서 오르내렸다. [이동 좌표와 판정](results/stepcast.json)에서는 중심 레이 하나로 실제 발 높이를 결정하기 어려운 지점을 구분했다.
 
+## slipway
+
+[Slipway](slipway/README.md)에서 일반 상자와 27칸 엔티티의 소지품을 실제로 옮기고 개명한 아이템으로 위치를 바꾼다. [픽셀 좌표와 여백 클릭](results/slipway.json).
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
