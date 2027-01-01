@@ -22,7 +22,7 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 56 |
+| 실측 표기 | 57 |
 | 네이티브 참조 | 11 |
 | 두 신호가 같은 행 | 5 |
 | 코드 표기 | 37 |
@@ -31,10 +31,10 @@
 | 문서 표기 | 18 |
 | 커뮤니티 언급 | 48 |
 | 추론 표기 | 20 |
-| 실측과 버전 언급 | 37 |
-| 실측과 환경 언급 | 35 |
+| 실측과 버전 언급 | 38 |
+| 실측과 환경 언급 | 36 |
 | 재현 자료 경로 | 33 |
-| 추가 확인 후보 | 47 |
+| 추가 확인 후보 | 48 |
 | 충돌 표시 후보 | 11 |
 
 ## 본문별 대조
@@ -46,7 +46,7 @@
 | [basics/glossary](../../docs/basics/glossary.mdx) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [basics/loading-and-debugging](../../docs/basics/loading-and-debugging.mdx) | 1 | 1 | 1 | 2 | 0 | 0 |
 | [basics/manifest](../../docs/basics/manifest.mdx) | 1 | 9 | 0 | 3 | 0 | 1 |
-| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 11 | 4 | 8 | 0 | 2 |
+| [basics/pack-delivery-and-encryption](../../docs/basics/pack-delivery-and-encryption.mdx) | 2 | 11 | 4 | 9 | 0 | 2 |
 | [basics/pack-structure](../../docs/basics/pack-structure.mdx) | 1 | 3 | 1 | 2 | 0 | 0 |
 | [basics/preview-26-70](../../docs/basics/preview-26-70.mdx) | 3 | 7 | 2 | 1 | 0 | 0 |
 | [basics/release-26-70](../../docs/basics/release-26-70.mdx) | 2 | 7 | 0 | 3 | 0 | 0 |
@@ -55,7 +55,7 @@
 | [basics/versions](../../docs/basics/versions.mdx) | 2 | 0 | 0 | 0 | 0 | 0 |
 | [design/pack-definition-survey](../../docs/design/pack-definition-survey.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [design/pack-runtime-traces](../../docs/design/pack-runtime-traces.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [guides/pack-delivery-debugging](../../docs/guides/pack-delivery-debugging.mdx) | 1 | 5 | 0 | 1 | 0 | 0 |
+| [guides/pack-delivery-debugging](../../docs/guides/pack-delivery-debugging.mdx) | 1 | 6 | 0 | 1 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
@@ -65,7 +65,7 @@
 - basics/glossary ([19](../../docs/basics/glossary.mdx#L19))
 - basics/loading-and-debugging ([41](../../docs/basics/loading-and-debugging.mdx#L41), [67](../../docs/basics/loading-and-debugging.mdx#L67))
 - basics/manifest ([36](../../docs/basics/manifest.mdx#L36), [167](../../docs/basics/manifest.mdx#L167), [172](../../docs/basics/manifest.mdx#L172), [223](../../docs/basics/manifest.mdx#L223))
-- basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [189](../../docs/basics/pack-delivery-and-encryption.mdx#L189), [207](../../docs/basics/pack-delivery-and-encryption.mdx#L207), [209](../../docs/basics/pack-delivery-and-encryption.mdx#L209), [212](../../docs/basics/pack-delivery-and-encryption.mdx#L212), [217](../../docs/basics/pack-delivery-and-encryption.mdx#L217))
+- basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [129](../../docs/basics/pack-delivery-and-encryption.mdx#L129), [189](../../docs/basics/pack-delivery-and-encryption.mdx#L189), [207](../../docs/basics/pack-delivery-and-encryption.mdx#L207), [209](../../docs/basics/pack-delivery-and-encryption.mdx#L209), [212](../../docs/basics/pack-delivery-and-encryption.mdx#L212), [217](../../docs/basics/pack-delivery-and-encryption.mdx#L217))
 - basics/pack-structure ([92](../../docs/basics/pack-structure.mdx#L92), [139](../../docs/basics/pack-structure.mdx#L139))
 - basics/preview-26-70 ([87](../../docs/basics/preview-26-70.mdx#L87))
 - basics/release-26-70 ([16](../../docs/basics/release-26-70.mdx#L16), [129](../../docs/basics/release-26-70.mdx#L129), [142](../../docs/basics/release-26-70.mdx#L142))

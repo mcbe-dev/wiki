@@ -191,7 +191,7 @@ BDS `1.26.71.1` enforces per-packet state gating in **`ServerNetworkHandler::all
 ### Return Values & Violation Action
 
 - Returns **`0`**: packet allowed -> proceed to dispatch.
-- Returns **`1`**: rate-limited by `packetlimitconfig.json` check (`call 0x1811070` at `0x120e77e`, `0x120e820`) -> packet rejected/dropped without disconnect.
+- Returns **`1`**: cancelled by an `IncomingPacketEvent` listener (`call 0x1811070` at `0x120e77e`, `0x120e820`) -> packet rejected/dropped without disconnect.
 - Returns **`2`**: hard rejection -> calls **`ServerNetworkHandler::disconnectClientWithMessage`** (`0x11fcf40`) and terminates the connection:
   - `packetId >= 0x170 (368)` (`0x120e61d..0x120e67c`): reason code **`0x30 (48)`**.
   - Disallowed packet for the client's current authentication/handshake state (`0x120e87b..0x120e8c8`): reason code **`0x31 (49)`**.
@@ -350,8 +350,8 @@ Static instruction-address order of packet vtable references & packet-building c
 
 ## 5. Unlocated / Unverified
 
-1. **Concrete `mResourcePackHandler` vtable (`[this + 0x4c0]`)**: `ResourcePackClientResponsePacket (8)` delegates via `+0x80` -> `mResourcePackHandler` `+0x7f0`, which was not resolved to its concrete handler function in this pass. Therefore, the exact `Refused (1)` / `SendPacks (2)` / `HaveAllPacks (3)` / `Completed (4)` switch and `texturepack-required` refusal disconnect path were not disassembled here.
-2. **Caller handling of `allowIncomingPacketId` return value `1` (rate-limit)**: `0x120e5f0` returns `0` (allow), `1` (rate-limited via `0x1811070`), or `2` (disconnect already initiated via `0x11fcf40`). The indirect caller site consuming return value `1` was not disassembled in this pass.
+1. **Concrete `mResourcePackHandler` vtable (`[this + 0x4c0]`)**: `ResourcePackClientResponsePacket (8)` delegates via `+0x80` -> `mResourcePackHandler` `+0x7f0`, which was not resolved to its concrete handler function in this pass. The `Refused (0)` / `SendPacks (1)` / `HaveAllPacks (2)` / `Completed (3)` switch and `texturepack-required` refusal disconnect path are covered in `client-bds-1-26-71-join-packs-net-deep.md` Section 1.1.
+2. **Caller handling of `allowIncomingPacketId` return value `1` (event cancelled)**: `0x120e5f0` returns `0` (allow), `1` (cancelled by a listener via `0x1811070`), or `2` (disconnect already initiated via `0x11fcf40`). The indirect caller site consuming return value `1` was not disassembled in this pass.
 3. **Numeric mapping of `DisconnectFailReason` values `0x22 (34)`, `0x23 (35)`, `0x30 (48)`, `0x31 (49)`**: Strings (`OutdatedServer`, `OutdatedClient`, `UnknownPacket`, `UnexpectedPacket`) are confirmed in `.rdata` (`0xb8a7c88..0xb8a7e88`), but the integer-to-string switch mapping was not extracted in this pass.
 4. **Protocol version `0x8d3` (`2259`)**: Verified statically in `0x121d449` (`cmp ebx, 0x8d3`); **unverified at runtime** on wire.
 5. **Phase 4 dynamic conditions & batching boundaries**: Table 4A/4B lists static instruction order in `_sendLevelData` and `_sendAdditionalLevelData`; runtime branches, skipped optional packets, and flush boundaries between packets are **unverified at runtime**.

@@ -207,7 +207,7 @@ Observed in `CommandRequestPacket` ctor (`0x3bcfd5f..0x3bcfd88`) and `std::_Ref_
 | `LoginPacket` | 1 | `0x32f00f0` | Requires `[rcx+0x38] != nullptr`, calls `0x133d2d0` (ClientData JSON check: `AnimatedImageData`, `ImageHeight`, `ImageWidth`, `Image`, `Type`, `AnimationExpression`, `PieceType`; rejects reserved prefixes `"~local_player"` and `"server_"`). |
 | `ResourcePacksInfoPacket` | 6 | `0x2737850` | World-template / CDN flag consistency (`[rcx+0x38..0x40]`, `[rcx+0x4e]`, pack list stride `0xb8`, `[rcx+0x32]`). |
 | `ResourcePackStackPacket` | 7 | `0x27306e0` | `stack.size() <= 0xffff (65,535)`; each entry (stride `0x50`) has non-zero id and `[entry+0x16] != 0`; `[rcx+0xb8] <= 3`; `[rcx+0x88] == 7`. |
-| `ResourcePackClientResponsePacket` | 8 | `0x2725270` | If `response == 1` (`Refused`), requires `downloadingPacks.size() < 0x10000 (65,536)`. |
+| `ResourcePackClientResponsePacket` | 8 | `0x2725270` | If `response == 1` (`SendPacks`), requires `downloadingPacks.size() < 0x10000 (65,536)`. |
 | `MovePlayerPacket` | 19 | `0x4272a30` | `\|mPos.{x,y,z}\| < 33,554,432.0f (2^25)` and not NaN (`"Validate MovePlayerPacket::mPos"`); `mRot.{x,y}` finite (`\|bits\| <= 0x7f7fffff`, `"Validate MovePlayerPacket::mRot"`). |
 | `InventoryTransactionPacket` | 30 | `0x2b87d50` | `mTransaction != nullptr` (`[rcx+0x170] != 0`). |
 | `LevelChunkPacket` | 58 | `0x32dc0b0` | Rejects `dimension == 3`; request-mode => `subChunksCount == 0`; `cacheEnabled` => `blobIds >= subChunksCount + 1`, else empty. |
@@ -353,7 +353,7 @@ Key behavioral details:
 | **`SubChunkRequestPacket (175)`** | `0x1232055..0x123208f` | `(uint16_t)(subChunkY + 2047) <= 4094` (`subChunkY in [-2047, 2047]`) and `minHeight <= (subChunkY << 4) < maxHeight` (`[dimension+0xc8..0xca]`). |
 | **`ClientCacheBlobStatusPacket (135)`** | `0x619def0` | `missing <= 4095`, `found <= 4095`, `missing + found < 4096`. |
 | **`ResourcePackStackPacket (7)`** | `0x27306e0` | `stack.size() <= 65,535 (0xffff)`. |
-| **`ResourcePackClientResponsePacket (8)`** | `0x2725270` | If `Refused (1)`, `downloadingPacks.size() < 65,536 (0x10000)`. |
+| **`ResourcePackClientResponsePacket (8)`** | `0x2725270` | If `SendPacks (1)`, `downloadingPacks.size() < 65,536 (0x10000)`. |
 | **`ItemStackResponsePacket (148)`** | `0x32ae700` | `status <= 67 (0x43)` and `clientRequestId` bit mask check. |
 | **`PlayerLocationPacket (326)`** | `0x42e73d0` | Finite `x, y, z` when Coordinates mode (`[rcx+0x48] == 0`). |
 | **Outbound packet fragmentation** | `0x169c63e..0x169c6a4` | Max fragments = **`255`** (`total <= maxFrag * 255`, `(rcx << 8) - rcx`); logs `"Packet too large! Sending in {} fragments"` (`0xbbbba51`). |

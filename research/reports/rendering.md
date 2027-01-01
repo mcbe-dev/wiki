@@ -25,16 +25,16 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 실측 표기 | 220 |
 | 네이티브 참조 | 48 |
 | 두 신호가 같은 행 | 15 |
-| 코드 표기 | 91 |
+| 코드 표기 | 88 |
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 72 |
-| 추론 표기 | 19 |
+| 추론 표기 | 23 |
 | 실측과 버전 언급 | 77 |
 | 실측과 환경 언급 | 66 |
 | 재현 자료 경로 | 164 |
-| 추가 확인 후보 | 116 |
+| 추가 확인 후보 | 115 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -53,7 +53,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [rendering/item-atlas](../../docs/rendering/item-atlas.mdx) | 0 | 11 | 2 | 2 | 0 | 1 |
 | [rendering/known-limits-and-history](../../docs/rendering/known-limits-and-history.mdx) | 2 | 2 | 0 | 3 | 0 | 0 |
 | [rendering/local-lighting](../../docs/rendering/local-lighting.mdx) | 1 | 1 | 0 | 1 | 0 | 0 |
-| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 15 | 4 | 12 | 0 | 3 |
+| [rendering/materials-and-shaders](../../docs/rendering/materials-and-shaders.mdx) | 1 | 15 | 4 | 11 | 0 | 3 |
 | [rendering/models-and-geometry](../../docs/rendering/models-and-geometry.mdx) | 1 | 14 | 2 | 7 | 0 | 0 |
 | [rendering/paper-doll-and-netease](../../docs/rendering/paper-doll-and-netease.mdx) | 1 | 0 | 4 | 2 | 0 | 0 |
 | [rendering/render-controllers](../../docs/rendering/render-controllers.mdx) | 1 | 18 | 3 | 11 | 0 | 1 |
@@ -79,7 +79,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - rendering/item-atlas ([17](../../docs/rendering/item-atlas.mdx#L17), [19](../../docs/rendering/item-atlas.mdx#L19))
 - rendering/known-limits-and-history ([42](../../docs/rendering/known-limits-and-history.mdx#L42), [82](../../docs/rendering/known-limits-and-history.mdx#L82), [200](../../docs/rendering/known-limits-and-history.mdx#L200))
 - rendering/local-lighting ([36](../../docs/rendering/local-lighting.mdx#L36))
-- rendering/materials-and-shaders ([139](../../docs/rendering/materials-and-shaders.mdx#L139), [157](../../docs/rendering/materials-and-shaders.mdx#L157), [179](../../docs/rendering/materials-and-shaders.mdx#L179), [185](../../docs/rendering/materials-and-shaders.mdx#L185), [190](../../docs/rendering/materials-and-shaders.mdx#L190), [211](../../docs/rendering/materials-and-shaders.mdx#L211), [217](../../docs/rendering/materials-and-shaders.mdx#L217), [223](../../docs/rendering/materials-and-shaders.mdx#L223), [226](../../docs/rendering/materials-and-shaders.mdx#L226), [266](../../docs/rendering/materials-and-shaders.mdx#L266), [288](../../docs/rendering/materials-and-shaders.mdx#L288), [309](../../docs/rendering/materials-and-shaders.mdx#L309), [319](../../docs/rendering/materials-and-shaders.mdx#L319), [322](../../docs/rendering/materials-and-shaders.mdx#L322), [323](../../docs/rendering/materials-and-shaders.mdx#L323), [326](../../docs/rendering/materials-and-shaders.mdx#L326), [328](../../docs/rendering/materials-and-shaders.mdx#L328), [342](../../docs/rendering/materials-and-shaders.mdx#L342))
+- rendering/materials-and-shaders ([157](../../docs/rendering/materials-and-shaders.mdx#L157), [179](../../docs/rendering/materials-and-shaders.mdx#L179), [185](../../docs/rendering/materials-and-shaders.mdx#L185), [190](../../docs/rendering/materials-and-shaders.mdx#L190), [211](../../docs/rendering/materials-and-shaders.mdx#L211), [217](../../docs/rendering/materials-and-shaders.mdx#L217), [223](../../docs/rendering/materials-and-shaders.mdx#L223), [226](../../docs/rendering/materials-and-shaders.mdx#L226), [266](../../docs/rendering/materials-and-shaders.mdx#L266), [288](../../docs/rendering/materials-and-shaders.mdx#L288), [309](../../docs/rendering/materials-and-shaders.mdx#L309), [319](../../docs/rendering/materials-and-shaders.mdx#L319), [322](../../docs/rendering/materials-and-shaders.mdx#L322), [323](../../docs/rendering/materials-and-shaders.mdx#L323), [326](../../docs/rendering/materials-and-shaders.mdx#L326), [328](../../docs/rendering/materials-and-shaders.mdx#L328), [342](../../docs/rendering/materials-and-shaders.mdx#L342))
 - rendering/models-and-geometry ([66](../../docs/rendering/models-and-geometry.mdx#L66), [82](../../docs/rendering/models-and-geometry.mdx#L82), [183](../../docs/rendering/models-and-geometry.mdx#L183), [205](../../docs/rendering/models-and-geometry.mdx#L205), [211](../../docs/rendering/models-and-geometry.mdx#L211), [212](../../docs/rendering/models-and-geometry.mdx#L212), [288](../../docs/rendering/models-and-geometry.mdx#L288))
 - rendering/paper-doll-and-netease ([58](../../docs/rendering/paper-doll-and-netease.mdx#L58), [62](../../docs/rendering/paper-doll-and-netease.mdx#L62))
 - rendering/render-controllers ([77](../../docs/rendering/render-controllers.mdx#L77), [78](../../docs/rendering/render-controllers.mdx#L78), [116](../../docs/rendering/render-controllers.mdx#L116), [195](../../docs/rendering/render-controllers.mdx#L195), [227](../../docs/rendering/render-controllers.mdx#L227), [253](../../docs/rendering/render-controllers.mdx#L253), [311](../../docs/rendering/render-controllers.mdx#L311), [322](../../docs/rendering/render-controllers.mdx#L322), [332](../../docs/rendering/render-controllers.mdx#L332), [359](../../docs/rendering/render-controllers.mdx#L359), [367](../../docs/rendering/render-controllers.mdx#L367))

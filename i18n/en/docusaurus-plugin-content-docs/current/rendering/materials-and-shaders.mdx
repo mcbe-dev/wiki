@@ -66,7 +66,7 @@ These are the values the material parser of the Windows 1.26.65.1 client accepts
 | Field | Accepted values and internal values |
 |---|---|
 | `depthFunc`, `stencilFunc` | `Equal` 0, `NotEqual` 1, `Always` 2, `Less` 3, `Greater` 4, `GreaterEqual` 5, `LessEqual` 6. There is no `Never` |
-| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. Both `OneMinusDestAlpha` and `OneMinusSourceColor` are absent (re-verified in `1.26.71.1`; use `OneMinusSrcColor`) |
+| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. Both `OneMinusDestAlpha` and `OneMinusSourceColor` are absent (use `OneMinusSrcColor`) |
 | `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp` | `Keep` 1, `Replace` 3 |
 | `primitiveMode` | `None` 0, `QuadList` 1, `TriangleList` 2, `TriangleStrip` 3, `LineList` 4, `Line` 5. `LineStrip` is a name in another table and not a value of this field |
 | `msaaSupport` | `NonMSAA` 1, `MSAA` 2, `Both` 3. If an internal global value is 1, it overrides the value read with `NonMSAA` (what this global means is unknown) |
@@ -136,7 +136,7 @@ Static analysis and isolated execution of the Windows Client 1.26.71.1 (`Minecra
 - The `SourceAlpha`/`OneMinusSrcAlpha` row forces `srcA = 1 (ONE)`. Downstream, the D3D factor table maps color factors stored in `srcA`/`dstA` (`5`, `3`, `4`, `2`) to their alpha equivalents (`INV_DEST_ALPHA`, `INV_SRC_ALPHA`, `DEST_ALPHA`, `SRC_ALPHA`).
 - Verification and callers: isolated execution matched `13,122 / 13,122` JSON factor combinations (`9^4 × 2`) and `65,536 / 65,536` raw byte pairs (`256^2` with `Blending=1`), and confirmed `alphaSrc`/`alphaDst` invariance across all `81` `(blendSrc, blendDst)` pairs (`0` pairs changed). The converter is called at 9 sites across 8 functions (actor/entity, block/overlay, PBR/fullscreen, `PrevBones`/`PrevWorld`, and other paths).
 - `states` bitmask, depth coupling, and caller `writeMask` overrides:
-  - Verified state bits: `DisableDepthTest` (bit 0), `Blending` (bit 1), `DisableColorWrite` (bit 3, clears RGB write), `DisableAlphaWrite` (bit 4, clears Alpha write), `DisableDepthWrite` (bit 5), and `EnableStencilTest` (bit 8). Full names for bits 2, 6, and 7 were not confirmed in this pass.
+  - Verified state bits: `DisableDepthTest` (bit 0), `Blending` (bit 1), `DisableColorWrite` (bit 3, clears RGB write), `DisableAlphaWrite` (bit 4, clears Alpha write), `DisableDepthWrite` (bit 5), and `EnableStencilTest` (bit 8). Bits 2, 6, and 7 are `DisableCulling`, `StencilWrite`, and `InvertCulling` in the table above.
   - Depth write coupling: effective `depthWriteEnabled` is `!DisableDepthWrite && !DisableDepthTest`. Turning on `DisableDepthTest` therefore forces depth writes off even when `DisableDepthWrite` is omitted.
   - Caller-side `writeMask` overrides and `ALPHA_TEST` checks:
     - Actor/entity path (referencing `MERSTexture`/`ActorFPEpsilon`/`GlintColor`) unconditionally clears Alpha write right after the converter returns, regardless of `DisableAlphaWrite`.

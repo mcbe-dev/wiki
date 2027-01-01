@@ -1,6 +1,6 @@
 ---
 title: "Packet Lifecycle, State Gating, Size and Rate Limits"
-description: "Windows BDS 1.26.71.1 reference for 244-packet direction classification (C2S/S2C/Bidirectional/Unhandled), allowIncomingPacketId state gating, Phases 1–6 lifecycle, peer stack (64 MiB decompress cap), violation handling and PacketViolationWarningPacket(156) mapping, ServerAuthoritativeMovement, handler-level limits, SubClientId rules, DisconnectFailReason (0..159), live rate-limiter tests, and the reloadpacketlimitconfig bug"
+description: "Windows BDS 1.26.71.1 reference for 243-packet direction classification (C2S/S2C/Bidirectional/Unhandled), allowIncomingPacketId state gating, Phases 1–6 lifecycle, peer stack (64 MiB decompress cap), violation handling and PacketViolationWarningPacket(156) mapping, ServerAuthoritativeMovement, handler-level limits, SubClientId rules, DisconnectFailReason (0..159), live rate-limiter tests, and the reloadpacketlimitconfig bug"
 sidebar_position: 12
 sources:
   - private-research
@@ -42,7 +42,7 @@ The outermost peer wraps inner layers in this order `{code}`:
 | 4 | `EncryptedNetworkPeer` | Strips and verifies encryption trailer. Returns `BrokenData` (159) if `decryptedLen <= trailerLen` |
 | 5 | Transport (`RakNet` / `NetherNet`) | Raw framed byte buffers |
 
-The decompression cap is 64 MiB, not 10 MiB, for both zlib and snappy `{code}`. The 10 MiB cap applies to `BatchedNetworkPeer`'s send buffer and the default `Packet::getMaxSize()`.
+The decompression cap is 64 MiB for both zlib and snappy `{code}`. The 10 MiB cap applies to `BatchedNetworkPeer`'s send buffer and the default `Packet::getMaxSize()`.
 
 ### 11-Stage Ingestion-to-Disconnect Gates
 
@@ -289,12 +289,12 @@ See [Key DisconnectFailReason Mapping (0..159)](#key-disconnectfailreason-mappin
 ### Phase 3: Resource Pack Negotiation and Cache
 
 - `_onClientAuthenticated` emits `ResourcePacksInfoPacket` (6).
-- In pending `state == 1`, `ResourcePackClientResponsePacket` (8) delegates to `mResourcePackHandler` `{code}`. The internal `Refused/SendPacks/HaveAllPacks/Completed` branches were not traced statically `{needs measurement}`. Live Suite C confirmed that `texturepack-required=true` with `Refused` disconnects with `DisconnectFailReason = 54` (`MissingClient`) `{measured}`.
+- In pending `state == 1`, `ResourcePackClientResponsePacket` (8) delegates to `mResourcePackHandler` `{code}`. See [resource pack delivery](resource-pack-delivery.mdx) for what `Refused` (0), `SendPacks` (1), `HaveAllPacks` (2), and `Completed` (3) each do. Live Suite C confirmed that `texturepack-required=true` with `Refused` disconnects with `DisconnectFailReason = 54` (`MissingClient`) `{measured}`.
 - `ClientCacheStatusPacket` (129) is permitted across pending `state 0, 1, 2` and active play `{code}`.
 
 ### Phase 4: World Initialization and Spawn Burst
 
-The server sends initialization packets in the order `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket` (76) `{code}`. Runtime conditional skips and batch flush boundaries were not verified live `{needs measurement}`.
+The server sends initialization packets in the order `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket` (76) `{code}`. In the single Suite A join, the first burst was one 47-packet batch ending at `AvailableCommandsPacket` (76) `{measured}`. Skips and batch boundaries under other conditions were not measured `{needs measurement}`.
 
 `_sendLevelData` static instruction order (22 packets) `{code}`:
 
@@ -405,7 +405,7 @@ When the enforcement toggle is enabled, `checkIncomingSize()` rejects `payloadSi
 | `LoginPacket` (1) | Non-null payload; ClientData JSON checks (`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`); rejects reserved prefixes `"~local_player"` and `"server_"` |
 | `ResourcePacksInfoPacket` (6) | World-template / CDN flag and pack-list consistency |
 | `ResourcePackStackPacket` (7) | `stack.size() <= 65,535`, non-empty entry IDs |
-| `ResourcePackClientResponsePacket` (8) | When `response == 1` (`Refused`), requires `downloadingPacks.size() < 65,536` |
+| `ResourcePackClientResponsePacket` (8) | When `response == 1` (`SendPacks`), requires `downloadingPacks.size() < 65,536` |
 | `MovePlayerPacket` (19) | `abs(mPos.{x,y,z}) < 2^25` (33,554,432), non-NaN; finite `mRot.{x,y}` |
 | `InventoryTransactionPacket` (30) | `mTransaction != nullptr` |
 | `LevelChunkPacket` (58) | Rejects `dimension == 3`; request mode requires `subChunksCount == 0`; `cacheEnabled` requires `blobIds >= subChunksCount + 1` |
@@ -553,7 +553,7 @@ Static handler audits from `native-notes/bds-1-26-71-packet-violations-deep.md` 
 | `SubChunkRequestPacket` (175) | `subChunkY` in `-2047..2047` plus dimension height bounds |
 | `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
 | `ResourcePackStackPacket` (7) | `stack.size() <= 65,535` |
-| `ResourcePackClientResponsePacket` (8) | On `Refused` (1), `downloadingPacks.size() < 65,536` |
+| `ResourcePackClientResponsePacket` (8) | On `SendPacks` (1), `downloadingPacks.size() < 65,536` |
 | `ItemStackResponsePacket` (148) | `status <= 67` and `clientRequestId` mask check |
 | `PlayerLocationPacket` (326) | Finite `x, y, z` in Coordinates mode |
 | Outbound fragmentation | Max 255 fragments; logs `"Packet too large! Sending in {} fragments"` |
@@ -647,9 +647,8 @@ At startup, movement settings from `PropertiesSettings` are copied into `PlayerM
 
 ## Needs Measurement and Unlocated Items
 
-- **Client-side `disconnect_reason: null` in Suite E**: `PacketViolationWarningPacket` (156) emission and the `sev=0/1/2` / `type=0` mapping are resolved statically, while why the `gophertunnel` probe recorded `disconnect_reason: null` on immediate server-side drop remains open `{needs measurement}`.
+- **Client-side `disconnect_reason: null` in Suite E**: `PacketViolationWarningPacket` (156) emission and the `sev=0/1/2` / `type=0` mapping are confirmed in code and on the wire. Why the `gophertunnel` probe recorded `disconnect_reason: null` on immediate server-side drop is unknown `{needs measurement}`.
 - **Downstream consumers of `server-authoritative-entity-attack-*` and `player-movement-action-direction-threshold`**: runtime consumers of the three attack-validation fields and the dot-product comparison site remain unlocated `{needs measurement}`.
 - **Live test of `CommandRequestPacket > 550 B`**: verified statically (`getMaxSize() = 550 B`) only `{needs measurement}`.
-- **`mResourcePackHandler` internals and `cdn_config.json` trigger condition**: `Refused/SendPacks/HaveAllPacks/Completed` internals are untraced statically, and Suite C's `cdn_config.json` tests left `DownloadURL=""` `{needs measurement}`.
 - **Downstream `%` stripping site after `CommandOutput::addMessage`** `{needs measurement}`.
-- **Phase 4 runtime skip/batching branches**, Client `createPacket` check for ID 324, per-packet `mCompressible` overrides, and callers of `WorldTransferNotPrimaryClient` (105) outside `ServerNetworkHandler` `{needs measurement}`.
+- **Phase 4 skip/batching branches under conditions other than Suite A**, Client `createPacket` check for ID 324, per-packet `mCompressible` overrides, and callers of `WorldTransferNotPrimaryClient` (105) outside `ServerNetworkHandler` `{needs measurement}`.

@@ -24,7 +24,7 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 [Read the guide](../basics/pack-delivery-and-encryption.mdx)
 
-- **Observed · Windows · 1.26.71.1** The archived HUD file took precedence over the loose copy in a world pack. (As of 1.26.71.1, .brarchive is not JSON-only and pack&#95;optimization&#95;version 0.1.0 works on format&#95;version: 2.)
+- **Observed · Windows · 1.26.71.1** The archived HUD file took precedence over the loose copy in a world pack.
 - **Open question** Does this priority apply to other folders?
 
 ### Override resources with a subpack<RuleAnchor id="tech-subpack" />
@@ -2182,8 +2182,8 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 [Read the guide](../rendering/molang.mdx)
 
-- **Code review · Windows · 1.26.71.1** Windows 1.26.71.1 BDS (0x6beedb0) and Client (0x4c794a0) query.noise(x, z) both use fixed seed 2345 (0x929), octaves=1, and identical 12xvec3 gradient tables, matching 31,576/31,576 bit-exact.
-- **Code review · Windows BDS · 1.26.71.1** q.noise (0x6beedb0..0x6beee1c) has no range/NaN guard: cvttps2dq overflows at &#124;coord + s&#124; &#62;= 2^31, and float32 inputs quantize to 2.0-block steps in 2^24..2^25.
+- **Code review · Windows · 1.26.71.1** Windows 1.26.71.1 BDS and client query.noise(x, z) both use fixed seed 2345, octaves=1, and identical 12xvec3 gradient tables, matching 31,576/31,576 bit-exact.
+- **Code review · Windows BDS · 1.26.71.1** q.noise has no range/NaN guard: the integer conversion overflows at &#124;coord + s&#124; &#62;= 2^31, and float32 inputs quantize to 2.0-block steps in 2^24..2^25.
 
 ## Rendering and sound
 
@@ -2450,12 +2450,12 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The cart render path reads a separate block and offset. The loader checks CustomDisplayTile and DisplayBlock.
 - **Open question** Do storage and retrieval work on moving carts, remote servers and touch devices?
 
-### Material blend 7-byte refactor and ignored alphaSrc/alphaDst<RuleAnchor id="tech-material-blend-alpha-ignored" />
+### Material blend ignores alphaSrc/alphaDst<RuleAnchor id="tech-material-blend-alpha-ignored" />
 
 [Read the guide](../rendering/materials-and-shaders.mdx)
 
-- **Code review · Windows · 1.26.71.1** Windows Client 1.26.71.1 converter 0x48d33c0 writes a 7-byte &#123;enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA&#125; struct directly and never reads alphaSrc/alphaDst (13,122/13,122 JSON, 65,536/65,536 byte pairs).
-- **Code review · Windows · 1.26.71.1** In Client 1.26.71.1, DisableDepthTest (0x0001) forces depthWriteEnabled=0 (0x48d35f7); Actor/MERS strips alpha via writeMask &#38; 0xf7 while ForwardPBR forces RGBA via writeMask = 0xf.
+- **Code review · Windows · 1.26.71.1** The Windows client 1.26.71.1 blend converter writes a 7-byte &#123;enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA&#125; struct directly and never reads alphaSrc/alphaDst (13,122/13,122 JSON, 65,536/65,536 byte pairs).
+- **Code review · Windows · 1.26.71.1** In Client 1.26.71.1, DisableDepthTest (0x0001) forces depthWriteEnabled=0; Actor/MERS strips alpha via writeMask &#38; 0xf7 while ForwardPBR forces RGBA via writeMask = 0xf.
 
 ## Animation
 
@@ -2785,7 +2785,7 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows BDS · 1.26.71.1** All 18 BDS chunk-related packets return a 10 MiB (0xa00000) max size; LevelChunkPacket (58), SubChunkPacket (174), and SubChunkRequestPacket (175) are CerealOnly (mode 5), and the other 15 use Dual mode.
 - **Code review · Windows BDS · 1.26.71.1** BDS LevelChunkPacket::isValid() rejects dimension==3, requires subChunksCount==0 in request mode, and requires blobIds.size() &#62;= subChunksCount + 1 when cacheEnabled is set (empty otherwise).
 - **Code review · Windows BDS · 1.26.71.1** BDS SubChunkPacket::isValid() steps at 0x248 (584 B), allows main heightmap types 0..3 and render heightmap types 0..4, and checks SuccessAllAir (6) and empty Success (1) invariants.
-- **Code review · Windows BDS · 1.26.71.1** The "Client Request SubChunk Limit" Cereal field (hash 0x4e59e625) is registered in both BDS and Windows client 1.26.71.1.
+- **Code review · Windows BDS · 1.26.71.1** The "Client Request SubChunk Limit" Cereal field is registered in both BDS and Windows client 1.26.71.1.
 - **Code review · Windows BDS · 1.26.71.1** BDS SubChunk::deserialize and LevelChunk::deserialize3DBiomes palette jump tables accept only &#123;0, 1, 2, 3, 4, 5, 6, 8, 16&#125;.
 - **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 rejects NetworkChunkPublisherUpdatePacket when savedChunks exceeds 9,216 (0x2400) entries.
 
@@ -2794,8 +2794,8 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 [Read the guide](../server/protocol-basics.mdx)
 
 - **Code review · Windows BDS · 1.26.71.1** Both BDS and Windows client 1.26.71.1 ClientCacheBlobStatusPacket::isValid() require missing&#60;=4095, found&#60;=4095, and missing+found&#60;4096.
-- **Code review · Windows · 1.26.71.1** The Windows client builder stops adding hashes when missing+found&#62;4094 and prunes tracked entries older than 300 s (0x45D964B800 ns).
-- **Code review · Windows · 1.26.71.1** The client ClientCacheMissResponsePacket handler verifies payloads with XXH64(data, len, 0) and calls vtable+0x40 with code 0x31 (49) on unexpected hashes or mismatches.
+- **Code review · Windows · 1.26.71.1** The Windows client builder stops adding hashes when missing+found&#62;4094 and prunes tracked entries older than 300 s.
+- **Code review · Windows · 1.26.71.1** The client ClientCacheMissResponsePacket handler verifies payloads with XXH64(data, len, 0) and disconnects with code 49 on unexpected hashes or mismatches.
 - **Code review · Windows BDS · 1.26.71.1** BDS ClientBlobCache uses XXH64(data, len, 0) and caps pending transfers via tier table (200, 100, 40; fallback 20), returning null from startTransfer to pause that tick's sends when exceeded.
 - **Open question** What are the live client blob cache hit ratio, disk/memory caps, and cross-chunk/cross-server coordinate-free lookup behavior?
 
@@ -2806,17 +2806,17 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows BDS · 1.26.71.1** BDS per-tick chunk send budget is 20 for fewer than 4 worker threads and 40 for 4 or more, using client tier table (40, 20, 8) and per-player floor max(1, totalBudget/activePlayers).
 - **Code review · Windows BDS · 1.26.71.1** BDS packet compression calls zlib 1.3.1 raw deflate at fixed level=7 (windowBits=-15, memLevel=8, strategy=0) or snappy; unknown algorithm values fall back silently to ZLib.
 - **Code review · Windows BDS · 1.26.71.1** client-throttle-enabled is absent from the BDS 1.26.71.1 parser and binary strings, while transport-recovery-profile (default=0, fast=1, balanced=2) maps to NetworkSettingsPacket "SCTP Recovery Profile".
-- **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 sends SetLocalPlayerAsInitializedPacket (0x71) only after LoadingStateComponent (0x48F5D1E7)==0x10, DimensionStateComponent (0x9557C713, 30 s timeout)==0, a sent-once guard, and a virtual predicate all pass.
-- **Open question** What are the repeated client GUI join times (C·19) under equal cache state via run-nel-client-trial.mjs? (The two EnTT component names are now resolved as LoadingStateComponent and DimensionStateComponent.)
+- **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 sends SetLocalPlayerAsInitializedPacket (0x71) only after LoadingStateComponent==0x10, DimensionStateComponent (30 s timeout)==0, a sent-once guard, and a virtual predicate all pass.
+- **Open question** What are the repeated client GUI join times (C·19) under equal cache state via run-nel-client-trial.mjs?
 
 ### Resource pack pipelining, modal thresholds, and CDN fallback<RuleAnchor id="tech-pack-pipeline-and-limits" />
 
 [Read the guide](../server/resource-pack-delivery.mdx)
 
 - **Code review · Windows · 1.26.71.1** Windows client 1.26.71.1 rejects unsafe pack paths and starts downloads with min(mChunkCount, 100) concurrent ResourcePackChunkRequest packets refilled via a sliding window.
-- **Code review · Windows · 1.26.71.1** The confirmation modal builder chooses 50 MiB or 100 MiB via service 0x153980CF8 (+0x60) when byte&#91;rsi+0xF1A&#93;==1 and auto-accepts total sizes below the threshold.
+- **Code review · Windows · 1.26.71.1** The confirmation modal builder chooses 50 MiB or 100 MiB from a platform service's return value and auto-accepts total sizes below the threshold.
 - **Code review · Windows BDS · 1.26.71.1** BDS does not read cdn&#95;config.json at startup and loads it only via reloadconfig (permission 4); it clears CDN URLs for playstation&#95;4, playstation&#95;4&#95;pro, and playstation&#95;5&#95;emu, and reverts to legacy world pack downloading on count mismatch.
-- **Open question** What is the concrete class name of the 50 MiB/100 MiB service gate (0x153980CF8), and how does texturepack-required affect the live confirmation modal and global packs (A·5)?
+- **Open question** What is the concrete class name of the 50 MiB/100 MiB service gate, and how does texturepack-required affect the live confirmation modal and global packs (A·5)?
 
 ### BDS config clamps, signaling, and packetlimitconfig<RuleAnchor id="tech-bds-config-and-packet-limits" />
 
@@ -2825,125 +2825,127 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 clamps view-distance&#62;=5, tick-distance to &#91;4, 12&#93;, and server-build-radius-ratio to &#91;0.0, 1.0&#93;, and overrides ctor default client-side-chunk-generation-enabled=false to true in shipped properties.
 - **Code review · Windows BDS · 1.26.71.1** Shipped packetlimitconfig.json defines 5 groups excluding chunk packets (58, 69, 135, 174, 175); the validator allows drainRatePerSec in &#91;0.0, 10000.0&#93; and maxBucketSize in &#91;1, 10000&#93;.
 - **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1, reloading &#91;175, 69&#93; (20/40) succeeded while all 4 out-of-range inputs (-1, 10001, 0, 10001) were rejected with truncated output &#91;ERROR&#93; Failed to load packet limit config: s.
-- **Observed · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 bound &#91;::&#93;:19532 and signed in to signaling even with online-mode=false, echoing un-clamped server.properties values with 0 warnings across 9/9 clean boots (exitCode=0).
+- **Observed · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 bound &#91;::&#93;:19532 and signed in to signaling even with online-mode=false, echoing un-clamped server.properties values with no clamp warnings across 9/9 clean boots (exitCode=0).
 
 ### Knockback, projectile, explosion, and critical hit mechanics<RuleAnchor id="tech-knockback-and-combat" />
 
 [Read the guide](../server/knockback-and-combat.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** BDS Mob::knockback (0x28cecc0, vtable 0x468) applies attacker slowdown (0.6f) before target resistance checks, then handles &#91;-128,128&#93; horizontal clamps, vertical caps, and zero-vector fallback (0.0001f).
-- **Code review · Windows BDS · 1.26.71.1** The default knockback preset (0xe089378) and extra knockback helper (0x465cd40) sum Knockback enchant (0x0c &#42; 1.15f, skipping enchanted&#95;book) and sprint bonus (+1.0f).
-- **Code review · Windows BDS · 1.26.71.1** ImpactDamageSubcomponent, Explosion::explode (0xd9ceb0..0xd9f76f), and the Player::knockback -&#62; SetActorMotionPacket path are verified statically on BDS 1.26.71.1.
-- **Code review · Windows BDS · 1.26.71.1** I-frames (invulnerableTime=10) with same-tick projectile flag (+0x391), 9-gate critical hits with event 0x239 (&#42;1.5f), and the minecraft:mace tag (0xe008010) are confirmed.
-- **Open question** Live game/BDS observation via trials/bds-physics-and-combat/probe-script.js and unlocated items (WindBurst doPostAttack, ThrownTrident C++ overrides, attack&#95;reach raycast) remain pending. (Shield blocking, recoil, and 100-tick axe disable are now closed.)
+- **Code review · Windows BDS · 1.26.71.1** BDS Mob::knockback applies attacker slowdown (0.6f) before target resistance checks, then handles &#91;-128,128&#93; horizontal clamps, vertical caps, and zero-vector fallback (0.0001f).
+- **Code review · Windows BDS · 1.26.71.1** The default knockback preset and extra knockback helper sum Knockback enchant (level &#42; 1.15f, skipping enchanted&#95;book) and sprint bonus (+1.0f).
+- **Code review · Windows BDS · 1.26.71.1** ImpactDamageSubcomponent, Explosion::explode, and the Player::knockback -&#62; SetActorMotionPacket path are verified statically on BDS 1.26.71.1.
+- **Code review · Windows BDS · 1.26.71.1** I-frames (invulnerableTime=10) with a same-tick projectile flag, 9-gate critical hits (&#42;1.5f), and the minecraft:mace tag are confirmed.
+- **Open question** Live game/BDS observation via trials/bds-physics-and-combat/probe-script.js and unlocated items (WindBurst doPostAttack, ThrownTrident C++ overrides, attack&#95;reach raycast) remain pending.
 
 ### Movement, jump, friction, fall, elytra, and firework physics<RuleAnchor id="tech-movement-and-elytra-physics" />
 
 [Read the guide](../server/movement-and-fluid-physics.mdx)
 
 - **Code review · Windows BDS · 1.26.71.1** Gravity (-0.08f, Slow Falling -0.01f), jump (0.42f/0.2f, jumpDelay=10, auto-step &#91;0.5625,1.0625,0.5625&#93;), and friction (default 0.6f, blue ice 0.989f, soul&#95;sand &#42;1.225f) are verified in BDS 1.26.71.1.
-- **Code review · Windows BDS · 1.26.71.1** CheckFallDamageSystem (Slow Falling reset, EPF up to 80%, HoneyBlock &#42;0.5f), GlideMoveSystem (0x9ec7ae0), and FireworksRocketActor duration (0x4697d60) are statically verified.
+- **Code review · Windows BDS · 1.26.71.1** CheckFallDamageSystem (Slow Falling reset, EPF up to 80%, HoneyBlock &#42;0.5f), GlideMoveSystem, and FireworksRocketActor duration are statically verified.
 - **Open question** Exact 3.0f safe fall distance, hay/bed/slime multipliers, elytra durability rate, Arrow/Throwable physics, and live trials/bds-physics-and-combat/ runs are pending.
 
 ### Swimming, fluid flow, bubble columns, breathing, and Riptide physics<RuleAnchor id="tech-swimming-and-fluid-physics" />
 
 [Read the guide](../server/movement-and-fluid-physics.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** SwimTriggerSystem (0x071354a0), SwimControlSystem, CurrentSwimAmountSystem, Depth Strider (vertical drag fixed 0.8f), and DolphinBoostSystem (2.0f/1.0f, 60-tick scan) are verified.
-- **Code review · Windows BDS · 1.26.71.1** Fluid flow push (water 0.014f, lava 0.0035f) with getFlow, Soul Sand/Magma bubble columns, BreathableSystem (0x0a078960), and Riptide launch formulas are verified in BDS 1.26.71.1.
-- **Open question** Swim AABB/eye-height (1.62-&#62;0.4) transition sites, default 0.02f C++ ctor stores, 300/-20 air supply ctors, and in-game runs remain pending. (Lava 0.5f drag and Aqua Affinity multiplier are now closed.)
+- **Code review · Windows BDS · 1.26.71.1** SwimTriggerSystem, SwimControlSystem, CurrentSwimAmountSystem, Depth Strider (vertical drag fixed 0.8f), and DolphinBoostSystem (2.0f/1.0f, 60-tick scan) are verified.
+- **Code review · Windows BDS · 1.26.71.1** Fluid flow push (water 0.014f, lava 0.0035f) with getFlow, Soul Sand/Magma bubble columns, BreathableSystem, and Riptide launch formulas are verified in BDS 1.26.71.1.
+- **Open question** Swim AABB/eye-height (1.62-&#62;0.4) transition sites, default 0.02f C++ ctor stores, 300/-20 air supply ctors, and in-game runs remain pending.
 
 ### Server-authoritative movement thresholds, ReplayStatePolicy, and pick range<RuleAnchor id="tech-server-auth-movement-thresholds" />
 
 [Read the guide](../server/movement-and-fluid-physics.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** PropertiesSettings (0x7ebf30/0x816fb0) exposes hidden keys like player-rewind-history-size-ticks (default 40, &#91;1,1000&#93;); 5 legacy keys including correct-player-movement have 0 hits.
-- **Code review · Windows BDS · 1.26.71.1** ReplayStatePolicy (0x26d7de0..0x26d8369) and getPickRange (0x2b1c550: Creative 12.0f, Survival 6.7f) are verified statically on BDS 1.26.71.1.
-- **Open question** Property names for PropertiesSettings +0x258/+0x25a/+0x260 and live CorrectPlayerMovePredictionPacket rates under tuned hidden keys remain unmeasured.
+- **Code review · Windows BDS · 1.26.71.1** PropertiesSettings exposes hidden keys like player-rewind-history-size-ticks (default 40, &#91;1,1000&#93;); 5 legacy keys including correct-player-movement have 0 hits.
+- **Code review · Windows BDS · 1.26.71.1** ReplayStatePolicy and getPickRange (Creative 12.0f, Survival 6.7f) are verified statically on BDS 1.26.71.1.
+- **Open question** Property names for three PropertiesSettings fields and live CorrectPlayerMovePredictionPacket rates under tuned hidden keys remain unmeasured.
 
 ### 243/244 packet directions and join lifecycle<RuleAnchor id="tech-packet-lifecycle-and-directions" />
 
 [Read the guide](../server/packet-lifecycle-and-limits.mdx)
 
 - **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 createPacket covers 243 packets (244 vtables; 324 PlayerVideoCapturePacket omitted): 52 C2S, 151 S2C, 31 Bidi, 9 Unhandled, with 186/186 BDS-Client offset matches.
-- **Code review · Windows BDS · 1.26.71.1** ServerNetworkHandler::allowIncomingPacketId (0x120e5f0..0x120e9ba) enforces pre-login gating; Phase 4 sends 22 packets in &#95;sendLevelData and 7 in &#95;sendAdditionalLevelData.
+- **Code review · Windows BDS · 1.26.71.1** ServerNetworkHandler::allowIncomingPacketId enforces pre-login gating; Phase 4 sends 22 packets in &#95;sendLevelData and 7 in &#95;sendAdditionalLevelData.
 - **Observed · Windows BDS · 1.26.71.1** In live Windows BDS 1.26.71.1 Suite C, sending PackResponseRefused with texturepack-required=true immediately disconnected with DisconnectFailReason = 54 (MissingClient).
-- **Open question** Live wire ordering of allowIncomingPacketId rejections and per-phase packet timings during Phases 1-4 remain unmeasured.
+- **Observed · Windows BDS · 1.26.71.1** In one live Windows BDS 1.26.71.1 Suite A join, the first world initialization burst was a single 47-packet batch ending at AvailableCommandsPacket (76).
+- **Open question** Live wire ordering of allowIncomingPacketId rejections remains unmeasured.
 
 ### Packet size, serialization, rate limits, and violation warnings<RuleAnchor id="tech-packet-limits-and-violations" />
 
 [Read the guide](../server/packet-lifecycle-and-limits.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** Among all 244 packets, only CommandRequestPacket (77) returns getMaxSize() = 550 B (0x03bd0ba0); enable-packet-rate-limiter defaults to false (absent from shipped config) and uses BucketPacketLimitAlgorithm (0x1340550).
+- **Code review · Windows BDS · 1.26.71.1** Among all 244 packets, only CommandRequestPacket (77) returns getMaxSize() = 550 B; enable-packet-rate-limiter defaults to false (absent from shipped config) and uses BucketPacketLimitAlgorithm.
 - **Code review · Windows BDS · 1.26.71.1** Four packet-limit error builders pass printf-style format strings to fmt::vformat (v11), truncating error messages.
 - **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1, all 4 out-of-range reloadpacketlimitconfig calls were rejected with truncated output &#91;ERROR&#93; Failed to load packet limit config: s.
 - **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1 (enable-packet-rate-limiter=true, NetherNet Suite E), bursts on IDs 356 (30), 9 (90), and 97 (90) each emitted 3 PacketViolationWarning(156) packets (type=0, sev=0/1/2, "Packet limit reached"), logged 3 errors, and disconnected immediately.
-- **Code review · Windows BDS · 1.26.71.1** PacketViolationWarningPacketPayload ctor (0x429f110) executes dec r8d to map internal severity 1/2/3 to wire 0/1/2 and hardcodes type=0; CompressedNetworkPeer (+0x60) enforces a 64 MiB (0x4000000) decompression cap rather than 10 MiB.
-- **Open question** The transport-layer tear-down ordering that leaves disconnect&#95;reason as null in gophertunnel during immediate Suite E disconnects remains unmeasured. (The PacketViolationWarning(156) merge path and dec r8d/type=0 mapping are now resolved.)
+- **Code review · Windows BDS · 1.26.71.1** PacketViolationWarningPacketPayload ctor maps internal severity 1/2/3 to wire 0/1/2 and hardcodes type=0; CompressedNetworkPeer enforces a 64 MiB decompression cap.
+- **Open question** The transport-layer tear-down ordering that leaves disconnect&#95;reason as null in gophertunnel during immediate Suite E disconnects remains unmeasured.
 
 ### Join loading bottlenecks: checksum, permutations, packs, and texture atlas<RuleAnchor id="tech-join-loading-bottlenecks" />
 
 [Read the guide](../server/join-loading-optimization.mdx)
 
-- **Code review · Windows · 1.26.71.1** Client StartGamePacket handler (ClientNetworkHandler 0x104840f0+0x7c0, RVA 0x3f0a740..0x3f0f651) runs a synchronous O(B log B + P) XXH64 checksum (0x4d524d0), and the permutation JSON parser (Client 0xa2d9990, BDS 0x4126280) parses conditions single-threaded.
-- **Code review · Windows · 1.26.71.1** AES-256-CFB8 decryption, TextureAtlas parser and 0-&#62;1 mip clamp (0x3309972), 50/100 MiB modal thresholds, min(mChunkCount, 100) concurrent chunk requests, and cdn&#95;config.json console exclusion are confirmed.
-- **Open question** Equal-cache runs via run-nel-client-trial.mjs and per-stage ms profiling for permutations/atlas remain pending. (StartGame +0x688 Cereal binding is now proven via 0xf6b274c6.)
+- **Code review · Windows · 1.26.71.1** The client StartGamePacket handler runs a synchronous O(B log B + P) XXH64 checksum, and the permutation JSON parser in both client and BDS parses conditions single-threaded.
+- **Code review · Windows · 1.26.71.1** AES-256-CFB8 decryption, TextureAtlas parser and 0-&#62;1 mip clamp, the 100 MiB modal threshold on Windows desktop, min(mChunkCount, 100) concurrent chunk requests, and cdn&#95;config.json console exclusion are confirmed.
+- **Observed · Windows BDS · 1.26.71.1** In live Windows BDS 1.26.71.1 Suite D, raising 50 custom blocks from 1 to 64 permutations each grew raw StartGame only from 107,088 B to 111,838 B.
+- **Open question** Equal-cache runs via run-nel-client-trial.mjs and per-stage ms profiling for permutations/atlas remain pending.
 
-### client-throttle +0x1f4 copy bug, dcsctp SCTP profiles, and compression-threshold=0 trap<RuleAnchor id="tech-join-net-throttle-sctp" />
+### client-throttle copy bug, dcsctp SCTP profiles, and compression-threshold=0 trap<RuleAnchor id="tech-join-net-throttle-sctp" />
 
 [Read the guide](../server/join-loading-optimization.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 writes client-throttle-threshold to +0x1f5, yet 0x7f4f41..0x7f4f6c copies zero-initialized byte&#91;+0x1f4&#93; into both enabled (+0x14c0) and threshold (+0x14c1), leaving vanilla BDS throttle settings ineffective on the wire.
-- **Code review · Windows · 1.26.71.1** Client NetworkSystem::setSctpRecoveryProfile (0x0e36b80) loads dcsctp tables default=(400,220,200,3000), balanced=(200,220,100,3000), and fast=(60,5,50,1000).
+- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 reads and stores client-throttle-threshold, yet copies a different zero-initialized byte into both enabled and threshold, leaving vanilla BDS throttle settings ineffective on the wire.
+- **Code review · Windows · 1.26.71.1** Client NetworkSystem::setSctpRecoveryProfile loads dcsctp tables default=(400,220,200,3000), balanced=(200,220,100,3000), and fast=(60,5,50,1000).
 - **Observed · Windows BDS · 1.26.71.1** In live BDS 1.26.71.1 NetherNet Suite B, compression-threshold=0 disables compression (0xff), inflating the join burst to 2,490,006 B (7.57x zlib t=1 at 328,745 B).
 
 ### PacketViolationHandler, per-handler limits, and 160 DisconnectFailReason codes<RuleAnchor id="tech-packet-violation-handler" />
 
 [Read the guide](../server/packet-lifecycle-and-limits.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** &#91;conn+0x1a0&#93; PacketViolationHandler (0x170cbc0) returns max(inner malformed scorer, 4 per-subclient PacketSecurityControllers at 0x1308dc0, strikes 1/2/3 -&#62; 56=KickedForExploit), with all 160 DisconnectFailReason values (0..159) mapped.
-- **Code review · Windows BDS · 1.26.71.1** TextPacket (9) enforces a 512 B (0x200) cap and rejects '/' prefixes; PlayerSkinPacket (93) checks non-persona sizes (8192/16384/65536 B) and anim/JSON depth; PurchaseReceiptPacket (92) server handler is a 0x1290 no-op.
+- **Code review · Windows BDS · 1.26.71.1** PacketViolationHandler returns max(inner malformed scorer, 4 per-subclient PacketSecurityControllers, strikes 1/2/3 -&#62; 56=KickedForExploit), with all 160 DisconnectFailReason values (0..159) mapped.
+- **Code review · Windows BDS · 1.26.71.1** TextPacket (9) enforces a 512 B (0x200) cap and rejects '/' prefixes; PlayerSkinPacket (93) checks non-persona sizes (8192/16384/65536 B) and anim/JSON depth; PurchaseReceiptPacket (92) server handler is a no-op.
 
 ### BDS 1.26.71.1 ItemUseSlowdownSystem (0.35f), levitation, fishing hook, shield, and ReplayStatePolicy<RuleAnchor id="tech-physics-combat-gaps-1-26-71" />
 
 [Read the guide](../server/movement-and-fluid-physics.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** ItemUseSlowdownSystem (0xb329460) defaults to 0.35f (0x3eb33333), not Java's 0.2f; LevitateSystem (0x6e56390) applies vy = vy &#42; 0.8f + (amp + 1) &#42; 0.01f; ReplayStatePolicy +0x20..+0x33 copies directly from PlayerMovementSettingsComponent +0x04..+0x17.
-- **Code review · Windows BDS · 1.26.71.1** FishingHook::pullInEntity (0x28b0e40) overwrites motion using double-sqrtss lift, Player::isBlocking (0x17476f0) enforces a 5-tick shield raise delay, and Explosion::getSeenPercent (0x1ba78f0) uses 3D grid raycasts.
+- **Code review · Windows BDS · 1.26.71.1** ItemUseSlowdownSystem defaults to 0.35f (Java uses 0.2f); LevitateSystem applies vy = vy &#42; 0.8f + (amp + 1) &#42; 0.01f; ReplayStatePolicy copies its settings from PlayerMovementSettingsComponent.
+- **Code review · Windows BDS · 1.26.71.1** FishingHook::pullInEntity overwrites motion using double-square-root lift, Player::isBlocking enforces a 5-tick shield raise delay, and Explosion::getSeenPercent uses 3D grid raycasts.
 
 ### brarchive, MCB, brpak (BRPAK/1), PackOptimizerConfigPath, and no selective encryption<RuleAnchor id="tech-brarchive-brpak-packopt" />
 
 [Read the guide](../server/join-loading-optimization.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** In 1.26.71.1, brarchive (magic 0x267052a0b125277d) is not JSON-only and accepts pack&#95;optimization&#95;version 0.1.0 on format&#95;version: 2. Official Windows BDS brpak uses the 7-byte colonless ZIP comment "BRPAK/1" with no &#95;&#95;brpak&#95;index.bin, and contents.json does not support per-entry selective plaintext bypass.
-- **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1 PackOptimizerConfigPath runs, brarchive wire delivery (216,104 B, 3 chunks, 132.71 ms) beat brpak (407,718 B, 4 chunks, 166.33 ms), while brpak had the fastest warm startup (3,671.50 ms). AES-256-CFB8 expanded the pretty&#95;loose RP 3.200x and brarchive BP 5.451x.
+- **Code review · Windows BDS · 1.26.71.1** In 1.26.71.1, brarchive is not JSON-only and accepts pack&#95;optimization&#95;version 0.1.0 on format&#95;version: 2. Official Windows BDS brpak uses the 7-byte colonless ZIP comment "BRPAK/1" with no &#95;&#95;brpak&#95;index.bin, and contents.json does not support per-entry selective plaintext bypass.
+- **Observed · Windows BDS · 1.26.71.1** On live Windows BDS 1.26.71.1 PackOptimizerConfigPath runs, brarchive wire delivery of plain packs (216,104 B, 3 chunks, 132.71 ms) beat brpak (407,718 B, 4 chunks, 166.33 ms). AES-256-CFB8 expanded the pretty&#95;loose RP 3.200x and brarchive BP 5.451x.
 
 ### cdn&#95;config.json reloadconfig trigger and server-build-radius-ratio CSG gate<RuleAnchor id="tech-cdn-reloadconfig-live" />
 
 [Read the guide](../server/resource-pack-delivery.mdx)
 
 - **Observed · Windows BDS · 1.26.71.1** BDS 1.26.71.1 does not read cdn&#95;config.json at startup and emits ResourcePacksInfo.DownloadURL for both texturepack-required=true and false only after running reloadconfig (permission 4).
-- **Observed · Windows BDS · 1.26.71.1** 0x123714f..0x1237160 checks server-build-radius-ratio.has&#95;value() and forces ClientSideGeneration=false for any numeric ratio; a live sweep jumped initial chunks from 65 (44,571 B) to 545 (1,100,381 B, 8.38x count / 24.69x bytes).
+- **Observed · Windows BDS · 1.26.71.1** Setting server-build-radius-ratio to a number from 0.0 to 1.0 sends ClientSideGeneration=false; a live sweep jumped initial chunks from 65 (44,571 B) to 545 (1,100,381 B, 8.38x count / 24.69x bytes).
 
 ### ResourceLoadManager 36-node DAG, asset probes, FMOD flags, and stack reload-skip gate<RuleAnchor id="tech-resource-load-dag-assets" />
 
 [Read the guide](../server/join-loading-optimization.mdx)
 
-- **Code review · Windows · 1.26.71.1** In Client 1.26.71.1's 36+2-node ResourceLoadManager DAG, a non-empty textures/textures&#95;list.json skips the full directory scan (0x1b7b0a0), and FMOD createSound (0x96890e0) passes 0x08000A01 (FMOD&#95;CREATECOMPRESSEDSAMPLE &#124; FMOD&#95;OPENMEMORY &#124; FMOD&#95;LOWMEM).
-- **Code review · Windows · 1.26.71.1** ResourcePackStackPacket (0x07) skips the 36-node reload (0x1a08aa0) when all 4 conditions at 0x79f269e..0x79f2741 hold (initialized, dirty==0, hash memcmp equal, no incompatible pack failure).
+- **Code review · Windows · 1.26.71.1** In Client 1.26.71.1's 36+2-node ResourceLoadManager DAG, a non-empty textures/textures&#95;list.json skips the full directory scan, and FMOD createSound passes FMOD&#95;CREATECOMPRESSEDSAMPLE &#124; FMOD&#95;OPENMEMORY &#124; FMOD&#95;LOWMEM.
+- **Code review · Windows · 1.26.71.1** ResourcePackStackPacket (7) skips the 36-node reload when all 4 conditions hold (initialized, dirty==0, stack hash equal, no incompatible pack failure).
 
 ### Combat causal chains: Player::&#95;hurt, i-frame delta KB, and 100-tick shield disable<RuleAnchor id="tech-causal-combat-shield-iframes" />
 
 [Read the guide](../server/knockback-and-combat.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** In BDS 1.26.71.1, real Player::&#95;hurt is 0x1750d30 (0x2ac6840 is HealthAttributeDelegate::change); higher-damage replacement resets timers to 10 and re-invokes knockback with damage=delta. Zero-damage hits trigger KB except causes 5/29, and axe hits disable shields for 100 ticks (5.0 s, 0x193f300).
+- **Code review · Windows BDS · 1.26.71.1** In BDS 1.26.71.1, higher-damage replacement resets timers to 10 and re-invokes knockback with damage=delta. Zero-damage hits trigger KB except causes 5/29, and axe hits disable shields for 100 ticks (5.0 s).
 
 ### Physics causal chains: Soul Speed op=0, Weaving, 0.04x underwater mining, and water fall reset<RuleAnchor id="tech-causal-physics-mining-fall" />
 
 [Read the guide](../server/movement-and-fluid-physics.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** In BDS 1.26.71.1, Soul Speed is corrected to op=0 (Addition) and operand=2 (Current), Weaving (33) overrides cobweb slowdown to (0.5f, 0.25f, 0.5f), lava drag is 0.5f on all 3 axes, and water entry (0xb1aeabc) resets fallDistance=0.0f.
-- **Code review · Windows BDS · 1.26.71.1** Underwater airborne mining speed multiplies to 0.2f &#42; 0.2f = 0.04x (0x29f7d70) with Aqua Affinity (8) bypassing the underwater penalty; minecraft:turtle&#95;helmet grants 200 ticks of Water Breathing (13) while not submerged.
+- **Code review · Windows BDS · 1.26.71.1** In BDS 1.26.71.1, Soul Speed uses op=0 (Addition) and operand=2 (Current), Weaving (33) overrides cobweb slowdown to (0.5f, 0.25f, 0.5f), lava drag is 0.5f on all 3 axes, and water entry resets fallDistance=0.0f.
+- **Code review · Windows BDS · 1.26.71.1** Underwater airborne mining speed multiplies to 0.2f &#42; 0.2f = 0.04x with Aqua Affinity (8) bypassing the underwater penalty; minecraft:turtle&#95;helmet grants 200 ticks of Water Breathing (13) while not submerged.
 
 ## World generation and dimensions
 
@@ -3019,9 +3021,9 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 [Read the guide](../content/worldgen-and-features.mdx)
 
-- **Code review · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 CoordinateRange single-axis evaluator (0x2fde390) matches 90,000/90,000 isolated native checks across distributions 0..6 and coordinate evaluation orders 0..5.
-- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 post-processing chunk view (0x1c54660..0x1c56bd9) retains dim=(3, 1, 3), area=9 (inclusive -16..+31 relative to origin), and 3x3 neighbor readiness checks.
-- **Code review · Windows BDS · 1.26.71.1** early&#95;out and early&#95;out&#95;scheme do not belong to minecraft:scatter&#95;feature (ScatterParams); the loop (0x3ad5900..0x3ad59d8) always executes iterations-1..0.
+- **Code review · Windows BDS · 1.26.71.1** Windows BDS 1.26.71.1 CoordinateRange single-axis evaluator matches 90,000/90,000 isolated native checks across distributions 0..6.
+- **Code review · Windows BDS · 1.26.71.1** BDS 1.26.71.1 post-processing chunk view retains dim=(3, 1, 3), area=9 (inclusive -16..+31 relative to origin), and 3x3 neighbor readiness checks.
+- **Code review · Windows BDS · 1.26.71.1** early&#95;out and early&#95;out&#95;scheme do not belong to minecraft:scatter&#95;feature (ScatterParams); the loop always executes iterations-1..0.
 
 ## Tools and AI
 

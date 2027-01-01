@@ -60,9 +60,9 @@ Windows 1.26.65에서 256개 엔티티가 매 틱 이벤트를 발생시키고 �
 
 Windows BDS 1.26.71.1 분석(`native-notes/bds-1-26-71-chunks-and-limits.md`, `native-notes/bds-1-26-71-join-and-network.md`)에서 확인한 내부 값과 분기다. `{코드}`
 
-- 틱당 청크 전송 예산: 작업자 스레드가 4개 미만이면 총예산 20, 4개 이상이면 40으로 잡는다. 클라이언트 티어 표는 `(40, 20, 8)`(플레이어·네트워크 객체가 없을 때 기본값 20, 티어 3 이상은 0)이고, 플레이어당 전송 상한은 `max(1, totalBudget / activePlayers)`다. `ClientBlobCache`의 `ActiveTransfersManager::onBlobStatus` 티어 표는 `(200, 100, 40)`(티어 3 이상은 20)이며, 대기 수가 상한을 넘으면 그 틱의 청크 전송을 멈춘다. `{코드}` 라이브 `max-threads` 측정(2, 4, 8, 16, `bds-1-26-71-join-verify.json`)에서도 2는 325~370/529청크에서 정체(스폰 7.63초)됐지만 4·8·16은 모두 529/529청크(4·8은 2.99~4.32초)에 도달했다. `{실측}`
+- 틱당 청크 전송 예산: 작업자 스레드가 4개 미만이면 총예산 20, 4개 이상이면 40으로 잡는다. 클라이언트 티어 표는 `(40, 20, 8)`(플레이어·네트워크 객체가 없을 때 기본값 20, 티어 3 이상은 0)이고, 플레이어당 전송 상한은 `max(1, totalBudget / activePlayers)`다. `ClientBlobCache`의 `ActiveTransfersManager::onBlobStatus` 티어 표는 `(200, 100, 40)`(티어 3 이상은 20)이며, 대기 수가 상한을 넘으면 그 틱의 청크 전송을 멈춘다. `{코드}` 라이브 `max-threads` 측정(`bds-1-26-71-join-verify.json`, 각 2회, 스폰 뒤 4초 관찰)에서 2는 325~370/529청크까지 받았고 4·8·16은 529/529청크를 받았다. 같은 실행의 평균 스폰 시간은 2, 4, 8, 16 순서로 7.73, 7.44, 7.53, 7.79초여서 차이가 없었다. `{실측}`
 - 압축 파이프라인(`zlib 1.3.1`, 레벨 7): 패킷 크기가 `compression-threshold` 미만이면 압축을 건너뛴다. 임계값 이상이면 `snappy` 또는 `zlib 1.3.1` 고정 레벨 7(raw deflate, 128 KiB 버퍼)을 쓰며, 압축하지 않았거나 크기가 줄지 않았으면 무압축 헤더를 붙인다. 알 수 없거나 빈 `compression-algorithm` 값은 경고 없이 `zlib`으로 대체된다. `{코드}` 위 Go Flate 벤치마크(128 KB 표본에서 레벨 1이 1.17 ms / 16,952 B, 레벨 6이 5.50 ms / 13,903 B)와 달리 바닐라 BDS는 압축 레벨을 바꿀 수 없으므로 `compression-threshold`나 `snappy`로 조절해야 한다.
-- `client-throttle-*` 복사 버그와 `transport-recovery-profile`: `client-throttle-enabled`는 BDS 1.26.71.1의 `server.properties` 파서와 실행 파일 문자열에 없다. 내부 초기화가 `clientThrottleEnabled`와 `clientThrottleThreshold` 두 필드에 모두 `0`을 복사해 `client-throttle-threshold` 설정이 무시된다(로그 출력만 값을 읽는다). 클라이언트는 `enabled`가 참일 때만 스로틀을 적용하므로 바닐라 BDS의 `server.properties` 스로틀 설정은 효과가 없다(라이브 와이어에서 `ClientThrottleScalar`만 바뀌고 `ClientThrottle=false`, `ClientThrottleThreshold=0`이 유지됐다 `{실측}`). `transport-recovery-profile`(`default=0`, `fast=1`, `balanced=2`)은 `NetworkSettingsPacket`으로 전달돼(`fast` 설정 시 와이어 값 1 확인 `{실측}`) 클라이언트의 `dcsctp` 재전송 타이머 표를 고른다(`default=(400,220,200,3000)`, `balanced=(200,220,100,3000)`, `fast=(60,5,50,1000)`). `{코드}` `compression-threshold=0`은 전부 압축이 아니라 비압축으로 동작한다([join-loading-optimization.mdx](join-loading-optimization.mdx)). `{실측}` `max-threads` 하위 워커 풀 산정식은 이번 분석에서 찾지 못했다. `{실측 필요}`
+- `client-throttle-*` 복사 버그와 `transport-recovery-profile`: `client-throttle-enabled`는 BDS 1.26.71.1의 `server.properties` 파서와 실행 파일 문자열에 없다. 내부 초기화가 `clientThrottleEnabled`와 `clientThrottleThreshold` 두 필드에 모두 `0`을 복사해 `client-throttle-threshold` 설정이 무시된다(로그 출력만 값을 읽는다). 클라이언트는 `enabled`가 참일 때만 스로틀을 적용하므로 바닐라 BDS의 `server.properties` 스로틀 설정은 효과가 없다(라이브 와이어에서 `ClientThrottleScalar`만 바뀌고 `ClientThrottle=false`, `ClientThrottleThreshold=0`이 유지됐다 `{실측}`). `transport-recovery-profile`(`default=0`, `fast=1`, `balanced=2`)은 `NetworkSettingsPacket`으로 전달돼(`fast` 설정 시 와이어 값 1 확인 `{실측}`) 클라이언트의 `dcsctp` 재전송 타이머 표를 고른다(`default=(400,220,200,3000)`, `balanced=(200,220,100,3000)`, `fast=(60,5,50,1000)`). `{코드}` `compression-threshold=0`은 전부 압축이 아니라 비압축으로 동작한다([join-loading-optimization.mdx](join-loading-optimization.mdx)). `{실측}` `max-threads`는 `"Streaming Pool"` 크기를 정한다(2~3이면 2, 4 이상이면 `max-threads - 1`, 2 미만이면 1). `{코드}`
 
 ## Dragonfly(v0.11)의 스레딩
 
@@ -107,12 +107,13 @@ Windows BDS 1.26.71.1(프로토콜 2259, NetherNet, `online-mode=false`, Go `gop
 | `snappy` | 5 | 5/5 | 6,778.8 | 5,978.1 | 5,978.1 | 5,978.1 | 3,827,816 B | +127.8 MB | +10.56 s |
 | `snappy` | 10 | 10/10 | 9,158.9 | 8,357.7 | 8,358.0 | 8,358.2 | 7,659,142 B | +145.1 MB | +11.66 s |
 
-- 10명 동시 접속에서 `snappy`는 `zlib`보다 `spawn` p50이 785 ms(8.6%) 빨랐지만 총 와이어 수신량은 1.64배(7.66 MB vs 4.67 MB), BDS 메모리 증분은 +28.8 MB 더 컸다. `{실측}`
+- 10명 동시 접속에서 `snappy`는 `zlib`보다 `spawn` p50이 785 ms(8.6%) 빨랐지만 총 와이어 수신량은 1.64배(7.66 MB vs 4.67 MB), BDS 메모리 증분은 +28.8 MB 더 컸다. 조건마다 1회 측정이고 BDS CPU 증분은 `snappy` 11.66초, `zlib` 11.52초로 줄지 않았으므로 CPU 절감 근거로 쓸 수 없다. `{실측}`
 
-청크 반경과 클라이언트 생성 설정 (Suite E, `view-distance=12`, 각 3회):
+청크 반경과 클라이언트 생성 설정 (Suite E, `vd` 뒤 숫자가 `view-distance`, 각 3회):
 
 | 케이스 | `SCTPRecoveryProfile` (와이어) | `ClientSideGeneration` (와이어) | 초기 청크 수 (중앙값) | 청크 raw 합계 | `spawn` 중앙값 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `vd6_default` (`ratio=Disabled`) | 0 (`default`) | `true` | 153 | 436,911 B | 3,721.0 |
 | `vd12_default` (`ratio=Disabled`) | 0 (`default`) | `true` | 71 | 206,251 B | 2,873.1 |
 | `vd12_ratio_1.0` | 0 (`default`) | `false` | 529 | 1,417,669 B | 7,012.1 |
 | `vd12_ratio_0.2` | 0 (`default`) | `false` | 529 | 1,417,669 B | 7,876.9 |

@@ -6,7 +6,7 @@ sources: [private-research]
 ---
 
 :::note[Verification marks and scope]
-Equations and constants on this page are based on static analysis of Windows BDS `1.26.71.1` (`bedrock_server.exe`, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`), cross-checked read-only for parity against Client `1.26.71.1` (`Minecraft.Windows.exe`, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`). Exact function addresses, struct offsets, and disassembly evidence are kept in `native-notes/`. Neither binary was executed, so static findings are marked `{code}` and unlocated or runtime-unverified items are marked `{needs measurement}`.
+Equations and constants on this page are based on static analysis of Windows BDS `1.26.71.1` (`bedrock_server.exe`, SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`). Only some items were cross-checked read-only against Client `1.26.71.1` (`Minecraft.Windows.exe`, SHA-256 `8D9BE19A58716CE402234CB84FEAFCC87FF34BA4264506EF08E80F699DF8CDAD`). Exact function addresses, struct offsets, and disassembly evidence are kept in `native-notes/`. Neither binary was executed, so static findings are marked `{code}` and unlocated or runtime-unverified items are marked `{needs measurement}`.
 :::
 
 ## Overview and verification basis
@@ -263,7 +263,7 @@ if (vy > -0.5f)
     fallDistance = 1.0f;
 
 // 2. Look vector from 65,536-entry LUT
-// look = (-cos(pitch) * sin(yaw), sin(-pitch), -cos(pitch) * cos(yaw))
+// look = (-cos(pitch) * sin(yaw), sin(-pitch), cos(pitch) * cos(yaw)), yaw is the player yaw
 float pitchRad   = pitch * 0.0174532924f;
 float horizDir   = sqrtf(look.x * look.x + look.z * look.z);
 float horizSpeed = sqrtf(vx * vx + vz * vz);
@@ -284,7 +284,7 @@ if (horizDir > 0.0f && vy < 0.0f) {
 }
 
 // 5. Pitch up (pitchRad < 0): convert horizontal speed into altitude
-if (pitchRad < 0.0f) {
+if (pitchRad < 0.0f && horizDir > 0.0f) { // the horizDir check is added to avoid division by zero
     float d = horizSpeed * sinLUT(pitchRad) * -0.04f;
     vy += d * 3.2f;
     vx -= look.x * d / horizDir;

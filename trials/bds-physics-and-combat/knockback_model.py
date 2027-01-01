@@ -637,23 +637,17 @@ def apply_hurt(
     cause: int = 1,
     store_last_hurt: bool = True,
 ) -> HurtOutcome:
-    """Mob::_hurt (0x28cd8a0), Player::_hurt (0x2ac6840), and hurtEffects (0x28ce3b8)."""
+    """Mob::_hurt (0x28cd8a0), HealthAttributeDelegate::change (0x2ac6840), and hurtEffects (0x28ce3b8)."""
     incoming = f32(incoming_damage)
     same_tick_override = False
 
     if target.invulnerable_time > 0 and cause != CAUSE_NONE and cause != CAUSE_VOID_OR_BYPASS:
-        if target.invulnerable_time == INVULN_DURATION_TICKS and target.same_tick_projectile_flag:
-            same_tick_override = True
-            delta = f32(incoming - target.last_hurt)
-            if delta <= 0.0:
-                delta = f32(0.0)
-        elif incoming <= target.last_hurt:
+        if incoming <= target.last_hurt:
             return HurtOutcome(False, 0.0, target.invulnerable_time, target.last_hurt, False)
-        else:
-            delta = f32(incoming - target.last_hurt)
-            if delta <= LAST_HURT_DELTA_EPS:
-                return HurtOutcome(False, 0.0, target.invulnerable_time, target.last_hurt, False)
-        applied = delta
+        same_tick_override = target.invulnerable_time == INVULN_DURATION_TICKS and target.same_tick_projectile_flag
+        applied = f32(incoming - target.last_hurt)
+        if applied <= LAST_HURT_DELTA_EPS and not same_tick_override:
+            return HurtOutcome(False, 0.0, target.invulnerable_time, target.last_hurt, False)
     else:
         applied = incoming
 

@@ -510,7 +510,7 @@ The 4×4 matrix uses a column-major layout (`col0=X`, `col1=Y`, `col2=Z`, `col3=
   7. Apply `ItemDisplayTransforms::getDefault(1)` (`firstperson_righthand`)
   8. `minecraft:fishing_rod` special case: extra `rotateY(180°)` (`3.1415927 rad`) flip
 - Third-person bone space `{code}`: copies the actor skeleton's `rightitem` or `leftitem` bone matrix, scales only `col3` by `0.0625`, and right-multiplies onto `MatrixStack`. If `rightitem` is missing, it falls back to `ModelPart::translateToMatrix` (`scale = 0.0625`) or the hardcoded offset `translate(-0.125, +0.4375, 0.0)` (`(-2, +7, 0)` px).
-- Why sharing one transform between 1P and 3P breaks `{inferred}`: 3P coordinates are pixel offsets relative to the `rightitem`/`leftitem` bone pivot, while 1P already sits on top of camera-space `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)`. Omitting the `c.is_first_person` branch leaves geometry floating off-screen or clipping through the near plane.
+- Why sharing one transform between 1P and 3P can break `{inferred}`: 3P coordinates are pixel offsets relative to the `rightitem`/`leftitem` bone pivot, while 1P already sits on top of camera-space `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)`. Omitting the `c.is_first_person` branch leaves geometry floating off-screen or clipping through the near plane.
 
 ### ModelPart Euler rotation order and left-hand mirroring
 
@@ -550,7 +550,7 @@ Hardcoded 10-entry table built by `ItemDisplayTransforms::getDefault(DisplayCont
 | `6` | `fixed` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
 | `7` | `head` | `rotateX(+180°) * rotateY(+180°) * scale(0.625, 0.625, 0.625)` | `3.1415927 rad`, `0.625f` (`5/8`) |
 | `8` | `embedded` | `Identity` | — |
-| `9` | *(slot 9 in table)* | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
+| `9` | `shelf` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
 
 ### query.item_slot_to_bone_name mapping and bone casing rule
 
@@ -572,9 +572,9 @@ Bone casing rule (`native-notes/attachables-wiki-gap-audit.md`): keep bound bone
 
 | State | `(width, height)` (blocks) | Source |
 | --- | --- | --- |
-| Standing (default) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` and client constant pool `{code}` |
-| Swimming / crawling / gliding | `(0.6, 0.6)` | client constant pool `{code}` |
-| Sleeping | `(0.2, 0.2)` | client constant pool `{code}` |
+| Standing (default) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` and client constant pool `{inferred}` |
+| Swimming / crawling / gliding | `(0.6, 0.6)` | client constant pool `{inferred}` |
+| Sleeping | `(0.2, 0.2)` | client constant pool `{inferred}` |
 
 The visual head top sits at `y = 32.0 px` (`2.0` blocks; `hat` outer layer `32.5 px`), while the standing collision box is `1.8` blocks (`28.8 px`).
 
@@ -650,8 +650,8 @@ Vanilla baseline starting transforms for custom attachables (`format_version: "1
 | Category | `binding` | Geo `pivot` | 1P `position` | 1P `rotation` | 3P `position` | 3P `rotation` | `scale` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Generic hand item / sword / axe / pickaxe | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` (R) / `[6, 15, 1]` (L) | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `1.0` |
-| Heavy / blocky item (`heavy_core` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `0.7` |
-| Brush / wand (`holding_brush` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-7, -1, -1]` | `[20, -30, -10]` | `[-7, -1, -1]` | `[20, -30, -10]` | `1.5` |
+| Heavy / blocky item (`heavy_core` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | 3P value only | 3P value only | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `0.7` |
+| Brush / wand (`holding_brush` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | 3P value only | 3P value only | `[-7, -1, -1]` | `[20, -30, -10]` | `1.5` |
 | Shield (main hand) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[5.3, 26.0, 0.4]` (block: `[3.3, 24.0, -1.6]`) | `[91.0, 65.0, -43.0]` (block: `y=53.0`) | `[-0.4, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[1, -1, -1]` |
 | Shield (off hand) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[-13.5, -5.8, 5.1]` (block: `[-13.0, -2.6, 6.6]`) | `[1.0, 176.0, -2.5]` (block: `z=7.5`) | `[-1.6, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[-1, -1, 1]` |
 | Bow | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-5.5, -3.0, -3.0]` (pull: `[-1.5, 2.5, -4.8]`) | `[38.0, -120.0, -63.0]` (pull: `[-53.0, 8.0, 35.0]`) | `[0.5, -2.5, 1.0]` | `[0.0, 0.0, 0.0]` | `1.0` |
@@ -719,6 +719,6 @@ Effective armor and elytra geometry from `vanilla_1.19.80` (`player_armor.json`,
 | Floating at feet or mid-air | Geometry uses `1.12.0` (ignores `binding`) or lacks `q.item_slot_to_bone_name(c.item_slot)` on a single root bone; or ignores Steve (`[-6, 15, 1]`) vs Alex (`[-6, 14.5, 1]`) pivot delta | Upgrade geometry to `1.16.0+`, bind a single root bone, and do not double-apply the grip offset in both `pivot` and animation `position` |
 | Upside down / unexpected rotation axis | Assumed a different Euler order instead of `ModelPart::translateToMatrix`'s intrinsic Z→Y→X (`R_z * R_y * R_x`), or missed the `fishing_rod` 180° Y flip | Recompute rotations in local X→Y→Z order, and do not copy block `item_display_transforms` numbers into attachables |
 | Clipping into camera or invisible in 1P | Reused 3P coordinates without `c.is_first_person`, undersized `visible_bounds`, or `gfx_hidehand=1` | Split animations with `c.is_first_person` / `!c.is_first_person`, enlarge `visible_bounds`, and check `gfx_hidehand=0` |
-| Off-hand (left) mirrored wrong | Negated or copied all 6 components (`tx, ty, tz, rx, ry, rz`) verbatim | Negate only `tx`, `ry`, and `rz`; keep `ty`, `tz`, and `rx` unchanged (3P shield also swaps `scale` `[1,-1,-1]` ↔ `[-1,-1,1]`) |
+| Off-hand (left) mirrored wrong | Negated or copied all 6 components (`tx, ty, tz, rx, ry, rz`) verbatim | Negating only `tx`, `ry`, and `rz` is how the engine's built-in hand transform mirrors, so use it only as a starting point `{inferred}`. Author off-hand keyframes separately, as the vanilla shield does |
 | Armor / limb piece fails to follow | Uppercase bone names (`'rightArm'`/`'leftLeg'`) in armor-slot binding (error on 1.26.71.1) | `q.item_slot_to_bone_name` only maps `main_hand`/`off_hand`. Keep bindings lowercase (`rightitem`, `leftitem`, `head`, `body`), and leave limb pieces unbound under matching player bone names/pivots |
 | Matches Blockbench but sits far off vertically in game | Uncompensated Blockbench `-24` Y engine offset on bound bones | Account for the `-24` Y offset and `player_firstperson.empty_hand` pivot delta; use the 1P right-arm preview guide (`pos [13.5, -10, 12]`, `rot [95, -45, 115]`) |

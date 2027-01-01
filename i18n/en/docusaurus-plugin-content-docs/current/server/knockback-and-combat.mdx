@@ -333,7 +333,7 @@ Serialized fields include `damage` (`FloatRange` min, max), `filter`, `catchFire
 Supplementary push runs when `hurtResult == 1`, `K > 0`, (`damageAccepted` or `apply_knockback_to_blocking_targets`), and `vx*vx + vz*vz > 0` `{code}`:
 - Mob target: calls `Mob::knockback` with `xd = -vx`, `zd = -vz`, `H = V = 0.4f * K`, `cap = 0.4f`, `slowdown = 0.5f`, all flags `0`, `extra = 0`.
 - Non-Mob target: calls `Actor::push(target, {vx * K * 0.6f / horizLen, 0.1f, vz * K * 0.6f / horizLen})`.
-- On hit, a same-tick projectile flag is set on the target; `Mob::_hurt` and `Player::_hurt` read it during invulnerability checks.
+- On hit, a same-tick projectile flag is set on the target; `Mob::_hurt` and `HealthAttributeDelegate::change` read it during invulnerability checks.
 
 ### ProjectileComponent defaults and vanilla JSON overrides
 
@@ -474,7 +474,7 @@ Caller (Player::attack / Mob::doHurtTarget / ImpactDamageSubcomponent)
 ```
 
 - `hurtEffects` resets both timers: `invulnerableTime = 10` (`0.5 s` at `20 TPS`) and `hurtTime = 10` `{code}`.
-- `lastHurt`: when accumulation is enabled and `invulnerableTime > 0`, adds `lastHurt = lastHurt + delta` (tracking the higher incoming total); otherwise writes `0.0f` `{code}`.
+- `lastHurt`: when accumulation is enabled and `invulnerableTime > 0`, adds `lastHurt = lastHurt + delta` (tracking the higher incoming total). With `invulnerableTime == 0` it stores the incoming damage as is, and with accumulation disabled it writes `0.0f` `{code}`.
 - In `Mob::_hurt`, when `invulnerableTime > 0` and damage cause is neither `0` nor `13`:
   - Rejects the hit if `incoming_damage <= lastHurt`.
   - Otherwise computes `delta = incoming_damage - lastHurt` and allows it only when `delta > 1e-5f`, or when `invulnerableTime == 10` and the same-tick projectile flag is set.

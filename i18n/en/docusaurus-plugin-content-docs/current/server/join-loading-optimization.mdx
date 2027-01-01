@@ -30,8 +30,8 @@ flowchart LR
 | Stage | Subsystem | Verified Constraint or Bottleneck (1.26.71.1) | Primary Lever |
 | ---: | --- | --- | --- |
 | 1 | `NetworkSettingsPacket` (143) | BDS hardcodes `zlib` level 7; client accepts `zlib`, `snappy`, and uncompressed, applies `SCTP` profile `{code}` | Use `compression-algorithm=snappy` for concurrent bursts, `transport-recovery-profile=fast` on lossy links `{inferred}` |
-| 2 | `ResourcePacksInfoPacket` (6) | CDN needs `reloadconfig`; chunk fallback uses 102,400 B (100 KiB), 100 parallel requests, 50/100 MiB modal `{code}`, `{measured}` | Run `reloadconfig` for `cdn_config.json`; keep fallback under 50 MiB `{inferred}` |
-| 3 | Pack mount and archive I/O | Lazy `contents.json`, `brarchive`, `brpak`, AES-256-CFB8 decrypt `{code}` | Use `.brarchive` for direct BDS delivery, `.brpak` for local/HTTP CDN; minify JSON before encrypting `{measured}`, `{inferred}` |
+| 2 | `ResourcePacksInfoPacket` (6) | CDN needs `reloadconfig`; chunk fallback uses 102,400 B (100 KiB), 100 parallel requests `{code}`, `{measured}`; the modal threshold on Windows desktop is 100 MiB `{code}` | Run `reloadconfig` for `cdn_config.json`; keep fallback under 50 MiB because other platform thresholds are unconfirmed `{inferred}` |
+| 3 | Pack mount and archive I/O | Lazy `contents.json`, `brarchive`, `brpak`, AES-256-CFB8 decrypt `{code}` | Use `.brarchive` for direct BDS delivery of plain packs, `.brpak` for an HTTP CDN with transport compression; minify JSON before encrypting `{measured}`, `{inferred}` |
 | 4 | `ResourcePackStackPacket` (7) | Skips full resource reload when 4 checks pass: initialized, not dirty, matching stack, no incompatible pack `{code}` | Keep UUID, version, order, subpacks, and experiment flags identical across `TransferPacket` `{inferred}` |
 | 5 | Texture discovery | Missing or empty `textures/textures_list.json` triggers a full `textures` scan; order is `.texture_set.json`, `.tga`, `.png` (no `.dds`) `{code}` | Ship a trimmed, accurate `textures/textures_list.json` `{inferred}` |
 | 6 | Asset decode | `.tga` is tried before `.png` (`libpng`); PBR decodes up to 3×; audio keeps compressed samples; `ui/_ui_defs.json` parses eagerly `{code}` | Use `.fsb`/`.ogg` with `stream: true` for long audio, prune unused UI JSON, prefer uniform PBR constants `{inferred}` |
@@ -120,7 +120,7 @@ BDS 1.26.71.1 custom block and `block-network-ids-are-hashes` wire measurements 
 | `50_blocks_x4_perms` | 50 / 200 | 175 | 109,138 B | `9439486475974426649` | 2,512,306 / 2,504,067 B | 4,881.2 / 4,927.5 |
 | `50_blocks_x64_perms` | 50 / 3,200 | 175 | 111,838 B | `3286770848645953776` | 2,515,006 / 2,507,075 B | 4,929.8 / 4,983.1 |
 
-- Wire delta: growing 50 blocks from 1 to 4 to 64 permutations (3,200 total states) added only +17,551 B, +19,601 B, and +22,301 B to raw `StartGame`. The larger join cost happens during client permutation expansion and checksumming, not wire transfer. `{measured}`, `{inferred}`
+- Wire delta: growing 50 blocks from 1 to 4 to 64 permutations (3,200 total states) added only +17,551 B, +19,601 B, and +22,301 B to raw `StartGame`. Wire size barely scales with permutation count. `{measured}` This trial joined with a Go probe, so the client-side cost of expanding permutations was not measured. `{needs measurement}`
 - `block-network-ids-are-hashes=false` packet diff: `StartGame` size (89,537 B) and `ServerBlockStateChecksum` were unchanged, while `CraftingData` (52) shrank from 1,075,195 B to 1,069,323 B (-5,872 B) and `CreativeContent` (145) shrank from 57,207 B to 54,753 B (-2,454 B), saving -8,326 B raw (2,490,006 → 2,481,680 B) and -7,789 B zlib wire (328,737 → 320,948 B). `{measured}`
 
 ### 2.4 `1.26.71.1` Permutation-Scaling Root Cause, 13-Case Benchmark, and Reduction Playbook
@@ -162,7 +162,7 @@ Measured on Windows BDS 1.26.71.1 (protocol 2259, NetherNet loopback, `format_ve
 2. `StartGame` wire scales with block count `B` (about 192 B/blk) and `permutations[]` rules `E` (about 129–155 B/rule). `F_50x16_r64` kept the same checksum as `C_50x16` while growing raw `StartGame` by 5.8× (+494,450 B; `r16`: +103,202 B, 129.0 B/rule; `r64`: 154.52 B/rule; `ItemRegistry`: ~17.5 B/blk). `{measured}`
 3. Pure hash CPU is tiny: Go 10-run medians for 65,536 permutations (53 B) were 1.203 ms (18.35 ns/perm) for `XXH64` and 6.510 ms (99.33 ns/perm) for `FNV-1a-32`. The real cost is memory/heap allocation, virtual serialization, and `O(E)` Molang parsing. `{measured}`, `{inferred}`
 
-- Collapse comparison (`E_50x1` vs `C_50x256`): collapsing 50×256 to 50×1 saved -228.37 ms startup, -22.62 MB steady RAM, -19.93 MB peak RAM, and -6,298 B raw `StartGame`. `G_50x256_seq` (`hash_ids=false`) kept the same checksum with `StartGame` +1 B and batch wire -7,431 B. `{measured}`
+- Collapse comparison (`E_50x1` vs `C_50x256`): collapsing 50×256 to 50×1 saved 22.62 MB of steady RAM and 6,298 B of raw `StartGame`. The 228.37 ms startup difference is within the noise of one boot per case, so it does not show an effect. `G_50x256_seq` (`hash_ids=false`) kept the same checksum with `StartGame` +1 B and batch wire -7,431 B. `{measured}`
 
 #### Concrete Reduction Playbook (`native-notes/bedrock-block-permutation-optimization-survey.md`) `{inferred}`
 
@@ -225,7 +225,7 @@ flowchart LR
 
 The client registers 36 nodes, while the local server manager registers only `ServerLevelLoad` and `ServerLevelAssignResults` (38 total). `FinalizeLoad`'s `All` barrier expands to 42 incoming edges. `{code}`
 
-| Queue Type | Registrations | Representative `ResourceLoadType` Nodes |
+| Queue Type | Call sites (a node can appear more than once) | Representative `ResourceLoadType` Nodes |
 | --- | ---: | --- |
 | Task-group queue | 8 | `Geometry`, `UIDefinitionReferences`, `ActorAnimation`, `ActorAnimationController`, `RenderController`, `ParticleEffect`, `BlockCulling` |
 | Fixed queue | 17 | 3 atlases, `BlockGraphics`, `Seasons`, `UIDefinitionResults`, renderers and cleanup |
@@ -285,7 +285,7 @@ Synthetic RP (`synth_rp_fv2`, 248 files, 982,740 B raw) comparison (`bds-1-26-71
 | `unpacked` (minify) | 248 | `"0.1.0"` | 289,549 B | 429,022 B (1.482×) | 6,557.28 | 294,509 B (3, 117.28 ms) |
 
 - `*` `pretty_loose` includes creating the fresh world; the other 4 are warm restarts. `†` Outer Deflate re-zip of `.brpak`. Synthetic BP (`synth_bp_fv2`, 144 files, 90,602 B) measured 16,720 B plain Deflate versus 91,141 B encrypted (5.451×) as `brarchive`. `{measured}`
-- Tradeoff: for direct BDS delivery, `brarchive` (216,104 B, 3 chunks, 132.71 ms) is 1.89× smaller and faster than `brpak` (407,718 B, 4 chunks, 166.33 ms). For warm startup, `brpak` (3,671.50 ms) beats `brarchive` (4,394.72 ms) and `unpacked` (6,557.28 ms). Use `.brarchive` for direct BDS delivery and `.brpak` for local bundles or HTTP CDNs with transport compression (`br`/`gzip`). `{measured}`, `{inferred}`
+- Tradeoff: for direct BDS delivery, `brarchive` (216,104 B, 3 chunks, 132.71 ms) is 1.89× smaller and faster than `brpak` (407,718 B, 4 chunks, 166.33 ms). This comparison covers plain packs. Once encrypted, `brarchive` (443,105 B) is larger than minified loose files (429,000 B) and `brpak` (408,194 B). Startup was timed once per variant, and `minified_loose` (4,743.75 ms) and `unpacked` (6,557.28 ms) differ by 1.8 s with nearly identical content, so the formats cannot be ranked by startup. `{measured}` Use `.brarchive` for direct delivery of plain packs and `.brpak` for HTTP CDNs with transport compression (`br`/`gzip`). `{inferred}`
 - No selective encryption: in client 1.26.71.1 `contents.json`, omitting or non-string `"key"` skips the entry, and an empty string passes straight into AES-256-CFB8 with no plaintext bypass. Split large non-sensitive assets (PNG/OGG) into a companion unencrypted RP. `{code}`, `{inferred}`
 
 ### 3.2 Transport Layer: `compression-threshold=0` Trap, `SCTP` Profiles, Throttle Bug, and Chunk Radius
@@ -332,7 +332,7 @@ Synthetic RP (`synth_rp_fv2`, 248 files, 982,740 B raw) comparison (`bds-1-26-71
   Every number from 0.0 to 1.0 raised initial chunks from 65 to 545 (8.38×), raw chunk bytes from 44,571 B to 1,100,381 B (24.69×), and median spawn from 3,107.37 ms to 7,079.61–7,736.74 ms. `{measured}`
 
 - Pack chunk size, confirmation modal, and `cdn_config.json` `reloadconfig` trigger:
-  - BDS 1.26.71.1 sends 102,400 B (100 KiB) chunks (1 MiB 437.9 ms, 5 MiB 2,007.4 ms). `{measured}` On a 1 MiB `ZIP_STORED` pack, both `zlib` and `snappy` kept 102,400 B chunks; `snappy` averaged 411.39 ms vs 427.59 ms (-3.8%) with +16.8% more `wire_bytes_in`. `{measured}` The client pipelines up to 100 chunk requests, and the Windows desktop confirmation modal threshold is always 100 MiB (50 MiB branch unused). `{code}`
+  - BDS 1.26.71.1 sends 102,400 B (100 KiB) chunks (1 MiB 437.9 ms, 5 MiB 2,007.4 ms). `{measured}` On a 1 MiB `ZIP_STORED` pack, both `zlib` and `snappy` kept 102,400 B chunks; `snappy` averaged 411.39 ms vs 427.59 ms (-3.8%, 2 runs each) with +16.8% more `wire_bytes_in`. `{measured}` The client pipelines up to 100 chunk requests, and the Windows desktop confirmation modal threshold is always 100 MiB (50 MiB branch unused). `{code}`
   - `cdn_config.json` is not read at startup; only `reloadconfig` (permission level 4) loads it. `{code}` Live tests showed an empty `DownloadURL` before `reloadconfig`, and a populated `DownloadURL` for both `texturepack-required=true` and `false` right after (`playstation_4`, `playstation_4_pro`, and `playstation_5_emu` bypass CDN; mismatches log `"Reverting to legacy world pack downloading."` and fall back). `{measured}`, `{code}`
   - Single-packet caps checked across major packets are 10 MiB. `{code}`
 
@@ -365,10 +365,10 @@ Key client handling behaviors for join packets. `{code}`
 | Lever | Evidence | Recommendation |
 | --- | --- | --- |
 | Never set `compression-threshold=0` | 0 disables compression (7.57× bloat: 2.49 MB vs 328.7 KB) `{measured}` | Keep 1 or higher (typically 512–2048) `{inferred}` |
-| `compression-algorithm=snappy` | 785 ms (8.6%) faster `spawn` p50 at 10 concurrent joins vs `zlib` level 7, 1.64× wire bytes `{measured}` | Use `snappy` when CPU/burst bound, `zlib` when bandwidth bound `{inferred}` |
+| `compression-algorithm=snappy` | 785 ms (8.6%) faster `spawn` p50 at 10 concurrent joins vs `zlib` level 7, 1.64× wire bytes (1 run per condition; BDS CPU time did not drop, 11.66 s vs 11.52 s) `{measured}` | For concurrent join bursts compare `snappy` and `zlib` on your own server; use `zlib` when bandwidth bound `{inferred}` |
 | `server-build-radius-ratio=Disabled` | Numeric 0.0–1.0 forces `ClientSideGeneration=false`: 65 → 545 chunks (8.38×, 24.69× bytes), 7.08–7.74 s spawn `{code}`, `{measured}` | Keep `Disabled` with `client-side-chunk-generation-enabled=true` `{inferred}` |
 | `transport-recovery-profile=fast` | Sets wire `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` `{code}`, `{measured}` | Use `fast` (or `balanced`) for lossy/jittery mobile or Wi-Fi traffic `{inferred}` |
-| `max-threads >= 4` | Chunk budget 20 (`<4`) → 40 (`>=4`); `"Streaming Pool"` uses `ecx-1 < 3 ? 2 : ecx-1` (details in `native-notes/`) `{code}`; live `max-threads=2` stalled at 325–370/529 chunks (7.63 s) vs 4/8/16 completing `{measured}` | Do not clamp below 4 on multiplayer lobbies `{inferred}` |
+| `max-threads >= 4` | Chunk budget 20 (`<4`) → 40 (`>=4`); `"Streaming Pool"` size is 2 for 2 or 3, `max-threads - 1` from 4 up, and 1 below 2 (details in `native-notes/`) `{code}`; 4 s after spawn, 2 had received 325 to 370 of 529 chunks and 4/8/16 all 529 (mean spawn was similar at 7.4 to 7.8 s, 2 runs each) `{measured}` | Do not clamp below 4 on multiplayer lobbies `{inferred}` |
 | `block-network-ids-are-hashes=true` | `false` still runs startup FNV-1a-32 `{code}` and saves only -7.8 KB wire `{measured}` | Keep default `true` for add-on reorder safety `{inferred}` |
 | `cdn_config.json` + run `reloadconfig` | Not read at startup; `DownloadURL` appears after permission-4 `reloadconfig` `{code}`, `{measured}` | Run `reloadconfig` after start or pack updates; keep PlayStation under 50 MiB `{inferred}` |
 
@@ -379,7 +379,7 @@ Key client handling behaviors for join packets. `{code}`
 | Reduce permutations + `bone_visibility` | `O(P)` synchronous checksum, 65,536 warning, boolean-only mask `{code}` | Share one geometry with `bone_visibility`; move high-variant props to entities/attachables `{inferred}` |
 | `num_mip_levels: 1`, `padding: 0` | 0 clamps to 1; 4 adds ~1.33× pyramid work `{code}` | Set 1 explicitly on non-mip UI/item atlases `{inferred}` |
 | Deduplicate textures, right-size tiles | Serial `TerrainAtlas` blocks downstream nodes; oversized tiles halve `{code}` | Reuse identical PNG paths, shrink 128–512 px tiles, trim flipbook frames `{inferred}` |
-| `brarchive` vs `brpak` (`"BRPAK/1"`) | Direct wire: `brarchive` 216,104 B vs `brpak` 407,718 B (1.89×); warm startup: `brpak` 3,671.50 ms vs `brarchive` 4,394.72 ms `{measured}` | Use `brarchive` for direct BDS delivery, `brpak` for local/HTTP CDN with transport compression `{inferred}` |
+| `brarchive` vs `brpak` (`"BRPAK/1"`) | Direct wire: `brarchive` 216,104 B vs `brpak` 407,718 B (1.89×); encryption reverses it: `brarchive` 443,105 B vs `brpak` 408,194 B `{measured}` | Use `brarchive` for direct BDS delivery of plain packs, `brpak` for an HTTP CDN with transport compression `{inferred}` |
 | Minify JSON before encrypting + companion RP | AES-256-CFB8 bloat (`pretty` 3.200×, BP `brarchive` 5.451×); no selective encryption `{code}`, `{measured}` | Minify before encrypting (1,036,810 → 429,000 B); split non-sensitive assets to an unencrypted companion RP `{inferred}` |
 | `textures/textures_list.json` & `.fsb`/`.ogg` | Non-empty list skips full `textures` scan; `.tga` → `.png` (no `.dds`); compressed samples kept `{code}` | Keep accurate `textures_list.json`, set `stream: true` on long audio, drop `load_on_low_memory` `{inferred}` |
 | Consolidate packs and subpacks | ~9.3 MB working set per script pack (1.26.65.1) `{measured}` | Merge small packs; split optional HD PBR into subpacks or optional packs `{inferred}` |
@@ -438,7 +438,7 @@ Measured in Go against a captured join burst (`trials/server-join-and-chunks/bds
 
 #### 4-Tier Deployment Architecture Takeaways (`native-notes/bedrock-join-speed-architecture-survey.md`)
 
-- 1. Vanilla BDS: `PackOptimizerConfigPath` (`__brarchive/`), `view-distance`, `ticking-distance`, `compression-threshold=512`, `content-log-file-enabled=false`. `transport-recovery-profile=fast` is undocumented in shipped configs, so re-check across updates. `{code}`, `{measured}`, `{inferred}`
+- 1. Vanilla BDS: `PackOptimizerConfigPath` (`__brarchive/`), `view-distance` (expect fewer initial chunks only with `csgen=false`), `tick-distance`, `compression-threshold=512`, `content-log-file-enabled=false`. `transport-recovery-profile=fast` is undocumented in shipped configs, so re-check across updates. `{code}`, `{measured}`, `{inferred}`
 - 2. BDS + packs/CDN/plugins: CDN offload from `ResourcePacksInfoPacket`, `identity` (no re-compression) for Deflate `.mcpack`/PNG/OGG vs `br`/`gzip` for uncompressed `.brarchive`/STORE, separate unencrypted media RP and small encrypted logic RP, `subpacks`, `textures_list.json`, `pngquant`+`oxipng`, mono OGG with `stream: true`. `{inferred}`
 - 3. Reverse proxy (WaterdogPE, gophertunnel): `pack_cache_size`, `prefer_fast_transfer: true`, shared pack hashes across servers, CDN URL rewriting, gradual `ChunkRadiusUpdated` ramp, `CreativeContent` and `AvailableCommands` filtering. Because NetherNet uses full ICE gathering, dead STUN/TURN candidates can stall connects for ~15 s. `{inferred}`
 - 4. Custom servers (Dragonfly, PocketMine-MP): extend startup pre-serialization to `ItemRegistry`, `BiomeDefinitionList`, and `AvailableCommands`, combine parallel chunk encoding with mixed `snappy`/`zlib`. `{inferred}`

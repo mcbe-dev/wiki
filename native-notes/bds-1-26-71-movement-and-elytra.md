@@ -181,7 +181,8 @@ if (vy > -0.5f)
 
 // 2. Wrapped yaw/pitch look vector via 65536-entry LUT @ 0xdf77e40 (0x9ec7b4c..0x9ec7c77)
 //    rad2idx = 10430.3779f (0xb7f97ec), cos offset = +16384 (0xb7f9804)
-//    look = (-cos(pitch) * sin(yaw), sin(-pitch), -cos(pitch) * cos(yaw))
+//    look = (-cos(pitch) * sin(w), sin(-pitch), -cos(pitch) * cos(w)), w = wrapped yaw
+//    With w = -yaw - pi {inferred}: (-cos(pitch) * sin(yaw), sin(-pitch), cos(pitch) * cos(yaw))
 float pitchRad   = pitch * 0.0174532924f;              // 0xb7f9798
 float horizDir   = sqrtf(look.x * look.x + look.z * look.z);
 float horizSpeed = sqrtf(vx * vx + vz * vz);

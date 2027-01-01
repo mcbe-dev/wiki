@@ -133,7 +133,7 @@ Resulting **exact runtime escalation** in `NetworkSystem::_sortAndPacketizeEvent
 | 4th+ (if somehow kept alive) | `>= 4` | `0` (`Unknown`) | `cmp al, 4; cmovb` clamps return value to `0` (`Unknown`) |
 
 - **No decay on the 3-strike counter**: `mViolationCount` (`+0x28`) is never decremented or timed out. Only **`reloadpacketlimitconfig`** resets it by invoking outer `slot[4]` (`0x170d090`), which replaces all 4 `PacketSecurityController` instances.
-- **No `PacketViolationWarningPacket (156)` on rate-limit drops**: at `0x12f19fd`, `test byte [rbp+0x260], 1` checks whether deserialization succeeded; a valid rate-limited packet jumps to `0x12f1a0a` (error string `"Packet limit reached"`), skipping `onPacketViolationWarning` (`0x12f1bb1`).
+- **Rate-limit drops send `PacketViolationWarningPacket (156)`**: at `0x12f19fd`, `test byte [rbp+0x260], 1` checks whether deserialization succeeded; a valid rate-limited packet jumps to `0x12f1a0a` (error string `"Packet limit reached"`). Suite E received three 156 packets per burst; the merge path is in `bds-client-1-26-71-causal-chains-net-wg.md` Section 1.1.
 
 ---
 
@@ -236,7 +236,7 @@ Caller site inside **`NetworkSystem::_sortAndPacketizeEvents`** (`0x12f111f..0x1
 - **Return `1`**: jumps directly to `0x12f11a2` — **silent drop**. No log, no `PacketViolationHandler` call, no `PacketViolationWarningPacket (156)`, and no disconnect; clears `sil = 0`, destroys the local `ReadOnlyBinaryStream`, and jumps to teardown (`0x12f2490`).
 - **Return `2`**: calls `0x12f3450(networkSystem, conn, 41)` (`Disconnected`) and tears down at `0x12f11a2`.
 
-> **Correction to `bds-1-26-71-packet-lifecycle.md` Section 2**: The call `0x120e77e -> 0x1811070` inside `allowIncomingPacketId` is **not** a `packetlimitconfig.json` rate-limit check. It invokes the coordinator at `[r15+0xa0]` vtable `+0x638` and dispatches an `IncomingPacketEvent` (`0x18295b0`, `0xc0`-byte event vtable `0x0b8fb8d0`); if a listener cancels it (`r12d == 0`), `allowIncomingPacketId` returns `1` (`0x120e820`). Actual `packetlimitconfig.json` rate limiting runs inside `PacketSecurityController::slot[0]` (`0x1308dc0`), called from `PacketViolationHandler::slot[1]` (`0x170cbc0`).
+> **`allowIncomingPacketId` return `1`**: The call `0x120e77e -> 0x1811070` inside `allowIncomingPacketId` is **not** a `packetlimitconfig.json` rate-limit check. It invokes the coordinator at `[r15+0xa0]` vtable `+0x638` and dispatches an `IncomingPacketEvent` (`0x18295b0`, `0xc0`-byte event vtable `0x0b8fb8d0`); if a listener cancels it (`r12d == 0`), `allowIncomingPacketId` returns `1` (`0x120e820`). Actual `packetlimitconfig.json` rate limiting runs inside `PacketSecurityController::slot[0]` (`0x1308dc0`), called from `PacketViolationHandler::slot[1]` (`0x170cbc0`).
 
 ---
 

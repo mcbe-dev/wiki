@@ -66,7 +66,7 @@ Windows 1.26.65.1 클라이언트의 머티리얼 파서가 받는 값이다. �
 | 필드 | 허용 값과 내부 값 |
 |---|---|
 | `depthFunc`, `stencilFunc` | `Equal` 0, `NotEqual` 1, `Always` 2, `Less` 3, `Greater` 4, `GreaterEqual` 5, `LessEqual` 6. `Never`는 없다 |
-| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. `OneMinusDestAlpha`와 `OneMinusSourceColor`는 없다(`1.26.71.1` 재확인; `OneMinusSrcColor` 사용) |
+| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. `OneMinusDestAlpha`와 `OneMinusSourceColor`는 없다(`OneMinusSrcColor` 사용) |
 | `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp` | `Keep` 1, `Replace` 3 |
 | `primitiveMode` | `None` 0, `QuadList` 1, `TriangleList` 2, `TriangleStrip` 3, `LineList` 4, `Line` 5. `LineStrip`은 다른 표의 이름이고 이 필드의 값이 아니다 |
 | `msaaSupport` | `NonMSAA` 1, `MSAA` 2, `Both` 3. 내부 전역 값이 1이면 읽은 값과 무관하게 `NonMSAA`로 덮는다(이 전역의 뜻은 모른다) |
@@ -136,7 +136,7 @@ Windows 클라이언트 1.26.71.1(`Minecraft.Windows.exe`)의 머티리얼 JSON 
 - `SourceAlpha`/`OneMinusSrcAlpha` 조합은 `srcA = 1 (ONE)`을 강제한다. `srcA`/`dstA`에 기록된 색 계수(`5`, `3`, `4`, `2`)는 하류 D3D 계수 테이블에서 알파 대응 계수(`INV_DEST_ALPHA`, `INV_SRC_ALPHA`, `DEST_ALPHA`, `SRC_ALPHA`)로 매핑된다.
 - 검증과 호출부: 격리 실행에서 JSON 계수 조합 `13,122 / 13,122`(`9^4 × 2`), `Blending=1` 원시 바이트 쌍 `65,536 / 65,536`(`256^2`)이 일치(불일치 `0`건)했고, 81개 `(blendSrc, blendDst)` 쌍 전부에서 `alphaSrc`/`alphaDst`를 바꿔도 출력이 변하지 않았다(`0`건 변경). 이 변환기는 8개 함수의 9곳(액터/엔티티, 블록/오버레이, PBR/풀스크린, `PrevBones`/`PrevWorld` 등)에서 호출된다.
 - `states` 비트마스크와 깊이·마스크 결합:
-  - 확인된 상태 비트: `DisableDepthTest`(비트 0), `Blending`(비트 1), `DisableColorWrite`(비트 3, RGB 쓰기 해제), `DisableAlphaWrite`(비트 4, Alpha 쓰기 해제), `DisableDepthWrite`(비트 5), `EnableStencilTest`(비트 8). 비트 2, 6, 7은 해당 분석에서 이름 전체를 확인하지 못했다.
+  - 확인된 상태 비트: `DisableDepthTest`(비트 0), `Blending`(비트 1), `DisableColorWrite`(비트 3, RGB 쓰기 해제), `DisableAlphaWrite`(비트 4, Alpha 쓰기 해제), `DisableDepthWrite`(비트 5), `EnableStencilTest`(비트 8). 비트 2, 6, 7은 위 표의 `DisableCulling`, `StencilWrite`, `InvertCulling`이다.
   - 깊이 쓰기 결합: 최종 `depthWriteEnabled`는 `!DisableDepthWrite && !DisableDepthTest`다. 따라서 `DisableDepthTest`를 켜면 `DisableDepthWrite`를 생략해도 깊이 쓰기가 꺼진다.
   - 호출부 `writeMask` 덮어쓰기와 `ALPHA_TEST` 분기:
     - 액터/엔티티 경로(`MERSTexture`/`ActorFPEpsilon`/`GlintColor` 참조)는 변환기 반환 직후 `DisableAlphaWrite` 설정과 무관하게 Alpha 쓰기를 무조건 끈다.

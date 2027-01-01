@@ -426,10 +426,15 @@ class TestCombatInvulnAndCrits(unittest.TestCase):
         t = kb.ActorState()
         kb.apply_hurt(t, 4.0)
         t.same_tick_projectile_flag = True
-        r = kb.apply_hurt(t, 4.0)
+        r = kb.apply_hurt(t, 4.0 + 5e-6)
         self.assertTrue(r.accepted)
         self.assertTrue(r.same_tick_override)
-        self.assertEqual(r.applied_damage, 0.0)
+
+    def test_invulnerable_same_tick_projectile_rejects_equal_damage(self) -> None:
+        t = kb.ActorState()
+        kb.apply_hurt(t, 4.0)
+        t.same_tick_projectile_flag = True
+        self.assertFalse(kb.apply_hurt(t, 4.0).accepted)
 
     def test_invulnerable_bypass_causes_0_and_13(self) -> None:
         t = kb.ActorState()
@@ -802,15 +807,15 @@ class TestElytraAndFirework(unittest.TestCase):
         self.assertGreater(sf.vy, norm.vy)
 
     def test_glide_firework_boost_accelerates_along_look(self) -> None:
-        base = mv.glide_move_step(0.0, 0.0, -0.5, 0.0, 0.0, 1.0, boosted=False)
-        boosted = mv.glide_move_step(0.0, 0.0, -0.5, 0.0, 0.0, 1.0, boosted=True)
-        self.assertLess(boosted.vz, base.vz)  # look_z = -1 at yaw=0, pitch=0
+        base = mv.glide_move_step(0.0, 0.0, 0.5, 0.0, 0.0, 1.0, boosted=False)
+        boosted = mv.glide_move_step(0.0, 0.0, 0.5, 0.0, 0.0, 1.0, boosted=True)
+        self.assertGreater(boosted.vz, base.vz)
 
     def test_glide_climb_transfers_horiz_speed_to_vy(self) -> None:
-        level = mv.glide_move_step(0.0, 0.0, -1.0, 0.0, 0.0, 1.0)
-        climb = mv.glide_move_step(0.0, 0.0, -1.0, -30.0, 0.0, 1.0)
+        level = mv.glide_move_step(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
+        climb = mv.glide_move_step(0.0, 0.0, 1.0, -30.0, 0.0, 1.0)
         self.assertGreater(climb.vy, level.vy)
-        self.assertGreater(climb.vz, level.vz)  # slower horizontal magnitude
+        self.assertLess(climb.vz, level.vz)
 
     def test_glide_input_boost_threshold_11_ticks(self) -> None:
         self.assertEqual(mv.glide_input_boost(0.0, 0), 0.0)
@@ -1080,14 +1085,17 @@ class TestParametricConsistency(unittest.TestCase):
             prev = val
 
     def test_glide_drag_reduces_zero_pitch_horizontal_speed(self) -> None:
-        # At pitch=0, vy=0, vz=-1.0:
-        # gravity: vy = -0.02; lift = 0.002 -> vz = -1.002; steer = +0.0002 -> vz = -1.0018;
-        # drag 0.99: vz = -1.0018 * 0.99 = -0.991782 (exact BDS 0x9ec7ae0 chain).
-        st = mv.glide_move_step(0.0, 0.0, -1.0, 0.0, 0.0, 1.0)
-        self.assertAlmostEqual(st.vz, -1.0018 * 0.99, places=5)
-        # With upward vy=0.1, no lift triggers so pure 0.99 drag applies.
-        st_nolift = mv.glide_move_step(0.0, 0.1, -1.0, 0.0, 0.0, 1.0)
-        self.assertAlmostEqual(st_nolift.vz, -0.99, places=5)
+        st = mv.glide_move_step(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
+        self.assertAlmostEqual(st.vz, 1.0018 * 0.99, places=5)
+        st_nolift = mv.glide_move_step(0.0, 0.1, 1.0, 0.0, 0.0, 1.0)
+        self.assertAlmostEqual(st_nolift.vz, 0.99, places=5)
+
+    def test_glide_keeps_moving_toward_player_yaw(self) -> None:
+        vx, vy, vz = 0.0, 0.0, 1.0
+        for _ in range(40):
+            st = mv.glide_move_step(vx, vy, vz, 0.0, 0.0, 1.0)
+            vx, vy, vz = st.vx, st.vy, st.vz
+        self.assertGreater(vz, 0.0)
 
     def test_firework_duration_invalid_negative_rand(self) -> None:
         with self.assertRaises(ValueError):

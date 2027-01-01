@@ -1,6 +1,6 @@
 ---
 title: "패킷 생명주기, 상태 게이팅, 크기·속도 제한"
-description: "Windows BDS 1.26.71.1의 244개 패킷 방향 분류(C2S/S2C/양방향/미처리), allowIncomingPacketId 상태 게이팅, 1~6단계 접속 생명주기, 피어 스택(64 MiB 압축 해제 한도), 위반 처리와 PacketViolationWarningPacket(156) 매핑, ServerAuthoritativeMovement, 핸들러별 제한, SubClientId, DisconnectFailReason(0..159), 속도 제한 실측과 reloadpacketlimitconfig 오류"
+description: "Windows BDS 1.26.71.1의 243개 패킷 방향 분류(C2S/S2C/양방향/미처리), allowIncomingPacketId 상태 게이팅, 1~6단계 접속 생명주기, 피어 스택(64 MiB 압축 해제 한도), 위반 처리와 PacketViolationWarningPacket(156) 매핑, ServerAuthoritativeMovement, 핸들러별 제한, SubClientId, DisconnectFailReason(0..159), 속도 제한 실측과 reloadpacketlimitconfig 오류"
 sidebar_position: 12
 sources:
   - private-research
@@ -42,7 +42,7 @@ sources:
 | 4 | `EncryptedNetworkPeer` | 암호화 트레일러 검증·제거. 복호화 길이가 트레일러 길이 이하이면 `BrokenData`(159) |
 | 5 | 전송 계층 (`RakNet` / `NetherNet`) | 원시 프레이밍 바이트 버퍼 |
 
-압축 해제 상한은 10 MiB가 아니라 64 MiB다(zlib과 snappy 모두 동일) `{코드}`. 10 MiB 상한은 `BatchedNetworkPeer`의 송신 버퍼와 기본 `Packet::getMaxSize()`에 쓰인다.
+압축 해제 상한은 64 MiB다(zlib과 snappy 모두 동일) `{코드}`. 10 MiB 상한은 `BatchedNetworkPeer`의 송신 버퍼와 기본 `Packet::getMaxSize()`에 쓰인다.
 
 ### 수신~연결 종료 11단계 게이트
 
@@ -289,12 +289,12 @@ BDS는 no-op(또는 `21, 29, 58, 110, 136`의 해제 스텁)이고, 클라이언
 ### 3단계: 리소스팩 협상과 캐시
 
 - `_onClientAuthenticated`가 `ResourcePacksInfoPacket`(6)을 보낸다.
-- Pending `state == 1`에서 받는 `ResourcePackClientResponsePacket`(8)은 `mResourcePackHandler`로 위임된다 `{코드}`. 내부 `Refused/SendPacks/HaveAllPacks/Completed` 분기는 정적 분석에서 추적하지 않았다 `{실측 필요}`. 라이브 Suite C에서 `texturepack-required=true` 상태에서 `Refused`를 보내면 `DisconnectFailReason = 54`(`MissingClient`)로 종료됨을 확인했다 `{실측}`.
+- Pending `state == 1`에서 받는 `ResourcePackClientResponsePacket`(8)은 `mResourcePackHandler`로 위임된다 `{코드}`. `Refused`(0), `SendPacks`(1), `HaveAllPacks`(2), `Completed`(3)별 동작은 [리소스 팩 전달](resource-pack-delivery.mdx)에 있다. 라이브 Suite C에서 `texturepack-required=true` 상태에서 `Refused`를 보내면 `DisconnectFailReason = 54`(`MissingClient`)로 종료됨을 확인했다 `{실측}`.
 - `ClientCacheStatusPacket`(129)은 pending `state 0, 1, 2`와 활성 플레이 모두에서 허용된다 `{코드}`.
 
 ### 4단계: 월드 초기화와 스폰 버스트
 
-서버는 `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket`(76) 순서로 월드 초기화 패킷을 보낸다 `{코드}`. 런타임 조건 분기와 배치 플러시 경계는 아직 실측하지 않았다 `{실측 필요}`.
+서버는 `_sendLevelData` → `_sendAdditionalLevelData` → `AvailableCommandsPacket`(76) 순서로 월드 초기화 패킷을 보낸다 `{코드}`. Suite A의 접속 한 번에서는 첫 버스트가 `AvailableCommandsPacket`(76)으로 끝나는 47패킷 배치 하나였다 `{실측}`. 다른 조건에서의 분기와 배치 경계는 재지 않았다 `{실측 필요}`.
 
 `_sendLevelData` 정적 명령어 순서 (22개) `{코드}`:
 
@@ -405,7 +405,7 @@ BDS는 no-op(또는 `21, 29, 58, 110, 136`의 해제 스텁)이고, 클라이언
 | `LoginPacket` (1) | 페이로드가 비어 있지 않아야 함. ClientData JSON 필드 검증(`AnimatedImageData`, `ImageHeight/Width`, `Image`, `Type`, `AnimationExpression`, `PieceType`). 예약 접두어 `"~local_player"`·`"server_"` 거부 |
 | `ResourcePacksInfoPacket` (6) | 월드 템플릿·CDN 플래그와 팩 목록 일관성 |
 | `ResourcePackStackPacket` (7) | `stack.size() <= 65,535`, 각 항목 ID가 비어 있지 않아야 함 |
-| `ResourcePackClientResponsePacket` (8) | `response == 1`(`Refused`)일 때 `downloadingPacks.size() < 65,536` |
+| `ResourcePackClientResponsePacket` (8) | `response == 1`(`SendPacks`)일 때 `downloadingPacks.size() < 65,536` |
 | `MovePlayerPacket` (19) | `abs(mPos.{x,y,z}) < 2^25` (33,554,432), NaN 거부, `mRot.{x,y}` 유한값 |
 | `InventoryTransactionPacket` (30) | `mTransaction != nullptr` |
 | `LevelChunkPacket` (58) | `dimension == 3` 거부. 요청 모드 시 `subChunksCount == 0`, 캐시 활성 시 `blobIds >= subChunksCount + 1` |
@@ -553,7 +553,7 @@ return false;           // 허용
 | `SubChunkRequestPacket` (175) | `subChunkY` 범위 `-2047..2047` 및 차원 높이 경계 |
 | `ClientCacheBlobStatusPacket` (135) | `missing <= 4095`, `found <= 4095`, `missing + found < 4096` |
 | `ResourcePackStackPacket` (7) | `stack.size() <= 65,535` |
-| `ResourcePackClientResponsePacket` (8) | `Refused`(1) 시 `downloadingPacks.size() < 65,536` |
+| `ResourcePackClientResponsePacket` (8) | `SendPacks`(1) 시 `downloadingPacks.size() < 65,536` |
 | `ItemStackResponsePacket` (148) | `status <= 67` 및 요청 ID 마스크 |
 | `PlayerLocationPacket` (326) | 좌표 모드에서 유한 `x, y, z` |
 | 아웃바운드 패킷 단편화 | 최대 255조각. 분할 시 `"Packet too large! Sending in {} fragments"` 로그 |
@@ -647,9 +647,8 @@ return false;           // 허용
 
 ## 실측 필요 및 미확인 항목
 
-- **Suite E 즉시 종료 시 클라이언트 측 `disconnect_reason: null`**: `PacketViolationWarningPacket`(156) 송신과 `sev=0/1/2`, `type=0` 매핑은 해소됐으나, `gophertunnel` 프로브에서 `disconnect_reason`이 `null`로 남은 전송 계층 단절 순서는 미확인 `{실측 필요}`.
+- **Suite E 즉시 종료 시 클라이언트 측 `disconnect_reason: null`**: `PacketViolationWarningPacket`(156) 송신과 `sev=0/1/2`, `type=0` 매핑은 코드와 와이어에서 확인했다. `gophertunnel` 프로브에서 `disconnect_reason`이 `null`로 남은 전송 계층 단절 순서는 미확인 `{실측 필요}`.
 - **공격 검증 3개 키 및 `player-movement-action-direction-threshold`의 하위 소비자**: `server-authoritative-entity-attack-*` 3필드의 런타임 소비자와 `player-movement-action-direction-threshold` 내적 비교 위치 미확인 `{실측 필요}`.
 - **`CommandRequestPacket > 550 B` 라이브 시험**: 정적 `getMaxSize() = 550 B`만 확인했으며 실서버 거부 응답은 미측정 `{실측 필요}`.
-- **`mResourcePackHandler` 내부 분기 및 `cdn_config.json` 발동 조건**: `Refused/SendPacks/HaveAllPacks/Completed` 내부 분기는 미추적이고, Suite C에서 `cdn_config.json` 시험은 `DownloadURL=""`로 남아 실제 발동 조건이 미확인 `{실측 필요}`.
 - **`CommandOutput::addMessage` 이후 `%` 제거 지점** `{실측 필요}`.
-- **4단계 런타임 조건 분기·배치 경계**, 클라이언트 `createPacket`의 `324 PlayerVideoCapturePacket` 포함 여부, `Packet`의 `mCompressible` 패킷별 오버라이드, `ServerNetworkHandler` 외부의 `WorldTransferNotPrimaryClient`(105) 호출부 `{실측 필요}`.
+- **Suite A와 다른 조건에서의 4단계 분기·배치 경계**, 클라이언트 `createPacket`의 `324 PlayerVideoCapturePacket` 포함 여부, `Packet`의 `mCompressible` 패킷별 오버라이드, `ServerNetworkHandler` 외부의 `WorldTransferNotPrimaryClient`(105) 호출부 `{실측 필요}`.

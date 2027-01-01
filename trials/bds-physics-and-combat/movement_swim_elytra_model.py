@@ -584,7 +584,7 @@ def glide_move_step(
     cos_pitch = lut_cos(pitch_rad)
     look_x = f32(f32(-cos_pitch) * lut_sin(yaw_rad))
     look_y = lut_sin(f32(-pitch_rad))
-    look_z = f32(f32(-cos_pitch) * lut_cos(yaw_rad))
+    look_z = f32(cos_pitch * lut_cos(yaw_rad))
 
     horiz_dir = f32(math.sqrt(f32(f32(look_x * look_x) + f32(look_z * look_z))))
     horiz_speed = f32(math.sqrt(f32(f32(x * x) + f32(z * z))))

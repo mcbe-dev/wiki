@@ -66,7 +66,7 @@ server-authoritative-block-breaking=false
 | `enable-lan-visibility` | LAN 탐색에 응답한다. 켜면 `server-port`가 달라도 기본 포트 19132/19133에도 바인딩한다 |
 | `view-distance` | 허용 최대 시야 거리(청크). 5 이상. 크면 성능 영향 |
 | `tick-distance` | 플레이어 주변 몇 청크까지 틱할지. 4~12 |
-| `max-threads` | 사용할 최대 스레드. 0이거나 없으면 가능한 만큼 |
+| `max-threads` | 사용할 최대 스레드. 0이거나 없으면 가능한 만큼. BDS 1.26.71.1은 키가 없으면 8을 쓴다 `{코드}` |
 | `default-player-permission-level` | `visitor`, `member`, `operator` |
 | `texturepack-required` | 월드의 특정 텍스처 팩을 클라이언트에 강제(MS Learn 설명). 이 속성만으로 팩이 강제되는지는 커뮤니티 보고와 엇갈리며 게임에서 측정하지 않았다 `{충돌}`. BDS 1.26.65는 이 값을 켜면 팩 정보 패킷에 `TexturePackRequired: true`를 실어 보낸다 `{실측}`(2026-12-07). BDS 1.26.70.3에 gophertunnel 클라이언트로 접속해 `ResourcePackClientResponse`를 거절(`Response=0`)로 보내면, 이 값이 켜져 있든 꺼져 있든 서버가 바로 `Disconnect`(Reason 54, 메시지 없음)를 보냈다. 팩을 받지 않고 `AllPacksDownloaded`로 답하면 두 경우 모두 그대로 들어갔다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09). 즉 서버는 거절 응답 자체를 끊는 것이고 이 값과 상관없다. 실제 클라이언트가 이 값에 따라 내려받기 확인 창을 다르게 띄우는지는 재지 않았다. 이 값을 켜면 클라이언트의 글로벌 리소스 팩이 통째로 빠진다. 끄면 글로벌 팩이 서버 팩 아래에 붙어서, 같은 파일은 서버 팩이 이기고 서버 팩에 없는 파일은 글로벌 팩 것이 쓰인다 `{실측}`(2026-12-07 Windows 1.26.65 + BDS 1.26.65). [팩 배포와 암호화](../basics/pack-delivery-and-encryption.mdx)에 반대 보고가 있다 |
 | `compression-threshold` | 압축할 최소 페이로드 크기(0~65535) |
@@ -144,10 +144,10 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network
   - `max-threads`: 기본 `8`, 파서 클램프 없음(청크 전송 예산은 `<4` → `20`, `>=4` → `40`으로 분기).
   - `transport-recovery-profile`: `default=0`, `fast=1`, `balanced=2`를 `NetworkSettingsPacket` `"SCTP Recovery Profile"`로 전달.
   - `server-portv6`, `client-throttle-enabled`, `transport` 키는 배포 `server.properties`에 없고, `server-portv6`와 `client-throttle-enabled`는 실행 파일 문자열에도 없다.
-- **`packetlimitconfig.json` 기본 그룹과 `reloadpacketlimitconfig`** `{코드}`: 배포 파일의 기본 5개 그룹(`BucketPacketLimitAlgorithm`)은 `[193, 4]`(`drainRatePerSec: 0.0013`, `maxBucketSize: 1`), `[9, 97]`(`10`, `50`), `[93]`(`10`, `50`), `[154]`(`20`, `60`), `[356]`(`1`, `5`)이며 청크 패킷(`58, 69, 135, 174, 175`)은 포함되지 않는다. 검증 범위는 `drainRatePerSec` `[0.0, 10000.0]`, `maxBucketSize` `[1, 10000]`이다.
+- **`packetlimitconfig.json` 기본 그룹과 `reloadpacketlimitconfig`** `{코드}`: 배포 파일의 기본 5개 그룹(`BucketPacketLimitAlgorithm`)은 `[193, 4]`(`drainRatePerSec: 0.0013`, `maxBucketSize: 1`), `[9, 97]`(`10`, `50`), `[93]`(`10`, `50`), `[154]`(`20`, `60`), `[356]`(`1`, `5`)이며 청크 패킷(`58, 69, 135, 174, 175`)과 `CommandRequestPacket`(77)은 포함되지 않는다. `enable-packet-rate-limiter=true`일 때만 적용되며 기본값은 `false`다. 검증 범위는 `drainRatePerSec` `[0.0, 10000.0]`, `maxBucketSize` `[1, 10000]`이다.
 - **라이브 BDS `1.26.71.1` 실측** `{실측}`:
   - 9회 부팅 모두 `Server started.`에 도달해 `stop`으로 정상 종료(`exitCode=0`)했다. `online-mode=false`에서도 `Signed in to signaling service successfully`가 찍혔고 소켓은 `[::]:19532`에 바인딩됐다(`Accepting clients on [::]:19532`).
-  - `view-distance=2`, `tick-distance=2`, `tick-distance=20`, `compression-algorithm=snappy`+`512`, `zlib`+`0`/`1`, `max-threads=2`/`8` 모두 경고 없이 부팅됐고, 시작 로그의 `Contents of server.properties`에는 클램프 전 원본 값이 그대로 출력됐다(콘솔 WARN/INFO 0건).
+  - `view-distance=2`, `tick-distance=2`, `tick-distance=20`, `compression-algorithm=snappy`+`512`, `zlib`+`0`/`1`, `max-threads=2`/`8` 모두 클램프 경고 없이 부팅됐고, 시작 로그의 `Contents of server.properties`에는 클램프 전 원본 값이 그대로 출력됐다.
   - `reloadpacketlimitconfig`: `[175, 69]`를 `drainRatePerSec: 20, maxBucketSize: 40`으로 추가하면 `[INFO] Packet limit config updated`가 출력됐고, 범위 밖 4건(`drainRatePerSec: -1`, `10001`, `maxBucketSize: 0`, `10001`)은 모두 거부됐지만 콘솔 오류가 `[ERROR] Failed to load packet limit config: s`로 잘려 출력됐다.
 
 ## 호스팅과 배포
