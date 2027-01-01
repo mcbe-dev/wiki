@@ -171,7 +171,7 @@ system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
 - 경고 해석: `Item custom component 'x' is not being used by an item`은 스크립트에는 등록했지만 어떤 아이템에도 없다는 뜻이다(엉뚱한 파일을 수정했거나 format이 1.21.90 미만). `was not registered in script but used on an item`은 그 반대다. 둘 다 네임스페이스 오타(`ctf:` vs `cft:`)가 원인이었던 경우가 있다.
 - 매개변수: 아이템 태그는 불리언만 된다(`ItemStack.hasTag`). 숫자 값은 커스텀 컴포넌트 매개변수(`customComponentParameters.params.value`)로 넘긴다. `hasTag`에 네임스페이스가 없으면 `minecraft:`로 간주하니 커스텀 태그에는 네임스페이스를 붙인다.
 - `onHitEntity` 이벤트는 attackingEntity, hadEffect, hitEntity, itemStack을 준다. 특정 아이템으로 때림을 감지하려면 스크립트 `entityHitEntity` 후 `triggerEvent`를 쓰거나 엔티티 `damage_sensor` + `has_equipment` 필터를 쓴다.
-- 컴포넌트 없는 우클릭은 `world.afterEvents.itemUse`다. 바닐라 동작을 취소하려면(예: 바닐라 책 UI 대신 ActionForm) `world.beforeEvents.itemUse`를 취소한다. `minecraft:interact_button` 아이템은 엔티티에 쓸 때 `onUse`를 발동하지 않는다(26.30에서도). 커스텀 블록에 양동이를 쓰면 `onPlayerInteract`가 발동하지 않는다.
+- 컴포넌트 없는 우클릭은 `world.afterEvents.itemUse`다. 바닐라 동작을 취소하려면(예: 바닐라 책 UI 대신 ActionForm) `world.beforeEvents.itemUse`를 취소한다. 26.30에는 `minecraft:interact_button` 아이템을 엔티티에 쓸 때 `onUse`가 누락된다는 보고가 있다. 1.26.71.1에서 [가까운 몹과 먼 몹](../scripting/events.mdx#pulling-a-mob-with-an-item)을 비교했을 때 근접 상호작용만 온 경우와 `onUse`가 온 경우가 모두 있었다. 커스텀 블록에 양동이를 쓰면 `onPlayerInteract`가 발동하지 않는다.
 - 스크립트 함정: `source.dimension.runCommand('spreadplayers ~ ~ 10 50 @s')`는 `@s`가 차원이 되어 실패하니 `source.runCommand`나 `system.run(...)`으로 감싼다. `runcommand`처럼 소문자로 쓰면 `Not a function` TypeError다. 레이캐스트는 `player.getBlockFromViewDirection()`, `getHeadLocation()`/`getViewDirection()`이다. Realms에서는 제거된 `runCommandAsync` 대신 `runCommand`를 쓴다.
 - 휘두르기 애니메이션은 스크립트로 트리거할 수 없다. 아이템에 `minecraft:throwable`(`do_swing_animation: true`) + `minecraft:projectile`을 주고 스크립트에서 사용을 취소한다(던지는 소리가 날 수 있음). 1인칭 먹기/사용 애니메이션은 하드코딩이다.
 - 스크립트로만 되는 것: 우클릭 내구도 감소, 방어구 지속 효과, 커스텀 나침반, 실크 터치식 아이템, 던지면 변하는 아이템, 활공 장비, 엘리트라 대체, 인챈트 레벨 제한/수선 조정. 방어구 효과 예는 `player.getComponent("equippable").getEquipment("Chest")` 후 `addEffect('speed', ticks, {amplifier, showParticles:false})`다. `hasitem={item=...,location=slot.armor.head}`를 쓰는 명령/함수도 되지만 스크립트에서 돌리면 성능이 나쁘다.
@@ -205,11 +205,70 @@ system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
 - `can_always_eat: false`가 무시된다. 배가 불러도 먹을 수 있는 게임 버그다(MCPE-178647) `{커뮤니티 확인}`. 1.26.65에서 format 1.26.30 아이템은 허기 20/20에서도 먹혔다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). 27.0.20 프리뷰에서는 `minecraft:use_modifiers`를 함께 가진 음식도 `can_always_eat: false`를 지켜 배가 부르면 먹을 수 없다(MCPE-188410, 변경 기록과 커뮤니티 시험) `{커뮤니티 확인}`. 유일한 우회법은 format `1.20.40` 아이템에 `minecraft:food`(`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"`을 쓰는 것인데 커스텀 컴포넌트와 퇴비화가 꺼진다(퇴비화는 스크립트로).
 - 트림 소리는 끌 수 없다(씹기/마시기 소리는 `minecraft:use_animation`이 정한다). block_placer와 `minecraft:food`를 한 아이템에 넣으면 텍스처가 보이지 않았다(답 없음).
 
+import Morsel from '@site/src/examples/Morsel.mdx';
+
+#### 다 먹었을 때 한 번만 효과 주기
+
+직접 만든 음식에는 [커스텀 컴포넌트](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/components-tutorial?view=minecraft-bedrock-stable)의 [`onConsume`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable)을 붙인다. 바닐라 음식이나 컴포넌트를 붙일 수 없는 아이템은 대신 `world.afterEvents.itemCompleteUse`에서 `event.itemStack.typeId`로 거른다. 한 효과는 한 곳에서만 처리한다. [`itemStopUse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstopuseafterevent?view=minecraft-bedrock-stable)는 중간에 손을 떼거나 슬롯을 바꿔도 발생한다.
+
+[배포용 Morsel](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/morsel.js)은 `/give @s aw:morsel_apple 1`로 받은 사과를 다 먹으면 플레이어에게만 마름모를 보여 준다. 아래는 같은 아이템으로 **시험 월드의 지정한 발판만** 다이아몬드 블록으로 바꾸는 변형이다. RP에 `aw_morsel` 아이콘을 등록하고, 오버월드 `(-2, 63, -2)`에 매끄러운 돌을 놓고 그 위에서 먹는다. `source.runCommand`를 사용하면 상대 좌표의 기준은 먹은 플레이어다. 플레이어 좌표 `(-1.3, 64, -1.7)`에서 실제로 바뀐 칸은 `(-2, 63, -2)`였다.
+
+<Morsel />
+
+<details>
+<summary>위 코드로 옆 칸과 지정 발판 비교하기</summary>
+
+![옆 칸에서 먹으면 매끄러운 돌 두 칸이 그대로다](/img/design/addon-runtime/morsel/adjacent.png)
+![지정 좌표에서 먹으면 발밑 한 칸만 다이아몬드 블록으로 바뀐다](/img/design/addon-runtime/morsel/example.png)
+
+</details>
+
+[`minecraft:food`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_food?view=minecraft-bedrock-stable)와 [`minecraft:use_modifiers`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_use_modifiers?view=minecraft-bedrock-stable)는 같은 단계에 놓는다. `use_duration`은 초다. Windows 정식 1.26.71.1, 아이템 형식 1.26.70, 안정판 `@minecraft/server` 2.12.0, 실험 끔, BP와 RP 한 쌍을 적용한 로컬 1인 월드에서 1.6초로 설정했다. 아래 표는 서바이벌에서 측정한 일부 조건을 보여 준다. 인벤토리는 **콜백 실행 중** 읽었다. 화면의 Consume·Complete·Stop은 각각 `onConsume`, `itemCompleteUse`, `itemStopUse` 횟수다.
+
+| 조작 | `onConsume` | `itemCompleteUse` | 손과 발판 |
+| --- | ---: | ---: | --- |
+| 마지막 한 개를 다 먹기 3회 | 3 | 3 | 손이 비고 발판 변경 |
+| 세 개 중 한 개 먹기 | 1 | 1 | 두 개 남고 발판 변경 |
+| 두 개를 연달아 다 먹기 2회 | 4 | 4 | 손이 비고 각 회 첫 완료 때만 발판 변경 |
+| 짧게 누르기 3회 | 0 | 0 | 사과 유지, `itemReleaseUse`와 `itemStopUse` 각 3회 |
+| 시작 5틱 뒤 막대기로 전환 2회 | 0 | 0 | 사과 두 개 유지, `itemStopUse`만 2회 |
+| `beforeEvents.itemUse`에서 취소 3회 | 0 | 0 | 사과 유지, 사용 시작도 0회 |
+| 컴포넌트를 뺀 대조군 2회 | 0 | 2 | 전역 이벤트에서 발판 변경 |
+
+![세 개 중 하나를 먹고 사과 두 개가 남은 상태](/img/design/addon-runtime/morsel/stack.png)
+
+<details>
+<summary>마지막 한 개, 중단과 슬롯 전환 화면</summary>
+
+![마지막 한 개를 먹어 손이 비고 지정한 발판이 바뀐 상태](/img/design/addon-runtime/morsel/last.png)
+![짧게 놓으면 화면의 세 카운터 중 Stop만 1이고 발판은 그대로다](/img/design/addon-runtime/morsel/release.png)
+
+![슬롯 전환으로 멈추면 사과 두 개와 발판이 그대로 남는다](/img/design/addon-runtime/morsel/swap.png)
+
+</details>
+
+**먹은 아이템은 이벤트에서 확인한다.** [`onConsume` 인자](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcomponentconsumeevent?view=minecraft-bedrock-stable)와 [전역 완료 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcompleteuseafterevent?view=minecraft-bedrock-stable)에는 소비 전 ID와 수량이 담겼다. 세 개에서 두 개가 됐을 때 수량은 3이었고 마지막 한 개를 먹었을 때도 1이었다. `using_converts_to`로 마지막 음식을 그릇으로 바꾸면 손에는 그릇, 이벤트에는 음식이 있었다. 크리에이티브에서는 두 시험을 합쳐 3번 완료됐고 원래 사과 한 개가 그대로 남았다.
+
+<details>
+<summary>그릇으로 바뀐 손과 배포용 데모 비교</summary>
+
+![그릇으로 바뀐 손과 두 완료 알림](/img/design/addon-runtime/morsel/bowl.png)
+![배포용 데모에서 사용을 중단한 뒤 손에 남은 사과](/img/design/addon-runtime/morsel/abort.png)
+![데모에서 사과를 다 먹은 사람에게 보이는 마름모](/img/design/addon-runtime/morsel/demo.png)
+
+</details>
+
+첫 월드의 28회 중 한 번은 사용 시작 후 21틱에 기록을 닫아 종료 여부를 판정할 수 없었다. 이 행은 원본에 남기고 집계에서 뺐다. 나머지 27개에서 컴포넌트가 있는 음식의 완료 20번 모두 `onCompleteUse`, `onConsume`, `itemCompleteUse`가 같은 틱에 한 번씩 왔다. 세 곳에 보상을 붙이면 중복된다. 길게 누르면 다음 음식도 시작할 수 있으므로 입력 횟수와 완료 횟수를 구분한다. `can_always_eat: false` 대조군도 이 빌드에서 허기 20과 12일 때 각각 2회씩 먹혔다.
+
+**옛 `on_consume`을 옮길 때** 두 단계를 확인한다. 별도 월드에서 1.16.100 형식의 두 음식은 옛 이벤트 유무와 관계없이 1.20.0 이상을 요구하는 오류로 등록되지 않았다. 1.26.70으로 바꾸고 사용 시간을 옮겨도 `minecraft:food.on_consume`과 `minecraft:item` 아래의 `events`는 각각 스키마 오류였다. 두 키를 지우고 현재의 콜백을 사용한다. 구버전 게임, 다른 엔진 최소 버전, 멀티플레이 및 원격 서버는 미확인이다.
+
+[실험 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#morsel) · [원본과 진단](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/morsel.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/morsel.md)
+
 ### 쿨다운
 
-- `minecraft:cooldown`은 `category`(네임스페이스 문자열), `type`(예: `"use"`), `duration`(초)가 필요하다. 스크립트는 `player.getItemCooldown(category)`로 읽고 `player.startItemCooldown(category, ticks)`로 시작한다(category는 미리 정의할 필요가 없는 아무 문자열). `wind_charge`가 아닌 자기 category를 쓴다. 같은 category의 아이템은 쿨다운을 공유하므로 아이템 이름을 category로 쓰는 것을 권한다. `type: "attack"` 쿨다운은 format 1.21.120/1.21.130에서 받아들여지고 1.20.80에서는 거부됐다.
+- `minecraft:cooldown`에 `category`와 `duration`(초)을 정한다. 1.26.70 형식의 올가미는 `category`를 `aw_lasso`로 두고 `type`을 생략했다. 스크립트는 `player.getItemCooldown(category)`로 읽고 `player.startItemCooldown(category, ticks)`로 시작한다(category는 미리 정의할 필요가 없는 아무 문자열). `wind_charge`가 아닌 자기 category를 쓴다. 같은 category의 아이템은 쿨다운을 공유하므로 아이템 이름을 category로 쓰는 것을 권한다. `type: "attack"` 쿨다운은 format 1.21.120/1.21.130에서 받아들여지고 1.20.80에서는 거부됐다.
   - 안정 1.26.0 아이템 스키마는 `type`을 쿨다운을 시작하는 동작으로 정의한다. 같은 `category`를 공유하는 아이템에는 그 동작에 대한 쿨다운이 걸린다. 기본값은 `use`이며, Mojang의 1.26.70.3 공개 철 창 정의는 `category: "spear"`, `type: "attack"`을 사용한다. `attack` 쿨다운은 엔티티를 때렸을 때만 걸리고, 남은 시간 동안에도 사용 입력과 `itemUse`, `itemStartUse`, `itemCompleteUse`가 그대로 동작한다 `{실측}`(Windows 1.26.71.1, 2026-12-16). [안정 아이템 스키마](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_item_v1_26_0?view=minecraft-bedrock-stable#minecraftcooldown) · [고정 철 창 샘플](https://github.com/Mojang/bedrock-samples/blob/8f675ac1018d3c170a8cc1027421275c7867ad2b/behavior_pack/items/iron_spear.json#L53-L57)
-- 자동 쿨다운은 사용 가능한 컴포넌트(shooter, throwable, food, bundle_interaction)가 있는 아이템에서만 걸린다. 범용 usable 컴포넌트는 없다. 그 밖의 아이템은 `onUse`에서 `itemStack.getComponent("minecraft:cooldown").startCooldown(player)`를 부른다. `onUse`가 쿨다운 중 발생하지 않는다는 사람과 itemUse는 발생한다는 사람이 있다. `{충돌}` 사용이 끝난 뒤에만 쿨다운을 걸려면 JSON 쿨다운을 0으로 두고 `onCompleteUse`에서 `source.startItemCooldown(category, ticks)`를 부른다.
+- 자동 쿨다운에는 `shooter`, `throwable`, `food`, `bundle_interaction` 등이 필요하다는 보고가 있다. `{충돌}` [올가미 실측](../scripting/events.mdx#pulling-a-mob-with-an-item)에서는 이들 없이도 `onUse`에 들어왔을 때 이미 19틱이 남았다. 연속 입력에서는 `afterEvents.itemUse`가 두 번, `onUse`가 한 번 실행됐다. 두 이벤트를 구별하고 자동 시작 여부를 먼저 확인한다. 필요할 때만 `itemStack.getComponent("minecraft:cooldown").startCooldown(player)`로 시작한다. 사용을 마친 뒤 시작하려면 JSON의 시간을 0으로 하고 `onCompleteUse`에서 `source.startItemCooldown(category, ticks)`를 쓰는 방법이 제안됐다.
 - 쿨다운이 끝날 때 아이템이 제거된다는 보고가 있다(Mojang 변경일 수 있음, 답 없음).
 - 쿨다운을 어태처블에 보내는 신호로 쓸 수 있다: `q.cooldown_time_remaining('myaddon:toggle1')` + `player.startItemCooldown('myaddon:toggle1', 200)`. 다른 플레이어의 쿨다운은 내 클라이언트에서 0으로 읽히므로 멀티플레이에는 맞지 않는다. 공격 쿨다운을 `startItemCooldown`으로 0으로 만들 수 있다(창/돌진 아이템은 데이터 기반).
   - `startItemCooldown`의 두 번째 인자는 **틱**, MoLang `query.cooldown_time_remaining`의 반환값은 **초**다. 위 예제의 `200`은 20틱/초 기준 10초에 해당한다. [Player API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#startitemcooldown) · [MoLang 쿼리](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_cooldown_time_remaining?view=minecraft-bedrock-stable)
@@ -309,6 +368,8 @@ import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
 
 ### 염색
 
+손에 든 아이템의 PNG 알파와 염색을 직접 비교한 [Solwing 시험](#solwing)에서 0과 1, 255를 구분한다.
+
 - `minecraft:dyeable`은 텍스처 alpha 1 부분이 염색되지 않는다(알파 기반, 개 갑옷 참고). 플레이어가 염색하는 것을 막을 수 없다. 염색 방어구 텍스처는 회색조로 그린다. 알파 채널이 있는 .tga가 필요하고 .png로는 안 됐다는 보고가 있다. `{단일 보고}` Content Log 오류 없이 염색 색이 보이지 않으면 어태처블의 `materials`를 `"default": "entity_alphatest_change_color"`, `"enchanted": "entity_alphatest_change_color_glint"`로 두고 텍스처를 알파 마스크가 있는 TGA로 만든다. 이때 `textures`에 `dyed` 항목은 따로 필요 없다고 한다. 조언을 받은 사람이 나중에 염색이 된다고 알렸다. `{단일 보고}`
 - 블록 아이템 무기의 dyeable은 손에 든 모습만 물들고 인벤토리 아이콘은 물들지 않는다(버그). 제작대 염색은 Java 기능이고, Bedrock의 `minecraft:dyeable` 아이템은 가마솥으로 염색한다는 답이 있었다. 번들처럼 색 변형이 고정된 아이템을 색마다 만들려면 색마다 레시피가 필요하다(약 32개).
 - 가죽 갑옷 색을 정하는 전리품 함수는 없고 `random_dye`가 최선이다(`set_data`로 검은색이 나오지 않음). 늑대 갑옷은 `random_dye`를 받지 않는다(버그로 여겨짐). 몹 스포너는 NBT에 장비 전리품 표를 담지 못하니 염색 갑옷을 입은 좀비를 구조물로 불러온다. 2026-03 시점에는 ItemStack + ItemDyeableComponent로 염색된 가죽 갑옷을 만들 수 없었다.
@@ -391,7 +452,7 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 
 ### 바인딩과 위치
 
-- 아이템이 손에 붙지 않고 발치에 나타나거나 떠 있으면 geometry 뼈에 바인딩이 없는 것이다. Blockbench의 edit binding(Element → Binding)이나 geo 파일 루트 뼈(예: `root_item`)에 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`(주손과 오프핸드 모두 동작) 또는 `"'rightitem'"`을 준다. 바인딩에는 geometry format_version 1.16 이상이 필요하다. 등/몸 부착은 `body`에 바인딩한다. 플레이어 팔 뼈는 `rightArm`("right arm" 아님)이고 부모 뼈 이름이 틀리면 팔 애니메이션을 따르지 않는다. `{커뮤니티 확인}`
+- 아이템이 손에 붙지 않고 발치에 나타나거나 떠 있으면 지오메트리 뼈의 바인딩을 확인한다. Blockbench의 edit binding(Element → Binding)이나 geo 파일 루트 뼈(예: `root_item`)에 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`를 주면 장착한 손을 따라간다. `"'rightitem'"`은 오른손에 고정한다. 바인딩에는 geometry format_version 1.16 이상이 필요하다. 등/몸 부착은 `body`에 바인딩한다. 플레이어 팔 뼈는 `rightArm`("right arm" 아님)이고 부모 뼈 이름이 틀리면 팔 애니메이션을 따르지 않는다. `{커뮤니티 확인}`
 - `binding`과 팔 뼈 이름 부모 지정은 둘 중 하나만 쓴다(월드에 떠 있던 어태처블을 `binding`으로 고친 사례). 손에 든 3D 모델은 Blockbench에서 Bedrock Entity 형식이어야 한다. `binding`은 Molang을 받으므로 `c.is_first_person ? 'head' : 'rightitem'`처럼 시점별로 붙일 수 있고, 오프핸드 아이템을 머리에 바인딩해 쓰는 사례도 있다.
 - 3D 대신 2D 아이콘이 보이면 복수형 키 `"render_controllers": [...]`를 썼는지, 렌더 컨트롤러 파일에 같은 ID가 있는지 본다. "import as attachable" 뒤 UV가 깨진 것은 Blockbench가 UV 크기를 64x64가 아니라 32x32로 내보냈기 때문이었다.
 - 어태처블에 `min_engine_version >= 1.17.0`을 주면 어태처블이 꺼진다는 보고가 있다. `{충돌}`
@@ -399,11 +460,56 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - `item_display_transforms`(Blockbench Display 패널)는 어태처블에 효과가 없다. 어태처블 뼈는 플레이어 뼈를 기준으로 하므로 회전만 보이고 위치와 스케일은 1인칭/3인칭 애니메이션으로 준다. 블록식 `display` 변환은 블록 아이템에만 적용된다. 1인칭과 3인칭 모델을 다르게 하려면 어태처블이 필요하다.
 - 크기 키우기는 뼈를 스케일하는 애니메이션을 쓴다. 어태처블이 투명한데 오류가 없으면 기본 머티리얼(`entity_alphatest`)을 확인하고, geo의 `texture` 필드는 어태처블에 정의된 텍스처 키(예: `"default"`)를 가리켜야 한다.
 
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**아이템 하나에 여러 색과 모양을 줄 때는 스택에 색을 저장하고, 실제 마법 부여 여부로 어태처블의 장식을 바꿀 수 있다.** 같은 `aw:solwing` 등불 두 개에 적용했다. 플레이어 파일, 점수판, 별도 아이템 ID는 쓰지 않았다.
+
+![청록색 보조 손 등불과 날개가 열린 주황색 주손 등불](/img/rendering/solwing/demo.png)
+
+1. BP 아이템에 `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable`을 두고 최대 수량을 1로 설정했다. 색만 필요하면 마법 부여 단계는 생략한다.
+2. RP에서 16×16 아이콘과 손에 든 3D 모델을 따로 그린다. `minecraft:icon.textures`의 `default`와 `dyed`는 같은 PNG에 연결했다. 어태처블은 `materials.default`에 `entity_alphatest_change_color`를 지정하고 `textures`에 `default`와 `hot`을 등록했다.
+3. 예제에서 `/give @s aw:solwing 2`로 등불을 받아 하나를 보조 손에 넣는다. 빈 공간을 우클릭할 때마다 주손의 색이 바뀐다. 웅크리고 우클릭하면 주손에 견고 I을 추가하거나 제거해 날개를 펴고 접는다. 실제 [도움말과 광택](/img/rendering/solwing/tooltip.png)도 바뀐다. 외부에서 붙인 마법은 그대로 둔다.
+
+스크립트에서 스택 복사본의 `color`를 0~1 사이의 RGB로 설정한 다음 다시 장착한다. 예를 들어 `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`을 사용한다. 아래 렌더 컨트롤러는 지오메트리에 `wings` 뼈가 있어야 한다.
+
+<Solwing />
+
+**PNG의 알파 바이트에 따라 염색 강도가 달라졌다.** 흰색에 빨강을 입힌 [12칸 시험](/img/rendering/solwing/alpha.png)에서 0은 배경이 보였고 1은 흰색, 128은 RGB (237, 118, 118), 255는 (237, 0, 0)으로 보였다. 1은 255분의 1이다. 등불은 금속 틀에 8, 보석의 색을 받는 면에 255를 썼다. 이 재질과 PNG 조합에서는 TGA나 `v.is_dyed`가 필요하지 않았다.
+
+**5색과 날개 두 상태를 조합한 10회** 모두 보조 손은 그대로였다. [두 스택](/img/rendering/solwing/dual.png)을 [교환](/img/rendering/solwing/swap.png)하거나 [클라이언트를 다시 켠 뒤](/img/rendering/solwing/restart.png)에도 색과 마법은 스택을 따라갔다. 생존 인벤토리에서도 [교환 전](/img/rendering/solwing/inventory.png)과 [교환 후](/img/rendering/solwing/inventory2.png)를 비교했다. `minecraft:glint`만 켠 [빨간 대조군](/img/rendering/solwing/glint.png)은 아이콘이 빛났으나 날개가 접혀 있었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 단독 BP·RP, 아이템 1.26.70, 안정 `@minecraft/server` 2.12.0과 키보드·마우스로 확인했다. 10회 비교는 크리에이티브, 체험판 조작은 생존에서 했다. RP의 아이템 이름과 물약 속성만으로 모델을 선택하는 방법, 모바일과 원격 멀티플레이는 미확인이다. 선택된 물약을 스크립트로 읽는 방법은 [Glasswork](#glasswork)에서 다룬다.
+
+### 양손에 같은 어태처블을 들기
+
+import Windrose from '@site/src/examples/Windrose.mdx';
+
+**장착할 수 있는지, 어느 손에 붙는지, 그 시점에서 보이는지** 차례로 확인한다. `/give @s aw:windrose 2`로 바람 신호봉 두 개를 받아 하나를 [보조 손 칸](/img/design/addon-runtime/windrose-show-on-ui.jpg)으로 옮겼다. [1인칭](/img/design/addon-runtime/windrose-show-first.jpg)과 [정면 3인칭](/img/design/addon-runtime/windrose-show-front.jpg)에서 두 손에 하나씩 보였다. 플레이어 파일을 수정하지 않았다. 양쪽이 모두 사라지면 먼저 [손 숨기기 설정](../rendering/attachables-and-items.mdx)을 확인한다. 여기서는 `gfx_hidehand`가 0이었다.
+
+| 증상 | 확인할 곳 | 신호봉 대조 결과 |
+| --- | --- | --- |
+| 아이콘을 보조 손 칸에 놓을 수 없다 | BP 아이템의 `minecraft:allow_off_hand` | `true`면 마우스로 옮겨졌다. [생략](/img/design/addon-runtime/windrose-omit-ui.jpg)과 [`false`](/img/design/addon-runtime/windrose-false-ui.jpg)에서는 커서에 남았고 보조 손으로 보내는 요청이 없었다. |
+| 빈 주손에 모델이 붙는다 | RP 지오메트리의 루트 `binding` | 보조 손에만 넣어도 [고정 `'rightitem'`](/img/design/addon-runtime/windrose-pinned-front.jpg)은 오른손, [슬롯 쿼리](/img/design/addon-runtime/windrose-solo-front.jpg)는 왼손에 붙었다. |
+| 모델이 몸 중앙에 뜬다 | 루트 뼈의 `binding` 누락 | 같은 자세에서 바인딩만 빼자 [정면에서 얼굴을 가렸다](/img/design/addon-runtime/windrose-loose-front.jpg). 이 위치는 모델에 따라 달라진다. |
+| 3인칭은 정상인데 1인칭에 한 개만 보인다 | `context.is_first_person`과 `context.item_slot` | [주손 자세를 공유하면](/img/design/addon-runtime/windrose-same-first.jpg) 1인칭 보조 손의 표식이 사라졌다. [3인칭에서는](/img/design/addon-runtime/windrose-same-front.jpg) 그대로 두 개였다. |
+
+`socket`은 붙일 뼈를 고른다. `main_hand`는 `rightitem`, `off_hand`는 `leftitem`으로 바뀐다. `grip`은 손잡이를 기준으로 위치와 회전을 바꾼다. 아래는 BP 아이템, 큐브를 생략한 뼈 목록, 실제 자세 애니메이션이다. 진단 팩에서 `menu_category`를 생략한 아이템은 스크립트로 생성됐지만 `/give`는 구문 오류를 냈다. 체험판에서는 `category`를 `items`로 지정했다. 어태처블의 `animations`에서 `pose`를 `animation.aw.windrose.pose`에 연결하고 `scripts.animate`에 `"pose"`를 넣는다.
+
+<Windrose />
+
+**좌우 장식이 비대칭이면 색을 달리해 정면에서 본다.** [기본 모델](/img/design/addon-runtime/windrose-dual-front.jpg)은 두 손 모두 화면 왼쪽부터 분홍, 민트 순서다. [보조 손에서만](/img/design/addon-runtime/windrose-turn-front.jpg) `wing`의 Y 회전을 `context.item_slot == 'off_hand' ? 180.0 : 0.0`으로 주면 그쪽만 순서가 바뀐다. 장식의 앞뒤도 같이 돌아간다.
+
+이 숫자는 신호봉의 피벗과 크기에 맞췄다. 다른 모델이라면 손잡이부터 맞추고 임시로 작은 큐브를 [8단위 간격으로 놓아](/img/design/addon-runtime/windrose-grid-first.jpg) 화면에 드는 위치를 찾는다. 이 예제는 가로 막대가 양의 Z이고 민트색 줄이 Y=32다. 두 축을 확인한 뒤 격자를 빼고 실제 모델로 깊이와 기울기를 조정했다.
+
+Windows 정식판 1.26.71.1의 로컬 생존 월드, 실험 기능 끔, 클래식 UI, 키보드·마우스로 확인했다. 아이템 1.21.60, 지오메트리 1.16.0, 어태처블 1.10.0을 썼다. [이전 표시 실패](../design/content-rendering-claims.mdx#8-attachables)와 [후속 성공](../design/content-rendering-claims.mdx#19-attachables-and-the-player)은 조건이 다르다. 이번 결과로 이전 실패의 원인을 확정할 수는 없다. 다른 플레이어 모델, 모바일, 원격 서버, 양손 사용 동작은 확인하지 않았다.
+
 ### 애니메이션
 
 - 애니메이션 컨트롤러는 `animations`에 `"controller": "controller.animation.x"`를 정의하고 `scripts.animate`에는 `"controller"`만 넣는다. 컨트롤러 안에서는 짧은 이름을 쓴다. 모든 것을 한꺼번에 animate하지 않는다(질주와 3인칭 애니메이션이 1인칭 위에 재생된다).
 - `/playanimation`과 `playAnimation`은 어태처블에 적용되지 않는다. 어태처블은 플레이어와 다른 엔티티로 취급된다. 우회법은 변수를 설정하는 더미 애니메이션을 재생해 컨트롤러가 읽게 하거나, BP `player.json` 엔티티 속성 + 어태처블 `"scripts":{"pre_animation":["variable.animation_a = c.owning_entity -> q.property('property:name');"]}` + `v.animation_a`로 전환(enum `== 'value'`, bool, `>= 3`)하는 것이다. 같은 방법으로 아이템별 렌더 컨트롤러나 모델도 바꿀 수 있다.
-- `v.attack_time`은 어태처블에서 바로 쓰면 동작하지 않는다. `"pre_animation": ["variable.attack_time = c.owning_entity->v.attack_time;"]`를 추가하고 플레이어 엔티티에서 `"variable.attack_time": "public"`으로 한 뒤 `v.attack_time>0` 전환을 쓴다. 값은 0~1이며 아이템으로 바꾸기 전에 시작한 휘두르기가 공격 애니메이션을 다시 재생한다. (conditional) 프리뷰 샘플(2025-12)에서는 `v.attack_time`과 `v.item_use_normalized`가 어태처블이 쓸 수 있는 public 변수가 됐다. 비공개 변수는 오류 없이 0으로 읽힌다. `c.owning_entity -> v.short_arm_offset_left`가 0이던 문제는 `player.entity.json`에서 그 변수를 public으로 바꿔 고쳤다(플레이어가 한 번은 1인칭에 들어가야 함) `{커뮤니티 확인}`. 바닐라 1.26.50 `player.entity.json`은 창 변수 `variable.fp_melee_spear_use_attachable_rotation_z`, `tp_melee_spear_use_attachable_rotation_z`, `fp_melee_spear_attack_attachable_rotation_z`, `tp_melee_spear_attack_attachable_position_z`도 public으로 선언하고, 바닐라 창 어태처블 컨트롤러는 `c.owning_entity->query.ticks_since_last_kinetic_weapon_hit`를 읽는다(파일 확인, 게임에서는 재지 않음).
+- Windows 1.26.71.1의 [어태처블 실측](../rendering/attachables-and-items.mdx#swinging-and-attack-animation)에서 `"pre_animation": ["v.phase = c.owning_entity -> v.attack_time;"]`은 플레이어 파일 수정 없이 작동했다. 어태처블의 `v.attack_time`을 직접 읽으면 미정의 오류가 났다. 값은 0~1이며 아이템으로 바꾸기 전에 시작한 휘두르기가 공격 애니메이션을 다시 재생한다. (conditional) 프리뷰 샘플(2025-12)에서는 `v.attack_time`과 `v.item_use_normalized`가 어태처블이 쓸 수 있는 public 변수가 됐다. 비공개 변수는 오류 없이 0으로 읽힌다. `c.owning_entity -> v.short_arm_offset_left`가 0이던 문제는 `player.entity.json`에서 그 변수를 public으로 바꿔 고쳤다(플레이어가 한 번은 1인칭에 들어가야 함) `{커뮤니티 확인}`. 바닐라 1.26.50 `player.entity.json`은 창 변수 `variable.fp_melee_spear_use_attachable_rotation_z`, `tp_melee_spear_use_attachable_rotation_z`, `fp_melee_spear_attack_attachable_rotation_z`, `tp_melee_spear_attack_attachable_position_z`도 public으로 선언하고, 바닐라 창 어태처블 컨트롤러는 `c.owning_entity->query.ticks_since_last_kinetic_weapon_hit`를 읽는다(파일 확인, 게임에서는 재지 않음).
 - 아이템을 든 플레이어의 자세(양손 자세, 커스텀 휘두르기, 팔)는 어태처블로 바꿀 수 없다. 클라이언트 `player.entity.json`에 플레이어 애니메이션을 추가/수정한다(팔이 보이도록 렌더 컨트롤러도). 휘두르기는 `q.is_using_item` 조건 어태처블 애니메이션으로 커스텀할 수 있다. 바닐라 `animation.player.holding`을 RP에서 바꿔 팔 들기를 멈출 수 있다: `"rightarm": {"rotation": ["query.is_item_name_any('slot.weapon.mainhand','custom:item') ? 0.0 : (variable.is_holding_right ? (-this * 0.5 - 18.0) : 0.0)", 0, 0]}`. 바닐라 애니메이션을 대체하기보다 플레이어 엔티티 scripts의 `pre_animation`을 쓰는 것이 좋은 관행이다. 1인칭 커스텀 아이템 애니메이션 패턴은 `controller.animation.player.root`에 하위 컨트롤러(`player.custom_item_1st_person`)를 추가하고 `query.get_equipped_item_name`과 `variable.item_use_normalized`로 전환하는 것이다. `player.entity.json` 없이 바닐라 플레이어 컨트롤러를 같은 ID로 RP에 다시 정의해도 적용됐다. `controller.animation.player.crossbow`의 초기 상태가 바닐라 짧은 이름 `crossbow_hold`를 재생하게 하자 장전하지 않은 쇠뇌에서도 조준 자세가 됐다([실측 기록](../design/content-rendering-claims.mdx#2-entities-properties-and-animations), 2026-11-19 Windows 1.26.65.1).
 - 플레이어 뼈와 같은 이름의 어태처블 뼈는 플레이어 애니메이션을 받으니 이름을 바꿔 피한다. 이름의 대소문자는 가리지 않았다: 어태처블 뼈 `Head`도 `head`와 똑같이 고개 회전을 따라갔다([실측 기록](../design/content-rendering-claims.mdx#8-attachables), 2026-11-19 Windows 1.26.65.1). 반대로 같은 이름을 이용해 `/playanimation`이 갑옷과 어태처블도 함께 움직이게 할 수 있다.
 - 바닐라 검을 들면 rightarm/rightitem의 1인칭 패리 애니메이션이 재생되지 않는다(하드코딩). 커스텀 검이 기본 휘두르기와 Actions & Stuff 호환을 얻으려면 태그 `minecraft:is_sword`가 필요하고 아이템 태그는 최소 format 1.20.50이 필요하다.
@@ -416,8 +522,8 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 
 ### 오프핸드와 위치 문제
 
-- 오프핸드 어태처블이 주손에 보이는 것은 애니메이션이 주손 기준이기 때문이다. `c.item_slot == 'main_hand'` / `'off_hand'`로 나눈다. 1인칭 들기 애니메이션은 오프핸드용으로 미러링되지 않아 화면 밖에 있을 수 있으니 별도 오프핸드 애니메이션에서 루트 뼈를 약 12px 위로 옮긴다. 1인칭 오프핸드 모델을 숨기려면 `c.item_slot=='off_hand' && c.is_first_person`일 때 0으로 스케일한다. 토템 `animation.leftblock.first_person_wield`는 오프핸드 배치를 강제한다.
-- 오프핸드 커스텀 어태처블은 1인칭에서 렌더링되지 않는다는 보고가 있다(엔진 특수 처리로 보이며 해결 안 됨).
+- 오프핸드 어태처블이 주손에 보일 때는 애니메이션보다 먼저 루트 바인딩을 확인한다. `c.item_slot == 'main_hand'`와 `c.item_slot == 'off_hand'`로 자세를 나눈다. 보조 손 전용 애니메이션에서 루트 뼈를 약 12단위 위로 옮기는 팁도 있지만 필요한 값은 피벗에 따라 달라진다. 1인칭 오프핸드 모델을 숨기려면 `c.item_slot=='off_hand' && c.is_first_person`일 때 0으로 스케일한다. 토템 `animation.leftblock.first_person_wield`는 오프핸드 배치를 강제한다.
+- 커스텀 어태처블이 1인칭 보조 손에 보이지 않는다는 보고가 있다. [바람 신호봉](#holding-the-same-attachable-in-both-hands)은 양손에 같은 자세를 적용했을 때 이렇게 보였고 보조 손 전용 자세로 해결됐다.
 - 오프핸드 실험(`offhand_parity`)을 켜면 `minecraft:allow_off_hand`가 없는 아이템은 format_version과 상관없이(1.26.10, 1.26.70, 1.27.0 확인) 오프핸드에 들어가고, `false`를 주면 막힌다. F 키와 `setEquipment` 둘 다 이 값을 따른다 `{실측}`(2026-12-07, 26.70 빌드가 남아 있지 않아 Windows 프리뷰 27.0.20에서 측정). 실험이 없는 정식판 1.26.65에서는 컴포넌트 없는 커스텀 아이템과 막대기가 오프핸드에 들어가지 않았다 `{실측}`.
 - 같은 프리뷰에서 커스텀 아이템과 블록은 오프핸드 변환(위치와 회전)이 틀리게 보이고, 일부 아이템은 왼손 변환이 정의되지 않은 것으로 보인다. `{단일 보고}`
 - 26.70 정식판의 손 바꾸기는 실험을 켜지 않아도 원래 오프핸드에 들어가는 아이템(방패, 지도, 앵무조개 껍데기)에 동작한다 `{단일 보고}`.
@@ -454,7 +560,78 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - 손과 슬롯 텍스처는 나눌 수 있다(핫바에는 2D 아이콘, 손에는 3D 모델). Molang 조건에 따라 바뀌는 것은 어태처블이 그리는 손 모습뿐이고, 핫바와 인벤토리 아이콘은 Molang으로 바꿀 수 없다 `{단일 보고}`. 아이템은 16x16 아이콘을 보이고 어태처블은 32x32 텍스처를 쓴다. 해상도가 높은 손 모델은 바닐라 들기 애니메이션을 깨뜨리므로 그 애니메이션을 어태처블 안에 다시 만든다. 블록을 어태처블로 쓰려면 `block_placer` 아이템을 만들고 그 아이템에 어태처블을 준다.
 - 2D 아이템에서 들고 있는 아이템을 숨기려면 샘플 어태처블을 복사해 식별자를 바꾸고 빈 geometry나 투명 텍스처를 쓴다. 착용품과 함께 손 아이템을 숨기려면 `rightItem` 뼈를 0으로 스케일한다(1인칭에서는 보였다는 보고).
 - 어태처블의 애니메이션 텍스처는 렌더 컨트롤러에서 `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]`를 쓴다. 스프라이트 시트 토템 애니메이션은 텍스처가 많은 어태처블과 렌더 컨트롤러 `controller.render.item_animation_totem`을 쓴다.
-- 아이템별 동적 텍스처(물약 종류/레벨/지속, 아이템 이름)는 쿼리가 없다. BP에서 플레이어 속성으로 변수를 보낸다. 물약 텍스처는 UI 오버레이 없이는 레벨이나 지속 시간에 따라 바꿀 수 없다.
+- 물약·아이템 이름에 따른 표시는 [Glasswork](#glasswork)에서 손 모델과 아이콘을 구분한다.
+
+### Glasswork
+
+import Glasswork from '@site/src/examples/Glasswork.mdx';
+
+**바닐라 아이콘을 유지하면서 손의 모델만 바꾸려면 어태처블의 식별자를 해당 아이템과 맞춘다.** RP 하나로 `minecraft:iron_axe`를 바꿨다. 아이콘 파일과 아이템 정의는 건드리지 않아 [생존 인벤토리](/img/rendering/glasswork/axeInv.png)에 기본 아이콘과 도움말이 보였다. [평소에는 청록색](/img/rendering/glasswork/axe.png)이고, 견고 I을 붙이면 `v.is_enchanted`가 [주홍색 보석과 날](/img/rendering/glasswork/axeEnchanted.png)을 켠다. 바닐라 도끼로 [참나무 원목](/img/rendering/glasswork/axeLog.png)을 우클릭해 [껍질을 벗기는 동작](/img/rendering/glasswork/axeStripped.png)도 유지됐다.
+
+**마시는 물약은 스크립트로 선택한 스택을 읽으면 같은 `minecraft:potion`에서 종류·강화·연장·이름을 구분할 수 있다.** 아래 예제는 손에 든 물약병만 바꾼다. 핫바에는 바닐라 물약 아이콘이 남는다.
+
+![강화된 치유의 물약을 손에 들면 붉은 병에 금색 뿔이 보이고 핫바에는 기본 물약 아이콘이 보인다](/img/rendering/glasswork/k4s6.png)
+
+| 물약 | 스크립트로 읽은 효과 ID와 틱 | 손에 나타난 차이 |
+| --- | --- | --- |
+| [물병](/img/rendering/glasswork/k0s2.png) | `water` 0 | 파란색 |
+| 화염 저항 [기본](/img/rendering/glasswork/k1s3.png)과 [연장](/img/rendering/glasswork/k2s4.png) | `fire_resistance` 3,600 / `long_fire_resistance` 9,600 | 주황색, 연장에 금띠 두 줄 |
+| 치유 [I](/img/rendering/glasswork/k3s5.png)과 [II](/img/rendering/glasswork/k4s6.png) | `healing` 1 / `strong_healing` 1 | 둘 다 1틱이다. ID로 II에만 뿔을 붙였다. |
+| 독 [기본](/img/rendering/glasswork/k5s7.png), [연장](/img/rendering/glasswork/k6s8.png), [강화](/img/rendering/glasswork/k7s9.png) | `poison` 900 / `long_poison` 2,400 / `strong_poison` 450 | 녹색, 연장에 금띠, 강화에 뿔 |
+| 치유 II의 `nameTag` | `Moon tonic` → `Tonic` → `Moon tonic` | 같은 슬롯에서 [마름모 표시](/img/rendering/glasswork/jname0.png), [해제](/img/rendering/glasswork/jname1.png), [다시 표시](/img/rendering/glasswork/jname2.png) |
+
+1. BP 스크립트는 `playerHotbarSelectedSlotChange` 및 선택된 슬롯의 `playerInventoryItemChange`에서 스택을 읽는다. 아래 함수는 네 가지 계열을 보여 준다. 색 번호는 0~15이고 연장에 16, 강화에 32, 이름 표식에 64를 더한다. 정해진 숫자만 식에 넣어 플레이어에게 전달한다. 이름 문자열을 식에 넣지 않는다.
+2. RP에 뼈를 움직이지 않는 길이 0.15초의 `animation.aw_glasswork.signal`을 등록한다. 어태처블의 `description.scripts`에 첫 JSON을 넣어 플레이어 변수를 로컬 변수로 옮긴다. 두 번째 JSON은 렌더 컨트롤러 일부다. 색 순서에 맞춰 텍스처 16개를 `Array.aw_tones`에 등록하고 모델에 `long`, `strong`, `moon` 뼈를 둔다.
+3. **동일한 컨트롤러에 다른 식을 보내면 이전 색이 남았다.** 값별로 이름을 고정하고 `return 1.0`으로 종료하니 10회 왕복이 모두 맞았다. 매번 고유 이름을 만들 필요가 없다. 예제는 월드 입장 후 20틱에만 보내면 재시작 시 [회색으로 남는 경우](/img/rendering/glasswork/jreloaded.png)가 있어 20·60·140틱에 현재 슬롯을 다시 읽는다.
+
+<Glasswork />
+
+배포용 예제에서도 생존 [모루](/img/rendering/glasswork/anv2.png)에서 이름을 `달빛 약병`으로 바꾸자 [마름모](/img/rendering/glasswork/kmoon.png)가 생겼다. [치유 II](/img/rendering/glasswork/kstart.png)와 [이름을 바꾼 치유 II](/img/rendering/glasswork/krejoin.png)를 각각 선택한 채 클라이언트를 완전히 종료하고 다시 실행했을 때도 외형이 맞았다. [3인칭](/img/rendering/glasswork/kcam1.png)에서 장식이 보였고 연장 화염 저항을 [마시면](/img/rendering/glasswork/ksip.png) [빈 병과 상태 효과](/img/rendering/glasswork/kdrank.png)가 남았다.
+
+RP만으로 `entity_alphatest_change_color`를 적용한 [대조군](/img/rendering/glasswork/glass3.png)에서 6개 물약의 병 몸체는 모두 흰색이었다. 코드 판독에서도 물약의 한 색 반환 경로가 고정된 흰색을 돌려준다. 투척용과 잔류형은 시험한 정의로는 기존 모습이었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 생존, 실험 기능 끔, 키보드·마우스에서 각 팩을 따로 확인했다. 물약 예제에는 안정 `@minecraft/server` 2.12.0과 전용 RP가 필요하다. 플레이어 정의, 점수판, UI 파일을 수정하지 않는다. 전달값은 현재 플레이어가 선택한 주손용이다. 같은 ID인 스택들을 화면에서 동시에 구분하려면 [Solwing](#solwing)의 스택별 색을 참고한다. 다른 기기, 원격 플레이어, 다른 팩과의 조합, 임시 변수의 버전 간 유지 여부는 미확인이다.
+
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**한 아이템의 아이콘에 독립적인 표시등 세 개를 넣을 수 있다.** 세빛 광물 탐지기(`aw:trilock`)는 사용한 순간의 레드스톤 가루, 에메랄드, 청금석 보유 여부를 기록한다. 새 아이템을 만들거나 UI 파일을 바꾸지 않고, 같은 ID의 스택 여덟 개가 [서로 다른 조합](/img/rendering/trilock/trinv.png)을 동시에 보였다.
+
+![보조 손에는 빨강과 파랑, 주손에는 초록이 켜진 탐지기. 핫바에 여덟 조합과 순백색 대조군이 있다.](/img/rendering/trilock/tr2.png)
+
+- [Solwing](#solwing)처럼 최대 수량 1인 `minecraft:dyeable` 아이템을 쓴다. 16×16 아이콘과 손 모델의 PNG에 순수한 빨강, 초록, 파랑을 각각 알파 255로 칠한다. 금속 테두리는 알파 8을 썼다. 아이콘의 `default`와 `dyed`는 같은 이미지, 어태처블은 `entity_alphatest_change_color` 재질이다.
+- 각 표시등을 끌 때 해당 색 성분에 0, 켤 때 254/255를 썼다. 빨간 픽셀은 초록이나 파랑의 영향을 받지 않아 세 표시등이 따로 켜졌다. 보조 손은 아홉 번 모두 빨강과 파랑으로 유지됐다. 양손에서 모델이 돌아가는 방향 때문에 표시등 순서가 반대로 보인다.
+- 예제에서 `/give @s aw:trilock 2`를 실행한다. 빈 공간을 우클릭하면 현재 보유 상태를 주손 탐지기에 저장한다. [두 재료](/img/rendering/trilock/demoTwo.png)를 기록한 다음 청금석을 얻어도 이전 측정은 남는다. 다른 탐지기에 [세 재료](/img/rendering/trilock/demoThree.png)를 기록해 비교할 수 있다. 웅크리고 우클릭하면 표시등 하나씩 바꾸며 여덟 상태를 순환한다. 외부에서 염색하면 기록도 달라진다.
+
+#### JSON UI에서 읽기
+
+**별도 시험 팩에서는 스크립트가 쓴 색 세 성분을 HUD에서 정수 세 개로 읽었다.** 실제 스택을 쓰므로 전용 슬롯이나 아이템을 마련할 수 있을 때 쓴다. `hotbar_items`를 `collection_name`으로 지정한 스택 패널 아래에 `collection_index`가 0인 패널을 놓고 그 안에 아래 라벨을 넣으면 첫 번째 슬롯의 초록 성분이 보인다. 예를 들어 `writeBytes(container, 0, 18, 52, 86)`은 `G52`를 표시한다.
+
+<Trilock />
+
+`#item_custom_color`는 [부호 있는 ARGB](../json-ui/expressions.mdx)다. [측정한 값](/img/rendering/trilock/tp4.png)에서 `#123456`은 −15584170, `#FFFFFE`는 −2였다. **스택에 순백색을 직접 기록하면 2147483647이었다.** 이 빌드에서 RGB가 모두 255인 경로는 네 번째 성분이 0.5가 되어 상위 바이트가 127이다. 일반 막대기의 −1은 따로 숨긴다. 위 식은 부호를 정리한 다음 하위 24비트를 `#packed`에 남긴다.
+
+| 읽을 성분 | `#cell`에 연결할 정수식 |
+| --- | --- |
+| 빨강 | `(#packed / 65536)` |
+| 초록 | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| 파랑 | `(#packed - ((#packed / 256) * 256))` |
+
+**별도 HUD 그림도 바꿀 수 있었다.** 탐지기 9개의 실제 `#item_id_aux`는 전부 55967744였다. 데이터만 바꿔 [아홉 가지 아이콘](/img/rendering/trilock/tp0.png)을 [역순](/img/rendering/trilock/tp1.png)으로 전환하고 [원래 순서](/img/rendering/trilock/tp2.png)로 복원했다. 이 과정에서 [실제 슬롯의 아이템](/img/rendering/trilock/tIds.png)을 한 번씩 넣어 읽은 숫자 ID를 사용했다.
+
+1. 위 함수의 세 색에 `7`, `(id >> 8) + (aux << 2)`, `id & 255`를 쓴다. 예제는 숫자 ID 10비트와 데이터 6비트를 할당했다. 첫 성분 7은 예제의 표시용 표식이다.
+2. 위 라벨을 `inventory_item_renderer` 커스텀 컨트롤로 바꾸고 `property_bag`에 `#item_id_aux` 초기값 0을 넣는다. `#packed`까지의 바인딩만 유지한 뒤 아래 순서로 view 바인딩을 추가한다.
+3. [마시는 물약, 투척용, 잔류형](/img/rendering/trilock/tpPotions.png)도 [실제 아이템](/img/rendering/trilock/toPotions.png)과 같은 종류의 그림이 나타났다. 기본과 연장의 아이콘 자체가 같으면 이것만으로 구별되지 않는다.
+
+| 대상 속성 | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Windows 정식판 1.26.71.1 로컬 평지 생존, 실험 기능 끔, 단독 BP·RP, 안정 `@minecraft/server` 2.12.0에서 확인했다. 숫자 ID는 [대상 빌드와 팩 구성](../json-ui/renderers/item.mdx)에서 다시 확인한다. 표시용 표식만으로 아이템의 신원을 판단하지 않는다. 다른 렌더러의 임의 속성, 모바일, 원격 멀티플레이는 미확인이다.
 
 ## 11. 블록 아이템, 3D 아이콘, 애니메이션 아이템
 
@@ -465,7 +642,7 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - 애니메이션 아이템 트릭: 플립북 텍스처를 가진 블록에 `item_display_transforms` 회전을 모두 0으로 주면 인벤토리 아이콘이 평평해진다. `placement_filter` 블록 조건 air로 설치를 막는다(block_placer 아이템 불필요). format은 블록 1.20.80 이상, 아이템 1.21.60 이상이다. 블록 JSON에는 텍스처 경로가 아니라 terrain_texture 타일 ID를 쓴다. 16/32/64px 텍스처에 큐브 모델 변형을 쓰면 프레임이 늦으니 텍스처마다 돌출 모델을 권한다. 아이템은 `flipbook_textures`로 애니메이션할 수 없다. 선택지는 (1) 텍스처가 다른 뼈 그룹을 바꾸는 어태처블 애니메이션(초보자에게 권장), (2) 렌더 컨트롤러가 텍스처를 바꾸는 어태처블, (3) 설치할 수 없는 애니메이션 블록이다. 인벤토리 아이콘은 고정 또는 플립북뿐이고 쿨다운 중 아이콘을 바꾸려면 다른 아이템으로 교체해야 한다.
 - 빛나는 아이템: 블록 아이템은 `light_emission`으로 빛날 수 있다. 진짜 아이템이나 어태처블을 추가하면 빛이 사라진다. 커스텀 블록 모델은 인챈트 반짝임을 보일 수 없다(NBT 인챈트만). Vibrant Visuals에서는 다른 광원 아래에 서면 빛이 덮인다. 반짝임 색은 바꿀 수 없지만(하드코딩) 반짝임 텍스처는 바꿀 수 있다. 연료 컴포넌트는 블록에 없지만 `minecraft:fuel`은 아이템 컴포넌트이므로 `BP/items/<id>.json`에 `minecraft:block_placer`(`block`, `aligned_placement`, `replace_block_item`)와 함께 두면 된다는 답이 있다(2026-05). 블록 `components`의 `tag:minecraft:wool`은 블록 태그이고 아이템 태그는 아이템의 `minecraft:tags`에 둔다.
 - `replaceitem`으로 오프핸드에 넣은 블록은 기본으로 아주 작게 렌더링된다. 블록으로 렌더링되는 블록 아이템은 손 위치를 제어하기 쉽다. 3D 모델 아이콘은 Blockbench에서 Angle을 true isometric으로 두고 스크린샷을 찍어 만든다.
-- 블록 아이템 버그: `minecraft:liquid_clipped`는 수면 높이에 설치하고 `use_liquid_clipping`은 고장 났다(MCPE-236319). block_placer는 액체 안이 아니라 위에 설치한다.
+- `minecraft:liquid_clipped`는 아이템이 액체와 상호작용할지 정한다. 수면 위에 블록을 놓는 용도와 블록의 `use_liquid_clipping`을 구분한다. 후자의 미동작 보고(MCPE-236319)는 [계단과 기둥 대조](./blocks.mdx#waterlogged-steps-and-blocked-faces)에서 형상별로 다시 확인했다.
 - 바닐라 블록의 인벤토리 아이콘과 설치 텍스처를 다르게(묘목) 하려면 `blocks.json`의 `carried_textures` + `terrain_texture.json` 항목을 쓴다. 옛 geometry와 새 아이템 geometry가 같을 때(2D에서 2D로)만 된다. `blocks.json` 키는 블록 ID(`oak_sapling`), `terrain_texture.json` 짧은 이름은 `sapling_oak`이며 블록과 carried 텍스처를 둘 다 거기에 정의한다.
 
 ### 아이템 크기와 텍스처
@@ -483,6 +660,51 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - 공식 스키마에서 `minecraft:swing_sounds.attack_miss`는 빗나간 공격과 무적 때문에 피해를 주지 못한 공격에 해당한다. 이 컴포넌트는 아이템 형식 1.21.130부터 지원되며, 문서상 각 필드에는 바닐라 이벤트를 포함해 `sound_definitions.json`에 정의한 이벤트 이름을 지정할 수 있다. 형식 1.26.70에서는 커스텀 소리 이름이 동작했고, `attack_miss`는 허공을 칠 때만 나고 블록을 칠 때는 나지 않았다. 형식 1.21.130은 커스텀 이름을 거부했다 `{실측}`(Windows 1.26.71.1, 2026-12-16). 무적 때문에 피해가 없는 공격은 재지 않았다. [공식 스윙 사운드 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_sounds?view=minecraft-bedrock-stable)
 - 대안은 바닐라 음반을 RP로 교체(모노 .ogg를 `sounds/music/game/records`에 넣고 lang 항목 추가)하거나 커뮤니티 스크립트 샘플을 쓰는 것이다. 커스텀 음반 스크립트(API 1.19.0..2.1.0)는 `record` 아이템 컴포넌트를 빼면 생존 모드에서 동작한다(그 컴포넌트가 주크박스에 자동으로 넣음). 생존에서 `itemStack`이 실패하면 `beforeItemStack`을 쓴다. 소리 카테고리 `ui`면 거리와 상관없이 볼륨이 일정하다.
 
+### 용암 닭 음반의 아이콘과 설명
+
+import DiscLabel from '@site/src/examples/DiscLabel.mdx';
+
+**특정 음반 하나만 꾸미려면** RP에서 아틀라스 키와 곡 설명을 바꾼다. 음반 13과 Cat을 함께 주고 확인했다. 아래 [생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/disc-label)의 `release`는 직접 그린 레이블과 한영 번역을 담은 RP 하나를 만든다. 음원과 BP는 들어 있지 않다.
+
+![바뀐 용암 닭 음반의 주황색 아이콘, 노란 제목, 금색 곡 설명](/img/content/disc-label/release.jpg)
+![왼쪽부터 용암 닭, 13, Cat이다. 13과 Cat은 원래 그림이고 Cat의 설명도 유지됐다.](/img/content/disc-label/release-row.jpg)
+
+| 용도 | 용암 닭에서 쓸 값 |
+| --- | --- |
+| 명령과 스크립트 | `/give @s minecraft:music_disc_lava_chicken`, `stack.typeId === "minecraft:music_disc_lava_chicken"` |
+| `RP/textures/item_texture.json`의 키 | `record_lava_chicken` |
+| 같은 경로에 PNG를 덮어쓸 때 | `RP/textures/items/music_disc_lava_chicken.png` |
+| `RP/texts/ko_KR.lang`에서 이 곡의 설명 | `item.record_lava_chicken.desc=§6불씨 레이블§r` |
+| 세 음반의 공통 첫 줄 | `item.record.name` |
+
+[아틀라스 원본](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/item_texture.json)에서 키를 찾는다. 예제는 자체 PNG를 `RP/textures/items/press_ember.png`에 두고 다음처럼 연결한다. 기존 아틀라스에 추가할 때는 `texture_data` 안의 항목만 합친다.
+
+<DiscLabel />
+
+ID의 뒷부분인 `music_disc_lava_chicken`을 아틀라스 키로 쓰면 원래 그림이 남았다. 반대로 파일을 직접 덮어쓸 때는 그 이름이 맞았다. `item.record.name`을 바꾸자 13의 제목까지 바뀌었다. 각 곡의 설명은 그대로였다. `{실측}`
+
+![PNG 경로를 덮어쓰고 공통 제목을 바꾼 용암 닭 음반](/img/content/disc-label/file.jpg)
+![13도 같은 제목으로 바뀌었지만 아이콘과 곡 설명은 원래대로다.](/img/content/disc-label/shared.jpg)
+
+기존 자료의 `minecraft:record_lava_chicken`을 받았다면 `ItemTypes.get(oldId)`의 반환값이 있는지 확인하고 그 객체를 `new ItemStack(type)`에 넘긴다. 용암 닭과 13은 이 경로로 현재 ID의 스택이 생겼다. 두 옛 문자열을 직접 넘기면 예외가 났고 `/give`도 거부했다. 세 음반의 `stack.localizationKey`는 같아 곡 구별에는 `stack.typeId`를 쓴다.
+
+**희귀도와 이름색도 바뀌나?** [공식 희귀도 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_rarity?view=minecraft-bedrock-stable)는 아이템 형식 1.21.30 이상을 안내한다. 이 숫자를 RP의 `items` 파일에 적용한 결과는 다음과 같다.
+
+| 용암 닭을 지정한 RP 아이템 파일 | 실제 표시와 콘텐츠 로그 |
+| --- | --- |
+| 1.10의 `minecraft:rarity`에 `rare` 또는 `epic`, 1.16.0에 `epic` | 제목은 계속 노란색. 아이템 오류 없음 |
+| 1.10의 `minecraft:icon`에 자체 그림 키 지정 | 현재 ID와 옛 ID 모두 원래 그림 |
+| 1.16.100과 1.21.30에서 `epic` 지정, 1.21.30에서 아이콘 지정 | 세 실행 모두 RP에서는 형식 1.16.100 이상을 불러올 수 없다는 오류 |
+
+![음반에 rare를 넣어도 노란색으로 표시됐다.](/img/content/disc-label/rare.jpg)
+![같은 월드에서 자체 아이템의 rare는 하늘색이다.](/img/content/disc-label/rare-control.jpg)
+
+별도 대조로 1.10 형식의 자체 아이템과 용암 닭 음반 양쪽에 동일한 RP 아이콘과 `epic`을 넣었다. 자체 아이템은 보라색 그림과 자홍색 이름이 됐다. 음반은 원래 그림과 노란색 이름을 유지했다. 아래의 `item.press:purple.name`은 번역을 비워 둔 대조 아이템이다.
+
+![왼쪽부터 음반 세 개, 자체 대조 두 개. 다섯 번째 아이템에만 보라색 그림과 자홍색 이름이 보인다.](/img/content/disc-label/pair-row.jpg)
+
+Windows 정식판 1.26.71.1 한국어 로컬 평지, 실험 기능 끔. 계측용 BP·RP 각 한 개와 서버 모듈 2.12.0으로 새 월드 13개를 시험했다. 배포용 RP만 적용한 월드도 별도로 확인했다. 이름색은 인벤토리 표시로 판단했다. 재생, 영문 화면, 모바일, BDS와 멀티플레이는 시험하지 않았다. [비교 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/disc-label.json) · [아이템 등록과 버전 검사](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/disc-label.md) `{실측}` `{코드(바이너리)}`
+
 ### 번들
 
 - 커스텀 번들은 `minecraft:bundle_interaction`(`num_viewable_slots`), `minecraft:storage_item`(`max_slots`, `allow_nested_storage_items`, `allowed_items`), `minecraft:storage_weight_limit`(`max_weight_limit`)을 쓴다. format 1.21.60 번들이 항상 가득 찬 것으로 보인 보고가 있다(`allowed_items`를 빼고 시험하라는 제안, 해결 안 됨). `storage_weight_limit`이 의도대로 동작하지 않는다는 보고도 있다. 우클릭으로 첫 칸을 쏟는 동작은 onUse를 끄지 않으면 막을 수 없다. `minecraft:storage_weight_modifier`는 번들 안 크기를 정한다. `minecraft:allow_off_hand`는 아이템 컴포넌트다. 스크립트에서 `minecraft:storage_item` setItem undefined가 ContainerRules 위반을 낸 사례가 있다.
@@ -499,9 +721,9 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 
 ## 13. 바닐라 아이템 오버라이드와 aux ID
 
-- 바닐라 아이템은 대부분 수정할 수 없다. 전체 바닐라 행동 팩에는 데이터 기반 아이템 약 77개만 있고 나머지는 JSON이 없다. 데이터 기반인 것(창 쿨다운)은 되고 아닌 것(네더라이트 넉백)은 안 된다. 데이터 기반이 아닌 바닐라 식별자(예: 철퇴)를 다시 정의하면 게임이 오류를 낸다. 바닐라 아이템을 교체하지 않고 이름/텍스처만 바꾸는 방법은 답이 없었다.
+- 바닐라 아이템은 대부분 수정할 수 없다. 전체 바닐라 행동 팩에는 데이터 기반 아이템 약 77개만 있고 나머지는 JSON이 없다. 데이터 기반인 것(창 쿨다운)은 되고 아닌 것(네더라이트 넉백)은 안 된다. 데이터 기반이 아닌 바닐라 식별자(예: 철퇴)를 다시 정의하면 게임이 오류를 낸다. [용암 닭 음반](#lava-chicken-disc-icons-and-labels)은 RP의 아틀라스와 번역만으로 개별 그림과 설명을 바꿀 수 있었다.
 - aux 값은 give 명령의 `data` 값과 같다. 아이템 aux 값은 여전히 동작하지만 블록 aux 값은 블록 상태로 대체됐다.
-- 오래된 format으로 덮어쓰기: format `1.10` 파일은 거의 모든 바닐라 아이템의 옛 형식 컴포넌트(예: `minecraft:max_durability`, 엔더 진주에 내구도를 준 사례)를 덮어쓸 수 있다. format `>1.16.100`은 몇 가지만 덮어쓴다. 1.10에 없던 컴포넌트는 덮어쓰지 못하고 1.10에서는 커스텀 컴포넌트를 쓸 수 없다. 한 시험에서는 1.10 내구도 변경이 시각적으로 초기화됐다. `minecraft:explodable`은 제거됐다. 바닐라 1.10 파일에만 나오고 레퍼런스에 없는 `minecraft:foil`(반짝임), `minecraft:max_damage`(`durability` 컴포넌트가 생김), `minecraft:block`(손에 든 모양이 그 블록), `minecraft:camera`(우클릭으로 삼각대 카메라를 놓음)는 바닐라 아이템을 1.10으로 덮어쓸 때 동작했고, 커스텀 아이템에서는 효과가 없었다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). 바닐라 아이템 아이콘 덮어쓰기 예:
+- 오래된 format으로 덮어쓰기: format `1.10` 파일은 거의 모든 바닐라 아이템의 옛 형식 컴포넌트(예: `minecraft:max_durability`, 엔더 진주에 내구도를 준 사례)를 덮어쓸 수 있다. 이 방식은 팩 종류와 대상에 따라 결과가 달라진다. 위 음반의 RP 아이템 파일은 1.16.100부터 로드 오류가 났다. 1.10에 없던 컴포넌트는 덮어쓰지 못하고 1.10에서는 커스텀 컴포넌트를 쓸 수 없다. 한 시험에서는 1.10 내구도 변경이 시각적으로 초기화됐다. `minecraft:explodable`은 제거됐다. 바닐라 1.10 파일에만 나오고 레퍼런스에 없는 `minecraft:foil`(반짝임), `minecraft:max_damage`(`durability` 컴포넌트가 생김), `minecraft:block`(손에 든 모양이 그 블록), `minecraft:camera`(우클릭으로 삼각대 카메라를 놓음)는 바닐라 아이템을 1.10으로 덮어쓸 때 동작했고, 커스텀 아이템에서는 효과가 없었다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). 바닐라 아이템 아이콘 덮어쓰기 예:
 
 ```json
 {
@@ -538,7 +760,62 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 | 제작대 염색 없음(Java 기능) | `minecraft:dyeable`은 가마솥, 색이 고정된 변형은 색마다 레시피 |
 | 번들 `storage_weight_modifier` 무시 | 스크립트 컨테이너(중첩은 렉) |
 | 커스텀 인챈트 불가 | 오프핸드 책 같은 아이템 + 스크립트, `minecraft:glint` |
-| 아이템 컴포넌트를 묻는 Molang 쿼리 없음 | 아이템에 `minecraft:tags`(예: `custom:comp`)를 주고 `query.equipped_item_any_tag('slot.weapon.mainhand', 'custom:comp')` |
+| 손에 든 아이템의 기능을 구분하고 싶음 | [Molang 태그·ID, BP 필터, 스크립트 비교](#checking-components-on-held-items) |
+
+### 손에 든 아이템의 컴포넌트 확인하기
+
+import HandLensQueries from '@site/src/examples/HandLensQueries.mdx';
+import HandLensFilter from '@site/src/examples/HandLensFilter.mdx';
+import HandLensRead from '@site/src/examples/HandLensRead.mdx';
+
+**화면에서 아이템 종류를 구분**하려면 Molang으로 ID나 직접 붙인 태그를 읽는다. **상호작용 조건**에는 BP의 `has_item_with_component`를 쓸 수 있다. **실제 값**이 필요하면 스크립트에서 해당 컴포넌트가 노출되는지 먼저 확인한다. 세 방법은 같은 아이템에서도 결과가 다를 수 있다.
+
+#### RP에서 태그와 ID 구분하기
+
+예제의 `lens:field`와 `lens:mark`는 모두 아이템 `components`에 `"minecraft:tags": {"tags":["lens:marked"]}`를 둔다. 렌더 컨트롤러에서 다음 세 본을 켜면 주손의 그룹, 주손의 정확한 아이템, 보조 손의 그룹을 따로 볼 수 있다.
+
+<HandLensQueries />
+
+`lens:mark`에는 내구도가 없다. `lens:tool`에는 내구도가 있지만 태그가 없다. 태그로 기능을 구분하려면 해당 기능이 있는 아이템에만 일관되게 붙인다. [Molang 쿼리 목록](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions?view=minecraft-bedrock-stable)과 이 빌드의 등록부에서 임의의 아이템 컴포넌트 이름을 받는 범용 쿼리는 찾지 못했다. 클라이언트 엔티티 `scripts.initialize`에 넣은 `q.has_item_with_component`, `q.item_has_component`, `q.equipped_item_has_component`, `q.has_component`는 모두 해석 오류가 났다.
+
+![손에 든 아이템에 따라 Molang, 엔티티 필터, 스크립트의 판정을 표시한 비교판](/img/content/hand-lens/board.png)
+
+비교판에서 청록색은 위의 세 식이다. 노란색은 BP 필터의 `subject: self`, 보라색은 `ItemStack.getComponent`로 객체를 읽은 경우다. 두 묶음 모두 DUR은 `minecraft:durability`, DMG는 `minecraft:damage`, MOD는 등록한 V2 컴포넌트 `lens:imprint`다. `+`는 일치, 짧은 선은 불일치다. `{실측}`
+
+| 주손 | BP 필터 | 스크립트에서 확인한 값 |
+| --- | --- | --- |
+| TOOL | 내구도 | 최대 23 |
+| BLADE | 공격력 | `minecraft:damage` 조회 결과 `undefined` |
+| SEAL | 없음 | `lens:imprint`의 `rank` 3 |
+| FIELD | 내구도, 공격력 | 최대 내구도 23, `rank` 3 |
+| SWORD, 바닐라 철 검 | 두 기본 컴포넌트 모두 불일치 | 최대 내구도 250 |
+| APPLE, 바닐라 사과 | 별도로 검사한 `minecraft:food` 일치 | `minecraft:food` 객체도 있음 |
+
+#### 스크립트 없이 플레이어가 든 물건에 반응하기
+
+표시등 엔티티의 `minecraft:interact.interactions`에 아래 항목을 둔다. `other`는 상호작용하는 플레이어, 이벤트의 `self`는 표시등이다. [전체 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hand-lens/gate.mjs)는 반대 조건에 `!=`를 쓴다. 두 이벤트가 `client_sync` 정수 속성 `latch:result`를 바꾸면 RP에서 `q.property('latch:result')`로 그림을 고른다.
+
+<HandLensFilter />
+
+![보라색 아이템이 보조 손에만 있을 때 빨간 X를 표시한 표시등](/img/content/hand-lens/offhand.png)
+
+![보라색 아이템을 주손으로 옮긴 뒤 초록색 체크를 표시한 표시등](/img/content/hand-lens/mainhand.png)
+
+보라색 `latch:blade`에만 `minecraft:damage` 7이 있다. 주손에 들고 표시등을 사용하면 초록색 체크가 떴다. 보조 손에만 들거나 주손의 노란 표식과 위치를 바꾸면 빨간 X가 떴다. 철 검도 X였다. **모든 무기**를 구분할 목적이라면 필요한 ID나 태그를 직접 정한다. 이 사례의 필터로 보조 손까지 검사한다고 가정하지 않는다. `{실측}`
+
+[공식 필터 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_item_with_component?view=minecraft-bedrock-stable)는 형식 1.21.130 이상을 안내한다. 예제는 이 형식을 쓴다. 비교판의 BP 엔티티 형식만 1.21.120으로 내렸을 때도 같은 결과가 나왔다. 두 경우 모두 최소 엔진은 1.26.70, 실행한 게임은 1.26.71.1이었다. 이전 게임 버전에서의 지원 범위는 확인하지 않았다.
+
+#### 스크립트에서 양손과 실제 값 읽기
+
+비교판 팩은 시작할 때 `lens:imprint`를 등록한다. 아래 함수의 기본값은 주손이다. `readHand(player, EquipmentSlot.Offhand)`로 보조 손을 따로 확인한다. [ItemStack 문서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstack?view=minecraft-bedrock-stable)
+
+<HandLensRead />
+
+`lens:blade`에는 공격력을 명시했는데도 `hasComponent('minecraft:damage')`가 거짓이었고 `getComponents()`에도 없었다. 스크립트에서 직접 만든 아이템의 수치가 꼭 필요하면 별도 설정이나 등록한 커스텀 컴포넌트 매개변수에 값을 둔다. 예제의 `rank`는 팩에서 직접 넣은 값이다.
+
+Windows 정식판 1.26.71.1의 로컬 평지 월드에서 실험 기능을 끄고 BP·RP 한 쌍씩 썼다. 표시등에는 스크립트가 없다. 비교판은 `@minecraft/server` 2.12.0을 썼다. 판의 커스텀 엔티티는 스크립트에서 `minecraft:equippable`을 얻을 수 없어 `replaceitem`과 슬롯별 `hasitem`으로 장비를 확인했다. 보라색 열은 같은 ID로 만든 새 스택을 읽었고 실제 플레이어 장비도 따로 읽어 대조했다. 모바일, BDS, 다른 플레이어 화면은 시험하지 않았다.
+
+[두 팩 만들기와 재현 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/hand-lens) · [손과 항목별 결과](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hand-lens.json) · [필터와 쿼리의 등록 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hand-lens.md)
 
 ## 15. 버전별 변화
 

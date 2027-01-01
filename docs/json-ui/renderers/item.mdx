@@ -8,6 +8,9 @@ sources:
   - private-research
 ---
 
+import Loupe from '@site/src/examples/Loupe.mdx';
+import Slotmark from '@site/src/examples/Slotmark.mdx';
+
 `inventory_item_renderer`는 `#item_id_aux` 숫자 하나로 아이템을 그린다. 값은 `아이템 번호 x 65536 + 데이터 값`이고 인챈트 반짝임은 32768을 더한다(ANI-23). 텍스처 경로로 그릴 때와 달리 블록이 3D로 나오고 반짝임도 나온다.
 
 문제는 아이템 번호가 버전과 켜진 커스텀 아이템에 따라 달라진다는 것이다. 정적인 아이콘은 `#item_name`에 아이템 식별자를 쓰면 게임이 월드에 들어갈 때 번호를 채운다. 실행 중에 고르는 아이템은 숫자를 바인딩해야 한다.
@@ -46,6 +49,50 @@ sources:
 ## 코드가 읽는 다른 키
 
 `inventory_item_renderer`가 `#item_id_aux` 밖에 읽는 키다 `{코드(바이너리)}`(Windows 1.26.65, 1.26.70.3). `#fade_in_icon_time_seconds`, `#item_lodestone_tracking_handle`, `#banner_patterns`, `#banner_colors`, `#shield_base_color`, `#shield_is_active`, `#decorated_pot_sherds`, `#serialized_actor_pose`, `#armor_trim_material`. 위 ANI-61의 키와 따로 있는 목록이다. 키마다의 화면 효과는 확인하지 않았다.
+
+## 크리에이티브 검색 결과와 가방에 같은 표식 붙이기
+
+**슬롯마다 이미지를 하나 추가하고, 그 칸의 아이템 번호로 표시 여부를 결정한다.** 내구도 막대가 숨겨진 [새 다이아몬드 검](/img/design/addon-runtime/slotmark/hud-search.png)에도 표식이 붙는다. 검색 결과를 클릭해 [9번 칸에 놓으면](/img/design/addon-runtime/slotmark/hud-picked.png) 두 곳 모두 분홍 마름모가 보인다. `{실측}`
+
+| RP 파일 | 수정할 컨트롤 | 칸의 컬렉션 변수 |
+| --- | --- | --- |
+| `ui/ui_common.json` | `common.container_item` | `$item_collection_name` |
+| `ui/inventory_screen.json` | `crafting.inventory_container_item` | `$item_collection_name` |
+| `ui/hud_screen.json` | `hud.gui_hotbar_grid_item` | `$hotbar_collection_name` |
+
+[첫 파일만 적용하면](/img/design/addon-runtime/slotmark/common-search.png) 핫바에만 숫자와 표식이 보였다. 크리에이티브 검색 칸은 중간 템플릿에서 `controls`를 다시 정의하고 내구도 막대를 끈다. [두 번째 수정도 적용하자](/img/design/addon-runtime/slotmark/lab-search.png) 검색 결과에 `n318`과 표식이 나타났다. [돌](/img/design/addon-runtime/slotmark/guide-stone.png)은 민트색 사각형, [철 검](/img/design/addon-runtime/slotmark/guide-iron.png)은 표시 없음으로 구분했다.
+
+<Slotmark />
+
+위 예제는 `textures/slotmark/sword.png`가 필요하다. 같은 수정을 표의 나머지 파일에도 넣되 네임스페이스와 컨트롤 키를 각각 바꾼다. [HUD](/img/design/addon-runtime/slotmark/hud-survival.png)에서는 컬렉션 변수도 바꾸고 왼쪽 위 오프셋을 `[2, 3]`으로 맞춘다. 예제의 318과 돌의 1은 시험 월드의 런타임 번호다. 다른 구성에서는 진단판의 숫자와 실제 아이템을 대조한다.
+
+[생존 가방](/img/design/addon-runtime/slotmark/hud-bag.png)에서 새 검과 손상된 검은 모두 분홍색이다. 마법을 부여한 검에만 오른쪽 위 금색 십자를 더하려면 이 예제에서는 `((#item_id_aux / 32768) = 637)`을 쓴다. 637은 318의 두 배에 인챈트 비트 1을 더한 값이다. 큰 수를 직접 비교한 `#item_id_aux > 20873215`는 같은 검을 놓쳤다. 돌 위에서 7을 눌러 [마법 검과 맞바꾸자](/img/design/addon-runtime/slotmark/hud-bag-swap.png) 표식도 이동했다. [작은 상자](/img/design/addon-runtime/slotmark/guide-chest.png)에서도 표시됐다.
+
+Windows 정식 1.26.71.1, 한국어 클래식 UI, 로컬 평지, 실험 끔, 마우스와 키보드, 월드별 RP 하나. [툴팁](/img/design/addon-runtime/slotmark/guide-bag.png)이 다른 칸의 표식을 가릴 수 있다. 음수 ID, 같은 종류의 임의 이름·전승문 구분, 포켓 UI, 다른 UI 팩과의 중첩과 원격 서버는 미확인이다. [체험판 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#slotmark) · [실측값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/slotmark.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/slotmark.md)
+
+## 슬롯 밖까지 아이콘 키우기
+
+**아이콘은 칸 밖까지 그릴 수 있다. 클릭 영역은 원래 칸을 따른다.** 예를 들어 상자 한 칸을 꾸밀 때는 아이콘 주위에 여백을 둔다. 옆 칸도 클릭할 수 있다면 아이콘이 서로 덮이지 않도록 폭을 줄인다.
+
+![같은 표식을 8×8, 16×16, 24×24, 32×16, 16×32, 32×32 영역에 그린 결과](/img/design/addon-runtime/loupe-board.png)
+
+네 번째와 다섯 번째를 비교한다. `size: [32, 16]`에서는 128×128픽셀, `[16, 32]`에서는 64×64픽셀로 그려졌다. 이 배율에서는 UI 1단위가 4픽셀이다. **너비가 정사각형 아이콘의 한 변을 정한다.** 높이는 배치에 쓰여 아이콘의 시작점이 바뀐다. 이 빌드의 네이티브 그리기 경로는 너비를 16으로 나눈 배율 하나를 넘긴다.
+
+| 바꿀 곳 | 실측한 차이 |
+| --- | --- |
+| 클래식 상자 | `chest_grid_item`의 `$item_renderer_size`를 바꾸면 [상자 칸만 커진다](/img/design/addon-runtime/loupe-release-classic-chest.png). [부모 패널만 키우면](/img/design/addon-runtime/loupe-parent-classic-chest.png) 아이콘은 그대로다. |
+| 포켓 상자 | `pocket_containers.inventory_grid`의 같은 변수를 바꾸면 [상자와 플레이어 양쪽에 적용된다](/img/design/addon-runtime/loupe-release-pocket-chest.png). |
+| HUD 핫바 | `hotbar_hud_item_icon`의 기본 크기를 바꿔도 변화가 없었다. [실제 아이콘](/img/design/addon-runtime/loupe-release-classic-hud.png)의 `size`를 바꾼다. |
+
+아래는 시험용 RP의 세 파일이다. 해당 화면의 다른 아이템에도 영향을 준다. 두 프로필에서 키보드로 조작할 때는 첫 번째 핫바 경로만 쓰였다. 두 번째 경로는 터치에서 확인하지 않았다.
+
+<Loupe />
+
+**겹칠 때 어느 쪽이 눌릴까?** 클래식 상자 72×72픽셀 칸에 [128×128 표식 하나](/img/design/addon-runtime/loupe-large-classic-chest.png)를 놓았다. 옆 빈칸에 걸친 부분을 눌러도 아이템은 그대로였다. [오른쪽에 청록색 표식을 추가](/img/design/addon-runtime/loupe-pair-classic-chest.png)하자 청록색으로 보이는 두 지점에서 [13번 분홍색](/img/design/addon-runtime/loupe-hover-pink-classic-chest.png)과 [14번 청록색](/img/design/addon-runtime/loupe-hover-blue-classic-chest.png)이 각각 집혔다. 첫 칸은 0번이다. 포켓에서도 같은 결과였다. 한 번 14번에 되놓을 때 표식이 떨어졌다. 회수한 뒤 같은 위치에서 다시 집어 원래 칸에 돌려놓았다.
+
+[핫바 아래쪽](/img/design/addon-runtime/loupe-large-classic-hud.png)과 [포켓 보관함 맨 윗줄](/img/design/addon-runtime/loupe-large-pocket-chest.png)에서는 그림 일부가 잘렸다. 배율과 가장자리도 확인한다.
+
+Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 마우스와 키보드로 측정했다. 표식과 슬롯 확인에는 `@minecraft/server` 2.12.0을 썼다. 시험용 RP 단독으로도 바닐라 아이템을 확인했다. 모바일 터치와 원격 서버, 다른 GUI 배율은 미확인이다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loupe) · [원본 수치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loupe.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loupe.md)
 
 ## 레이어
 

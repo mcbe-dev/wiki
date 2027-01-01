@@ -11,6 +11,12 @@
 | [![드리프트 중 앞바퀴를 반대 방향으로 꺾은 카트](static/img/design/motion-kart-drift.png)](https://wiki.mcbe.dev/guides/motion-kart/) | [![로컬 값과 서버 값이 다르게 표시된 슬라이더](static/img/design/invui/ddui/slider/slider.jpg)](https://wiki.mcbe.dev/design/invui/ddui/slider/) | [![날개 끝이 한 박자 늦게 움직이는 세 가지 자세](static/img/design/clockwork-bird.png)](https://wiki.mcbe.dev/design/clockwork-bird/) |
 | [소스](addons/motion-kart/) · [팩](https://wiki.mcbe.dev/design/gallery/?view=motion-kart) | [소스](addons/inventory-ui-slider/) · [팩과 영상](https://wiki.mcbe.dev/design/gallery/?view=inventory-ui-slider) | [소스](addons/clockwork-bird/) · [팩](https://wiki.mcbe.dev/design/gallery/?view=clockwork-bird) |
 
+## 쇼케이스 애드온 즐기기
+
+**[STARWELL · 별의 우물](https://wiki.mcbe.dev/showcase/starwell/)** 은 JSON UI로 화면 전체를 그린 1인용 방치형 게임입니다. 월드를 받아 바로 플레이하고, 화면마다 쓰인 기술의 문서와 [소스](projects/starwell/)를 표에서 찾아볼 수 있습니다. **[포켓 2048](https://wiki.mcbe.dev/showcase/pocket-2048/)** 은 휴대폰에서 손가락으로 판을 밀어 즐기는 2048입니다([소스](projects/pocket-2048/)). [쇼케이스](https://wiki.mcbe.dev/showcase/)는 기술 하나를 배우거나 측정하는 예제 팩과 나누어 배포합니다.
+
+[![STARWELL의 네 행성](static/img/projects/starwell/planets.jpg)](https://wiki.mcbe.dev/showcase/starwell/)
+
 ## 첫 예제 따라 하기
 
 **[개인 채굴 일지](https://wiki.mcbe.dev/design/trail-journal/)** 예제는 커스텀 아이템으로 서버 폼을 열고, 플레이어별로 채굴 횟수를 저장해 JSON UI로 진행도를 보여 줍니다.

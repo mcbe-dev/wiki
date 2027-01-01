@@ -93,8 +93,8 @@ sources: [private-research, bedrock-wiki, ms-learn, mcbemodelingmasterai]
 - 큰 엔티티는 히트박스가 시야를 벗어나면 사라진다(렌더 거리가 히트박스·엔티티에 묶인다). `runtime_identifier`를 `minecraft:ender_dragon`으로 줘도 멀리 보이지 않았다. 같은 모델의 일반 엔티티와 함께 60~80블록 사이에서 사라졌다 `{실측}`(Windows 1.26.70.3, 2026-12-10)([엔티티](../content/entities.mdx)). 멀리 그리는 방법은 [먼 거리의 엔티티 그리기](./far-entities.mdx)에 있다.
 - 대안: 프록시 엔티티를 플레이어 가까이로 오프셋하는 애니메이션, 프록시 텔레포트, `minecraft:ender_dragon` 정체성과 컴포넌트 그룹. 큰 히트박스에는 상한이 있어서 아주 큰 표지판에는 연결된 엔티티 여러 개가 필요하다. `query.client_max_render_distance`는 엔티티 전용 컨텍스트 밖에서 쓸 수 없다(오류).
 - 프록시 방식의 한 구현: 스크립트가 렌더 전용 프록시 엔티티를 플레이어 가까이에 유지하면서 대상의 위치와 크기를 보내고, 애니메이션이 모델을 실제 위치로 오프셋한다. 프록시는 히트박스가 없도록 TNT의 runtime identifier를 빌려 쓴다. 1800블록에서 보였고 약 3000블록에서 사라지되 비스듬한 각도에서는 보였다는 보고다. 다른 사용자들은 `should_update_bones_and_effects_offscreen`이 true여도 보는 각도에 따라 큐브 일부가 사라졌다. `{단일 보고}`
-- 엔티티 렌더 거리는 64블록(측정값 73)으로 제한되고 애드온으로 늘릴 수 없다. 컬링 값 확장은 네이티브 모드로만 된다. 먼 3D 모델은 파티클로 그리는 방법이 있다([파티클](./particles.mdx)의 3D 모양 파티클).
-- LOD 쿼리: `query.lod_index(d1, d2, d3, ...)`는 액터가 카메라(로컬 플레이어)로부터 어느 거리 구간에 있는지의 인덱스를 돌려준다(d1 미만이면 0, 마지막 너머면 N). 성능을 위해 저해상도 텍스처·지오메트리로 바꾸는 용도이고, 먼 엔티티를 만드는 용도가 아니다. 예: `(q.lod_index(2, 5, 10)+1)/3`. 프리뷰 1.26.70.21의 "atomic client entities" gist(gist.github.com/theaddonn/79745d88f86710003b18efc5919c0b66)도 거리별 모델 품질용 LOD 쿼리를 언급한다.
+- 기존 보고의 엔티티 표시 거리는 64~73블록이다. [Windspire](./render-controllers.mdx#windspire)에서는 72블록에서 보이고 80블록에서 사라졌다. 모델을 단순화해도 여전히 표시 거리 제한이 있다. 먼 3D 모델은 [파티클](./particles.mdx)의 3D 모양 파티클도 검토한다.
+- `query.lod_index(d1, d2, d3, ...)`는 카메라와 엔티티 루트 사이 거리로 모형을 고르는 데 쓴다. 경계를 오름차순으로 주면 d1 이하는 0, 마지막 경계를 넘으면 경계 개수 N을 돌려준다. 프리뷰 1.26.70.21의 [atomic client entities 기록](https://gist.github.com/theaddonn/79745d88f86710003b18efc5919c0b66)도 거리별 모델 품질용 LOD 쿼리를 언급한다.
 - 엔티티 페이드(디더링)는 설정의 접근성 전역 토글이고 엔티티별로 바꿀 수 없다([안개와 하늘](./fog-and-sky.mdx)의 디더링 절).
 
 ## 로케이터
@@ -141,11 +141,68 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 - Blockbench의 "Meshy" 플러그인이 메시를 `geo.json`(Bedrock 엔티티 형식)으로 내보낸다. 메시는 기본 지원이 아니라서 완벽하지 않고, tri-mesh는 아직 제대로 지원되지 않으며, poly mesh는 폐기가 계획돼 어태처블 메시가 보이지 않게 될 수 있다. Marketplace에서는 polymesh가 허용되지 않는다. 스킨 용어로 "4D"는 커스텀 지오메트리 스킨, "5D"는 polymesh다.
 - 크기: 모델 797개가 83.4 MB였고 VV 출시 후 콘솔이 서버 접속에 어려움을 겪었다. JSON을 축소하고, 메시 객체마다 그룹을 두고(1.5 MB 모델이 787 KB로 줄었다), Blockbench를 갱신한다(2026-04에 내보내기 크기가 220 KB에서 89 KB로 줄어든 사례).
 - 너무 밝고 반짝이면 Meshy에서 "Skip Mesh Normals"를 끈다(켜면 노멀이 위를 향한다). 끄면 이상한 그림자가 생길 수 있다. 이상한 메시 엔티티의 그림자는 버텍스 스캔 건너뛰기 옵션이나 노멀 반전으로 고친다.
-- 2026-01 말부터 저폴리 메시 모델이 Fancy에서 부드러운 셰이딩으로 렌더링된다(VV와 Simple에서는 정상 평면). 해결책은 없고, 한 사람은 면 디밍 때문으로 보며 머티리얼의 `"-defines": ["FANCY"]`가 이를 끈다고 했다(프리셋 머티리얼 중에는 없다).
+- 2026-01 말부터 저폴리 메시가 Fancy에서 부드럽게, VV와 Simple에서 평평하게 보였다는 보고가 있다. 한 제작자는 면을 어둡게 하는 처리를 원인으로 추정하고 머티리얼에 `"-defines": ["FANCY"]`를 제안했다. `{단일 보고}` 아래에서는 면별로 명암을 남기는 경우도 비교했다.
 - 메시는 엔티티와 어태처블에만 쓸 수 있고 블록에는 안 된다(Meshy도 .obj를 엔티티 형식으로만 임포트한다). polymesh는 폐기 예정이지만 texture mesh는 괜찮다는 말과, polymesh는 애니메이션 없이만 지원되고 Marketplace에서 불가하다는 말이 있다. 본별 poly_mesh는 관절에서 찢어지고 스킨 가중치 변형이 없다. 특정 `format_version`이 필요할 수 있고 format 1.16 메시가 보이지 않은 사례가 있다. 변환 도구를 만든 사람은 삼각형을 모두 사각형으로 쓰고, 메시를 삼각형 4,000개 이하로 나누고, 텍스처를 원래 크기로 두고 가장자리에 여백을 넣어 표시 문제를 풀었다고 한다 `{단일 보고}`. 맵 전체를 poly_mesh 엔티티로 만든 제작자는 카메라를 돌릴 때 일부가 사라지지 않도록 맵을 타일로 나눴다 `{단일 보고}`. Blockbench는 본 이름으로 애니메이션을 연결하므로 다른 폴더에 있는 같은 이름의 본이 충돌한다.
 - 정점 애니메이션은 없으므로, 모든 프레임의 메시를 한 모델에 넣고 프레임마다 다른 UV 오프셋을 주어 한 프레임만 보이고 나머지는 투명한 픽셀에 놓이게 하는 우회가 있다. 폴리곤 수가 프레임 수에 비례해 늘어 비용이 크다 `{단일 보고}`. 휘지 않는 부분은 본에 붙인 단단한 메시로 두고 관절 조각만 늘어나게 움직이는 방법도 제안됐다 `{단일 보고}`.
 - 블록 여러 개를 엔티티 하나로 그릴 때 Molang과 비트마스크로 보일 블록을 골라 엔티티당 최대 224개를 그린다는 제작자의 설명이 있다 `{단일 보고}`.
 - Mcblend로 polymesh JSON을 Blender에 임포트하면 `custom_normals`(와 `sharp_edge`) 속성이 생겨 셰이딩이 뒤집혀 보인다. Attributes에서 `position`, `sharp_face`, `UVMap`만 남기고 `custom_normals`를 지운다(Recalculate Outside는 효과 없음). Blender 4.5에서 관찰됐다.
+
+### 메시를 각지게 보이도록 고치기
+
+import FacetNormals from '@site/src/examples/FacetNormals.mdx';
+import FacetMaterial from '@site/src/examples/FacetMaterial.mdx';
+import FacetBuild from '@site/src/examples/FacetBuild.mdx';
+
+**평평한 면 안에서 색이 서서히 바뀐다면** `poly_mesh.polys`의 각 꼭짓점 `[위치, 법선, UV]`에서 가운데 번호를 본다. 돌아가는 모서리에서는 같은 위치를 공유하더라도 면마다 다른 법선을 지정한다. 한 평면의 꼭짓점은 모두 같은 방향을 가리켜야 한다. 둥글게 보일 부분은 원래 법선을 남긴다.
+
+![같은 민트색 텍스처로 그린 큐브, 모서리에서 법선을 공유해 색이 번지는 메시, 면별 법선을 쓴 메시](/img/rendering/facets/facets.png)
+
+왼쪽부터 큐브, 중심에서 각 꼭짓점으로 향하는 법선을 이웃 면과 공유한 메시, 면마다 바깥을 향하는 법선을 준 메시다. 모두 `facet_plus`로 그렸다. 아래는 오른쪽 모델의 본에 들어가는 **`poly_mesh` 값 전체**다. 위치 4를 첫 면에서는 `[4,0,1]`로, 윗면에서는 `[4,4,0]`으로 쓴다. 위치 8개를 그대로 두고 법선 6개로 면을 나눴다. [지오메트리 1.12.0 형식](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/geometry.v1.12.0?view=minecraft-bedrock-stable)
+
+<FacetNormals />
+
+Windows 정식판 1.26.71.1의 로컬 평지 월드에서 실험 기능을 끄고 BP와 RP 한 쌍만 적용했다. 카메라와 좌표를 고정하고 각 모델을 한 개씩 바꿨다. 표의 값은 정오 화면에서 세 면 안쪽 21,504픽셀의 녹색 채널이다. 범위는 각 면의 5–95백분위다. `{실측}`
+
+| `facet_plus`에 쓴 모델 | 왼쪽 면 | 오른쪽 면 | 윗면 |
+| --- | --- | --- | --- |
+| 큐브 | 156 | 135 | 201 |
+| 공유 법선 메시 | 125–174 | 132–174 | 166–174 |
+| 위치만 24개로 분리하고 법선은 공유 | 125–174 | 132–174 | 166–174 |
+| 면별 법선 메시 | 156 | 135 | 201 |
+| 법선을 모두 위로 | 201 | 201 | 201 |
+| 면별 법선의 부호를 반대로 | 156 | 135 | 91 |
+
+면별 법선과 큐브는 정오와 자정 모두 세 영역의 RGB가 픽셀마다 같았다. 위치만 복제한 메시와 공유 법선 메시도 정오 캡처가 같았다. **윗면만 어두우면** 법선이 안쪽을 향하는지 본다. 이 양면 머티리얼에서 기존 법선을 그대로 두고 꼭짓점 순서만 뒤집었을 때는 화면이 바뀌지 않았다.
+
+#### 큐브도 한 색으로 보일 때
+
+같은 텍스처를 쓴 큐브부터 함께 그려 본다. 이 환경에서는 `entity_alphatest` 기본값과 `facet_minus`에서 명암 차이가 없었다. RP의 `materials/entity.material`에 다음 두 항목을 두고 클라이언트 엔티티의 `materials.default`를 `facet_plus`로 고르자 면의 방향과 법선에 따른 차이가 보였다. `controller.render.default`를 그대로 썼다.
+
+<FacetMaterial />
+
+`facet_minus`는 낮에 세 면이 모두 201, 자정에는 모두 63이었다. 명암 차이를 없애도 밤에는 어두워졌다. `q.graphics_mode_is_any('fancy')`는 참, `'deferred'`는 거짓이었고 읽어 온 `graphics_mode` 숫자는 2였다. 쿼리와 머티리얼을 각각 확인한다. 그래픽 옵션을 바꿔 비교하지 않았고 주변광 차폐의 영향도 따로 측정하지 않았다.
+
+![왼쪽은 단색, 가운데는 텍스처에 면 색을 나눈 메시, 오른쪽은 같은 그림에 FANCY를 더한 메시](/img/rendering/facets/paint.png)
+
+어떤 면이 밝을지 미리 정해도 된다면 윗면과 옆면의 UV를 서로 다른 색 띠에 놓는다. 가운데처럼 기본 머티리얼에서도 윤곽이 살아난다. 오른쪽처럼 `FANCY`까지 더하면 옆면이 더 어두워질 수 있다.
+
+#### 삼각형에 구멍이 나거나 면이 엉킬 때
+
+![왼쪽의 세 꼭짓점 삼각형은 찢어지고 가운데의 마지막 점을 반복한 삼각형과 오른쪽 사각형은 닫힌다](/img/rendering/facets/triangles.png)
+
+삼각형 12개를 각각 `[A,B,C]`로 적은 왼쪽 상자에서 구멍과 뒤섞인 면이 보였다. **마지막 위치·법선·UV 세 번호를 통째로 복사**해 `[A,B,C,C]`로 적은 가운데 상자는 닫혔다. 고정 위치에서 오른쪽의 사각형 6개짜리 메시와 같은 PNG가 나왔다. 이 사례로 다른 삼각형 형식 전체를 판단하지 않는다. `{실측}`
+
+#### 변환 도구와 예제 팩
+
+저장소 루트에서 Node.js 22 이상과 프로젝트 의존성으로 실행한다. [생성기와 변환 도구](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/facets)
+
+<FacetBuild />
+
+첫 명령은 `facets-out/facets.mcaddon`을 만든다. 팩을 적용한 새 월드에서 `/summon facet:plus_smooth`와 `/summon facet:plus_flat`을 떨어뜨려 놓고 비교한다. 두 번째 명령은 예제의 `body` 본에 있는 면별 법선을 외적으로 다시 계산하고 삼각형의 마지막 꼭짓점을 복제한다. 출력은 새 파일이며 원래 지오메트리 ID를 유지하므로 비교 후 원본과 교체한다.
+
+입력은 주석 없는 1.12.0 엔티티 지오메트리 JSON으로 한정한다. 마지막 이름을 생략하면 모든 메시 본을 처리한다. 바깥쪽으로 정렬된 삼각형과 볼록한 평면 사각형에만 쓴다. `polys`가 목록 모드 문자열이거나 인덱스가 틀리면 중단한다. 안팎을 자동으로 판별하지 않는다. 기울어진 면은 위치를 바꾼 뒤 법선을 다시 계산한다. 이 시험의 큐브 `rotation: [0,0,30]`은 좌표를 피벗 주위에서 XY 평면으로 −30° 돌린 메시와 기울기가 같았다.
+
+[재현 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#facets) · [원본 캡처와 수치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/facets.json) · [세 점과 네 점을 읽는 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/facets.md). 모바일, 어태처블, 다른 그래픽 모드와 배포 심사는 확인하지 않았다.
 
 ## 큐브 수와 성능
 

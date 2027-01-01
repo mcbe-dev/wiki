@@ -20,7 +20,7 @@ import OreFeatureRuleExample from '@site/src/examples/OreFeatureRule.mdx';
 
 1. 피처는 피처 룰이 참조해야 자연 생성(그리고 등록·검증)된다. 피처 하나는 원점 청크 주변 3x3 청크(원점 기준 포함 범위 `-16..+31`, 48×48블록)까지만 쓸 수 있고 벗어난 부분은 잘린다.
 2. 바닐라 피처/피처 룰은 같은 식별자로 덮어써서 수정하거나(`iterations: 0`이면 비활성화) 교체한다. 최신 바닐라 파일은 BDS 다운로드 안의 `data/definitions/`에 있다.
-3. `q.noise()`는 시드와 무관하다(모든 월드에서 같음). `q.get_level_seed_based_fraction`은 피처에서 쓸 수 없다. 시드처럼 쓰려면 좌표 오프셋을 직접 넣는다.
+3. 같은 좌표의 `q.noise()`로 정한 [바위 후보 높이](#surface-boulder-patches)는 두 시드에서 같았다. `q.get_level_seed_based_fraction`은 피처에서 쓸 수 없다. 시드처럼 쓰려면 좌표 오프셋을 직접 넣는다.
 4. 지형 모양은 바이옴 파일로 바꿀 수 없다.
 5. 지그소 파일은 BP `worldgen/structures`, `worldgen/structure_sets`(복수형), `worldgen/template_pools`, `worldgen/processors`에 둔다. `max_depth`는 최대 20, `max_distance_from_center`는 최대 128이다. 지그소는 피처보다 먼저 생성된다.
 6. 구조물에 저장된 엔티티는 지그소로 생성될 때만 나타나고(`doMobSpawning` 필요) feature 배치(`structure_template_feature`)에서는 무시된다. `/locate`는 지그소 구조물과 커스텀 바이옴만 찾는다.
@@ -76,7 +76,7 @@ Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 무한 월드 다�
 - format_version이 피처 타입에 맞지 않으면 `description missing places_feature` 오류가 난다. `no valid version passed`는 format_version이 빠졌다는 뜻이다.
 - `iterations`는 분포 규칙이 정한 영역에 놓는 개수(청크당 횟수)이며 정수로 반올림된다(0.4는 0, 0.5는 1). 1 미만은 불가능하다. `scatter_chance`는 청크당 확률이고 퍼센트(0-100, 5 = 5%, 0.40 = 0.4%)나 `{numerator, denominator}`로 쓴다. `iterations` 0이면 룰이 꺼진다. 테스트는 scatter_chance 100, iterations 1로 시작해 낮춘다.
 - 3x3 청크 한도: 피처는 원점 청크와 그 주변 3x3 청크만 편집할 수 있다. 원점은 가운데 청크의 최소 x/z 모서리이므로 도달 범위는 포함 범위 `-16..+31`(48×48블록)이다. 원점 청크 밖의 블록은 배치 패스 순서를 무시한다. 큰 구조물과 나무가 청크 경계에서 잘리는 것은 버그가 아니며 로그 오류도 없다. 구조물은 청크 중앙에 두고 16x16 이하로 하고 x=z=8에 놓는다. scatter x/z extent [0,64] 같은 큰 범위는 구조물을 경계 밖으로 밀어 잘리게 한다.
-- 청크 커버 분포: `fixed_grid` extent는 `[0,15]`, `uniform`은 `[0,16]`이어야 청크 전체를 덮는다. 원점을 넘지 않는 grid 분포 extent는 잘못 오프셋된다(MCPE-242145). fixed_grid에 음수 값을 쓰면 이상하게 동작하니 앞에 scatter를 하나 더 두고 음수 오프셋을 x/y/z에 직접 넣는다. 오프셋 없는 x=y=z=0 피처는 청크 최소 모서리 y=0에 놓인다. 피처 룰은 청크 단위, 바이옴 필터는 블록 단위로 평가된다.
+- 청크 커버 분포: `fixed_grid` extent는 `[0,15]`, `uniform`은 `[0,16]`이어야 청크 전체를 덮는다. 원점을 넘지 않는 grid 분포 extent는 잘못 오프셋된다(MCPE-242145). [바위 군집 실험](#surface-boulder-patches)은 `[1,2]`가 만든 실제 높이와 대안을 비교한다. fixed_grid에 음수 값을 쓰면 이상하게 동작하니 앞에 scatter를 하나 더 두고 음수 오프셋을 x/y/z에 직접 넣는다. 오프셋 없는 x=y=z=0 피처는 청크 최소 모서리 y=0에 놓인다. 피처 룰은 청크 단위, 바이옴 필터는 블록 단위로 평가된다.
 - 배치 패스: 나무는 `first_pass`/`before_surface_pass`, 지면 장식은 `after_surface_pass`, 광석은 `underground_pass`에 둔다. 광석은 대부분 피처보다 늦게 돌아 앞서 놓인 돌을 유효하다고 보므로 `final_pass` 구조물도 덮어쓴다. 패치를 더 크게 하려면 다른 패스(`final_pass`)에 복사본을 하나 더 둔다.
 - 피처는 버전이 없어 새 변경이 기존 피처를 깰 수 있다. PC와 모바일에서 배치가 다르게 관찰된 적이 있다(버그).
 - 슈퍼플랫에서는 바이옴, 구조물 세트, 피처 룰이 돌지 않는다. `/place featurerule`, `/place feature`, `/place jigsaw`는 평지 월드의 로드된 청크에서 동작한다. `/place`는 명령 블록이나 함수에서 실행할 수 없다. `/place feature`와 자연 배치는 다르게 놓일 수 있다. `ore_feature`는 `/place feature`에서도 x, z가 +8 밀려 놓이고(MCPE-242122), 밀린 자리에 바꿀 블록이 없으면 "Feature could not be placed at this location."이 난다 `{실측}`.
@@ -117,7 +117,7 @@ Windows BDS 1.26.71.1에서는 1.26.52.3에 있던 진단 문자열 `void ChunkS
 
 ## 4. 피처 타입별 노트
 
-- `single_block_feature`는 상태로 교체할 수 있다(ore_feature는 불가). `places_block`에 `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}`를 쓴다. 가중치 배열 `[{block:{name, states:{...}}, weight}]`는 보고 당시의 최신 프리뷰에서 동작했다(프리뷰 번호는 기록되지 않았다) `{단일 보고}`. 배치마다 항목 하나가 무작위로 골라지므로 같은 블록의 상태 변형을 섞어 놓을 수 있고, format 1.21.40에서 `randomize_rotation`, `enforce_survivability_rules`, `enforce_placement_rules`와 함께 쓴 예가 있다. 블록 트레이트(`placement_position`/`block_face`)는 피처 배치에서 적용되지 않는 것으로 보인다. `may_attach_to`에는 방향 키와 블록 목록이나 `{ "tags": "query.any_tag('log')" }`를 준다. 가중치가 조용히 잘린다.
+- `single_block_feature`는 `places_block`에 `{"name":"kado:stable_air","states":{"kado:purpose":"skybox"}}`처럼 상태를 지정할 수 있다. [같은 블록에서 상태를 섞는 예](#random-block-states)는 정식판에서 가중치 배열을 검증했다. 이전 프리뷰 보고에는 빌드 번호가 없다. `placement_position` 트레이트의 `block_face`가 적용되지 않았다는 사례가 있다. `may_attach_to`에는 방향 키와 블록 목록이나 `{ "tags": "query.any_tag('log')" }`를 준다.
 - `ore_feature`는 광석류에 적합하고 scatter + single block보다 빠르다. 버그: `place`로 클라이언트 비동기(242115), x/z +8 오프셋(242122), `count` 이름 오류(242125), `may_replace`가 조용히 필수(242127), `may_replace`의 블록 상태 무시(242128), `may_replace`에 태그 블록 기술자 불가(242124), 출력 위치 항상 (0,0,0)(242129). 큰 광석(약 200블록은 크래시)은 음수 방향 16블록에서 멈추니 scatter로 +8,+8 오프셋을 준다. 바닐라 광석 희귀도는 같은 ID의 룰을 덮어 scatter_chance로 바꾼다. -64 쪽으로 더 흔하게 하려면 triangle `[-16, -64]`를 쓴다. 광석에는 지그소가 아니라 피처를 쓴다.
 - `scatter_feature`로 기둥은 `y` 분포만 주고 step_size 없이 만든다. 청크의 모든 표면 블록을 덮으려면 피처 룰이 Feature A를 0,-64,0에 1회 놓고 A = scatter(`fixed_grid` x/z 0..15, `"y": "q.above_top_solid(v.worldx, v.worldz)"`, 256회), B = single block feature로 한다. 전체 Y 범위를 덮으려면 iterations를 차원에 맞춰야 하며(예 64x320) 큰 수는 월드 로드를 늦춘다.
 - 표면에 블록 하나를 놓을 때는 피처 룰 분포에 `"y": "query.heightmap(v.worldx, v.worldz)"`를 두고 scatter 피처의 y는 `0`으로 둔다. scatter는 heightmap 높이에서 돌고 블록을 오프셋 0에 놓는다. heightmap 쿼리를 피처 쪽에 두자 블록이 y 130 근처에 놓였다. 청크마다 16x16 윗면을 채우려면 룰의 iterations를 256으로 하고 x, z를 0..15 고정 격자로 두며 heightmap 쿼리는 한 곳에만 둔다.
@@ -187,6 +187,66 @@ Windows BDS 1.26.71.1의 `CoordinateRange` 단일 축 평가기를 정적 분석
 | `scatter_chance` / `iterations` | 루프 진입 전 1회만 평가한다. 실패하면 `iterations`를 `0`으로 만들어 scatter 전체를 건너뛴다. 유리수(`num > 0 && den > 0`)는 `num == den` 또는 `rng.nextInt(den) < num`, 백분율은 `>= 100.0f` 항상 통과, `<= 0.0f` 항상 실패, 그 외 `chance > rng.nextFloat() * 100.0f`다. 통과 시 `iterations`는 반올림(`roundf`) 후 `<= 0.0f`이면 `0`으로 클램프된다. |
 | 검증 및 스키마 | 상수 `extent`는 `hi > lo`를 요구하고, `step_size`/`grid_offset`은 분포 `4`/`5` 외에서 거부된다. |
 
+import StatePool from '@site/src/examples/StatePool.mdx';
+
+### 블록 상태를 무작위로 생성하기
+
+꽃 한 칸마다 꽃송이 수를 다르게 하려면 **같은 블록을 상태값별로 한 번씩 `places_block` 배열에 넣고 `weight`는 양의 정수로 쓴다.** `randomize_rotation`은 방향을 바꾼다. 커스텀 숫자 상태는 각 `block.states`에 직접 지정한다.
+
+예를 들어 `aw:petal`에 정수 상태 `"aw:extra_count": [0, 1, 2, 3]`을 선언했다면 아래 피처를 쓴다. 피처 룰의 `description.places_feature`는 `aw:pool_equal`이다. 식물에 지지면 조건이 있다면 배치할 바닥도 확인한다. [공식 피처 설명](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/featuresreference/examples/features/minecraft_single_block_feature)
+
+<StatePool />
+
+![왼쪽은 같은 가중치로 금·철·에메랄드·다이아몬드가 섞인 판, 오른쪽은 상태 3의 가중치를 9로 올려 다이아몬드가 늘어난 판](/img/design/addon-runtime/statepool-weight.png)
+
+`{실측}` 한 블록의 상태 0·1·2·3에 금·철·에메랄드·다이아몬드 텍스처를 대응시켰다. 로컬에서 마지막으로 직접 놓은 256칸 중 상태 3은 왼쪽 65칸, 오른쪽 192칸이었다.
+
+**소수 가중치는 원하는 비율을 정수로 확대한다.** 내부에서 항목마다 합산과 차감 결과를 정수로 바꾼다. 아래는 같은 시드의 새 청크 256개에서 각 상태를 센 값이다. 로컬과 BDS가 일치했다. 0.25 네 개를 넣으면 한 칸도 생성되지 않았다.
+
+| 입력 순서 | 상태 0 | 상태 1 | 상태 2 | 상태 3 | 공기 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 상태 생략, 회전 켬 | 256 | 0 | 0 | 0 | 0 |
+| 1, 1, 1, 1 | 60 | 65 | 65 | 66 | 0 |
+| 1, 1, 1, 9 | 19 | 26 | 24 | 187 | 0 |
+| 0.25, 0.25, 0.25, 0.25 | 0 | 0 | 0 | 0 | 256 |
+| 0.5, 0.5, 1, 2 | 0 | 0 | 256 | 0 | 0 |
+| 1, 1, 2, 4 | 45 | 27 | 60 | 124 | 0 |
+
+`{실측}` Windows 정식판과 Windows BDS 1.26.71.1, 실험 기능 끔, 블록 형식 1.20.80, 피처 형식 1.21.40에서 확인했다. `minecraft:cardinal_direction`을 노출한 별도 블록은 회전을 켰을 때 4방향, 껐을 때 남쪽만 나왔고 두 조건 모두 네 숫자 상태가 나왔다. [실험 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#statepool)에는 `placeFeature`로 조건마다 2,048번 시도한 결과도 있다. 실제 꽃의 생존 조건과 부착면에 따른 자동 회전은 따로 확인해야 한다.
+
+import Outcrop from '@site/src/examples/Outcrop.mdx';
+
+### 지면을 따라 이어지는 바위 군집
+
+새 청크에 높이 1~3칸짜리 바위를 흩어 놓으려면 **월드 좌표로 높이를 정하고 첫 돌에서만 바닥을 검사한다.** 구조물 파일, 스크립트, 실험 기능 없이 행동 팩의 피처와 피처 룰로 만들 수 있다.
+
+![모래 언덕의 경사를 따라 조약돌과 이끼 낀 조약돌이 한 층에서 세 층으로 쌓인 모습](/img/design/addon-runtime/rockpatch-ridge.png)
+
+1. `final_pass` 룰에서 X와 Z를 각각 `fixed_grid`의 `[0,15]`로 두고 256번 돈다. 계산 순서는 `xzy`, Y는 `q.heightmap(v.worldx, v.worldz)`다. 청크마다 X와 Z를 0~15로 되감아서 노이즈를 뽑으면 같은 무늬가 반복된다.
+2. 아래 식으로 높이 H를 구한다. H가 0이면 건너뛰고, 1 이상이면 `aggregate_feature`를 한 번 호출한다. `early_out`은 `first_failure`, 첫 번째 피처는 바닥돌, 두 번째는 윗돌이다. `may_replace`는 양쪽 모두 공기만 허용한다.
+3. 바닥돌의 `may_attach_to.bottom`에 흙, 잔디 블록, 모래처럼 허용할 지면을 넣는다. `q.heightmap`만으로는 물을 걸러내지 못했다. 윗돌은 H−1번만 시도한다. 아래는 [예제 팩 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/outcrop.mjs)의 `aw:cap`을 놓는 파일이다.
+
+<Outcrop />
+
+**`fixed_grid`에서 1칸 위부터 쌓으려면 `[0,2]`와 `grid_offset: 1`을 함께 쓴다.** `[1,2]`를 두 번 돌린 공중 대조군은 16,384곳 모두 상대 높이 0과 1에 놓였다. 0에는 이미 바닥돌이 있어 윗돌 한 개가 빠진다. `{코드}` 이 경로는 하한을 더한 값을 범위 길이로 나눈 나머지를 사용한다.
+
+| 배치 조건 | 1층 | 2층 | 3층 | 바로 밑이 물인 열 |
+| --- | ---: | ---: | ---: | ---: |
+| 지면 검사 생략 | 1,272 | 504 | 158 | 236 |
+| 모든 층에 지면 검사 | 1,450 | 0 | 0 | 0 |
+| 첫 돌만 검사, 윗돌 `[1,2]` | 955 | 495 | 0 | 0 |
+| 첫 돌만 검사, 윗돌 `[0,2]`와 오프셋 1 | 955 | 360 | 135 | 0 |
+
+`{실측}` Windows 정식판 및 Windows BDS 1.26.71.1, 시드 122871, 피처 형식 1.21.40, 룰 형식 1.13.0. 네 구역 16,384열에서 최상단부터 연속된 돌을 셌다. 오프셋 방식과 높이 +1·+2를 각각 지정한 방식의 열별 층수가 같았다. 스크립트를 뺀 팩으로 전용 서버의 모래 위 세 지점에서도 각각 세 층을 확인했다.
+
+**시드를 바꿔도 바위 후보 무늬가 그대로일 수 있다.** BDS에서 시드를 −122871로 바꾸자 같은 X·Z의 노이즈로 구한 높이 16,384개는 모두 같았고, 실제 돌이 보인 열은 1,450개에서 758개로 줄었다. 지형과 장애물도 결과에 영향을 준다. 이 실험은 지표 장식만 다룬다. 생성 속도와 다른 팩을 함께 쓸 때의 결과는 측정하지 않았다. [재현 절차와 사진](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#rockpatch)
+
+#### 일반 돌에만 붙이기
+
+`may_attach_to.bottom`의 `"minecraft:stone"`은 시험대에서 일반 돌, 화강암, 섬록암, 안산암, 그리고 세 암석의 윤나는 변형까지 **일곱 종류**에 붙었다. `states: {}`도 같았다. 일반 돌 하나만 원한다면 이 빌드에서는 `bottom` 배열에 `{"name":"minecraft:stone","states":{"stone_type":"stone"}}`을 넣거나, `may_not_attach_to.bottom`에 나머지 여섯 블록을 열거할 수 있다.
+
+`{실측}` 피처 형식 1.21.40과 1.26.70에서 15종 바닥을 비교했다. 두 방법 모두 고정 시험대에서는 일반 돌만 통과했다. **자연 생성 뒤에 보이는 바닥은 달라질 수 있다.** BDS의 자갈 한 지점에서는 두 방법 모두 돌이 남았다. 판정 순간의 바닥과 생성 직후의 바닥이 달랐는지는 확인하지 못했다.
+
 ## 5. 지형 변형과 바닐라 생성 수정/제거
 
 ### 지형
@@ -226,10 +286,38 @@ Windows BDS 1.26.71.1의 `CoordinateRange` 단일 축 평가기를 정적 분석
 
 ## 7. 구조물 파일과 structure_template_feature
 
+import CityTiles from '@site/src/examples/CityTiles.mdx';
+
+### 도시를 조각으로 나눠 다른 월드로 옮기기
+
+기존 `.mcworld`의 건물을 애드온에 넣으려면 **가로와 깊이를 각각 64칸씩 끊어 저장하고, 조각별 파일과 좌표 계산 코드를 행동 팩에 넣는다.** 가로 201칸, 깊이 301칸이면 4열 × 5행이다. 마지막 조각은 9×45칸만 옮긴다. 경계 밖을 공기로 채우면 옆 건물을 지울 수 있다.
+
+`{실측}` Windows 정식판과 Windows BDS 1.26.71.1의 오버월드에서 `/structure save`, `createEmpty`, `createFromWorld`를 비교했다. X와 Z는 각각 64칸까지, Y는 차원의 높이인 384칸까지 저장됐다. 65×1×1과 1×1×65, 1×385×1은 모두 실패했다. 양 끝점을 받는 API에서는 작은 쪽에 길이에서 1을 뺀 값을 더해 끝점을 구한다. 빈 구조물 생성에는 길이를 그대로 준다.
+
+1. **월드와 팩을 백업한다.** 원본의 복사본과 목적지 시험 월드 각각에 안정 `@minecraft/server` 2.12.0을 쓰는 BP를 붙인다. [좌표 계산](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-plan.mjs)은 `scripts/city-plan.js`로, [저장과 배치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-tiles.js)는 `scripts/city-tiles.js`로 복사한다. 아래 두 함수를 필요에 따라 BP에 넣는다. **실험용 `cityrun.js`는 원본 자리에 시험 바닥을 깐다. 실제 건축물에는 쓰지 않는다.**
+2. 원본 복사본에서 크기와 최소 좌표를 바꾸고, 로드 후 쓰기 가능한 이벤트에서 `await saveCity()`를 한 번 호출한다. 20을 반환하면 저장 후 월드를 닫는다. `StructureSaveMode.World`는 월드에 기록한다. 팩으로 옮기려면 별도로 파일을 꺼낸다.
+3. PC에서 [추출 스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/city-export.py)를 아래처럼 실행한다. 입력은 닫은 월드의 폴더 또는 루트에 `db/`가 있는 `.mcworld`다. `targetBP`는 `manifest.json`이 있는 목적지 BP다. 마지막 두 수는 X와 Z의 블록 수다. 스크립트는 DB 사본에서 값을 읽어 `structures/awcity/p0_0.mcstructure`부터 새로 만든다. 이미 같은 폴더가 있으면 중단한다.
+4. 새 파일을 포함한 BP를 목적지에 적용한다. 이번에는 `await placeCity()`만 한 번 호출한다. 예제의 `1`은 시계 방향 90°다. 입력 좌표는 회전한 도시 전체의 최소 모서리다. `0`, `2`, `3`은 각각 원래 방향, 180°, 270°다. 단일 호출의 완료를 기다리고 예외가 나면 복사본에서 배치 상태부터 확인한다. 중간까지 놓인 조각은 자동 복구되지 않는다.
+
+<CityTiles />
+
+회전할 때는 조각 자체와 시작점 둘 다 옮긴다. 가로·깊이가 `X, Z`인 도시에서 조각의 원래 상대 위치가 `x, z`이고 실제 크기가 `w, d`라면 시작점은 다음과 같다.
+
+| 회전 | X 오프셋 | Z 오프셋 |
+| --- | --- | --- |
+| 0° | `x` | `z` |
+| 90° | `Z - z - d` | `x` |
+| 180° | `X - x - w` | `Z - z - d` |
+| 270° | `z` | `X - x - w` |
+
+`{실측}` [201×4×301 시험판과 경계 사진](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#city)에서 로컬과 접속자가 없는 BDS 사이로 파일을 서로 옮겼다. 환경별로 네 방향을 합친 바닥 242,004칸이 모두 일치했다. 단일 상자 80개의 방향, 내용물 수량과 이름도 맞았다. `structure_void` 자리는 기존 청금석 블록이 남고 일반 공기 자리는 비었다. 같은 틱에 틱 영역을 지우고 다시 만든 BDS 예비 시험 2회는 여섯 조각에서 진행이 멈췄다. 예제는 한 번에 한 영역만 쓰고 제거 후 다음 틱에 새 영역을 만든다.
+
+**범위**는 좌표를 정해 스크립트로 배치하는 경우다. 자연 생성, 실제 고층 건물의 처리 비용, 커스텀 블록 의존성, 경계에 걸친 큰 상자 및 엔티티 복원은 확인하지 않았다. 엔티티는 저장과 배치에서 모두 제외했다.
+
 ### .mcstructure
 
 - 위치는 `structures/<namespace>/<name>.mcstructure`이고 식별자는 `namespace:name`이다. 네임스페이스 폴더가 없으면 `structure not found`가 나지만 지그소는 하위 폴더도 찾는다. 로드는 `/structure load ns:name`이나 스크립트 `world.structureManager`로 한다. 파일명에 공백을 쓰지 않는다. 바닐라 구조물을 재현할 때는 `structures/` 아래 다른 폴더에 둔다.
-- 구조 블록 저장은 최대 64x64x64다. mcstructure 최대는 64x384x64이지만 성능상 16x16 중앙 배치가 낫다. 약 35x64x50 구조물은 structure_template_feature로 전혀 생성되지 않았고 약 32x35는 생성됐다(미해결). 더 크면 지그소 조각으로 나눈다.
+- 정식판 1.26.71.1의 명령과 Script API에서 확인한 저장 한도는 [도시 분할 실험](#city-tiles)을 참고한다. 구조 블록 편집 화면은 별도 확인이 필요하다. 자연 생성 피처는 청크 경계도 고려한다. 16×16 안에 맞춰 중앙에 배치하는 방법이 있다. 약 35×64×50은 structure_template_feature로 생성되지 않았고 약 32×35는 생성됐다는 사례가 있다(미해결). 큰 구조물을 자연 생성하려면 지그소 조각으로 나누는 방안도 검토한다.
 - structure void는 `/give @s structure_void`로 얻는다. 구조물에 공기 대신 void를 저장해야 기존 블록과 지형이 비치고 나무가 덮어쓰지 않는다. 일반 공기는 물/물잠김 블록을 교체한다. .mcstructure는 void를 저장하지 않는다(팔레트 밖 index -1). 구조물 로드는 기존 블록(잎 포함)을 교체하며 void인 곳만 기존 블록이 남는다.
 - 구조물 루트: 구조물 파일과 루트 테이블은 하위 폴더에 둘 수 있다(루트 경로는 `loot_tables/`로 시작). 같은 이름으로 구조 블록이 월드에 저장한 루트 없는 사본이 BP 것보다 우선하므로 `/structure delete <name>` 후 다시 로드한다. 상자 루트는 NBT 편집, 지그소 processor, 무작위 루트 도구로 넣는다. 항아리 루트도 같은 processor 방식이다.
 - 타일 엔티티 NBT: trial spawner, vault, suspicious sand 루트는 타일 엔티티라 구조 편집기로 구조물 NBT를 편집한다. vault의 `state_updating_resumes_at`은 0으로 둔다. 지그소 processor로 suspicious sand 루트도 설정할 수 있다. 커스텀 타일 엔티티가 없어 완전 커스텀 trial spawner 블록은 만들 수 없다.

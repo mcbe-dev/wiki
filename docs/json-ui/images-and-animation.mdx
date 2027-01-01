@@ -6,6 +6,7 @@ sources:
   - minecraft-changelog-26-70
   - repo-guide
   - bedrock-samples
+  - ms-learn
   - bedrock-wiki
   - private-research
   - netease-mcdocs
@@ -166,6 +167,43 @@ Windows 1.26.71.1에서 조건별 3회 측정했다. 픽셀 맞춤을 끄고 같
 ## 폼 토글 상태로 애니메이션 다시 재생하기 `{실측}`
 
 모달 폼이 열린 채로 토글을 켤 때마다 애니메이션을 처음부터 다시 돌리려면, 애니메이션 컨트롤을 팩토리 셀 안에 두고 셀 수를 토글 상태로 정한다. 바닐라 토글의 상태(`#custom_toggle_state`, `collection_index` 0)를 `collection_panel` 팩토리의 `#collection_length = (#toggle_state * 1)`로 넘기면, 켜질 때 셀이 새로 만들어져 그 안의 alpha 애니메이션(`disable_anim_fast_forward`)이 처음부터 돌고, 꺼질 때 셀이 없어져 처음 상태로 돌아간다. 꺼진 상태에 보일 컨트롤은 `(not #toggle_state)`로 따로 둔다. 키보드로 토글을 켜고 끄기를 되풀이해도 매번 다시 재생됐다(Windows 1.26.70.3, 2026-12-09). 슬라이더 값마다 자세를 고르는 예제는 `#custom_slider_text`를 잘라 미리 만든 자세 중 하나를 보이는 방식이다(끌기는 재지 못했다).
+
+## Emberclock
+
+**경험치 막대 위에 움직이는 불꽃 하나를 표시하려면** 세로로 이어 붙인 PNG 한 장을 `image`의 `uv`에서 재생한다. [Emberclock 두 판의 소스와 제작 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/emberclock)를 제공한다. 둘 다 리소스 팩 하나로 동작한다. 플레이어에 불을 붙이거나 피해를 주는 동작은 없다.
+
+| 알림 위치를 유지하는 왼쪽 배치 | 두 줄짜리 아이템 이름과 중앙 배치 |
+| --- | --- |
+| ![막대 왼쪽 끝 옆의 불꽃과 철 검](/img/rendering/emberclock/edge.png) | ![액션바와 철 검 이름, 불꽃, 레벨 123이 위에서부터 차례로 보인다](/img/rendering/emberclock/stack-ko.png) |
+
+- `EmberclockEdge.mcpack`은 막대 왼쪽 위에 붙는다. 아이템 이름과 액션바의 위치를 그대로 둔다.
+- `Emberclock.mcpack`은 레벨 숫자 위에 붙는다. [아이템 이름의 세로 스택](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L1984-L2089) 아래에 XP 막대가 보일 때만 20 UI 단위를 띄운다. 액션바 위치도 항상 32 UI 단위 더 높아진다. 갑옷을 입고 마법 두 가지를 붙이자 [세 줄 이름과 액션바가 다시 겹쳤다](/img/rendering/emberclock/three-lines.png). 두 판은 한 번에 하나만 적용한다.
+
+아래는 왼쪽 배치의 `ui/hud_screen.json`에서 [기본 XP 패널](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L133-L209)을 수정하는 부분이다. 16×16 프레임 여덟 장을 위에서 아래로 붙여 `textures/ui/emberclock.png`에 16×128 이미지로 저장한다. [바닐라 애니메이션](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L6344-L6352)처럼 별도 정의를 두고, 이미지의 `uv`로 연결한다. 패널 폭은 0으로 둬서 자식 폭의 합 `100%c`에 불꽃 폭이 더해지지 않게 한다.
+
+**왼쪽 끝을 고정하려면 `empty_progress_bar`에 붙인다.** 그 부모는 레벨 숫자의 폭도 더한다. 처음에 부모 왼쪽을 기준으로 삼았더니 레벨 0에서 123으로 바꿀 때 아이콘이 36픽셀 왼쪽으로 움직였다. 막대 자체에 붙이자 두 레벨에서 모두 아이콘 왼쪽이 X=519, 막대 왼쪽이 X=599였다. 클라이언트 1930×1094, GUI 480×266 기준이다.
+
+import Emberclock from '@site/src/examples/Emberclock.mdx';
+
+<Emberclock />
+
+### 시트 전체가 보일 때
+
+![왼쪽부터 원본, 방향 생략, 세 가지 frame_step, 네 칸 지정, uv_size 생략, 가로 시트](/img/rendering/emberclock/lab-3.png)
+
+Windows 정식판 1.26.71.1, 실험을 끈 새 로컬 월드, 키보드와 마우스에서 한 화면에 여덟 조건을 나란히 두었다. [실측 파일](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/emberclock.json)에 29회 표본을 기록했다. [비교 화면](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/emberclock)은 자세별로 한 장씩 남겼다.
+
+| 화면에서 보인 결과 | 먼저 확인할 값 |
+| --- | --- |
+| 불꽃 여덟 개가 세로로 나열됨 | `strip`은 `uv`와 `uv_size` 없이 시트 전체를 그렸다. |
+| 얇은 조각 또는 공백 | `default`는 세로 시트에 `orientation`을 생략했다. `vertical`을 명시한다. |
+| 두 개씩 표시 | `count4`는 높이 128을 네 칸으로 나눴다. 한 칸 높이가 16이면 `frame_count`는 8이다. |
+| 불꽃이 안 보임 | `noSize`는 `uv_size`를 뺐다. 이 예제에는 `[16, 16]`을 넣는다. |
+| 1, 16, 37에서 같은 자세 | `step` 세 칸은 `frame_step`만 다르다. 가로로 이어 붙이고 방향을 바꾼 `across`까지 매번 같은 자세였다. |
+
+[갱신 코드](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/emberclock.md)에서도 선택한 축의 길이를 프레임 수로 나누고 반대쪽 길이는 유지하는 경로를 확인했다. `fps: 8`은 설정값이다. 캡처 시각으로 재생 속도를 측정하지 않았다.
+
+중앙 배치에서 레벨 0과 123 모두 불꽃이 움직였다. [HUD 명령](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable)으로 `/hud @s hide progress_bar`를 실행하면 [불꽃도 사라지고](/img/rendering/emberclock/hide-xp.png), `/hud @s reset progress_bar`로 복원한 뒤 `/hud @s hide hotbar`를 실행하면 [불꽃은 남았다](/img/rendering/emberclock/hide-bar.png). 크리에이티브와 F1로 HUD를 숨긴 상태에서는 보이지 않았다. 모바일, 터치, 원격 서버, 탑승, 위치 표시줄과 다른 HUD 팩을 함께 쓴 경우는 미확인이다.
 
 ## Aseprite 스프라이트 애니메이션(Bedrock Wiki 원문)
 

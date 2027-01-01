@@ -1,0 +1,42 @@
+```json
+{
+  "minecraft:projectile": {
+    "inertia": 1,
+    "gravity": 0,
+    "power": 1,
+    "isolated_physics": true,
+    "multiple_targets": true,
+    "on_hit": {}
+  }
+}
+```
+
+```js
+import { Player, system, world } from "@minecraft/server";
+
+const active = new Map();
+
+export function track(shot, pulse) {
+  const id = shot.id;
+  active.set(id, pulse);
+  system.runTimeout(() => active.delete(id), 62);
+}
+
+function finish(event) {
+  const id = event.projectile.id;
+  const pulse = active.get(id);
+  if (!pulse) return;
+  active.delete(id);
+  if (event.projectile.isValid) event.projectile.remove();
+  pulse(event.location, event.dimension);
+}
+
+world.afterEvents.projectileHitEntity.subscribe(event => {
+  if (!active.has(event.projectile.id)) return;
+  const target = event.getEntityHit().entity;
+  if (!(target instanceof Player) || target.hasTag("aw_quietmark")) return;
+  finish(event);
+});
+
+world.afterEvents.projectileHitBlock.subscribe(finish);
+```

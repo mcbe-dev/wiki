@@ -17,6 +17,7 @@ sources:
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
 import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+import SiftPickup from '@site/src/examples/SiftPickup.mdx';
 
 ## 이벤트의 네 갈래
 
@@ -266,7 +267,54 @@ Windows 정식판 1.26.71.1의 로컬 크리에이티브에서 실험 기능을 
 
 ## after 이벤트 처리 순서
 
-같은 틱에 발생한 after 이벤트는 엔진이 정한 고정 순서로 전달된다. Mojang의 순서표(bedrock-samples의 `engine-after-events-ordering.json`)는 모듈 버전별 목록이며, 예를 들어 1.3.0에서는 `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave` 순이고, 1.4.0에서는 `ScriptEventCommandMessage`가 가장 앞에 오고 `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, 아이템 사용 계열, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit`, `TripWireTrip`이 이어진다(출처: bedrock-samples).
+한 번에 처리할 after 이벤트 종류에는 엔진이 정한 순서가 있다. 이 표만으로 같은 틱 안의 타이머와 나중에 들어온 이벤트의 순서까지 판정할 수는 없다. Mojang의 순서표(bedrock-samples의 `engine-after-events-ordering.json`)는 모듈 버전별 목록이며, 예를 들어 1.3.0에서는 `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave` 순이고, 1.4.0에서는 `ScriptEventCommandMessage`가 가장 앞에 오고 `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, 아이템 사용 계열, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit`, `TripWireTrip`이 이어진다(출처: bedrock-samples).
+
+import Cadence from '@site/src/examples/Cadence.mdx';
+
+### after 이벤트와 주기 콜백 중 무엇이 먼저 실행되나
+
+**`world.afterEvents`가 항상 먼저 실행된다고 가정하면 안 된다.** 예를 들어 레버 조작을 기록하는 `after`와, 그 기록을 처리하는 `runInterval`이 있다면 이미 돌고 있는 타이머는 현재 틱의 기록을 보지 못할 수 있다. 반대로, 이벤트 안에서 새로 예약한 작업은 같은 틱에 실행될 수 있다.
+
+[Scripting V2 실행 순서](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/v2-overview?view=minecraft-bedrock-stable)에는 틱이 끝나기 전에 시스템 작업과 after 이벤트를 반복 처리하고 중간에 프로미스도 처리하는 과정이 나온다. [System.run 문서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/system?view=minecraft-bedrock-stable)는 부하에 따라 같은 틱이나 다음 틱 실행이 보장되지 않는다고 설명한다. Windows 정식 1.26.71.1의 로컬 1인 월드 두 개에서 측정했다. 각 월드는 실험을 끄고 측정 BP와 RP 한 쌍, 안정판 `@minecraft/server` 2.12.0만 썼다.
+
+| 입력 | 기존 1틱 타이머 3개보다 앞선 콜백 | 세 타이머 뒤에 온 콜백 |
+| --- | --- | --- |
+| 레버 조작 16회 | `beforeEvents.playerInteractWithBlock` | `leverAction`, `afterEvents.playerInteractWithBlock` |
+| 돌 파괴 16회, 설치 16회 | `beforeEvents.playerBreakBlock` | `afterEvents.playerBreakBlock`, `afterEvents.playerPlaceBlock` |
+| 눈덩이 16회 | `beforeEvents.itemUse` | `entitySpawn`, `afterEvents.itemUse`, `projectileHitBlock` |
+| 취소한 레버 조작 16회 | `beforeEvents.playerInteractWithBlock` | 두 레버 after 모두 0회 |
+
+표는 각 콜백이 **실제로 도착한 틱**의 순서다. 발사와 충돌의 틱은 다를 수 있다. 타이머는 구독 전, 구독 후, 각 시험 시작 때 하나씩 등록했고 `system.run`으로 반복하던 함수도 같은 쪽에 있었다. 취소 때 한 조작에 추가로 온 before도 원본에 남겼다. 별도 `/scriptevent` 16회의 수신은 `system.afterEvents`이며 모두 기존 타이머 뒤였다.
+
+![레버의 before, leverAction, after 8회와 기존 타이머가 먼저 실행된 횟수](/img/design/addon-runtime/cadence/order.png)
+![취소한 레버에서 after 두 종류 모두 0회](/img/design/addon-runtime/cadence/cancel.png)
+
+첫 줄은 이벤트 종류와 횟수다. `I first`는 기존 타이머 A가 앞선 횟수, `Run +0`과 `T0 +0`은 해당 콜백에서 등록한 `run`과 `runTimeout(…, 0)`이 같은 틱에 실행된 횟수다.
+
+**새 타이머는 첫 호출과 반복 간격을 구분한다.** 추가로 8번 레버를 켜고 끄며 `leverAction` 안에서 각 주기를 등록했다. 아래는 등록한 틱을 0으로 놓고 세 번 실행된 시점이다.
+
+| 호출 | 1회 | 2회 | 3회 |
+| --- | ---: | ---: | ---: |
+| `runInterval(fn, 0)` | 0 | 1 | 2 |
+| `runInterval(fn, 1)` | 1 | 2 | 3 |
+| `runInterval(fn, 2)` | 2 | 4 | 6 |
+
+[타이머 안내](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/system-run-guide?view=minecraft-bedrock-stable)에서 0과 1이 사실상 같다고 설명하는 부분은 이 빌드에서 반복 간격과 맞았다. 첫 호출은 달랐다. 같은 8회에서 `leverAction` → `run` → `applyDamage` → `beforeEvents.entityHurt` → 호출 반환 → `afterEvents.entityHurt` → 여기서 예약한 `run`까지 한 틱이었다. 피해를 주는 함수가 아직 실행 중일 때 들어온 before에서 다시 부른 `run`은 다음 틱이었다. 별도로 `run`, `runInterval(…, 9)`, `runTimeout(…, 0)`, `runTimeout(…, 1)`에서 직접 시작한 각 16회도 이 차이를 보였다. 그 안에서 예약한 `runTimeout`의 0·1·2는 각각 0·1·2틱 뒤에 왔다. 0으로 재귀 예약하면 한 틱을 빠져나가지 못할 수 있다.
+
+![피해 호출 중 before와 반환 후 두 after에서 예약한 run의 차이](/img/design/addon-runtime/cadence/relay.png)
+
+#### 같은 틱의 신호를 모아 한 번만 표시하기
+
+이 예제는 키와 `system.currentTick`별로 마지막 값과 횟수를 보관한다. 더 오래된 틱만 꺼내고 사용자 함수를 호출하기 전에 해당 틱을 제거한다. 따라서 처리 도중 들어오는 신호는 새 묶음으로 넘어간다. `deliver`는 동기 함수로 만들고 대상이 사라졌거나 청크를 읽을 수 없으면 해당 항목을 건너뛴다.
+
+<Cadence />
+
+[Cadence 데모 소스](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/cadence.js)는 플레이어·차원·블록 좌표를 키로 삼는다. `/scriptevent aw:cadence start` 후 60초간 레버를 누르면 두 신호를 한 번의 고리로 표시한다. `/scriptevent aw:cadence clear`로 멈춘다. 실측에서 24번 모두 두 신호를 한 번으로 합쳤고 처리 중 다시 넣은 신호는 그 다음 틱에 나왔다. 같은 키의 실제 조작 두 번도 같은 틱이면 합쳐진다. 횟수만큼 보상을 지급해야 한다면 각각의 동작을 식별할 수 있는 단일 신호를 고른다.
+
+![레버를 켤 때 플레이어에게 한 번만 보이는 고리](/img/design/addon-runtime/cadence/on.png)
+![레버를 끌 때 표시되는 다른 색의 고리](/img/design/addon-runtime/cadence/off.png)
+
+다른 모듈 버전, 원격 서버, 여러 팩의 구독 순서와 고부하 지연은 미확인이다. [실험 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#cadence) · [틱별 원본](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/cadence.json) · [타이머 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/cadence.md)
 
 ## 안정판 before 이벤트와 전리품 읽기
 
@@ -303,6 +351,201 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 `{코드}` 예제의 타입 검사는 안정판 33개 중 2.5.0–2.12.0에서 통과했다. [두 구독 조건](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingeventoptions?view=minecraft-bedrock-stable)을 함께 지정하면 둘 다 만족해야 한다. [입력 절차·화면·틱별 원자료](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#swing)
 
 다른 자세의 눈높이, 모바일 터치, 원격 서버에서의 이벤트 순서와 초당 입력 상한은 확인하지 않았다.
+
+import Plectrum from '@site/src/examples/Plectrum.mdx';
+
+### 핫바에서 철퇴를 선택할 때만 소리 내기
+
+**새로 선택한 칸의 아이템을 확인한 뒤 그 플레이어에게 소리를 보낸다.** 행동 팩만 있으면 된다. [선택 변경 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerhotbarselectedslotchangeafterevent?view=minecraft-bedrock-stable)의 `itemStack`은 빈칸이면 없을 수 있다. 내 아이템을 쓰려면 `minecraft:mace`를 해당 식별자로 바꾼다.
+
+<Plectrum />
+
+**이미 철퇴를 들고 접속한 사람을 구분한다.** 실험용 팩에서 생성 여부를 확인하지 않고 바로 구독하니 [3번 칸의 철퇴를 복원할 때](/img/design/addon-runtime/plectrum-return-third.jpg) 두 번 모두 `playerSpawn`보다 먼저 1번에서 3번으로 선택이 바뀌었다. 키를 누르기 전이었다. [1번 칸에 철퇴를 든 채 다시 접속하면](/img/design/addon-runtime/plectrum-return-first.jpg) 선택 이벤트가 없었다. 위 예제는 생성된 플레이어만 `ready`에 넣는다. 별도 [체험판에서 3번 칸을 복원하면](/img/design/addon-runtime/plectrum-demo-return.jpg) 재생 요청이 없었고 직접 철퇴를 다시 선택하면 소리가 났다.
+
+| 한 일 | 선택 이벤트와 소리 |
+| --- | --- |
+| [빈손에서 2번 철퇴로](/img/design/addon-runtime/plectrum-first.jpg) | 소리 한 번. [같은 키를 다시 누르면](/img/design/addon-runtime/plectrum-repeat.jpg) 이벤트도 소리도 없었다. |
+| [2번 철퇴에서 3번 철퇴로](/img/design/addon-runtime/plectrum-another.jpg) | 같은 종류의 다른 아이템으로 넘어가도 한 번 더 울렸다. |
+| [막대기](/img/design/addon-runtime/plectrum-stick.jpg) 또는 [빈칸](/img/design/addon-runtime/plectrum-empty.jpg) 선택 | 이벤트는 왔다. 소리는 없었다. |
+| [휠로 철퇴 선택](/img/design/addon-runtime/plectrum-wheel-in.jpg) 후 [빈칸으로 복귀](/img/design/addon-runtime/plectrum-wheel-out.jpg) | 철퇴에 들어갈 때만 소리가 났다. |
+| 선택한 칸에 명령으로 [철퇴 넣기](/img/design/addon-runtime/plectrum-fill.jpg)와 [꺼내기](/img/design/addon-runtime/plectrum-vacate.jpg) | `playerInventoryItemChange`가 왔다. 선택 이벤트와 소리는 없었다. |
+
+표의 칸 번호는 키보드처럼 1부터 9까지다. 스크립트와 명령에서는 0부터 8까지다. 2, 3, 2, 1, 3을 연달아 누르면 철퇴를 고른 네 번 모두 재생 요청이 왔다. 같은 종류끼리 바꿀 때도 울리므로 연속 재생을 피하려면 조건을 더 둔다.
+
+**재생 요청을 실제 출력과 구분한다.** 정지한 채 [체험판의 철퇴를 선택했을 때](/img/design/addon-runtime/plectrum-demo-first.jpg)와 같은 `note.pling`을 직접 호출했을 때 게임 오디오 세션의 피크가 모두 0.0666이었다. 음량 0과 등록하지 않은 소리 이름도 반환값과 `PlaySound` 패킷은 있었지만 피크는 0이었다. 재접속 중에는 메뉴 클릭과 구별되는 철퇴 소리를 확인하지 못했다.
+
+Windows 정식판 1.26.71.1 로컬 평지에서 실험 기능을 끄고 정식 `@minecraft/server` 2.12.0으로 확인했다. 실행 중 스크립트를 다시 불러오면 `ready`가 초기화되므로 이미 접속한 플레이어는 다시 생성돼야 한다. 모바일, 원격 멀티플레이와 스피커에서 들리는 크기는 확인하지 않았다. [팩 생성과 시험 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#plectrum)
+
+import HoldTag from '@site/src/examples/HoldTag.mdx';
+
+### 버튼을 누르는 동안만 태그 붙이기
+
+**점프 키를 누를 때만 충전하려면 기존 점프 입력을 읽는다.** 아래 코드를 행동 팩의 `scripts/main.js`에 넣으면 점프에 `aw_jump`, 웅크리기에 `aw_sneak`가 붙는다. 한 가지만 쓰려면 `bindings`에서 다른 줄을 지운다. 기본 점프·웅크리기 동작도 그대로 작동한다.
+
+<HoldTag />
+
+효과를 줄 때 `player.hasTag("aw_jump")`로 검사한다. 기존 태그가 남을 수 있어 스폰 시 지우고, 매 틱 접속한 각 플레이어의 입력과 태그가 다를 때만 고친다. 두 이름은 이 팩 전용으로 쓴다. 다른 팩도 같은 태그를 바꾸면 서로 덮어쓴다.
+
+**새 월드에서 확인하기.** 위키 저장소에서 의존성을 설치한 뒤 `node trials/addon-runtime/holdtag.mjs hold-demo`를 실행한다. 새로 생긴 `hold-demo/HoldTag.mcpack`을 열어 행동 팩 하나만 활성화한다. 점프 키를 누르면 액션바에 `Jump ON`, 놓으면 `Jump OFF`가 뜬다. 다른 액션바가 있다면 `main.js`에서 `holdtag-meter.js`를 불러오는 줄을 뺀다. 이 초보용 팩은 기존 HUD를 유지한다.
+
+| 기본 점프 키를 누르는 중 | 키를 놓은 뒤 |
+| --- | --- |
+| ![점프 태그만 켜진 액션바](/img/design/addon-runtime/holdtag-starter.jpg) | ![두 태그가 모두 꺼진 액션바](/img/design/addon-runtime/holdtag-off.jpg) |
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 크리에이티브, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. 위 화면은 행동 팩만 켠 월드다. 별도 시험 월드에서는 행동 팩 하나와 HUD 리소스 팩 하나를 켜고 매 틱 두 태그와 버튼 상태를 함께 기록했다.
+
+| 입력 | 관찰한 결과 |
+| --- | --- |
+| 점프 → 웅크리기 → 점프 해제 → 웅크리기 해제 | 점프만 → 둘 다 → 웅크리기만 → 둘 다 꺼짐 |
+| 누른 채 인벤토리 열기 | 두 키를 따로 시험했다. 키를 놓기 전에 `Released`가 왔다. 계속 누른 채 창을 닫아도 태그는 꺼져 있었다. |
+| 웅크린 채 저장하고 나간 뒤 키를 놓고 재입장 | 첫 갱신 직전에 `aw_sneak`가 남아 있었다. 같은 틱에 입력과 맞춰 지웠다. |
+| 점프를 짧게 6번 누르기 | 눌림 이벤트는 6회, 태그가 켜진 구간은 5개였다. 한 번은 같은 틱에 눌림과 해제가 모두 왔다. |
+
+짧은 탭도 세려면 [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)을 구독해 `button === InputButton.Jump`이고 `newButtonState === ButtonState.Pressed`일 때 한 번 처리한다. [`getButtonState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getbuttonstate)는 조회 시점의 값이다.
+
+#### 직접 만든 HUD 버튼도 같은 신호를 보낼까?
+
+`{실측}` HUD의 `button.menu_select`를 `button.jump`에 연결한 버튼을 마우스로 눌렀다. 파란 눌림 표시와 초록 밑줄이 나타났지만 플레이어 입력 이벤트는 0회였고 태그도 꺼져 있었다. `button.sneak`와 임의 ID도 같았다. 같은 화면의 핫바 버튼으로는 실제 선택이 1 → 8 → 5번 칸으로 바뀌었다. 밑줄은 해당 UI 이벤트를 한 번 받았다는 표시다.
+
+| 게임에서 점프 키를 누른 경우 | 메뉴로 설정한 HUD에서 Jump를 클릭한 경우 |
+| --- | --- |
+| ![점프 키를 눌러 Jump ON 표시](/img/design/addon-runtime/holdtag-control.jpg) | ![HUD의 Jump가 파란색이고 태그는 OFF](/img/design/addon-runtime/holdtag-click.jpg) |
+
+마우스 클릭을 받으려고 HUD를 메뉴로 설정하자 일반 점프·웅크리기 키도 잡히지 않았다. 그래서 **게임 키가 작동하는 HUD에서도** 숫자 2를 `button.jump`로 보냈다. 밑줄만 켜졌고 같은 월드의 실제 점프 키에서는 태그가 켜졌다. 핫바 칸 변경은 버튼을 놓은 시점을 알려 주지 않는다.
+
+`{문서}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable)에는 `Jump`와 `Sneak`만 있다. 터치의 웅크리기는 길게 눌러도 1틱 이하로 보고되므로 손가락을 뗀 시점을 추적할 수 없다. 모바일 터치와 원격 서버는 실측하지 않았다. [재현 절차와 틱별 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD 처리기와 스크립트 조회 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
+
+## 구르기, 장애물 넘기, 벽 오르기
+
+`{실측}` Windows 정식판 1.26.71.1에서 실험 기능을 끈 로컬 생존 월드와 `@minecraft/server` 2.12.0, 자체 BP·RP 한 쌍을 사용했다. `/give @s aw:grip 1`로 지급한 아이템을 주 손에 들고, 발판 가운데 멈춰 수평으로 동서남북 중 한 방향을 본다. 스태미나 6으로 시작한다. 키보드로 측정했다.
+
+| 지형과 입력 | 이동과 소모량 | 실측 화면 |
+| --- | --- | --- |
+| 평지에서 웅크리기 | 10틱 동안 앞으로 두 칸 구르고 2 소모 | ![파란 발판에서 흰 발판으로 구르는 중](/img/design/addon-runtime/foothold/roll-act.png) |
+| 바로 앞 한 칸 장애물에서 점프 | 16틱 동안 건너편까지 두 칸 이동하고 3 소모 | ![장애물 위를 통과하는 중](/img/design/addon-runtime/foothold/vault-act.png) |
+| 바로 앞 높이 두 칸 벽에서 점프 | 14틱 동안 한 칸 전진해 벽 위에 서고 4 소모 | ![두 칸 벽 위에서 종료](/img/design/addon-runtime/foothold/climb-end.png) |
+
+**버튼 하나당 동작을 한 번만 시작한다.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)의 `Pressed`만 모으고, 첫 입력에서 두 틱 지난 뒤 한 동작을 선택한다. 같은 틱에 점프와 웅크리기가 들어오자 점프를 우선한 코드가 장애물 넘기 한 번만 실행했다. 웅크리기를 1.9초 유지했을 때도 구르기는 한 번이었다. [터치의 웅크리기 입력](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable#sneak)은 짧게 들어올 수 있어 키를 놓는 시점까지의 길이에 의존하지 않았다.
+
+| 이동 중 재입력 | 끝난 지 6틱 뒤 재입력 | 남은 스태미나 1로 벽 오르기 |
+| --- | --- | --- |
+| ![busy 표시](/img/design/addon-runtime/foothold/roll-next.png) | ![cooldown 표시](/img/design/addon-runtime/foothold/roll-cooldown.png) | ![stamina 표시](/img/design/addon-runtime/foothold/low-energy.png) |
+| 새 동작 없음 | 14틱 중 8틱 남아 거절 | 4가 필요해 거절 |
+
+이동을 처음 한 틱에만 비용을 차감한다. 마지막 이동이 끝나고 80틱 뒤에 1을 회복하고 그다음부터는 20틱마다 1씩 채운다. 시험에서 넘기 직후 1이던 값은 80, 100, 120, 140, 160틱 뒤 차례대로 2부터 6까지 올랐다. 이 숫자들은 예제의 규칙이다. 상태는 플레이어별로 분리하며 나가거나 스크립트를 다시 불러오면 사라진다.
+
+**입력 시점에 발이 이미 떠 있을 수 있다.** 같은 틱에 두 버튼을 누른 경우 `Jump`가 도착할 때 발의 Y는 64.42, 판정할 때는 65.001이었다. 두 틱 이내의 마지막 지상 좌표를 기준으로 [발판과 머리 위 공간](./entities-and-components.mdx#check-the-path-before-teleporting)을 검사한다. 거절해도 기본 점프는 이어질 수 있다.
+
+| 폭 한 칸 벽 가장자리 | 옆 칸도 같은 높이인 벽 | 이동 중 착지점이 막힘 |
+| --- | --- | --- |
+| ![발이 걸치는 쪽에 지지가 없어 거절](/img/design/addon-runtime/foothold/edge-stop.png) | ![두 칸 폭의 벽 위에 착지](/img/design/addon-runtime/foothold/edge-pass.png) | ![막힌 칸 앞에서 중단](/img/design/addon-runtime/foothold/close-stop.png) |
+| X=0.76에서 `edge`로 거절 | 같은 X에서 Y=66까지 오름 | 구르기 중 세 번째 이동 후 Z=1.1에서 중단 |
+
+첫 이동 전과 이후 매 틱에 경로를 다시 확인하고, `tryTeleport`로 한 지점씩 옮긴다. 아이템을 바꿨을 때는 두 번째 이동 지점에서 멈췄다. 중단해도 이미 이동한 거리와 쓴 스태미나는 유지한다. `playAnimation`은 자세만 바꾼다. 구르면서 한 칸 틈을 통과하거나, 세 칸 이상 되는 벽을 계속 타거나, 추락 피해를 상쇄하는 기능은 없다. 원격 멀티플레이와 터치 조작은 미측정이다.
+
+[이동 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [경로 판정](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [예제 만들기와 실측 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## 우클릭한 몹을 올가미로 당기기
+
+**아이템 JSON에는 컴포넌트를 연결하고, 조준과 넉백은 행동 팩의 스크립트에서 처리한다.** `player.getEntitiesFromViewDirection({maxDistance: 6})`은 적중 목록을 준다. 거리순으로 첫 항목의 `entity`를 꺼내고, `player.location`에서 `mob.location`을 뺀다. XZ 방향을 단위 길이로 만든 다음 당길 세기를 곱한다. 위쪽 힘은 [`applyKnockback`의 두 번째 인자](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)에 따로 넣는다.
+
+Windows 정식판 1.26.71.1의 로컬 평지에서 실험 기능을 끄고 BP와 RP 한 쌍, 안정판 `@minecraft/server` 2.12.0을 썼다. 아이템 형식은 1.26.70이다. `aw:lasso`의 `components`에 `"aw:cast": {}`, `"minecraft:interact_button": true`, `"minecraft:cooldown": {"category": "aw_lasso", "duration": 1}`을 넣었다. 다음은 이 아이템을 처리하는 스크립트다. 별도 모듈로 두면 진입점에서 `register()`를 한 번만 호출한다.
+
+import Lasso from '@site/src/examples/Lasso.mdx';
+
+<Lasso />
+
+**먼 대상과 가까운 대상은 같은 우클릭이 다른 이벤트로 왔다.** 서바이벌에서 5블록 앞 표적을 당기자 Z가 5.50에서 20틱 뒤 3.08이 됐다. 플레이어는 Z 0.50에 그대로 있었다. 재사용 시간이 끝난 뒤 같은 표적을 다시 우클릭하면 이번에는 `playerInteractWithEntity`가 와서 20틱 뒤 Z 2.29가 됐다. `onUse`만 둔 대조판은 가까워진 표적에서 이 두 번째 당기기를 놓쳤다. 크리에이티브에선 5블록에서도 근접 상호작용이 들어왔다. 고정 거리로 이벤트를 예측하기보다 둘을 받는다.
+
+- 아이템 사용 시 `beforeEvents.itemUse`에서 남은 시간이 0이었고 **`onUse`에 들어오자 이미 19틱**이었다. 여기서 양수이면 돌아가는 검사를 넣으면 첫 사용도 건너뛸 수 있다. 아이템 경로의 빠른 두 번 누르기 다섯 쌍 모두 `afterEvents.itemUse` 두 번에 `onUse` 한 번이었다. 양쪽에서 같은 힘을 또 주지 않는다.
+- 근접 경로에서는 올가미로 몹을 클릭했을 때만 원래 동작을 즉시 취소한다. `system.run`에서 대상과 손에 든 아이템, 남은 시간을 다시 확인하고 20틱을 직접 시작한다. 예약한 작업이 같은 틱에 실행되기도 했다. 두 번 빠르게 누른 두 쌍은 각 한 번만 당겼다. 예제는 이 동안 먹이 주기 같은 기본 상호작용도 막고, 빗나가거나 너무 가까워도 재사용 시간을 쓴다.
+- 표적 중심이 6.25블록 앞에 있어도 [적중 거리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityraycasthit?view=minecraft-bedrock-stable)가 5.77이어서 잡혔다. 6.5에서는 빗나갔다. 유리 뒤 표적은 진단용 `ignoreBlockCollision: true`에서만 보였다. 일렬이면 앞 표적만 당겼다. 예제는 첫 대상이 플레이어이거나 `mob` 패밀리가 아니면 그 뒤를 찾지 않는다.
+
+![올가미 사용 전 노란 선에 있는 세 표적](/img/design/addon-runtime/lasso/lassod-row-before.png)
+![청록색 표적만 흰 선 쪽으로 당겨졌다](/img/design/addon-runtime/lasso/lassod-row.png)
+
+**힘과 이동 거리를 구분한다.** 정지 표적에 수평 `{x: 0, z: -0.8}`, 수직 0.2를 주었다. 호출 직후 속도 조회가 0이어서 다음 틱의 위치 변화를 비교했다.
+
+| 같은 틱의 입력 | 저항 | 다음 틱 Z 변화 |
+| --- | ---: | ---: |
+| 넉백 한 번 | 0 | −0.32 |
+| 넉백 같은 방향 두 번 | 0 | −0.48 |
+| 두 번째 넉백만 반대로 | 0 | +0.16 |
+| 넉백 한 번 | 0.5 / 1 | −0.16 / 0 |
+| `applyImpulse` 한 번 | 0 / 0.5 / 1 | 모두 −0.80 |
+| `applyImpulse` 같은 방향 두 번 | 0 | −1.60 |
+
+이 조건의 저항 0에서는 **이전 수평 속도의 절반과 새 입력의 0.4배**를 더한 값에 맞는다. 수직 힘에 따라 공중에 있는 시간이 달라져 첫 틱 변화가 같아도 총 이동 거리는 달랐다. 예제의 1.6블록 정지선과 최대 세기 1.5는 가까이서 지나치는 일을 줄이기 위해 정한 값이다. `Cast`는 힘을 줬다는 뜻이다. 저항 1인 검은 표적은 그대로였다. 움직이는 동물은 클릭 전에 광선을 벗어나기도 했다.
+
+[재현 순서와 예제 팩 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [틱별 관측](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [수평 힘과 저항 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). 터치, 게임패드, 원격 멀티플레이와 다른 팩의 취소가 겹치는 경우는 미검증이다.
+
+## 이동 키 방향으로 짧게 대시하기
+
+**WASD를 구분할 때는 이동 입력을 읽고, 그 방향으로 밀 때는 플레이어가 보는 수평각까지 적용한다.** [`getMovementVector()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getmovementvector)의 반환형은 [`Vector2`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/vector2?view=minecraft-bedrock-stable)다. 여기서 `x`는 좌우, `y`는 전후다. `movement.z * 0.5`는 없는 값에 수를 곱한다. 실제 두 번의 대조 모두 `NaN` 오류가 났다.
+
+| 키보드 | 입력 x | 입력 y | yaw 0도에서 진행 | yaw 90도에서 진행 |
+| --- | ---: | ---: | --- | --- |
+| W | 0 | 1 | +Z | −X |
+| A | 1 | 0 | +X | +Z |
+| S | 0 | −1 | −Z | +X |
+| D | −1 | 0 | −X | −Z |
+| W+D | −0.707 | 0.707 | −X, +Z | −X, −Z |
+
+표의 오른쪽 두 열은 입력값으로 계산한 방향이다. 왼쪽 A가 양수다. 대각선은 두 성분의 부호를 모두 보고 판단한다. `x === 1`만 검사하면 W+A를 놓친다. W+S 또는 A+D를 동시에 누른 입력은 (0, 0)이었다. 정지 여부에만 관심이 있다면 두 성분으로 길이를 구한다. 이는 캐릭터가 벽에 막히거나 외부 힘으로 떠밀렸는지 판별하는 방법과 다르다.
+
+아이템 컴포넌트의 `onUse({ source })`에서 아래 `step(source)`를 호출한다. 예제 팩에서는 `/give @s aw:pace`로 받은 아이템을 손에 들고 이동 중에 우클릭한다. 멈춰서 사용해도 1초의 재사용 시간을 쓴다. `getRotation().y`는 각도라서 라디안으로 바꾼다. 입력 `y`에 앞 방향을, 입력 `x`에 왼쪽 방향을 곱해 더한 뒤 [`applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)에 보낸다. 위로 드는 힘은 별도로 0.15를 줬다.
+
+import Pace from '@site/src/examples/Pace.mdx';
+
+<Pace />
+
+**단순히 y를 z 자리에 넣으면 왜 옆으로 샐까?** W는 보는 방향과 무관하게 (0, 1)이었다. 이를 그대로 전달하면 항상 +Z에 힘이 생긴다. 아래는 yaw 90도에서 W로 이미 걷던 중 사용한 뒤 첫 틱의 위치 변화다. 순서를 뒤집은 두 번째 대조에서도 반올림한 값이 같았다.
+
+| 방법 | X 변화 | Z 변화 |
+| --- | ---: | ---: |
+| 걷기만 | −0.216 | 0 |
+| x와 y에 0.5만 곱해 X와 Z로 전달 | −0.157 | +0.200 |
+| 수평각을 반영 | −0.357 | 0 |
+
+![연두색 선을 바라보고 전진하면 Z에 양의 힘을 준다](/img/design/addon-runtime/pace/paceb-green.jpg)
+![90도 돌고 같은 전진 입력을 주면 X에 음의 힘을 준다](/img/design/addon-runtime/pace/paceb-blue.jpg)
+
+W, A, W+D를 45도 간격 여덟 방향에서 각각 시험했다. 24회 모두 첫 틱의 수평 이동이 계산한 방향과 맞았다. 시선을 위아래로 약 75도 돌려도 같은 yaw와 입력에서 수평 힘은 같았다. 화면의 X와 Z는 **요청한 힘**이다. 이미 걷고 있으므로 그만큼 이동한다는 뜻은 아니다. 호출 직후의 위치와 속도는 모두 그대로였다. 이동을 확인하려면 뒤따르는 틱도 읽는다.
+
+게임패드 입력 경로에서 90도를 바라보고 전진 0.5와 1을 넣었을 때 첫 틱 X 변화는 약 −0.178과 −0.357이었다. 두 축을 끝까지 준 시험에서는 (−1, 1)도 들어왔다. 이 예제는 길이가 1을 넘을 때만 줄이고, 0.05 미만에서는 힘을 주지 않는다. 약한 입력까지 항상 단위 벡터로 만들면 살짝 기울여도 최대 힘이 나온다.
+
+Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP·RP 한 쌍, 아이템 형식 1.26.70, 안정판 `@minecraft/server` 2.12.0. 93번 준비해 실제 콜백이 온 92회(키보드·마우스 69, 게임패드 입력 23)를 집계했다. 누락된 한 번은 같은 조작을 다시 했다. 게임패드는 도구가 스틱과 트리거 값을 보냈다. 실물 스틱의 보정, 터치, 원격 서버는 미검증이다. [실험과 예제 만들기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [입력과 틱별 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [입력 두 축과 수평 힘의 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
+
+## 이중 점프와 공중 대시를 한 번만 허용하기
+
+**첫 점프에서 손을 뗀 뒤 다시 누른 순간에만 힘을 준다.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable)은 누를 때와 뗄 때 모두 왔다. `button === InputButton.Jump`만 보고 3에서 하나씩 빼면 한 번만 눌러도 손을 뗄 때 1이 된다. 4번 실험에서 이 조건으로 힘을 주자 한 번 눌러 2.89칸까지 올랐다. 상태 필드는 `newButtonState`다. 소문자 b를 쓴 `newbuttonState`는 224번 모두 `undefined`였다.
+
+1. 플레이어마다 최근 접지 시점과 첫 누르기를 저장한다. 바닥에서 시작한 54회 모두 첫 `Pressed`가 왔을 때는 이미 `isOnGround`가 거짓이었다. 최근 2틱 안에 바닥에 있었고 Y 속도가 양수라면 그 누르기를 이륙으로 본다. 먼저 바닥에서 눌렀다면 4틱 안에 상승하는지 본다.
+2. 이륙 뒤 같은 비행에서 다음 `Pressed` 하나만 소비한다. `Released`와 세 번째 누르기는 건너뛴다. 한 번 길게 누르면 착지 후 기본 점프가 반복될 수 있지만 추가 점프는 발동하지 않았다. 네 블록 높이에서 걸어 내려와 공중에서 누른 세 번도 건너뛰었다.
+3. 착지하면 다시 준비한다. 버튼마다 타이머를 만들 필요 없이 공통 `runInterval` 하나가 접지를 확인한다. 나가거나 다시 생성되거나 차원이 바뀌면 플레이어의 기록을 지운다.
+
+**같은 시점에 눌러도 힘을 더하는 방식에 따라 높이가 달라진다.** [`applyImpulse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyimpulse)에 항상 Y 0.42를 주면 내려오는 속도부터 상쇄한다. 아래 수치는 두 번째 누르기의 높이에서 이후 가장 높은 표본까지 더 오른 거리다.
+
+| 첫 누르기 이후 | 누를 때 Y 속도 | 항상 0.42 추가 | 0.42에서 현재 Y 속도를 빼고 추가 |
+| --- | --- | --- | --- |
+| 4틱, 상승 중 | +0.08308 | 1.269칸 | 0.865칸 |
+| 9틱, 하강 중 | −0.30154 | 0.046칸 | 0.885칸 |
+
+실험 54–57번에서 시점과 초기 속도를 맞췄다. 보정식의 0.42는 계산에 쓰는 기준이다. 힘을 준 직후 다시 읽은 속도는 47회 모두 호출 전과 같았다. 다음 위치 표본을 확인한다.
+
+| 출발선 | 두 번째 누르기 | 같은 입력으로 대시한 뒤 |
+| --- | --- | --- |
+| ![노란 시작선에 서 있다.](/img/design/addon-runtime/hop/hopc-base.png) | ![같은 자리에서 몸이 한 번 더 올라간다.](/img/design/addon-runtime/hop/hopc-rise.jpg) | ![시작선 왼쪽 도착선까지 이동했다.](/img/design/addon-runtime/hop/hopc-dash.jpg) |
+
+아래 코드를 스크립트 진입점으로 쓰면 바닥에서 `/tag @s add aw:hop_jump`로 켤 수 있다. 그 태그를 지우고 `aw:hop_dash`만 붙이면 두 번째 누르기로 앞을 향해 가속한다. 이 예제의 공중 대시는 시선의 수평각을 쓴다. 정지 상태 여덟 방향에서 착지 후 멈춘 곳까지 약 4.50칸, W를 계속 눌렀던 한 번은 약 8.00칸이었다. 이동 키의 방향을 따르려면 바로 위의 변환식을 쓴다.
+
+import Hop from '@site/src/examples/Hop.mdx';
+
+<Hop />
+
+[시연 팩 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hop.mjs)에는 `/function hop/jump`, `/function hop/dash`, `/function hop/off`가 들어 있다. 팩은 동작을 액션바에 알린다. 배경과 고정 카메라는 촬영용이다.
+
+Windows 정식판 1.26.71.1 로컬 생존, 실험 기능 끔, BP 하나, 안정판 `@minecraft/server` 2.12.0. 57회에 버튼 이벤트 224개와 위치·속도 표본 2,970개를 기록했다. 게임패드 A 입력 4회 뒤 키 입력으로 돌아와도 마우스를 움직이기 전까지 `lastInputModeUsed`는 Gamepad였다. 실제 터치와 실물 패드, 원격 서버, 점프 강화나 천장과의 충돌은 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#hop) · [입력과 위치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hop.json) · [이벤트 필드와 속도 덧셈](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hop.md)
 
 ## 커뮤니티 노트
 
@@ -373,12 +616,12 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 - **누르고 있기**: `itemStartUse`에서 `runInterval` 시작(Map에 `source.id` 키), `itemStopUse`에서 `clearRun`. 성능상 최선은 시작 틱 저장 후 정지 시 차이 계산. ~2틱 안에 멈추지 않으면 "홀드"로 판정. 계속 쓰는 아이템 트릭: `minecraft:use_modifiers`(큰 `use_duration`, `movement_modifier` 1) + `minecraft:throwable`(긴 draw duration) + `minecraft:projectile`(format 1.21.90) 또는 `minecraft:food` + `use_modifiers`(format 1.26.30). 사용 중 아이템 lore/DP를 계속 바꾸면 `itemStopUse`가 누락된다. `use_modifiers`의 `use_duration` 3600과 `use_animation`만 준 아이템으로도 누를 때 `itemStartUse`, 뗄 때 `itemReleaseUse`와 `itemStopUse`가 왔고, 시작과 정지의 `useDuration` 차이가 누른 틱 수였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **차징 취소**: `world.beforeEvents.itemUse`로 활 발사 취소 가능, `afterEvents.itemStartUse`는 불가. 빈 `world.beforeEvents.itemUse` 리스너만 등록해도 번들 드롭/우클릭이 깨지는 버그(MCPE-222669; 2026-08, 2026-10 재보고). 번들 컴포넌트의 우클릭 상호작용은 이 버그 말고는 취소할 방법이 없다는 보고 `{단일 보고}`. 먹기 취소 API 없음(슬롯 전환/장비 제거 트릭은 desync·삭제 위험).
 - **쇠뇌**: 전용 이벤트 없음, 장전 상태(`minecraft:charged_item`) 비공개. 완료 사용 시 "장전됨"을 기록하고 다음 사용을 발사로 간주(아이템 DP는 슬롯에 되돌려 써야 유지). shooter/throwable 컴포넌트는 스크립트에 비공개.
-- **커스텀 아이템 컴포넌트 `onUse`가 엔티티 조준 시 멈춤**(26.20 이후, `minecraft:interact_button`이 있을 때). 해결: 해당 컴포넌트 제거.
+- **몹을 조준하면 `onUse`가 오지 않는 경우**가 26.20 이후 `minecraft:interact_button`을 둔 아이템에서 보고됐다. 해당 컴포넌트를 빼는 방법도 제안됐다. 1.26.71.1에서는 버튼을 유지하고 [근접 상호작용을 함께 처리](#pulling-a-mob-with-an-item)했다. 거리와 게임 모드에 따라 같은 대상을 겨눠도 들어오는 이벤트가 달랐다.
 - **오프핸드(26.70 실험)**: `player.selectedSlotIndex`는 여전히 0-8이고 오프핸드는 컨테이너 슬롯이 아니라 장비 슬롯이다(equippable의 `EquipmentSlot.Offhand`). 아이템 사용 이벤트, 아이템 커스텀 컴포넌트, `playerSwing`에는 어느 손을 썼는지 알려 주는 속성이 없다. 사용한 아이템이 주손에 있다고 가정하고 주손이나 `selectedSlotIndex` 슬롯에 되돌려 쓰는 스크립트는 아이템이 오프핸드에 있을 때 아이템을 복제할 수 있다. 27.0.20 프리뷰의 beta(2.14.0-beta)는 Entity에 `getItemInHandSlot(handSlot: HandSlot): ItemStack | undefined`와 `setItemInHandSlot(handSlot: HandSlot, itemStack?: ItemStack): void`, 열거형 `HandSlot`(`Mainhand`, `Offhand`)을 더했다. `handSlot: HandSlot` 속성은 `ItemComponentUseEvent`, `ItemComponentUseOnEvent`, `ItemStartUseAfterEvent`, `ItemStopUseAfterEvent`, `ItemCompleteUseAfterEvent`, `ItemReleaseUseAfterEvent`, `BlockComponentPlayerInteractEvent`, `BlockComponentPlayerPlaceBeforeEvent`에 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 26.70 안정판의 `world.beforeEvents.itemUse`는 주손 아이템으로 발생하므로, 여기서 `getEquipmentSlot(EquipmentSlot.Offhand)`를 보고 취소하면 주손 사용까지 취소된다. 27.0.20 프리뷰에서는 `itemUse` before에서 `e.handSlot == HandSlot.Offhand`와 아이템 id를 함께 보면 오프핸드 사용(예: 번들)만 취소된다는 답이 있다 `{단일 보고}`. `getItemInHandSlot`은 한 틱 지연이 필요해 before 이벤트 안에서는 쓸 수 없다는 보고가 있으니 그때는 `event.handSlot`을 쓴다 `{단일 보고}`.
 
 #### 입력과 클릭 감지
 
-- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. 터치의 `InputButton.Sneak`는 1틱 펄스. 인벤토리 화면이 열려 있는 동안에는 발생하지 않고, Jump 입력이 실제 점프를 보장하지도 않는다.
+- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton`은 Jump와 Sneak뿐(WASD·공격·스프린트 없음), 자동 점프는 미발생. Jump 입력은 실제 점프를 보장하지 않는다. [인벤토리를 여는 순간의 해제와 터치 입력의 제한](#keep-a-tag-only-while-a-button-is-held)을 구분한다.
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`. `Movement`와 `Jump` 권한을 꺼도 `getButtonState(InputButton.Jump)`는 누르는 동안 `Pressed`였다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **블록 선택(Identify Block, pick block) 키**는 스크립트에서 입력으로 읽을 수 없다.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
@@ -395,8 +638,41 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 - **`world.afterEvents.playerInventoryItemChange`**(stable): `beforeItemStack`/`itemStack`, 빈 슬롯 픽업 시 before가 undefined, 드롭 시 itemStack undefined이므로 `?.typeId`. 스택 단위로 묶여 발생. 장비(갑옷) 슬롯은 미포함이고 갑옷 착용 이벤트도 없음(5~20틱 폴링). 월드 로드/입장 시 아이템마다 발생, `/reload`에선 아님. 플레이어 전용(엔티티/블록 인벤토리 변경 이벤트가 없어 10~20틱 슬롯 폴링). before 버전 없음. lore 설정 시 재귀 루프 주의.
 - **`world.afterEvents.entityItemDrop`**: `items`는 아이템 *엔티티* 배열이므로 `entity.getComponent('minecraft:item').itemStack`으로 읽는다. `for...of`가 throw하는 오래된 버그가 있어 `Array.from(items)`/`forEach`를 쓴다. 몹 루트 드롭에도 발생(`inventory` 컴포넌트 드롭만; 장비·디스펜서 제외), `entitySpawn` 다음에 발생. 플레이어 사망 시 장비 슬롯(갑옷, 그리고 회전 0 판정상 주손 포함)은 빠지므로 갑옷만 있으면 발생하지 않는다. ItemStack 사본의 `nameTag` 변경은 안 되므로 아이템 엔티티에 설정. 26.10에서 안정화.
 - **떨어진 아이템과 `entitySpawn`** `{실측}`(Windows 1.26.70.3, 2026-12-09): 블록 파괴(플레이어, `/setblock destroy`, 폭발, 피스톤)와 몹 사망으로 떨어진 아이템은 `entitySpawn`의 `cause` `Spawned`로 온다. 블록 드롭은 파괴와 같은 틱, 몹 드롭은 `entityDie` 다음 틱이다. 상자에 루트를 넣는 일(`/loot insert`, 루트 상자 채우기)은 이벤트를 내지 않는다.
-- **`world.beforeEvents.entityItemPickup`**: `cancel` 가능(픽업 지연), `event.item`은 아이템 엔티티(`typeId`는 항상 `minecraft:item`)이므로 `item.getComponent("minecraft:item").itemStack`으로 읽는다. 아이템 엔티티의 `amount`는 읽기 전용 사본이므로 취소하고 엔티티를 제거한 뒤 새 스택을 지급한다. 호퍼 마인카트에는 발생 안 함. after 버전도 있음(ItemStack 반환). `dimension.spawnItem()` 아이템은 impulse를 줘도 즉시 주워진다.
+- **`world.beforeEvents.entityItemPickup`**에서 습득할 주체는 `event.entity`, 바닥에 놓인 대상은 `event.item`이다. [선택해서 차단하는 예제](#sift)에서 실제 수량과 재시도를 확인한다.
+- 호퍼 광산 수레에서 알림이 없었고, `dimension.spawnItem()` 직후 밀어도 바로 주웠다는 별도 보고가 있다. 이 두 조건은 아래 실험에서 재검증하지 않았다.
 - **컨테이너 UI**: `EntityContainerOpenedAfterEvent` / `EntityContainerClosedAfterEvent`(프리뷰 beta 2026-04, 인벤토리 포함 컨테이너 UI에만), `blockContainerOpened`, 프리뷰 문서의 `BlockContainerOpenedAfterEvent`/`BlockContainerClosedAfterEvent`. "GUI 열림" 불리언은 없다. 다른 UI가 열려 있는지는 폼을 띄워 `UserBusy`가 오는지로 추정할 수 있지만 플레이를 방해한다. 상자 로그: 열 때 스냅샷 + 인벤토리 변경 diff.
+
+#### Sift
+
+**특정 아이템을 바닥에 남기려면 매번 습득 전 이벤트에서 취소하고, 실제 주운 수량은 습득 후에 센다.** `before`의 `event.item.typeId`는 다이아몬드도 에메랄드도 `minecraft:item`이었다. 아래는 모든 플레이어의 다이아몬드 습득을 막는 최소 예다. `after`의 `items`에는 이 빌드에서 `Symbol.iterator`가 없어 `Array.from`으로 읽었다.
+
+<SiftPickup />
+
+실사용 팩은 `/sift:filter`에서 본인의 차단 목록을 고른다. 인벤토리, 5블록 안의 가까운 드롭 최대 8개, 이미 차단한 종류에서 고를 수 있다. 켜진 종류가 차단된다. **Save filter**로 저장하고, 풀려면 해당 항목을 끄고 저장한다. 아이템 ID 기준이라 이름이 달라도 같은 종류를 막는다. 최대 16종은 예제 자체의 제한이다.
+
+![다이아몬드만 차단한 선택 화면](/img/design/addon-runtime/sift/select.png)
+
+치트를 끈 서바이벌에서 손으로 잔디 블록을 깨고, 빈 가방으로 근처의 흙을 골랐다. 구덩이에 내려가도 발밑에 남은 흙이 차단을 풀자 첫 칸으로 들어갔다.
+
+![차단한 흙이 발밑에 남은 모습](/img/design/addon-runtime/sift/dirtBefore.png)
+![차단 해제 후 흙이 들어간 첫 칸](/img/design/addon-runtime/sift/dirtAfter.png)
+
+별도 실험 팩에서 7개짜리 묶음 하나를 플레이어 위치에 만들고 64틱 동안 확인했다. 아래 각 조건에서 두 번의 결과가 같았다. 부분 습득 시험의 다른 칸은 모두 돌로 채웠다.
+
+| 조건 | 습득 전 호출 | 습득 후 수량 합 | 바닥에 남은 수량 |
+|---|---:|---:|---:|
+| 빈 가방, 허용 | 1 | 7 | 0 |
+| 62개인 칸 하나, 허용 | 1 | 2 | 5 |
+| 62개와 61개인 두 칸, 허용 | 1 | 5 | 2 |
+| 62개인 칸 하나, 차단 | 64 | 0 | 7 |
+| 빈자리 없음, 허용 또는 차단 | 0 | 0 | 7 |
+| 빈 가방, 첫 호출만 취소 | 2 | 7 | 0 |
+
+가득 찬 가방에서 24틱 뒤 한 칸을 비우면 25틱째 처음 호출돼 7개가 들어갔다. Q로 버린 다이아몬드 한 개는 180틱 관찰 중 같은 엔티티로 133번 재시도했다. 차단 중에는 매번 안내문을 보내거나 보상을 주지 않는다. 저장 후 재입장해도 차단이 유지됐고, 해제하자 가방 수량이 2개에서 3개가 됐다. 필터는 아이템을 제거하거나 다시 지급하지 않는다. 바닥 아이템의 소멸이나 다른 주체의 습득은 막지 않는다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 각 월드에 BP 하나, `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. 단축 명령을 찾지 못하면 두 모듈의 버전 충돌부터 콘텐츠 로그에서 확인한다. 독립된 두 플레이어, 호퍼 광산 수레, 모바일은 이번 시험에 포함하지 않았다.
+
+[팩 생성과 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sift) · [수량과 틱 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sift.json) · [이벤트의 필드와 취소 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sift.md)
 
 #### 전투·투사체·사망 이벤트
 
@@ -449,19 +725,85 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 #### `world.beforeEvents.entityHurt` (EntityHurtBeforeEvent)
 
 - **연혁**: 2025-12-03 프리뷰(1.21.13x / 26.0.23, server 2.6.0-beta)에 추가, 2026-02 안정판 Minecraft에서 Beta APIs로 사용 가능, 이후 @minecraft/server 2.6.0(약 1.26.10)에서 안정(2026-04-19 확인). 그 이전 stable 1.21.131 등에서는 `cannot read property 'subscribe' of undefined`이었고 대안은 `damage_sensor`/player.json 편집. `{커뮤니티 확인}`
-- **필드**: `hurtEntity`, `damage`(쓰기 가능, 저항 등 적용 후 최종값: 4뎀에 저항 IV면 0.8; 원래 데미지는 없음; 정수로 반올림된다는 보고와 좀비류는 자연 방어로 ~0.94라는 보고가 공존), `damageSource`(`cause`, `damagingEntity`, `damagingProjectile`; `/damage`나 원인 없는 스크립트 데미지는 cause undefined), `cancel`. 데미지 변경에 `system.run` 불필요.
-- **체력 값 함정**: 핸들러 안 `health.currentValue`는 이미 데미지가 반영된 값이므로 원래 값은 `+ event.damage`. 먼저 취소한 뒤 체력을 읽어야 한다는 보고. 치명 판정: `health.currentValue - damage <= 0`(+ `/kill`은 `damage === effectiveMax`), 토템 소지 확인.
-- **취소가 막는 것/못 막는 것**: 데미지, 갑옷/인벤토리 내구도 감소, `/kill`(`selfDestruct`, 불사 엔티티 가능)은 막는다. 넉백(스프린트/인챈트/메이스/투사체 포함)도 2026-03-24 프리뷰부터 막는다(2026-04, 2026-07 테스트). 화염 부여 점화(`system.run`으로 `extinguishFire`해도 반 칸 손실), 몹 어그로, 타격 시 효과, 메이스 스매시, 무적 프레임 판정, 피격 플래시는 못 막는다. 비생물 엔티티(마인카트, 갑옷 거치대)와 그림 타격에는 발생 안 함(MCPE-174388). 부수효과까지 막는 before 공격 이벤트는 현재 없다. `world.beforeEvents.playerItemAttackEntity`는 2.12.0-beta(1.26.60~1.26.66)와 26.70 프리뷰 23의 타입에만 있었고, 26.70 프리뷰 24에서 변경 로그 없이 빠져 26.70 정식판의 2.13.0-beta와 27.0.20 프리뷰의 2.14.0-beta에는 없다.
+- **필드**: `hurtEntity`, `damage`(쓰기 가능, 저항 적용 뒤에도 실제 체력 감소와 다를 수 있음: 4뎀에 저항 IV면 0.8; 원래 데미지는 없음; 정수로 반올림된다는 보고와 좀비류는 자연 방어로 ~0.94라는 보고가 공존), `damageSource`(`cause`, `damagingEntity`, `damagingProjectile`; `/damage`나 원인 없는 스크립트 데미지는 cause undefined), `cancel`. 데미지 변경에 `system.run` 불필요.
+- **체력 관찰 시점**. 아래의 철검 시험에서는 `health.currentValue`에 피해가 이미 반영돼 있었다. 이 값에서 `event.damage`를 한 번 더 빼면 생존하는 공격도 치명적인 것으로 잘못 분류할 수 있다. 토템, 다른 리스너의 변경, `/kill`은 구분해 시험한다.
+- **취소가 막는 것/못 막는 것**: 피해와 피해자의 흉갑 소모는 막았고 공격자의 검과 활은 소모됐다(아래 실측). `/kill`의 `selfDestruct`도 취소된다는 보고가 있다. 넉백(스프린트/인챈트/메이스/투사체 포함)도 2026-03-24 프리뷰부터 막는다(2026-04, 2026-07 테스트). 화염 부여 점화(`system.run`으로 `extinguishFire`해도 반 칸 손실), 몹 어그로, 타격 시 효과, 메이스 스매시, 피격 플래시가 남는다는 보고가 있다. 취소 후 후속 피해가 허용된 조건은 아래 표 다음에 설명한다. 비생물 엔티티(마인카트, 갑옷 거치대)와 그림 타격에는 발생 안 함(MCPE-174388). 부수효과까지 막는 before 공격 이벤트는 현재 없다. `world.beforeEvents.playerItemAttackEntity`는 2.12.0-beta(1.26.60~1.26.66)와 26.70 프리뷰 23의 타입에만 있었고, 26.70 프리뷰 24에서 변경 로그 없이 빠져 26.70 정식판의 2.13.0-beta와 27.0.20 프리뷰의 2.14.0-beta에는 없다.
 - **`damage = 0` vs `cancel`**: `damage = 0`은 히트 플래시·크리티컬·넉백을 유지(넉백이 과장돼 보이면 `system.run(() => hurtEntity.clearVelocity())`), 착지 파티클 유지. cancel은 피드백이 늦고 다른 스크립트와 충돌할 수 있다.
 - **무적 프레임 버그**: before에서 `damage`를 낮추면 무적 타이머가 깨져 매 틱 데미지가 들어가던 문제는 2026-06-06 프리뷰에서 수정 확인. 1.0 미만으로 낮추면 i-frame이 생기지 않는다는 보고, i-frame 중에는 데미지를 바꾸지 않으면 이벤트 자체가 미발생한다는 보고(미해결). 바닐라에서도 i-frame 중 더 큰 데미지는 들어간다.
 - **재적용 루프**: 같은 핸들러에서 취소 후 `applyDamage`하면 무한 루프가 되므로 가드 변수 또는 DP(before에서 설정 가능)를 쓴다.
-- **활용 레시피**: 커스텀 토템(주손/보조손 토템 + `damage >= currentValue`면 취소, `system.run`에서 슬롯 비우고 `setCurrentValue`), 낙하 무효(`damageSource.cause === "fall"`이면 `damage = 0`/cancel), 화염 무효(`fireTick`, `fire`, `lava`는 별개 cause), 태그 기반 무적, 팀 데미지(양쪽 `team:` 태그 비교, 캐시 불필요), 근접 데미지 배율(`ev.damage += 5`), 공격 비활성(`damagingEntity instanceof Player` + 주손 확인), 슬라임을 마그마 큐브로 변환(치명 취소 후 다음 틱 교체), 커스텀 사망(취소하고 관전 모드로 바꾼 뒤 인벤토리를 컨테이너 엔티티로 옮기고 무덤 위치를 DP에 저장), 선인장 데미지 무효(cause `"contact"`이고 `damagingEntity`가 없으면 취소; 마그마 블록과 달콤한 열매 덤불도 함께 막힌다), 팬텀 무해화, 서버 검증 근접 공격(취소한 뒤 사거리를 검사하고 `system.run`에서 `applyDamage`). 피해량을 키우면 토템을 뚫는다는 보고 `{미검증}`.
-- **유효 체력 측정**: 리스너를 걸고 `applyDamage(x, {cause})`를 호출한 뒤 `event.damage`를 기록하고, 취소한 다음 해제. effectiveHP = health / (dealt/input).
+- **활용 레시피**: 커스텀 토템(주손/보조손 토템 + 호출 전 체력과 효과를 별도로 추적해 치명타를 판정한 뒤 취소, `system.run`에서 슬롯 비우고 `setCurrentValue`), 낙하 무효(`damageSource.cause === "fall"`이면 `damage = 0`/cancel), 화염 무효(`fireTick`, `fire`, `lava`는 별개 cause), 태그 기반 무적, 팀 데미지(양쪽 `team:` 태그 비교, 캐시 불필요), 근접 데미지 배율(`ev.damage += 5`), 공격 비활성(`damagingEntity instanceof Player` + 주손 확인), 슬라임을 마그마 큐브로 변환(치명 취소 후 다음 틱 교체), 커스텀 사망(취소하고 관전 모드로 바꾼 뒤 인벤토리를 컨테이너 엔티티로 옮기고 무덤 위치를 DP에 저장), 선인장 데미지 무효(cause `"contact"`이고 `damagingEntity`가 없으면 취소; 마그마 블록과 달콤한 열매 덤불도 함께 막힌다), 팬텀 무해화, 서버 검증 근접 공격(취소한 뒤 사거리를 검사하고 `system.run`에서 `applyDamage`). 피해량을 키우면 토템을 뚫는다는 보고 `{미검증}`.
+
+import Fortitude from '@site/src/examples/Fortitude.mdx';
+
+#### 한 번에 쓰러뜨리는 데 필요한 피해량
+
+**한 방에 쓰러지는지 판정하려면 같은 조건의 새 표적에 실제 피해를 한 번씩 주고 사망을 확인한다.** 체력 20에 다이아몬드 방어구 한 벌을 입힌 표적은 입력 35에서 체력 0.75가 남고 36에서 죽었다. 입력 10을 취소하며 읽은 피해는 3이었다. 이 비율로 계산하면 약 66.67까지 필요하다고 잘못 예측한다.
+
+![실험판의 표적 세 개에 추정값, 생존 입력과 사망 입력이 표시된다. 가운데 다이아몬드 장비는 35에서 생존하고 36에서 사망했다.](/img/design/addon-runtime/fortitude/armor.png)
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, Fortitude BP·RP 한 쌍, 안정판 `@minecraft/server` 2.12.0. 원인은 `EntityDamageCause.none`으로 고정했다. 추정값은 **피격 전 체력 × 10 ÷ 취소할 때 읽은 피해**다. 피해 열은 입력 10의 이벤트 값이다. 생존과 사망은 각각 새 표적에 취소 없이 한 번 가한 인접한 정수 입력으로 세 번씩 확인했다. `hasitem`으로 장비 각 부위를 검사했다. 마지막 열은 같은 표적에 10틱마다 10씩 가해 사망하기까지의 횟수다.
+
+| 표적 | 피해 | 추정값 | 생존 → 사망 | 10씩 맞은 횟수 |
+| --- | ---: | ---: | ---: | ---: |
+| 체력 20 | 10 | 20 | 19 → 20 | 2 |
+| 현재 8, 최대 20 | 10 | 8 | 7 → 8 | 1 |
+| 철 흉갑 | 9.52 | 21.01 | 21 → 22 | 3 |
+| 다이아몬드 방어구 한 벌 | 3 | 66.67 | 35 → 36 | 7 |
+| 저항 II | 6 | 33.33 | 33 → 34 | 4 |
+| 저항 II와 흡수 I | 6 | 33.33 | 39 → 40 | 4 |
+| 흡수 I | 10 | 20 | 23 → 24 | 3 |
+| `damage_modifier: -3` | 7 | 28.57 | 22 → 23 | 3 |
+| `damage_multiplier: 0.5` | 5 | 40 | 39 → 40 | 4 |
+| 철 흉갑과 저항 II | 5.712 | 35.01 | 35 → 36 | 4 |
+
+**한 방과 연타를 나눠 설계한다.** 다이아몬드 한 벌을 입으면 36 한 번에 죽지만 10씩 나눠 맞으면 여섯 번째에도 체력 2가 남았다. 흡수 I는 10씩 맞을 때 체력이 14, 4, 0 순이었다.
+
+- **공격 종류와 크기를 맞춘다.** 다이아몬드 장비에서 입력 10과 20의 이벤트 피해는 3과 8이었다. 원인을 `magic`으로 바꾸면 입력 10이 그대로 10이었다. 고정값 3을 빼는 표적도 입력이 커질수록 감소 비율이 작아진다.
+- **체력은 호출 전에 저장한다.** 현재 체력 8에 입력 10을 주자 `before` 안에서는 −2, 취소하고 돌아온 뒤에는 8이었다. 흡수 I에 취소 없이 10을 주자 `before`의 체력은 10, `after`는 14였다. 양쪽 이벤트의 피해는 모두 10이었다. 이때 실제 체력 감소는 6이다.
+- **직전 피격을 분리한다.** 맨몸에 5를 준 다음 9틱 뒤에 다시 5를 주면 반환값은 `true`여도 두 번째 이벤트가 없었다. 8을 주면 추가분 3만 잡혔다. 10틱 뒤에는 각각 5와 8이 잡혔다. 같은 틱에 먼저 10을 취소하고 같은 양을 다시 준 흡수 I 표적은 체력 14로 끝났다.
+
+**방어 수치를 이미 알고 있다면** 아래 방어 공식에 후보 입력을 하나씩 넣어 본다. 철 흉갑은 방어 6과 강인함 0, 다이아몬드 한 벌은 20과 8을 넣었다. 철 흉갑과 저항 II를 함께 쓸 때는 결과에 0.6을 곱했다. 이 세 조건의 단발 72건에서 계산값과 이벤트 피해의 차이는 모두 0.00001 미만이었다. 같은 입력을 반복한 경우도 포함한다. 이 계산에는 흡수와 사용자 센서를 넣지 않았다.
+
+**아래 코드는 연습용 표적에서만 사용한다.** 일반 실행 구간에서 `sampleHit(dummy, 10, EntityDamageCause.none)`을 호출한다. 지정한 표적의 이벤트만 취소하고 호출이 끝나면 즉시 구독을 해제한다. 저항 V는 피해 0, `deals_damage: "no"`는 이벤트가 없어 둘 다 추정값을 비운다. 취소한 일반 표적에서도 반환값이 `true`였으므로 성공 여부만으로 체력 감소를 판단하지 않는다.
+
+같은 팩에서 먼저 등록한 리스너가 피해를 2로 바꾸면 아래 함수도 2를 읽어 100으로 추정했다. 먼저 취소한 경우에도 아래 리스너는 실행됐고 `priorCancel`이 `true`여서 추정값을 비웠다. 값을 바꾼 리스너까지 자동으로 알아내지는 못한다.
+
+<Fortitude />
+
+두 팩을 켜고 빈 평지에서 `/scriptevent aw:fortitude start`를 실행한다. [입력 10](/img/design/addon-runtime/fortitude/demo.png)과 `low`로 바꾼 [입력 4](/img/design/addon-runtime/fortitude/low.png)를 비교한다. 오른쪽 표적은 항상 3을 빼므로 추정값이 28.57에서 80으로 바뀐다. `clear`로 치운다. [보통·흡수·고정 감소](/img/design/addon-runtime/fortitude/boundary.png)와 [남은 체력·저항·흡수](/img/design/addon-runtime/fortitude/effects.png)의 실제 경계는 별도 실험판에서 측정했다.
+
+[실험 팩과 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#fortitude) · [측정 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fortitude.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fortitude.md)
+
+실제 플레이어와 토템, 여러 팩의 처리 순서, 모바일과 원격 서버의 사망 경계는 확인하지 않았다.
+
+import AllyDamage from '@site/src/examples/AllyDamage.mdx';
+
+#### player.json을 바꾸지 않고 아군 피해 취소하기
+
+**`beforeEvents.entityHurt`에서 같은 팀의 근접 공격과 화살을 취소한다.** 아래 예제는 피해자와 공격자가 서로 다른 플레이어이고 둘 다 `team.red` 또는 둘 다 `team.blue`일 때만 동작한다. 공격자가 없거나 자기 자신이면 통과시킨다. 화살은 `damagingEntity`에 사수, `damagingProjectile`에 화살이 들어왔다. 코드는 사수가 잡히는 다른 `projectile`도 대상으로 삼으므로 화살만 막으려면 발사체 타입을 추가로 확인한다.
+
+<AllyDamage />
+
+`{실측}` BDS 정식판 1.26.71.1, 서바이벌 모의 플레이어 2명, GameTest용 Beta APIs 켜짐, `@minecraft/server` 2.12.0. 아래는 체력 20, 철 흉갑, 철검 한 번과 8틱 뒤의 결과다.
+
+| 처리 | 최종 체력 | 뒤로 이동 | 흉갑 소모 | 검 소모 | `afterEvents.entityHurt` |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 상대 팀 통과 | 약 13.7 | 약 1.57칸 | 1 | 1 | 약 6.3 |
+| 같은 팀 `cancel = true` | 20 | 0칸 | 0 | 1 | 없음 |
+| `damage = 0` | 20 | 약 1.57칸 | 1 | 1 | 0 |
+
+세 경우 모두 `entityHitEntity`는 발생했다. 아군 화살도 취소하면 체력과 위치가 유지됐고 활은 1 소모됐다. **타격 보상을 주려면** 피격 후 피해량이 양수인지까지 확인한다. 취소만으로 공격자의 무기 소모가 사라지지 않는다.
+
+**핸들러 안에서 피해를 두 번 빼지 않는다.** 방어구 없이 체력 10에서 철검 피해 7을 받았을 때 `before` 안의 현재 체력은 3, 그대로 둔 결과도 3이었다. 체력 3에서 같은 공격을 받으면 안에서는 -4, 취소 후 3이었다. 다른 리스너가 피해를 바꾸거나 토템이 발동할 때 최종 생존까지 예측한 값은 아니다.
+
+![Windows의 별도 피해 요청에서 취소 후 체력 20이 남고 applyDamage는 true를 반환했다.](/img/design/addon-runtime/allyhit-cancel.png)
+
+Windows 로컬은 실험을 끄고 소를 공격자로 지정해 피해 4를 요청했다. 보통 난이도에서 통과·강제 취소·0 처리 모두 `applyDamage`의 반환값은 `true`였고 체력은 차례로 16, 20, 20이었다. BDS에서 2틱 간격으로 피해 4를 두 번 요청하면 그대로 둔 경우 두 번째 `before`가 없었다. 첫 요청만 취소하거나 0으로 바꾸면 두 번째 요청도 `before`에 도달했고 4가 적용됐다. [두 실행 환경의 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#allyhit) · [서로 다른 필드에 쓰는 두 설정](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/allyhit.md). 실제 두 계정과 다른 전투 팩을 함께 적용한 결과는 미검증이다.
 
 #### `applyDamage`, 무적 프레임, 방어
 
 - **`entity.applyDamage(amount, {cause, damagingEntity, damagingProjectile})`**: `cause`는 문자열이 아니라 `EntityDamageCause.projectile` 같은 enum. cause가 projectile이면 `damagingProjectile` 필요(없으면 오류; Mojang은 버그/미구현으로 보고 MCPE 신고 요청). 데미지 이벤트와 하드코딩된 0.5초 i-frame을 유발해 근접 직후 추가 데미지는 원래 데미지보다 크지 않으면 삼켜진다. 작은 값은 1로 올림, 방어구는 이미 처리됨, 체력 직접 설정은 i-frame을 우회하지만 킬 귀속이 사라진다. `health.setCurrentValue(health.currentValue + 1)`은 데미지 이벤트를 일으키지 않는다 `{단일 보고}`. cause `override`는 i-frame과 방어구/저항을 모두 무시. 엔더 드래곤은 `applyDamage`가 다중 파트 로직에 막히므로 health 컴포넌트로. 일부 엔티티와 원인(질식 포함)에서는 `applyDamage`가 false를 반환하고 `/damage`도 실패한다. `{ damagingEntity: player }`로는 안 되고 `{ damagingProjectile: player }`로는 됐다는 단일 보고가 있다.
-- **i-frame**: 10틱 창. 스크립트에서 몹별 마지막 피격 틱을 추적. 피격 애니메이션만 재생하는 API 없음.
+- **i-frame**: 10틱 창. 스크립트에서 몹별 마지막 피격 틱을 추적. 피격 애니메이션만 재생하는 API 없음. [5와 8을 연속으로 입력한 실측](#measuring-lethal-damage-in-one-hit)에서 간격 9틱과 10틱을 비교했다.
 - **방어 공식**(역설계): `dmg * (1 - min(20, max(def/5, def - 4*dmg/(toughness+8)))/25)`, 저항은 레벨당 20%(5레벨 면역). 방어 수치는 `equippable.totalArmor`/`totalToughness`(플레이어만). 개별 갑옷 아이템의 방어 수치는 읽기 불가.
 - **커스텀 PvP(구버전 방식)**: 나약함 효과로 바닐라 데미지를 무효화하고 직접 데미지/넉백 적용(1.18.0 stable에서도 동작), 또는 무기 JSON 데미지 0 + 스크립트 치유 후 `applyDamage`. player.json `damage_sensor`는 다른 애드온과 충돌.
 - **크리티컬 판정**: hurt 이벤트로는 불가하고 `entityHitEntity`에서 `isFalling && !isOnGround && !isClimbing && !isInWater && !riding && !blindness && !isSprinting`(활공도 `isFalling`). 예: `https://github.com/Visual1mpact/Paradox_AntiCheat/blob/rewrite/penrose/modules/criticals.ts`
@@ -470,9 +812,9 @@ import SwingStart from '@site/src/examples/SwingStart.mdx';
 
 #### 넉백과 속도
 
-- **`applyKnockback`**: 2.0부터 `entity.applyKnockback({x, z}, verticalStrength)`(VectorXZ에 수평 세기를 곱해 넣음). 옛 4인자 `(dirX, dirZ, horizontal, vertical)`은 "Incorrect number of arguments ... Expected 2, received 4"/no effect(1.21.60 이전 형식). 현재 넉백을 덮어쓰고(누적 안 됨), 공중 타격 넉백엔 `applyImpulse`보다 낫다. 넉백 저항의 영향을 받으므로 대시 같은 이동에는 `applyImpulse`가 맞다. 경로탐색 중 엔티티는 방향을 되돌리므로 경로 컴포넌트 그룹을 잠시 제거.
+- **`applyKnockback`**은 2.0부터 `entity.applyKnockback({x, z}, verticalStrength)`로 호출한다. `VectorXZ`에 수평 세기를 곱해 넣는다. 옛 네 인자 `(dirX, dirZ, horizontal, vertical)`를 쓰면 인자 수 오류가 날 수 있다. [같은 틱에 두 번 적용](#pulling-a-mob-with-an-item)하자 먼저 준 수평 힘의 일부가 남았다. 저항을 반영할지 결정한 뒤 `applyImpulse`와 고른다. 경로 탐색 중인 몹은 다시 방향을 바꿀 수 있다.
 - **`applyImpulse(Vector3)`**: 속도에 더함(누적), 플레이어에도 stable에서 동작. 지상에서 y 성분이 있으면 튀어오를 수 있다. 월드/Realms의 비호스트에게는 서버 위치 보정 때문에 덜컹거림(BDS는 server-authoritative movement 설정 완화). `clearVelocity()`로 속도 제거, `getVelocity()`(`player.velocity` 대체). `applyImpulse`/`shoot` 속도 단위는 블록/틱.
-- **넉백 제거/대체**: 0 넉백으로 덮어쓰기, 속도를 저장하고 `clearVelocity` 후 재적용, 다음 틱 `clearVelocity`, 피격 후 제자리 텔레포트(어색함), entityHitEntity에서 반대 넉백. player.json에 넉백 배율이 생겼다.
+- **넉백 제거와 대체**에 대해 속도를 저장하고 `clearVelocity` 후 재적용하기, 다음 틱에 `clearVelocity` 호출하기, 피격 후 제자리로 이동하기, `entityHitEntity`에서 반대 힘을 주기 등이 제안됐다. 반대 힘을 같은 크기로 한 번 주면 멈춘다고 가정하지 않는다. `player.json`에는 넉백 배율이 추가됐다.
 - **이동 속도**: `getComponent("minecraft:movement").setCurrentValue(v)`(기본 ~0.1, 절대값이며 스프린트·효과가 리셋하므로 매 틱 재적용), `resetToDefaultValue()`, `underwater_movement` 등 attribute 컴포넌트. 속도/느림 효과는 FOV를 바꾼다(카메라 줌 없이 느리게 하는 깔끔한 방법 없음). 문서: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **공중 고정/비행**: 매 틱 텔레포트(가장 쌈), 반대 속도 impulse(끊김), 투명 무중력 엔티티 탑승 + 입력 권한 비활성. 비행 시스템: 태그 게이트 + `applyKnockback`/`applyImpulse` 시선 방향 + 느린 낙하. 엘리트라식 비행 가능(멀티에선 안티치트 영향). `mayfly` API 없음(`ability` 커맨드는 Education 전용). 중력 변경 불가(`minecraft:gravitation_force`는 AI 환각).
 - **낙하 물리** `{코드}`: 다음 틱 수직 속도 = (속도 - 0.08) * 0.98, 종단 속도 약 3.92블록/틱. Better-pm-AC의 물리 상수(중력 0.08, 중력 뒤에 적용하는 항력 0.98)도 같다 (출처: better-pm-ac).

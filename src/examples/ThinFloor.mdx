@@ -1,0 +1,33 @@
+```js
+import { system, world } from "@minecraft/server";
+
+export function newSteps(entity, previous, accepts, atFeet) {
+  const current = new Map();
+  if (entity.isOnGround) {
+    for (const block of entity.getAllBlocksStandingOn({ ignoreThinBlocks: false })) {
+      if (!accepts(block)) continue;
+      const key = [block.dimension.id, block.x, block.y, block.z].join('/');
+      current.set(key, block);
+    }
+    if (atFeet) {
+      const { x, y, z } = entity.location;
+      const block = entity.dimension.getBlock({ x: Math.floor(x), y: Math.floor(y), z: Math.floor(z) });
+      if (block && atFeet(block)) current.set([block.dimension.id, block.x, block.y, block.z].join('/'), block);
+    }
+  }
+  const entered = [];
+  for (const [key, block] of current) if (!previous.has(key)) entered.push(block);
+  return { entered, keys: new Set(current.keys()) };
+}
+
+const last = new Map();
+system.runInterval(() => {
+  for (const player of world.getAllPlayers()) {
+    const step = newSteps(player, last.get(player.id) ?? new Set(),
+      b => b.typeId === "aw:mat_3", b => b.typeId === "aw:mat_0");
+    last.set(player.id, step.keys);
+    for (const block of step.entered) player.sendMessage(block.typeId);
+  }
+}, 1);
+world.afterEvents.playerLeave.subscribe(({ playerId }) => last.delete(playerId));
+```

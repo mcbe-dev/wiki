@@ -1,4 +1,11 @@
 import test from 'node:test';
+import { confirmPick } from '../trials/addon-runtime/confirm-flow.mjs';
+import { revision as chestRevision } from '../trials/addon-runtime/chest-kit.mjs';
+import { clockFiles } from '../trials/addon-runtime/clock-files.mjs';
+import { dialFiles } from '../trials/addon-runtime/dial-files.mjs';
+import { dialSeries } from '../trials/addon-runtime/dial-series.mjs';
+import { owlFiles } from '../trials/addon-runtime/owl-files.mjs';
+import { headTurns } from '../trials/addon-runtime/owl-turns.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +15,20 @@ import { generate, layouts, lifeCases } from '../trials/addon-runtime/packs.mjs'
 import { items, legacyIds } from '../trials/addon-runtime/item-ui.mjs';
 import { archive } from '../trials/addon-runtime/world.mjs';
 import { versions, inputFiles, intervals, packagePlan } from '../trials/addon-runtime/api-check.mjs';
+import { planCity } from '../trials/addon-runtime/city-plan.mjs';
+import { mergePlayer, parsePlayer } from '../trials/addon-runtime/player-merge.mjs';
+import { clientPlayer, serverPlayer } from '../trials/addon-runtime/weave-layers.mjs';
+import { trailEffects } from '../trials/addon-runtime/trail-effects.mjs';
+import { summarizeTrail } from '../trials/addon-runtime/trail-summary.mjs';
+import { nozzleEffects } from '../trials/addon-runtime/nozzle-effects.mjs';
+import { partition, snapshots } from '../trials/addon-runtime/snapshots.mjs';
+import { friendlyHit } from '../trials/addon-runtime/ally.mjs';
+import { roles, setRole } from '../trials/addon-runtime/roles.mjs';
+import { newSteps } from '../trials/addon-runtime/new-steps.mjs';
+import { findDoorMarker } from '../trials/addon-runtime/find-marker.mjs';
+import { xyTitle } from '../trials/addon-runtime/title-pin.mjs';
+import { outcropFiles, outcropModes } from '../trials/addon-runtime/outcrop.mjs';
+import { readOutcrop } from '../trials/addon-runtime/outcrop-log.mjs';
 import { makeQueue } from '../trials/addon-runtime/queue.mjs';
 import { makePalette, schemaFor, translate } from '../trials/addon-runtime/palette.mjs';
 import { scanLog, surveySource } from '../trials/addon-runtime/chunk-log.mjs';
@@ -28,6 +49,17 @@ function scratch(t) {
     rmSync(path, { recursive: true, force: true });
   });
   return dir;
+}
+
+// Read-only assertions share one pack tree for this test file. Tests that write or regenerate use scratch(t).
+const packDir = scratch(test);
+let built = false;
+function readOnlyPacks() {
+  if (!built) {
+    generate(packDir);
+    built = true;
+  }
+  return packDir;
 }
 
 test('trial packs vary the specified UUID only and preserve active pack order', t => {
@@ -109,6 +141,14 @@ test('world export does not modify the source, include its DB by default or over
   assert.equal(settings.readInt32LE(settings.indexOf('Generator') + 'Generator'.length), 1);
   assert.equal(settings.readBigInt64LE(settings.indexOf('RandomSeed') + 'RandomSeed'.length), 122871n);
   assert.equal(fresh['db/CURRENT'], undefined);
+  const alternate = join(root, 'alternate.mcworld');
+  assert.throws(() => archive(scene, root, alternate, '--terrain=11.5'), /Unknown world option/);
+  assert.throws(() => archive(scene, root, alternate, '--terrain=9223372036854775808'), RangeError);
+  archive(scene, root, alternate, '--terrain=-122871');
+  const changed = unzipSync(readFileSync(alternate));
+  const altLevel = Buffer.from(changed['level.dat']);
+  assert.equal(altLevel.readBigInt64LE(altLevel.indexOf('RandomSeed') + 'RandomSeed'.length), -122871n);
+  assert.equal(changed['db/CURRENT'], undefined);
   const upcoming = join(root, 'upcoming.mcworld');
   archive(join(root, 'drops'), root, upcoming, '--upcoming');
   const toggled = unzipSync(readFileSync(upcoming));
@@ -374,9 +414,8 @@ test('legacy item lookup can change numeric literals, leave gaps and retain high
   }
 });
 
-test('feature tests compare complete unvisited areas before any command and keep incomplete reads', t => {
-  const root = scratch(t);
-  generate(root);
+test('feature tests compare complete unvisited areas before any command and keep incomplete reads', () => {
+  const root = readOnlyPacks();
   const rule = (id, file) => read(root, 'gen-' + id, 'behavior_packs/generation/feature_rules', file)['minecraft:feature_rules'];
   const matched = rule('matched', 'marker_rule.json');
   assert.equal(matched.description.identifier, 'aw:marker_rule');
@@ -415,9 +454,8 @@ test('feature tests compare complete unvisited areas before any command and keep
   }
 });
 
-test('requested module versions stay distinct from the versions recorded by the loader', t => {
-  const root = scratch(t);
-  generate(root);
+test('requested module versions stay distinct from the versions recorded by the loader', () => {
+  const root = readOnlyPacks();
   const notes = result('modules');
   for (const [scenario, folder] of [['seed', 'store'], ['capacity', 'capacity'], ['forms', 'forms'],
     ['two-BA', 'events-B'], ['gen-matched', 'generation'], ['items-AB', 'items-A']]) {
@@ -430,9 +468,8 @@ test('requested module versions stay distinct from the versions recorded by the 
   }
 });
 
-test('overlapping item files: vary path and name independently in both pack orders', t => {
-  const root = scratch(t);
-  generate(root);
+test('overlapping item files: vary path and name independently in both pack orders', () => {
+  const root = readOnlyPacks();
   const runs = result('item-overlap');
   assert.deepEqual(runs.map(r => r.roles), ['AC', 'CA', 'AD', 'DA', 'AE', 'EA', 'AF', 'FA']);
   for (const r of runs) {
@@ -466,9 +503,8 @@ test('overlapping item files: vary path and name independently in both pack orde
   }
 });
 
-test('direct placement, tick and break follow the selected list with a live clock beside the target', t => {
-  const root = scratch(t);
-  generate(root);
+test('direct placement, tick and break follow the selected list with a live clock beside the target', () => {
+  const root = readOnlyPacks();
   const files = join(root, 'block-life/behavior_packs/life/blocks');
   for (const id of [...lifeCases, 'clock_block']) {
     const b = read(files, id + '.json')['minecraft:block'];
@@ -519,9 +555,8 @@ test('direct placement, tick and break follow the selected list with a live cloc
   assert.equal(pulses, 272);
 });
 
-test('guard subscriptions distinguish a same-pack exception from a canceled earlier pack', t => {
-  const root = scratch(t);
-  generate(root);
+test('guard subscriptions distinguish a same-pack exception from a canceled earlier pack', () => {
+  const root = readOnlyPacks();
   const packs = result('guard-packs');
   const rows = result('guard');
   assert.deepEqual(packs.map(p => p.pack), ['none', 'A', 'B'].flatMap(d => ['AB', 'BA'].map(o => 'guard-' + d + '-' + o)));
@@ -635,9 +670,8 @@ test('block snapshots with a data label can still place without the original pro
   }
 });
 
-test('Survival drops carry both properties via an enabled loot function or an explicit slot write', t => {
-  const root = scratch(t);
-  generate(root);
+test('Survival drops carry both properties via an enabled loot function or an explicit slot write', () => {
+  const root = readOnlyPacks();
   const dir = join(root, 'drops/behavior_packs/drops-A');
   for (const name of ['plain', 'disabled', 'enabled']) {
     const block = read(dir, 'blocks', name + '.json');
@@ -757,9 +791,8 @@ test('chunk presence reader honors deletion and rejects corruption and compacted
   assert.throws(() => surveySource(root), /no table files/);
 });
 
-test('an updated feature fills positions without saved chunk keys and leaves the saved empty controls alone', t => {
-  const root = scratch(t);
-  generate(root);
+test('an updated feature fills positions without saved chunk keys and leaves the saved empty controls alone', () => {
+  const root = readOnlyPacks();
   const bp = (kind, file) => read(root, 'gen-' + kind, 'behavior_packs/generation', file);
   for (const file of ['manifest.json', 'feature_rules/marker_rule.json']) {
     assert.deepEqual(bp('upgrade', file), bp('matched', file));
@@ -831,9 +864,8 @@ test('an updated feature fills positions without saved chunk keys and leaves the
   }
 });
 
-test('a failing protection callback keeps its prior write and a changed listener starts on the next break', t => {
-  const root = scratch(t);
-  generate(root);
+test('a failing protection callback keeps its prior write and a changed listener starts on the next break', () => {
+  const root = readOnlyPacks();
   const manifest = read(root, 'dispatch', 'behavior_packs/dispatch/manifest.json');
   assert.deepEqual(manifest.dependencies, [{ module_name: '@minecraft/server', version: '2.12.0' }]);
   const records = result('dispatch');
@@ -885,9 +917,8 @@ test('a failing protection callback keeps its prior write and a changed listener
   assert.deepEqual(log.errors.map(s => s.split(' at ')[0]), errors);
 });
 
-test('changing block states shifts the next scheduled tick even at a constant period', t => {
-  const root = scratch(t);
-  generate(root);
+test('changing block states shifts the next scheduled tick even at a constant period', () => {
+  const root = readOnlyPacks();
   const periods = { fast: [3, 3], slow: [9, 9], switch: [3, 9], reverse: [3, 9],
     sleep: [0, 9], wake: [0, 9], pulse: [0, 9], steady: [3, 3] };
   for (const [id, [off, on]] of Object.entries(periods)) {
@@ -927,9 +958,8 @@ test('changing block states shifts the next scheduled tick even at a constant pe
   }
 });
 
-test('synchronous exceptions in either pack preserve the cancellation boundary', t => {
-  const root = scratch(t);
-  generate(root);
+test('synchronous exceptions in either pack preserve the cancellation boundary', () => {
+  const root = readOnlyPacks();
   const data = result('fault');
   const [log] = result('fault-log');
   assert.equal(log.rows, data.length * 4);
@@ -1014,9 +1044,8 @@ test('a length failure leaves all three keys intact including an earlier deletio
   }
 });
 
-test('fractional loot counts match floored endpoints across both table orders', t => {
-  const root = scratch(t);
-  generate(root);
+test('fractional loot counts match floored endpoints across both table orders', () => {
+  const root = readOnlyPacks();
   const data = result('counts');
   const names = ['zero', 'half', 'one', 'fixed', 'high', 'two', 'narrow', 'wide', 'integers', 'shifted', 'same', 'upper'];
   assert.deepEqual(data.map(r => [r.run, r.name]), [
@@ -1040,9 +1069,8 @@ test('fractional loot counts match floored endpoints across both table orders', 
   }
 });
 
-function checkRewards(t, pack, size, expected) {
-  const root = scratch(t);
-  generate(root);
+function checkRewards(pack, size, expected) {
+  const root = readOnlyPacks();
   const rows = result(pack);
   const names = rows.slice(0, size).map(r => r.name);
   assert.equal(new Set(names).size, size);
@@ -1062,8 +1090,8 @@ function checkRewards(t, pack, size, expected) {
   }
 }
 
-test('loot keeps every stack, applies rolls separately and uses the last set_count', t => {
-  checkRewards(t, 'stacks', 16, ({ name, functions }, rolls) => {
+test('loot keeps every stack, applies rolls separately and uses the last set_count', () => {
+  checkRewards('stacks', 16, ({ name, functions }, rolls) => {
     const max = { 'minecraft:stone': 64, 'minecraft:ender_pearl': 16, 'minecraft:iron_pickaxe': 1 }[name];
     assert.ok(max);
     assert.ok(functions.every(f => f.function === 'set_count'));
@@ -1077,8 +1105,8 @@ test('loot keeps every stack, applies rolls separately and uses the last set_cou
   });
 });
 
-test('set_damage floors the spent durability after subtracting the remaining fraction', t => {
-  checkRewards(t, 'wear', 20, ({ name, functions }, rolls) => {
+test('set_damage floors the spent durability after subtracting the remaining fraction', () => {
+  checkRewards('wear', 20, ({ name, functions }, rolls) => {
     assert.equal(rolls, 1);
     const limit = { 'minecraft:iron_pickaxe': 250, 'minecraft:diamond_pickaxe': 1561 }[name];
     assert.ok(limit);
@@ -1091,8 +1119,8 @@ test('set_damage floors the spent durability after subtracting the remaining fra
   });
 });
 
-test('loot labels survive splitting when applied after the last count', t => {
-  checkRewards(t, 'labels', 16, ({ name, functions }, rolls) => {
+test('loot labels survive splitting when applied after the last count', () => {
+  checkRewards('labels', 16, ({ name, functions }, rolls) => {
     assert.equal(rolls, 1);
     let count = 1, title = null, lines = [];
     for (const f of functions) {
@@ -1114,9 +1142,8 @@ test('loot labels survive splitting when applied after the last count', t => {
   });
 });
 
-test('failed loot conditions suppress their pool, entry or individual set_count', t => {
-  const root = scratch(t);
-  generate(root);
+test('failed loot conditions suppress their pool, entry or individual set_count', () => {
+  const root = readOnlyPacks();
   const rows = result('gates');
   const names = [];
   for (const [suffix, chances] of Object.entries({ off: [0], on: [1], mixed: [1, 0], reversed: [0, 1] })) {
@@ -1156,9 +1183,8 @@ test('block ray thresholds agree across both direction lengths and orders', () =
   }
 });
 
-test('brewing recipes and lookup controls cover both withdrawal paths', t => {
-  const root = scratch(t);
-  generate(root);
+test('brewing recipes and lookup controls cover both withdrawal paths', () => {
+  const root = readOnlyPacks();
   const dir = join(root, 'brew/behavior_packs/brew');
   const rows = result('brew');
   for (let i = 0; i < 4; i++) {
@@ -1183,9 +1209,8 @@ test('brewing recipes and lookup controls cover both withdrawal paths', t => {
   }
 });
 
-test('machine display writes distinguish missing events from overwritten clicks', t => {
-  const root = scratch(t);
-  generate(root);
+test('machine display writes distinguish missing events from overwritten clicks', () => {
+  const root = readOnlyPacks();
   const block = read(root, 'switchboard/behavior_packs/switchboard/blocks/switchboard.json')['minecraft:block'];
   assert.deepEqual(block.components['minecraft:tick'], { interval_range: [1, 1], looping: true });
   assert.deepEqual(block.components['aw:switchboard'], {});
@@ -1228,9 +1253,8 @@ test('machine display writes distinguish missing events from overwritten clicks'
   });
 });
 
-test('inventory toggle defaults and saved form values have separate lifetimes', t => {
-  const root = scratch(t);
-  generate(root);
+test('inventory toggle defaults and saved form values have separate lifetimes', () => {
+  const root = readOnlyPacks();
   const dir = join(root, 'retain');
   const ui = read(dir, 'resource_packs/retain/ui/inventory_screen.json');
   const panel = ui.recipe_inventory_screen_content.modifications[0].value[0].aw_retain;
@@ -1247,9 +1271,8 @@ test('inventory toggle defaults and saved form values have separate lifetimes', 
   assert.deepEqual(rows.filter(r => r.op === 'cancel').map(r => r.value), [true, true, false]);
 });
 
-test('chest tooltip memory keeps separate slot values and hides empty labels', t => {
-  const root = scratch(t);
-  generate(root);
+test('chest tooltip memory keeps separate slot values and hides empty labels', () => {
+  const root = readOnlyPacks();
   const ui = read(root, 'hover/resource_packs/hover/ui/chest_screen.json');
   const rows = ui.small_chest_panel.modifications[0].value[0].aw_hover.controls;
   const sample = JSON.parse(readFileSync('src/examples/HoverMemory.mdx', 'utf8').split('```json')[1].split('```')[0]);
@@ -1282,9 +1305,8 @@ test('chest tooltip memory keeps separate slot values and hides empty labels', t
   }
 });
 
-test('potion pairs match the published recipe, world-specific descriptors and inventory changes', t => {
-  const root = scratch(t);
-  generate(root);
+test('potion pairs match the published recipe, world-specific descriptors and inventory changes', () => {
+  const root = readOnlyPacks();
   const recipe = (pack, key) => read(root, pack, 'behavior_packs', pack, 'recipes', key + '.json');
   const example = readFileSync('src/examples/FirePotionPair.mdx', 'utf8').split('```json')[1].split('```')[0];
   assert.deepEqual(JSON.parse(example), recipe('potion', 'pair'));
@@ -1330,9 +1352,8 @@ test('potion pairs match the published recipe, world-specific descriptors and in
   }
 });
 
-test('crafting returns fixed tool data while block interaction increments the named tool', t => {
-  const root = scratch(t);
-  generate(root);
+test('crafting returns fixed tool data while block interaction increments the named tool', () => {
+  const root = readOnlyPacks();
   const [first, ...a] = result('filetool');
   const [second, ...b] = result('filereturn');
   assert.match(first.diagnostic[0], /aw:wear_extra .*unsupported multiple output types/);
@@ -1364,9 +1385,8 @@ test('crafting returns fixed tool data while block interaction increments the na
   assert.deepEqual(b.slice(4, 7).map(r => r.items.map(x => x[2])), [[1, 4], [1, 3, 1], [1, 2, 2]]);
 });
 
-test('piston break sources survive disabled drops and exclude same-tick controls', t => {
-  const root = scratch(t);
-  generate(root);
+test('piston break sources survive disabled drops and exclude same-tick controls', () => {
+  const root = readOnlyPacks();
   const file = read(root, 'pistontrace', 'behavior_packs', 'pistontrace', 'blocks', 'popped.json');
   assert.equal(file['minecraft:block'].components['minecraft:movable'].movement_type, 'popped');
   for (const name of ['pistontrace', 'pistonsync']) {
@@ -1425,9 +1445,8 @@ test('wall torch input, falling events and outgoing lamp power are distinct', ()
   assert.deepEqual(hand('base'), [15, 15, 15, 0]);
 });
 
-test('edge offsets are evaluated at spawn and the render probe changes in place', t => {
-  const root = scratch(t);
-  generate(root);
+test('edge offsets are evaluated at spawn and the render probe changes in place', () => {
+  const root = readOnlyPacks();
   const effect = key => read(root, 'edges', 'resource_packs', 'edges', 'particles', key + '.particle.json').particle_effect.components;
   const example = JSON.parse(readFileSync('src/examples/EdgeSpawn.mdx', 'utf8').split('```json')[1].split('```')[0]);
   assert.deepEqual(example, Object.fromEntries(Object.entries(effect('spawn')).slice(0, 4)));
@@ -1443,9 +1462,8 @@ test('edge offsets are evaluated at spawn and the render probe changes in place'
   assert.ok(b.pulseGreen[4] > a.pulseRed[4]);
 });
 
-test('child time curves depend on parent context and event type', t => {
-  const root = scratch(t);
-  generate(root);
+test('child time curves depend on parent context and event type', () => {
+  const root = readOnlyPacks();
   const particle = key => read(root, 'cloudfade', 'resource_packs', 'daylight', 'particles', key + '.particle.json');
   assert.equal(particle('clock_1').particle_effect.events.begin.particle_effect.type, 'emitter_bound');
   const example = readFileSync('src/examples/CloudTime.mdx', 'utf8').split('```json')[1].split('```')[0];
@@ -1463,9 +1481,8 @@ test('child time curves depend on parent context and event type', t => {
   assert.ok(sample('lightNight')[0] - sample('cloudNight')[0] > 150);
 });
 
-test('particle position query follows the actor while explicit coordinates stay fixed', t => {
-  const root = scratch(t);
-  generate(root);
+test('particle position query follows the actor while explicit coordinates stay fixed', () => {
+  const root = readOnlyPacks();
   const [zero, far, move] = result('positions');
   for (const r of [zero, far, move]) {
     assert.deepEqual(r.fixed, [119, 119, 119]);
@@ -1481,9 +1498,8 @@ test('particle position query follows the actor while explicit coordinates stay 
   assert.equal(color('mapped')[0], '0.5+v.wx/32');
 });
 
-test('particle depth grid disappears behind opaque walls and returns after removal', t => {
-  const root = scratch(t);
-  generate(root);
+test('particle depth grid disappears behind opaque walls and returns after removal', () => {
+  const root = readOnlyPacks();
   const dir = join(root, 'walls', 'resource_packs', 'walls');
   const materials = read(dir, 'materials', 'particles.material').materials;
   for (const base of ['alpha', 'blend', 'opaque']) {
@@ -1502,9 +1518,8 @@ test('particle depth grid disappears behind opaque walls and returns after remov
   assert.equal(front.grid[1][2], 1);
 });
 
-test('two east culling rules rotate together and preserve full collision', t => {
-  const root = scratch(t);
-  generate(root);
+test('two east culling rules rotate together and preserve full collision', () => {
+  const root = readOnlyPacks();
   const dir = join(root, 'rails', 'resource_packs', 'rails', 'block_culling');
   const rules = name => read(dir, name + '.json')['minecraft:block_culling_rules'].rules;
   assert.deepEqual(rules('single'), rules('pair').slice(0, 1));
@@ -1521,9 +1536,8 @@ test('two east culling rules rotate together and preserve full collision', t => 
   assert.deepEqual(rows.slice(7).map(r => [r.stand, r.y]), [['open', -51], ['east', -51], ['off', -52]]);
 });
 
-test('double chest mirrors persist while two extra controls leave diamonds on the cursor', t => {
-  const root = scratch(t);
-  generate(root);
+test('double chest mirrors persist while two extra controls leave diamonds on the cursor', () => {
+  const root = readOnlyPacks();
   const panel = read(root, 'extra', 'resource_packs', 'extra', 'ui', 'chest_screen.json').large_chest_panel;
   const cells = panel.modifications[0].value.map(r => Object.values(r)[0].controls[1].item);
   assert.deepEqual(cells.map(c => Object.values(c.controls[0])[0].collection_index), [52, 53, 54, 55]);
@@ -1546,9 +1560,8 @@ test('double chest mirrors persist while two extra controls leave diamonds on th
   assert.deepEqual(pixels('Merge'), pixels('Reload'));
 });
 
-test('four quarter turns and fifteen visual states resolve sixty yaw bins after reload', t => {
-  const root = scratch(t);
-  generate(root);
+test('four quarter turns and fifteen visual states resolve sixty yaw bins after reload', () => {
+  const root = readOnlyPacks();
   const block = read(root, 'spin', 'behavior_packs', 'spin', 'blocks', 'spin.json')['minecraft:block'];
   assert.deepEqual(block.description.states['aw:f'], Array.from({ length: 15 }, (_, i) => i));
   assert.equal(block.components['minecraft:geometry'].n_way_visual_rotation.y, 'aw:f');
@@ -1583,9 +1596,8 @@ test('four quarter turns and fifteen visual states resolve sixty yaw bins after 
   for (const { yaw, q, f } of placed) assert.equal(wrap(4 * f - 15 * q), wrap(Math.round(yaw / 6)));
 });
 
-test('cooperating packs accept one reply and distinguish filtered dispatch from command success', t => {
-  const root = scratch(t);
-  generate(root);
+test('cooperating packs accept one reply and distinguish filtered dispatch from command success', () => {
+  const root = readOnlyPacks();
   const rows = result('registry');
   for (const [name, roles] of [['registry', ['ask', 'offer']], ['registryrev', ['offer', 'ask']], ['registryone', ['ask']]]) {
     const packs = read(root, name, 'world_behavior_packs.json');
@@ -1619,9 +1631,8 @@ test('cooperating packs accept one reply and distinguish filtered dispatch from 
   assert.deepEqual(after, [['combined', 'coop:test'], ['combined', 'bee:test'], ['outside', 'bee:test']]);
 });
 
-test('target changes, death and removal differ and stable target codes survive sharing', t => {
-  const root = scratch(t);
-  generate(root);
+test('target changes, death and removal differ and stable target codes survive sharing', () => {
+  const root = readOnlyPacks();
   const def = read(root, 'aimcopy', 'behavior_packs', 'aimcopy', 'entities', 'hunter.json')['minecraft:entity'];
   const example = readFileSync(new URL('../src/examples/TargetLink.mdx', import.meta.url), 'utf8');
   const fragment = JSON.parse(example.split('```')[1].slice(4));
@@ -1663,9 +1674,8 @@ test('target changes, death and removal differ and stable target codes survive s
   assert.equal(simultaneous, 30);
 });
 
-test('vault distinguishes overwrite, exchange, remainder and cursor recovery with and without space', t => {
-  const root = scratch(t);
-  generate(root);
+test('vault distinguishes overwrite, exchange, remainder and cursor recovery with and without space', () => {
+  const root = readOnlyPacks();
   const bp = [root, 'vault', 'behavior_packs', 'vault'];
   assert.equal(read(...bp, 'manifest.json').dependencies[0].version, '2.12.0');
   const js = readFileSync(join(...bp, 'scripts', 'main.js'), 'utf8').replaceAll('\r', '');
@@ -1718,9 +1728,8 @@ test('vault distinguishes overwrite, exchange, remainder and cursor recovery wit
   }
 });
 
-test('vaultpair rechecks source and destination in both orders on BDS with two simulated players', t => {
-  const root = scratch(t);
-  generate(root);
+test('vaultpair rechecks source and destination in both orders on BDS with two simulated players', () => {
+  const root = readOnlyPacks();
   const bp = [root, 'vaultpair', 'behavior_packs', 'vaultpair'];
   assert.deepEqual(read(...bp, 'manifest.json').dependencies, [
     { module_name: '@minecraft/server', version: '2.12.0' },
@@ -1754,9 +1763,8 @@ test('vaultpair rechecks source and destination in both orders on BDS with two s
   }
 });
 
-test('four-cell workbench maps input, reopens, restores a rejected grant and refunds on break', t => {
-  const root = scratch(t);
-  generate(root);
+test('four-cell workbench maps input, reopens, restores a rejected grant and refunds on break', () => {
+  const root = readOnlyPacks();
   for (const kit of ['bench', 'benchpair']) {
     const bp = [root, kit, 'behavior_packs', kit], rp = [root, kit, 'resource_packs', 'bench'];
     const def = read(...bp, 'blocks', 'bench.json')['minecraft:block'];
@@ -1886,9 +1894,8 @@ test('API comparison keeps incompatible majors and failures separate without exe
   }
 });
 
-test('requested, promoted and observed module versions stay distinct in stacks and single-pack worlds', t => {
-  const root = scratch(t);
-  generate(root);
+test('requested, promoted and observed module versions stay distinct in stacks and single-pack worlds', () => {
+  const root = readOnlyPacks();
   const results = result('levels');
   for (const [kit, run, requests] of [
     ['levels', 'asc', versions], ['levelsback', 'desc', [...versions].reverse()],
@@ -1940,9 +1947,8 @@ test('requested, promoted and observed module versions stay distinct in stacks a
   }
 });
 
-test('the six faces at eight signed positions keep event and ray coordinates separate', t => {
-  const root = scratch(t);
-  generate(root);
+test('the six faces at eight signed positions keep event and ray coordinates separate', () => {
+  const root = readOnlyPacks();
   const apis = ['1.15.0', '1.19.0', '2.0.0', '2.12.0'];
   for (const kit of ['faces', 'facesdual']) {
     const expected = apis.map(api => {
@@ -2070,9 +2076,8 @@ test('signed workbench cells consume one ingot and ambiguous top edges leave ite
   for (const r of pairs) assert.deepEqual(r.results, [r.action, 'changed']);
 });
 
-test('versioned block codes invert every field combination and reject invalid data before writing', t => {
-  const root = scratch(t);
-  generate(root);
+test('versioned block codes invert every field combination and reject invalid data before writing', () => {
+  const root = readOnlyPacks();
   const rows = result('palette');
   const original = makePalette(schemaFor(1));
   const codes = Array.from({ length: 48 }, (_, i) => i);
@@ -2232,9 +2237,8 @@ test('the wiki example upgrades whole lists only and reloaded copies keep the ex
   }
 });
 
-test('queue rotates equal priorities, limits work and recovers after a throwing step', t => {
-  const root = scratch(t);
-  generate(root);
+test('queue rotates equal priorities, limits work and recovers after a throwing step', () => {
+  const root = readOnlyPacks();
   const bp = join(root, 'jobs/behavior_packs/jobs');
   assert.deepEqual(read(bp, 'manifest.json').dependencies, [{ module_name: '@minecraft/server', version: '2.12.0' }]);
   assert.equal(readFileSync(join(bp, 'scripts/queue.js'), 'utf8'),
@@ -2336,9 +2340,8 @@ test('clearJob, generator return and explicit release have distinct cleanup resu
   ]);
 });
 
-test('offline awards survive the BDS save and local return with and without a matching fake', t => {
-  const dir = scratch(t);
-  generate(dir);
+test('offline awards survive the BDS save and local return with and without a matching fake', () => {
+  const dir = readOnlyPacks();
   for (const name of ['ledger', 'aliases', 'ledgerpair']) {
     const manifest = read(dir, name, 'behavior_packs', name, 'manifest.json');
     assert.deepEqual(manifest.header.min_engine_version, [1, 26, 70]);
@@ -2435,9 +2438,8 @@ test('two disconnected simulated players share a display name but retain distinc
   }
 });
 
-test('interactive block families cover the default tags without classifying fence gates as doors', t => {
-  const dir = scratch(t);
-  generate(dir);
+test('interactive block families cover the default tags without classifying fence gates as doors', () => {
+  const dir = readOnlyPacks();
   const bp = join(dir, 'blockguard/behavior_packs/guard');
   assert.equal(read(bp, 'manifest.json').header.uuid, 'ca92d35e-f182-4763-a0ba-c5f85283313d');
   const script = readFileSync(join(bp, 'scripts/main.js'), 'utf8');
@@ -2537,9 +2539,8 @@ test('placement exceptions are narrow and interaction cancellation leaves other 
   assert.ok(left.every(r => !r.before.length && r.final[1][0] === 'air'));
 });
 
-test('armor meter separates slot damage, item-context errors and an unresolved query', t => {
-  const root = scratch(t);
-  generate(root);
+test('armor meter separates slot damage, item-context errors and an unresolved query', () => {
+  const root = readOnlyPacks();
   const piece = (mode, ...path) => read(root, mode, 'resource_packs/armorgauge', ...path);
   for (const [i, slot] of ['head', 'chest', 'legs', 'feet'].entries()) {
     const item = read(root, 'armorslots/behavior_packs/armorgauge/items', slot + '.json')['minecraft:item'];
@@ -2671,9 +2672,8 @@ test('swing aim control distinguishes a calf from an adult at two pitches', () =
   }
 });
 
-test('impact damage uses the projectile file format and can deliver a zero hurt event', t => {
-  const root = scratch(t);
-  generate(root);
+test('impact damage uses the projectile file format and can deliver a zero hurt event', () => {
+  const root = readOnlyPacks();
   const bp = join(root, 'ricofmt', 'behavior_packs', 'ricofmt');
   assert.deepEqual(read(bp, 'manifest.json').header.min_engine_version, [1, 26, 70]);
   const rows = result('ricofmt');
@@ -2711,9 +2711,8 @@ test('impact damage uses the projectile file format and can deliver a zero hurt 
   assert.equal(local.filter(x => x.health === 100).length, 12);
 });
 
-test('ricochet example matches the kit and reflects its own shots on all six faces', t => {
-  const root = scratch(t);
-  generate(root);
+test('ricochet example matches the kit and reflects its own shots on all six faces', () => {
+  const root = readOnlyPacks();
   const bp = join(root, 'ricochet', 'behavior_packs', 'ricochet');
   const sample = readFileSync(new URL('../src/examples/Ricochet.mdx', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const parts = sample.split('```');
@@ -2786,9 +2785,8 @@ test('ricochet example matches the kit and reflects its own shots on all six fac
   assert.deepEqual([local.get('demo1').hits[0].tick, local.get('demo1').damage[0][0]], [27, 44]);
 });
 
-test('score textures follow BP transitions, preserve identity edge cases and reject two client reads', t => {
-  const root = scratch(t);
-  generate(root);
+test('score textures follow BP transitions, preserve identity edge cases and reject two client reads', () => {
+  const root = readOnlyPacks();
   const bp = join(root, 'tintplain', 'behavior_packs', 'tint');
   const rp = join(root, 'tintplain', 'resource_packs', 'tint');
   assert.deepEqual(read(bp, 'manifest.json').modules.map(m => m.type), ['data']);
@@ -2876,9 +2874,8 @@ test('same-tick score A to B to A can leave the wrong texture if writes compare 
   assert.deepEqual([delays.length, Math.min(...delays), Math.max(...delays)], [18, 1, 3]);
 });
 
-test('passenger yaw follows both actor and body with the passenger component on 1.26.70', t => {
-  const root = scratch(t);
-  generate(root);
+test('passenger yaw follows both actor and body with the passenger component on 1.26.70', () => {
+  const root = readOnlyPacks();
   const entity = (kit, key) => read(root, kit, 'behavior_packs/rideyaw/entities', key + '.json');
   const locked = entity('rideyaw', 'locked');
   const example = readFileSync(new URL('../src/examples/RiderYaw.mdx', import.meta.url), 'utf8');
@@ -2929,9 +2926,8 @@ test('passenger yaw follows both actor and body with the passenger component on 
   }
 });
 
-test('seat settings, format boundary and the actual player input have distinct evidence', t => {
-  const root = scratch(t);
-  generate(root);
+test('seat settings, format boundary and the actual player input have distinct evidence', () => {
+  const root = readOnlyPacks();
   const rows = result('rideyaw');
   const seats = rows.filter(r => r.both === 'seat');
   assert.equal(seats.filter(r => r.aboard).length, 204);
@@ -2983,9 +2979,8 @@ test('seat settings, format boundary and the actual player input have distinct e
   }
 });
 
-test('legacy push booleans, direct contact and moving platforms are independent controls', t => {
-  const root = scratch(t);
-  generate(root);
+test('legacy push booleans, direct contact and moving platforms are independent controls', () => {
+  const root = readOnlyPacks();
   const rows = result('pushlab');
   const schema = rows.filter(r => r.run === 'schema');
   assert.equal(rows.length, 977);
@@ -3038,9 +3033,8 @@ test('legacy push booleans, direct contact and moving platforms are independent 
   }
 });
 
-test('the default push changes at format 1.26.40 and matches the strict overlap preset', t => {
-  const root = scratch(t);
-  generate(root);
+test('the default push changes at format 1.26.40 and matches the strict overlap preset', () => {
+  const root = readOnlyPacks();
   const example = readFileSync(new URL('../src/examples/PushLimits.mdx', import.meta.url), 'utf8');
   const key = 'minecraft:pushable_by_entity';
   const file = i => read(root, 'pushrange/behavior_packs/pushrange/entities', 'case_' + i + '.json');
@@ -3064,4 +3058,1507 @@ test('the default push changes at format 1.26.40 and matches the strict overlap 
     const expected = [0, 2, 7].includes(i) ? loose : [1, 3, 6, 8].includes(i) ? strict : Array(9).fill(0);
     assert.deepEqual(a.map(r => r.path.at(-1).delta[0]), expected);
   }
+});
+
+test('city tiles cover inclusive targets once even when the edge rows are narrow', () => {
+  const at = { x: -731, y: 80, z: -811 };
+  for (const [x, z] of [[1, 1], [3, 5], [64, 65], [128, 64], [201, 301]]) {
+    const city = { namespace: 'awcity', size: { x, y: 4, z } };
+    for (let turn = 0; turn < 4; turn++) {
+      const tiles = planCity(city, at, turn);
+      assert.equal(tiles.length, Math.ceil(x / 64) * Math.ceil(z / 64));
+      assert.equal(new Set(tiles.map(t => t.id)).size, tiles.length);
+      const width = turn % 2 ? z : x;
+      const height = turn % 2 ? x : z;
+      const counts = new Uint8Array(width * height);
+      for (const { from, to } of tiles) {
+        assert.equal(from.y, at.y);
+        assert.equal(to.y, at.y + 3);
+        assert.ok(from.x >= at.x && to.x < at.x + width && from.z >= at.z && to.z < at.z + height);
+        for (let i = from.x; i <= to.x; i++) for (let j = from.z; j <= to.z; j++) {
+          counts[(j - at.z) * width + i - at.x]++;
+        }
+      }
+      assert.ok(counts.every(n => n === 1));
+    }
+  }
+  const size = { x: 65, y: 1, z: 1 };
+  assert.throws(() => planCity({ namespace: 'a:b', size }, at), /namespace/);
+  assert.throws(() => planCity({ namespace: 'city', size }, at, 4), /quarter/);
+  assert.throws(() => planCity({ namespace: 'city', size: { ...size, z: 0 } }, at), /box/);
+  assert.throws(() => planCity({ namespace: 'city', size }, { ...at, x: 0.5 }), /box/);
+});
+
+test('city capture limits, corner rotations and command failures agree across local and BDS', () => {
+  const rows = result('city');
+  const get = env => rows.filter(r => r.env === env && r.run === 'bounds').map(({ env, ...r }) => r);
+  const local = get('local');
+  assert.equal(local.length, 54);
+  assert.deepEqual(local, get('bds'));
+  assert.deepEqual(local[0].height, { min: -64, max: 320 });
+  const attempts = local.filter(r => r.method);
+  assert.equal(attempts.length, 48);
+  for (const row of attempts) {
+    const [x, y, z] = row.dims;
+    const ok = x <= 64 && z <= 64 && y <= 384;
+    assert.deepEqual(row.size, ok ? row.dims : undefined);
+    if (row.method === 'command') assert.equal(row.count, Number(ok));
+    else assert.equal(row.error, ok ? undefined : 'InvalidArgumentError');
+  }
+  assert.deepEqual(local.filter(r => r.rotation).map(r => r.offsets), [
+    [[0, 0], [2, 0], [0, 4], [2, 4]], [[4, 0], [4, 2], [0, 0], [0, 2]],
+    [[2, 4], [0, 4], [2, 0], [0, 0]], [[0, 2], [0, 0], [4, 2], [4, 0]]
+  ]);
+  assert.equal(local.at(-1).left, 0);
+});
+
+test('city pack round trips preserve every floor, marker, chest and void control', () => {
+  const rows = result('city');
+  const vec = p => [p.x, p.y, p.z];
+  const city = { namespace: 'awcity', size: { x: 201, y: 4, z: 301 } };
+  const files = rows.filter(r => r.run === 'compare');
+  assert.equal(files.length, 20);
+  assert.equal(files.reduce((sum, f) => sum + f.bytes, 0), 985435);
+  for (const file of files) {
+    assert.equal(file.format, 2);
+    assert.equal(file.compression, 0);
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+  }
+  for (const env of ['local', 'bds']) {
+    const get = run => rows.filter(r => r.env === env && r.run === run);
+    for (const run of ['save', 'place']) {
+      const save = run === 'save';
+      const group = get(run);
+      const done = group.at(-1);
+      assert.equal(done.cityDone, run);
+      assert.equal(done.world, save ? 20 : 0);
+      assert.equal(done.pack, save ? 0 : 20);
+      for (const turn of save ? [-1] : [0, 1, 2, 3]) {
+        const entries = group.filter(r => r.turn === turn);
+        const total = entries.pop();
+        assert.deepEqual([total.count, total.total, total.bad, total.before, total.after], [20, 60501, 0, 0, 0]);
+        assert.equal(entries.length, 20);
+        const [x, y, z] = entries.reduce((min, r) => min.map((n, i) => Math.min(n, r.from[i])), [Infinity, Infinity, Infinity]);
+        const rotation = save ? 0 : turn;
+        const plan = planCity(city, { x, y, z }, rotation);
+        for (const [i, r] of entries.entries()) {
+          const t = plan[i];
+          assert.equal(r.id, t.id);
+          assert.deepEqual(r.from, vec(t.from));
+          assert.deepEqual(r.to, vec(t.to));
+          assert.deepEqual(r.floor, [t.size.x * t.size.z, 0]);
+          assert.ok(r.chunks > 0 && r.chunks <= 25);
+          assert.deepEqual(r.corners, [true, true, true, true]);
+          assert.deepEqual(r.chest, [['north', 'east', 'south', 'west'][rotation], i + 1, t.id]);
+          assert.deepEqual(r.controls, [save ? 'minecraft:structure_void' : 'minecraft:lapis_block', 'minecraft:air']);
+          if (save) {
+            assert.deepEqual(r.size, vec(t.size));
+            assert.deepEqual(r.saved, [null, 'minecraft:air']);
+            assert.deepEqual(files.find(f => f.file === t.id.split(':')[1] + '.mcstructure').size, r.size);
+          }
+        }
+      }
+    }
+  }
+  for (const run of ['sameTick', 'heartbeat']) {
+    assert.equal(rows.filter(r => r.run === run && r.id).length, 6);
+  }
+  const stalled = rows.filter(r => r.run === 'heartbeat' && r.t >= 80);
+  assert.equal(stalled.length, 11);
+  assert.ok(stalled.every(r => r.active === 25 && r.total === 23360));
+  assert.deepEqual(rows.filter(r => r.failure).map(r => r.failure), [
+    'Error: Missing tile awcity:p3_4', 'Error: Wrong size awcity:p3_4'
+  ]);
+  assert.ok(!rows.some(r => ['missing', 'wrong'].includes(r.run) && r.id));
+});
+
+test('statepool ships its tested feature definition and sixteen independent rules', () => {
+  const root = readOnlyPacks();
+  const folder = join(root, 'statepool/behavior_packs/statepool');
+  const example = readFileSync(new URL('../src/examples/StatePool.mdx', import.meta.url), 'utf8');
+  const config = JSON.parse(readFileSync(join(folder, 'scripts/main.js'), 'utf8').match(/const cfg = (.*);/)[1]);
+  assert.deepEqual(JSON.parse(example.slice(example.indexOf('{'), example.lastIndexOf('}') + 1)),
+    read(folder, 'features/pool_equal.json'));
+  assert.equal(config.ids.length, 16);
+  const positions = new Set();
+  for (const id of config.ids) {
+    const fname = 'pool_' + id;
+    const feature = read(folder, 'features', fname + '.json');
+    assert.equal(feature.format_version, id === 'current' ? '1.26.70' : '1.21.40');
+    const single = feature['minecraft:single_block_feature'];
+    const rule = read(folder, 'feature_rules', fname + '_rule.json')['minecraft:feature_rules'];
+    assert.equal(rule.description.places_feature, single.description.identifier);
+    assert.equal(rule.description.identifier, 'aw:' + fname + '_rule');
+    const { x, y, z } = rule.distribution;
+    assert.ok(x >= 0 && x < 16 && z >= 0 && z < 16 && y === 286);
+    positions.add([x, y, z].join());
+    if (['fixed', 'plain'].includes(id)) continue;
+    assert.deepEqual(single.places_block.map(r => r.block.states['aw:extra_count']), [0, 1, 2, 3]);
+    if (id === 'equal') assert.ok(single.places_block.every(x => x.weight === 1));
+    if (id === 'heavy') assert.deepEqual(single.places_block.map(x => x.weight), [1, 1, 1, 9]);
+  }
+  assert.equal(positions.size, 16);
+});
+
+test('statepool separates orientation from variant selection and preserves fractional failures', () => {
+  const rows = result('statepool');
+  const natural = env => rows.filter(r => r.method === 'natural' && r.env === env).map(({ env, ...r }) => r);
+  assert.deepEqual(natural('local'), natural('bds'));
+  const add = (a, b) => a + b;
+  const zero = ['quarter', 'zero'];
+  for (const env of ['local', 'bds']) {
+    const records = rows.filter(r => r.env === env);
+    assert.deepEqual(records.find(r => r.poolDone), { env, poolDone: true, after: 0 });
+    for (const [method, runs, cells] of [['natural', 4, 64], ['forced', 8, 256]]) {
+      const group = records.filter(r => r.method === method);
+      assert.equal(group.length, runs * 16);
+      assert.equal(new Set(group.map(r => r.id + ':' + r.run)).size, group.length);
+      for (const r of group) {
+        const success = zero.includes(r.id) ? 0 : cells;
+        assert.equal(r.other, 0);
+        assert.equal(r.air, cells - success);
+        assert.equal(r.values.reduce(add), success);
+        if (method === 'forced') assert.deepEqual([r.placed, r.errors], [success, 0]);
+        const fixed = { plain: 0, fixed: 2, one: 3, half: 2 }[r.id];
+        if (fixed !== undefined) assert.equal(r.values[fixed], cells);
+        if (r.id === 'fraction') assert.equal(r.values[3], 0);
+        if (r.id === 'reverse') assert.deepEqual(r.values.slice(2), [0, 0]);
+        if (r.id === 'facing' || r.id === 'straight') {
+          assert.deepEqual(r.faces.map(a => a.reduce(add)), r.values);
+          if (r.id === 'straight') assert.deepEqual(r.faces.map(a => a[2]), r.values);
+          else assert.ok([0, 1, 2, 3].every(i => r.faces.some(a => a[i] > 0)));
+        }
+      }
+      const totals = id => [0, 1, 2, 3].map(i => group.filter(r => r.id === id).reduce((s, r) => s + r.values[i], 0));
+      for (const id of ['equal', 'norot', 'current', 'heavy', 'scaled', 'double', 'facing', 'straight']) {
+        assert.ok(totals(id).every(n => n > 0));
+      }
+      assert.ok(totals('heavy')[3] > runs * cells * 0.65);
+      if (method === 'natural') {
+        assert.deepEqual(totals('equal'), [60, 65, 65, 66]);
+        assert.deepEqual(totals('heavy'), [19, 26, 24, 187]);
+        assert.deepEqual(totals('scaled'), [45, 27, 60, 124]);
+      }
+    }
+  }
+  const images = rows.filter(r => r.method === 'screen');
+  assert.equal(images.length, 8);
+  for (const r of images) {
+    const folder = r.file === 'statepool-weight.png' ? 'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + r.file, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [864, 465]);
+    assert.deepEqual(r.values, rows.find(x => x.method === 'forced' && x.env === r.env && x.run === r.run && x.id === r.id).values);
+  }
+});
+
+test('surface outcrops install as data alone and the upper axis starts one block up', () => {
+  const root = readOnlyPacks();
+  const plain = join(root, 'rockplain/behavior_packs/rockplain');
+  const manifest = read(plain, 'manifest.json');
+  assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+  assert.equal(manifest.dependencies, undefined);
+  assert.deepEqual(read(root, 'rockplain/world_behavior_packs.json'), [
+    { pack_id: manifest.header.uuid, version: manifest.header.version }
+  ]);
+  const files = outcropFiles();
+  assert.equal(Object.keys(files).length, 6);
+  assert.throws(() => outcropFiles('invalid'), /Unknown layout/);
+  for (const [file, expected] of Object.entries(files)) {
+    assert.deepEqual(read(plain, file), expected);
+    assert.deepEqual(read(root, 'rockoffset/behavior_packs/rockoffset', file), expected);
+  }
+  const get = (mode, file, type) => read(root, mode, 'behavior_packs', mode, file)['minecraft:' + type];
+  const rule = get('rockplain', 'feature_rules/outcrop_rule.json', 'feature_rules');
+  assert.equal(rule.conditions.placement_pass, 'final_pass');
+  assert.equal(rule.distribution.iterations, 256);
+  assert.equal(rule.distribution.coordinate_eval_order, 'xzy');
+  for (const axis of ['x', 'z']) {
+    assert.deepEqual(rule.distribution[axis], { distribution: 'fixed_grid', extent: [0, 15] });
+  }
+  assert.equal(rule.distribution.y, 'q.heightmap(v.worldx, v.worldz)');
+  const guard = get('rockplain', 'features/supported.json', 'aggregate_feature');
+  assert.deepEqual(guard.features, ['aw:outcrop_stone', 'aw:upper']);
+  assert.equal(guard.early_out, 'first_failure');
+  assert.ok(get('rockplain', 'features/outcrop_stone.json', 'single_block_feature').may_attach_to.bottom.includes('minecraft:sand'));
+  assert.equal(get('rockplain', 'features/cap.json', 'single_block_feature').may_attach_to, undefined);
+  const axis = mode => get(mode, 'features/upper.json', 'scatter_feature').distribution.y;
+  assert.deepEqual(axis('rockstack'), { distribution: 'fixed_grid', extent: [1, 2] });
+  assert.deepEqual(axis('rockplain'), { distribution: 'fixed_grid', extent: [0, 2], grid_offset: 1 });
+  const mdx = readFileSync(new URL('../src/examples/Outcrop.mdx', import.meta.url), 'utf8');
+  const example = JSON.parse(mdx.split('title="BP/features/upper.json"')[1].split('`'.repeat(3))[0]);
+  assert.deepEqual(example, files['features/upper.json']);
+});
+
+test('outcrop survey rejects incomplete runs and reproduces the fixed grid controls', () => {
+  const rows = result('rockpatch');
+  const runs = rows.filter(r => r.regions);
+  assert.equal(runs.length, 19);
+  const find = (mode, env = 'bds', seed = 122871) => runs.find(r => r.mode === mode && r.env === env && r.seed === seed);
+  const data = run => rows.filter(r => r.run === (run.sameRows ?? [run.env, run.seed, run.mode].join('/')));
+  for (const mode of outcropModes) {
+    const b = find(mode), local = find(mode, 'local');
+    assert.deepEqual(b.counts, local.counts);
+    assert.deepEqual(data(b), data(local));
+    assert.deepEqual(b.regions, local.regions);
+  }
+  for (const r of runs) {
+    assert.equal(r.before, 0);
+    assert.equal(r.after, 0);
+    if (r.mode === 'rockgrid') {
+      assert.deepEqual(r.uniformMasks, ['7', '3', '6', '3']);
+      assert.equal(r.columns, 16384);
+      continue;
+    }
+    const group = data(r);
+    assert.equal(group.length, 256);
+    group.forEach(({ i, dz }, n) => assert.equal(i * 64 + dz, n));
+    if (r.mode === 'rockmap') continue;
+    assert.equal(r.counts.reduce((a, b) => a + b), 16384);
+    assert.equal(Object.values(r.support).reduce((a, b) => a + b, 0), 16384 - r.counts[0]);
+    if (r.mode === 'rockbase') {
+      assert.equal(r.counts[0], 16384);
+      continue;
+    }
+    const h = group.map(row => row.height).join(''), m = group.map(row => row.moss).join('');
+    assert.equal(h.length, 16384);
+    assert.deepEqual([0, 1, 2, 3].map(n => h.split(n).length - 1), r.counts);
+    assert.equal([...m].reduce((sum, c) => sum + Number(c), 0), r.moss);
+    assert.equal(r.support['minecraft:water'] ?? 0, r.mode === 'rockraw' ? 236 : 0);
+    assert.equal(r.support['minecraft:air'] ?? 0, 0);
+  }
+  const map = find('rockmap'), masks = data(map);
+  assert.deepEqual(masks, data(find('rockmap', 'bds', -122871)));
+  const log = [{ mode: map.mode, regions: map.regions, before: 0 },
+    ...masks.map(({ i, dz, masks }) => ({ i, dz, masks })), ...map.extra, { rockDone: map.mode, after: 0 }];
+  const text = () => log.map(r => 'prefix [rockpatch] ' + JSON.stringify(r)).join('\n');
+  assert.deepEqual(readOutcrop(text(), 'bds', 122871)[0], map);
+  log.pop();
+  assert.throws(() => readOutcrop(text(), 'bds', 122871), /Incomplete/);
+  let candidates = 0, differences = 0;
+  for (const [n, { masks: [world, wrapped, shifted, full], dz }] of masks.entries()) {
+    assert.equal(full, '1'.repeat(64));
+    assert.equal(shifted.slice(0, 48), world.slice(16));
+    assert.equal(wrapped.slice(0, 48), wrapped.slice(16));
+    if (dz < 48) assert.equal(wrapped, masks[n + 16].masks[1]);
+    candidates += world.replaceAll('0', '').length;
+    differences += [...world.slice(16)].filter((c, i) => c !== world[i]).length;
+  }
+  assert.deepEqual([candidates, differences], [2422, 3166]);
+  const baseY = seed => data(find('rockbase', 'bds', seed)).flatMap(r => r.y);
+  const negative = baseY(-122871);
+  assert.equal(baseY(122871).filter((v, i) => v !== negative[i]).length, 16112);
+  assert.deepEqual(find('rockraw').counts, [14450, 1272, 504, 158]);
+  assert.deepEqual(find('rockland').counts, [14934, 1450, 0, 0]);
+  assert.deepEqual(find('rockstack').counts, [14934, 955, 495, 0]);
+  assert.deepEqual(find('rockoffset').counts, [14934, 955, 360, 135]);
+  assert.deepEqual(find('rockoffset', 'bds', -122871).counts, [15626, 513, 181, 64]);
+  assert.deepEqual(data(find('rockoffset')), data(find('rocksteps')));
+  const probes = rows.filter(r => r.method === 'testforblock');
+  assert.equal(probes.length, 8);
+  for (const probe of probes) {
+    const placed = probe.mode === 'rockplain' ? 'cobblestone' : 'air';
+    assert.deepEqual(probe.observed, probe.from === 62
+      ? ['water', 'air', 'air', 'air'] : ['sand', placed, placed, placed, 'air']);
+  }
+});
+
+test('stone supports distinguish legacy states, exclusions and the natural gravel exception', () => {
+  const rows = result('rockbench');
+  const direct = env => rows.filter(r => r.method === 'direct' && r.env === env).map(({ env, ...r }) => r);
+  const bds = direct('bds');
+  assert.equal(bds.length, 378);
+  assert.deepEqual(bds, direct('local'));
+  const rocks = ['stone', 'granite', 'andesite', 'diorite', 'polished_andesite', 'polished_diorite', 'polished_granite'];
+  for (const r of bds) {
+    const [, id, format] = r.id.split('_');
+    assert.ok(['a', 'b'].includes(format));
+    const accepted = {
+      stone: rocks, empty: rocks, legacy: ['stone'], deny: ['stone'], diorite: ['diorite'], rock: ['cobblestone'],
+      ground: [...rocks, 'grass_block', 'sand', 'gravel', 'deepslate', 'cobblestone', 'mossy_cobblestone']
+    };
+    assert.equal(r.seen, accepted[id].includes(r.floor) ? 16 : 0);
+    assert.equal(r.placed, r.seen);
+  }
+  const generated = rows.filter(r => r.method === 'terrain');
+  assert.equal(generated.length, 44);
+  for (const format of ['1.21.40', '1.26.70']) {
+    for (const filter of ['legacy', 'deny']) {
+      const found = generated.filter(r => r.format === format && r.filter === filter && r.above === 'cobblestone');
+      assert.deepEqual(found.map(r => r.support), ['stone', 'gravel']);
+    }
+  }
+});
+
+test('title coordinates match the shipped control, anchor directions, scaling and clear behavior', () => {
+  const root = readOnlyPacks();
+  const ui = (pack, file) => read(root, pack, 'resource_packs', pack, 'ui', file + '.json');
+  for (const pack of ['pinlab', 'xyhud']) {
+    assert.deepEqual(read(root, pack, 'world_behavior_packs.json'), []);
+    const path = read(root, pack, 'resource_packs', pack, 'manifest.json');
+    assert.deepEqual(path.modules.map(m => m.type), ['resources']);
+    assert.deepEqual(read(root, pack, 'world_resource_packs.json'), [{ pack_id: path.header.uuid, version: path.header.version }]);
+    assert.deepEqual(ui(pack, '_ui_defs').ui_defs, ['ui/aw_pin.json']);
+  }
+  const map = ui('xyhud', 'aw_pin').map;
+  const sample = readFileSync(new URL('../src/examples/TitlePin.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(map.size, [128, 64]);
+  assert.deepEqual(map.controls.at(-1).xy_mark_factory, JSON.parse(sample.split('```json')[1].split('```')[0]));
+  assert.equal(xyTitle(-4.9, 99), 'XY:000056');
+  assert.equal(xyTitle(222, -3), 'XY:120000');
+  assert.equal(xyTitle(8.2, 4.5), 'XY:008005');
+  for (const n of [NaN, undefined, Infinity, '3']) assert.throws(() => xyTitle(1, n), /finite/);
+  const rows = result('pinlab');
+  assert.equal(rows.length, 151);
+  assert.equal(new Set(rows.map(r => r.png).filter(Boolean)).size, 10);
+  const main = rows.filter(r => !r.phase);
+  for (const [scale, profile] of [[0, 0], [-1, 0], [-2, 0], [0, 1]]) {
+    const batch = main.filter(r => r.scale === scale && r.profile === profile);
+    const board = batch.filter(r => r.pack === 'pinlab');
+    const hud = batch.filter(r => r.pack === 'xyhud');
+    assert.equal(board.length, 20);
+    assert.equal(hud.length, 16);
+    assert.equal(hud.filter(r => r.position.factory).length, 13);
+    for (const [i, r] of board.entries()) {
+      assert.equal(r.index, i);
+      if (i === 16 || i >= 18) {
+        assert.deepEqual(r.position, { live: i === 16 ? [16, 24] : [0, 0] });
+        continue;
+      }
+      const x = i === 14 ? 0 : Number(r.command.slice(3, 6));
+      const y = i === 14 ? 0 : Number(r.command.slice(6));
+      assert.deepEqual(r.position, {
+        live: [x, y], factory: [x, y], mirror: [56 - x, y], fixed: [16, 40],
+        scalar: [0, 0], text: [0, 0], center: [28, 28], off: [0, 0]
+      });
+    }
+    for (const [i, r] of hud.entries()) {
+      assert.equal(r.index, i);
+      if (r.command.startsWith('XY:')) assert.equal(r.command, xyTitle(...r.position.factory));
+      else assert.deepEqual([r.tile, r.position], [{}, {}]);
+    }
+  }
+  const extra = rows.filter(r => r.phase === 'lifetime');
+  assert.deepEqual(extra.map(r => r.position.factory ?? null), [[120, 56], [120, 56], null, [27, 42], [27, 42], null, null]);
+  assert.ok(extra[1].sinceCommandReturnMs >= 7500);
+  for (const r of rows) {
+    const scale = 4 + r.scale;
+    assert.deepEqual(Object.keys(r.position), Object.keys(r.image));
+    for (const [key, [x, y, w, h]] of Object.entries(r.image)) {
+      const [left, top, width, height] = r.tile[key];
+      const [dx, dy] = r.position[key];
+      const rect = [(r.pack === 'xyhud' ? 128 : 64) * scale, 64 * scale, 8 * scale, 8 * scale, dx * scale, dy * scale];
+      assert.ok([width, height, w, h, x - left, y - top].every((v, i) => Math.abs(v - rect[i]) <= 1));
+    }
+  }
+});
+
+test('parent opacity separates border color, child input and visibility on a small chest', () => {
+  const root = readOnlyPacks();
+  assert.deepEqual(read(root, 'alphatest', 'world_behavior_packs.json'), []);
+  const screen = read(root, 'alphatest', 'resource_packs/alphatest/ui/chest_screen.json');
+  const controls = screen.small_chest_panel.modifications[0].value[0].ap_board.controls;
+  const get = key => controls.find(c => key in c)[key];
+  const sample = readFileSync(new URL('../src/examples/ImageAlpha.mdx', import.meta.url), 'utf8');
+  const example = JSON.parse(sample.split('```json')[1].split('```')[0]);
+  const { bindings } = get('ap_outer_bound');
+  assert.deepEqual(example.bindings, bindings);
+  assert.equal(get('ap_outer_pass').propagate_alpha, true);
+  assert.equal(get('ap_outer_zero').alpha, 0);
+  assert.equal(get('ap_outer_zero').propagate_alpha, undefined);
+  for (const [id, target] of [['visible', '#visible'], ['camel', '#propagateAlpha'], ['snake', '#propagate_alpha']]) {
+    assert.equal(get('ap_outer_' + id).bindings[0].target_property_name, target);
+  }
+  const rows = result('alphatest');
+  assert.equal(rows.length, 153);
+  assert.equal(new Set(rows.map(r => r.png).filter(Boolean)).size, 10);
+  const hits = new Map(), misses = [];
+  const ids = ['base', 'zero', 'pass', 'visible', 'bound', 'sibling', 'camel', 'snake'];
+  for (const scale of [0, -1, -2]) {
+    for (let round = 0; round <= 6; round++) {
+      const batch = rows.filter(r => r.scale === scale && r.round === round);
+      assert.equal(batch.length, round === 0 ? 18 : round < 4 ? 7 : 4);
+      assert.deepEqual(batch[0].checked, []);
+      let master = false;
+      for (const [i, row] of batch.entries()) {
+        assert.equal(row.index, i);
+        const key = row.click;
+        if (key === 'master') master = !master;
+        assert.equal(row.master, master);
+        assert.deepEqual(row.keys, ids.filter(k => master || k !== 'visible'));
+        assert.deepEqual(row.outer, ids.filter(k => master || !['visible', 'sibling'].includes(k)));
+        for (const id of ids) {
+          const border = id === 'base' || (master && ['visible', 'sibling', 'bound'].includes(id));
+          const hidden = id === 'pass' || (id === 'visible' && !master) || (id === 'camel' && master);
+          const on = row.checked.includes(id);
+          assert.equal(row.colors[id], (border ? 'B' : '-') + (hidden ? '-' : on ? 'Y' : 'M') + (on ? 'Y' : '-'));
+        }
+        if (!i) continue;
+        const prev = batch[i - 1];
+        const changed = ids.filter(k => row.checked.includes(k) !== prev.checked.includes(k));
+        if (key === 'master') {
+          assert.deepEqual(changed, []);
+          continue;
+        }
+        if (changed.length) assert.deepEqual(changed, [key]);
+        const name = key + (master ? 'On' : '');
+        const pair = hits.get(name) ?? [0, 0];
+        hits.set(name, [pair[0] + changed.length, pair[1] + 1]);
+        if (Boolean(changed.length) !== prev.keys.includes(key)) misses.push([scale, round, i, key]);
+      }
+      if (round === 0) {
+        for (const n of [13, 14, 15]) assert.ok(batch[n].checked.includes('visible'));
+      }
+    }
+  }
+  assert.deepEqual(misses, [[-1, 0, 3, 'zero'], [-2, 0, 3, 'zero']]);
+  assert.deepEqual(hits.get('pass').map((n, i) => n + hits.get('passOn')[i]), [24, 24]);
+  assert.deepEqual(hits.get('visible'), [0, 24]);
+  assert.deepEqual(hits.get('visibleOn'), [6, 6]);
+  assert.deepEqual(hits.get('zero'), [31, 33]);
+  for (const id of ['bound', 'sibling']) assert.deepEqual(hits.get(id), [9, 9]);
+});
+
+test('the small chest parallax grid centers its layers and handles clicks on the frame and tiles', () => {
+  const root = readOnlyPacks();
+  const dir = join(root, 'skystrip', 'resource_packs', 'skystrip');
+  const pack = read(dir, 'manifest.json');
+  assert.deepEqual(pack.modules.map(m => m.type), ['resources']);
+  assert.deepEqual(pack.header.min_engine_version, [1, 26, 70]);
+  assert.equal(pack.dependencies, undefined);
+  const screen = read(dir, 'ui', 'chest_screen.json');
+  const values = Object.assign({}, ...screen.small_chest_panel.modifications[0].value);
+  const { pp_window: frame, pp_border: border, pp_shield: shield } = values;
+  assert.equal(frame.clips_children, true);
+  assert.deepEqual(frame.size, [112, 144]);
+  assert.equal(border.layer, 2);
+  assert.deepEqual(shield.offset, frame.offset);
+  assert.deepEqual(shield.size, border.size);
+  assert.equal(shield.type, 'input_panel');
+  assert.equal(shield.focus_enabled, false);
+  assert.deepEqual(shield.button_mappings, ['button.menu_select', 'button.menu_secondary_select'].map(id => ({
+    from_button_id: id, to_button_id: id, mapping_type: 'pressed', consume_event: true
+  })));
+  const example = readFileSync(new URL('../src/examples/CursorDepth.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(example.split('```json')[1].split('```')[0]), frame.controls[1]);
+  for (const name of ['sky', 'far', 'near']) {
+    const png = readFileSync(join(dir, 'textures', 'aw', 'valley_' + name + '.png'));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [144, 176]);
+  }
+  assert.equal(frame.controls.length, 64);
+  const check = (view, x, y) => {
+    assert.deepEqual(view.size, frame.size);
+    assert.deepEqual(view.offset, [x * 16, y * 16]);
+    for (const [i, [key, offset]] of [['sky', [0, 0]], ['far', [x, y]], ['near', [4 * x, 3 * y]]].entries()) {
+      const child = view.controls[i]['pp_' + key];
+      assert.equal(child.texture, 'textures/aw/valley_' + key);
+      assert.deepEqual(child.size, [144, 176]);
+      assert.equal(child.layer, i + 1);
+      assert.deepEqual(child.offset, offset);
+    }
+  };
+  check(frame.controls[0].pp_default, 0, 0);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 7; c++) {
+    const id = c + '_' + r;
+    const tile = frame.controls[1 + r * 7 + c]['pp_key_' + id];
+    assert.deepEqual(tile.size, [16, 16]);
+    assert.deepEqual(tile.offset, [(c - 3) * 16, (r - 4) * 16]);
+    assert.equal(tile.hover_control, 'pp_view_' + id);
+    assert.equal(tile.pressed_control, tile.hover_control);
+    assert.equal(tile.focus_enabled, false);
+    assert.deepEqual(tile.button_mappings, shield.button_mappings);
+    check(tile.controls[1][tile.hover_control], 3 - c, 4 - r);
+  }
+});
+
+test('cursor samples retain the missed center, layer order, item controls and gamepad focus', () => {
+  const rows = result('skystrip');
+  const misses = [];
+  const images = new Set();
+  for (const row of rows) {
+    if (row.png) {
+      assert.equal(images.has(row.png), false);
+      images.add(row.png);
+      const rel = row.png === 'skystrip-lowpanel.png' ? 'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+      const file = readFileSync(new URL('../' + rel + row.png, import.meta.url));
+      assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+    }
+    if (row.phase === 'check') continue;
+    const [x, y] = row.window;
+    if (row.follower) {
+      assert.equal(row.follower[0] + 12, row.point[0]);
+      assert.ok(Math.abs(row.follower[1] + 12 - row.point[1]) <= 2);
+    }
+    if (row.pack === 'skyprops') {
+      for (const key of ['global', 'panel', 'mouse', 'cursor']) assert.deepEqual(row[key].slice(0, 2), [x, y]);
+      assert.deepEqual(row.control.slice(0, 2), [x + 80, y + 48]);
+      continue;
+    }
+    if (row.pack === 'skytrace') {
+      assert.deepEqual(row.image, [1408, 433, 24, 24]);
+      assert.deepEqual(row.copy, [1408, 577, 24, 24]);
+    }
+    const scale = 4 + row.scale;
+    const [c, r] = row.cell ?? [3, 4];
+    if (['center', 'repeat', 'sweep-click'].includes(row.phase) && row.index !== undefined) {
+      const [col, line] = [row.index % 7, Math.floor(row.index / 7)];
+      const target = [line % 2 ? 6 - col : col, line];
+      assert.deepEqual(row.point, target.map((v, i) => row.window[i] + scale * (16 * v + 8)));
+      if (String(row.cell) !== String(target)) misses.push([row.variant, row.scale, row.index, row.cell]);
+    }
+    if (['gamepad', 'exit'].includes(row.phase)) assert.equal(row.cell, null);
+    for (const [key, dx, dy] of [['sky', 0, 0], ['far', 3 - c, 4 - r], ['near', 4 * (3 - c), 3 * (4 - r)]]) {
+      assert.deepEqual(row[key].slice(0, 2), [x + scale * (dx - 16), y + scale * (dy - 16)]);
+      assert.equal(row[key][2], scale * 144);
+      assert.ok(Math.abs(row[key][3] - scale * 176) <= 2);
+    }
+  }
+  assert.equal(images.size, 54);
+  assert.deepEqual(misses, [['low', -2, 57, [0, 8]]]);
+  for (const variant of ['low', 'guard', 'high']) for (const scale of [0, -1, -2]) {
+    const trial = rows.filter(r => r.variant === variant && r.scale === scale);
+    assert.equal(trial.filter(r => r.phase === 'center').length, 63);
+    assert.equal(trial.filter(r => r.phase === 'edge').length, 34);
+    if (variant === 'guard') assert.deepEqual(trial.find(r => r.phase === 'edge' && r.index === 81).cell, scale ? [3, 0] : [3, 1]);
+  }
+  assert.equal(rows.filter(r => r.phase === 'repeat').length, 126);
+  const held = rows.filter(r => r.phase === 'items' && r.cell);
+  assert.deepEqual(held.map(r => [r.variant, r.drawLayer, r.selected[4]]), [['high', 54, 43], ['low', 16, 43]]);
+  const trials = rows.filter(r => r.phase === 'stack-click' && r.step === 'click' && r.variant === 'guard');
+  assert.equal(trials.length, 8);
+  assert.equal(trials.filter(r => !r.cell).length, 4);
+  const clicks = rows.filter(r => r.phase === 'sweep-click' && r.index !== undefined);
+  assert.equal(clicks.length, 126);
+  for (let i = 0; i < 63; i++) assert.deepEqual(clicks.filter(r => r.index === i).map(r => r.action), ['left', 'right']);
+  assert.deepEqual(rows.filter(r => r.phase === 'check').map(r => r.title), ['FLOOR_ITEM', 'APPLE_3', 'ALL_3_SAFE']);
+  assert.equal(rows.filter(r => r.phase === 'gamepad' && r.variant === 'guard').length, 15);
+});
+
+test('gift inventories keep BP capacity separate from Classic and Pocket display limits', () => {
+  const root = readOnlyPacks();
+  const bp = (pack, ...parts) => read(root, pack, 'behavior_packs', 'present', ...parts);
+  const rp = (pack, ...parts) => read(root, pack, 'resource_packs', 'present', ...parts);
+  const screen = pack => rp(pack, 'ui', 'chest_screen.json');
+  const example = readFileSync(new URL('../src/examples/PresentGrid.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(example.split('```')[1].slice(4)), screen('giftfit'));
+  for (const pack of ['giftbare', 'giftkit', 'giftdual']) {
+    const manifest = bp(pack, 'manifest.json');
+    const resources = rp(pack, 'manifest.json').header;
+    assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+    assert.deepEqual(manifest.dependencies, [{ uuid: resources.uuid, version: resources.version }]);
+    for (const size of [1, 3, 27]) {
+      const entity = bp(pack, 'entities', 'present_' + size + '.json')['minecraft:entity'];
+      assert.equal(entity.components['minecraft:inventory'].inventory_size, size);
+      assert.equal(Object.hasOwn(entity.components, 'minecraft:nameable'), pack !== 'giftbare');
+    }
+  }
+  assert.deepEqual(screen('giftbare'), screen('giftkit'));
+  const ui = screen('giftdual');
+  assert.equal(ui.small_chest_screen.$gift_size, '$container_size');
+  assert.equal(ui.small_chest_screen.$gift_title, '$container_title');
+  const grid = ui.small_chest_grid;
+  assert.equal(grid.$slots, 27);
+  assert.equal(grid.maximum_grid_items, '$slots');
+  assert.deepEqual(grid.variables.map(v => v.$cells), [[1, 1], [3, 1]]);
+  const pocket = rp('giftdual', 'ui', 'pocket_containers.json').small_chest_panel;
+  assert.deepEqual(pocket.variables.map(v => v.$container_size), [1, 3]);
+  for (const [i, name] of ['Small Present', 'Big Present'].entries()) {
+    const n = [1, 3][i];
+    assert.equal(grid.variables[i].requires, "(($container_size = " + n + ") and ($gift_name = '" + name + "'))");
+    assert.equal(pocket.variables[i].requires, "(($gift_size = " + n + ") and ($gift_title = '" + name + "'))");
+  }
+});
+
+test('gift screens retain the hidden transfer, name controls and both profile round trips', () => {
+  const rows = result('present');
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  assert.equal(Object.keys(by).length, 94);
+  assert.equal(rows.flatMap(r => r.actions).length, 185);
+  assert.equal(rows.flatMap(r => r.states).length, 108);
+  assert.equal(rows.flatMap(r => r.requests ?? []).length, 41);
+  const images = rows.flatMap(r => [r.checkPng, ...r.actions.map(a => a.png)]).filter(Boolean);
+  assert.equal(images.length, 78);
+  assert.equal(new Set(images).size, images.length);
+  for (const png of images) {
+    const folder = ['present-fit3.png', 'present-touch3.png'].includes(png) ?
+      'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + png, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+  }
+  for (const row of rows) {
+    assert.equal(row.screen, 'small_chest_screen');
+    assert.ok(row.states.every(s => s.drops === 0));
+    if (row.states.length) assert.equal(row.states.at(-1).event, 'read ' + row.key);
+    if (row.profile === 'pocket') {
+      if (row.key.startsWith('pocket')) assert.equal(row.slots, null);
+      else assert.equal(row.inventoryShown, 36);
+    }
+  }
+  for (const n of [1, 3, 5, 9, 10, 18, 22, 26, 27, 28, 54]) {
+    const row = by['vars' + n];
+    assert.equal(by['base' + n].slots.length, 27);
+    assert.equal(row.content.size, n);
+    assert.equal(row.slots.length, 27);
+    assert.deepEqual(row.probes, ['size_' + n, 'rows_' + Math.ceil(n / 9)]);
+  }
+  assert.deepEqual([by.bare1.nameSelector, by.kit1.nameSelector], [false, true]);
+  assert.deepEqual([by.alias27.slots.length, by.alias27.content.size], [1, 27]);
+  assert.deepEqual(by.alias27.requests[0].to, [7, 1]);
+  assert.deepEqual(by.aliasreopen.content.items[1], [1, 2]);
+  assert.deepEqual(by.aliasreopen.states.at(-1).items[1], [1, 'diamond', 2]);
+  assert.deepEqual(by.fit3.requests.map(r => r.to), [[7, 1], [29, 9]]);
+  for (const key of ['matchwide', 'matchswap', 'matchsuffix', 'dualchest', 'touchchest',
+    'touchsuffix', 'touchswap', 'prescan1', 'prescan3', 'prescan27']) assert.equal(by[key].slots.length, 27);
+  for (const prefix of ['dual', 'dualmed', 'dualmin', 'touch', 'touchmed', 'touchmin']) {
+    for (const n of [1, 3, 27]) {
+      const row = by[prefix === 'dual' && n === 27 ? 'dualwide' : prefix + n];
+      assert.equal(row.slots.length, n);
+      assert.equal(row.content.size, n);
+    }
+  }
+  const filled = [[0, 3], [1, 4], [2, 5]];
+  assert.deepEqual(by.dual3reopen.content.items, filled);
+  assert.deepEqual(by.touchback.content.items, [[0, 3], [2, 5]]);
+  assert.deepEqual(by.touchfinal.content.items, filled);
+});
+
+test('folded chest keeps slot addressing on the container side of both layouts', () => {
+  const root = readOnlyPacks();
+  const ui = (id, file = 'chest_screen') =>
+    read(root, 'gift' + id, 'resource_packs', 'present', 'ui', file + '.json');
+  const classic = ui('store'), pocket = ui('store', 'pocket_containers');
+  assert.deepEqual(classic, ui('both'));
+  assert.deepEqual(pocket, ui('both', 'pocket_containers'));
+  const changes = screen => screen.small_chest_panel_top_half.modifications[0];
+  const sw = screen => changes(screen).value[0].fold_switch;
+  assert.equal(changes(ui('fold')).operation, 'insert_back');
+  assert.equal(changes(classic).operation, 'insert_front');
+  assert.equal(sw(classic).toggle_default_state, false);
+  assert.equal(sw(ui('expand')).toggle_default_state, true);
+  const cell = 'fold_cell@chest.chest_grid_item';
+  const code = readFileSync(new URL('../src/examples/FoldSlots.mdx', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(code.split('```')[1].slice(4))[cell], classic[cell]);
+  assert.deepEqual(pocket['fold_cell@common.pocket_ui_container_item'], classic[cell]);
+  assert.deepEqual(ui('missing')[cell].bindings, classic[cell].bindings.slice(1));
+  assert.equal(classic[cell].bindings[0].binding_collection_name, 'container_items');
+  assert.equal(classic[cell].bindings[1].source_control_name, 'fold_switch');
+  assert.equal(classic[cell].bindings[2].target_property_name, '#visible');
+  assert.equal(classic.small_chest_grid.variables[0].requires,
+    "(($container_size = 27) and ($fold_title = 'Store Room'))");
+  assert.equal(pocket.inventory_grid.variables[0].requires,
+    "($fold_active and ($pane_collection = 'container_items'))");
+  const bp = join(root, 'giftstore', 'behavior_packs', 'present');
+  const manifest = read(bp, 'manifest.json');
+  assert.deepEqual(manifest.modules.map(m => m.type), ['data']);
+  const actor = read(bp, 'entities', 'present_27.json')['minecraft:entity'];
+  assert.equal(actor.description.identifier, 'aw:store_27');
+  assert.equal(actor.components['minecraft:inventory'].inventory_size, 27);
+  assert.ok(actor.components['minecraft:nameable']);
+});
+
+test('folded controls keep the last five original positions, reset on input changes and accept hidden quick moves', () => {
+  const rows = result('folded'), actions = rows.flatMap(r => r.actions);
+  const all = Array.from({ length: 27 }, (_, i) => i);
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  const lengths = key => by[key].actions.map(a => a.visible.length);
+  assert.equal(Object.keys(by).length, 52);
+  assert.equal(actions.length, 158);
+  assert.equal(rows.flatMap(r => r.states).length, 59);
+  assert.equal(rows.flatMap(r => r.requests ?? []).length, 13);
+  const images = actions.map(a => a.png).filter(Boolean);
+  assert.equal(images.length, 80);
+  assert.equal(new Set(images).size, images.length);
+  for (const png of images) {
+    const folder = ['folded-bothclassic.png', 'folded-bothpocket.png'].includes(png) ?
+      'static/img/design/addon-runtime/' : 'trials/addon-runtime/results/';
+    const file = readFileSync(new URL('../' + folder + png, import.meta.url));
+    assert.deepEqual([file.readUInt32BE(16), file.readUInt32BE(20)], [1024, 551]);
+  }
+  const key = row => [row.profile, ...row.gui, ...row.grid].join('/');
+  const refs = new Map();
+  for (const row of rows) {
+    for (const a of row.actions) if (a.visible?.length === 27) refs.set(key(row), a.rects);
+  }
+  for (const row of rows) {
+    if (row.profile === 'pocket') assert.equal(row.inventoryShown, 36);
+    if (row.states.length) assert.equal(row.states.at(-1).event, 'read ' + row.key);
+    assert.ok(row.states.every(s => s.drops === 0));
+    if (!row.button) {
+      assert.equal(row.stockSlots, 27);
+      continue;
+    }
+    assert.equal(row.content.size, 27);
+    for (const action of row.actions) {
+      const visible = action.visible.length === 27 ? all : row.pack === 'giftmissing' ? [] : all.slice(22);
+      assert.deepEqual(action.visible, visible);
+      assert.deepEqual(action.rects, visible.map(i => refs.get(key(row))[i]));
+    }
+  }
+  for (const id of ['bothclassic', 'bothpocket', 'storemedium', 'storecompact', 'storepmed', 'storepmin']) {
+    assert.deepEqual(lengths(id), [5, 27, 5, 27]);
+  }
+  for (const id of ['storereopen', 'storepocketre', 'storemediumre', 'storecompactre', 'storepmedre', 'storepminre']) {
+    assert.equal(lengths(id)[0], 5);
+    assert.deepEqual(by[id].content.items, [[0, 3], [22, 2]]);
+  }
+  assert.deepEqual(lengths('missing'), [0, 27, 0, 27]);
+  assert.deepEqual(lengths('expandagain'), [27, 5, 5, 27, 27]);
+  assert.deepEqual(lengths('bothmix').slice(-3), [27, 27, 5]);
+  assert.deepEqual(lengths('bothreverse'), [5, 27, 27, 5]);
+  assert.deepEqual(by.foldreopen.requests.map(a => a.from), [[7, 22], [59, 0]]);
+  assert.deepEqual(by.foldmove.requests.map(a => a.to), [[59, 0], [7, 22]]);
+  assert.deepEqual(by.foldmoved.content.items[21], [22, 22]);
+  assert.deepEqual(by.foldquick.requests.map(a => a.to), [[7, 0]]);
+  assert.deepEqual(by.foldafter.content.items[0], [0, 2]);
+  assert.deepEqual(by.foldafter.states.at(-1).items[0], [0, 'diamond', 2]);
+  assert.deepEqual(by.bothcarry.requests.map(a => a.to), [[59, 0], [12, 0]]);
+  assert.deepEqual(by.bothreturn.requests.map(a => a.to), [[59, 0], [7, 22]]);
+  assert.deepEqual(by.bothback.content.items[22], [22, 23]);
+});
+
+test('door marker queries distinguish touching boxes from a unique anchor on both hosts', () => {
+  const rows = result('framequery');
+  assert.equal(rows.length, 187);
+  let volumes = 0, blocks = 0;
+  const point = ([x, y, z]) => ({ x, y, z });
+  for (let i = 0; i < rows.length; i += 17) {
+    const { base, type, span, actors, scenario, reverse } = rows[i];
+    assert.deepEqual(span, [1, 2, 1]);
+    const queries = rows.slice(i + 1, i + 17);
+    assert.equal(new Set(queries.map(row => row.query)).size, 16);
+    for (const row of queries) {
+      assert.deepEqual(row.hosts, ['Windows', 'BDS']);
+      assert.equal(row.scenario, scenario);
+      assert.equal(row.reverse, reverse);
+      const origin = row.offset ?? [0, Number(row.query.at(-1)), 0];
+      const hits = actors.filter(([, , center, radius]) => center.every((v, axis) => {
+        const s = origin[axis], min = v - radius[axis], max = v + radius[axis];
+        if (!row.volume) return min < Math.floor(s) + 1 && max > Math.floor(s);
+        const end = s + row.volume[axis];
+        return min <= Math.max(s, end) + 1 && max >= Math.min(s, end);
+      }));
+      if (row.volume) volumes += actors.length;
+      else blocks += actors.length;
+      assert.deepEqual(hits.map(a => a[0]).sort(), row.hits);
+    }
+    const dimension = {
+      getEntitiesAtBlockLocation({ x, y, z }) {
+        assert.deepEqual([x, z], [base[0], base[2]]);
+        const names = queries.find(q => q.query === 'block' + (y - base[1])).hits;
+        return [{ id: 'other', typeId: 'other', location: point(base) },
+          ...actors.filter(([id]) => names.includes(id)).map(([id, p]) =>
+            ({ id, typeId: type, location: point(p.map((v, j) => base[j] + v)) }))];
+      }
+    };
+    for (const part of [0, 1]) {
+      const at = point([base[0] + 0.5, base[1] + part, base[2] + 0.5]);
+      const picked = findDoorMarker(dimension, at, part, type)?.id ?? null;
+      assert.equal(picked, queries.find(q => q.query === 'block' + part).unique);
+      assert.equal(picked, ['door', 'wide'].includes(scenario) ? 'front' : null);
+      assert.equal(findDoorMarker(dimension, at, 2, type), undefined);
+    }
+  }
+  assert.deepEqual([volumes, blocks], [1644, 548]);
+});
+
+test('thinfoot distinguishes support from center and remembers each cell only until exit', () => {
+  const a = result('thinfoot'), phases = a.filter(x => x.summary);
+  assert.equal(phases.length, 16);
+  for (const { phase, summary } of phases) {
+    const part = a.filter(x => x.phase === phase);
+    for (const k of ['entered', 'center']) {
+      assert.equal(part.flatMap(x => x[k] ?? []).length, summary[k]);
+    }
+    for (const k of ['on', 'off', 'fall']) assert.equal(part.filter(x => x.event === k).length, summary[k]);
+    if (phase.startsWith('drop')) {
+      const h = Number(phase.slice(4)), hit = part.find(x => x.center?.length);
+      assert.ok(Math.abs(hit.point[1] - 63 - h / 16) < 0.00001);
+      assert.equal(summary.entered, Number(h > 0.25));
+      assert.equal(summary.on, Number(h > 3.2));
+      assert.equal(summary.fall, summary.on);
+      assert.equal(summary.center, 1);
+      assert.deepEqual(hit.thick, h > 3.2 ? hit.all : ['smooth_stone']);
+    }
+  }
+  for (const [phase, expected] of Object.entries({
+    walk: [3, 8, 11], return: [3, 8, 11], edge: [0, 2, 1], jump: [0, 3, 3], flat: [0, 0, 3]
+  })) {
+    const { on, entered, center } = phases.find(x => x.phase === phase).summary;
+    assert.deepEqual([on, entered, center], expected);
+  }
+  const dimension = { id: 'overworld', getBlock: ({ x, y, z }) => ({ x, y, z, dimension }) };
+  const p = { dimension, location: { x: -0.25, y: 63, z: 0 }, isOnGround: true,
+    getAllBlocksStandingOn({ ignoreThinBlocks }) {
+      assert.equal(ignoreThinBlocks, false);
+      return [-1, 0].map(x => ({ x, y: 63, z: 0, dimension }));
+    } };
+  const probe = keys => newSteps(p, keys, () => true, () => true);
+  const first = probe(new Set());
+  assert.deepEqual([...first.keys], ['overworld/-1/63/0', 'overworld/0/63/0']);
+  assert.equal(first.entered.length, 2);
+  assert.equal(probe(first.keys).entered.length, 0);
+  p.isOnGround = false;
+  const air = probe(first.keys);
+  assert.equal(air.keys.size, 0);
+  p.isOnGround = true;
+  assert.equal(probe(air.keys).entered.length, 2);
+  dimension.id = 'nether';
+  assert.equal(probe(first.keys).entered.length, 2);
+});
+
+test('rolecmd keeps only the selected job and never removes unrelated tags or clears on add failure', () => {
+  const tags = new Set(['job.guard', 'job.ranger', 'job.keep', 'test.left']);
+  const p = { isValid: true, hasTag: t => tags.has(t), removeTag: t => tags.delete(t),
+    addTag: t => !tags.has(t) && !!tags.add(t) };
+  assert.equal(setRole(p, 'druid'), false);
+  assert.equal(setRole({ ...p, addTag: () => false }, 'mage'), false);
+  assert.equal(setRole({ ...p, isValid: false }, 'mage'), false);
+  assert.equal(tags.size, 4);
+  for (const role of [...roles, 'guard']) {
+    assert.equal(setRole(p, role), true);
+    assert.deepEqual(tags, new Set(['job.keep', 'test.left', 'job.' + role]));
+  }
+  const rows = result('rolecmd');
+  const cases = (host, key) => rows.filter(r => r.host === host && r.case === key);
+  const pair = key => cases('BDS', key);
+  const after = key => pair(key).find(x => x.after).after;
+  assert.deepEqual(after('filter'), after('repeat'));
+  assert.equal(pair('both').find(x => x.command).count, 1);
+  assert.equal(pair('both').filter(x => x.ok).length, 2);
+  assert.deepEqual(pair('missing')[0].targets, []);
+  for (const key of ['missing', 'badRole', 'badAction', 'badTarget', 'wrongSelf', 'playerBadRole', 'wrongCase']) {
+    assert.deepEqual(after(key), after('as'));
+    assert.equal(pair(key).some(x => x.event === 'applied'), false);
+  }
+  assert.equal(cases('BDS-precheck', 'badAction').filter(x => x.ok).length, 2);
+  assert.deepEqual(cases('Windows', 'actionTyped').find(x => x.event).action, 'swap');
+  assert.equal(cases('Windows', 'upperTyped').find(x => x.event).role, 'MAGE');
+  assert.deepEqual(cases('Windows', 'end')[0].check, ['job.keep', 'job.mage', 'test.local']);
+});
+
+test('allyhit keeps self and environmental damage outside the team rule and measures separate side effects', () => {
+  const player = (id, tag) => ({ typeId: 'minecraft:player', id, hasTag: t => t === tag });
+  const victim = player('v', 'team.red'), other = player('a', 'team.red');
+  const check = (damagingEntity, cause = 'entityAttack') => friendlyHit(victim, { cause, damagingEntity });
+  assert.ok(check(other) && check(other, 'projectile'));
+  assert.ok(!check(victim) && !check(player('a', 'team.blue')) && !check(player('a')));
+  assert.ok(!check(undefined, 'fall') && !check(other, 'fire') && !check({ ...other, typeId: 'minecraft:cow' }));
+  const rows = result('allyhit');
+  const server = run => rows.filter(x => x.host === 'BDS' && x.run === run);
+  const common = run => server(run).filter(x => x.trial && x.trial !== 'survive' && !x.trial.startsWith('bow'))
+    .map(({ run: ignored, ...rest }) => rest);
+  assert.equal(common(2).length, 121);
+  assert.deepEqual(common(1), common(2));
+  for (const run of [1, 2]) {
+    const trial = key => server(run).filter(x => x.trial === key);
+    const end = key => trial(key).find(r => r.step === 'end');
+    for (const key of ['ally', 'armorAlly', 'bowAlly', 'lethalAlly']) {
+      const sample = trial(key);
+      assert.equal(sample[0].hp, end(key).hp);
+      assert.deepEqual(sample[0].at, end(key).at);
+      assert.equal(end(key).weapon, 1);
+      assert.ok(sample.some(x => x.friendly && x.cancel));
+      assert.equal(sample.some(x => x.event === 'after'), false);
+    }
+    assert.equal(end('armorAlly').armor, 0);
+    assert.equal(end('armorZero').armor, 1);
+    assert.equal(end('armorZero').hp, 20);
+    assert.equal(trial('armorZero').find(x => x.event === 'after').amount, 0);
+    assert.ok(end('armorZero').at[2] > 4);
+    assert.equal(trial('lethalAlly').find(x => x.event === 'before').health, -4);
+    for (const key of ['cancelThenLive', 'zeroThenLive', 'liveTwice']) {
+      assert.equal(trial(key).filter(x => x.event === 'before').length, key === 'liveTwice' ? 1 : 2);
+      assert.equal(end(key).hp, 16);
+    }
+  }
+  assert.equal(server(2).find(x => x.trial === 'survive' && x.event === 'before').health, 3);
+  const normal = rows.filter(r => r.host === 'Windows' && [4, 5, 6].includes(r.run) && r.step === 'now');
+  assert.deepEqual(normal.map(x => [x.request, x.hp]), [[true, 16], [true, 20], [true, 20]]);
+});
+
+test('weave merges matching player baselines and rejects collisions or incompatible definitions', () => {
+  for (const build of [serverPlayer, clientPlayer]) {
+    const base = build([]), left = build(['wing']), right = build(['crown']);
+    assert.equal(JSON.stringify(mergePlayer(base, left, right)), JSON.stringify(build(['wing', 'crown'])));
+    assert.deepEqual(mergePlayer(base, left, left), left);
+    assert.deepEqual(base, build([]));
+    assert.throws(() => mergePlayer(base, left, { ...right, format_version: '1.0.0' }), /format_version/);
+  }
+  const player = serverPlayer([]), a = serverPlayer(['wing']), b = serverPlayer(['wing']);
+  b['minecraft:entity'].description.properties['aw:wing'].default = false;
+  assert.throws(() => mergePlayer(player, a, b), /properties\/aw:wing/);
+  assert.throws(() => mergePlayer(player, a, clientPlayer([])), /minecraft:player/);
+  const right = clientPlayer(['wing']);
+  right['minecraft:client_entity'].description.scripts.animate.at(-1).aw_wing = '0';
+  assert.throws(() => mergePlayer(clientPlayer([]), clientPlayer(['wing']), right), /animate\/aw_wing/);
+  assert.throws(() => parsePlayer('{"a":0,"\\u0061":1}'), /duplicate key/);
+  assert.throws(() => parsePlayer('{"a":1e309}'), /number/);
+  assert.deepEqual(parsePlayer('\uFEFF{"a":[{"a":1},{"a":2}]}'), { a: [{ a: 1 }, { a: 2 }] });
+  const rows = result('weave').filter(x => x.png);
+  assert.equal(rows.length, 9);
+  const at = file => rows.find(r => r.png === 'weave-' + file + '.png');
+  assert.deepEqual(at('ab').after, [true, null]);
+  assert.deepEqual(at('ba').after, [null, true]);
+  assert.deepEqual(at('alt').after, at('ab').after);
+  for (const k of ['client', 'reverse', 'both']) assert.deepEqual(at(k).after, [true, true]);
+  assert.deepEqual(at('client').visible, at('wing').visible);
+  assert.deepEqual(at('reverse').visible, at('crown').visible);
+  assert.deepEqual(at('none').visible, []);
+  assert.deepEqual(at('both').visible, [...at('wing').visible, ...at('crown').visible]);
+});
+
+test('boxstore keeps the measured stacks after a clean restart and distinguishes a second copy from a new stack', () => {
+  for (const host of ['windows', 'bds']) {
+    const rows = result('boxstore').filter(r => r.host === host);
+    const find = (session, step) => rows.filter(r => r.session === session && r.step === step);
+    const initial = rows.find(r => r.direct);
+    assert.equal(initial.direct[0], 'TypeError');
+    assert.equal(initial.stored, 'unchanged');
+    const raw = rows.filter(r => r.source !== undefined);
+    assert.deepEqual(raw.map(r => r.encoded), ['{}', '{}', '{}', '{}']);
+    const orig = raw.map(r => r.item);
+    assert.deepEqual(rows.filter(r => r.clone !== undefined).map(r => r.item), orig);
+    assert.equal(orig[0].damage, 137);
+    assert.equal(orig[0].serial, 'pick-17');
+    assert.deepEqual(orig[1].book[3], ['page one', null]);
+    assert.equal(orig[1].book[4][1].rawtext[1].text, '17');
+    assert.deepEqual(orig[2].bag, [[0, 'minecraft:amethyst_shard', 13, null]]);
+    assert.deepEqual(orig[3].bag, [[0, 'minecraft:emerald', 17, 'Hidden'], [26, 'minecraft:stick', 5, null]]);
+    assert.equal(rows.find(r => r.saved).sourceAfter, 'minecraft:air');
+    assert.deepEqual(rows.find(r => r.phase === 'run').present, [true, true]);
+    assert.deepEqual(rows.find(r => r.phase === 'read').present, [false, true]);
+    assert.equal(find(2, 'ram')[0].found, false);
+    for (const [session, step] of [[1, 'ram'], [1, 'disk'], [2, 'disk'], [2, 'again']]) {
+      assert.deepEqual(find(session, step).map(r => r.item), orig);
+      assert.deepEqual(find(session, step + 'Box')[0].contents, orig[3].bag);
+    }
+    const brief = find(2, 'brief').map(r => r.item);
+    assert.equal(brief[0].damage, 0);
+    assert.deepEqual(brief[1].book, [true, '', '', [], []]);
+    assert.deepEqual(brief[2].bag, []);
+    assert.deepEqual(find(2, 'briefBox')[0].contents, []);
+    const db = rows.find(r => r.db).db;
+    assert.equal(db.ram, null);
+    assert.equal(db.disk[1]['pick-17'], 1);
+    assert.equal(db.disk[1].Hidden, 1);
+  }
+});
+
+function memoryOwner(data = new Map()) {
+  return {
+    getDynamicProperty: key => data.get(key),
+    setDynamicProperty: (key, value) => value === undefined ? data.delete(key) : data.set(key, value)
+  };
+}
+
+test('journals splits on UTF-8 boundaries, validates its limits and rejects non-JSON data before overwriting', () => {
+  const sample = '한글🌋abc⛏️"\n'.repeat(3);
+  for (const budget of [4, 5, 7, 13, 32767]) {
+    const { parts, bytes } = partition(sample, budget);
+    assert.equal(parts.join(''), sample);
+    assert.equal(bytes, Buffer.byteLength(sample));
+    for (const page of parts) {
+      assert.ok(Buffer.byteLength(page) <= budget);
+      assert.equal(Buffer.from(page).toString(), page);
+    }
+  }
+  assert.throws(() => partition('x', 32768), /page bytes/);
+  assert.throws(() => partition('🌋'.repeat(33), 4), /page count/);
+  assert.throws(() => partition('\udc00'), /surrogate/);
+  const data = new Map(), db = snapshots(memoryOwner(data), 'test', 32);
+  assert.equal(db.read().status, 'new');
+  for (const value of [undefined, Infinity, NaN, () => 0, new Set(), 1n]) {
+    assert.throws(() => [...db.write(new Map([['k', value]]))], /JSON data/);
+  }
+  assert.throws(() => [...db.write(new Map([[1, 'numeric']]))], /string keys/);
+  assert.equal(data.size, 0);
+});
+
+test('journals exposes only complete snapshots at every yield including reuse and cleanup', () => {
+  const data = new Map(), db = snapshots(memoryOwner(data), 'test', 32);
+  const maps = ['a'.repeat(211), '🌋'.repeat(40), 'z'].map(v => new Map([['__proto__', v]]));
+  for (let i = 0; i < maps.length; i++) {
+    const job = db.write(maps[i]);
+    for (const step of job) {
+      assert.ok(['invalidate', 'part', 'remove'].includes(step));
+      assert.throws(() => db.write(maps[i]).next(), /busy/);
+      const afterStop = snapshots(memoryOwner(new Map(data)), 'test', 32).read();
+      assert.deepEqual(afterStop.map, maps[i - 1]);
+    }
+    const current = db.read();
+    assert.deepEqual(current.map, maps[i]);
+    assert.equal(current.generation, i + 1);
+  }
+  assert.equal([...data.keys()].filter(k => k.startsWith('test:a:')).length, 2);
+  const header = JSON.parse(data.get('test:a:head'));
+  header[1] += 1;
+  data.set('test:a:head', JSON.stringify(header));
+  assert.deepEqual(db.read().map, maps[1]);
+  assert.deepEqual(db.read().issues, [['a', 'checksum']]);
+  data.delete('test:b:0');
+  assert.equal(db.read().status, 'damaged');
+  const before = new Map(data);
+  assert.throws(() => [...db.write(maps[0])], /no valid/);
+  assert.deepEqual(data, before);
+});
+
+test('journals compares measured sizes and checks controlled damage across two clean restarts', () => {
+  const byHost = host => result('journals').filter(r => r.host === host).map(({ host: _, ...r }) => r);
+  const rows = byHost('windows');
+  assert.deepEqual(rows, byHost('bds'));
+  assert.deepEqual(rows.filter(r => r.done).map(r => r.mode), ['run', 'read', 'verify']);
+  const total = label => rows.find(r => r.label === label).bytes;
+  assert.deepEqual(['blank', 'emoji', 'flag', 'numeric', 'vector', 'deleted', 'korean', 'reset'].map(total),
+    [5, 12, 5, 12, 16, 0, 15, 0]);
+  const accounts = new Map();
+  for (let i = 0; i < 2000; i++) accounts.set('u' + i, { xp: i * 10, label: '광부⛏️', team: i % 5 });
+  const separate = [...accounts].reduce((n, [k, v]) => n + Buffer.byteLength(k + JSON.stringify(v)) + 2, 0);
+  assert.equal(total('separate'), separate);
+  const data = new Map(), db = snapshots(memoryOwner(data), 'awjournal_big');
+  assert.equal([...db.write(accounts)].filter(s => s === 'part').length, 5);
+  assert.equal(data.size, 6);
+  assert.equal(total('packed'), [...data].reduce((n, [k, v]) => n + Buffer.byteLength(k + v) + 2, 0));
+  assert.equal(total('packed') - total('separate'), 8143);
+  const opened = rows.filter(r => r.phase === 'reopen');
+  assert.deepEqual(opened.map(r => [r.name, r.generation, r.issues[0]?.[1]]), [
+    ['big', 1, 'orphan'], ['ok', 2, undefined], ['missing', 1, 'missing'],
+    ['same', 1, 'checksum'], ['meta', 1, 'header'], ['both', undefined, 'missing']
+  ]);
+  assert.ok(rows.find(r => r.refused));
+  const last = rows.find(r => r.phase === 'final');
+  assert.deepEqual([last.pages, last.bytes, last.records, last.extra, last.removed, last.exact], [8, 177711, 2000, true, true, true]);
+});
+
+test('nozzle resolves event targets and checks direct, manual, instant and velocity controls', () => {
+  const defs = nozzleEffects();
+  for (const { particle_effect: fx } of Object.values(defs)) {
+    const effect = fx.events?.send.particle_effect;
+    if (effect) assert.equal(defs[effect.effect.slice(3)].particle_effect.description.identifier, effect.effect);
+  }
+  const rows = result('nozzle');
+  const picture = key => rows.find(r => r.png === 'nozzle-' + key + '.png');
+  const column = (points, first, step, n) => Array.from({ length: n }, (_, i) =>
+    points.filter(([x]) => Math.abs(x - (first + step * i)) < step / 2).length);
+  for (const key of ['grid', 'command']) {
+    const r = picture(key);
+    assert.equal(r.white, 10);
+    assert.deepEqual(column(r.aquaXY, 183, 183.4, 5), [1, 0, 0, 1, 1]);
+    assert.deepEqual(column(r.goldXY, 183, 183.4, 5), [3, 3, 3, 0, 0]);
+  }
+  assert.equal(picture('five').gold, 40);
+  const limited = picture('limit');
+  assert.deepEqual(column(limited.aquaXY, 220, 220, 4), [1, 2, 4, 5]);
+  assert.ok(limited.aquaXY.every(([, y]) => y < 296));
+  assert.equal(picture('shared').aquaXY.filter(([, y]) => y < 296).length, 4);
+  assert.equal(picture('shared').aquaXY.filter(([, y]) => y > 296).length, 5);
+  const get = (frame, x) => picture(frame).aquaXY.filter(p => Math.abs(p[0] - x) < 100).sort((a, b) => a[1] - b[1]);
+  for (const [x, axis, expected] of [[220, 1, [0, 0]], [440, 1, [84, 169]], [660, 1, [0, 84]], [880, 0, [42, 42]]]) {
+    const before = get('early', x), after = get('late', x);
+    for (const i of [0, 1]) assert.ok(Math.abs(before[i][axis] - after[i][axis] - expected[i]) < 2);
+  }
+  for (const cap of [999, 1000, 1001, 1500, 1999, 2000, 2001, 2400]) {
+    const c = defs['noz_many_' + cap].particle_effect.components;
+    assert.equal(c['minecraft:emitter_rate_manual'].max_particles, cap);
+    assert.equal(picture(cap).aqua, Math.min(cap, 2000));
+    assert.equal(picture(cap).gold, 0);
+  }
+  assert.ok(picture('active').gold > 0 && picture('active').aqua > 1000);
+  assert.equal(picture('retest').aqua, 2000);
+  assert.equal(picture('end').aqua + picture('end').gold, 0);
+});
+
+test('vapour separates required fields, particle life, emission windows and the two process counters', () => {
+  const fx = trailEffects(), invalid = trailEffects(true), rows = result('vapour');
+  assert.ok(!fx.vapour_omitted_mark);
+  assert.deepEqual(invalid.vapour_omitted_mark.particle_effect.components['minecraft:emitter_rate_manual'], {});
+  assert.match(rows.find(r => r.diagnostic).diagnostic, /max_particles.*required field does not exist/);
+  const child = k => fx['vapour_' + k + '_mark'].particle_effect.components;
+  for (const mode of ['single', 'long']) {
+    assert.equal(child(mode)['minecraft:emitter_rate_manual'].max_particles, 8);
+    assert.equal(child(mode)['minecraft:particle_lifetime_expression'].max_lifetime, 1.25);
+    assert.equal(child(mode)['minecraft:emitter_lifetime_once'].active_time, mode === 'single' ? 0.25 : 70);
+  }
+  const shot = label => rows.find(r => r.png === 'vapour-' + label + '.png');
+  assert.deepEqual(['finite', 'omitted', 'early', 'gap', 'short', 'long'].map(k => shot(k).aqua), [24, 0, 8, 0, 0, 16]);
+  const runs = rows.filter(r => r.samples);
+  const forward = ['control', 'finite', 'loop', 'steady', 'direct'];
+  const pair = [...forward, ...forward.toReversed()];
+  assert.deepEqual(runs.map(r => r.mode), [...pair, ...pair]);
+  assert.deepEqual(runs.filter(r => r.measured).map(r => r.mode), pair);
+  const stops = rows.filter(r => r.duration === 1200 && r.done);
+  assert.equal(stops.length, runs.length);
+  for (const [i, r] of runs.entries()) {
+    assert.equal(stops[i].mode, r.mode);
+    assert.equal(stops[i].ticks, 1200);
+    assert.equal(stops[i].removed, 8);
+    assert.equal(stops[i].remaining, 0);
+    assert.equal(r.samples.length, r.measured ? 121 : 119);
+    assert.equal(r.images.length, r.measured ? 0 : 4);
+    assert.equal(r.measured, ['v4', 'v5'].includes(r.round));
+    const recomputed = summarizeTrail(r.samples);
+    for (const [field, values] of Object.entries(recomputed)) assert.deepEqual(r[field], values);
+  }
+  assert.throws(() => summarizeTrail([]), /Missing samples/);
+  assert.throws(() => summarizeTrail([[1, 2, 3, 4], [1, 2, 3, 4]]), /Invalid/);
+});
+
+test('relaydot separates capture, live evaluation and missing actors', async () => {
+  const { relayEffects, relayEntities } = await import('../trials/addon-runtime/relay-effects.mjs');
+  const { bp, rp } = relayEntities();
+  assert.equal(bp['marker.json']['minecraft:entity'].description.properties['aw:power'].client_sync, true);
+  const anim = rp['animations/relay.animation.json'].animations['animation.aw.relay'];
+  assert.equal(anim.loop, false);
+  assert.equal(Object.values(anim.particle_effects).length, 7);
+  const rows = result('relaydot');
+  for (const variant of ['relaydot', 'relayguard']) {
+    const guarded = variant === 'relayguard';
+    const effects = relayEffects(guarded);
+    assert.equal(Object.keys(effects).length, 8);
+    for (const [k, v] of Object.entries(effects)) {
+      assert.equal(JSON.stringify(v).includes('q.is_alive'), guarded && ['relay_live', 'relay_init', 'relay_update'].includes(k));
+      assert.equal(v.particle_effect.components['minecraft:emitter_rate_instant'].num_particles, 1);
+    }
+    const run = rows.filter(r => r.variant === variant);
+    assert.deepEqual(run.map(r => r.mode), ['start', 'swap', 'restore', 'clear']);
+    assert.deepEqual(run.map(r => r.count), [2, 2, 2, 0]);
+    assert.deepEqual(run.slice(0, 3).map(r => r.props), [[0, 1], [1, 0], [0, 1]]);
+    assert.deepEqual(run.map(r => r.sliderDx.map(Math.sign)), [[-1, 1], [1, -1], [-1, 1], [0, 0]]);
+    for (const [i, r] of run.entries()) {
+      const live = ['GC', 'CG', 'GC', guarded ? 'PP' : 'GG'][i];
+      assert.deepEqual(r.pairs, ['PP', 'PP', 'GC', live, guarded ? 'PP' : 'GG', live, 'CC', 'GC']);
+    }
+    const d = rows.find(r => r.diagnostics === variant);
+    assert.equal(d.beforeClear, guarded ? 0 : 2);
+    assert.equal(d.afterClear, d.live + d.update);
+    assert.equal(d.afterClear > 0, !guarded);
+    assert.equal(d.other, 0);
+  }
+});
+
+test('arcgate separates projection, emission requests and moving marks', async () => {
+  const { gateEffects } = await import('../trials/addon-runtime/gate-effects.mjs');
+  const all = gateEffects(true), rows = result('arcgate');
+  const shape = name => all['gate_' + name].particle_effect.components['minecraft:emitter_shape_point'];
+  assert.deepEqual(shape('flat').offset.slice(0, 2), shape('deep').offset.slice(0, 2));
+  assert.equal(shape('flat').offset[2], 0);
+  assert.equal(Object.keys(gateEffects()).length, 14);
+  assert.equal(Object.keys(all).length, 18);
+  function count(name) {
+    const obj = all[name].particle_effect;
+    const n = obj.components['minecraft:emitter_rate_instant'].num_particles;
+    return (obj.events?.open.sequence ?? []).reduce((r, k) => {
+      const [c, m] = count(k.particle_effect.effect.slice(3));
+      return [r[0] + c, r[1] + m];
+    }, [1, n]);
+  }
+  assert.deepEqual(count('gate_compact'), [5, 169]);
+  assert.deepEqual(count('gate_ornament'), [9, 974]);
+  assert.deepEqual(count('gate_halo'), [1, 144]);
+  const sample = png => rows.find(r => r.png === 'arcgate-' + png + '.png');
+  for (const [k, regions] of [['flat', 4], ['deep', 8], ['halo', 144]]) {
+    for (const view of ['front', 'side']) {
+      const r = sample(k + '-' + view);
+      assert.equal(r.aqua, sample('js-' + k + view).aqua);
+      assert.equal(r.aqua, k === 'halo' && view === 'side' ? 90 : regions);
+    }
+  }
+  assert.ok(sample('flat-side').aquaXY.every(([x]) => x === 550));
+  const deep = sample('deep-side').aquaXY;
+  assert.equal(deep.filter(([x]) => x < 500).length, 4);
+  assert.equal(deep.filter(([x]) => x > 600).length, 4);
+  for (const t of [1, 3, 5, 7]) {
+    const [a, b] = ['motion', 'local'].map(m => sample(m + '-' + t));
+    assert.ok([a, b].every(v => v.comparable && v.gold === 1 && Math.abs(v.ms[0] - t * 1000) < 80));
+    assert.ok(Math.hypot(a.goldXY[0][0] - b.goldXY[0][0], a.goldXY[0][1] - b.goldXY[0][1]) < 2);
+    assert.equal(sample('js-motion' + t).comparable, false);
+  }
+});
+
+test('ochre replays each grid, separates the registry and checks saved chunks', async () => {
+  const { decodeMeadow, compareMeadow } = await import('../trials/addon-runtime/biome-grid.mjs');
+  const { ochreFiles, ochreVariants } = await import('../trials/addon-runtime/ochre-files.mjs');
+  const rows = result('ochre');
+  for (const [name, part] of [['MeadowFiles', 'bp'], ['MeadowClient', 'rp']]) {
+    const text = readFileSync(new URL('../src/examples/' + name + '.mdx', import.meta.url), 'utf8');
+    const example = JSON.parse(text.trim().split(/\r?\n/).slice(1, -1).join('\n'));
+    assert.deepEqual(example, ochreFiles('ochre')[part]);
+  }
+  const survey = name => rows.filter(r => r.survey === name);
+  const check = name => {
+    const run = rows.find(r => r.run === name || r.saved === name);
+    const raw = survey(name);
+    assert.equal(raw.length, 36);
+    assert.equal(raw[0].before, 0);
+    assert.equal(raw.at(-1).after, 0);
+    assert.equal(raw.at(-1).done, true);
+    assert.equal(raw[0].custom, raw[0].listed ? 'aw:ochre_meadow' : null);
+    if (run.run) assert.equal(run.listed, raw[0].listed);
+    const count = compareMeadow(survey('BDS-ochrebase'), raw);
+    for (const k in count) assert.equal(count[k], run[k]);
+    assert.equal(count.plains, 464);
+    assert.equal(count.unchangedOther, 48);
+    return decodeMeadow(raw);
+  };
+  for (const tag of ochreVariants) assert.deepEqual(check('Windows-' + tag), check('BDS-' + tag));
+  const base = check('BDS-ochrebase'), full = check('Windows-ochre');
+  for (const [k, other] of [['ochrebp', full], ['ochreold', full], ['ochrereg', base], ['ochreres', base], ['ochreearly', base]]) {
+    assert.deepEqual(check('Windows-' + k), other);
+  }
+  assert.equal(ochreFiles('ochrebp').rp, undefined);
+  assert.equal(ochreFiles('ochreres').bp, undefined);
+  assert.equal(ochreFiles('ochrereg').bp['minecraft:biome'].components['minecraft:replace_biomes'], undefined);
+  assert.equal(rows.find(r => r.run === 'Windows-ochrereg').listed, true);
+  assert.equal(rows.find(r => r.run === 'BDS-ochrehalf').converted, 245);
+  assert.equal(rows.find(r => r.run === 'BDS-ochre').converted, 462);
+  assert.equal(rows.find(r => r.run === 'Windows-ochre').orange, 399);
+  for (const key of ['-748,56', '-748,60']) {
+    assert.equal(base.get(key).high, 'minecraft:plains');
+    assert.equal(full.get(key).high, 'minecraft:river');
+    assert.equal(check('Windows-ochrehalf').get(key).high, 'aw:ochre_meadow');
+    assert.equal(full.get(key).top, base.get(key).top);
+  }
+  for (const r of rows.filter(r => r.saved)) {
+    const grid = check(r.saved);
+    if (r.saved.endsWith('-marked')) for (const [key, cell] of grid) {
+      assert.deepEqual(cell, (+key.split(',')[1] < 0 ? base : full).get(key));
+    }
+  }
+  const marks = rows.filter(r => r.marks);
+  assert.equal(marks.length, 4);
+  for (const { records } of marks) {
+    assert.equal(records.at(-1).emerald, 16);
+    assert.equal(new Set(records.slice(0, -1).filter(r => r.type === 'minecraft:emerald_block')
+      .map(r => [Math.floor(r.x / 16), Math.floor(r.z / 16)].join(','))).size, 16);
+  }
+  const rgb = key => rows.find(r => r.sky === key + '-sky.png').rgbMedian;
+  assert.deepEqual(rgb('ochrebase'), rgb('ochrebp'));
+  assert.notDeepEqual(rgb('ochre'), rgb('ochrebp'));
+  assert.deepEqual(rows.find(r => r.command)?.feedback, ['aw:ochre_meadow', '-384', '63', '-384', '45']);
+  const sample = survey('BDS-ochre');
+  assert.throws(() => decodeMeadow(sample.slice(2)), /Incomplete/);
+  assert.throws(() => decodeMeadow([...sample, sample[1]]));
+});
+
+test('glance keeps the body running and makes only the head clip finite', () => {
+  const { rp } = owlFiles('glancecycle');
+  const clips = rp['animations/owl.animation.json'].animations;
+  const graph = rp['animation_controllers/owl.controller.json'].animation_controllers;
+  const angular = clips['animation.aw.once'];
+  assert.equal(clips['animation.aw.idle'].loop, true);
+  assert.deepEqual(Object.keys(angular.bones), ['head']);
+  assert.equal(angular.loop, false);
+  assert.equal(angular.animation_length, 1.4);
+  const client = (data, name) => data['entity/' + name + '.entity.json']['minecraft:client_entity'].description;
+  for (const mode of ['sampled', 'looped', 'state']) {
+    const { scripts, animations } = client(rp, mode);
+    assert.deepEqual(scripts.animate, ['idle', 'cycle']);
+    assert.equal(scripts.initialize[0], 'v.pause = ' + (mode === 'looped' ? '1.4' : 'math.random(0.6, 3.2)') + ';');
+    assert.equal(animations.glance, 'animation.aw.once');
+    const { idle, turn } = graph[animations.cycle].states;
+    assert.deepEqual(idle.on_entry, mode === 'state' ? scripts.initialize : undefined);
+    assert.deepEqual(idle.transitions, [{ turn: 'q.state_time >= v.pause' }]);
+    assert.deepEqual(turn, { animations: ['glance'], transitions: [{ idle: 'q.all_animations_finished' }] });
+  }
+  const raw = owlFiles('glance').rp, clean = owlFiles('glanceclean').rp;
+  assert.equal(client(raw, 'state').scripts.initialize, undefined);
+  client(raw, 'state').scripts.initialize = ['v.pause = math.random(0.6, 3.2);'];
+  assert.deepEqual(raw, clean);
+  const fixed = owlFiles('glancefixed').rp['animations/owl.animation.json'].animations;
+  assert.deepEqual(['sampled', 'looped', 'once'].map(k => fixed['animation.aw.' + k].loop_delay), [undefined, 1.4, 0.45]);
+  const counter = owlFiles('glancemeter').rp['animations/owl.animation.json'].animations;
+  for (const key of ['sampled', 'looped', 'once']) {
+    const clip = counter['animation.aw.' + key];
+    assert.match(clip.loop_delay, /v\.calls = v\.calls \+ 1/);
+    assert.deepEqual(clip.timeline, { '0.25': ['v.hits = v.hits + 1;'] });
+  }
+});
+
+test('glance reproduces beak groups, chest ranges and simultaneous counter readings', () => {
+  const rows = result('glance');
+  const keys = rows.filter(x => x.series);
+  assert.deepEqual(keys.map(x => x.series), [...'abcdefg']);
+  assert.deepEqual(keys.filter(x => x.excluded).map(x => x.series), ['c']);
+  for (const item of keys) {
+    const { frames } = rows.find(r => r.data === item.series);
+    assert.equal(frames.length, item.total);
+    assert.equal(frames.at(-1)[1], item.end);
+    const stats = [0, 1, 2].map(i => headTurns(frames, i));
+    assert.equal(stats[0].maxGap, item.maxGap);
+    assert.equal(stats[0].maxRequest, item.maxRequest);
+    assert.equal(stats[0].count, item.usable);
+    assert.deepEqual(stats.map(s => s.samples), item.turned);
+    assert.deepEqual(stats.map(s => s.onset.length), item.groups);
+    assert.deepEqual(stats.map(s => s.missing), [0, 0, 0]);
+    assert.deepEqual(stats.map(s => [s.activeY, s.neutralY]), item.chest);
+    assert.deepEqual(stats.map(s => s.intervals.length ? [Math.min(...s.intervals), Math.max(...s.intervals)] : []), item.ranges);
+  }
+  assert.deepEqual(keys[3].turned, [108, 1, 3]);
+  for (const n of [0, 1, 4]) {
+    assert.deepEqual(keys[n].groups.slice(0, 2), [0, 0]);
+    assert.ok(keys[n].groups[2] > 5);
+  }
+  for (const n of [5, 6]) {
+    assert.ok(keys[n].groups.every(k => k >= 6));
+    assert.ok(keys[n].chest.flat().every(([a, b]) => b - a >= 9));
+  }
+  for (const run of ['A', 'B']) {
+    const panels = rows.filter(r => r.run === run && r.display);
+    assert.equal(panels.length, 8);
+    for (const { values } of panels.slice(1)) {
+      assert.deepEqual(values.slice(0, 2).map(a => a[3]), [0, 45]);
+      assert.ok(values[2][3] >= 60 && values[2][3] <= 320);
+      assert.ok(values.every(a => a[0] > a[1]));
+    }
+  }
+  assert.deepEqual(rows.find(r => r.display === 'glance-owb32').values,
+    [[1693, 21, 19, 0], [61, 2, 76, 45], [18, 1, 13, 85]]);
+});
+
+test('clockface samples actor time and synced steps on the same frame across six entries', () => {
+  const { bp, rp } = clockFiles();
+  const props = bp['board.json']['minecraft:entity'].description.properties;
+  assert.equal(props['aw:value'].client_sync, true);
+  assert.equal(props['aw:latch'].client_sync, true);
+  const lines = rp['entity/board.entity.json']['minecraft:client_entity'].description.scripts.pre_animation;
+  assert.equal(lines.filter(s => s.includes('v.sample ?')).length, 4);
+  assert.match(lines.at(-1), /v\.saved = q\.property/);
+  const rows = result('clockface');
+  const records = rows.filter(r => r.id);
+  const by = id => records.find(r => r.id === 'clock' + id);
+  assert.equal(records.length, 34);
+  assert.deepEqual(records.filter(r => !r.event).map(r => r.id), ['clockb0', 'clockc0', 'clockc4back', 'clocke0', 'clockf0']);
+  const offsets = new Map();
+  for (const r of records) {
+    const [a, b] = r.values;
+    assert.deepEqual([a[1], b[1]], r.age);
+    for (const [stamp, , day, tick] of [a, b]) assert.deepEqual([stamp, day, tick], [r.stamp, r.day, r.synced]);
+    if (!r.event) continue;
+    const { send, settled, latch, values } = r.event;
+    assert.equal(send.tick % 100000, r.synced);
+    assert.equal(send.tick - r.stamp, r.diff);
+    assert.equal((r.day - send.day - 6000 + 24000) % 24000, r.dayDelta);
+    assert.ok(r.dayDelta === 0 || r.id === 'clocka5' && r.dayDelta === 1);
+    assert.equal(settled.tick - send.tick, 4);
+    assert.deepEqual(values.map(a => a.slice(1)), [[latch, r.synced], [latch, r.synced]]);
+    const session = r.id[5];
+    if (!offsets.has(session)) offsets.set(session, new Set());
+    offsets.get(session).add(r.diff);
+  }
+  assert.deepEqual(Array.from(offsets, ([k, v]) => [k, ...v]), [
+    ['a', 26933], ['b', 28424], ['c', 30039], ['d', 30375], ['e', 32008], ['f', 32904, 32905]
+  ]);
+  assert.deepEqual(['d5', 'e0', 'e1'].map(id => [by(id).stamp, by(id).synced]), [[1220, 31595], [27, 31595], [193, 32201]]);
+  assert.deepEqual(['c3', 'c4back'].map(id => [by(id).stamp, by(id).age[0]]), [[904, 899], [1217, 1]]);
+});
+
+test('clockface dial hand angles distinguish the stepped and interpolated trial', () => {
+  const { bp, rp } = dialFiles();
+  const props = bp['dials.json']['minecraft:entity'].description.properties;
+  assert.deepEqual(props['aw:step'].range, [0, 59]);
+  assert.ok(Object.values(props).every(v => v.client_sync));
+  const model = rp['animations/dials.animation.json'].animations['animation.aw.dials'];
+  assert.equal(model.bones.hand1.rotation[2], '6 * v.cyan');
+  const expr = rp['entity/dials.entity.json']['minecraft:client_entity'].description.scripts.pre_animation;
+  assert.ok(expr.some(s => s.includes('math.min(1, v.fraction + q.delta_time)')));
+  const rows = result('clockface');
+  for (const { actions } of rows.filter(r => r.setup === 'twodials')) {
+    for (const { tick, phase, mode, settled } of actions) {
+      assert.equal(phase, Math.floor(tick / 20) % 60);
+      if (mode === 'hold') assert.deepEqual(settled[0].slice(0, 2), [phase, true]);
+      if (mode === 'stop') assert.deepEqual(settled, []);
+    }
+  }
+  const saved = rows.filter(r => r.series);
+  assert.deepEqual(saved.map(r => r.series), ['stb', 'smb', 'wrb', 'stl', 'sml']);
+  for (const { series, orange, cyan } of saved) {
+    const sample = rows.filter(r => r.sample?.startsWith('dial' + series));
+    assert.deepEqual(dialSeries(sample, 0), orange);
+    assert.deepEqual(dialSeries(sample, 1), cyan);
+    if (series.startsWith('st')) {
+      assert.ok(cyan.maxDistanceFromMark < 0.6);
+      assert.ok(cyan.stationary >= 10);
+    } else assert.ok(cyan.min > 0 && cyan.max < 9);
+  }
+  const pair = s => rows.find(r => r.png === 'dial' + s + '.png').dials;
+  assert.deepEqual(['bd3', 'be0'].map(s => pair(s).map(d => d[0])), [[48, 58], [1, 58]]);
+  assert.deepEqual(['wrb007', 'wrb008'].map(s => pair(s)[1]), [[59, 359.39], [0, 1.15]]);
+});
+
+test('picktwo sends the chosen slot once and handles back, cancel and busy separately', async () => {
+  const pick = selection => ({ canceled: false, selection });
+  const cancel = cancelationReason => ({ canceled: true, cancelationReason });
+  const busy = cancel('UserBusy');
+  async function attempt(responses, delay = 1, retries = 3, leaveAt = -1) {
+    const calls = [], waits = [];
+    const result = await confirmPick({ delay, retries, valid: () => calls.length !== leaveAt,
+      pause: async ticks => { waits.push(ticks); },
+      show: async (...args) => { calls.push(args); assert.ok(responses.length); return responses.shift(); }
+    });
+    return { calls, waits, result };
+  }
+  for (const n of [0, 1, 10]) for (const option of [10, 12, 14, 16]) {
+    const r = await attempt([pick(option), pick(11)], n);
+    assert.deepEqual(r.calls, [['choose', null, 0], ['verify', option, 0]]);
+    assert.deepEqual(r.result, { outcome: 'confirmed', picked: option });
+    assert.deepEqual(r.waits, n ? [n] : []);
+  }
+  const back = await attempt([pick(14), pick(15), pick(10), pick(11)]);
+  assert.deepEqual(back.calls[2], ['choose', null, 0]);
+  assert.equal(back.result.picked, 10);
+  assert.equal((await attempt([pick(16), pick(49)])).result.outcome, 'filler');
+  assert.equal((await attempt([pick(49)])).result.outcome, 'exit');
+  assert.equal((await attempt([pick(12), cancel('UserClosed')])).result.outcome, 'UserClosed');
+  assert.equal((await attempt([pick(12)], 0, 3, 1)).result.outcome, 'left');
+  const retry = await attempt([pick(12), busy, busy, pick(11)]);
+  assert.deepEqual(retry.waits, [1, 5, 5]);
+  assert.deepEqual(retry.calls[3], ['verify', 12, 2]);
+  const bounded = await attempt(Array(4).fill(busy));
+  assert.deepEqual(bounded.waits, [5, 5, 5]);
+  assert.equal(bounded.result.outcome, 'UserBusy');
+  await assert.rejects(() => attempt([], 9), /policy/);
+});
+
+test('picktwo accounts for both module pairs, visible grids and bounded busy requests in game', () => {
+  assert.equal(chestRevision, '115d95c8239a0ee2f578a9a7710699a8f6627f26');
+  const rows = result('picktwo'), info = rows.filter(r => !r.run);
+  assert.deepEqual(info.map(r => r.errors), [4896, 4896, 7272, 7272, 2448, 7272, 0, 0, 0]);
+  for (const meta of info) {
+    const all = rows.filter(r => r.run && r.variant === meta.variant);
+    const standard = all.filter(r => !r.probe);
+    assert.equal(standard.length, meta.standardPairs);
+    assert.equal(all.flatMap(r => r.events).length, meta.script);
+    assert.equal(meta.errors, meta.parse);
+    assert.deepEqual(standard.map(r => r.between), meta.ui === '1.3.0' ? [0, 2, 11, 2] :
+      meta.variant === 'pickquote' ? [0, 10] : [0, 1, 10, 1]);
+    for (const row of standard) {
+      const [first, choice, next, answer, final] = row.events;
+      assert.equal(first.page, 'choose');
+      assert.equal(choice.selection, { 0: 10, 1: 12, 10: 14, safe: 16 }[row.mode]);
+      assert.equal(next.picked, choice.selection);
+      assert.equal(next.tick - choice.tick, row.between);
+      if (meta.variant !== 'picktwo' || row.run !== 1) assert.equal(row.choose.slots, 54);
+      assert.equal(row.verify.state, 'form');
+      assert.equal(row.verify.slots, meta.enable27 ? 27 : 0);
+      assert.deepEqual(row.verify.panels, meta.enable27 ? [[27, false, false], [54, true, true]] : [[54, true, true]]);
+      assert.equal(answer.reason, meta.enable27 ? null : 'UserClosed');
+      assert.equal(answer.selection, meta.enable27 ? 11 : null);
+      assert.equal(final.outcome, meta.enable27 ? 'confirmed' : 'UserClosed');
+      if (meta.enable27) assert.equal(final.picked, choice.selection);
+    }
+  }
+  const probe = id => rows.find(r => r.variant === 'pickdemo' && r.run === id).events;
+  assert.deepEqual(probe(5).filter(r => r.step === 'answer').map(x => x.selection), [10, 15, 16, 11]);
+  assert.equal(probe(5).at(-1).picked, 16);
+  assert.deepEqual([6, 7, 8, 9, 10, 11, 12].map(id => probe(id).at(-1).outcome),
+    ['locked', 'exit', 'filler', 'UserClosed', 'UserClosed', 'UserBusy', 'exit']);
+  for (const id of [11, 12]) {
+    const log = probe(id);
+    assert.equal(log.filter(r => r.reason === 'UserBusy').length, id === 11 ? 4 : 1);
+    for (const [n, e] of log.entries()) if (e.step === 'show' && e.index) {
+      assert.equal(log[n - 1].reason, 'UserBusy');
+      assert.equal(e.tick - log[n - 1].tick, 5);
+    }
+  }
+  assert.equal(probe(15).at(-1).outcome, 'confirmed');
+  assert.equal(probe(15).at(-1).picked, 14);
 });

@@ -8,6 +8,8 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-dot-dev-docs, neteas
 import SkinBehaviorExample from '@site/src/examples/SkinBehavior.mdx';
 import SkinClientExample from '@site/src/examples/SkinClient.mdx';
 import SkinControllerExample from '@site/src/examples/SkinController.mdx';
+import Carrack from '@site/src/examples/Carrack.mdx';
+import Windspire from '@site/src/examples/Windspire.mdx';
 
 # Render controllers
 
@@ -193,6 +195,37 @@ The definition, limits and setting methods of properties are in the property sec
 - If part_visibility seems to have no effect, check whether another render controller on the same entity is still active (hide the original by condition). There is a case where `query.property('x')>0` worked in a second render controller and `==4` did not (unresolved). Using `query.distance_from_camera` in part_visibility did not work.
 - `part_visibility: false` (a non-Molang value) really culls geometry, but a bone hidden by Molang still submits draw calls (only the rasterizer culls).
 
+### Hiding a chest minecart for a shop
+
+**To hide just the chest, set a new cart's display block to air.** To hide the entire cart, set the client scale of `minecraft:chest_minecart` in a resource pack. Both approaches retain the actual 27-slot chest minecart.
+
+| Goal | Tested approach |
+| --- | --- |
+| Keep the cart and [hide the chest on top](/img/design/addon-runtime/carrack-stand.jpg) | Load a fresh cart from a BP structure with `CustomDisplayTile` set to byte 1 and `DisplayBlock` set to `minecraft:air`. |
+| [Hide the shop cart](/img/design/addon-runtime/carrack-kiosk.jpg) | Use the conditional RP below and a cart named `carrack` in lowercase. The nameplate remains. Other chest carts are visible. |
+| [Hide all chest minecarts](/img/design/addon-runtime/carrack-every.jpg) | Set the `scale` below to `"0.0"` in an RP alone. Ordinary minecarts, single and double chests and the chest item remain visible. |
+
+![An unnamed chest cart, an ordinary cart, the shop nameplate, a single chest and a double chest from left to right](/img/design/addon-runtime/carrack-kiosk.jpg)
+
+The cart model contains a floor and walls. The native renderer reads a separate display block and offset. The small chest remained after [hiding every bone](/img/design/addon-runtime/carrack-bones.jpg) and after [disabling the render controller](/img/design/addon-runtime/carrack-gates.jpg). Setting the structure's display block to [gold](/img/design/addon-runtime/carrack-fruit.jpg) put gold on the cart. With air specified but `CustomDisplayTile` set to 0, [the chest returned](/img/design/addon-runtime/carrack-crate.jpg). This structure creates a new cart. It does not transfer an existing inventory.
+
+To select the shop cart, add this field to the existing client entity's `scripts`. Merge the definition with other packs editing the same entity.
+
+<Carrack />
+
+On this build, [a name starting with uppercase C](/img/design/addon-runtime/carrack-upper.jpg) left the cart visible. Three attempts to supply the name through `/summon` produced [unnamed carts](/img/design/addon-runtime/carrack-summon.jpg). The example stores `CustomName` in the structure. Assigning `nameTag = 'carrack'` to a newly spawned cart in a script [also worked](/img/design/addon-runtime/carrack-lower.jpg). Other chest carts given that name will disappear too.
+
+The [generator and instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#carrack) provide `Carrack.mcpack` for the bare cart and `CarrackShop.mcaddon` for the named cart with its RP. Apply one to a fresh test world. Run the corresponding command once with ground at y=-61 and an empty spot at (0, -60, 4). `CarrackAll.mcpack` is the separate RP that hides all chest minecarts.
+
+```text
+# Carrack.mcpack
+/structure load aw_carrack:bare 0 -60 4 0_degrees none true false
+# CarrackShop.mcaddon
+/structure load aw_carrack:shop 0 -60 4 0_degrees none true false
+```
+
+Measured in local flat worlds on Windows release 1.26.71.1 with experiments off, mouse and keyboard. In all three examples we moved a diamond from the hotbar to zero-based slot 13, rejoined the world, [found it in that slot](/img/design/addon-runtime/carrack-kiosk-reopen.jpg) and [took it back](/img/design/addon-runtime/carrack-kiosk-returned.jpg). The examples contain no scripts. Separate diagnostics used `@minecraft/server` 2.12.0. This covers visuals and storage. Payments, access control, moving carts, remote servers and mobile clients remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/carrack.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/carrack.md)
+
 ## Packing data into variant values
 
 - Molang numbers are 32-bit floats. An integer a server puts into `variant` or `mark_variant` is exact only up to 2^24 (16,777,216); above that the low bits are lost. A box whose width, height and depth were bit-packed into `query.variant` drew far too large while the value went past 24 bits, and matched once it fit in 24 bits `{measured}` (2026-11-10).
@@ -215,14 +248,67 @@ The first-person render controller is separate from the third-person one, so def
 
 ## Color and tint
 
-- `overlay_color` (rgba) blends on top and does not affect alpha. `color` is a multiplication including alpha and works only on entities with certain runtime-ids (warden, player and so on) or with materials that support it (dyed parts use the `entity_alpha_color_change` material).
+- `overlay_color` (rgba) blends on top and does not affect alpha. `color` multiplies the channels including alpha and works only on entities with certain runtime IDs (warden, player and so on) or with materials that support it. The collar below uses the `entity_change_color` material and omits `color` from the render controller.
 - Per-entity tint: Drive `overlay_color` with `q.property('ct:r')` and so on (r, g, b, a), define the property in the entity JSON, and set it with script `entity.setProperty("ct:r", 0.5)` (it also works on players by editing `player.json`). A property array also works, as in `"overlay_color": {"r": "array.red[query.property('x')]", ...}`. An overlay expression using `Math.sin` gives a flickering alpha (`a` is a Molang string).
-- In the 1.21.130 showcase, color was changed by swapping textures, not by overlay. The creeper flash is also a render controller overlay color. The problem of the dyed collar tint bleeding onto a low-opacity base texture is unresolved.
+- The 1.21.130 showcase changed color by switching textures. The creeper flash is also a render controller overlay color. A collar tint can bleed onto a low-opacity base texture in the same layer. That case remains open. The example below draws the body and collar separately.
 - **How the state color is picked** `{measured}` `{code}` (Windows 1.26.71.1): the engine picks exactly one color per frame. It uses `is_hurt_color` while the hurt timer runs or the entity is dying, otherwise `on_fire_color` while burning, otherwise `overlay_color`. They are not mixed, so `overlay_color` is not visible during a hit.
 - The red tint on hurt and death is turned off with `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`. Expressions that treat hurt and death separately, the durations and the death tilt are in [Entity death and hurt presentation](../content/entity-death-and-hurt.mdx#red-tint).
 - The burning overlay tint is removed or changed with `"on_fire_color": {"r": ..., "g": ..., "b": ..., "a": ...}` (the fire texture itself is separate).
 - A temp variable that fades `overlay_color` is set in `pre_animation`.
 - Reference documentation: the Microsoft Learn animation render controller documentation.
+
+import BandFinch from '@site/src/examples/BandFinch.mdx';
+import BandFinchPermit from '@site/src/examples/BandFinchPermit.mdx';
+
+### Dye only a custom mob collar
+
+**Draw the collar separately from the body.** Apply a dye material or a selected texture to the collar. Keep the feathers and clasp in the body geometry. Use built-in dyeing if anyone can change the color. To restrict access, check permission in an interaction and save a collar number yourself. Both examples worked with just a behavior pack and a resource pack `{measured}`.
+
+![The two birds after reopening the world. The bird on the left was tamed with seeds and dyed pink. The one on the right used built-in dyeing for cyan.](/img/design/addon-runtime/band-finch-pair.jpg)
+
+**Try it first.** Install the wiki dependencies and run `node trials/addon-runtime/band-finch.mjs bird-demo`. Import `BandFinch.mcaddon` from the new folder and enable its two packs in an empty world. Leave experiments off. Keep the separate probe packs out of this world.
+
+1. In Survival, run `/summon aw:band_finch` and `/give @s cyan_dye 3`. Right-click the bird with the dye. [Red](/img/design/addon-runtime/band-finch-plain-red.jpg) becomes [cyan](/img/design/addon-runtime/band-finch-plain-cyan.jpg). [Using cyan again](/img/design/addon-runtime/band-finch-plain-repeat.jpg) leaves two dyes.
+2. Move aside and run `/summon aw:crest_finch` and `/give @s pink_dye 3`. Try pink on this bird. [Nothing changes while it is wild](/img/design/addon-runtime/band-finch-plain-deny.jpg). Use `/give @s wheat_seeds 3`, [feed it one seed](/img/design/addon-runtime/band-finch-plain-tame.jpg) and try again. The collar [turns pink](/img/design/addon-runtime/band-finch-plain-pink.jpg).
+3. Save and quit with [both birds](/img/design/addon-runtime/band-finch-plain-pair.jpg) nearby. Reopen the same world. [Both colors](/img/design/addon-runtime/band-finch-plain-restored.jpg) and [all three stacks of two](/img/design/addon-runtime/band-finch-plain-rejoin.jpg) persisted.
+
+**Built-in dyeing.** Give the entity [`minecraft:is_dyeable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_dyeable?view=minecraft-bedrock-stable) and start `minecraft:color` at 14. Items use `minecraft:dyeable`. The [official color reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_color?view=minecraft-bedrock-stable) limits its scope to vanilla entities. On Windows release 1.26.71.1, this custom entity changed color and kept it across a save without `runtime_identifier`. Check your target build before relying on it.
+
+These excerpts show part of the BP `minecraft:entity`, part of the RP `minecraft:client_entity.description` and two RP render controllers, in order. The body uses a PNG. The collar uses a shaded light-gray 16×4 TGA with uncompressed 32-bit pixels and alpha 255.
+
+<BandFinch />
+
+If the number changes but the color looks the same, **check the alpha channel**. With `entity_change_color`, the [alpha 0 collar](/img/design/addon-runtime/band-finch-mask-zero-red.jpg) looked almost identical [after blue dye](/img/design/addon-runtime/band-finch-mask-zero-blue.jpg). Setting alpha to 255 with the same RGB made [red](/img/design/addon-runtime/band-finch-native-red.jpg) turn [blue](/img/design/addon-runtime/band-finch-native-blue.jpg). It [stayed blue after rejoining](/img/design/addon-runtime/band-finch-saved-blue.jpg).
+
+In the [red](/img/design/addon-runtime/band-finch-chart-red.jpg) and [light blue](/img/design/addon-runtime/band-finch-chart-sky.jpg) charts, the rows are `entity_alphatest`, `entity_change_color`, `entity_alphatest_change_color` and `wolf` from the top. The columns use alpha 0, 1, 32, 85, 128, 170, 224 and 255 from the left. The last column changed visibly in the bottom three rows. The first column changed visibly in the third row alone. Check each material separately.
+
+**Allow the owner or a designated player.** The crest finch leaves out built-in dyeing. Its [`minecraft:interact`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable) rule checks that the [interacting hand](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable) holds the right dye, the number will change and the player either [owns the bird](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_owner?view=minecraft-bedrock-stable) or has the `aw.tailor` tag. This pack defines that role. An operator can test it with `/tag @s add aw.tailor` and revoke it with `/tag @s remove aw.tailor`. For owner-only access, replace the `any_of` block with the single `is_owner` check.
+
+Here is the BP entry for blue. The [full example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch.mjs) includes the taming groups and the other 15 dyes. The RP uses `entity_alphatest` and `Array.trims[query.property('aw:band')]` to select one collar PNG.
+
+<BandFinchPermit />
+
+![Sixteen crest finch collars, top row 0–7 and bottom row 8–15 from left to right.](/img/design/addon-runtime/band-finch-palette.jpg)
+
+The photo uses spawn events to pose a color chart. The interaction tests used individual right-clicks on a single bird. [One list](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch-art.mjs) generates the dye IDs, events, property values and PNG order. Add `minecraft:` before each name and `_dye` after it for the item ID.
+
+| Index | Left to right |
+| --- | --- |
+| 0–7 | `white`, `orange`, `magenta`, `light_blue`, `yellow`, `lime`, `pink`, `gray` |
+| 8–15 | `light_gray`, `cyan`, `purple`, `blue`, `brown`, `green`, `red`, `black` |
+
+Built-in dyeing returned 0–15 in the same order. The [`is_color`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_color?view=minecraft-bedrock-stable) filter used `light_green` for 5 and `silver` for 8. The internal registration bytes for the dye items ran in reverse order `{code}`.
+
+| Input | Result `{measured}` |
+| --- | --- |
+| Wild, [no tag](/img/design/addon-runtime/band-finch-deny.jpg) → [tag granted](/img/design/addon-runtime/band-finch-allow.jpg) → tag revoked | Blue denied → blue allowed → green denied. Denied attempts kept the dye. |
+| [Tamed without a tag](/img/design/addon-runtime/band-finch-owned-green.jpg) → also tagged | Green and purple each cost one. Repeating green cost nothing. |
+| Save with [black](/img/design/addon-runtime/band-finch-guard-black.jpg) and rejoin | Black 15 and the tamed state persisted. Cyan 9 worked without a tag. |
+| Creative controls | Built-in cyan and restricted light gray changed color without spending dye. |
+
+**Keep the two approaches on separate mobs.** In a control with both, an unprivileged player could change the built-in color. After granting the tag, [one use](/img/design/addon-runtime/band-finch-mix-green.jpg) of green changed only the built-in color to 13. [A second use](/img/design/addon-runtime/band-finch-mix-green2.jpg) set the custom property to 13 as well. Each click spent one dye. The third spent none.
+
+We tested keyboard and mouse in local flat worlds on Windows. We placed the unpacked release files in the world. Only the probes used stable `@minecraft/server` 2.12.0. On a black dye interaction the after event still read 14 and a sample three ticks later read 15. The first rapid sequence missed gray and cyan, so we retested each color individually. Access by another account, simultaneous inputs, mobile, dedicated servers and the import screen remain untested. [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#band-finch) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/band-finch.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/band-finch.md)
 
 ## Queries without an actor
 
@@ -248,6 +334,31 @@ So "a simple model from far away", "a marker only you can see", and "display by 
 ## Per-team player visibility
 
 In `player.json` and the client animation, use `variable.invisible = temp.self_team != query.property('visible:team') && query.property('visible:invisible')==1;` and a client_sync property, and switch to a transparent material in the render controller. `temp` is per player. This method cannot be used for mobs, so use script `playAnimation` limited to specific players. There is also `setPropertyOverrideForEntity` (the server module 2.6.0 `Player` class), which plays an entity client animation by per-player visibility.
+
+## Windspire
+
+**Three distance thresholds select four models.** Keep the windmill turning at a distance while removing the sail patterns, hub ornaments and mast braces in stages. Define all four names in the client entity's `geometry` map and list the short names in a [render controller geometry array](https://learn.microsoft.com/en-us/minecraft/creator/documents/animations/animationrendercontroller). Reuse the pivot and the `rotor` bone name in each model so one animation can turn them all.
+
+<Windspire />
+
+| Distance from camera to entity root in blocks | Index | Model | Cubes | In game |
+| --- | --- | --- | ---: | --- |
+| Up to 10 | 0 | `near` | 157 | [10](/img/rendering/windspire/prod10.png) |
+| Above 10 through 20 | 1 | `middle` | 68 | [10.01](/img/rendering/windspire/prod1001.png), [20](/img/rendering/windspire/prod20.png) |
+| Above 20 through 30 | 2 | `far` | 29 | [20.01](/img/rendering/windspire/prod2001.png), [30](/img/rendering/windspire/prod30.png) |
+| Above 30 while visible | 3 | `outline` | 14 | [30.01](/img/rendering/windspire/prod3001.png) |
+
+![At a camera distance of ten blocks the windmill retains its center diamond and teal mast inlay](/img/rendering/windspire/prod10.png)
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. The sample BP adds the actor. The RP selects the geometry. Run `/summon aw:windspire ~ ~4 ~10` with no script. The entity root is at the hub, four blocks above the foot of the mast. **With the camera fixed eight blocks from the hub**, moving [only the player](/img/rendering/windspire/prod8.png) to a point [25 blocks to the side](/img/rendering/windspire/prodMove.png) kept the near model. Moving the camera to [33 blocks](/img/rendering/windspire/prod33.png) then selected the last model.
+
+In a separate instrumented pack, `q.lod_index(10,20,30)` matched `<=` tests of [`q.distance_from_camera`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_distance_from_camera) in all 42 frames with a visible model, including both directions of travel and oblique views. At a horizontal offset of eight and a [vertical offset of six](/img/rendering/windspire/ls1.png), the distance was ten and the index was zero. Raising the camera to [6.02](/img/rendering/windspire/ls2.png) switched it to one.
+
+**Use strictly increasing thresholds.** [At 10.01 blocks](/img/rendering/windspire/lo3.png) the left gauge for `(10,10,30)` showed 2, the center for `(20,10,30)` showed 0 and the distance comparison on the right showed 1. `{code}` The scan follows argument order and stops at the first threshold greater than or equal to the distance. Equality leaves the index unchanged.
+
+The last model remained visible at [72 blocks](/img/rendering/windspire/lrange4.png). The windmill disappeared at [80](/img/rendering/windspire/lrange5.png) and [92](/img/rendering/windspire/lrange6.png), then [returned at 40](/img/rendering/windspire/lrange7.png). These samples establish no universal culling distance. Frame time, mobile and remote multiplayer remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/windspire/README.md) · [Camera positions and readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/windspire.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/windspire.md)
 
 ## Performance
 

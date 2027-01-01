@@ -197,13 +197,13 @@ sources:
 
 ### 6. 이동, 내비게이션, 길찾기, 물리
 
-- **바닐라 길찾기 범위는 짧다(약 16블록)**: 먼 경로는 단계별로 옮기는 타깃이나 체크포인트를 둔다. `follow_range`로 길찾기 범위가 늘지는 않는다.
-- **목적지로 걷게 하기**: 목적지에 투명 타깃 엔티티를 스폰하고 몹이 그것을 노리게 한다. 다른 엔티티는 단계적으로 텔레포트한다. 스크립트에는 길찾기 API가 없다. A*가 있긴 하지만 느리고, 명령으로 A*/Dijkstra를 하는 것은 비현실적이다. 대신 `if block ^ ^ ^0.25 air`로 장애물을 확인하며 facing 텔레포트로 조종한다. 경로를 따라 `applyKnockback`/`applyImpulse`를 주는 방법도 있다.
+- **먼 경로**가 중단되면 중간 표식을 두고 단계별로 옮겨 본다. 약 16블록이라는 기존 보고를 전체 추격 거리의 상한으로 쓰기는 어렵다. [평지 추격](./entities.mdx#finding-and-chasing-a-player-90-blocks-away)은 90블록까지 확인했다. 한 번에 탐색하는 범위와 `follow_range`의 관계는 미확인이다.
+- **목적지로 걷게 하기**는 [Trailbell](./entities.mdx#trailbell)처럼 `follow_mob`의 `other` 필터로 목적지 표식을 찾게 한다. Windows 정식판 1.26.71.1에서 길잡이는 벽을 돌아가고, 깃발을 교체하면 이동 중에도 새 목적지로 향했다. 텔레포트와 충격을 가하는 방법은 직접 이동을 조절하는 별도 방식이다. `{실측}`
   - 대상 블록에서 밀려나면 몇 초 동안 얼 수 있다.
   - 문 열기: `move_to_block` + `on_reach`. 선택적인 커스텀 문은 스크립트 길찾기가 필요하다. 내비게이션에는 door/iron-door 옵션만 있다.
 - **`navigation.walk.blocks_to_avoid`**: `[{"tags": "query.any_tag('trapdoors')"}]`로 태그 기준 회피가 된다. 블록을 장애물로 보지 않거나 통과하게 하는 것은 불가능하고(스크립트도 불가), 회피만 지원된다. 블록 쪽에서 "걸을 수 없음"을 선언할 수는 없고 엔티티 쪽 `behavior.avoid_block`의 몫이다.
-- **블록처럼 행동(회전/배치)**: `minecraft:body_rotation_blocked`와 `minecraft:rotation_axis_aligned`(https://[bedrock.dev/docs/beta/Entities#minecraft%3Arotation_axis_aligned](https://bedrock.dev/docs/beta/Entities#minecraft%3Arotation_axis_aligned)).
-- **`rail_movement` 엔티티는 레일 위로 들린다**([https://bedrock.dev/entities/non-mob-runtime-identifiers](https://bedrock.dev/entities/non-mob-runtime-identifiers)). keep-velocity 옵션을 준 `tryTeleport`로 맞춘다.
+- **블록처럼 방향을 맞추는 장식**에는 `minecraft:rotation_axis_aligned`를 쓴다. `minecraft:body_rotation_blocked`도 넣으면 새 방향이 재입장 때까지 안 보일 수 있다. [Finial의 네 가지 대조](./entities.mdx#finial)에서 확인했다. `{실측}`
+- [`rail_movement` 수레가 들리는 현상](https://bedrock.dev/entities/non-mob-runtime-identifiers)은 전원이 꺼진 가속 레일에서 재현됐다. `tryTeleport` 한 번으로는 낮은 높이가 유지되지 않았다. [평지에서 높이와 피격 위치 맞추기](./entities.mdx#why-a-cart-rises-on-an-unpowered-rail)를 참고한다.
 
 ### 7. 탑승(rideable)과 좌석
 
@@ -275,7 +275,7 @@ sources:
 ### 15. 스크립트와 엔티티 연동
 
 - **엔티티별 애니메이션을 일부 플레이어에게만**: `entity.playAnimation(name, { players: [...] })`로 0 스케일이나 외곽선 애니메이션을 재생한다. 벽 너머 외곽선 예: [https://github.com/JuanLuci/Player-Outline](https://github.com/JuanLuci/Player-Outline) . 투명 변수 `t.invi` 트릭은 클라이언트 쪽이라 갑옷과 함께 쓰면 깨지고 패치될 수 있다.
-- **스크립트와 애니메이션**: 스크립트는 애니메이션 컨트롤러를 직접 구동할 수 없다. `playAnimation`의 `stopExpression`/controller 옵션이나 스크립트가 설정한 변수를 pre-animation Molang에서 읽는 방식(FMBE식)을 쓴다. `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + 호출마다 무작위 컨트롤러 이름(`"animation_controller_set_"+rand`, 길이 0.05)으로 변수를 어태처블에 밀어 넣는 방식이 동작했다(속성 방식은 약 1틱 지연). 서버 `player.playAnimation(name, {blendOutTime, stopExpression})`은 3인칭만 움직인다. 바닐라 1인칭 애니메이션은 스크립트로 바꾸거나 트리거할 수 없으니 어태처블이나 수정한 클라이언트 플레이어를 쓴다.
+- **스크립트와 애니메이션**: 스크립트는 애니메이션 컨트롤러를 직접 구동할 수 없다. `playAnimation`의 `stopExpression`/controller 옵션이나 스크립트가 설정한 변수를 pre-animation Molang에서 읽는 방식(FMBE식)을 쓴다. `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + 호출마다 무작위 컨트롤러 이름(`"animation_controller_set_"+rand`, 길이 0.05)으로 변수를 어태처블에 밀어 넣는 방식이 동작했다(속성 방식은 약 1틱 지연). 이전 사례에서 서버의 `player.playAnimation(name, {blendOutTime, stopExpression})`은 3인칭에서만 움직였다. [Windows 1.26.71.1의 별도 실험](../rendering/attachables-and-items.mdx#swinging-and-attack-animation)에서는 `v.is_first_person`으로 분기한 사용자 정의 클립이 1인칭 팔 위치도 바꿨다. 바닐라의 1인칭 클립을 직접 호출하거나 수정하는 동작은 확인하지 않았다.
 - **떠 있는 텍스트**: 거리와 가림 문제를 피하려면 엔티티 대신 Script API TextPrimitive(https://[stirante.com/script/server/2.8.0/classes/TextPrimitive.html](https://stirante.com/script/server/2.8.0/classes/TextPrimitive.html))를 쓴다. 엔티티로 만든 텍스트는 충돌/밀림 문제가 있다.
 - **클릭 감지**: [https://github.com/mittens4all/Detect-Click/releases/tag/v1.0.0](https://github.com/mittens4all/Detect-Click/releases/tag/v1.0.0) 또는 `world.afterEvents.entityHitEntity`(블록은 `entityHitBlock`; `playerAttack`이라는 신호는 타입 정의에 없다 `{코드}`). 핫바 슬롯 변경: `world.afterEvents.playerHotbarSelectedSlotChange`.
 - **폭발 감지(피해 없이)**: `explosionAfterEvent`. 태그 붙은 엔티티의 효과(예: nausea) 감지에는 `getEntities` 없이 `effectAdd`를 쓴다.

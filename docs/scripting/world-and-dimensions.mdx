@@ -115,6 +115,37 @@ Windows 1.26.70.3 안정판 server 2.6.0 프로필에서 `typeof dimension.getWe
 - **기타 Block API**: `block.hasTag/getTags`, `getLightLevel()`/`dimension.getLightLevel(pos)`(stable), `getSkyLightLevel`(아래 방향 레이캐스트이지 태양 위치 아님), `getRedstonePower`, `getMapColor()`(한때 beta, 0~1 RGB float, 많은 바닐라 블록에서 undefined; `minecraft:map_color` 컴포넌트는 일부 블록만; 1084개 블록 맵 색 정적 테이블 생성 사례), `getItemStack()`(pick-block), `localizationKey`, `SignComponent.setText(text, SignSide.Front)`/`setWaxed`(발광 setter 없음), `isAir`, `isSolid`(2026-11에도 beta라 stable 2.11에서는 undefined, `isAir`/`isLiquid`도 같다는 단일 보고; 안정화 계획 없음, 대안은 `getBlockFromRay` `includePassableBlocks:false`나 8모서리 레이캐스트 풀블록 판정), `isValid`. 블록 충돌 박스 변경 불가(상태/퍼뮤테이션으로), 블록 동적 틴트 불가(엔티티 렌더 컨트롤러), 폭발 저항 비공개(테이블). `minecraft:replaceable`은 퍼뮤테이션으로 끌 수 없다. 연결형 테이블/의자는 `minecraft:connection_rule`.
 - **`setText()` 실측:** Windows 1.26.70.3, API 2.6.0에서 일반 표지판에 색 코드가 붙은 글자 9개씩 4줄을 썼다. `getText()`는 색 코드와 줄바꿈을 포함한 입력 111자를 그대로 돌려줬다. 화면 표시나 최대 길이를 측정한 것은 아니다.
 
+#### 문 열림과 광선 통과를 따로 판정하기
+
+**문이 열렸는지 알려면 `open_bit`를 읽는다.** 바닐라 문임을 이미 확인했다면 `block.permutation.getState('open_bit') === true`로 검사한다. [26.70 변경 기록](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog)에 따르면 예전에 닫힘으로만 나왔던 위쪽도 아래쪽과 같은 값을 돌려준다. 문이 열려도 옆으로 돌아간 문짝에는 광선이 닿는다.
+
+아래 예제는 [`jamb-pair.js`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/jamb-pair.js)를 스크립트와 같은 폴더에 넣어 쓴다. 위쪽을 누르면 `upper_block_bit`로 확인하고 한 칸 내려간다. 같은 종류의 아래쪽과 위쪽이 모두 있을 때만 두 값을 돌려준다. `match`는 두 `open_bit`가 일치하는지를 나타낸다. 이웃 칸이 로드되지 않았거나 문이 아니면 판정을 보류한다. 다락문과 울타리 문에도 `open_bit`가 있으므로 상태 이름만으로 두 칸 문을 고르지 않는다.
+
+<Jamb />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 크리에이티브, BP 하나와 안정 `@minecraft/server` 2.12.0으로 확인했다. 참나무·벚나무·뒤틀린 나무·짙은 참나무·대나무·구리·산화된 구리·철문을 새 월드 두 곳에서 반대 순서로 설치했다. 두 칸을 함께 읽은 114개 표본이 모두 일치했다.
+
+| 확인할 것 | 관찰 |
+| --- | --- |
+| 손으로 사용 | 철문을 제외한 28번의 조작에서 `beforeEvents`는 이전 값, 같은 틱의 `afterEvents`는 바뀐 값을 보였다. 철문은 두 번 모두 사용 전 이벤트만 남고 닫혀 있었다. |
+| 한쪽만 `setPermutation` | 아래쪽에 `open_bit`를 쓰면 두 칸이 즉시 바뀌었다. 위쪽의 `withState` 결과에 원하는 값이 있어도 월드의 두 칸은 바뀌지 않았다. 방향과 경첩은 쓴 칸만 바뀌었다. 여덟 종류에서 192회 쓴 뒤 즉시, 6틱 뒤에 비교했다. |
+| 레드스톤 | 처음 놓은 문에서 전원을 붙이거나 뗀 뒤 1틱째는 이전 값, 6틱째는 새 값이었다. 별도 참나무문 실험에서 **열린 문을 스크립트로 닫은 같은 틱에** 옆에 레드스톤 블록을 놓은 3회는 그대로 닫혀 있었다. 한 번은 120틱까지 확인했다. 이미 닫혀 있었거나 닫은 뒤 1틱 이상 기다린 나머지 37회는 전원을 놓고 2~3틱 뒤 열렸다. |
+
+**실제로 통과할 선은 그 위치에서 쏜 광선으로 확인한다.** 아래 코드는 로드된 평지에서 아래쪽이 `(0, -60, 0)`인 문을 향해 북쪽으로 쏜다. `minecraft:cardinal_direction`이 `east`, `door_hinge_bit`가 `false`일 때의 결과다.
+
+<JambRay />
+
+| 상태 | 가운데 x=0.5 | 가장자리 x=0.15 |
+| --- | --- | --- |
+| 닫힘 | 문 | 문 |
+| 열림 | 문을 지나감 | 문 |
+
+참나무문에서 두 방향과 두 높이마다 25곳을 검사했다. 열린 문짝 쪽에서 x=0.1825는 닿고 0.1826은 통과했다. 반대 경첩에서는 x=0.8174는 통과하고 0.8175는 닿았다. 위아래의 방향과 경첩을 각각 다르게 줄 수 있는 128개 조합을 두 번씩 시험하니 **아래쪽 방향과 위쪽 경첩**을 쓴 예측이 256회 모두 맞았다. 두 칸 문은 `includePassableBlocks`를 바꿔도 결과가 같았다. 열린 울타리 문 가운데는 `false`에서 통과하고 `true`에서 닿았다. 광선 한 줄로 몹의 몸 전체가 지나가는지는 판단할 수 없다.
+
+![문을 열고 조준점을 옆으로 움직이면 아래쪽이 열린 상태와 문 밑의 Y좌표가 함께 보인다.](/img/design/addon-runtime/jamb/edge.png)
+
+[Jamb 판독 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jamb)을 켠 뒤 `/scriptevent aw:jamb on`을 실행한다. [위쪽을 눌러 열면](/img/design/addon-runtime/jamb/used-upper.png) 잠시 사용 결과를 표시한다. [빈 가운데](/img/design/addon-runtime/jamb/open-center.png)에서 문짝으로 조준점을 옮겨 다시 읽고 `/scriptevent aw:jamb off`로 끈다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/jamb.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/jamb.md). 이전 월드 변환, 커스텀 문, 모바일과 원격 서버는 미측정이다.
+
 #### 블록 조회, 채우기, 레이캐스트
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: ListBlockVolume을 반환하고 `getBlockLocationIterator()`로 순회(작은 모서리로 만든 BlockVolume은 상대 좌표를 낼 수 있어 원점을 더해야 함). 범위 내 블록 찾기의 효율적 방법(`includeTypes`; `getBlock` 루프 9초가 `getBlocks`로 3초가 된 측정). 위치 반복자만 주므로 필요한 Block 참조는 따로 캐시한다. 플레이어가 닿은 블록 감지에도 `ListBlockVolume`을 쓴다. 2.8.0에서 잘린 볼륨을 반환한 보고. `containsBlock(volume, {blockFilter})`가 흑요석 없이 true를 준 사례, 침수 계단이 서브청크에 있으면 `excludeTypes`가 틀리는 버그(MCPE-241274). `CompoundBlockVolume`은 `containsBlocks`/`fillBlocks`에 못 넘긴다. 단순 볼륨 판정은 `isInside`보다 직접 계산이 빠름.
@@ -132,8 +163,32 @@ function fix(hit){ const f = hit.faceLocation;
   return hit; }
 ```
 
-- **엔티티 레이/조회**: `player.getEntitiesFromViewDirection({maxDistance, includeFamilies})`는 `{entity, distance}[]`, `getBlockFromViewDirection({maxDistance})`는 공기면 undefined. `dimension.getEntitiesFromRay`는 0을 반환한 보고가 있어 `getEntities` 볼륨이 더 신뢰성 있음. `EntityRaycastOptions`엔 `minDistance` 없음. 정밀 히트는 캐시한 AABB에 slab 방법(`https://tavianator.com/2022/ray_box_boundary.html`). 시야(FOV) 판정은 시선과 대상 벡터의 내적 vs cos(각도), 가림은 `getBlockFromRay`(`excludeTypes`로 유리 제외). 모바일은 커서 없이 조준하므로 시선 기반 히트 판정은 불안정. 스크립트로 "화면에 보이는지"는 알 수 없음.
-- **`getEntities(EntityQueryOptions)`**: `type`(하나만), `excludeTypes`(배열; `includeTypes` 없음), `families`(배열, 복수형), `tags`, `excludeTags`, `location` + `maxDistance`(`maxDistance`엔 location 필요), `volume`(dx/dy/dz처럼 최소 한 블록으로 고정돼 과선택되므로 블록 위 엔티티는 `getEntitiesAtBlockLocation`), `closest`. 여러 타입은 `getEntities()` 한 번 + JS Set 필터가 타입별 반복보다 엔진 호출이 적다. `entity.matches({families:['monster']})`. 문서 `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . 한 사용자는 16블록으로 제한됐다고 보고(미해결).
+- **엔티티 레이/조회**: `player.getEntitiesFromViewDirection({maxDistance, families: ['mob']})`는 `{entity, distance}[]`, `getBlockFromViewDirection({maxDistance})`는 공기면 undefined. `dimension.getEntitiesFromRay`는 0을 반환한 보고가 있어 `getEntities` 볼륨이 더 신뢰성 있음. `EntityRaycastOptions`엔 `minDistance` 없음. 정밀 히트는 캐시한 AABB에 slab 방법(`https://tavianator.com/2022/ray_box_boundary.html`). 시야(FOV) 판정은 시선과 대상 벡터의 내적 vs cos(각도), 가림은 `getBlockFromRay`(`excludeTypes`로 유리 제외). 모바일은 커서 없이 조준하므로 시선 기반 히트 판정은 불안정. 스크립트로 "화면에 보이는지"는 알 수 없음.
+- **`getEntities(EntityQueryOptions)`**: `type`(하나만), `excludeTypes`(배열; `includeTypes` 없음), `families`(배열, 복수형), `tags`, `excludeTags`, `location` + `maxDistance`(`maxDistance`엔 location 필요), `volume`(부호 있는 변위, 경계 접촉 포함. 아래의 두 칸 문 예시 참조), `closest`. 여러 타입은 `getEntities()` 한 번 + JS Set 필터가 타입별 반복보다 엔진 호출이 적다. `entity.matches({families:['monster']})`. 문서 `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . 한 사용자는 16블록으로 제한됐다고 보고(미해결).
+
+import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+import Jamb from '@site/src/examples/Jamb.mdx';
+import JambRay from '@site/src/examples/JambRay.mdx';
+
+#### 두 칸 문에서 그 문에 속한 엔티티만 찾기
+
+문을 부술 때 옆문까지 지우지 않으려면 **두 칸을 조회한 뒤 엔티티의 기준점으로 소속을 확인한다.** 파괴 전의 아래쪽(`part = 0`) 또는 위쪽(`part = 1`) 정보를 보관한다. 위쪽을 부쉈다면 시작 Y를 한 칸 내린다. 같은 타입의 기준점이 이 열의 아래 Y 이상, 아래 Y + 2 미만에 딱 하나 있을 때만 반환한다. 두 칸 모두에 걸친 엔티티는 `id`로 한 번만 센다.
+
+<DoorMarker />
+
+`findDoorMarker(dimension, location, part, "aw:frame_post")`가 돌려준 값이 있을 때만 쓰기 가능한 시점에 `remove()`를 호출한다. 예제는 마커가 자신이 속한 블록에 기준점을 두고 그 칸과 충돌 상자가 겹치는 설계다. 힌지가 옆 칸에 있거나 같은 칸에 두 문이 있으면 문에 부여한 별도 키로 연결해야 한다.
+
+![문 마커 세 개를 놓고 두 가지 volume이 모두 세 개를 고른 Windows 화면](/img/design/addon-runtime/framequery-volume.png)
+
+| 조회 | 다이아몬드 블록 위 한 문을 찾은 결과 |
+| --- | --- |
+| `BlockVolume.getSpan()`의 `(1,2,1)`을 `volume`에 전달 | 동쪽과 위쪽까지 포함해 3개 |
+| 아래 칸에서 `(0,1,0)` 또는 위 칸에서 `(0,-1,0)` | 범위는 1×2×1이지만 맞닿은 두 개도 들어와 3개 |
+| `getEntitiesAtBlockLocation` 두 번과 기준점 검사 | [아래 한 문만 선택](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/framequery-anchor.png) |
+
+`{실측}` Windows 정식판과 BDS 1.26.71.1, `@minecraft/server` 2.12.0, 실험 꺼짐. `volume`의 각 축은 시작점 `s`와 변위 `d`로 `[min(s,s+d), max(s,s+d)+1]`을 만들었다. 충돌 상자가 끝면에 닿으면 포함됐고 1/256칸 떨어지면 빠졌다. 블록 조회는 각 좌표를 내림하고 면만 닿은 엔티티는 뺐다. 옆 칸에서 몸이 넘어오면 이 조회에도 잡힌다. 가로 1, 높이 2인 마커 다섯 개를 둔 시험에서 아래 칸에 3개, 위 칸에 2개가 걸렸다. 기준점 검사 후에는 한 개만 남았고 목적지가 비거나 중복되면 선택하지 않았다.
+
+[재현 팩과 판정 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#framequery) · [선택자와 블록 조회 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/framequery.md). 움직이는 마커와 청크가 내려가는 중의 파괴 이벤트는 시험하지 않았다.
 
 #### 청크와 ticking area
 
@@ -167,7 +222,7 @@ function fix(hit){ const f = hit.faceLocation;
 
 - **바이옴**: `dimension.getBiome(location).id`(BiomeType; 2.3.0/2.4.0부터 stable, 청크 로드 필요), `findClosestBiome(location, biomeId, {boundingSize})`(beta; /locatebiome 흉내; "not a function"은 beta 미사용/게임 재시작 필요; 2026-05에 오류 보고), `BiomeTypes`(한때 beta 전용이라 beta에서 `getAll()` 결과를 복사해 stable 코드에 하드코딩), 커스텀 바이옴 `BiomeTypes.get(id)`. `Biome.getTags()`/기후는 beta·비공개, 바닐라 바이옴 틴트 변경 불가. 구버전(1.14)은 environment_sensor + scriptevent(1.14 모듈에는 `getBiome`이 없고, `minecraft:swampland` 같은 1.18 이전 id는 맞지 않는다). `findClosestBiome`이 `calculateClosestBiomeFromSeed`로 개명돼 stable이 됐다는 보고 `{단일 보고}`.
 - **기후 우회**: 강수·온도는 2026-11에도 `BiomeType`에 없다. 월드에 실제로 놓인 블록의 `BlockMapColorComponent.tintedColor`를 읽어 바이옴별로 캐시(퍼뮤테이션 resolve로는 안 되고, 커스텀 잔디색 바이옴에서는 신뢰할 수 없음), 바이옴 표 하드코딩, 또는 온도 필터로 태그를 붙이는 커스텀 엔티티를 스폰해 1틱 뒤 태그를 읽고 제거하는 방법이 있다.
-- **날씨**: `dimension.setWeather("Thunderstorm", ticks)`, `getWeather()`는 2.8 이후에도 beta, `isInRain` 없음, 날씨는 오버월드 전역(바이옴별 비는 멀티에서 깨짐).
+- **날씨**: `dimension.setWeather("Thunderstorm", ticks)`, `getWeather()`는 2.8 이후에도 beta, `isInRain` 없음, 날씨는 오버월드 전역(바이옴별 비는 멀티에서 깨짐). 커스텀 차원에서는 비와 눈이 내리지 않는다는 답이 있고(2026-12), 외부 편집기로 바이옴을 눈 덮인 평원으로 바꿔도 눈이 오지 않았다. 눈은 눈 레이어와 파티클로 흉내 낸다. `{단일 보고}`
 - **시간·기타 월드**: `world.getMoonPhase()`, `world.getAbsoluteTime()`, `world.getDefaultSpawnLocation()`(설정 안 했으면 0,32767,0), `player.getSpawnPoint()`(`{x,y,z,dimension}`)/`setSpawnPoint()`, `world.gameRules.spawnRadius/showDeathMessages/keepInventory/naturalRegeneration`(로케이터 바 게임룰은 `playerWaypoints`로 개명), `WorldClock`(26.50+ beta, `isPaused`는 월드 시계만 멈춤), 월드 시드(26.0 프리뷰 속성; 이전엔 비공개), `world.playMusic()`(MusicOptions fade가 오래 잘못됨). `/tick freeze` 동등 기능 없음. 커스텀 월드 시계가 `doDaylightCycle` 게임룰에 묶이는지는 보고가 엇갈린다 `{충돌}`: 문서와 한 보고는 `minecraft:overworld`와 다른 시계가 자체 일시정지만 따른다고 하지만, `system.beforeEvents.startup`의 `event.worldClockRegistry.registerClock("ns:clock")`로 등록한 시계가 `dodaylightcycle` false에서 함께 멈추는 것을 두 사람이 새 월드에서 재현했고 의도된 동작으로 보지 않았다(2026-12, Mojang 답변 없음). 제안된 우회는 게임룰 변경 이벤트에서 `dodaylightcycle`을 다시 true로 돌리고 플레이어가 원한 값에 따라 `/time of minecraft:overworld pause` 또는 `resume`을 실행하는 것이다. 이 이벤트는 같은 값으로 설정해도 발생하고, 그 뒤 `gamerule dodaylightcycle` 조회는 틀린 값을 보여 준다. 시계 쪽 동작 설정은 `dodaylightcycle`을 이기지 못한다. 정기 작업(커스텀 날씨 등)은 `runInterval` 폴링 대신 월드 시계의 시간 마커를 쓰면 시점이 세션을 넘어 유지된다고 권한다(60틱 마커에서 40틱에 나갔다 들어오면 60틱에 발동하고, `runInterval`은 처음부터 다시 세어 100틱에 발동) `{단일 보고}`.
 - **폭발 생성**: `dimension.createExplosion`(반경 4에서 5로 갈 때 비선형 점프, 모양 있는 분화구는 직접 구/타원체 블록 목록 계산), `Entity.setOnFire`.
 - **동적 조명**: 매 틱 엔티티 주변에 `minecraft:light_block`(`block_light_level`)을 배치하고 이전 위치를 지운다.
@@ -203,6 +258,31 @@ function fix(hit){ const f = hit.faceLocation;
 - **폼 뒤에서 도는 카메라**: `system.runInterval`에서 매 틱 플레이어 둘레의 위치를 계산해 `player.camera.setCamera("minecraft:free", { location, facingEntity: player, easeOptions: { easeType: EasingType.Linear, easeTime: 0.5 } })`를 부르고 `ActionFormData`를 띄운다. 폼이 닫히면 `system.clearRun`과 `player.camera.clear()`를 부른다. `{단일 보고}`
 - **탑승 카메라**: 스크립트로 카메라를 바꾸려면 실험 카메라 기능이 필요했고, 반복 카메라 커맨드가 `/camera @s clear`를 덮어쓴다. 빠른 탈것을 free 카메라 + 텔레포트로 따라가면 떨림(미해결). 사망 카메라는 제거 불가(즉시 리스폰 + 자체 연출). 인벤토리를 강제로 닫는 깔끔한 방법 없음(피해/차원 변경; `/camera fade`로는 안 닫힘).
 
+#### 카메라 스플라인을 다시 재생할 때
+
+**각도 변수가 바뀌어도 화면이 그대로라면, 먼저 두 재생의 시작 간격을 확인한다.** [`Camera.playAnimation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/camera?view=minecraft-bedrock-stable#playanimation) 호출 직전에 `clear()`를 하고 `minecraft:free`를 다시 설정해도 이전 방향이 남는 경우가 있었다. 다음 요청은 별도로 저장하고 첫 재생이 끝난 뒤에 시작한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 새 로컬 평지, 크리에이티브, 실험 기능 끔, BP 하나, 안정 `@minecraft/server` 2.12.0. A는 5초간 0°를 유지하는 수직 경로다. B에는 두 회전 키 모두 새 각도를 넣었다. 아래 화면의 B와 틱은 스크립트가 보낸 단계와 경과 시간이다. 실제 시선은 북쪽 파랑, 서쪽 연두, 남쪽 빨강, 동쪽 노랑 벽으로 구분했다.
+
+| B를 시작한 시점 | 요청과 화면 대조 |
+| --- | --- |
+| A 시작 40틱 뒤 | 새 경로에 90°를 보냈고 수신한 두 키도 모두 90°였다. [B 시작 86틱 뒤](/img/design/addon-runtime/azimuth/b-fresh-3.png)에도 0°의 파란 벽이었다. [같은 경로 객체](/img/design/addon-runtime/azimuth/b-shared-2.png)를 써도, [지우고 5틱 더 기다려도](/img/design/addon-runtime/azimuth/b-gap-2.png) 관찰한 화면에는 파랑이 남았다. |
+| 99틱 뒤 | [18번 시험](/img/design/addon-runtime/azimuth/b-bound3-2.png)에서 B는 180°였지만 B 시작 48틱 뒤에도 파랑이었다. |
+| 100틱 뒤 | B에 90°를 준 [새 객체](/img/design/addon-runtime/azimuth/b-bound4-2.png)는 연두, [재사용한 객체](/img/design/addon-runtime/azimuth/b-bound20-2.png)는 파랑이었다. 두 화면 모두 B 시작 48틱 뒤다. 이 한 쌍으로 원인을 객체 재사용으로 좁힐 수는 없다. |
+| 120틱 뒤 | [23번 시험](/img/design/addon-runtime/azimuth/b-bound8-2.png)에서 B는 90°였고 연두가 보였다. 시연 팩에서도 마지막 요청이 적용됐다. |
+
+**일반 카메라의 수평 각도와 맞추려면** 여기서는 `180 - yaw`를 한 바퀴 안으로 정리했다. `setCamera`에서 0°는 남쪽, 이 스플라인에서 0°는 북쪽이었다. 네 방향과 중간 각도 여섯 개에서 중앙에 보인 벽이 맞았다. 두 키의 각도가 같으면 위로 이동하는 동안 방향이 고정된다. 회전하려면 키마다 다른 값을 준다.
+
+import Azimuth from '@site/src/examples/Azimuth.mdx';
+
+<Azimuth />
+
+진행률과 회전 모두 첫 키를 0초에 두고 다음 키는 앞 키보다 **0.05초 넘게** 뒤에 둔다. 두 종류 모두 0.05초는 오류가 났고 0.051초는 호출이 통과했다. 이는 스크립트가 값을 받는 조건이다.
+
+[시연 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#azimuth)은 일반 카메라 각도를 받는다. 위쪽을 세 칸 이상 비우고 `/scriptevent aw:azimuth 0` 실행 직후 마지막 숫자를 180, 90으로 바꿔 두 번 더 실행한다. [대기한 마지막 요청](/img/design/addon-runtime/azimuth/demo-next.png)만 첫 시작 120틱 뒤 [재생됐다](/img/design/addon-runtime/azimuth/demo-second.png). `/scriptevent aw:azimuth stop`으로 카메라와 대기 요청을 지운다. 기존 대기 시간은 유지한다.
+
+120틱은 예제에서 선택한 여유 시간이다. 틱과 화면의 시간은 다를 수 있다. 수신 이후 이전 방향이 남는 내부 원인, 수평 이외 회전, 모바일과 원격 플레이는 미확인이다. [게임 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/azimuth.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/azimuth.md)
+
 #### 디버그 도형과 TextPrimitive
 
 - **`@minecraft/debug-utilities`**(beta 전용): `DebugShape` 하위 클래스(`DebugArrow/Box/Circle/Line/Text`), `new DebugBox(minCorner)` + `bound = {x,y,z}`(크기이지 모서리 아님), `timeLeft`, 소문자 `debugDrawer.addShape(box)`. `location`은 읽기 전용이고 `setLocation()`에 dimension을 안 주면 모든 차원에 렌더되므로 프로토타입 패치로 `location` setter가 `this.dimension`을 보존하게. `rotation`은 비정적 도형(box)에서 동작 안 함, `DebugText.rotation`은 `useRotation = true`로 동작. `visibleTo`(플레이어 배열, 26.0.x changelog). `depthTest`가 블록 뒤 텍스트를 숨기지 못했음. 디버그 선은 `.scale` 무시(두꺼운 선은 여러 줄이라 비쌈), 그래도 엔티티/파티클보다 싼 외곽선 수단. 비주얼 비브런트에서는 디버그 색 무시. Realms에서는 한때 설정 실수로 비활성. 문서: `https://stirante.com/script/debug-utilities/1.0.0-beta.1.26.40-preview.31/classes/DebugText.html`
@@ -213,11 +293,76 @@ function fix(hit){ const f = hit.faceLocation;
 - **`@minecraft/server-graphics`**: Vibrant Visuals(RTX 아님) 설정 일부를 스크립트로 동적 변경. 26.40 preview.20 beta(`BiomeWater.setWavesDepth/DirectionIncrement/Frequency/FrequencyScaling/Mix/Octaves/Pull/Shape/Speed/SpeedScaling`: 팩에서 파도가 켜져 있어야 효과; 바이옴별 커스텀 물은 파도를 켤 수 없으니 `RP/water/default_water.json`에서 `depth: 0`으로 켜고 커스텀 물 파일에서 depth 재정의, 매니페스트 PBR 필요, 내보내기는 게임 버전에 맞게), 이후 2026-08-11 프리뷰에서 beta 탈출. 값 조정은 Editor Mode "Vibrant Visuals" 버튼. 픽셀 단위 효과(DOF, 모션 블러)는 불가능(셰이더 필요). 물/풀 틴트는 바이옴 기반이라 동적 변경 불가. 그래픽 모드별 안개는 스크립트나 서브팩. 문서: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/minecraft-server-graphics?view=minecraft-bedrock-experimental` , changelog `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/changelog?view=minecraft-bedrock-stable` , `https://stirante.com/script/server-graphics/1.0.0-beta.1.26.40-preview.20/classes/BiomeWater.html` , `https://learn.microsoft.com/en-us/minecraft/creator/documents/vibrantvisuals/watercustomization?view=minecraft-bedrock-stable`
 - **안개**: stable엔 `/fog` push/pop만(제거는 push할 때의 사용자 문자열로 pop, 안개 ID 아님; 전환 시간 설정 불가), beta에 FogSettings(`https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/fogsettings?view=minecraft-bedrock-experimental`). 지역별 안개는 스크립트 + `/fog`.
 - **조준 보조(beta)**: `BP/aim_assist/presets/*.json`(`minecraft:aim_assist_preset`: `identifier`, `item_settings`, `default_item_settings`, `hand_settings`, `exclusion_list`, `liquid_targeting_list`; format 1.21.50~1.21.110)과 `BP/aim_assist/categories/categories.json`(`minecraft:aim_assist_categories`), 카메라 프리셋 `aim_assist.preset`. JSON으로는 새 카테고리를 만들 수 없음(`minecraft:bucket`, `empty_hand`, `default`만 덮어쓰기)이므로 빈 카테고리를 선언하고 스크립트에서 `new AimAssistCategorySettings("ns:name")`, `setBlockPriorities`, `world.getAimAssist().addCategory(...)`, 그다음 `new AimAssistPresetSettings(id)`, `setItemSettings`, `addPreset`(카테고리 먼저, `system.run` 안에서; 2.7.0-beta 테스트). 기본 프리셋 `minecraft:aim_assist_default`.
-- **로케이터 바**: `player.locatorBar.addWaypoint(...)`, `getAllWaypoints()`, `LocationWaypoint`, `WaypointTexture.Circle`, `CustomTexture`(0.0~1.0 단위, 작은 텍스처). 좌표를 가리키는 가장 성능 좋은 방법(액션바, 커스텀 나침반이 대안). 바닐라 플레이어 웨이포인트는 게임룰로만. `playerSpawn`에서 추가한 웨이포인트가 재입장 후 사라지는 문제(버그 의심, DP에 저장 후 재추가). 문서: `https://stirante.com/script/server/2.8.0-beta.1.26.20-preview.23/classes/LocatorBar.html`
+- **로케이터 바**에서 위치를 표시하려면 [`LocationWaypoint`를 등록한다](#hearthpin). 재입장 때는 저장한 좌표를 읽고 새 플레이어의 바에 다시 등록한다. 표식이 안 보일 때는 등록 수, 시선과 최근 경험치 획득을 따로 확인한다. [`CustomTexture`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/customtexture?view=minecraft-bedrock-stable)의 너비와 높이는 0~1의 상대값이다.
 
 Windows BDS 1.26.65.1에서 서로 다른 두 원격 좌표에 실행 중 ticking area를 추가했다. preload false/true 모두 추가 직후와 +2틱에 `getBlock`은 undefined, +40틱에는 공기였다. 로드된 최초 틱과 월드 시작 시 효과는 미측정이다. 스크립트 명령으로 영역 10개까지 추가됐고 11번째는 성공 수 0이었다. 하나를 제거하자 다음 추가가 성공했다. [공식 tickingarea 문서](https://learn.microsoft.com/en-us/minecraft/creator/documents/tickingareacommand?view=minecraft-bedrock-stable)
 
 같은 구조물을 로드된 목적지에 배치한 별도 두 시험에서 태그된 갑옷 거치대 수는 배치 전 모두 0이었다. `includeBlocks:false`에서 `includeEntities:false/true`를 비교하자 같은 틱·+1·+5틱 모두 각각 0/1대였고 금 블록은 유지됐다. 블록만 포함한 대조에서는 같은 틱에 돌로 바뀌고 거치대는 0대였다.
+
+## Hearthpin
+
+**좌표를 저장하고 플레이어가 들어올 때 표식을 다시 만든다.** [Hearthpin 행동 팩](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md)은 플레이어별로 세 곳을 기억한다. 리소스 팩과 실험 기능은 필요 없다. Windows 정식판 1.26.71.1, 안정판 `@minecraft/server` 2.12.0에서 확인했다.
+
+![왼쪽 청록 원, 가운데 분홍 별과 오른쪽 주황 네모가 가리키는 세 곳](/img/design/addon-runtime/hearthpin/finalThree.png)
+
+| 게임에서 입력 | 하는 일 |
+| --- | --- |
+| `/hp:pin 1 10 10` | 현재 차원의 X 10, Z 10을 첫 칸에 저장한다. 두 번째와 세 번째 칸은 2와 3을 쓴다. |
+| `/hp:here 2` | 지금 서 있는 블록을 두 번째 칸에 저장한다. |
+| `/hp:seek 1` | 표식을 갱신하고 방향, 수평 거리와 X·Z를 액션 바에 한 번 표시한다. |
+| `/hp:unpin 2` | 두 번째 칸만 지운다. |
+
+이 팩은 좌표와 차원을 플레이어의 동적 속성에 저장한다. 다른 차원에 있는 목표는 현재 바에서 빼고, 조회하면 차원과 좌표를 알려 준다. 거리는 한 블록을 1m로 계산한다. 길이나 지형 높이를 찾는 기능은 없다. 액션 바를 쓰는 다른 안내와 겹칠 수 있다.
+
+일반판 1.0.1에서 처음 두 곳은 유지하고 세 번째만 [X 100000, Z 750000으로 변경](/img/design/addon-runtime/hearthpin/farVisible.png)했다. 분홍 별이 왼쪽으로 움직이고 화면에는 왼쪽 8°, 756637m가 표시됐다. [뒤쪽 목표](/img/design/addon-runtime/hearthpin/finalTurn.png)는 방향 안내로 찾는다. X 또는 Z의 범위는 예제에서 정한 −29999999~29999999다. [범위 밖 좌표와 잘못된 칸 번호](/img/design/addon-runtime/hearthpin/badInput.png)는 기존 목적지를 덮어쓰지 않았다.
+
+좌표가 [−5, 24인 세 번째 목적지](/img/design/addon-runtime/hearthpin/moved.png)는 [재접속](/img/design/addon-runtime/hearthpin/restoredBar.png)과 [서버 재시작](/img/design/addon-runtime/hearthpin/readAfterRestart.png) 뒤에도 돌아왔다. 이때 팩을 같은 UUID로 유지했다. 바에 놓은 객체의 수명과 좌표를 저장한 동적 속성의 수명을 구별한다.
+
+### 재입장 직후 확인할 것
+
+첫 입장과 재접속은 같은 이벤트에 들어온다. [`initialSpawn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerspawnafterevent?view=minecraft-bedrock-stable)은 이번 접속 뒤의 첫 스폰을 가리킨다. 아래 대조 코드는 스폰 40틱 뒤의 플레이어 위치를 기준으로 X·Z에 10씩 더한 지점에 원을 만든다. **매번 새 목표를 계산한다.** 집 위치를 기억하려면 등록과 별개로 목표를 저장해야 한다.
+
+import Hearthpin from '@site/src/examples/Hearthpin.mdx';
+
+<Hearthpin />
+
+한 클라이언트로 Windows 전용 서버 프로세스를 유지한 채 여덟 번 접속했다. 모두 등록 전의 개수는 0이었다. 아래는 [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hearthpin.json)의 일부다.
+
+| 회차 | 등록 방법 | 등록 직후와 100틱 뒤 | 화면 |
+| --- | --- | --- | --- |
+| 1~3 | 40틱 뒤 새 객체 | 각각 1 → 1 | [첫 접속](/img/design/addon-runtime/hearthpin/bdsStart.png)과 [재접속](/img/design/addon-runtime/hearthpin/bdsSecond.png)에서 보임 |
+| 4 | 생략 | 0 → 0 | [막대도 없음](/img/design/addon-runtime/hearthpin/bdsSkipped.png) |
+| 5 | 3회차 객체를 40틱 뒤 다시 등록 | 1 → 1 | [다시 보임](/img/design/addon-runtime/hearthpin/bdsReuse.png) |
+| 6 | 스폰 콜백에서 바로 등록 | 1 → 1 | [보임](/img/design/addon-runtime/hearthpin/bdsImmediate.png) |
+| 7~8 | 40틱 뒤 새 객체, 시선은 반대편 | 각각 1 → 1 | 8회차에 [뒤를 보다가](/img/design/addon-runtime/hearthpin/bdsAway.png) 같은 위치에서 [방향만 바꾸자 보임](/img/design/addon-runtime/hearthpin/bdsFacing.png) |
+
+로컬 월드도 저장하고 두 번 다시 열었을 때 원이 보였다. 40틱은 비교 조건이다. 6회차에는 지연 없이도 됐으나 다른 환경의 적절한 대기 시간은 확인하지 않았다. 매번 등록해도 재입장 후 계속 안 보인다는 제보의 원인은 확인하지 못했다.
+
+### 등록됐는데 보이지 않는 경우
+
+- **방향**을 먼저 맞춘다. 이 빌드의 렌더러는 두 방향의 각도 차를 한 바퀴 안으로 접고, 절댓값이 약 60° 이상이면 그리기를 건너뛴다. 정면에서 20블록 떨어진 원은 명령으로 [60°](/img/design/addon-runtime/hearthpin/at60.png) 돌렸을 때 남고 [60.01°](/img/design/addon-runtime/hearthpin/above60.png)에서 사라졌다. 반대 방향에서는 −59.99°에 보이고 −60°에 사라졌다. 명령에 입력한 각도와 렌더러가 계산한 실수에 경계 차이가 있다.
+- **경험치**를 얻었다면 잠시 기다린다. 서바이벌에서 경험치 1점을 받은 뒤 [약 4초](/img/design/addon-runtime/hearthpin/gain4.png)에는 경험치 막대가 보였고 [약 5.1초](/img/design/addon-runtime/hearthpin/gain5.png)에는 원이 돌아왔다. 정확한 지속 시간 측정은 아니다.
+- **등록한 객체**를 확인한다. 같은 바에 같은 객체를 두 번 넣으면 `WaypointAlreadyExists`였다. 같은 좌표에 새 객체를 넣으면 2개로 집계되지만 화면에서는 겹쳤다. 하나를 `isEnabled = false`로 바꿔도 개수는 2였다.
+- [`playerWaypoints`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/locatorbar?view=minecraft-bedrock-stable)는 바닐라 플레이어의 자동 표시를 제어한다. 직접 추가한 위치 표식은 [off](/img/design/addon-runtime/hearthpin/ruleOff.png)와 [everyone](/img/design/addon-runtime/hearthpin/ruleEveryone.png)에서 모두 보였다.
+
+### 처음부터 숨겨 둘 표식
+
+**표식을 보여 줄 때 등록하는 방법이 가장 단순하다.** 미리 보관해야 한다면 객체를 따로 두거나, 이 전용 서버에서 확인한 순서대로 기본값으로 등록한 뒤 같은 콜백에서 `pin.isEnabled = false`를 실행한다. 아래 대조의 흰 원은 시험 팩, 주황 네모는 다른 팩에서 그렸다. 각 순서를 새 객체로 세 번씩 확인했다.
+
+| 순서 | 추가 후 스크립트 | 처음 받은 표시 값 | 화면 |
+| --- | --- | --- | --- |
+| 끄고 등록 | `false` | `true` | [흰 원이 남음](/img/design/addon-runtime/hearthpin/preHidden.png) |
+| 등록하고 바로 끔 | `false` | `false` | [주황 네모만 보임](/img/design/addon-runtime/hearthpin/postHidden.png) |
+
+먼저 끈 객체에 다시 `false`를 써도 원이 남았다. 한 번 켰다가 끄면 사라졌다. 끈 객체를 제거한 뒤 그대로 다시 등록하면 흰 원이 다시 나타났다. 표시 상태가 중요한 기능에서는 객체를 재사용할 때도 등록 순서를 확인한다.
+
+두 번째 순서로 숨긴 다음 [위치를 바꾸고](/img/design/addon-runtime/hearthpin/silentMove.png) 다시 켜자 [새 위치에 표시됐다](/img/design/addon-runtime/hearthpin/showAfterMove.png). 짧은 순간의 깜박임까지 검사한 것은 아니다. [계측 방법과 재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md)를 참고한다.
+
+### 두 팩에서 같은 바를 쓸 때
+
+일반판의 주황 네모를 남겨 둔 채 다른 행동 팩에서 표식 256개를 등록했다. 이 팩의 `count`와 `getAllWaypoints().length`는 각각 256이었고 다음 등록은 `WaypointLimitExceeded`였다. 꺼 둔 객체도 자리를 썼다. 시험 팩에서 `removeAllWaypoints()`를 호출하면 [일반판의 네모가 남았다](/img/design/addon-runtime/hearthpin/afterBatchClear.png). 같은 팩 안에서 기능을 나눌 때는 개별 참조를 보관하고 `removeWaypoint(pin)`으로 지운다.
+
+이 결과는 Windows 정식판의 한 클라이언트로 확인했다. 동시 접속자, 차원 왕복, 모바일, Preview와 Realms는 실측하지 않았다.
 
 ## 저장한 틱 영역의 재시작 측정
 
@@ -386,7 +531,7 @@ Windows BDS 1.26.65.1, 안정 Script API 2.6.0의 두 격리 월드에서 다음
 
 - float 범위를 JSON에 `[0.0, 1.0]`으로 지정했다. 월드마다 새 엔티티 8개를 소환했으며 `math.random(0, 1)` 기본값은 개체마다 달랐고 고정 대조는 모두 0.5였다. 예비 실행에서 정수 표기 배열은 로더가 float 범위로 받지 않았다.
 - Y=206에서 소환한 중력 활성 사용자 엔티티는 20틱 후 Y=200에 있었고, 중력을 끈 사용자 대조와 바닐라 엔더 수정은 Y=206에 머물렀다. 엔더 수정의 정의를 바꾼 경우는 미측정이다.
-- 돼지에 `applyKnockback({x: 0.4, z: 0}, 0.3)`을 호출하자 다음 틱에 X 약 +0.16, Y 약 +0.30을 기록했다. 0 벡터와 0 수직값을 받은 대조는 움직이지 않았다. 즉시 읽은 속도는 두 조건 모두 0이었다. 이 결과는 안정 API의 입력 형태를 확인한다. [Microsoft Learn의 Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
+- 돼지에 `applyKnockback({x: 0.4, z: 0}, 0.3)`을 호출하자 다음 틱에 X 약 +0.16, Y 약 +0.30을 기록했다. 0 벡터와 0 수직값을 받은 대조는 움직이지 않았다. 즉시 읽은 속도는 두 조건 모두 0이었다. 이 결과는 안정 API의 입력 형태를 확인한다. [두 번 적용할 때와 저항이 있을 때](./events.mdx#pulling-a-mob-with-an-item)도 비교했다. [Microsoft Learn의 Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
 
 전용 월드에 `addons/re12-probes/fixtures/entity-api-controls`를 연결하고 `scriptevent re12:batch`를 실행한다. 원시 기록은 `addons/re12-probes/results/bds-entity-api-controls-1-26-65-1.json`에 있다.
 
@@ -650,6 +795,37 @@ Windows BDS 1.26.70.3의 새 평지 월드 두 곳에서 `@minecraft/server` 2.1
 ### 구조물 회전과 계단 방향 상태
 
 Windows BDS 1.26.70.3의 두 전용 월드에서 참나무 계단과 동쪽 금 블록을 두 칸짜리 메모리 구조물로 저장했다. `StructureManager.place`의 회전을 없음·90·180·270도로 바꾸어 빈 목적지에 배치했다. `weirdo_direction`은 각각 0·2·1·3이었고 `upside_down_bit`는 네 경우 모두 `false`였다. 배치 원점에서 블록을 읽으면 없음과 90도에서는 먼저 계단이 놓이고 금 블록이 각각 +X와 +Z에 있었다. 180도와 270도에서는 원점이 금 블록이고 계단이 각각 +X와 +Z에 있었다. 이 결과는 폭 2, 깊이 1 구조물의 순열과 좌표 읽기에 한정한다.
+
+import PlumbPlace from '@site/src/examples/PlumbPlace.mdx';
+
+### 회전한 구조물을 부지에 맞추기
+
+도로 양쪽에 같은 상점을 돌려 놓는다면 **출입구를 목적지로 정하고, 회전한 출입구의 상대 좌표를 빼서 배치한다.** [`StructureManager.place`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structuremanager?view=minecraft-bedrock-stable)의 `location`은 이 실측에서 회전 **후** 경계의 최소 X·Y·Z 모서리였다. 모서리를 고정하면 거기에 오는 블록은 회전마다 달라진다.
+
+![왼쪽부터 0, 90, 180, 270도. 같은 최소 모서리를 쓴 네 부지에서 노란 출입구는 마지막 부지에서만 흰 마름모에 놓였다.](/img/rendering/plumb/board-min.png)
+
+원래 폭을 `W = structure.size.x`, 깊이를 `D = structure.size.z`로 두고, 원본 최소 모서리에서 출입구까지의 블록 수를 `(x,y,z)`로 센다. 첫 칸은 0이다. 아래는 북쪽을 위로 본 배치이며 +X는 오른쪽, +Z는 아래쪽이다. Y 오프셋은 `y` 그대로다.
+
+| [StructureRotation](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structurerotation?view=minecraft-bedrock-stable) | 회전 뒤 폭 × 깊이 | 출입구의 X, Z 오프셋 |
+| --- | --- | --- |
+| `None` | W × D | `x, z` |
+| `Rotate90` | D × W | `D - 1 - z, x` |
+| `Rotate180` | W × D | `W - 1 - x, D - 1 - z` |
+| `Rotate270` | D × W | `z, W - 1 - x` |
+
+예를 들어 4×1×3 구조물의 노란 칸 `(1,0,2)`을 90° 돌리면 `(0,0,1)`이다. 목표가 `(-3,92,-5)`이면 배치점은 `(-3,92,-6)`이고 마지막 칸은 `(-1,92,-3)`이다. 각 축 끝은 `min + size - 1`로 계산한다.
+
+![출입구의 회전 오프셋을 빼자 네 부지 모두 노란 칸이 흰 마름모에 놓였다.](/img/rendering/plumb/board-pin.png)
+
+부지 양 끝을 포함한 `plot.min`과 `plot.max`를 준비하고 [계산 함수](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/plumb/placement.mjs)를 `placement.js`로 복사한다. 다음 예제에서 `anchor`는 `{ local, target }`이며 두 값 모두 정수 블록 좌표다. 생략하면 [부지 중앙에 정렬](/img/rendering/plumb/board-center.png)한다. 남은 폭 또는 깊이가 홀수면 +X 또는 +Z 쪽에 한 칸을 더 남긴다.
+
+<PlumbPlace />
+
+작은 빈 부지에서 쓰기 가능한 시점에 호출한다. 경계를 넘거나 비어 있지 않으면 배치 전에 예외가 난다. 미로드 청크에서도 읽기가 실패할 수 있다. 여러 부지를 한꺼번에 바꿀 때는 먼저 모든 부지를 검사한다. 위 함수 한 번은 한 부지만 검사한다.
+
+**실측 범위.** Windows 정식판 1.26.71.1의 로컬 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0. `createEmpty`와 `createFromWorld`로 채운 두 층을 각 128회 배치했다. 정사각형·직사각형·한 줄과 음수·원점 경계·소수 위치에서 5,424칸의 재질과 좌표가 계산과 맞았고 2틱 뒤에도 같았다. `(-8.75,-23.75,-9.75)`의 최소 좌표는 `(-9,-24,-10)`이었다. 플레이어 위치는 먼저 축별 `Math.floor`로 블록에 맞춘다. 미러, 엔티티, 시간 차 배치, 원격 접속은 시험하지 않았다.
+
+[블록을 바꾸지 않는 미리보기 팩과 재현 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/plumb) · [90°의 좌표와 입자](/img/rendering/plumb/preview-bounds-90.png) · [배치 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/plumb-content.txt) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/plumb.md)
 
 ### 구조물 상자의 레거시 블록 항목
 

@@ -39,6 +39,28 @@ Collections and factories are the mechanism by which JSON UI draws **lists whose
   "control_ids": { "long_form": "@my.long_form", "custom_form": "@my.custom_form" } }
 ```
 
+import PresentGrid from '@site/src/examples/PresentGrid.mdx';
+
+### Show just one or three usable slots in a gift box
+
+**Set `container_type` to `container` and `inventory_size` to 1 or 3 in the BP entity's `minecraft:inventory` first.** Quick move can still put items into slots hidden by a resource pack.
+
+`{measured}` In a local world on Windows release 1.26.71.1 we opened 11 capacities from 1 to 54. Classic UI drew 27 slots for all of them by default. `$container_size` matched the actual capacity every time. Both one and three slots set `$container_rows_1`, so compare the capacity to tell them apart.
+
+To apply the layout to all one- and three-slot containers on this Classic screen, use the following in the RP's `ui/chest_screen.json`. Each cell measures 18×18. Other sizes keep the original nine columns and three rows.
+
+<PresentGrid />
+
+![The three-slot inventory shows a single empty slot between the apples and gold, with no extra rows of slots.](/img/design/addon-runtime/present-fit3.png)
+
+**To target specific names**, set `"$gift_name": "$container_title"` on `small_chest_panel` (FILE-28). Change the first condition to `"(($container_size = 1) and ($gift_name = 'Small Present'))"` and use 3 and `Big Present` for the second. Reading the title directly in the expression left both gifts at 27 slots. A substring check on the copy also shrank `Small Present Plus` to one. When a 27-slot inventory with the same name displayed just one slot, gamepad Y sent two diamonds to the **hidden second slot**. They remained there [after reopening](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/present-aliasreopen.png).
+
+**For Pocket UI**, first set `"$gift_size": "$container_size"` and `"$gift_title": "$container_title"` on `chest.small_chest_screen`. The `pocket_containers.small_chest_panel` in `ui/pocket_containers.json` assigns 27 to the size again. Use `variables` on that panel to set `$container_size` to 1 or 3 only when both values match. See `giftdual` together with `pocketPresent` in the [generator for both files](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/present-ui.mjs).
+
+![The Pocket layout has 36 player slots on the left and three gift slots with carrots, coal and redstone on the right.](/img/design/addon-runtime/present-touch3.png)
+
+The script-free example needed `minecraft:nameable` to match titles set with `/summon`. See [ways to name the entity](../content/entities.mdx#inventory). At all three scales on both profiles the pack showed one and three slots and left a 27-slot namesake alone. The player inventory on the left in Pocket kept its 36 slots. We ran the [creation and reopening tests](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present) on Windows. Phone touch input and remote servers remain untested.
+
 ### The Bedrock Wiki explanation (Dynamic Content Generation)
 
 The Bedrock Wiki (`bedrock-wiki` 0930b39) explains factories and grids this way. The original (CC BY 4.0) is reproduced as is. It is the basic usage of `#collection_length`, the `control_ids` array, `#maximum_grid_items` and `grid_position` that this document uses. The wiki examples use the HUD title string (`#hud_title_text_string`) as material.
@@ -405,6 +427,31 @@ The vanilla chat label binds `#chat_text` of the `chat_text_grid` collection (VN
 - **[COL-07]** The durability of chest slots (`#item_durability_current_amount`, `#item_durability_total_amount`) can be read in ordinary controls and compared and divided if read with a `collection_details` + `collection` binding pair. `#item_durability_current_amount` is the remaining durability (`((0 + value) > 100)` was true for an iron sword with 100 damage). The value is a float, so comparisons work but concatenating it to a string gives nothing (EXP-22). `('D ' + (0 + value))` and `('D ' + (value * 1))` gave only `'D '` whatever the binding setup. The expression evaluator keeps the result of `+` and `*` a float when either side is a float, and turns a float into empty text when concatenating it to a string. To show it as text, split it into ranges with a comparison chain. `{measured, inferred, code (binary)}` ([Source](../reference/source-abbreviations.mdx): CPR, NB-733, NB-735 (Windows 1.26.70.3))
 - **[COL-30]** The engine writes the grid cell count as `#grid_number_size` and the target length of collection syncing as `#collection_number_size` into the bag (only when the value changes). A view binding can read them for use such as an "empty" indicator. `#collection_total_items` is not written by the generic collection code; only one game-side function uses the name, so it is not a value every collection gets. `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-764, NB-769 (Windows 1.26.70.3), measured: jui70-ka-5 (Windows 1.26.70.3, 2026-12-12))
 - **[COL-33]** Show the length of a collection whose count the engine does not give with the last grid cell. Attach a `collection_name: players_collection` grid with `bottom_left` inside a holder with `clips_children: true` (size `[180, 12]`) so only the last row shows, and print `('players online: ' + (#collection_index + 1) + '§z')` in the cell label. In code the cell's `#collection_index` is written to the bag only when the cell (or a control in it) has a `collection_details` binding with the same collection name, and the value is the grid cell number found by walking up. The `'...' + integer` in the expression appends the integer as decimal text. `{measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): NB-733, NB-767, NB-768 (Windows 1.26.70.3), measured: jui70-ka-5 (Windows 1.26.70.3, 2026-12-12))
+
+## Show remaining and maximum durability for one chest slot
+
+**Select one row of `container_items`, reconstruct the two integers and join them in a separate label.** An iron sword with 100 damage reads `150 / 250`. The resource pack leaves the item name and lore alone.
+
+| The raw expression below the working label | The last slot in the Pocket profile |
+| --- | --- |
+| ![The worn sword shows 150 / 250 above Raw and an empty separator.](/img/design/addon-runtime/brass-gauge-contrast-worn.jpg) | ![S27 in the middle of the Pocket header shows 377 / 384 for the bow in the last slot.](/img/design/addon-runtime/brass-gauge-dual41-pocket.jpg) |
+
+Run the [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/brass-gauge.mjs) from the repository root with `node trials/addon-runtime/brass-gauge.mjs gauge`. Apply `gauge/BrassGauge.mcpack` and put a worn tool in the first slot of a single chest. To follow the last slot, choose a fresh output directory and append `26` to the command. The generated variants share a pack ID. Apply only one at a time.
+
+The following **JavaScript generates JSON UI definitions**. The resource pack receives the resulting JSON. Add `{ brass_readout: readout }` to the host panel's `controls` and position it there.
+
+import BrassGauge from '@site/src/examples/BrassGauge.mdx';
+
+<BrassGauge />
+
+1. Set `collection_index` and `collection_details` on the row. Slot 1 has index 0. Slot 27 has index 26. The child label uses two `collection` bindings with the same collection name.
+2. `#item_durability_current_amount` gives the remaining durability and `#item_durability_total_amount` the maximum. Both values arrive as floats. Concatenating them directly left the numbers blank (COL-07). Use the float only in a comparison and decide whether to add each integer weight from 16384 to 8192 and so on down to 1. For 150 the selected weights are 128, 16, 4 and 2. Fifteen comparisons per value cover the integers 0 through 32767.
+3. **Show the label when the maximum is positive.** A [new sword](/img/design/addon-runtime/brass-gauge-bench-full.jpg) and an [unbreakable sword](/img/design/addon-runtime/brass-gauge-contrast-fixed.jpg) both produced numbers with the vanilla bar hidden. The demo shows `-- / --` for an [empty slot](/img/design/addon-runtime/brass-gauge-demo-lift.jpg) or a water bucket. Its bar uses the two original floats, substituting 1 as the denominator when the maximum is zero.
+4. Insert the control into `small_chest_panel_top_half` in `ui/chest_screen.json` for Classic and `header_area` in `ui/pocket_containers.json` for Pocket. Inserting directly into the inherited `controls` of Pocket's `small_chest_panel` [left just the readout and hid both grids](/img/design/addon-runtime/brass-gauge-pocket-alias.jpg). Target the definition that declares the array ([MOD-04](./modifying-vanilla.mdx)). In both profiles the final build left the display off double chests, barrels, shulker boxes, ender chests and hoppers.
+
+**Tested in a local flat world on Windows release 1.26.71.1.** Picking up the sword and [moving a bow into its slot](/img/design/addon-runtime/brass-gauge-demo-bow.jpg) changed the label from `150 / 250` to `-- / --` to `377 / 384` without reopening the chest. When watching slot 27, changes to slots 1 and 26 [left the bow's numbers intact](/img/design/addon-runtime/brass-gauge-last-near.jpg). A separate fixture used stable `@minecraft/server` 2.12.0 to set 50 remaining values on an item with maximum 32767. All 50 labels matched, including each of the 15 powers of two and its neighbors. Experiments were off in the lab and demo.
+
+Pocket here is a Windows UI profile. Mobile touch, long titles, narrow screens, other UI packs and remote servers remain untested. This example reads one slot. Performance across a whole grid, negative or fractional values and values above 32767 are outside the test. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#brass-gauge) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/brass-gauge.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/brass-gauge.md)
 
 ## Factories
 

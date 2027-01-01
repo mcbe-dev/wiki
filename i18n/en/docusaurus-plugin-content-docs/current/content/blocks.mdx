@@ -14,11 +14,13 @@ sources:
 ---
 
 import ToggleLayoutExample from '@site/src/examples/ToggleLayout.mdx';
+import Signalbox from '@site/src/examples/Signalbox.mdx';
 import ToggleBehaviorManifestExample from '@site/src/examples/ToggleBehaviorManifest.mdx';
 import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceManifest.mdx';
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
 import ToggleAtlasExample from '@site/src/examples/ToggleAtlas.mdx';
 import ToggleScriptExample from '@site/src/examples/ToggleScript.mdx';
+import RiserWest from '@site/src/examples/RiserWest.mdx';
 
 # Blocks
 
@@ -216,6 +218,31 @@ On two rejoins, the first observed call for blocks with a period of nine came si
 
 `{code}` We traced the fixed interval from the block configuration to the scheduling function. The fate of a previous queue entry remains unknown. See `trials/addon-runtime/timer.js`, `results/timer.json` and `results/timer-rapid.json`.
 
+### Settling production after a chunk reload
+
+**Settle once more just before reading or transferring output.** Machines with the same five-tick interval can have different last callback times. Save the last settlement time and unfinished work. Add elapsed ticks to that remainder. For a 20-tick recipe, divide by 20 for the new count and carry the remainder.
+
+![Two presses in front will unload. The pair behind stays loaded.](/img/rendering/shift/rig.png)
+
+Each pair started at 2/20 and 12/20. At tick 31 the player moved 2,048 blocks away. The front pair last ran at tick 30. A single ticking chunk kept the controls loaded. We counted bricks in actual chests 50 ticks after the front chunk loaded again. `{Measured}`
+
+| Wait away | First callback back and bricks added | Last callback (returned / control) | Chest counts (returned / control) |
+| --- | --- | --- | --- |
+| [120 ticks](/img/rendering/shift/pair120.png) | 6 and 6 at tick 152 | 197 / 200 | 9 and 10 / 10 and 10 |
+| [127 ticks](/img/rendering/shift/pair127.png) | 7 and 6 at tick 159 | 204 / 205 | 10 and 10 / 10 and 10 |
+
+At tick 197 the first press had 199 ticks of work including its initial two ticks. [Nine bricks](/img/rendering/shift/chest.png) was correct. In a fresh repeat of the 120-tick run we **settled all four at tick 202**. Only the first chest gained a brick, reaching [ten](/img/rendering/shift/ten.png). A second settlement at the same tick added zero to each. These chests started empty. For limited storage, charge inputs only for accepted output and decide whether work pauses at capacity.
+
+**Choose a clock.** With daylight cycling off, `world.getAbsoluteTime()` stayed at 24501 over 120 ticks. With cycling on it advanced by 120. With `/time add 1200` it advanced by 1,221 over 21 ticks. Across a save and rejoin about 23 real seconds apart the game clock advanced by 56 ticks. This measurement does not establish real time or offline earnings.
+
+**Keeping a machine active.** With [all 120 samples unloaded](/img/rendering/shift/free.png) the five-tick callback ran zero times. [Keeping the chunk loaded](/img/rendering/shift/heldday.png) or [loading it again remotely](/img/rendering/shift/remote.png) yielded 24 calls in that window with either daylight setting. Creation took one and two ticks respectively for one chunk here. Await `createTickingArea` and release only the area you created. Avoid fixed delays.
+
+**Try it.** With the guide BP, place the block from `/give @s shift:press 1`. [Use an empty hand](/img/rendering/shift/back.png) to read virtual units and [sneak and use](/img/rendering/shift/spend.png) to empty the counter. It gives no items. The pack accumulates elapsed `system.currentTick` time with one shared checkpoint every 20 ticks and on use. It resumes from a world dynamic property [after rejoining](/img/rendering/shift/rejoin.png). The tail since the last checkpoint may be lost. At [64 units](/img/rendering/shift/full.png) the counter discards excess work. Breaking and replacing resets it.
+
+Windows release 1.26.71.1, local Creative flat, experiments off, one BP, block format 1.26.70, server module 2.12.0. Concurrent withdrawals, forced shutdown, remote servers and mobile remain untested.
+
+[Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#shift) · [Chest logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shift-pair.json) · [Clocks and loading](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shift.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shift.md)
+
 ### When a machine ignores a right-click
 
 **Check whether the input event arrived and whether its effect survived.** Read `block.permutation` immediately before writing a display update and use `withState` to change only the display state. Where practical, keep the control separate from a constantly changing display.
@@ -402,7 +429,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 ## 6. Block entities, containers, dynamic properties
 
-- `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. Only `show_ui_on_interaction` still needs Upcoming Creator Features `{docs}` (Source: minecraft-changelog-26-70). The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. The container title is `title` inside container (a localization key or a plain string for testing).
+- `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. [Windows 1.26.71.1](#signalbox) honored `show_ui_on_interaction` with format 1.26.70 and experiments off. Set `container.title` to a localization key or string. The basic container provides no chest rendering or automatic hopper transfer.
 - What cannot be done: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations. A chest opening animation is imitated by changing geometry in steps with states and permutations. A multi-block sharing one block entity also does not work yet.
 - Bugs: changing container items with scripts after a redstone update closes the open UI (26.50). A snowlogged container block entity drops its items.
 - `carry_over_block_entity_data` with `dynamic_properties: true` required Upcoming Creator Features in Windows 1.26.71.1. With experiments off, [write values to the actual drop](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
@@ -435,6 +462,94 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
 - An item frame cannot be put on a custom block even from a server. The item frame block entity only exists on the vanilla `minecraft:frame` and `minecraft:glow_frame` blocks; a custom name whose `block_id` is the frame's number, or `id: ItemFrame` NBT on another block, is not accepted. A server can send a definition named `minecraft:frame` again and the frame class stays, but in a test that sent `full_block` geometry the shape did not change. The block tessellator draws the frame model as a fixed shape: the border uses the birch planks texture and the back panel the `frame`/`glow_frame` texture from `blocks.json`. Making both textures transparent with a resource pack does not remove the frame; it draws black. The item is drawn separately by the block entity renderer (`Item`, `ItemRotation` as a Float angle, the glow frame fixes light at 15), and the shelf renderer uses the same item drawing function. So to show items frame-style on a custom shape, use the `shelf_block` archetype block above. A vanilla frame with no supporting block falls off. `{measured, code (binary)}` (2026-12-04 Windows 1.26.65)
 - Flower pots are the same as item frames. Only the block class of the vanilla `minecraft:flower_pot` has the flower pot block entity (type 7), that class is built only by vanilla block registration, and the archetype list has no flower pot. So a custom block cannot be made into a flower pot. A flower pot also holds a block state (`PlantBlock`), not an item; putting a custom block into the vanilla flower pot is done with `minecraft:flower_pottable` and `minecraft:embedded_visual`. `{code (binary)}` (Windows 1.26.65)
 
+### Enabling per-block storage
+
+Four checks used a single BP in Windows 1.26.71.1 local Creative with experiments off. Both the pack minimum and the default block format were 1.26.70. The server module was 2.12.0. `{Measured, Code (binary)}`
+
+Set `"dynamic_properties": true` inside `minecraft:block_entity`. Call `set('code', 14)` and `get('code')` on the component from `block.getComponent('minecraft:dynamic_properties')`.
+
+| Block entity settings | Read back | Inventory |
+| --- | --- | --- |
+| Omitted, empty object or storage disabled | No component | None |
+| Storage enabled | 14 | None |
+| Nine-slot container only | No component | Nine slots |
+| Both enabled | 16 | Nine slots |
+
+Changing only the block file format to 1.26.40 and 1.26.50 returned 18 and 19 respectively. This does not establish compatibility with older engines.
+
+### Capturing a value when a player breaks the block
+
+Only `world.beforeEvents.playerBreakBlock` could read `code` 73 during a manual break. In the same tick, `onPlayerBreak`, `onBreak` and `world.afterEvents.playerBreakBlock` all saw air at that position. The original type was still available through `brokenBlockPermutation`.
+
+Cancellation left 73 in place and produced only before events. In a pilot run two came in the same tick. For a reward, briefly cache the value by player, dimension and coordinates. Consume it once on a matching after event with the same tick and original type. Expire stale entries. Replacing the block with air in script only triggered `onBreak`, so read the value before replacement.
+
+### Container titles, power indicators and hopper transfers
+
+Setting `"slot_count": 9` and `"title": "Parcel Depot"` together inside `container` put the title above one row of slots. Omitting the title left the area blank. With minimum power zero in `minecraft:redstone_consumer`, the `onRedstoneUpdate` handler changed slot 4 from coal to diamond and back while the window stayed open as power went from 0 to 15 to 0. This demo overwrites the middle slot. Use a separate indicator to protect player items in real storage.
+
+We loaded the lower hopper, container and upper hopper with 0, 2 and 3 apples respectively. After 100 ticks the barrel setup held 5, 0 and 0. The custom container setup still held 0, 2 and 3. Implement vertical transfers separately if needed.
+
+### Flume
+
+**To connect vanilla hoppers**, check the direction and lock state of neighboring hoppers on the storage block's [scheduled ticks](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_tick?view=minecraft-bedrock-stable) and move items between the two [block inventories](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockinventorycomponent?view=minecraft-bedrock-stable). The script handles just the crossing between a hopper and the custom block.
+
+[Flume](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/flume) uses one behavior pack. Put **one chest and one copper ingot** anywhere in the 2×2 grid to craft the nine-slot `flume:crate`. Sneak while placing hoppers on top or on the sides so their outlets point into the crate. Underneath, point a hopper toward a receiving barrel. Power only the lower hopper to hold deliveries until you are ready to release them.
+
+![A barrel feeds the upper hopper. The lower hopper points to the side barrel](/img/design/addon-runtime/flume/flumeTower.png)
+![Four diamonds in the crate with the lower hopper locked](/img/design/addon-runtime/flume/flumeLoaded.png)
+![Four diamonds in the side barrel after removing power](/img/design/addon-runtime/flume/flumeOutput.png)
+
+Crafting and placement were tested on Windows release 1.26.71.1 in local Survival with commands enabled, experiments off and stable `@minecraft/server` 2.12.0. A separate comparison recorded these amounts after 100 ticks.
+
+| Storage | Vertical layout, lower · middle · upper | Received from four side hoppers |
+| --- | --- | ---: |
+| Vanilla barrel | 5 · 0 · 0 | 10 |
+| Custom block with only the built-in container | 0 · 2 · 3 | 0 |
+| Flume | 5 · 0 · 0 | 10 |
+
+- The [block tick handler](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/flume/main.js) accepts hoppers only when `toggle_bit` is false. For hoppers above, west, east, north and south of the crate, `facing_direction` must be 0, 5, 4, 3 and 2 respectively.
+- Every eight ticks the [transfer code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/flume/route.js) sends one item downward and takes up to one from each input. It skips full slots and prefers compatible stacks. The example gives inputs priority in top, west, east, north, south order and sets its own interval.
+- Power stopped the corresponding transfer. Paper kept its name and lore and a pickaxe kept its dynamic property. Hopper minecarts, concurrent writes from other packs and remote multiplayer remain untested.
+
+[Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/flume.json) · [Native block actor selection](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/flume.md)
+
+### Signalbox
+
+**To update an open container on a redstone pulse**, work with the slots of the existing block. Craft the [Signalbox example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/signalbox) with a chest and a redstone repeater anywhere in the 2×2 grid. Load the blue box, then cycle power off and on. The two end slots trade places. Leave one empty to move a stack to that end. A shop display could use this to rotate stock.
+
+![Crafting a Signal Box from a chest and a repeater](/img/design/addon-runtime/signalbox/sbCraft.png)
+![After the first pulse the box holds three sheets of paper, four diamonds and two apples](/img/design/addon-runtime/signalbox/sbAfter.png)
+![The second pulse restores the original order](/img/design/addon-runtime/signalbox/sbAgain.png)
+
+Set `dynamic_properties: true` alongside the nine-slot `container` in `minecraft:block_entity`. Set `minecraft:redstone_consumer.min_power` to zero and add `signalbox:route` to the block components. Store the previous power state and call [`swapItems`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable#swapitems) once per low-to-high transition. If the first observation is high, just record it.
+
+<Signalbox />
+
+Tested on Windows release 1.26.71.1, Korean Classic UI, local flat worlds, commands enabled, stable `@minecraft/server` 2.12.0. We crafted and placed the box in Survival with experiments off. After two pulses we removed the paper. A third pulse moved two apples into the empty slot. All four diamonds remained in the middle after reopening.
+
+| Separate Creative comparison | Window and contents |
+| --- | --- |
+| Power alone, writing and removing a stack with `setItem`, `swapItems`, `clearAll` | One window stayed open. The power callback visibly switched the center slot between diamond and coal. |
+| Light-only state change via `setPermutation`, or `setType` with the same identifier from the default state | The window, stacks and block property value 17 survived. |
+| Replace the block, or set it to air and restore the same type in one tick | The window closed that tick. The old container became invalid and its items dropped. |
+| Move the player about 21 blocks away from the box | The window closed. The original container and stacks survived. |
+
+Log both [`blockContainerOpened` and `blockContainerClosed`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldafterevents?view=minecraft-bedrock-stable) with coordinates and ticks. Here `closeSource.entity` pointed to the player for both manual closure and replacement. At replacement the close event already referred to the new block type. Avoid relying on the old contents being readable from that event.
+
+**For a custom interaction**, set `container.show_ui_on_interaction` to `false`. With block format 1.26.70 we compared experiments off and only Upcoming Creator Features on. In both worlds omission and `true` opened a window. With `false` the stacks survived and `onPlayerInteract` ran without opening a window. The general and experimental sections of the [26.70 changelog](https://www.minecraft.net/en-us/article/minecraft--bedrock-edition-26-70-changelog) disagree. Earlier formats, the closure reported on 26.50, mobile and concurrent remote use remain untested.
+
+[Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/signalbox.json) · [Native defaults and close events](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/signalbox.md)
+
+[The RouteBadge screen comparison](../json-ui/screen-hosts-and-data.mdx#routebadge) added a hint about the two ends beside the title. We kept the resource pack separate because compatibility after updates is not guaranteed.
+
+### Keeping both states and values on a two-part block
+
+The two vertical parts held 100 and 101. Get each part with `getParts()`, apply `withState('parcel:on', true)` to its own permutation and call `setPermutation` for both in the same tick. Both values survived 20 ticks in either order. They also survived a save and reload after the bottom-first update.
+
+Changing either part alone immediately left mismatched states and both positions held air 20 ticks later. One tick after changing the bottom, the top was already gone. Prepare both permutations and apply them without waiting. Concurrent remote breaks, Survival and touch input remain untested.
+
+[Lab and demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#parcelblock) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcelblock.json) · [Screens](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/parcelblock) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcelblock.md)
+
 ## 7. Geometry, size, collision/selection boxes
 
 ### Model size and format
@@ -452,7 +567,7 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
 
 ### bone_visibility
 
-- Written inside the `minecraft:geometry` object as `{"identifier": ..., "bone_visibility": {...}}`, and values are booleans or Molang. In 1.26.20 and above a raw boolean fails with `invalid string`, so use the strings `"true"`/`"false"` or 0/1 (MCPE-238524). A key controls only the cubes directly under that bone and ignores nested groups, and adding `*` to the end of the key includes nested bones (on Windows 1.26.71.1, a parent bone without cubes was rejected with `bone ... is invalid` `{measured}`). There can be 64 entries at most `{measured}`. Bone visibility does not accumulate across permutations, so a 6-face block like glow lichen needs all 64 permutations.
+- Written inside the `minecraft:geometry` object as `{"identifier": ..., "bone_visibility": {...}}`, and values are booleans or Molang. In 1.26.20 and above a raw boolean fails with `invalid string`, so use the strings `"true"`/`"false"` or 0/1 (MCPE-238524). Use the exact names of the bones holding the cubes. [The five-pane window test](#hiding-nested-block-bones) covers nested groups and the `*` suffix. There can be 64 entries at most `{measured}`. Bone visibility does not accumulate across permutations, so a 6-face block like glow lichen needs all 64 permutations.
 - Pack size: instead of one geometry per shape, use one geometry per block type with bones for every part, and a per-permutation `bone_visibility` that turns on only that shape's bones. One file holding 640 connection shape geometries (3,808 cubes, only 43 distinct) was 1,476 KB (64.6% of the main pack); the bone version is 31 KB. Three geometries that differed only in identifier (161 KB) were merged into one shared geometry (45 KB, about 6 KB after minifying). In game the shapes looked the same `{measured}` (2026-11-09). Why the difference grows in encrypted packs is in [Pack delivery, encryption and obfuscation](../basics/pack-delivery-and-encryption.mdx).
 - Uses: showing flowers in pots, doors/hinges, cake stages, wall torch variants, fence connections. Flower pot example:
 
@@ -462,6 +577,30 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
   "flower": { "texture": "flower_1", "render_method": "alpha_test_single_sided" }
 }
 ```
+
+### Hiding nested block bones
+
+import Oriel from '@site/src/examples/Oriel.mdx';
+
+**To hide a group, give every bone that owns cubes the same condition.** The five panes on this placed block belong to two branches. Hiding a parent leaves its children visible.
+
+| Control | Result on the placed block |
+| --- | --- |
+| [All panes visible](/img/design/addon-runtime/oriel-base.jpg) | Pink parent, yellow child, mint grandchild, violet neighbor and blue child of the neighbor |
+| [`bank` false](/img/design/addon-runtime/oriel-parent.jpg) | Only pink disappeared. Even `bank_trim`, which shares the prefix, stayed visible. |
+| [`pane` false](/img/design/addon-runtime/oriel-child.jpg) | Only yellow disappeared. [Hiding `leaf`](/img/design/addon-runtime/oriel-grand.jpg) affected just mint. |
+| [`holder` false](/img/design/addon-runtime/oriel-empty.jpg) | This group owns no cubes. All five panes remained. |
+| [Three explicit names](/img/design/addon-runtime/oriel-chain.jpg) | Pink, yellow and mint disappeared together. The other branch remained. |
+
+**An asterisk is part of the name here.** [`bank*` without a matching bone](/img/design/addon-runtime/oriel-star.jpg) left all five panes visible. We then renamed only the violet neighbor to `bank*` and updated its child's parent. [The same key hid just violet](/img/design/addon-runtime/oriel-literal.jpg). The blue child still showed. Listing the names explicitly avoids depending on wildcard syntax.
+
+<Oriel />
+
+The BP declares `aw:phase` with values 0, 1, 2 and 3. We put each expression on the bones it should affect. In a separate test, one block with four independent bits went through all 16 combinations. The [last combination](/img/design/addon-runtime/oriel-mask15.jpg) hid four panes. Blue remained visible because its bone had no entry. [Returning to zero](/img/design/addon-runtime/oriel-mask00.jpg) brought all five back. The block ID stayed the same through those state changes.
+
+The Oriel pack uses a small interaction component to advance the state. Give yourself one with `/give @s aw:oriel 1`, place it and use an empty hand. The [initial window](/img/design/addon-runtime/oriel-open.jpg) cycles through [two panes](/img/design/addon-runtime/oriel-left-off.jpg), [three panes](/img/design/addon-runtime/oriel-right-off.jpg), [the frame alone](/img/design/addon-runtime/oriel-closed.jpg) and [all five again](/img/design/addon-runtime/oriel-reopen.jpg). When we left at the frame-only stage, [that same stage appeared on reentry](/img/design/addon-runtime/oriel-kept.jpg). The selection box stays in place, so the window still responds when every pane is hidden.
+
+Windows release 1.26.71.1, local flat worlds, experiments off. Block format 1.26.70, geometry 1.21.0, stable `@minecraft/server` 2.12.0. The scope is a block placed in the world. Item icons, attachables, entity render controllers, mobile and remote play were outside the test.
 
 ### Collision/selection boxes
 
@@ -479,10 +618,32 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
 - In format 1.26.60 a box can also be written with `min`/`max` instead of `origin`/`size`: `[{"min":[0,0,0],"max":[16,8,16]}]`. This form needs Upcoming Creator Features. In a world with it off, the content log shows `Upcoming Creator Features experiment is required to use "min"/"max" in "minecraft:collision_box" from version 1.26.60 and after`, and in a world with it on, the block registered without error and half-block-height collision worked (a player dropped from above was confirmed to stand half a cell high). Values are, in cell coordinates, (0,0,0) to (16,24,16), inclusive (schema description strings `{code}`). `max [16,24,16]` registered and 1.5-cell-high collision worked, while `[16,25,16]`, `[16,30,16]`, `[17,16,16]`, `[16,24.5,16]` and `[16.001,8,16]` were refused with `invalid numeric value` and `max: Expected [x, y, z].` and the block was not registered. A negative `"min": [-1,0,0]` or `[-8,0,-8]` was refused even with the experiment on, with `min: Expected [x, y, z].`. A refused block shows up as `Block type ... not found`. Fractional values are accepted and applied to physics (with `min [0.5,0,0.5]` and `max [15.5,8.5,15.5]` the player stood at 8.5/16 height). The boxes must be written as an array (in format 1.26.60 a single object gives `expected an array`, while in format 1.26.20 a single object also registered). The `origin`/`size` form registered without the experiment. The game crashed a few times on first entering a box probe world, but entered fine after a restart, and isolating the fractional blocks did not reproduce it. The cause is unknown and there is no evidence that the box values cause it `{measured}`.
 - The area covered by all collision boxes is, in cell coordinates, (0,0,0) to (16,24,16). In terms of `origin`, x and z run from -8 to 8 and y from 0 to 24, so a height of 24 (8px upward) is allowed. `size [16,24,16]` registered, while `[16,25,16]`, `[16,30,16]`, `[16,24.5,16]`, a size with x or z of 17, `origin [-9,0,-8]` and `origin [-8,-1,-8]` were refused. Outside the area the block is refused with `Invalid box bounds`; the code reading compares the area covering all boxes once (a sum of several boxes exceeding it was not measured). A negative size is flipped and normalized without an error `{measured, code}`. `collision_box: []` is not "no collision" but full collision (from format 1.26.70 an empty value is not accepted `{docs}`). A transformation can push the box out of block space (MCPE-236325). In the 27.0.20 preview with the voxel shapes experiment on, `minecraft:transformation` no longer pushes `minecraft:collision_box` out of bounds: a box that overflows partly is clamped with a warning, and one that overflows fully falls back to the default shape. The box bounds error text says boxes must lie within (-14, -14, -14) to (30, 30, 30). Reports split on whether this also applies to blocks with older format versions (one says it does; another says only inline `min`/`max` boxes on format 1.26.70 blocks that are pushed fully out fall back to a unit cube collision, while format 1.26.60 blocks are unaffected) `{conflict}`.
 - There is only one selection box and it accepts only an `origin`/`size` object. An array is refused with `selection_box: expected an object`, and `min`/`max` is refused even with Upcoming Creator Features on, with an error that the member is not present in the schema (`this member was found in the input, but is not present in the Schema`). The range is (-8,0,-8) to (8,16,8) for `origin` and `origin + size`, so the height limit is 16. `size [16,24,16]`, `[16,25,16]`, `[16,17,16]` and `[16,16.5,16]` did not register. The engine does not clip an out-of-range box. A fractional size (`size [8.5,8,8]`) and a negative size register, and a negative size is normalized `{measured}`. Projectiles use the selection box, so do not turn off `selection_box` if arrows should hit. Conversely, having only collision makes a "barrier that projectiles pass through".
-- Step detection: if the collision height is about 3.2px (0.2 block) or less, it is a "thin" block that cannot be stood on and `onStepOn`/`onEntityFallOn` do not fire (measured about 3.25px, 4px recommended in practice). When a player walks onto it, `onStepOn` does not fire at collision height 3px and fires at 4px, 5px, 6px and 8px `{measured}` (2026-12-07 Windows 1.26.65). The engine looks for the block stood on 0.2 block (3.2px) below the feet, so the threshold is 3.2px `{code (binary)}`. The report that about 0.4 block or more is needed was wrong. Measured with a falling entity, 6px sometimes did not fire, so take care when relying on falls. For spike blocks, put the spike on a 4px floor cube, or use `onEntityFallOn` (gives the fall distance, does not fire when walking) or scripts.
+- Step detection depends on collision height. Start with a 4px base for spikes using `onStepOn`. Walking tests on Windows 1.26.65 missed 3px and fired at 4, 5, 6 and 8px `{measured}` (2026-12-07). A falling entity sometimes missed even 6px. For lower plates see the supporting block query below.
 - Entities spawn on blocks with full collision. There is no API that tells whether a collision box is full.
 - One-way collision that changes with the entity and situation, like scaffolding or powder snow, cannot be given to a custom block through data. Java powder snow gives a 16x14.4x16 box to an entity falling more than 2.5 blocks, a 16x16x16 box to an entity at 0.99999 above the base that is not sneaking and can stand on powder snow (leather boots, cold-biome mobs, falling blocks), and no collision otherwise. Scripts have no client prediction and the box differs per entity, so emulating it with scripts is impractical `{single report}`.
 - Tools: Kaioga's Collision Box Editor (web), the Blockbench plugin block_multi_collisions (auto-generation, ignores cube rotation).
+
+import ThinFloor from '@site/src/examples/ThinFloor.mdx';
+
+### Detect entry onto a thin floor once
+
+**Use `getAllBlocksStandingOn({ ignoreThinBlocks: false })` for plates 1 to 3 pixels high.** For each player, save the dimension and coordinates of the blocks underfoot last tick. Apply the effect only to new cells and clear the set in the air. For a decorative mat without collision, check the cell containing the center of the feet. That condition detects a player passing through the decoration. The solid floor underneath supports the player.
+
+![After walking back over eleven plates, the counters show 3 events, 8 supports and 11 center entries.](/img/design/addon-runtime/thinfoot-return.png)
+
+| Collision height (px) | `onStepOn` | Plate in supporting blocks | Plate at foot center |
+| --- | --- | --- | --- |
+| Disabled, 0.125, 0.25 | No | No | Yes |
+| 0.3125, 1, 3, 3.125, 3.2 | No | Yes | Yes |
+| 3.25, 4, 8 | Yes | Yes | Yes |
+
+`{measured}` Windows release 1.26.71.1, local Survival, `@minecraft/server` 2.12.0, block format 1.26.70, experiments off. On a flat floor at Y=63, walking forward and then backward across eleven plates gave 3 events, 8 support matches and 11 center matches in each direction. Drops from above fired `onEntityFallOn` at the same three heights. With `ignoreThinBlocks: true` a 3-pixel mat yielded the stone underneath. At 3.2 pixels the single lookup with `true` returned nothing while the list returned stone. Feet rested at 63.1875 on the 3-pixel mat even though the event never fired.
+
+<ThinFloor />
+
+Replace `aw:mat_3` with the ID of your solid thin plate and `aw:mat_0` with your non-colliding decoration. **Straddling two adjacent plates** returned both as supports and one at the center. Two jumps on the 3-pixel plate counted the initial entry and two landings. Standing still added nothing. Only the center check counted three entries on the non-colliding mat.
+
+[Steps and screenshots](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#thinfoot) · [Native choice between 1/64 and 0.2 blocks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/thinfoot.md). Vanilla pressure plates, stair edges, boundary values at other elevations, and crossings between ticks remain untested.
 
 ### transformation
 
@@ -620,7 +781,7 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 
 ### Liquids and snow
 
-- `minecraft:liquid_detection` decides waterlogging and breaking in water. The only liquid kind is water. `on_liquid_touches` is `"blocking"`, `"popped"` or `"no_reaction"`. `stops_liquid_flowing_from_direction` blocks water flow from a specific direction. It ignores transformation rotation (MCPE-234654) and has a flow bug (MCPE-234648).
+- `minecraft:liquid_detection` controls whether the block holds water and what happens on contact. `on_liquid_touches` takes `"blocking"`, `"popped"` or `"no_reaction"`. Earlier reports describe `stops_liquid_flowing_from_direction` ignoring the model rotation (MCPE-234654) and a flow problem (MCPE-234648). The comparison below varies the direction list and the rotation separately.
 
 ```json
 "minecraft:liquid_detection": {
@@ -628,9 +789,50 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 }
 ```
 
-- `use_liquid_clipping` is a known bug that has never worked (MCPE-236319). `minecraft:liquid_clipped` is an item component, and since 26.10, if true on a block placer item it is placed only on water (lily pad style). A seagrass style block needs a tick custom component that checks `isWaterlogged`. No component defines a fluid, but geometry and a script can make [custom fluids that flow like water](./custom-fluids.mdx). Water/powder snow fog and custom cauldron liquids are impossible.
+- `minecraft:liquid_clipped` is an item component, and since 26.10, if true on a block placer item it is placed only on water (lily pad style). A seagrass style block needs a tick custom component that checks `isWaterlogged`. No component defines a fluid, but geometry and a script can make [custom fluids that flow like water](./custom-fluids.mdx). Water/powder snow fog and custom cauldron liquids are impossible.
 - Snowlogging: `"minecraft:precipitation_interactions": {"precipitation_behavior": "snowlogging"}` (the schema name is `snow_log_no_collision`). It must have no collision and was experimental until 1.26.30. To avoid being buried like flowers in snow, use `none`. When buried in snow, containers drop their items and texture variations return to the first value. A custom flower with precipitation behavior snowlogging showed only the first of its `terrain_texture.json` texture variations when placed by a feature, and all three with `none` (looks like a bug but unconfirmed; splitting the variations with permutations was suggested). The snow layer on custom blocks cannot be blocked in worldgen.
 - `detection_rules` is an array, but the 1.26.20 schema supports only water, so minItems/maxItems is 1. Lava logging is said to be planned `{unverified}`. Snowlogging is done with `minecraft:precipitation_interactions`, not `liquid_detection`.
+
+#### Waterlogged steps and blocked faces
+
+A stair can keep the cell behind it dry while the side of its lower tread still looks blue. Check **the neighboring cell** and **the wood surface** separately. Windows retail 1.26.71.1, local flat Creative, no experiments, one BP/RP pair, block format 1.26.70. The comparison pack used stable `@minecraft/server` 2.12.0.
+
+**Block the high side.** The authored step rises toward north. Its base rule lists `["north","down"]`. After a Y rotation of 180°, the north neighbor still stayed dry when only the model was changed. Switching the list to `["south","down"]` moved the dry cell south. At +90°, explicitly listing west moved it west. For a rotatable block, enable `minecraft:cardinal_direction` in `minecraft:placement_direction`. Put the entire matching rule in each rotated entry of `permutations`. This is the west entry in [the single-block example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/riser).
+
+<RiserWest />
+
+| High side | Y rotation | Stop list | Horizontal neighbors at tick 60 |
+| --- | ---: | --- | --- |
+| North | 0° | north, down | South, west and east wet |
+| South | 180° | south, down | North, west and east wet |
+| West | 90° | west, down | North, south and east wet |
+| East | −90° | east, down | North, south and west wet |
+
+Compare [hand placement](/img/rendering/riser/hand-dry.png) and [the same stairs after bucket use](/img/rendering/riser/hand-wet.png). With the script-free example, the player placed the four steps facing north, south, west and east from left to right. Only the high side of each stayed dry. The example does not implement corner joins or upside-down placement.
+
+Start in an isolated cross. Put a solid block under the center and leave four open arms one block long. Walls around the cross prevent water from coming around the corners. The table uses [`setWaterlogged(true)`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#setwaterlogged) at the center. A wet arm had `liquid_depth = 1`. A dry arm was air. The test did not measure vertical flow. The [direction query](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#liquidcanflowfromdirection) reads a rule. A permitted direction alone does not establish that liquid is present.
+
+Check what remains after clearing the water. With north blocked, a single southern source wet the center by tick 8. East and west had `liquid_depth` 2 at ticks 24 and 60. Starting with sources at both north and south gave 1 in those outlets. North alone left the center dry. On a second bench we replaced both ordinary and flowing water blocks with air after tick 60. More than ten seconds later [the single-source cross](/img/rendering/riser/drain-south.png) looked dry. In [the two-source cross](/img/rendering/riser/drain-pair.png) water was visible again to the south, west and east. Look at the third step from the left in the third row from the bottom. Blocking one face did not prevent this two-source effect. Evidence after removal is visual only.
+
+**Remove duplicates when merging lists.** We compared `["north","down"]` with [a failing `["north","down","north"]` control](/img/rendering/riser/duplicate-out.png). The content log reported `Detected duplicate direction`. Reading the allowed directions in north, south, west, east, down, up order gave `011101` for the first list and `111111` for the second. Water flowed north and [entered from the north](/img/rendering/riser/duplicate-north.png). A generator can use `[...new Set(directions)]` to avoid losing the entire stop list.
+
+**If water enters from the side**, compare `on_liquid_touches` too. The example uses `no_reaction`. In the single-source test above, the low side admitted water and reached its open sides at depth 2. The high side stayed dry. In the otherwise identical `blocking` control and the tested oak stairs, a single side source left the center dry. They still released water on unblocked sides when filled directly. To make a closed sill, start with the `blocking` control and keep `can_contain_liquid: true` if you need intentional filling. [Liquid detection rules](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_liquid_detection?view=minecraft-bedrock-stable#stops_liquid_flowing_from_direction)
+
+![Isolated crosses, with the dry arm turned separately from the model](/img/rendering/riser/flow-out.png)
+
+South is up in this view. In the bottom row the fourth and fifth stairs both block north. Only the fifth was rotated 180°. The leftmost stair one row higher blocks south. In the script test, `setType("minecraft:water")` on the south arm left even the empty control still dry at tick 60. `setType("minecraft:flowing_water")` reached that center at depth 1. Keep an empty cross beside the test so an inactive source cannot masquerade as a sealed stair.
+
+**If the side looks blue**, consider the entire collision box. The [documented clipping rule](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_liquid_detection?view=minecraft-bedrock-stable#use_liquid_clipping) uses the smallest box enclosing all colliders and a rectangular water surface. The flat lower box and the high half together span a whole cube. A single rectangular cut cannot follow that L-shaped profile. The [format 1.26.0 change](https://learn.microsoft.com/en-us/minecraft/creator/documents/update1.26.0?view=minecraft-bedrock-stable#liquid-detection-updates) switched the default from true to false.
+
+![Clipping off, with dark blue on both sides of the last post](/img/rendering/riser/off.png)
+
+![Clipping on, with sky visible to the right of that post](/img/rendering/riser/on.png)
+
+All six directions were sealed for these two views. The leftmost step's high back stayed orange. The side of its lower tread still showed blue with the value omitted, false and true. At the rightmost post, the right patch changed from blue to the dry sky color only with true. Changing the collider to fit the water can make a player fall through the tread.
+
+In a separate side view, we moved the camera two blocks for each step so it occupied the same screen position. Of 1,883 samples on the dry wood, 403 went blue with clipping off and 399 with it on. The [0.001 model inflation](/img/rendering/riser/spot-micro.png) left 446 blue samples, compared with 103 at 0.03 and 74 at 0.125. Use this as a visual check for one angle. Growing every face can create overlap with a neighboring model. Recheck the neighboring cell after any model change.
+
+[All readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/riser.json) · [How the game checks the sides](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/riser.md) · [Dry and wet side views](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/riser)
 
 ## 13. Redstone
 
@@ -646,6 +848,61 @@ For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blas
 - `minecraft:redstone_consumer` has `min_power` and `propagates_power`, is used together with format 1.26.0 or higher and the `onRedstoneUpdate` (`e.powerLevel`) custom component, and is cheaper than a per-tick check. Without turning on `propagates_power` it does not conduct even with full geometry. For side dust to connect, `redstone_conductivity.redstone_conductor` is needed. A consumer has no direction so a repeater cannot be made. A block that is also a consumer cannot give comparator output.
 - `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
 - Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
+
+import Wickline from '@site/src/examples/Wickline.mdx';
+
+### Switching a remote lamp by hand and redstone
+
+**Store the two inputs separately on the switch. Turn on the paired lamp if either is on.** The green indicator shows the manual setting. The lamp can stay on with a dark indicator if the adjacent lever is on.
+
+1. Enable both packs in the [Wickline example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#wickline). Use `/give @s aw:wickline_switch 1` and `/give @s aw:wickline_lamp 1`. Place the blocks apart.
+2. Hold an amethyst shard. Right-click the [switch](/img/design/addon-runtime/wickline-demo-choose.jpg) and then the [lamp](/img/design/addon-runtime/wickline-demo-pair.jpg) in the same dimension within 1,200 ticks. Repeat the same pair to disconnect.
+3. Right-click the switch with an empty hand. Place a [vanilla lever](/img/design/addon-runtime/wickline-demo-both.jpg) next to it to try the redstone input.
+
+| Manual | Power | Lamp | Light one block in front |
+| --- | ---: | --- | ---: |
+| Off | 0 | [Off](/img/design/addon-runtime/wickline-dark.jpg) | 0 |
+| On | 0 | [On](/img/design/addon-runtime/wickline-manual-wide.jpg) | 14 |
+| On | 15 | [On](/img/design/addon-runtime/wickline-both-wide.jpg) | 14 |
+| Off | 15 | [On](/img/design/addon-runtime/wickline-powered-wide.jpg) | 14 |
+
+We placed the switch eight blocks away in a roofed room. The `getLightLevel()` readings in front of the lamp and at two adjacent positions were 0, 1, 2 when off and 14, 13, 12 when on. All three sky readings were zero. After [moving the link to a lamp twelve blocks away](/img/design/addon-runtime/wickline-new-duo.jpg), the first lamp was off but the reading in front of it was 10. Nearby light sources can affect this value. Check the lamp's own state to see whether it is on.
+
+**Avoid toggling on every redstone callback.** One lever action produced two `0 → 15` reports. Changing the manual setting could also trigger a power callback. Set the [consumer](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_redstone_consumer?view=minecraft-bedrock-stable) threshold `min_power` to zero. In `onRedstoneUpdate`, write `powerLevel > 0` to `aw:powered`. Only an empty-hand click flips `aw:manual`. This excerpt combines the two inputs.
+
+<Wickline />
+
+The lamp changes the panel material on the same model and sets `minecraft:light_emission` to 0 or 15 based on `aw:lit`. The world stores each partner's position in a dynamic property keyed by dimension and block coordinates. Both ends must point to each other. To switch lamps, [disconnect the existing pair first](/img/design/addon-runtime/wickline-occupied.jpg). Breaking the switch cleared the link and turned off the lit lamp. Replacing a broken lamp with stone left the stone unaffected.
+
+In a separate Survival world, we [placed the blocks by hand 18 blocks apart in different chunks](/img/design/addon-runtime/wickline-demo-yard.jpg). With the lever on and manual input off, the [lamp stayed lit on reentry](/img/design/addon-runtime/wickline-day-kept.jpg) and [went dark when we lowered the lever](/img/design/addon-runtime/wickline-day-drop.jpg).
+
+Windows release 1.26.71.1, local flat worlds, experiments off, block format 1.26.70 and stable `@minecraft/server` 2.12.0. Use the pair with both positions loaded in the same dimension. The example neither forces chunk loading nor queues missed signals. Recovery when chunks load separately, cross-dimension links, mobile and remote multiplayer remain untested.
+
+import Ohmprint from '@site/src/examples/Ohmprint.mdx';
+
+### Show signal strength above redstone dust
+
+**For exact numbers from 0 to 15, read `redstone_signal` on the existing dust and show the player a particle with that number.** In the [sample pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ohmprint), run `/give @s aw:ohmprint`. Hold the meter and aim at the dust from beside the line. It scans across your view on one horizontal axis, up to eight cells each way, [stopping at gaps](/img/design/addon-runtime/ohmprint/gap.png). There is no need to place a block in the circuit.
+
+![The meter displays 15 through 0 above the wire with the source on the left.](/img/design/addon-runtime/ohmprint/demo.png)
+
+To read just the cell under the crosshair, [include passable blocks](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockraycastoptions?view=minecraft-bedrock-stable#includepassableblocks). This made our ray hit the wire instead of its support. Keep a [state reading](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getstate) of zero distinct from `undefined`. Handle missing targets and chunk unloads in the calling code.
+
+<Ohmprint />
+
+- **Did the readings change?** We tested a source at one end, [the other end](/img/design/addon-runtime/ohmprint/meter-reverse.png), [both ends](/img/design/addon-runtime/ohmprint/both.png) and [neither end](/img/design/addon-runtime/ohmprint/meter-off.png) twice. In each setup all 16 states matched before, during and after holding the meter. All 384 readings also matched [the power query](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/block?view=minecraft-bedrock-stable#getredstonepower).
+- **How fast does it update?** The sample spawns [player particles](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#spawnparticle) every five ticks with a configured lifetime of 0.32 seconds. It can miss short pulses. Nearby labels take up more space in [first person](/img/design/addon-runtime/ohmprint/front.png).
+
+**With a resource pack alone** we could mark the strongest end. We gave each of the [face texture](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blocksjsonfilestructure?view=minecraft-bedrock-stable) keys `redstone_dust_cross` and `redstone_dust_line` an array of 16 numbered textures. A separate check turned the strip below each row lime only where the state matched the expected value. The wool row marks positions.
+
+| Texture order | Junction pattern | After moving the source |
+| --- | --- | --- |
+| 0 through 15 | [All zero](/img/design/addon-runtime/ohmprint/atlas.png) | [Same zeros, reversed brightness](/img/design/addon-runtime/ohmprint/atlas-reverse.png) |
+| 15 through 0 | [All 15](/img/design/addon-runtime/ohmprint/reverse.png) | Not tested |
+
+Straight wire showed only part of the digits. The separate `OhmprintBand.mcpack` uses a pure green center on a white strip. In [daylight](/img/design/addon-runtime/ohmprint/band.png), the median green channel at the center was 0 for strengths 0–12 and 6, 27 and 49 for 13, 14 and 15. [Moving the source](/img/design/addon-runtime/ohmprint/band-reverse.png) reversed the sequence. Strength 13 looked almost black, making color alone a poor way to read exact values.
+
+`{measured}` Windows retail 1.26.71.1, local Creative, experiments off. The RP-only trials ran separately from the meter using stable `@minecraft/server` 2.12.0. Other lighting, renderers, per-player visibility on remote servers and alternative RP techniques remain untested. [Screens and readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/ohmprint.json) · [Color calculation trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/ohmprint.md)
 
 import TorchInput from '@site/src/examples/TorchInput.mdx';
 
@@ -687,14 +944,14 @@ For **a single input**, call `singleInputPower(e.block, e.powerLevel)` in `onRed
 
 ## 15. Patterns made with blocks
 
-- Doors: in `onPlayerInteract(event, definition)` toggle a boolean state with `permutation.withState` and play the sound with `dimension.playSound(sound, block.center())`. A parameter example is `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`. Open/hinge are handled with `bone_visibility` Molang (`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`). A 2-tall door uses multi-block. Define the geometry once in the base. Combine block and item with `block_placer` + `replace_block_item` and use the `minecraft:is_axe_item_destructible` tag.
+- Doors: in `onPlayerInteract(event, definition)` toggle a boolean state with `permutation.withState` and play the sound with `dimension.playSound(sound, block.center())`. A parameter example is `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`. Open/hinge are handled with `bone_visibility` Molang (`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`). A 2-tall door uses multi-block. Define the geometry once in the base. Combine block and item with `block_placer` + `replace_block_item` and use the `minecraft:is_axe_item_destructible` tag. For vanilla doors, check [door state and ray clearance](../scripting/world-and-dimensions.mdx#door-state-and-ray-clearance) separately.
 - A trapdoor does `block.permutation.withState("ns:open", !isOpen)` in `onPlayerInteract({block, dimension})` and plays `open.wooden_trapdoor`/`close.wooden_trapdoor` at `block.center()`. A pressure plate toggles a boolean with `onStepOn`/`onStepOff`, but a thin plate is hard because of the height constraint.
 - A slab switches one full-block geometry with two bones using `vertical_half` and adds a double state. To replicate vanilla slab behavior use `minecraft:support {shape:"stair"}` + `minecraft:vertical_half` (without cardinal/facing traits). support cannot be in permutations, so keep the double slab as a separate block file. Stacking needs scripts. Method 1: check `minecraft:vertical_half`, `blockFace` and the held item in the `ns:is_double_slab` state and `beforeEvents.playerInteractWithBlock`, then after `event.cancel = true` do `withState(state, true)` in `system.run`. Method 2: make the item not place itself with `"minecraft:block_placer": {"aligned_placement": true, "block": "...", "replace_block_item": true, "use_on": [{"tags": "q.any_tag('this_tag_should_not_be_used_on_any_block')"}]}` and let an item custom component handle placement and merging. Method 3: in the item component `onUseOn`, look at `usedOnBlockPermutation`, `blockFace` and `faceLocation.y` and place a half in the adjacent cell (`faceLocation.y` is flipped when y is 0 or below, so MCPE-236442 needs correction). After 26.20 a ghost block shows when placing a double slab.
 - Stairs: the 26.0 stable traits (`placement_direction` + `vertical_half` + `corner_and_cardinal_direction`) combine into 40 permutations. UV lock changes only the UV mapping and does not work properly on rotated stairs. Collision uses two multi boxes and the selection box stays a full cube. The stair self-cornering bug is MCPE-234801.
 - Fences: a collision width of exactly 16 gives a water glitch, so use 15.999. A fence gate needs a custom component, and fences also connect to the front and back of the gate. In the wall template `sticky:"same"` blocks piston movement so use "none", and panes must be treated as attachable to walls. The upper part of a wall depends on the connections and the wall above, so 6 boolean states are needed. A custom pane was not possible natively on stable releases before 1.26 and needs scripts (100-300 lines). Vanilla wall states (165 wall shapes) are not exposed.
 - Crops and vines: grow with `minecraft:tick` (or the cheaper `onRandomTick`) + `permutation.withState(state, value+1)`, and handle the fully grown stage with a permutation condition component. If farmland is below, give slow_falling to prevent trampling. For vines, `onRandomTick` turns the tip into a body and places a new tip below. Bone meal does `cancel = true` in `playerInteractWithBlock` and is handled with `system.run`, and survival consumption does `stack.amount--; slot.setItem(stack)` with `getEquipmentSlot(EquipmentSlot.Mainhand)` and skips in `GameMode.Creative`. Vanilla plants cannot be placed on custom blocks, and sugar cane style support did not work with the sand tag.
 - Saplings: features are placed on top of saplings, so the sapling must be in the feature's `may_replace` or erased first. Use `dimension.placeFeature`.
-- Stripping logs: if there is an axe in the main hand, do `block.setType(stripped)` in `onPlayerInteract`, and reduce durability with `item.getComponent("minecraft:durability").damage++` and then `slot.setItem(item)`. Replacing a block after a delay uses `system.runTimeout`, and a 2-tall block places the upper block with `permutationToPlace` in `beforeOnPlayerPlace` and copies `minecraft:cardinal_direction`.
+- When both logs share a direction state, read its value before stripping and carry it over with `setPermutation`. In the [six-face and axe wear test](../guides/custom-block-addon.mdx#a-six-block-wood-family), `setType` used the new block's default direction. Replacing a block after a delay uses `system.runTimeout`, and a 2-tall block places the upper block with `permutationToPlace` in `beforeOnPlayerPlace` and copies `minecraft:cardinal_direction`.
 - A bouncy block does `applyImpulse` from the `onEntityFallOn` fall distance, and fall damage is canceled in before entity hurt by checking the cause fall and the block below. Cactus damage uses `system.runInterval` instead of per-block ticks. Fire detection is done with a tick component that checks for `minecraft:fire` nearby. A portal is made as a normal block with custom geometry, collision, an animated texture and an axis state.
 - Structure void style blocks (a transparent block visible only when held): `minecraft:geometry.full_block`, `minecraft:collision_box: false`, `"*": {texture:"invisible", render_method:"blend"}`, `minecraft:selection_box: true`, `minecraft:tick` interval [1,1], and an onTick that emits `minecraft:shulker_bullet` particles when the player holds the item (format 1.21.90). With `player.spawnParticle` only that player sees it. Barrier visibility is hardcoded.
 - Summoning entities from blocks: have a `complete` boolean state, and the tick of the complete=false permutation summons the entity and then changes complete to true. Dynamic lighting all places or moves a `light_block` at the player position.
@@ -725,6 +982,7 @@ A way to show a moving texture only while a machine is running (Source: private 
 ```
 
 - `ticks_per_frame` is ticks per frame (20 ticks = 1 second), and `frames` (an array of frame order) can give the order and repetition directly. `blend_frames` mixes between frames to smooth it (on by default, `false` for a pixel look). There are also `atlas_index`, `atlas_tile_variant` and `replicate`. A custom block moves as it is if the texture name in `material_instances` is that atlas tile. `terrain_texture.json` and `flipbook_textures.json` are merged across packs.
+- To connect multiple flipbooks to one block, see [one strip per variant](../rendering/textures-and-atlases.mdx#weighted-flipbook-variants-on-one-block). For one weighted list, omit `atlas_index` and increment only `atlas_tile_variant` from 0. The example that rolls a new design on placement uses a state and separate tiles.
 - A flipbook is always run by the client, so turning it on and off is done by changing the texture with a block state (permutation). The off state uses a still texture, and the on state uses the moving tile (`..._on`). The server does `SetBlock` only when the machine starts or stops work. A Dragonfly-based server uses the block state `custom:active` (`off`/`on`) and keeps it on for 40 ticks after the last work to prevent flicker.
 - Constraints: every block moves on the same beat (it does not start from frame 0 the moment it turns on), and a progress picture matched to a server value is not possible (use per-state textures/models). Only the texture moves, so if you need to show parts turning, you must float entities over it, which is much heavier. In item icons a flipbook does not work depending on the version, so leave a still image. If it does not move under an `alpha_test` material or the transition is late, try changing `blend_frames` and the render method.
   - bedrock-dot-dev-docs

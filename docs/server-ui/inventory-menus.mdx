@@ -47,7 +47,7 @@ sources: [private-research, bedrock-samples, bedrock-wiki, repo-jsonui-tester, r
 
 ### 2.1 원리
 
-JSON UI는 칸의 아이템 데이터(종류, 개수, 내구도)를 읽지 못한다. 칸 컬렉션에서 읽을 수 있는 것은 `#hover_text`(호버 상자에 보일 글: 이름 + 설명)뿐이다. 그래서 **아이템 이름 안에 화면에 보이지 않는 표식을 넣고**, 팩의 바인딩이 그 표식을 찾는다.
+이 배지 예제는 **아이템 이름 속의 보이지 않는 표식**을 `#hover_text`에서 찾는다. 칸 컬렉션은 `#item_id_aux`, `#inventory_stack_count`와 내구도도 제공한다. 개수는 표시용 글자이고, 내구도는 [열린 엔티티 상자의 진행 막대](#live-progress-in-an-open-entity-chest)처럼 수치로 읽을 수 있다 `{실측}`.
 
 보이지 않는 표식을 만드는 방법은 `§k`(깜빡이는 글자) 바로 뒤에 `§r`을 두는 것이다. `§k`가 `§r`로 바로 풀려 화면에 아무것도 남지 않는다 (출처: 비공개 조사).
 
@@ -94,6 +94,44 @@ JSON UI는 칸의 아이템 데이터(종류, 개수, 내구도)를 읽지 못�
 - 표식 없는 이름을 돌려주는 함수를 따로 두고, 표식은 칸 위의 이름에만 쓴다.
 - 팩을 켜고 끄는 설정을 둔다. 바닐라 칸 템플릿을 바꾸므로 화면이 이상하면 끈다(표식은 이름에 남아도 보이지 않는다).
 - 새 배지를 늘리려면 번호, `front_N.png`, 팩의 식 두 곳을 같이 늘린다. 텍스처는 9-슬라이스 `.json`을 두고 PNG를 바꿔도 된다.
+
+import Parcel from '@site/src/examples/Parcel.mdx';
+
+## 개인 인벤토리에 빠른 이동 스위치 넣기
+
+**한 번만 옮길 때는 Shift를 누른 채 클릭한다.** 여러 묶음을 계속 옮기려면 마우스로 누를 칸마다 `button.menu_select`를 `button.container_auto_place`에 연결할 수 있다. Parcel의 스위치는 이 버튼 36개의 표시 여부를 바꾼다. 창을 다시 열면 OFF로 시작한다.
+
+![단축바 첫 칸으로 조각 7개를 옮긴 뒤 민트색 밑줄과 ON이 보이는 모습](/img/design/addon-runtime/parcel-forward.jpg)
+
+**먼저 시험해 보기**
+
+1. 저장소 루트에서 의존성을 설치하고 `node trials/addon-runtime/parcel.mjs parcel-demo`를 실행한다. 새 폴더의 `Parcel.mcpack`을 가져와 새 연습 월드에 리소스 팩만 켠다. PC 클래식 UI와 서바이벌로 시작한다. 별도의 행동 팩이나 실험 기능이 필요 없다.
+2. 단축바에 빈칸을 남기고, 위쪽 세 줄에 옮길 묶음을 둔다. 커서에 물건이 없는 상태에서 인벤토리 아래 **Quick move**를 누른다. **ON과 민트색 밑줄을 모두 확인**하고 묶음을 마우스 왼쪽 버튼으로 누른다. 단축바에서 다시 누르면 위쪽으로 간다. 어느 빈칸으로 돌아갈지는 게임이 정한다.
+3. 밑줄이 없으면 클릭하기 전에 [커서에 든 물건](/img/design/addon-runtime/parcel-split.jpg)을 먼저 칸에 놓는다. OFF에서 [왼쪽 클릭](/img/design/addon-runtime/parcel-held.jpg)은 묶음을 집는다. 평소의 끌기나 더블 클릭이 필요할 때는 OFF를 쓴다.
+
+**[리소스 팩 소스](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/parcel.mjs)에서 바꾸는 곳**
+
+- `ui/inventory_screen.json`의 `crafting.player_inventory`에 `modifications`로 패널 한 개를 추가한다. [기본 칸](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/inventory_screen.json#L118)은 그대로 두고, [격자 위치](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5850)에 맞춰 `collection_panel` 두 개를 겹친다. 아래 중앙 기준으로 인벤토리는 162×54, y −26이고 단축바는 162×18, y −5다.
+- 두 패널에는 형제 토글 `aw_parcel_switch`의 `#toggle_state`와 전역 `#inventory_selected_item`을 연결한다. 측정한 빈 커서 값은 **−1**이다. 0으로 검사한 첫 시험에서는 스위치만 켜지고 버튼은 숨은 채였다. ON이어도 물건을 집으면 버튼이 잠시 사라져 기본 칸에 놓을 수 있다.
+- 각 버튼은 패널의 직속 자식이다. 한 칸의 크기는 18×18이고 `collection_index`는 각각 `inventory_items` 0–26, `hotbar_items` 0–8이다. `collection_details`도 같은 컬렉션을 가리킨다. 위쪽 첫 칸은 화면에서 0, 스크립트의 플레이어 인벤토리에서 9다. 아래 첫 칸은 양쪽 모두 0이다.
+
+첫 코드는 패널의 표시 조건이고, 둘째는 위쪽 첫 칸 버튼에서 색과 상태 그림을 생략한 부분이다.
+
+<Parcel />
+
+**Windows 정식 1.26.71.1에서 확인한 범위**
+
+| 조작 | 실제 변화 |
+| --- | --- |
+| 기본 UI에서 Shift에 배정된 입력을 누른 채 클릭 | 자수정 조각 7개가 9 → 0으로 이동했다. 게임패드로 그 칸에 포커스를 주고 Y를 누르자 0 → 9로 돌아왔다. |
+| ON에서 왼쪽 클릭 | 같은 양방향 이동이 확인됐다. [막대기 12개](/img/design/addon-runtime/parcel-merge.jpg)는 기존 61개에 3개를 더하고 빈칸에 9개를 놓았다. 한 패킷에 요청 두 건이 들어 있었다. |
+| ON에서 오른쪽 클릭 | 벽돌 3개 중 2개를 집었다. 커서에 든 상태로 OFF → ON을 눌러도 2개가 남았다. 원래 칸에 놓아 3개가 되자 밑줄이 돌아왔다. |
+| [단축바에 자리가 없을 때](/img/design/addon-runtime/parcel-blocked.jpg) | 합칠 곳도 없어 이동 요청이 없었다. 마지막 칸을 비운 뒤 다시 누르자 조각 7개가 그 칸으로 갔다. |
+| 창 닫기와 월드 재입장 | [이동 결과는 남고 스위치는 OFF](/img/design/addon-runtime/parcel-rejoin.jpg)였다. 크리에이티브의 전체 아이템 탭에는 스위치가 없었다. |
+
+기본 비교와 측정용 월드에서는 `@minecraft/server` 2.12.0으로 [실제 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityinventorycomponent?view=minecraft-bedrock-stable)와 [커서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playercursorinventorycomponent?view=minecraft-bedrock-stable)를 읽어 이동 요청과 대조했다. [리소스 팩 단독](/img/design/addon-runtime/parcel-rp-quick.jpg) 월드에서도 양방향 이동을 확인했다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/parcel.json) · [입력 경로와 대조 조건](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/parcel.md)
+
+이 스위치는 개인 인벤토리의 왼쪽 클릭을 빠른 이동으로 바꾼다. 새 단축키를 등록하거나 대상 칸을 지정하지 않는다. 갑옷·제작 칸과 상자는 범위 밖이다. 격자를 옮기는 리소스 팩과 함께 쓰면 **보이는 칸과 눌리는 칸이 어긋날 수 있다**. 작은 화면·다른 UI 배율, 터치·포켓 UI, 스위치를 켠 채 하는 게임패드 조작과 원격 서버는 검증하지 않았다.
 
 ## 큰 상자에 칸을 더 그리면 저장 공간도 늘어날까?
 
@@ -249,6 +287,70 @@ beforeEvents.packetReceive.subscribe(
 - 모두 꺼내기·모두 넣기는 [상자 UI](./chest-ui.mdx)의 5.3절 방식이다. 블록 작업 창은 식으로 꺼낼 칸을 거른다.
 - `collection_index`는 `collection_name`을 가진 요소의 바로 아래 자식에서만 먹는다. `collection_panel` 안의 `stack_panel` 자식에 쓰면 "Unknown property [collection_index]" 오류가 나므로 `stack_panel` 자체에 `"collection_name": "container_items"`를 준다.
 - 팩토리 `control_ids`에 변수를 쓰면 "UI control reference not found" 오류가 난다. `grid_item_template`·상속한 `$scrolling_content` 같은 자리도 변수 대신 컨트롤을 따로 정의한다.
+
+import SunKiln from '@site/src/examples/SunKiln.mdx';
+
+### 열린 엔티티 상자에 실시간 진행 막대 넣기
+
+**작업대의 실제 진행률은 엔티티에 저장하고, 한 칸에는 그림을 그릴 값만 보낸다.** Sun Kiln은 블록 위에 뚜껑 역할을 하는 엔티티를 놓는다. 상자를 열면 앞 두 줄은 물건을 담는 칸이고 셋째 줄은 진행 막대다. 진행률 1%마다 그림을 새로 만들 필요가 없다.
+
+![두 줄 아래에서 55%까지 차오른 햇빛 가마의 막대](/img/design/addon-runtime/sun-kiln-workshop.jpg)
+
+**따라 하기**
+
+1. 저장소 루트에서 의존성 설치 후 `node trials/addon-runtime/sun-kiln.mjs kiln-demo`를 실행한다. 새 폴더 안의 `SunKiln.mcaddon`을 가져와 **새 연습 월드**에 행동 팩과 리소스 팩을 함께 켠다. 명령을 허용하고 PC 클래식 UI를 쓴다.
+2. 평평하고 앞이 트인 곳에서 `/scriptevent aw:kiln place`를 입력한다. 세 칸 앞에 `aw:sun_kiln`과 `aw:kiln_box`가 함께 생긴다. 블록만 손으로 놓으면 뚜껑이 생기지 않는다.
+3. `/scriptevent aw:kiln demo`를 입력한 뒤 [뚜껑](/img/design/addon-runtime/sun-kiln-station.jpg)을 우클릭한다. 처음 100틱 동안 0%를 보이고 50틱 간격으로 25 → 50 → 75 → 100 → 64 → 37 → 0%로 바뀐다.
+4. 창을 닫고 설치자가 다섯 칸 안에서 `/scriptevent aw:kiln 55`를 보내면 시연이 멈추고 55%로 설정된다. `/scriptevent aw:kiln read`로 저장값을 확인한다. 실제 작업대에서는 가공률이 바뀔 때 [스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.js)의 `publish(box, percent)`를 부른다.
+
+연습용으로 가공이나 보상, 철거 기능은 없다. 채굴과 폭발로 블록이 부서지지 않는다. 저장 칸은 누구나 열 수 있으므로 귀중품을 넣지 않는다.
+
+**숫자를 그림으로 바꾸는 순서**
+
+- 행동 팩이 [엔티티 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inventory?view=minecraft-bedrock-stable)를 19칸으로 만든다. 0–17은 물건용이다. 18에는 최대 내구도 3107, 최대 묶음 1인 표시 전용 아이템 한 개를 둔다. 남은 값이 0에 닿지 않도록 **퍼센트에 1을 더한다**. 예를 들어 37%면 [손상값](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemdurabilitycomponent?view=minecraft-bedrock-stable) 3069, 남은 값 38이다.
+- 리소스 팩은 [작은 상자](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chest_screen.json#L51)의 `small_chest_panel_top_half`에 `collection_name: "container_items"`인 `collection_panel`을 넣고 **직속 자식** `aw_kiln_frame`에 `collection_index: 18`을 준다. 이 자식에 `collection_details`와 내구도 두 값을 읽는 `collection` 바인딩을 붙인다.
+- `property_bag`로 넘긴 `$container_title`이 `Sun Kiln`이고 최대값이 3107, 남은 값이 1–101일 때만 프레임을 보인다. `small_chest_grid`에는 프레임의 `#visible`을 뒤집어 연결한다. 표식이 맞지 않으면 기본 격자로 돌아간다.
+- 프레임 안의 `cargo`는 `chest.chest_grid_item`을 쓰는 9×2 격자다. 그 아래 `meter`의 그림은 남은 값에서 1을 빼고 `.01`을 곱해 비율을 만든다. `#clip_ratio`는 가릴 비율이므로 37%를 보이려면 0.63을 준다. `clip_direction: "left"`에서는 왼쪽부터 채워졌다.
+
+아래는 [표시 아이템 함수](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.js)와 [막대 안쪽의 채움 그림](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sun-kiln.mjs)을 발췌한 것이다. 스크립트는 `ItemStack`, `ItemComponentTypes`를 가져오고 `gauge`에 `aw:kiln_dial`, `stamp`에 `aw:display`를 쓴다. `caption`은 아이템 이름을 백분율로 만든다.
+
+<SunKiln />
+
+**숫자 끝에 점이 붙을 때** 같은 칸의 `#hover_text`에는 이름 외의 줄도 있다. 좁은 라벨에 전체를 그리자 [말줄임표](/img/design/addon-runtime/sun-kiln-ellipsis.jpg)가 붙었고, 앞부분만 잘라낸 식에서는 [퍼센트 기호만](/img/design/addon-runtime/sun-kiln-percent-only.jpg) 보였다. 192×96 라벨을 34×9 패널의 위쪽 가운데에 맞추고 `clips_children: true`로 첫 줄만 보였다.
+
+**열어 둔 채 갱신한 결과** `{실측}`
+
+| 입력 순서 | 0% | 37% | 50% | 100% | 68% | 1% | 0% | 82% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 폭 400px 중 채워진 픽셀 | 0 | 148 | 200 | 400 | 272 | 4 | 0 | 328 |
+
+창을 닫고 월드를 나갔다 들어와도 [82%](/img/design/addon-runtime/sun-kiln-rejoin.jpg)였다. 저장값 `aw:progress`를 61로 둔 채 표식만 99%로 바꾸자 [막대는 99%](/img/design/addon-runtime/sun-kiln-stale.jpg)를 가리켰다. 같은 61을 다시 보내면 [61%로 복구](/img/design/addon-runtime/sun-kiln-current.jpg)됐다. 표식이 없거나 종이 또는 이 작업대의 표시가 없는 새 눈금이면 `publish`가 거절하고 그 칸과 저장값을 보존했다. 다른 제목과 일반 상자도 기본 격자로 열렸다.
+
+**지급과 권한은 별도로 검사한다.** `{실측}` 막대에는 18번 버튼이 없다. 막대에서 좌우 클릭, 숫자 1, Q를 시험했을 때 18번 칸 이동 요청은 없었고 재료 칸에서는 연습용 조각 7개를 꺼냈다가 돌려놓을 수 있었다. 하지만 초기 대조군에서 기본 격자로 열자 [슬롯 잠금](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemlockmode?view=minecraft-bedrock-stable)을 건 눈금도 [커서](/img/design/addon-runtime/sun-kiln-cursor.jpg)로 집어 [플레이어 칸](/img/design/addon-runtime/sun-kiln-locked-cell.jpg)에 옮겼다. 그 뒤 다시 클릭해도 그 칸에 남았다.
+
+예제는 가치가 없는 눈금에 잠금을 걸지 않으며 스크립트가 플레이어 소지품을 수정하지 않는다. 제목과 내구도가 겹치면 다른 상자도 같은 모양으로 보일 수 있다. 실제 지급 전에는 서버가 기계와 이용 권한, 작업 완료와 수령 이력을 확인한다. 표식이나 화면에 나온 100%로 지급을 결정하지 않는다.
+
+Windows 정식판 1.26.71.1, 로컬 평지 생존, 클래식 UI와 키보드·마우스, `@minecraft/server` 2.12.0, 행동·리소스 팩 한 쌍, 실험 기능과 멀티플레이 끔. 포켓 UI·터치, 컨트롤러, 복수 팩, 원격 서버와 동시 접속은 미검증이다. [재현 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sun-kiln) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sun-kiln.json) · [네이티브 근거](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sun-kiln.md)
+
+### 엔티티 화로에서 작업량과 잔열을 따로 관리하기
+
+**꺼내거나 교체할 수 있는 칸에는 표시값만 둔다.** [Kilnbox](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#kilnbox)는 한 엔티티의 동적 속성에 재료 종류, 작업량, 잔열을 저장한다. [실제 상자 창](/img/design/addon-runtime/kilnbox/guide.png)의 첫 줄에서 왼쪽부터 1번에 점토 덩이 또는 모래, 2번에 막대기를 놓고 3번에서 결과를 꺼낸다. 8번과 9번의 눈금은 각각 작업량과 잔열을 보여 준다.
+
+![점토가 벽돌로 바뀌는 동안 작업량은 늘고 잔열은 줄어드는 상자 화면](/img/design/addon-runtime/kilnbox/making.png)
+
+1. 치트를 켠 새 연습 월드에 두 팩을 적용한다. 2~4칸 앞의 빈 바닥 윗면을 겨누고 `/scriptevent aw:kilnbox place`를 실행한다. 위로 두 칸을 비운다.
+2. `/give @s clay_ball 3`, `/give @s stick 2`로 준비하고 [화로](/img/design/addon-runtime/kilnbox/demo.png)를 빈손으로 우클릭한다. 막대기 하나는 30단계분이다. 5틱마다 한 단계씩 진행해 20단계마다 점토 덩이 하나가 벽돌이 된다. [벽돌 3개](/img/design/addon-runtime/kilnbox/three.png)를 직접 꺼낸다.
+3. `/give @s sand 4`와 `/give @s stick 1`로 바꿔 본다. 모래 하나는 10단계라서 [유리 3개와 모래 1개](/img/design/addon-runtime/kilnbox/sand.png)가 남았다. 같은 막대를 쓰기 위해 모래 작업량은 두 배로 표시한다.
+
+| 열린 창에서 바꾼 것 | 측정 결과 |
+| --- | --- |
+| 결과 칸에 [흙](/img/design/addon-runtime/kilnbox/blocked.png)을 넣고 시작 | 막대기 2개를 쓰지 않았다. |
+| 작동 중 [재료를 꺼냄](/img/design/addon-runtime/kilnbox/removed.png) | 작업량은 0이 되고 잔열 17은 남았다. |
+| [연료 소진](/img/design/addon-runtime/kilnbox/cold.png) 후 결과 칸에 벽돌 64개, 연료 칸에 막대기 1개 | [재접속](/img/design/addon-runtime/kilnbox/rejoin.png) 후에도 7/20과 막대기 1개가 남았다. 63개로 줄이자 [64개가 되고 잔열 17](/img/design/addon-runtime/kilnbox/finished.png)이 남았다. |
+
+**나무 검 대조.** 첫 구현은 8번 칸에 손상 5인 나무 검을 두자 [54/59](/img/design/addon-runtime/kilnbox/foreign.png)를 표시했다. 실제 모래 작업량은 7/10이었다. 배포본은 최대 내구도 20과 30을 각각 확인해 다른 값이면 [숫자를 숨긴다](/img/design/addon-runtime/kilnbox/protect.png). 같은 최대치의 다른 도구나 같은 제목의 상자까지 구별하지는 못한다. [가공 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/kilnbox/step.js)는 눈금을 읽지 않는다.
+
+Windows 정식판 1.26.71.1 한국어 클래식 UI, 키보드·마우스, 로컬 평지 생존, 실험 끔, 월드마다 BP·RP 한 쌍, 안정판 `@minecraft/server` 2.12.0. 표는 필터 추가 전 대조군이다. 팩의 제작 규칙이며 바닐라 화로 레시피는 바꾸지 않는다. 슬롯은 직접 조작할 수 있고 쓰기 실패 시 자동 복구는 없다. 청크 언로드, 포켓 UI와 동시 접근은 미확인이다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/kilnbox.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/kilnbox.md)
 
 ## 석재 절단기와 제작기에서 입력 읽기
 

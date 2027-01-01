@@ -1,0 +1,104 @@
+---
+title: Pocket 2048
+description: 2048 that you swipe with a finger on a phone, with sliding and merging tiles drawn in JSON UI. It has four boards, three tile styles, undo and a world ranking, and it fits into a survival world.
+sidebar_position: 2
+sources: [private-research, repo-guide]
+---
+
+Hold the console item, open it and play 2048. Swipe the board with a finger on a phone, or use the mouse or arrow keys on PC. It supports Korean and English.
+
+<ProjectDownload id="pocket-2048" />
+
+<video controls preload="none" width="100%" aria-label="Playing Pocket 2048 on an Android phone by swiping the board" poster={require('@site/static/img/projects/pocket-2048/touch.jpg').default} src={require('@site/static/video/projects/pocket-2048/touch.webm').default} />
+
+A recording of a real game on an Android phone. The white dot shows where the finger touches the screen.
+
+## What this add-on shows
+
+Chest screens in Minecraft cannot read a swipe, and a script cannot move a screen element on every frame. Pocket 2048 does both with JSON UI in a resource pack and a short script.
+
+- [Mobile swipe gestures](../guides/swipe-gesture.mdx): the spot where the finger lands and the spot where it lifts tell four directions apart. Returning fingers and buttons under the release are filtered out.
+- [Tile motion](../guides/tile-motion.mdx): the script sends one text per move. Tiles slide, merged tiles pop when they arrive, and new tiles grow in.
+
+![The Classic, Mini and Big boards and the menu](/img/projects/pocket-2048/boards.jpg)
+
+The pictures come from a test world with boards filled in advance. The world you download starts with empty records.
+
+## Getting started
+
+**To try it right away**, download the world. You hold a console when you first join. There are two worlds with the same game in them.
+
+| World | How the screen opens | Experiments |
+| --- | --- | --- |
+| Beta APIs | It opens a virtual container directly. You can still mine while you hold the console | Beta APIs. Minecraft shows a notice about experimental worlds when you enter |
+| No experiments | It opens an invisible entity that follows you while you hold the console | None |
+
+1. Hold the console. Right-click on PC, or tap **Open** at the bottom of the screen on mobile.
+2. Slide the tiles by swiping the board, or with the arrow keys or the arrow buttons on screen.
+3. Change the board or the tile style in **Menu** at the top right. Press **X** or Esc to close. The next time you open it, the game continues where you left it.
+
+**To add it to your own world**, download the add-on and turn on the behavior pack **Pocket 2048** and the resource pack. To open the game as a virtual container, also turn on the behavior pack **Pocket 2048 · Virtual Container** and the **Beta APIs** experiment. The console is in the Items tab of the creative inventory. In survival, craft it at a crafting table from 7 iron nuggets, 1 glass pane and 1 redstone dust.
+
+| Row | Ingredients |
+| --- | --- |
+| Top | Iron nugget, iron nugget, iron nugget |
+| Middle | Iron nugget, glass pane, iron nugget |
+| Bottom | Iron nugget, redstone dust, iron nugget |
+
+| Key | Action |
+| --- | --- |
+| Arrow keys | Slide tiles, move in menus |
+| Enter | Press the selected item |
+| Z or `[` | Undo |
+| `]` | Open or close the menu |
+| Esc, E | Close |
+
+## Boards and features
+
+![Choosing a board and a tile style in the menu](/img/projects/pocket-2048/menu.jpg)
+
+| Board | Goal | What is different |
+| --- | ---: | --- |
+| Classic 4x4 | 2048 | The standard rules |
+| Mini 3x3 | 256 | It fills up quickly |
+| Big 5x5 | 8192 | Games last much longer |
+| Daily 4x4 | 2048 | Everyone gets the same tiles on the same date (UTC). There is no undo, but you can start over as often as you like. Your best score goes into the ranking |
+
+- Each board keeps its own game. You can switch boards and come back later.
+- You start with 3 undos and get one more each time you first make a tile of 256 or higher, up to 5.
+- **Records** shows your best score, best tile, goals reached and the top scores in the world.
+- If you take damage while the screen is open, the game is saved and the screen closes.
+
+![The goal screen and the records screen](/img/projects/pocket-2048/results.jpg)
+
+## Techniques used
+
+It started from the example add-on [Entity 2048](../design/invui/entity-inventory-ui.mdx#85-example-add-on).
+
+| Screen or behavior | Method | Pages and source |
+| --- | --- | --- |
+| Using the item opens the screen | It opens a virtual container from the Beta APIs. If the virtual container pack is missing or does not answer, an invisible 2x2 block entity surrounds your eyes while you hold the console, and its container opens | [Virtual container](../basics/preview-26-70.mdx#virtualcontainer-267024) · [Ways to open the screen](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [hosts.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/hosts.js) · [virtual.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/virtual.js) |
+| Tiles slide from the start on every move | The text in a slot holds the direction, the distance, an alternating mark and the value. When it changes, a factory creates the control again | COL-22, COL-23, ANI-37 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Tiles show as soon as the screen opens | A factory inside a board made by another factory creates no cells from the first data. An unused slot changes for a few ticks after opening | COL-51 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| Merged tiles never flash a wrong number | Bindings reach a new control late, so each value has its own definition with a fixed picture | BND-07 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Tile styles | `factory_variables` passes the style name into the factory | COL-29 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Block tiles look exactly like the game's blocks | The vanilla textures in `textures/blocks/` are loaded by path, with a frame and a number drawn on top. The pack contains no block pictures | [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/layout.js) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Arrow keys slide and Esc closes | Menu keys move one item out of a button slot, and the script puts it back | [Input interception](../design/invui/input-interception.mdx) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| Swiping the board slides tiles | A radio toggle remembers where the press started. Invisible buttons in four directions surround that spot, and the one under the release presses a slot used only by swipes. On touch, the hover on the first square under the finger marks the starting spot. A finger can graze the screen on its way back, so the script ignores a swipe in the opposite direction within 5 ticks of the last one. Lifting over another button presses that button too, so the script drops button presses from the same tick | INP-59, INP-61 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) · [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js) |
+| Everything fits into the 54 slots of a virtual container | One slot name holds several short texts padded to a fixed number of bytes, and JSON UI expressions cut them apart | [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/layout.js) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Buttons work with a full inventory and with fast presses | Button slots hold the same console item you are holding, so the moved item joins that stack. The script removes the extra consoles when the screen closes | INP-60 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| Games and rankings are kept | They are stored in dynamic properties of the player and the world and checked when read | [Dynamic properties](../scripting/dynamic-properties-and-storage.mdx) · [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js) |
+
+## Tested environments and limits
+
+- Both worlds were played with mouse and keyboard as local worlds on Windows 1.26.71.1 `{measured}`. This covers swipes, the arrow buttons, the menu and records, a full inventory, fast repeated presses and taking damage. Automated tests check the rules, saves and screen layout.
+- The Open button, swipes and arrow buttons of both worlds were also checked by touch on an Android phone with 1.26.71.1 `{measured}`. A swipe much shorter than one tile may not register.
+- iOS, gamepads, worlds with several players and dedicated servers have not been tested.
+- In the world without experiments, the invisible entity surrounds your eyes while you hold the console and blocks mining and attacking. It disappears when you switch to another item.
+- A game update that changes the Beta APIs can stop the virtual container from opening. The game is built to fall back to the entity in that case.
+- A stack of 60 or more consoles does not open. A message asks you to put some down.
+- Another resource pack that replaces the whole chest screen JSON UI can overlap with this one.
+
+## License
+
+The code and pictures use the [MIT License](https://github.com/mcbe-dev/wiki/blob/main/LICENSE). The block textures shown on block tiles belong to Mojang. They come from the game and are not included in this add-on. 2048 was created by Gabriele Cirulli ([original](https://github.com/gabrielecirulli/2048)). This add-on was written from scratch and uses no code or pictures from the original.

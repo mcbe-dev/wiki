@@ -74,7 +74,7 @@ export function planAI() {
   for (const lang of languages) {
     const link = p => '- [' + p[lang].title + '](' + p[lang].url + ')';
     lines.push('', lang === 'ko' ? '## 한국어' : '## English', '');
-    for (const id of ['index', 'guides/index', 'design/index', 'reference/finder', 'design/gallery', 'reference/techniques', 'reference/rules', 'json-ui/conflicts', 'reference/sources']) {
+    for (const id of ['index', 'guides/index', 'showcase/index', 'design/index', 'reference/finder', 'design/gallery', 'reference/techniques', 'reference/rules', 'json-ui/conflicts', 'reference/sources']) {
       lines.push(link(pages.find(p => p.id === id)));
     }
     lines.push('', lang === 'ko' ? '## 작업 가이드' : '## Task guides', '');

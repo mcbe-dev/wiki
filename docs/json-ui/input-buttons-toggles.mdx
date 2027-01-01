@@ -1,6 +1,6 @@
 ---
 title: 입력, 버튼, 토글
-description: button_mappings, 버튼 ID, 토글 8상태, 라디오 탭, 포커스, 상자 입력, 하이퍼링크 허용 목록(INP-01~58).
+description: button_mappings, 버튼 ID, 토글 8상태, 라디오 탭, 포커스, 상자 입력, 하이퍼링크 허용 목록(INP-01~61).
 sidebar_position: 7
 sources:
   - repo-guide
@@ -46,6 +46,56 @@ import RetainSetting from '@site/src/examples/RetainSetting.mdx';
     "source_property_name": "#toggle_state",
     "target_property_name": "#visible" } ] }
 ```
+
+import CursorDepth from '@site/src/examples/CursorDepth.mdx';
+
+### 마우스로 깊이감 있는 배경 움직이기
+
+하늘은 고정하고, 마우스가 왼쪽 위로 갈수록 먼 산은 조금, 앞쪽 등불은 더 많이 오른쪽 아래로 옮긴다. **버튼의 호버 상태만으로 63개 위치로 움직이는 배경을 만들 수 있다.** 한 점을 커서에 붙일 때는 `input_panel`에 `follows_cursor`를 켜고 그 안에 그림을 넣는 편이 간단하다(LAY-85).
+
+[작은 상자 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-chest.mjs)는 112×144 패널을 16×16 버튼 7열, 9행으로 채운다. `clips_children`을 켜고 중앙에 기본 배경 한 벌을 둔다. 버튼마다 `hover_control`과 `pressed_control`로 같은 자식을 가리킨다. 자식을 **버튼이 이동한 만큼 반대쪽으로** 돌려놓아 배경의 중심을 맞춘다. 구역마다 움직이는 것은 그 안의 그림이다.
+
+열과 행은 0부터 센다. `dx = 3 - 열`, `dy = 4 - 행`이면 자식 패널의 오프셋은 `[16 × dx, 16 × dy]`다. 세 그림은 144×176으로 만들어 사방에 16씩 여유를 둔다.
+
+| 그림 | 오프셋 | 왼쪽 위 | 오른쪽 아래 |
+| --- | --- | --- | --- |
+| 하늘과 달 | 고정 | 0, 0 | 0, 0 |
+| 먼 산과 탑 | dx, dy | 3, 4 | −3, −4 |
+| 숲과 등불 | 4 × dx, 3 × dy | 12, 12 | −12, −12 |
+
+다음은 왼쪽 위 버튼 한 개다. [원본 텍스처 생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-textures.mjs)와 나머지 버튼은 시험 팩에 있다.
+
+<CursorDepth />
+
+![상자 왼쪽의 등불 배경 위로 사과 세 개를 옮긴 모습. 집은 아이템이 그림보다 위에 보인다.](/img/design/addon-runtime/skystrip-lowpanel.png)
+
+`{실측}` Windows 정식판 1.26.71.1 클래식 UI에서 **그림 안쪽을 눌러도 상자 바깥에 아이템을 버릴 수 있었다.** 버튼 매핑을 비운 상태로 사과를 집어 그림을 클릭한 결과다. 각 버튼과 테두리까지 덮는 뒤쪽 `input_panel`에 위의 두 `pressed` 매핑을 주자, 사과를 집고 63개 구역을 좌우 한 번씩 눌러도 세 개가 모두 남았다. 이 설정은 그림과 테두리에 한정된다. 집은 아이템을 가리지 않도록 그림의 그리기 순서도 낮춘다.
+
+최종 팩에서 세 배율로 구역 중심을 훑은 189회는 모두 의도한 위치를 표시했다. 경계선에 정확히 놓으면 배율에 따라 옆 칸이 선택됐다. 수정 전에는 한 번 직전 칸이 남았고, 같은 배율에서 126회 다시 움직였을 때는 재현되지 않았다. `#on_screen_position_x`와 `#on_screen_position_y`를 추종 패널과 전역에서 읽은 표식은 움직이지 않았다.
+
+[왼쪽 위](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [오른쪽 아래](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [아이템과 입력 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). 게임패드 방향키로는 상자 칸을 옮겨 다녔고 배경은 중앙에 머물렀다. 모바일 터치와 포켓 UI는 재지 않았다.
+
+import FoldSlots from '@site/src/examples/FoldSlots.mdx';
+
+### 상자를 열 때 앞 22칸은 접어 두기
+
+**27칸은 그대로 두고 각 칸에 보이는 조건을 준다.** 처음에는 인덱스 22~26만 보이고 `+ 22`를 누르면 0~26이 보인다. 상자를 닫았다 열면 다시 다섯 칸으로 돌아온다. 보이는 칸의 번호와 위치는 바뀌지 않는다.
+
+![보관함 오른쪽 아래에 수량이 23부터 27까지인 종이 다섯 묶음이 보인다.](/img/design/addon-runtime/folded-bothclassic.png)
+
+1. `small_chest_panel_top_half`의 `controls` **앞에** 일반 `toggle` 하나를 `fold_switch`라는 이름으로 넣고 `toggle_default_state`를 `false`로 둔다. 처음에 격자 뒤에 넣은 팩에서는 참조할 토글을 찾지 못했다는 오류가 한 번 남았다.
+2. `small_chest_grid`의 `grid_item_template`을 `chest.fold_cell`로 바꾼다. [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/folded-chest.mjs)는 용량이 27이고 복사한 제목이 `Store Room`일 때만 이 템플릿과 버튼을 쓴다. 제목을 복사하는 방법은 [선물 상자](./collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box)를 참고한다.
+3. 아래는 **칸 정의 부분**이다. `collection_details`로 번호를 받고(COL-26), 토글의 `#toggle_state`를 같은 칸의 `#fold_expanded`에 쓴다. 펼쳤거나 번호가 21보다 큰 칸만 표시한다. `toggle_name`과 `source_control_name`을 구분한다. 후자에는 컨트롤 이름인 `fold_switch`를 쓴다.
+
+<FoldSlots />
+
+`{실측}` Windows 정식판 1.26.71.1 로컬 월드에서 `collection_details`를 뺀 대조군은 **접으면 0칸**, 펼치면 27칸이었다. 일반 토글은 창을 다시 열면 기본값으로 돌아왔다(INP-58). 기본값을 `true`로 바꾼 대조군은 접고 닫아도 27칸으로 열렸다. 클래식 UI에서는 창을 닫지 않고 마우스와 게임패드를 서로 전환할 때도 기본값으로 돌아갔다.
+
+포켓 UI에서는 `pocket_containers.inventory_grid`의 `$pane_collection`이 `container_items`일 때만 `common.pocket_ui_container_item`을 상속한 칸을 쓴다. 왼쪽 36칸은 그대로 두고 오른쪽 격자의 마지막 다섯 칸을 남겼다. 화면 너비와 배율에 따라 한 줄에 들어가는 개수가 다르다.
+
+![포켓 UI에서 플레이어의 36칸은 그대로 있고 오른쪽 보관함의 마지막 다섯 칸만 두 줄에 걸쳐 남아 있다.](/img/design/addon-runtime/folded-bothpocket.png)
+
+**접힌 칸에도 물건이 들어간다.** 접은 상태에서 0번과 21번 위치를 마우스로 눌렀을 때는 이동 요청이 없었다. 같은 화면에서 게임패드 Y로 다이아몬드 두 개를 보내자 [숨은 0번에 들어갔다](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folded-foldquicksee.png). 실제 용량을 다섯 칸으로 제한하려면 BP에서 정한다. [실험 순서와 시험 팩](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#folded)은 Windows에서 확인했다. 실제 터치 입력과 외부 서버는 시험하지 않았다.
 
 ### Bedrock Wiki의 설명(Buttons and Toggles)과 button_mappings
 
@@ -290,6 +340,8 @@ For example:
 
 Windows 1.26.65.1에서 `sound_name`에 리소스 팩의 `ui`와 `hostile` 이벤트를 지정하면 모두 재생됐다. 없는 이름과 `sound_volume` 0은 모두 무음이었고 없는 이름도 로그에 남지 않았다. 먼저 재생되는 이벤트로 음량을 비교하고 같은 음량에서 이름만 교체한다. `{실측}` [시험 조건](../design/addon-technique-ideas.mdx#13-more-json-ui)
 
+기존 시작 화면에서 서버 탭을 열려면 `start.servers_button`의 `button.menu_servers`를 재사용할 수 있다. INP-24·34의 `#hyperlink`로 임의 경로를 여는 방식과 구별한다. [키보드와 게임패드 실측 및 전역 팩](../ore-ui/play-menu.mdx)
+
 ## 토글
 
 토글 상태 컨트롤 8개(바닐라 이름):
@@ -358,6 +410,12 @@ Windows 정식판 1.26.71.1의 로컬 월드에서 실험 기능을 끄고 클�
 
 인벤토리가 가득 찬 플레이어에게도 동작하는 칸 버튼과 한 칸에 버튼 9개를 두는 구성은 [핫바 교환으로 상자 칸 버튼 만들기](../design/invui/hotbar-swap-buttons.mdx)에 있다. 누름 방식별 비교는 [상자 칸 누름 방식 비교](../design/invui/menu-press-probes.mdx)에 있다.
 
+### 상자 화면에서 미는 방향과 연속 누름 읽기
+
+- **[INP-59]** 상자 화면에서 `global`로 받는 `button.menu_select` -> `button.container_auto_place_one` 매핑은 마우스를 누르는 순간 발동했다. 손을 뗄 때 발동시키려면 항상 보이는 버튼 하나가 `menu_select`를 직접 정한 버튼 ID로 바꾸는 매핑(`mapping_type`과 `scope` 모두 `global`, `consume_event: false`)을 갖고, 칸 버튼은 그 ID를 `global`로 받게 한다. 이때 뗀 순간에 보이는 칸 버튼이 요청을 보냈다. 칸 버튼만 보이고 중계 버튼이 숨어 있으면 아무것도 보내지 않았다. 누른 자리는 `always_listen_to_input: true`인 라디오 토글이 기억하고, 누른 채 움직이는 동안에도 `consume_hover_events: false`인 버튼의 호버 상태가 바뀌므로, 시작 자리를 둘러싼 방향별 버튼의 `hover_control` 안에 칸 버튼을 두면 판을 미는 동작을 네 방향으로 구분할 수 있다. 상자 화면과 가상 창고 화면에서 36번씩 밀어 방향이 모두 맞았고, 움직이지 않은 누름 14번은 무시됐다. 다른 작업으로 바쁜 PC에서 다시 재자 36번에 1번꼴로 요청이 나가지 않았고, 한 회차에서는 36번 중 2번의 방향이 틀렸다(원인 미확인). 앞선 측정에서는 한 번 민 것이 두 번 들어온 경우가 1번 있어, 스크립트에서 같은 틱의 중복을 합친다. 터치에서는 누름이 손을 뗄 때 발동해 시작 자리를 기억하지 못하므로 INP-61의 방법을 쓴다. `{실측}` ([출처](../reference/source-abbreviations.mdx): projects/pocket-2048/ui.mjs (Windows 1.26.71.1, 마우스, 2027-01-01))
+- **[INP-60]** `button.container_auto_place_one`으로 누름을 받는 메뉴에서, 플레이어 인벤토리로 옮겨진 아이템을 스크립트가 누를 때마다 바로 치우면 이어서 누른 것이 거절될 수 있다. 가상 창고 화면에서 약 0.2초 간격으로 누르자 요청 120개 가운데 7개가 `ItemStackResponse` 상태 50으로 거절됐다. 살펴본 거절된 요청은 받는 칸의 `StackNetworkID`가 바로 앞 요청과 같았다. 옮겨진 아이템을 화면이 열린 동안 받는 칸에 쌓아 두고 닫힐 때 치우자, 가상 창고 화면의 78개와 상자 화면의 79개 요청이 모두 받아들여졌다. `{실측}` ([출처](../reference/source-abbreviations.mdx): projects/pocket-2048/scripts/main.js, 패킷 기록 (Windows 1.26.71.1 로컬 월드, 2027-01-01))
+- **[INP-61]** 터치 화면에서는 `button.menu_select` 매핑이 손가락을 댈 때가 아니라 뗄 때 발동했다. 누름을 받는 라디오 토글은 `always_listen_to_input: true`여도 뗀 자리에서 켜졌다. 손가락을 댄 채 움직이는 동안 버튼의 호버 상태는 손가락을 따라 바뀌고, 떼면 사라졌다. 댄 자리를 기억하려면 `toggle_on_hover: true`이고 `always_listen_to_input`이 없는 라디오 토글을 시작 칸마다 두고, 같은 `toggle_name`의 대기 토글 하나가 켜져 있을 때만 보이게 한다. 손가락이 처음 닿은 칸이 켜지면 대기 토글이 꺼져 나머지 칸이 숨고, 손을 뗄 때 대기 토글을 `menu_select`의 `global` 매핑으로 다시 켠다. 대기 토글의 `property_bag`에 `#toggle_state: true`를 넣지 않은 구성에서는 시작 칸이 한 번도 켜지지 않았다. 시작 칸이 25 GUI 픽셀일 때 판 안에서 시작해 40~60픽셀을 민 90번은 모두 방향이 맞았고, 32픽셀은 30번 중 29번, 24픽셀은 60번 중 57번이 들어왔다. 틀린 방향은 없었다. `{실측}` ([출처](../reference/source-abbreviations.mdx): projects/pocket-2048/ui.mjs (Android 16 휴대폰, 1.26.71.1, adb 터치 입력, 상자 화면과 가상 창고 화면, 2027-01-01))
+
 ### 칸 잠금과 폼 슬라이더 손잡이(실측)
 
 - **마커 칸과 shift 클릭**: 다른 비스택 아이템(예: 방벽)이 든 칸은 shift 클릭 빠른 이동이 건너뛴다. 큰 상자 0번 칸에 방벽을 두고 인벤토리의 흙 15개를 shift 클릭하자 흙은 1번 칸으로 갔다. 빈 출력칸에 마커 아이템을 넣어 두면 자동 배치를 막을 수 있다 `{실측}`(Windows 1.26.70.3, 2026-12-10).
@@ -376,6 +434,33 @@ Windows 정식판 1.26.71.1의 로컬 월드에서 실험 기능을 끄고 클�
 - InvUI에서 `button.menu_select`, `button.menu_secondary_select`, `button.menu_auto_place`를 전역 매핑하면 칸 클릭까지 막혀 아이템을 옮길 수 없다. 칸을 쓰는 화면에서는 필요한 키(숫자 키, E, Q 등)만 매핑한다. 거꾸로 E, Q, 숫자 키만 매핑하면 상자 화면이 그 키로 닫히거나 아이템을 버리거나 옮기는 것을 막을 수 있을 것이다(키 몇 개만 매핑한 판은 재지 않음). 숫자 키의 핫바 전환은 막을 수 없다.
 - 모바일에서 받을 수 있는 입력은 `menu_select`(탭)와 `menu_cancel`(뒤로 가기)뿐이므로, 키보드 단축키는 화면 버튼의 보조로만 쓴다.
 - 처음 호버를 없애고 방향키 이동은 남기려면, 버튼은 그대로 두고 보이지 않는 작은 버튼(`button_mappings` 없음)에 버튼들보다 큰 `default_focus_precedence`를 준다(6절, PC 실측). 버튼에 음수를 주는 방법은 서버 폼에서 이동을 막고 상자 화면에서는 호버를 없애지 못했다.
+
+import Reed from '@site/src/examples/Reed.mdx';
+
+### 인벤토리에서 숫자 키로 바꿀 수 없을 때
+
+**툴팁이 떠도 숫자 키가 참조하는 칸은 비어 있을 수 있다.** 생존 인벤토리를 열어 커서를 빈손으로 두고 가방의 아이템 위에서 4와 5를 따로 시험한다. 숫자 키가 핫바 내용을 바꾸는 동작과 손에 들 칸을 선택하는 동작은 구분한다.
+
+| 증상 | 먼저 볼 곳 |
+| --- | --- |
+| [4만 안 되고](/img/design/addon-runtime/reed-blind-i-inv4.jpg) [5는 된다](/img/design/addon-runtime/reed-blind-i-inv5.jpg) | `crafting.inventory_screen_base`의 `button_mappings`에서 입력 `button.slot4`가 대상 `button.slot_4`로 이어지는지 확인한다. 밑줄은 대상에만 있다. |
+| [강조와 툴팁](/img/design/addon-runtime/reed-quiet-i-inv4.jpg)이 뜨고 [마우스로 집히지만](/img/design/addon-runtime/reed-quiet-i-lift.jpg) 4와 5가 둘 다 안 된다 | `crafting.inventory_container_slot_button`에서 `button.container_slot_hovered`로 보내는 `pressed` 매핑을 확인한다. 실제 칸의 컬렉션 정보도 남긴다. |
+| [강조가 안 뜨고 클릭도 안 된다](/img/design/addon-runtime/reed-glass-i-before.jpg) | 칸 위를 덮은 버튼을 확인한다. `focus_enabled: false`인 버튼도 `button.menu_select`를 받으면 두 동작이 막혔다. 같은 크기에 같은 높이로 올린 [장식 패널](/img/design/addon-runtime/reed-shine-i-before.jpg)에서는 둘 다 됐다. |
+| [4를 눌렀는데 다섯째 칸](/img/design/addon-runtime/reed-front-i-inv4.jpg)으로 간다 | 중복 입력을 찾는다. 같은 배열에서 4를 `button.slot_5`로 보내는 행을 앞에 넣으면 다섯째, [뒤에 넣으면](/img/design/addon-runtime/reed-later-i-inv4.jpg) 넷째 칸으로 갔다. |
+
+[바닐라에서 4를 누르면](/img/design/addon-runtime/reed-plain-four.jpg) 인벤토리 22번과 핫바 3번이 교환됐다. 슬롯은 0부터 센다. 화면의 4번 매핑이나 버튼의 호버 매핑을 각각 지운 경우 4를 눌러도 이동 요청이 없었다. 두 팩 모두 [작은 상자](/img/design/addon-runtime/reed-quiet-c-box4.jpg)의 13번과 핫바 3번은 교환됐다. 상자 화면은 `common.inventory_screen_common`에 있는 별도 매핑을 쓴다.
+
+전체를 덮는 [`input_panel`](/img/design/addon-runtime/reed-empty-i-before.jpg)은 키 매핑이 없어도 이 시험에서 호버와 클릭을 막았다. 패널을 모서리 16×16픽셀로 줄이고 4를 `button.slot_5`로 보내는 전역 매핑을 넣자 [마우스로는 집혔지만](/img/design/addon-runtime/reed-small-i-lift.jpg) [4와 5 모두 다섯째 칸](/img/design/addon-runtime/reed-small-i-inv4.jpg)으로 보냈다. 크기를 유지한 채 [레이어만 106에서 6으로 낮춰도](/img/design/addon-runtime/reed-under-i-inv4.jpg) 4는 다섯째 칸으로 보냈다. 가리는 영역과 전역 매핑을 따로 확인한다. 일반 `panel`에 `button_mappings`를 넣은 대조군은 알 수 없는 속성이라는 UI 오류가 났다.
+
+Reed는 기본 정의에 4번 행과 호버 행을 한 줄씩 다시 넣는 예제다. 자기 팩에서는 필요한 쪽만 합친다. `remove`는 맞는 첫 행 하나를 지우므로 중복 행이 여러 개면 먼저 정리한다. `button_mappings` 전체를 대체하면 다른 키도 빠질 수 있다.
+
+<Reed />
+
+[예제와 재현 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#reed)에서 `Reed.mcpack` 하나를 새 월드에 적용했다. [사과를 가리키고](/img/design/addon-runtime/reed-stand-i-before.jpg) 1~9를 각각 눌러 [첫째](/img/design/addon-runtime/reed-stand-i-inv1.jpg)부터 [아홉째](/img/design/addon-runtime/reed-stand-i-inv9.jpg)까지 교환하고 같은 키로 되돌렸다. 18건 모두 수락됐다.
+
+4번 매핑만 빼는 팩을 함께 적용하고 `world_resource_packs.json`의 순서를 바꿨다. [Reed가 먼저](/img/design/addon-runtime/reed-ahead-i-inv4.jpg)이면 4가 됐고 [다른 팩이 먼저](/img/design/addon-runtime/reed-below-i-inv4.jpg)이면 4만 안 됐다. 바닐라와 크게 다른 화면이나 여러 팩을 쓰는 프로젝트에서는 실제 칸을 만드는 정의를 찾아 합친다.
+
+Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지 생존, 클래식 UI, 키보드와 마우스로 확인했다. 위의 서버 폼 실험과 환경이 다르다. 여기서는 진단 중 가방과 핫바의 물건이 바뀌어도 플레이어가 선택한 핫바 칸은 0번으로 유지됐다. 진단에만 `@minecraft/server` 2.12.0을 썼다. 원 질문의 팩이 없어 같은 증상을 따로 재현했다. 모바일, 게임패드, 원격 서버와 커스텀 키 설정은 미검증이다. [패킷·화면 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reed.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reed.md)
 
 ## StarLibV2의 클라이언트 검색 필터(SLB)
 

@@ -8,6 +8,8 @@ sources: [private-research, bedrock-wiki, ms-learn, bedrock-dot-dev-docs, neteas
 import SkinBehaviorExample from '@site/src/examples/SkinBehavior.mdx';
 import SkinClientExample from '@site/src/examples/SkinClient.mdx';
 import SkinControllerExample from '@site/src/examples/SkinController.mdx';
+import Carrack from '@site/src/examples/Carrack.mdx';
+import Windspire from '@site/src/examples/Windspire.mdx';
 
 # 렌더 컨트롤러
 
@@ -193,6 +195,37 @@ entity.wiki:skin_mob.name=Skin Mob
 - part_visibility가 안 먹는 것 같으면 같은 엔티티에서 다른 렌더 컨트롤러가 아직 활성인지 확인한다(원래 것은 조건으로 숨긴다). 두 번째 렌더 컨트롤러에서 `query.property('x')>0`은 되고 `==4`는 안 된 사례가 있다(미해결). `query.distance_from_camera`를 part_visibility에 쓰는 것은 안 됐다.
 - `part_visibility: false`(Molang이 아닌 값)는 지오메트리를 진짜로 컬링하지만, Molang으로 숨긴 본은 여전히 드로 콜을 제출한다(래스터라이저만 컬링).
 
+### 상점용 상자 수레 숨기기
+
+**작은 상자만 없애려면 새 수레의 표시 블록을 공기로 지정한다.** 수레까지 숨길 때는 RP에서 `minecraft:chest_minecart`의 크기를 조절한다. 두 경우 모두 실제 27칸 상자 수레로 남는다.
+
+| 목표 | 검증한 방법 |
+| --- | --- |
+| 수레는 보이고 [위의 상자만 숨김](/img/design/addon-runtime/carrack-stand.jpg) | BP 구조물에 `CustomDisplayTile` 바이트 1, `DisplayBlock`에 `minecraft:air`를 넣어 새 수레 한 대를 배치한다. |
+| [상점용 수레만 숨김](/img/design/addon-runtime/carrack-kiosk.jpg) | 아래 조건부 RP와 소문자 `carrack`으로 이름을 지은 수레를 쓴다. 다른 상자 수레는 보인다. 이름표는 남는다. |
+| [모든 상자 수레 숨김](/img/design/addon-runtime/carrack-every.jpg) | RP 단독으로 아래 `scale`에 `"0.0"`을 준다. 일반 수레와 보통 상자, 큰 상자, 상자 아이템은 보인다. |
+
+![왼쪽부터 이름 없는 상자 수레, 일반 수레, 이름표만 보이는 상점 수레, 보통 상자와 큰 상자](/img/design/addon-runtime/carrack-kiosk.jpg)
+
+수레 모델에는 바닥과 벽만 있다. 네이티브 코드가 별도로 표시 블록과 높이를 읽어 그린다. [모든 뼈대를 숨겨도](/img/design/addon-runtime/carrack-bones.jpg), [렌더 컨트롤러를 꺼도](/img/design/addon-runtime/carrack-gates.jpg) 작은 상자가 남았다. 구조물의 표시 블록을 [금 블록](/img/design/addon-runtime/carrack-fruit.jpg)으로 바꾸니 수레에 금이 보였다. 공기를 지정해도 `CustomDisplayTile`을 0으로 두면 [원래 상자](/img/design/addon-runtime/carrack-crate.jpg)가 보였다. 이 방식은 새 수레를 만든다. 기존 수레의 물건을 옮겨 주지는 않는다.
+
+상점용 수레를 고르려면 기존 클라이언트 엔티티의 `scripts` 안에 다음 필드를 추가한다. 같은 엔티티를 수정하는 다른 팩과 함께 쓴다면 정의를 합친다.
+
+<Carrack />
+
+이 빌드에서는 [대문자로 시작하는 이름](/img/design/addon-runtime/carrack-upper.jpg)이 남았다. `/summon`에서 이름을 지정한 세 번은 [수레 이름이 비어 있었다](/img/design/addon-runtime/carrack-summon.jpg). 예제는 구조물에 `CustomName`을 저장한다. 스크립트로 만든 새 수레에 `nameTag = 'carrack'`을 지정해도 [같은 결과](/img/design/addon-runtime/carrack-lower.jpg)가 나왔다. 다른 수레에 같은 이름을 붙이면 함께 숨겨진다.
+
+[생성기와 재현 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#carrack)에서 `Carrack.mcpack`은 수레만 남기는 BP, `CarrackShop.mcaddon`은 이름이 지정된 수레를 숨기는 BP와 RP 한 쌍이다. 하나를 새 시험 월드에 적용한다. 지면이 y=-61이고 (0, -60, 4)가 빈 곳일 때 해당 명령을 한 번 실행한다. `CarrackAll.mcpack`은 상자 수레 전체에 적용되는 RP다.
+
+```text
+# Carrack.mcpack
+/structure load aw_carrack:bare 0 -60 4 0_degrees none true false
+# CarrackShop.mcaddon
+/structure load aw_carrack:shop 0 -60 4 0_degrees none true false
+```
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 키보드와 마우스로 확인했다. 세 예제에서 핫바의 다이아몬드를 13번 칸에 넣고 월드에 다시 들어와 [같은 칸에서 확인](/img/design/addon-runtime/carrack-kiosk-reopen.jpg)한 뒤 [직접 꺼냈다](/img/design/addon-runtime/carrack-kiosk-returned.jpg). 슬롯은 0부터 센다. 예제에는 스크립트가 없다. 별도 진단에는 `@minecraft/server` 2.12.0을 썼다. 외형과 보관함만 다룬다. 결제, 접근 제어, 이동 중인 수레, 원격 서버, 모바일은 미검증이다. [측정 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/carrack.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/carrack.md)
+
 ## 변형 값에 데이터 담기
 
 - Molang 수는 32비트 float이다. 서버가 `variant`, `mark_variant`에 넣은 정수는 2^24(16,777,216)까지만 정확하고, 그보다 크면 아래 비트가 사라진다. 너비·높이·깊이를 비트로 묶어 `query.variant`에 넣은 상자가 24비트를 넘기자 훨씬 크게 그려졌고, 24비트 안으로 줄이자 맞았다 `{실측}`(2026-11-10).
@@ -215,14 +248,67 @@ entity.wiki:skin_mob.name=Skin Mob
 
 ## 색과 틴트
 
-- `overlay_color`(rgba)는 위에 블렌드되며 알파에 영향을 주지 않는다. `color`는 알파를 포함한 곱셈이고, 특정 runtime-id 엔티티(warden, player 등)나 이를 지원하는 머티리얼에서만 동작한다(염색 파트는 `entity_alpha_color_change` 머티리얼).
+- `overlay_color`(rgba)는 위에 블렌드되며 알파에 영향을 주지 않는다. `color`는 알파를 포함한 곱셈이고, 특정 runtime-id 엔티티(warden, player 등)나 이를 지원하는 머티리얼에서만 동작한다. 아래 목띠는 렌더 컨트롤러에 `color`를 넣지 않고 `entity_change_color` 머티리얼을 쓴다.
 - 엔티티별 틴트: `overlay_color`를 `q.property('ct:r')` 등(r, g, b, a)으로 구동하고 엔티티 JSON에 property를 정의한 뒤 스크립트 `entity.setProperty("ct:r", 0.5)`로 설정한다(`player.json` 수정으로 플레이어에도 동작). `"overlay_color": {"r": "array.red[query.property('x')]", ...}`처럼 property 배열도 된다. `Math.sin`을 쓴 overlay 식은 깜빡이는 알파를 준다(`a`는 Molang 문자열).
-- 1.21.130 쇼케이스에서는 overlay가 아니라 텍스처 교체로 색을 바꿨다. 크리퍼 깜빡임도 렌더 컨트롤러 오버레이 색이다. 염색 목걸이 틴트가 낮은 불투명도 기본 텍스처로 번지는 문제는 미해결이다.
+- 1.21.130 쇼케이스에서는 텍스처 교체로 색을 바꿨다. 크리퍼 깜빡임도 렌더 컨트롤러 오버레이 색이다. 목걸이 틴트가 낮은 불투명도의 기본 텍스처로 번지는 문제는 같은 레이어 안에서 미해결이다. 아래 예제는 몸통과 목띠를 나눠 그린다.
 - **상태별 색을 고르는 순서** `{실측}` `{코드}`(Windows 1.26.71.1): 엔진은 프레임마다 하나만 고른다. 피격 타이머가 남았거나 사망 중이면 `is_hurt_color`, 아니고 불타는 중이면 `on_fire_color`, 둘 다 아니면 `overlay_color`다. 섞이지 않으므로 피격 중에는 `overlay_color`가 보이지 않는다.
 - 피격과 사망의 붉은 색은 `"is_hurt_color": {"r":"1.0","g":"1.0","b":"1.0","a":"0.0"}`으로 끈다. 피격과 사망을 따로 다루는 식, 지속 시간, 사망 기울기는 [엔티티 사망과 피격 연출](../content/entity-death-and-hurt.mdx#red-tint)에 있다.
 - 불타는 오버레이 틴트는 `"on_fire_color": {"r": ..., "g": ..., "b": ..., "a": ...}`로 없애거나 바꾼다(불 텍스처 자체는 별개다).
 - `overlay_color`를 페이드시키는 temp 변수는 `pre_animation`에서 설정한다.
 - 참고 문서: Microsoft Learn의 animation render controller 문서.
+
+import BandFinch from '@site/src/examples/BandFinch.mdx';
+import BandFinchPermit from '@site/src/examples/BandFinchPermit.mdx';
+
+### 커스텀 몹의 목띠만 염색하기
+
+**몸통과 목띠를 따로 그린다.** 깃털과 금속 장식은 그대로 두고 목띠에만 염색용 머티리얼이나 색상별 텍스처를 적용한다. 누구나 바꿔도 되면 기본 염색이 간단하다. 바꿀 사람을 제한하려면 상호작용에서 권한을 검사하고 목띠 번호를 직접 저장한다. 두 예제 모두 BP와 RP 한 쌍으로 동작했다 `{실측}`.
+
+![다시 연 월드의 두 새. 왼쪽은 밀 씨앗으로 길들인 뒤 분홍색으로 염색했고 오른쪽은 기본 염색으로 청록색을 입혔다.](/img/design/addon-runtime/band-finch-pair.jpg)
+
+**먼저 해 보기.** 위키 저장소의 의존성을 설치한 뒤 `node trials/addon-runtime/band-finch.mjs bird-demo`를 실행한다. 새 폴더의 `BandFinch.mcaddon`을 가져와 빈 월드에서 두 팩을 켠다. 실험 기능은 필요 없다. 이름이 같은 관찰용 팩과 섞지 않는다.
+
+1. 서바이벌에서 `/summon aw:band_finch`로 목띠새를 부른다. `/give @s cyan_dye 3`으로 받은 청록색 염료를 들고 새를 우클릭한다. [빨강](/img/design/addon-runtime/band-finch-plain-red.jpg)이 [청록](/img/design/addon-runtime/band-finch-plain-cyan.jpg)으로 바뀌고 [같은 색을 다시 써도](/img/design/addon-runtime/band-finch-plain-repeat.jpg) 2개가 남는다.
+2. 옆으로 이동해 `/summon aw:crest_finch`로 볏깃새를 부른다. `/give @s pink_dye 3`으로 분홍색을 얻어 써 본다. [야생일 때](/img/design/addon-runtime/band-finch-plain-deny.jpg)는 그대로다. `/give @s wheat_seeds 3`으로 받은 [밀 씨앗 하나를 먹인 뒤](/img/design/addon-runtime/band-finch-plain-tame.jpg) 다시 쓰면 [분홍색](/img/design/addon-runtime/band-finch-plain-pink.jpg)으로 바뀐다.
+3. [두 새](/img/design/addon-runtime/band-finch-plain-pair.jpg)를 두고 저장 후 나갔다가 같은 월드에 들어간다. [두 목띠](/img/design/addon-runtime/band-finch-plain-restored.jpg)와 [세 칸의 수량 2·2·2](/img/design/addon-runtime/band-finch-plain-rejoin.jpg)가 유지됐다.
+
+**기본 염색.** 엔티티에 [`minecraft:is_dyeable`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_is_dyeable?view=minecraft-bedrock-stable)과 시작 색 `minecraft:color` 14를 준다. `minecraft:dyeable`은 아이템용이다. [공식 색 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_color?view=minecraft-bedrock-stable)는 바닐라 엔티티로 범위를 제한한다. Windows 정식판 1.26.71.1의 이 커스텀 엔티티에서는 `runtime_identifier` 없이 색 변경과 저장을 확인했다. 다른 빌드에서 사용할 때는 먼저 시험한다.
+
+아래는 순서대로 BP의 `minecraft:entity` 일부, RP의 `minecraft:client_entity.description` 일부, RP 렌더 컨트롤러 두 개다. 몸통은 PNG, 목띠는 무늬에 명암을 준 밝은 회색 16×4 TGA(비압축 32비트, 알파 255)를 쓴다.
+
+<BandFinch />
+
+색 번호가 바뀌는데 화면이 그대로면 **알파 채널**을 확인한다. `entity_change_color`에서 알파 0인 [목띠](/img/design/addon-runtime/band-finch-mask-zero-red.jpg)는 [파랑을 써도](/img/design/addon-runtime/band-finch-mask-zero-blue.jpg) 거의 그대로였다. 같은 RGB에 알파 255를 넣자 [빨강](/img/design/addon-runtime/band-finch-native-red.jpg)에서 [파랑](/img/design/addon-runtime/band-finch-native-blue.jpg)으로 바뀌고 [재입장 후에도](/img/design/addon-runtime/band-finch-saved-blue.jpg) 파란색이었다.
+
+[빨강](/img/design/addon-runtime/band-finch-chart-red.jpg)과 [하늘색](/img/design/addon-runtime/band-finch-chart-sky.jpg) 견본은 위부터 `entity_alphatest`, `entity_change_color`, `entity_alphatest_change_color`, `wolf`다. 각 줄의 왼쪽부터 알파가 0, 1, 32, 85, 128, 170, 224, 255다. 오른쪽 끝은 아래 세 줄에서, 왼쪽 끝은 셋째 줄에서만 눈에 띄게 달라졌다. 같은 알파를 모든 머티리얼에 그대로 적용할 수는 없다.
+
+**소유자 또는 지정 플레이어만 허용하기.** 볏깃새에서는 기본 염색을 빼고 [`minecraft:interact`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_interact?view=minecraft-bedrock-stable)에서 다음 조건을 한 번에 확인한다. [상호작용한 손](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_equipment?view=minecraft-bedrock-stable)에 맞는 염료가 있고, 현재 번호가 다르며, 상대가 [소유자](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_owner?view=minecraft-bedrock-stable)이거나 `aw.tailor` 태그가 있어야 한다. 태그는 이 팩의 예시다. 운영자가 `/tag @s add aw.tailor`로 자신에게 부여하고 `/tag @s remove aw.tailor`로 회수할 수 있다. 소유자만 허용하려면 `any_of`를 `is_owner` 조건 하나로 바꾼다.
+
+아래는 BP의 파랑 한 항목이다. 길들이기 그룹과 나머지 15색은 [전체 예제](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch.mjs)에 있다. RP에서는 `entity_alphatest`와 `Array.trims[query.property('aw:band')]`로 목띠 PNG 한 장을 고른다.
+
+<BandFinchPermit />
+
+![볏깃새 목띠 색 16개. 위 0–7, 아래 8–15를 각각 왼쪽부터 배열했다.](/img/design/addon-runtime/band-finch-palette.jpg)
+
+사진은 소환 이벤트로 배치한 색 견본이다. 실제 우클릭은 한 마리에 한 색씩 따로 시험했다. [목록 하나](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/band-finch-art.mjs)에서 염료 ID, 이벤트, 속성값, PNG 순서를 만든다. 아래 이름에 `minecraft:`와 `_dye`를 붙이면 아이템 ID가 된다.
+
+| 번호 | 왼쪽에서 오른쪽 |
+| --- | --- |
+| 0–7 | `white`, `orange`, `magenta`, `light_blue`, `yellow`, `lime`, `pink`, `gray` |
+| 8–15 | `light_gray`, `cyan`, `purple`, `blue`, `brown`, `green`, `red`, `black` |
+
+기본 염색에서도 이 순서로 0–15를 읽었다. [`is_color`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_color?view=minecraft-bedrock-stable) 필터는 5에 `light_green`, 8에 `silver`를 썼다. 염료 아이템의 내부 등록 번호는 역순이었다 `{코드}`.
+
+| 실제 입력 | 결과 `{실측}` |
+| --- | --- |
+| 야생에서 [태그 없음](/img/design/addon-runtime/band-finch-deny.jpg) → [태그 부여](/img/design/addon-runtime/band-finch-allow.jpg) → 태그 회수 | 파랑 거절 → 파랑 허용 → 초록 거절. 거절한 염료는 줄지 않았다. |
+| [길들인 뒤 태그 없이](/img/design/addon-runtime/band-finch-owned-green.jpg) → 태그도 부여 | 초록·보라에 각각 하나씩 썼다. 같은 초록을 다시 썼을 때는 그대로였다. |
+| [검정](/img/design/addon-runtime/band-finch-guard-black.jpg)으로 저장 후 재입장 | 검정 15와 길들인 상태가 남았다. 태그 없이 청록 9로 바꿨다. |
+| 크리에이티브 대조 | 기본형 청록과 허가형 옅은 회색은 색만 바뀌었다. |
+
+**두 방식을 한 몹에 함께 넣지 않는다.** 대조군에서는 권한 없이 기본색을 바꿀 수 있었다. 태그를 준 뒤 초록을 [한 번](/img/design/addon-runtime/band-finch-mix-green.jpg) 쓰면 기본색만 13이 됐다. [한 번 더](/img/design/addon-runtime/band-finch-mix-green2.jpg) 쓰면 자체 속성까지 13이 됐다. 같은 초록에 두 번 따로 비용이 들었고 세 번째는 그대로였다.
+
+Windows 로컬 평지 월드에서 키보드와 마우스로 시험했다. 배포용 파일은 월드에 풀어 넣었다. 관찰용 팩만 안정 `@minecraft/server` 2.12.0을 썼다. 검정 염료를 쓸 때 after 이벤트에서 속성이 아직 14였고 3틱 뒤에는 15였다. 빠르게 연속 입력한 첫 시험에서 누락된 회색과 청록은 개별 입력으로 재확인했다. 다른 계정의 접근, 동시 입력, 모바일, 전용 서버와 가져오기 화면은 미확인이다. [재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#band-finch) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/band-finch.json) · [네이티브 분석](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/band-finch.md)
 
 ## 액터 없는 쿼리 문제
 
@@ -248,6 +334,31 @@ Windows 1.26.65.1 클라이언트의 쿼리 등록 함수에서 설명 문자열
 ## 팀별 플레이어 가시성
 
 `player.json`과 클라이언트 애니메이션에서 `variable.invisible = temp.self_team != query.property('visible:team') && query.property('visible:invisible')==1;`과 client_sync property를 쓰고, 렌더 컨트롤러에서 투명 머티리얼로 바꾼다. `temp`는 플레이어별이다. 몹에는 이 방법을 쓸 수 없으니 특정 플레이어로 제한한 스크립트 `playAnimation`을 쓴다. 플레이어별 가시성으로 엔티티 클라이언트 애니메이션을 재생하는 `setPropertyOverrideForEntity`(서버 모듈 2.6.0 `Player` 클래스)도 있다.
+
+## Windspire
+
+**세 거리 경계로 모형 네 개를 고를 수 있다.** 멀리서도 풍차가 도는 모습은 남기고 날개의 무늬, 축의 장식, 기둥의 가로대를 차례로 뺀다. 클라이언트 엔티티의 `geometry`에 네 이름을 등록하고 [렌더 컨트롤러의 지오메트리 배열](https://learn.microsoft.com/en-us/minecraft/creator/documents/animations/animationrendercontroller)에 짧은 이름을 순서대로 넣는다. 네 모형의 축과 `rotor` 본 이름을 같게 두면 하나의 회전 애니메이션을 공유할 수 있다.
+
+<Windspire />
+
+| 카메라와 엔티티 루트 사이 거리(블록) | 인덱스 | 모형 | 큐브 수 | 실제 화면 |
+| --- | --- | --- | ---: | --- |
+| 10 이하 | 0 | `near` | 157 | [10](/img/rendering/windspire/prod10.png) |
+| 10 초과 20 이하 | 1 | `middle` | 68 | [10.01](/img/rendering/windspire/prod1001.png), [20](/img/rendering/windspire/prod20.png) |
+| 20 초과 30 이하 | 2 | `far` | 29 | [20.01](/img/rendering/windspire/prod2001.png), [30](/img/rendering/windspire/prod30.png) |
+| 30 초과, 화면에 그려지는 동안 | 3 | `outline` | 14 | [30.01](/img/rendering/windspire/prod3001.png) |
+
+![카메라가 10블록에 있을 때 축의 마름모와 기둥의 청록색 장식까지 남는 풍차](/img/rendering/windspire/prod10.png)
+
+`{실측}` Windows 정식판 1.26.71.1, 평지 로컬 월드, 실험 기능 끔. 예제 팩은 BP로 풍차를 추가하고 RP에서 모형을 고른다. 스크립트 없이 `/summon aw:windspire ~ ~4 ~10`으로 소환한다. 축이 엔티티의 루트라서 바닥부터 네 블록 위에 놓는다. **카메라를 8블록에 고정**하고 [플레이어만](/img/rendering/windspire/prod8.png) 풍차 옆 [25블록 지점](/img/rendering/windspire/prodMove.png)으로 옮겨도 가까운 모형이 유지됐다. 여기서 [카메라를 33블록](/img/rendering/windspire/prod33.png)으로 옮기면 마지막 모형이 보였다.
+
+별도 시험 팩에서는 정면 왕복과 높이 차를 포함해 모형이 보인 42장 모두에서 `q.lod_index(10,20,30)`과 [`q.distance_from_camera`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_distance_from_camera)의 `<=` 구간이 일치했다. 수평 거리 8에 [높이 차 6](/img/rendering/windspire/ls1.png)이면 거리 10으로 0단계다. [6.02](/img/rendering/windspire/ls2.png)로 올리면 1단계로 바뀌었다.
+
+**경계는 작은 값부터 중복 없이 쓴다.** [거리 10.01에서](/img/rendering/windspire/lo3.png) 계기판의 왼쪽 `(10,10,30)`은 2, 가운데 `(20,10,30)`은 0, 오른쪽 거리 비교는 1이었다. `{코드}` 전달한 순서대로 검사하며 거리 이상의 경계가 나오면 그 자리에서 멈춘다. 거리와 경계가 같을 때는 인덱스를 올리지 않는다.
+
+마지막 단계도 [72블록](/img/rendering/windspire/lrange4.png)에서는 보였지만 [80](/img/rendering/windspire/lrange5.png)과 [92](/img/rendering/windspire/lrange6.png)에서는 풍차가 보이지 않았다. [40블록으로 돌아오자](/img/rendering/windspire/lrange7.png) 다시 나타났다. 이 실험으로 모든 엔티티의 표시 한계를 정할 수 없다. 프레임 시간, 모바일, 원격 멀티플레이는 측정하지 않았다.
+
+[제작과 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/windspire/README.md) · [카메라 위치와 화면 판독](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/windspire.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/windspire.md)
 
 ## 성능
 

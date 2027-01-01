@@ -74,6 +74,8 @@ A state of an RP controller also plays sounds and particles. First define `sound
 
 A BP controller puts slash commands (`/say hi`), entity events (`@s wiki:transform_into_plane`) and Molang expressions (`v.tickets += 1;`) in `on_entry` and `on_exit`. The rules below are community research results (Source: private research).
 
+For an effect that stays with a mob, see [repeating particles on a moving locator](./particles.mdx#repeating-particles-on-a-moving-locator). The trial compares omitting `bind_to_actor` in a controller state with setting either Boolean value.
+
 ## Client entity linking
 
 - In client entities of 1.10.0 and above, put animations and controllers in `animations` with short names and reference them in `scripts.animate`. If not in the list, they do not run. `{community confirmed}`
@@ -97,12 +99,44 @@ A BP controller puts slash commands (`/say hi`), entity events (`@s wiki:transfo
 ## Attacking and walking at the same time
 
 - Put walking in `scripts.animate` (`{"walk":"q.ground_speed"}`) or run two controllers in parallel (`"animate": ["controller1","controller2"]`). `override_previous_animation` affects blending.
-- Attack detection is `variable.attack_time > 0` (anywhere: animations, controllers, attachables, client entities) and `variable.has_target`. `query.is_delayed_attacking` stays true during the `delayed_attack` preparation, so use it for long attack animations (`v.attack_time` is about 0.2 seconds), and for random attacks give each animation a number, as in `math.random_integer(1, 5) == 1 && query.is_delayed_attacking`. Bow draw is `query.main_hand_item_use_duration`.
+- Read `v.attack_time` on the actor for attack progress and `v.has_target` for target presence. On a player’s [attachable, read the owner’s variable](./attachables-and-items.mdx#swinging-and-attack-animation). `query.is_delayed_attacking` stays true during the `delayed_attack` preparation, so use it for long attack animations (`v.attack_time` is about 0.2 seconds), and for random attacks give each animation a number, as in `math.random_integer(1, 5) == 1 && query.is_delayed_attacking`. Bow draw is `query.main_hand_item_use_duration`.
 
 ## Transition after playing once
 
 - Use `q.all_animations_finished` and put an idle loop state third so it does not repeat immediately.
 - A toggle such as a lever uses the states `up`, `down`, `pull_up` and `pull_down` and `q.property(...)` transitions. `q.all_animations_finished` caused a one-frame flicker, and `q.anim_time > N` worked better.
+
+import Handbell from '@site/src/examples/Handbell.mdx';
+
+### Finishing a motion through repeated interactions
+
+**To play once more after a mid-animation click, remember the input number in `on_entry`.** To ignore additional clicks while a door opens, move the same assignment to `on_exit`. Both let the current motion finish.
+
+We gave [three bells on one entity](/img/design/addon-runtime/handbell-board.png) the same 1.6-second motion and right-clicked twice with an empty hand, 16 ticks apart. The table gives each bell's height above its starting point in pixels.
+
+| Marker | [Sample 04](/img/design/addon-runtime/handbell-double-04.png) | [Sample 05](/img/design/addon-runtime/handbell-double-05.png) | [Sample 11](/img/design/addon-runtime/handbell-double-11.png) |
+| --- | ---: | ---: | ---: |
+| Left, pink · default `/playanimation` | 159 | 18 | 0 |
+| Middle, cyan · `on_exit` | 158.5 | 139.5 | 0 |
+| Right, green · `on_entry` | 159 | 140 | 160 |
+
+![After the second input, pink has dropped while cyan and green are still high](/img/design/addon-runtime/handbell-double-05.png)
+
+Between the first two pictures pink dropped 141 pixels. Cyan and green dropped 19 pixels each. Even with [three clicks](/img/design/addon-runtime/handbell-triple3-09.png) during the first cycle, cyan moved once and green twice. With [42 ticks between inputs](/img/design/addon-runtime/handbell-split3-12.png), all three moved twice. These are spaced samples. They cannot resolve every frame.
+
+1. In the BP, increment the synced integer `aw:ring` on each interaction. It wraps from 255 to 0.
+2. In the RP, remember the current number at initialization. When the number changes during idle, start the motion. Give the one-shot `pending` animation matching first and last poses.
+3. If the number changed since `on_entry`, the controller starts one more cycle after returning to idle. Interacting during that cycle can trigger [a third](/img/design/addon-runtime/handbell-extend-15.png). Copying the number in `on_exit` consumes all input up to that point.
+
+Merge the following fields into the existing definitions. The [Handbell generator and instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#handbell) include the model, texture and keyframes.
+
+<Handbell />
+
+For the [script-free example](/img/design/addon-runtime/handbell-demo.png), enable both packs in a new test world and run `/summon aw:handbell ~ ~ ~4 180 0`. Stand close and right-click with an empty hand. Three quick clicks produced [a second motion](/img/design/addon-runtime/handbell-taps-10.png). After rejoining, two more clicks advanced the number from 4 to 5 to 6.
+
+**Keep reward counts separate.** In one fast burst, eight clicks produced four actual interaction requests. The client can skip intermediate numbers and a full wrap is indistinguishable from no change. Handle gameplay effects in the BP or on the server.
+
+Measured on Windows release 1.26.71.1, local flat worlds, experiments off, mouse and keyboard. Only the diagnostic recorder used `@minecraft/server` 2.12.0. Remote play, mobile, off-screen actors and other command options remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/handbell.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/handbell.md)
 
 ## Holding the last frame and flicker
 
@@ -126,13 +160,121 @@ An example that gives a random size per spawn. `??` is null coalescing and `;` s
 - In `scripts.initialize` and `scripts.pre_animation`, keep each assignment and its final `;` in one string. On Windows release 1.26.71.1, both `["v.a=10 +", "20;"]` and `["v.a=40", ";"]` raised a missing terminator error in the first string in both locations. A later string cannot finish the expression. See the [Molang syntax summary](./molang.mdx#syntax-summary). `{measured}`
 - If the timer does not advance, use `q.delta_time` instead of `q.anim_time`. `/playanimation` is hardly usable for random sizes, so define it in the client entity's `animations` and `scripts.animate`.
 - Breathing idle: Put `math.cos(query.life_time * 120) * 10` (speed 120, amplitude 10) in a separate loop animation and separate it from the limb animations.
-- `q.time_stamp` is not the same for every player. Entities animating on one client stay in sync, but the value differs per client, so do not use it for animations that several players must see in the same phase `{single report}`.
+- [Timing a slow animation](#timing-a-slow-animation) compares `q.time_stamp`, actor age and a server step.
 - Animation speed: `anim_time_update: "query.anim_time + query.delta_time * 1.05"` (`query.ground_speed` is possible instead of a constant).
 - Use `math.mod(a, b)` for a remainder. See [Molang operators and invalid tokens](./molang.mdx#freezes-and-crashes).
 - Seamless rotation: Use `math.mod(query.anim_time * 360, 360)` on one Y rotation keyframe (720 to make it faster). A keyframe loop going from 0 to 360 jumps because the end and start angles differ.
-- Property-based smooth bone rotation: In pre-animation get `t.old_rotation` with `q.bone_orientation_trs(bone)` (needs `queryable_geometry`, a special coordinate system) and use `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time)`. The property range is 0~360. `q.bone_orientation_trs().r.y` is limited to -90~90 (Euler), so a full 360-degree rotation also needs z changed.
-- Random `loop_delay`: A `loop_delay` using a random variable becomes random only once after an update. Alternatives are `override_previous_animation` with a longer `animation_length`, or causing a flicker with a random loop timer in the behavior.
+- A reported technique smooths bone rotation from a property. In `pre_animation` read `t.trs = q.bone_orientation_trs('bone'); t.old_rotation = t.trs.r.y;` and use `v.rotation = math.lerprotate(t.old_rotation, q.property('pack:rotation_y'), q.delta_time);`. The example has a 0–360° property and a −90° to 90° Euler Y range, so a full turn also adjusts Z `{docs}`. [A single-model test of Z rotation](./particles.mdx#reading-the-angle-on-the-actor) read the angle without `queryable_geometry` after deferring the first query. It did not test Y interpolation.
+- For random waits, sample before each action as in [occasional head turns during idle](#occasional-head-turns-during-idle).
 - Easing and snapping: Per-axis easing within one bone channel is not supported. If Blockbench keyframes snap to 0.833 and so on, change the animation snap setting (double-click the animation). In humanoid animations, position keyframes on the head and arms break the pose, so delete position keys.
+
+import OwlGlance from '@site/src/examples/OwlGlance.mdx';
+
+## Pausing and resuming a stride
+
+import StrideHold from '@site/src/examples/StrideHold.mdx';
+
+**Keep the walk clip active and pause its clock.** When the [synced entity property](https://learn.microsoft.com/en-us/minecraft/creator/documents/introductiontoentityproperties?view=minecraft-bedrock-stable) `aw:held` is true, return `q.anim_time` unchanged from [`anim_time_update`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/actor_animation.v1.8.0?view=minecraft-bedrock-stable). Add `q.delta_time` only when walking again. Returning zero seeks to the start. `hold_on_last_frame` applies when a clip reaches the end. `{code}`
+
+```json
+{
+  "anim_time_update": "q.property('aw:held') ? q.anim_time : q.anim_time + q.delta_time"
+}
+```
+
+To advance only while moving, put the speed check inside the time expression too. With `aw:march` on, the actor walks in place. Turning it off with `aw:track` advances the clip only above a speed of 0.01. The hold takes priority. Substitute your leg bones for `near` and `far`. The diagnostic `marker` is optional.
+
+<details>
+<summary>Fields to merge into the BP entity and a four-second RP walk clip</summary>
+
+<StrideHold />
+
+</details>
+
+| From left, leave the state, zero weight, hold the clock | Frame |
+| --- | --- |
+| After the same hold signal | ![Left and middle stand straight while the right actor holds its stride](/img/design/addon-runtime/stride-hold/comparison-held.png) |
+| On resuming | ![Only the left marker starts back near the beginning](/img/design/addon-runtime/stride-hold/comparison-resume.png) |
+
+In a local world on Windows stable 1.26.71.1, green shows the hold signal, pink tracks the walk clock and yellow moves independently. In two frames at each of three pauses the held marker and both shoes kept the same horizontal centers to 0.1 pixel while the yellow lamp moved. When following a stick, the actor kept a similar pose [during the hold](/img/design/addon-runtime/stride-hold/walking-held.png) and [a little later](/img/design/addon-runtime/stride-hold/walking-later.png), yet X changed by about 1.01 blocks between the hold and resume log rows. **Pausing the pose leaves movement AI running.** `{measured}`
+
+### How long should the pose survive?
+
+| Clock | Exit and return to the walk state while held | Leave and reopen the world |
+| --- | --- | --- |
+| Clip `q.anim_time` | Start | Start |
+| `v.walk` accumulated separately in client `pre_animation` | Restored | Start |
+| Server integer `aw:step` driving the stride from the outset | Restored | Restored |
+
+![After state re-entry the server step at left and the client variable in the middle restored the pose](/img/design/addon-runtime/stride-hold/state-return.png)
+
+- **For a state change**, set `v.walk = 0;` in client `initialize` and run `v.walk = q.property('aw:held') ? v.walk : math.mod(v.walk + q.delta_time, 4);` in `pre_animation`. Use `v.walk` for the clip's `anim_time_update`. Without a hold, this clock keeps advancing as long as the expression runs, even while the clip is hidden.
+- **For a saved pose**, the [server example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stride-hold.js) advances a `client_sync` integer from 0 to 79, one step per tick, and stops incrementing during a hold. The clip reads `q.property('aw:step') * 0.05`. Step 30 survived [world re-entry](/img/design/addon-runtime/stride-hold/world-return.png) and step 37 survived [restarting the game](/img/design/addon-runtime/stride-hold/restart-held.png). This has tick resolution. Reading a client's arbitrary frame back on the server, sync costs for crowds and remote views were not tested. `{measured}`
+
+The [example generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stride-hold.mjs) includes both models with `--demo`. Use `/summon aw:stride_clock ~ ~ ~` or `/summon aw:stride_saved ~ ~ ~`, then alternate `/event entity @e[family=aw_walker] aw:hold` with `aw:resume`. The first model uses BP events and RP expressions to pause. The second stores steps with `@minecraft/server` 2.12.0. [Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#stride-hold) · [Logs and screen coordinates](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stride-hold.json) · [Native time update](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/stride-hold.md)
+
+## Occasional head turns during idle
+
+To glance around while the body keeps moving, **run the body loop alongside a separate head controller**. In the client entity's `animations` map, bind `idle` to the body and wing loop, `cycle` to the controller below, and `glance` to a `loop: false` animation rotating only the `head` bone from 0° to 65° and back over 1.4 seconds.
+
+1. Set `scripts.initialize` to `["v.pause = math.random(0.6, 3.2);"]` and `scripts.animate` to `["idle", "cycle"]`.
+2. On each return to `idle`, sample the next wait in seconds. `q.state_time` measures time spent in that state. To repeat one interval per actor, omit only `on_entry`.
+3. Keep just the head clip in `turn` so its completion test excludes the looping body. Check angle composition and priority separately when another track such as look tracking drives the same bone.
+
+<OwlGlance />
+
+![Only the right owl turns its head while all three bodies keep moving](/img/design/addon-runtime/glance-right.png)
+
+In a local world on Windows retail 1.26.71.1, initializing only in `on_entry` caused one undefined `variable.pause` error on the initial transition check per spawn in two attempts. Adding `initialize` cleared the error. With the body loop running for 43 seconds, 158 frames remained after excluding initial rotation interpolation. The beak moved over nine pixels left of its reference in **1, 1 and 53 frames** for a saved `loop_delay`, a freshly evaluated `loop_delay` and the controller above. The controller showed 11 groups of consecutive samples. Observed starts were about 2.47–4.51 seconds apart. The chest marker also spanned about 11 vertical pixels both during turns and while facing forward. `{measured}`
+
+### Check how often the delay runs
+
+The first two rows in the [diagnostic frame](/img/design/addon-runtime/glance-owb32.png) count `loop_delay` evaluations and passes of the 0.25-second timeline key. The last two show `q.anim_time` at evaluation and the delay returned, both in hundredths of a second.
+
+| Delay returned | Evaluations | Timeline hits |
+| --- | ---: | ---: |
+| 0 | 1,693 | 21 |
+| 0.45 seconds | 61 | 2 |
+| Random 0.6–3.2 seconds | 18 | 1 |
+
+These are simultaneous readings about 32 seconds after the spawn command in the second run. While the random column's timeline count stayed at one, the delay changed from 2.29 to 2.92 seconds. Fixed delays were affected too. Neither one random draw for the actor nor one evaluation per loop describes these readings. `{code}` The playback path checks a completion flag and computes the delay before wrapping the playhead. The [method and five packs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#glance) include two runs using wait states instead.
+
+Samples can miss motion between frames. Cross-device phase alignment, off-screen progression and conflicts with another animation writing to the same bone remain untested.
+
+import SessionDials from '@site/src/examples/SessionDials.mdx';
+
+## Timing a slow animation
+
+**Use `q.time_stamp` for actors on one screen. Send a phase from the server if a late joiner needs the same step.** Use `q.life_time` for motion that starts separately as actors appear. Use `q.time_of_day` for a sunlight cycle. Freezing or setting daylight affects that clock.
+
+One Windows retail 1.26.71.1 client observed a local world and a matching Bedrock Dedicated Server (BDS). The two actors spawned at different ticks. The resource pack displayed their age as `round(q.life_time × 20)`. The last column shows the last `system.currentTick` received through an integer property with `client_sync: true`. Each display shows the low five digits. `{measured}`
+
+| Condition | `q.time_stamp` on both | Age, left · right | Last server value |
+| --- | ---: | --- | ---: |
+| First local read | 389 | 141 · 5 | 27,322 |
+| Before leaving the area locally | 904 | 899 · 899 | 30,943 |
+| Back from 1,024 blocks away | 1,217 | 1 · 1 | 30,943 |
+| [Before leaving BDS](/img/design/addon-runtime/clock-d5.png) | 1,220 | 656 · 535 | 31,595 |
+| [Reconnected to the same server](/img/design/addon-runtime/clock-e0.png) | 27 | 24 · 24 | 31,595 |
+| [Next property change](/img/design/addon-runtime/clock-e1.png) | 193 | 190 · 190 | 32,201 |
+
+The stored 31,595 on reconnect predates the new session. Wait for an update before treating it as current. Across 14 fresh samples over three connections to one running server, the sending tick minus the displayed `q.time_stamp` was 30,375, 32,008 and 32,904–32,905 ticks respectively. A constant offset would fail across sessions.
+
+`{code}` The query converts a 64-bit value from the actor's context to single precision. At 16,777,216 the next integer can round to the same value. Sending a small phase computed on the server avoids rounding a large tick count for a long-running effect.
+
+### Drive a cycle in 60 server steps
+
+Use the first object below as `description.properties` in the BP entity. Call `writeStep(board, system.currentTick)` at spawn or resume and at each 20-tick boundary. For this model, use `6 * q.property('aw:step')` on the hand's Z rotation when viewed from the front. One cycle is 1,200 server ticks. Its wall time can differ from 60 seconds.
+
+<SessionDials />
+
+![The local hand at 48 with the server step held at 58](/img/design/addon-runtime/clock-dial-bd3.png)
+
+![After reconnecting the server hand still reads 58 and the local hand reads 1](/img/design/addon-runtime/clock-dial-be0.png)
+
+In the [two-dial pack and readings](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#clockface), orange uses the client query and cyan follows the server. Reconnecting while held changed orange from 48 to 1. Cyan stayed at 58. In `smooth` mode the fraction resets on a new step and accumulates `q.delta_time` up to one second between steps. In a 16-frame BDS series the first three angles for the same cyan digit pair 46 were 276.71°, 278.44° and 280.22°. A separate series crossed 59 → 0 at 359.39° → 1.15°. Interpolate within one step to avoid a long reverse turn toward zero.
+
+An earlier single report described different phases across devices. This test used consecutive connections from one account. Simultaneous independent devices, high latency and the reference point across server restarts remain untested. Use interpolation for presentation. Keep rewards and timing decisions on the server.
 
 ## Spawn animation and commands
 

@@ -7,13 +7,13 @@
 | 추가 대조 사유 | 규칙 수 | ID |
 |---|---|---|
 | 두 표기 없음 | 5 | MOD-20, BND-03, ANI-07, ALT-02, DBG-13 |
-| 실측만 있고 코드 없음 | 6 | EXP-60, EXP-63, EXP-64, DBG-02, DBG-03, DBG-04 |
+| 실측만 있고 코드 없음 | 10 | EXP-60, EXP-63, EXP-64, COL-51, INP-59, INP-60, INP-61, DBG-02, DBG-03, DBG-04 |
 | 코드만 있고 실측 없음 | 19 | LAY-70, INP-30, INP-53, INP-55, HOST-47, HOST-54, ALT-08, ALT-10, DBG-05, DBG-07, DBG-10, DBG-11, DBG-14, DBG-20, DBG-21, DBG-23, DBG-26, DBG-28, DBG-29 |
 | 둘 다 있으나 자체 실측·클라이언트 분석 짝 미확인 | 3 | INP-58, HOST-55, DBG-22 |
 
 ## 근거가 있어도 남는 세부 질문
 
-한계 표현이 있는 규칙 30개 중 27개가 자동 판정에서 두 근거를 갖춘다.
+한계 표현이 있는 규칙 31개 중 27개가 자동 판정에서 두 근거를 갖춘다.
 
 규칙 본문의 한계 표현을 따로 찾았다. 실측 대상이 복합 문장 전체인지 확인한다. 예전 보고나 이미 판정한 항목도 걸릴 수 있다.
 
@@ -38,6 +38,7 @@
 | INP-29 | 해당 | … 않았고, 제출 버튼과 closeAllForms는 그대로 동작했다. 재지 않은 것: 게임패드 B, Android 뒤로가기. |
 | INP-30 | 미해당 | …지만, 목록은 화면 객체 vtable의 가상 함수로만 나가고 받는 곳은 확인하지 못했다. 확인하지 않은 것: HUD 버튼의 터치 표시를 막는지. |
 | INP-51 | 해당 | … 이하일 때만 글자를 받는다. 어느 속성이 한 줄 제한 모드를 켜는지는 확인하지 않았다. text_type은 INP-47을 본다. |
+| INP-59 | 미해당 | …이 나가지 않았고, 한 회차에서는 36번 중 2번의 방향이 틀렸다(원인 미확인). 앞선 측정에서는 한 번 민 것이 두 번 들어온 경우가 1번 있어, 스크립트에서 같은 틱의 중복을 합친다. 터치에서는 누름이 … |
 | TXT-37 | 해당 | …일을 바꾸려면 전역 리소스 팩으로 넣어야 하는 것으로 보이나 그 경우는 재지 않았다. |
 | ANI-38 | 해당 | …nderer가 그려지고 99부터는 둘 다 그려지지 않았다(95~98은 시험하지 않음, 바닐라 상자 패널 쪽 조상은 합에 넣지 않음). live_horse_renderer는 합과 상관없이 그려졌다(모바일… |
 | ANI-24 | 해당 | …까지 256, 1.26.40에서 850, 1.26.50에서 852였다 (미검증). 블록(음수 ID)은 밀리지 않는다. 1.26.70.3에서 커스텀 블록 3개를 더해도 -1235~-1274의 바닐라 블록은 그… |
@@ -61,10 +62,14 @@
 | [EXP-63](../../rules/05-expressions.json#L928) | observed | — | 문자열 처리 경로 대조 |
 | [EXP-64](../../rules/05-expressions.json#L940) | partial | — | 문자열 처리 경로 대조 |
 | [COL-34](../../rules/06-collections-and-factory.json#L469) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |
+| [COL-51](../../rules/06-collections-and-factory.json#L775) | observed | — | 문자열 처리 경로 대조 |
 | [INP-30](../../rules/07-input-buttons-toggles.json#L699) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-53](../../rules/07-input-buttons-toggles.json#L775) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-55](../../rules/07-input-buttons-toggles.json#L799) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-58](../../rules/07-input-buttons-toggles.json#L835) | observed | binary | 해당 화면·기기에서 대조군과 실측 |
+| [INP-59](../../rules/07-input-buttons-toggles.json#L850) | observed | — | 문자열 처리 경로 대조 |
+| [INP-60](../../rules/07-input-buttons-toggles.json#L864) | observed | — | 문자열 처리 경로 대조 |
+| [INP-61](../../rules/07-input-buttons-toggles.json#L878) | observed | — | 문자열 처리 경로 대조 |
 | [ANI-06](../../rules/09-images-and-animation.json#L93) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |
 | [ANI-07](../../rules/09-images-and-animation.json#L110) | unverified | — | 표본 버전 고정 후 재집계 |
 | [HOST-17](../../rules/10-screen-hosts-and-data.json#L261) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |

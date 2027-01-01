@@ -115,6 +115,37 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Other Block APIs**: `block.hasTag/getTags`, `getLightLevel()`/`dimension.getLightLevel(pos)` (stable), `getSkyLightLevel` (a downward raycast, not the sun position), `getRedstonePower`, `getMapColor()` (once beta, 0~1 RGB floats, undefined for many vanilla blocks; the `minecraft:map_color` component only for some blocks; a case of generating a static table of map colors for 1084 blocks), `getItemStack()` (pick-block), `localizationKey`, `SignComponent.setText(text, SignSide.Front)`/`setWaxed` (no glow setter), `isAir`, `isSolid` (still beta in 2026-11 so undefined in stable 2.11, and a single report that `isAir`/`isLiquid` are the same; no plan to stabilize - alternatives are `getBlockFromRay` with `includePassableBlocks:false` or an 8-corner raycast full-block check), `isValid`. The block collision box cannot be changed (use states/permutations), block dynamic tint is impossible (entity render controller), and explosion resistance is not exposed (table). `minecraft:replaceable` cannot be turned off by permutation. For connecting tables/chairs, `minecraft:connection_rule`.
 - **`setText()` round trip:** On Windows 1.26.70.3 (API 2.6.0), a standing sign accepted four lines of nine individually color-coded characters. `getText()` returned the original 111-character string, including formatting codes and line breaks. This does not measure display or the maximum length.
 
+#### Door state and ray clearance
+
+**Read `open_bit` to check a door.** If you already know the block is a vanilla door, use `block.permutation.getState('open_bit') === true`. The [26.70 change log](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog) documents a fix for the upper half always reporting closed. Both halves now report the same value. An open door can still intercept a ray along the side of the opening.
+
+Place [`jamb-pair.js`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/jamb-pair.js) beside the script below. It checks `upper_block_bit`, steps down if necessary and requires two halves of the same type. The `match` field compares the two open bits. Skip the decision if the neighbor is unavailable or the block is outside the supported set. Trapdoors and fence gates also have `open_bit`. Checking the state alone would include those blocks.
+
+<Jamb />
+
+`{measured}` Windows retail 1.26.71.1, local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. We placed oak, cherry, warped, dark oak, bamboo, copper, oxidized copper and iron doors in opposite orders in two fresh worlds. All 114 paired reads agreed.
+
+| Action | Observation |
+| --- | --- |
+| Manual use | For 28 non-iron interactions, `beforeEvents` showed the previous value and `afterEvents` showed the new value in the same tick. Both iron door attempts produced only a before event and left it closed. |
+| `setPermutation` on one half | Writing `open_bit` below changed both halves immediately. An upper-only `withState` produced the requested permutation, but installing it left both world values unchanged. Direction and hinge writes affected only the edited half. We read both positions immediately and six ticks after each of 192 writes across eight door types. |
+| Redstone | After adding or removing power on normally placed doors, tick 1 still showed the prior state and tick 6 showed the new one. In a separate oak test, **closing an open door by script and placing a redstone block beside it in the same tick** left it closed in all three trials, once observed through tick 120. In the other 37 trials the door was already closed or we waited at least one tick after closing. It opened two or three ticks after power placement. |
+
+**Trace the actual line to check for an obstruction.** This example casts north toward a door whose lower block is at `(0, -60, 0)` in a loaded flat area. Here `minecraft:cardinal_direction` was `east` and `door_hinge_bit` was `false`.
+
+<JambRay />
+
+| State | Center at x=0.5 | Edge at x=0.15 |
+| --- | --- | --- |
+| Closed | Hit | Hit |
+| Open | Through | Hit |
+
+We tested 25 offsets along two axes at both heights in an oak door. On the open panel side x=0.1825 hit and 0.1826 cleared it. Reversing the hinge made x=0.8174 clear and 0.8175 hit. We independently assigned directions and hinges to the two halves across 128 combinations twice. **Lower direction and upper hinge** matched all 256 observations. Changing `includePassableBlocks` left these door rays unchanged. At the center of an open fence gate, `false` passed through and `true` hit. A single line cannot establish clearance for an entire mob.
+
+![Aiming at the edge of an open door shows the lower half and the Y coordinate of its base.](/img/design/addon-runtime/jamb/edge.png)
+
+Enable the [Jamb reader BP](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#jamb) and run `/scriptevent aw:jamb on`. [Open the upper half](/img/design/addon-runtime/jamb/used-upper.png) to see a brief interaction result. Move the crosshair from the [clear center](/img/design/addon-runtime/jamb/open-center.png) onto the panel to read it again. Run `/scriptevent aw:jamb off` to stop. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/jamb.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/jamb.md). Migrated saves, custom doors, touch clients and remote servers remain untested.
+
 #### Block lookup, fill, raycast
 
 - **`dimension.getBlocks(volume, filter, allowUnloaded)`**: Returns a ListBlockVolume, iterated with `getBlockLocationIterator()` (a BlockVolume built from a small corner can produce relative coordinates so you must add the origin). An efficient way to find blocks in a range (`includeTypes`; a measurement where a `getBlock` loop took 9 seconds and `getBlocks` 3 seconds). It gives only a location iterator, so cache any Block references you need separately. `ListBlockVolume` is also used to detect blocks a player touched. A report in 2.8.0 that it returned a cut volume. A case where `containsBlock(volume, {blockFilter})` gave true without obsidian, and a bug where `excludeTypes` is wrong when a waterlogged stair is in the subchunk (MCPE-241274). `CompoundBlockVolume` cannot be passed to `containsBlocks`/`fillBlocks`. For simple volume checks, computing directly is faster than `isInside`.
@@ -132,8 +163,32 @@ function fix(hit){ const f = hit.faceLocation;
   return hit; }
 ```
 
-- **Entity ray/lookup**: `player.getEntitiesFromViewDirection({maxDistance, includeFamilies})` is `{entity, distance}[]`, and `getBlockFromViewDirection({maxDistance})` is undefined for air. `dimension.getEntitiesFromRay` was reported to return 0, so a `getEntities` volume is more reliable. `EntityRaycastOptions` has no `minDistance`. For precise hits, the slab method on a cached AABB (`https://tavianator.com/2022/ray_box_boundary.html`). Field of view (FOV) checks use the dot product of the look and target vectors vs cos(angle), and occlusion `getBlockFromRay` (exclude glass with `excludeTypes`). Mobile aims without a cursor, so look-based hit detection is unstable. A script cannot know "whether it is visible on screen".
-- **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (like dx/dy/dz fixed to at least one block so it over-selects; for entities on a block use `getEntitiesAtBlockLocation`), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
+- **Entity ray/lookup**: `player.getEntitiesFromViewDirection({maxDistance, families: ['mob']})` is `{entity, distance}[]`, and `getBlockFromViewDirection({maxDistance})` is undefined for air. `dimension.getEntitiesFromRay` was reported to return 0, so a `getEntities` volume is more reliable. `EntityRaycastOptions` has no `minDistance`. For precise hits, the slab method on a cached AABB (`https://tavianator.com/2022/ray_box_boundary.html`). Field of view (FOV) checks use the dot product of the look and target vectors vs cos(angle), and occlusion `getBlockFromRay` (exclude glass with `excludeTypes`). Mobile aims without a cursor, so look-based hit detection is unstable. A script cannot know "whether it is visible on screen".
+- **`getEntities(EntityQueryOptions)`**: `type` (only one), `excludeTypes` (array; no `includeTypes`), `families` (array, plural), `tags`, `excludeTags`, `location` + `maxDistance` (`maxDistance` needs a location), `volume` (signed displacement including contact, see the two-block door example below), `closest`. For several types, one `getEntities()` + a JS Set filter makes fewer engine calls than iterating per type. `entity.matches({families:['monster']})`. Documentation `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityfilter` . One user reported it was limited to 16 blocks (unresolved).
+
+import DoorMarker from '@site/src/examples/DoorMarker.mdx';
+import Jamb from '@site/src/examples/Jamb.mdx';
+import JambRay from '@site/src/examples/JambRay.mdx';
+
+#### Find the entity belonging to a two-block door
+
+To avoid removing a neighboring door, **query both cells and check each entity’s anchor**. Save the part before the block disappears. Pass `part = 0` for the bottom or `part = 1` for the top. Starting at the top shifts the search down by one. Return a match only if exactly one entity of the requested type has its anchor in this column from the lower Y up to, but excluding, Y + 2. Deduplicate by `id` when a body spans both cells.
+
+<DoorMarker />
+
+Call `remove()` in a writable phase only if `findDoorMarker(dimension, location, part, "aw:frame_post")` returns an entity. The marker needs to be anchored in its own cell with a bounding box overlapping that cell. Use a separate door identifier for displaced hinges or two doors sharing one cell.
+
+![Windows shows both volume queries selecting three markers](/img/design/addon-runtime/framequery-volume.png)
+
+| Query | Looking for the door on the diamond block |
+| --- | --- |
+| Pass `(1,2,1)` from `BlockVolume.getSpan()` to `volume` | 3 including the ones to the east and above |
+| `(0,1,0)` at the bottom or `(0,-1,0)` at the top | 1×2×1 region, still 3 including two touching boxes |
+| Two `getEntitiesAtBlockLocation` calls and an anchor check | [Only the lower door](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/framequery-anchor.png) |
+
+`{measured}` Windows release and BDS 1.26.71.1, `@minecraft/server` 2.12.0, experiments off. For a start `s` and delta `d` each axis of `volume` covered `[min(s,s+d), max(s,s+d)+1]`. Contact counted. A gap of 1/256 block excluded a box. The block lookup floored each coordinate and excluded contact alone. A body sticking into the cell from outside still matched. With five markers of width 1 and height 2, three intersected the lower block and two the upper. One survived the anchor check. Missing and duplicate targets produced no selection.
+
+[Reproduction and query records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#framequery) · [Selector and block lookup paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/framequery.md). Moving markers and break events during chunk unload remain untested.
 
 #### Chunks and ticking areas
 
@@ -167,7 +222,7 @@ function fix(hit){ const f = hit.faceLocation;
 
 - **Biome**: `dimension.getBiome(location).id` (BiomeType; stable since 2.3.0/2.4.0, needs a loaded chunk), `findClosestBiome(location, biomeId, {boundingSize})` (beta; imitates /locatebiome; "not a function" means beta is not used/a game restart is needed; an error reported in 2026-05), `BiomeTypes` (once beta only, so copy the result of `getAll()` in beta and hard-code it in stable code), custom biomes `BiomeTypes.get(id)`. `Biome.getTags()`/climate are beta and not exposed, and vanilla biome tint cannot be changed. For old versions (1.14), environment_sensor + scriptevent (the 1.14 module has no `getBiome`, and pre-1.18 ids such as `minecraft:swampland` do not match). A report that `findClosestBiome` was renamed `calculateClosestBiomeFromSeed` and became stable `{single report}`.
 - **Climate workaround**: Precipitation and temperature are still not on `BiomeType` in 2026-11. There are the methods of reading `BlockMapColorComponent.tintedColor` of a block actually placed in the world and caching per biome (permutation resolve does not work, and it is unreliable in biomes with custom grass color), hard-coding a biome table, or spawning a custom entity that gets a tag through a temperature filter, reading the tag after 1 tick and removing it.
-- **Weather**: `dimension.setWeather("Thunderstorm", ticks)`, `getWeather()` is beta even after 2.8, there is no `isInRain`, and weather is global to the Overworld (per-biome rain breaks in multiplayer).
+- **Weather**: `dimension.setWeather("Thunderstorm", ticks)`, `getWeather()` is beta even after 2.8, there is no `isInRain`, and weather is global to the Overworld (per-biome rain breaks in multiplayer). Answers say it does not rain or snow in custom dimensions (2026-12), and changing the biome to ice plains with an external editor brought no snow. Snow is imitated with snow layers and particles. `{single report}`
 - **Time and other world**: `world.getMoonPhase()`, `world.getAbsoluteTime()`, `world.getDefaultSpawnLocation()` (0,32767,0 if not set), `player.getSpawnPoint()` (`{x,y,z,dimension}`)/`setSpawnPoint()`, `world.gameRules.spawnRadius/showDeathMessages/keepInventory/naturalRegeneration` (the locator bar game rule was renamed `playerWaypoints`), `WorldClock` (26.50+ beta, `isPaused` stops only the world clock), the world seed (a 26.0 Preview property; previously not exposed), `world.playMusic()` (the MusicOptions fade was wrong for a long time). There is no equivalent of `/tick freeze`. Reports disagree on whether a custom world clock is tied to the `doDaylightCycle` game rule `{conflict}`: the docs and one report say a clock separate from `minecraft:overworld` follows only its own pause, but two people reproduced on a fresh world that a clock registered with `event.worldClockRegistry.registerClock("ns:clock")` in `system.beforeEvents.startup` also stops when `dodaylightcycle` is false, and they did not consider it intended (2026-12, no Mojang answer). The proposed workaround listens to the game rule change event, sets `dodaylightcycle` back to true and runs `/time of minecraft:overworld pause` or `resume` according to the value the player wanted. The event also fires when the rule is set to the same value, `gamerule dodaylightcycle` queries then report the wrong value, and setting a clock's own behavior does not override `dodaylightcycle`. For scheduled work (a custom weather system, for example) world clock time markers are recommended over `runInterval` polling because the timing survives sessions (leave at tick 40 of a 60-tick marker and it fires at tick 60 on rejoin, while `runInterval` starts counting again and fires at tick 100) `{single report}`.
 - **Creating explosions**: `dimension.createExplosion` (a nonlinear jump from radius 4 to 5, and for shaped craters compute a sphere/ellipsoid block list yourself), `Entity.setOnFire`.
 - **Dynamic lighting**: Every tick place `minecraft:light_block` (`block_light_level`) around the entity and erase the previous position.
@@ -203,6 +258,31 @@ function fix(hit){ const f = hit.faceLocation;
 - **Camera orbiting behind a form**: In `system.runInterval`, compute a position around the player every tick and call `player.camera.setCamera("minecraft:free", { location, facingEntity: player, easeOptions: { easeType: EasingType.Linear, easeTime: 0.5 } })`, then show the `ActionFormData`. When the form closes, call `system.clearRun` and `player.camera.clear()`. `{single report}`
 - **Ride camera**: To change the camera by script, the experimental camera features were needed, and repeated camera commands overwrite `/camera @s clear`. Following a fast mount with a free camera + teleport jitters (unresolved). The death camera cannot be removed (instant respawn + your own presentation). There is no clean way to force-close the inventory (damage/dimension change; `/camera fade` does not close it).
 
+#### Replaying a camera spline
+
+**When the angle changes in script but the view stays put, check how far apart the two starts were.** Calling `clear()` and setting `minecraft:free` again just before [`Camera.playAnimation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/camera?view=minecraft-bedrock-stable#playanimation) sometimes left the old direction visible. Keep the next request separately and start it after the first shot ends.
+
+`{measured}` Windows retail 1.26.71.1, fresh local flat Creative worlds, experiments off, one BP, stable `@minecraft/server` 2.12.0. Shot A rises vertically for five seconds at 0°. Shot B has a new angle on both rotation keys. The action bar reports the requested stage and elapsed script ticks. We identified the actual view by the wall in the centre. Blue is north, lime west, red south and yellow east.
+
+| Start of B | Request and visible wall |
+| --- | --- |
+| 40 ticks after A | A fresh path requested 90°. Both received keys also held 90°. [86 ticks into B](/img/design/addon-runtime/azimuth/b-fresh-3.png) the view was still blue, as for 0°. [Reusing the path](/img/design/addon-runtime/azimuth/b-shared-2.png) and [waiting five more ticks after clearing](/img/design/addon-runtime/azimuth/b-gap-2.png) also left blue visible in the sampled frames. |
+| 99 ticks | [Run 18](/img/design/addon-runtime/azimuth/b-bound3-2.png) requested 180° but still faced blue 48 ticks into B. |
+| 100 ticks | Two 90° requests showed lime with a [fresh object](/img/design/addon-runtime/azimuth/b-bound4-2.png) and blue with a [reused one](/img/design/addon-runtime/azimuth/b-bound20-2.png), both 48 ticks into B. This pair alone cannot establish object reuse as the cause. |
+| 120 ticks | [Run 23](/img/design/addon-runtime/azimuth/b-bound8-2.png) requested 90° and showed lime. The demo also applied its last pending request. |
+
+**To match ordinary horizontal yaw**, wrap `180 - yaw` into one revolution in this setup. Zero faced south with `setCamera` and north on this spline. The centre wall matched at four cardinal and six intermediate angles. Equal angles on both keys hold the view steady during the ascent. Use different angles to turn.
+
+import Azimuth from '@site/src/examples/Azimuth.mdx';
+
+<Azimuth />
+
+Start both progress and rotation at zero seconds and leave **more than 0.05 seconds** between adjacent keys. For each kind, 0.05 seconds threw and 0.051 seconds was accepted. This measures validation at the script boundary.
+
+The [demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#azimuth) accepts ordinary camera yaw. Leave at least three blocks of headroom. Run `/scriptevent aw:azimuth 0` and immediately repeat with 180 and 90. Only the [last pending request](/img/design/addon-runtime/azimuth/demo-next.png) [played](/img/design/addon-runtime/azimuth/demo-second.png) 120 ticks after the first start. `/scriptevent aw:azimuth stop` clears the camera and pending request. The current waiting period still runs out.
+
+The 120 ticks include a margin chosen for this sample. Script ticks and display time can diverge. The cause of the retained direction after receipt, non-horizontal rotations, mobile and remote play remain unverified. [Game records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/azimuth.json) · [Native comparison](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/azimuth.md)
+
 #### Debug shapes and TextPrimitive
 
 - **`@minecraft/debug-utilities`** (beta only): `DebugShape` subclasses (`DebugArrow/Box/Circle/Line/Text`), `new DebugBox(minCorner)` + `bound = {x,y,z}` (a size, not a corner), `timeLeft`, lowercase `debugDrawer.addShape(box)`. `location` is read-only, and if you do not give `setLocation()` a dimension, it renders in all dimensions, so prototype patch so the `location` setter preserves `this.dimension`. `rotation` does not work on non-static shapes (box), and `DebugText.rotation` works with `useRotation = true`. `visibleTo` (a player array, 26.0.x changelog). `depthTest` could not hide text behind blocks. Debug lines ignore `.scale` (thick lines are several lines, so expensive), but they are still a cheaper outline method than entities/particles. Debug colors are ignored under Vibrant Visuals. Once disabled on Realms because of a settings mistake. Documentation: `https://stirante.com/script/debug-utilities/1.0.0-beta.1.26.40-preview.31/classes/DebugText.html`
@@ -213,11 +293,76 @@ function fix(hit){ const f = hit.faceLocation;
 - **`@minecraft/server-graphics`**: Dynamically changes some Vibrant Visuals (not RTX) settings from script. 26.40 preview.20 beta (`BiomeWater.setWavesDepth/DirectionIncrement/Frequency/FrequencyScaling/Mix/Octaves/Pull/Shape/Speed/SpeedScaling` - waves must be turned on in the pack for an effect; per-biome custom water cannot turn waves on, so turn them on with `depth: 0` in `RP/water/default_water.json` and redefine depth in the custom water file, manifest PBR is needed, and export to match the game version), then left beta in the 2026-08-11 Preview. Value tuning is the Editor Mode "Vibrant Visuals" button. Per-pixel effects (DOF, motion blur) are impossible (a shader is needed). Water/grass tint is biome based so it cannot be changed dynamically. Fog per graphics mode is by script or subpacks. Documentation: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/minecraft-server-graphics?view=minecraft-bedrock-experimental` , changelog `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/changelog?view=minecraft-bedrock-stable` , `https://stirante.com/script/server-graphics/1.0.0-beta.1.26.40-preview.20/classes/BiomeWater.html` , `https://learn.microsoft.com/en-us/minecraft/creator/documents/vibrantvisuals/watercustomization?view=minecraft-bedrock-stable`
 - **Fog**: Stable has only `/fog` push/pop (removal pops by the user string given at push, not the fog ID; the transition time cannot be set), and beta has FogSettings (`https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/fogsettings?view=minecraft-bedrock-experimental`). Per-region fog is script + `/fog`.
 - **Aim assist (beta)**: `BP/aim_assist/presets/*.json` (`minecraft:aim_assist_preset`: `identifier`, `item_settings`, `default_item_settings`, `hand_settings`, `exclusion_list`, `liquid_targeting_list`; format 1.21.50~1.21.110) and `BP/aim_assist/categories/categories.json` (`minecraft:aim_assist_categories`), and the camera preset `aim_assist.preset`. You cannot create new categories with JSON (only `minecraft:bucket`, `empty_hand` and `default` can be overridden), so declare an empty category and in script `new AimAssistCategorySettings("ns:name")`, `setBlockPriorities`, `world.getAimAssist().addCategory(...)`, then `new AimAssistPresetSettings(id)`, `setItemSettings`, `addPreset` (category first, inside `system.run`; tested on 2.7.0-beta). The default preset is `minecraft:aim_assist_default`.
-- **Locator bar**: `player.locatorBar.addWaypoint(...)`, `getAllWaypoints()`, `LocationWaypoint`, `WaypointTexture.Circle`, `CustomTexture` (0.0~1.0 units, small textures). The most performant way to point at coordinates (action bar; a custom compass is an alternative). Vanilla player waypoints are only via game rules. A problem where a waypoint added in `playerSpawn` disappears after rejoining (suspected bug; store in a DP and re-add). Documentation: `https://stirante.com/script/server/2.8.0-beta.1.26.20-preview.23/classes/LocatorBar.html`
+- **Locator bar** markers use [`LocationWaypoint`](#hearthpin). Restore saved coordinates on the joining player's bar. If a marker is missing, check registration, facing and recent XP gain separately. For a [`CustomTexture`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/customtexture?view=minecraft-bedrock-stable), width and height are relative values from 0 to 1.
 
 Windows BDS 1.26.65.1 returned undefined immediately and two ticks after adding a ticking area at each of two different remote positions, one preload false and one true. At tick 40 both read as air. First availability and world startup were unmeasured. Script-issued commands added ten areas. The eleventh returned zero successes. Removing one allowed another addition. [Ticking area documentation](https://learn.microsoft.com/en-us/minecraft/creator/documents/tickingareacommand?view=minecraft-bedrock-stable)
 
 In two further runs, all loaded structure destinations initially contained zero tagged armor stands. With blocks excluded, excluding or including entities yielded zero or one stand respectively at placement tick, +1 and +5, while the destination gold block remained. Including only blocks replaced gold with stone in the placement tick and yielded zero stands.
+
+## Hearthpin
+
+**Save the destination and register it again when the player joins.** The [Hearthpin behavior pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md) remembers three places per player. It needs no resource pack or experimental features. Tested on Windows release 1.26.71.1 with stable `@minecraft/server` 2.12.0.
+
+![A cyan circle to the left, a pink star ahead and an orange square to the right](/img/design/addon-runtime/hearthpin/finalThree.png)
+
+| In-game command | Effect |
+| --- | --- |
+| `/hp:pin 1 10 10` | Set slot 1 to X 10, Z 10 in the current dimension. Slots 2 and 3 work the same way. |
+| `/hp:here 2` | Save the block the player occupies in slot 2. |
+| `/hp:seek 1` | Refresh the dots and show a turn hint, horizontal distance and X/Z once on the action bar. |
+| `/hp:unpin 2` | Remove only slot 2. |
+
+The pack stores the coordinates and dimension in player dynamic properties. It skips markers in other dimensions and lists the dimension and coordinates when queried. It treats one block as one meter and does not check terrain or plan a route. The one-time hint can replace other action bar messages.
+
+In version 1.0.1, changing just the third slot to [X 100000, Z 750000](/img/design/addon-runtime/hearthpin/farVisible.png) moved the pink star left. The hint read 8° left and 756637 m. Use the turn hint for [destinations behind you](/img/design/addon-runtime/hearthpin/finalTurn.png). The example limits each axis to −29999999 through 29999999. [Out-of-range coordinates and invalid slots](/img/design/addon-runtime/hearthpin/badInput.png) left the previous destination intact.
+
+The [third destination at −5, 24](/img/design/addon-runtime/hearthpin/moved.png) returned on [rejoin](/img/design/addon-runtime/hearthpin/restoredBar.png) and [after restarting the server](/img/design/addon-runtime/hearthpin/readAfterRestart.png). We kept the same pack UUID. The player dynamic property and the registered waypoint have separate lifetimes.
+
+### On rejoining a world
+
+The [`initialSpawn` flag](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerspawnafterevent?view=minecraft-bedrock-stable) refers to the first spawn after joining. It can be true again on the next connection. This control adds 10 to X and Z at the player's position 40 ticks after spawning. **It calculates a fresh target on each join.** To keep a home marker, save the destination separately.
+
+import Hearthpin from '@site/src/examples/Hearthpin.mdx';
+
+<Hearthpin />
+
+One Windows client connected eight times while a Windows dedicated server stayed up. All eight joins started at count 0. These are the [recorded observations](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hearthpin.json).
+
+| Join | Registration | Count, then 100 ticks later | Client |
+| --- | --- | --- | --- |
+| 1–3 | New instance after 40 ticks | 1 → 1 each | Visible on [first entry](/img/design/addon-runtime/hearthpin/bdsStart.png) and [rejoin](/img/design/addon-runtime/hearthpin/bdsSecond.png) |
+| 4 | Skip registration | 0 → 0 | [No bar](/img/design/addon-runtime/hearthpin/bdsSkipped.png) |
+| 5 | Register the instance from join 3 after 40 ticks | 1 → 1 | [Visible again](/img/design/addon-runtime/hearthpin/bdsReuse.png) |
+| 6 | Add inside the spawn callback | 1 → 1 | [Visible](/img/design/addon-runtime/hearthpin/bdsImmediate.png) |
+| 7–8 | New instance after 40 ticks, facing away | 1 → 1 each | On join 8, [turning away](/img/design/addon-runtime/hearthpin/bdsAway.png) hid the dot and [turning back](/img/design/addon-runtime/hearthpin/bdsFacing.png) at the same position restored it |
+
+The circle also appeared after saving and reopening a local world twice. Forty ticks was a test condition. Immediate registration worked on join 6. The best delay in other environments remains unknown. The checks did not establish why a separately reported marker stayed missing despite registration on every join.
+
+### Registered but missing from the screen
+
+- **Face the destination.** This renderer wraps the difference between two bearings and skips the marker at a magnitude of about 60° or more. With a stationary target 20 blocks down +Z, the dot remained at a commanded yaw of [60°](/img/design/addon-runtime/hearthpin/at60.png) and vanished at [60.01°](/img/design/addon-runtime/hearthpin/above60.png). In the other direction it appeared at −59.99° and vanished at −60°. The commanded yaw and the computed floating-point angle can differ at the boundary.
+- **Wait after gaining XP.** In a survival test, [about four seconds](/img/design/addon-runtime/hearthpin/gain4.png) after one XP point the bar still showed XP. At [about 5.1 seconds](/img/design/addon-runtime/hearthpin/gain5.png) the dot had returned. These samples do not establish an exact duration.
+- **Check object identity.** Adding an already registered instance to the same bar raised `WaypointAlreadyExists`. Adding another instance at the same coordinates raised the count to two but the dots overlapped. Setting `isEnabled = false` on one left the count at two.
+- [`playerWaypoints`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/locatorbar?view=minecraft-bedrock-stable) controls automatic markers for vanilla players. The custom location remained visible with [off](/img/design/addon-runtime/hearthpin/ruleOff.png) and [everyone](/img/design/addon-runtime/hearthpin/ruleEveryone.png).
+
+### Start with a hidden marker
+
+**Register the marker when it should appear.** To prepare one earlier, keep the object separately or use the sequence verified on this dedicated server. Add it enabled and then set `pin.isEnabled = false` in the same callback. In the controls below, one pack owned the white circle and another owned the orange square. Each order was tested three times with new instances.
+
+| Order | Script value after the callback | First visibility received | Screen |
+| --- | --- | --- | --- |
+| Disable before adding | `false` | `true` | [White dot visible](/img/design/addon-runtime/hearthpin/preHidden.png) |
+| Add and immediately disable | `false` | `false` | [Only the orange square](/img/design/addon-runtime/hearthpin/postHidden.png) |
+
+In the first case, writing `false` again left the dot visible. Enabling and then disabling it hid the dot. Removing and re-adding the disabled object made the dot reappear. Review the order on re-registration too.
+
+With the second order, [moving the hidden point](/img/design/addon-runtime/hearthpin/silentMove.png) and enabling it [showed it at the new location](/img/design/addon-runtime/hearthpin/showAfterMove.png). The samples cannot exclude a brief flash. See the [procedure and sampling method](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md).
+
+### Two packs on one bar
+
+With the regular pack's orange marker still present, a second behavior pack registered 256 markers. Its `count` and `getAllWaypoints().length` both reached 256. The next registration raised `WaypointLimitExceeded`. Disabled objects occupied slots. Calling `removeAllWaypoints()` in the second pack [left the orange square in place](/img/design/addon-runtime/hearthpin/afterBatchClear.png). For features in a single pack, keep individual references and call `removeWaypoint(pin)`.
+
+The tests used one Windows release client. Simultaneous players, dimension round trips, mobile clients, Preview and Realms remain untested.
 
 ## Reading saved ticking areas after a restart
 
@@ -386,7 +531,7 @@ These observations came from two isolated worlds on Windows BDS 1.26.65.1 with s
 
 - With the float range written as `[0.0, 1.0]` in JSON, eight newly spawned entities per world returned differing defaults from `math.random(0, 1)`. The fixed control was always 0.5. In the pilot the loader rejected integer literals in the float range.
 - After 20 ticks the gravity-enabled custom entity had fallen from Y=206 to Y=200. The gravity-disabled custom control and vanilla end crystal stayed at Y=206. A change to the end crystal definition was outside the test.
-- A pig given `applyKnockback({x: 0.4, z: 0}, 0.3)` moved about +0.16 on X and +0.30 on Y by the next tick. A zero vector and zero vertical value left the control in place. Both immediate velocity reads were zero. This verifies the input form on the stable API. [Microsoft Learn Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
+- A pig given `applyKnockback({x: 0.4, z: 0}, 0.3)` moved about +0.16 on X and +0.30 on Y by the next tick. A zero vector and zero vertical value left the control in place. Both immediate velocity reads were zero. This verifies the input form on the stable API. See [repeated calls and resistance](./events.mdx#pulling-a-mob-with-an-item). [Microsoft Learn Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback)
 
 Load `addons/re12-probes/fixtures/entity-api-controls` in a dedicated world and run `scriptevent re12:batch`. Raw results are in `addons/re12-probes/results/bds-entity-api-controls-1-26-65-1.json`.
 
@@ -650,6 +795,37 @@ At Y=200.5, all 13 sampled interior columns filled. At Y=201, the nearest block 
 ### Structure rotation and stair direction states
 
 Two dedicated worlds on Windows BDS 1.26.70.3 saved an oak stair and its east-adjacent gold block as a two-cell in-memory structure. `StructureManager.place` placed it at empty destinations with no rotation and with 90, 180, and 270 degree rotations. The stair's `weirdo_direction` read back as 0, 2, 1, and 3, respectively. `upside_down_bit` remained `false`. With no rotation and with 90 degrees, the stair occupied the placement origin and gold was at +X and +Z, respectively. With 180 and 270 degrees, gold occupied the origin and the stair was at +X and +Z, respectively. This result covers state and coordinate readback for the tested 2-wide, 1-deep structure.
+
+import PlumbPlace from '@site/src/examples/PlumbPlace.mdx';
+
+### Aligning a rotated structure
+
+To place the same shop on opposite sides of a road, **choose the doorway's destination and subtract the rotated offset of the doorway**. In these runs, `location` in [`StructureManager.place`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structuremanager?view=minecraft-bedrock-stable) was the minimum X, Y and Z corner of the box **after** rotation. A different block can land at that corner on each turn.
+
+![From left to right, 0, 90, 180 and 270 degrees. With the same minimum corner in each plot, only the last yellow doorway meets the white diamond.](/img/rendering/plumb/board-min.png)
+
+Let `W = structure.size.x` and `D = structure.size.z`. Count `(x,y,z)` in blocks from the minimum corner of the source, starting at zero. With north up, +X points right and +Z points down. The vertical offset stays `y`.
+
+| [StructureRotation](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structurerotation?view=minecraft-bedrock-stable) | New width × depth | Doorway X, Z offset |
+| --- | --- | --- |
+| `None` | W × D | `x, z` |
+| `Rotate90` | D × W | `D - 1 - z, x` |
+| `Rotate180` | W × D | `W - 1 - x, D - 1 - z` |
+| `Rotate270` | D × W | `z, W - 1 - x` |
+
+The yellow cell `(1,0,2)` in a 4×1×3 structure moves to `(0,0,1)` at 90°. To put it at `(-3,92,-5)`, place at `(-3,92,-6)`. The opposite corner is `(-1,92,-3)`. Each inclusive endpoint equals `min + size - 1`.
+
+![Subtracting the rotated doorway offset puts all four yellow cells under their white diamonds.](/img/rendering/plumb/board-pin.png)
+
+Use inclusive `plot.min` and `plot.max` coordinates. Copy [the geometry helpers](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/plumb/placement.mjs) to `placement.js`. Pass `anchor` as `{ local, target }`, both integer block positions. Omit it to [center the footprint](/img/rendering/plumb/board-center.png). If a horizontal margin has an odd number of spare cells, the extra cell goes to +X or +Z.
+
+<PlumbPlace />
+
+Call this in a writable phase for a small empty plot. It throws before placement if the box crosses a boundary or contains an occupied cell. Reads in unloaded chunks can also fail. For a batch, check every plot before writing any of them. Each call here checks one plot.
+
+**Measured scope.** Windows release 1.26.71.1 on local flat worlds with experiments off and stable `@minecraft/server` 2.12.0. We placed solid two-layer structures 128 times each with `createEmpty` and `createFromWorld`. Squares, rectangles, single rows, negative coordinates, crossings of zero and fractional inputs accounted for 5,424 cells. Their materials and positions matched the calculation immediately and two ticks later. `(-8.75,-23.75,-9.75)` gave minimum coordinates `(-9,-24,-10)`. Apply `Math.floor` to each player coordinate before planning. Mirrors, entities, animated placement and remote clients were outside the test.
+
+[Particle preview and reproduction steps](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/plumb) · [Coordinates at 90°](/img/rendering/plumb/preview-bounds-90.png) · [Placement log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/plumb-content.txt) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/plumb.md)
 
 ### A legacy block item in a structure chest
 

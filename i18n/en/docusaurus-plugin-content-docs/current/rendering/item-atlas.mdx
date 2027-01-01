@@ -1,0 +1,137 @@
+---
+title: Drawing item icons on entities and particles
+description: How to use atlas.items, which holds the item textures, on client entities and particles. Overriding breaking_item_icon to draw the icon of an item ID sent by a server without knowing its UV, what blocks and items with models look like, and when UVs change with packs and graphics mode
+sidebar_position: 5.85
+sources: [private-research]
+---
+
+# Drawing item icons on entities and particles
+
+Block textures have `atlas.terrain`, and item textures have `atlas.items`. It works as a texture for client entities and particles. Unlike for blocks, no Molang query was found that reports an item's UV, so the first choice is how to get the UV.
+
+| Goal | Method | UV | Conditions |
+| --- | --- | --- | --- |
+| Draw any item by ID | [Server packet and `breaking_item_icon`](#any-item-by-id) | Filled in by the engine | A server that can send packets, particles only |
+| Draw a few fixed items | Register their PNGs on the entity or particle | Not needed | You must know the texture paths |
+| Pick from the atlas yourself | [Write the UV as numbers](#fixed-uvs) | Written by hand | Breaks when the packs or the graphics mode change |
+| Draw in 3D as in the inventory | [An invisible entity holding a block](./block-ghosts.mdx#held-block-and-a-color-box) | Not needed | Confirmed with blocks. Shields and heads were not measured |
+
+Measured on Windows 1.26.71.1 with one player (2027-01-01). Mobile, consoles, ray tracing and players with other global packs were not measured.
+
+## Any item by ID
+
+When a server sends the item break particle as a `LevelEvent` packet, the engine fills the emitter variables with that item's UV. Overriding the vanilla particle in a resource pack lets you draw the whole icon in place of the fragments `{measured}`.
+
+| Packet field | Value |
+| --- | --- |
+| `EventType` | `0x4000 \| 14` |
+| `EventData` | `item runtime ID << 16` |
+| `Position` | Where to draw |
+
+With gophertunnel it looks like this. The runtime ID is the one in the item list that the server sent to the client.
+
+```go
+c.WritePacket(&packet.LevelEvent{
+	EventType: packet.LevelEventParticleLegacyEvent | 14,
+	Position:  pos,
+	EventData: runtimeID << 16,
+})
+```
+
+`particles/breaking_item_icon.json`:
+
+```json
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "minecraft:breaking_item_icon",
+      "basic_render_parameters": { "material": "particles_alpha", "texture": "atlas.items" }
+    },
+    "components": {
+      "minecraft:emitter_rate_instant": { "num_particles": 1 },
+      "minecraft:emitter_lifetime_once": { "active_time": 1 },
+      "minecraft:emitter_shape_point": { "offset": [0, 0, 0] },
+      "minecraft:particle_lifetime_expression": { "max_lifetime": 5 },
+      "minecraft:particle_appearance_billboard": {
+        "size": [0.35, 0.35],
+        "facing_camera_mode": "lookat_xyz",
+        "uv": {
+          "texture_width": 1,
+          "texture_height": 1,
+          "uv": ["variable.emittertexturecoord.u", "variable.emittertexturecoord.v"],
+          "uv_size": ["variable.emittertexturesize.u", "variable.emittertexturesize.v"]
+        }
+      }
+    }
+  }
+}
+```
+
+For block items the engine uses `minecraft:breaking_item_terrain` with the same packet. Add a second file with the same contents, that `identifier`, and `atlas.terrain` as the `texture` `{measured}`.
+
+- The pack sets the lifetime, size, count and motion. The overridden effect also appears when eating food and when a snowball, egg or splash potion hits `{measured}`.
+- Spawning this particle directly with `/particle` or the script method `spawnParticle` leaves the UV variables empty, and nothing is drawn `{measured}`.
+- No icon was visible with `iconcrack` in a custom projectile's `particle_on_hit`, or when a tool broke from wear `{measured}`.
+- The apple, diamond sword, elytra, nether star and iron ingot appeared in both Fancy and Vibrant Visuals. The blocks and items with models below were measured in Fancy only.
+
+### Blocks and items with models
+
+One texture is drawn flat. The 3D model is not drawn `{measured}` (Fancy).
+
+![Particles drawn by a server from item IDs, in Fancy. From the top row: oak stairs, glass, chest, furnace / oak sapling, ladder, shield, trident / trapped chest, bell, brewing stand, campfire / oak boat, minecart, iron helmet, leather tunic / water bucket, redstone dust, repeater, beacon](/img/rendering/item-atlas/items-by-id.jpg)
+
+| Item | Result |
+| --- | --- |
+| Stone, grass block, oak log, glass, chest, furnace, shulker box, cactus, oak leaves | One face of the block texture |
+| Oak stairs, oak fence | The planks texture, without the shape |
+| Torch, poppy, oak sapling, ladder | The flat block texture |
+| Trident, bow, crossbow, spyglass, mace, bed, door, sign, boat, armor stand, bell, campfire | The icon |
+| Shield | The unfolded model texture on white |
+| Banner | The oak sign picture |
+| Beacon, conduit | Part of the block texture. Only the glass of the beacon is visible |
+| Decorated pot | A plain brick-colored texture |
+| Leather tunic | Gray, without the dye color |
+| Skeleton skull, player head, dragon head | Nothing |
+
+## Fixed UVs
+
+An entity picks one cell of the atlas with a material that has `USE_UV_ANIM` and `uv_anim` in the render controller. A particle uses `uv` and `uv_size`. Both are drawn in Fancy and Vibrant Visuals `{measured}`.
+
+```json
+"ai_cell:entity_alphatest": { "+defines": ["USE_UV_ANIM"] }
+```
+
+```json
+"textures": { "default": "atlas.items" }
+```
+
+```json
+"uv_anim": {
+  "offset": ["q.property('ai:u')", "q.property('ai:v')"],
+  "scale": ["q.property('ai:w')", "q.property('ai:h')"]
+}
+```
+
+16x16 textures sit 18 pixels apart with a 1-pixel margin on every side. The top left of column c, row r (from 0) is `(1 + 18c, 1 + 18r)`. Divide it by the width and height of the atlas to get the UV. The cells follow the character order of the keys in `item_texture.json`, with pack keys and vanilla keys sorted together `{measured}`.
+
+The same numbers therefore point at another item when the packs or settings change `{measured}`.
+
+| Change | Result |
+| --- | --- |
+| One 16x16 texture added | Items after that key move by one cell |
+| 100 16x16 textures added | Items after them move by 100 cells |
+| 700 16x16 textures added | The atlas grows from 512x1024 to 1024x1024 and U values halve |
+| One 64x64 texture added | The 16x16 cells stay. Larger textures go to the end |
+| An existing texture replaced with a 32x32 one | Its cell goes to the end and the rest move back by one |
+| An existing path added under another key | No new cell. The texture takes the place of the key that sorts first |
+| Fancy changed to Vibrant Visuals | The atlas becomes 1024x1024 and PBR cells follow the vanilla textures |
+
+A key that starts with `!`, such as `!0_apple`, goes to the first cells, and in the tested packs adding more textures did not move it. Coordinates in Vibrant Visuals differ from Fancy, so each graphics mode needs its own values `{measured}`. If the pack draws only a fixed set of textures, registering the PNGs directly avoids these conditions.
+
+## Limits
+
+- No query for item UVs was found in the strings of the Windows 1.26.71.1 executable. Only `query.surface_particle_texture_coordinate` and `query.surface_particle_texture_size`, which are for blocks, are there `{code (binary)}`.
+- After a pack change, the whole item atlas came out magenta and black on three joins. Joining again fixed it `{measured}`. The cause is unknown.
+
+The test conditions and JSON are in `native-notes/item-atlas.md` in the repository.

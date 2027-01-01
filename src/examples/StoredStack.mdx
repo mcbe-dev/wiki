@@ -1,0 +1,28 @@
+```js
+import { StructureSaveMode, world } from "@minecraft/server";
+
+// Snapshot one dedicated, loaded barrel in a writable tick.
+export function snapshotBarrel(dim, pos, id, key) {
+  const sm = world.structureManager;
+  if (sm.get(id) || world.getDynamicProperty(key) !== undefined) {
+    throw new Error("Use a new structure ID and reference key");
+  }
+  if (dim.getBlock(pos)?.typeId !== "minecraft:barrel") {
+    throw new Error("Expected a loaded barrel");
+  }
+  sm.createFromWorld(id, dim, pos, pos, {
+    includeBlocks: true, includeEntities: false, saveMode: StructureSaveMode.World
+  });
+  if (!sm.get(id)) throw new Error("Snapshot missing");
+  world.setDynamicProperty(key, id);
+}
+
+// Makes a copy. Reserve the destination until you have verified its contents.
+export function copyBarrel(dim, destination, key) {
+  const sm = world.structureManager;
+  const id = world.getDynamicProperty(key);
+  if (typeof id !== "string" || !sm.get(id)) throw new Error("Missing snapshot");
+  if (!dim.getBlock(destination)?.isAir) throw new Error("Need a loaded, empty block");
+  sm.place(id, dim, destination, { includeBlocks: true, includeEntities: false });
+}
+```

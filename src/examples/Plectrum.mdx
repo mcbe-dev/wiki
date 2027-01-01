@@ -1,0 +1,20 @@
+```javascript title="BP/scripts/main.js"
+import { world } from '@minecraft/server';
+
+function playMaceCue({ player, itemStack }) {
+  if (itemStack?.typeId !== 'minecraft:mace') return;
+  return player.playSound('note.pling', { volume: 0.25, pitch: 1.3 });
+}
+
+// A restored selection can arrive before the first spawn.
+const ready = new Set();
+world.afterEvents.playerSpawn.subscribe(({ player }) => {
+  ready.add(player.id);
+});
+world.afterEvents.playerLeave.subscribe(({ playerId }) => {
+  ready.delete(playerId);
+});
+world.afterEvents.playerHotbarSelectedSlotChange.subscribe(event => {
+  if (ready.has(event.player.id)) playMaceCue(event);
+});
+```

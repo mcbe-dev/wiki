@@ -11,6 +11,10 @@ sources:
   - lkd-space
 ---
 
+import Foothold from '@site/src/examples/Foothold.mdx';
+import Shaftline from '@site/src/examples/Shaftline.mdx';
+import Stepcast from '@site/src/examples/Stepcast.mdx';
+
 ## 엔티티와 플레이어
 
 `Entity`는 월드 안의 모든 개체이고 `Player`는 그 하위 클래스다. 엔티티의 기능은 컴포넌트로 나뉘어 `entity.getComponent("minecraft:health")`처럼 접근하며, 컴포넌트가 없으면 `undefined`다. 2.x에서는 엔티티가 무효(`isValid === false`)일 때 `getComponent`가 예외를 던지므로 지연 실행 안에서는 `isValid`를 먼저 확인한다(출처: ms-learn, `v2-overview.md`).
@@ -40,6 +44,195 @@ for (const skeleton of overworld.getEntities({ type: "minecraft:skeleton" })) {
 
 엔티티를 제거하고 한 틱 뒤, 방어구 거치대에서 `isValid`는 `false`였고 `id`와 `typeId`는 여전히 읽혔다. `location`, `nameTag`, `dimension`은 각각 `InvalidEntityError`를 던졌다. 엔티티를 나중에 다시 사용할 때는 유효성을 다시 확인한다. [Entity API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable).
 
+## 텔레포트 전에 경로 검사하기
+
+플레이어의 돌진이나 구르기를 만들 때 `tryTeleport`가 `true`를 반환해도 앞이 뚫려 있거나 발밑이 안전하다는 보장은 없다. 출발점부터 도착점까지 발판과 몸이 들어갈 공간을 먼저 검사한다. [공식 문서](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#tryteleport)는 블록과 겹치면 이동이 실패할 수 있다고 설명하며 [`checkForBlocks`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable#checkforblocks)는 이동 후의 블록을 대상으로 한다.
+
+`{실측}` Windows 정식판 1.26.71.1의 로컬 생존 월드에서 실험 기능을 끄고 BP·RP 한 쌍과 `@minecraft/server` 2.12.0을 사용했다. 발 위치 `(0.5, 64, 0.5)`에서 `(0.5, 64, 2.5)`로 이동할 때 도착점의 주황색 콘크리트 높이를 바꿨다. 각 시도 직후 반환값과 좌표를 읽고 같은 틱에 출발점으로 돌렸다.
+
+| 도착점에 둔 블록 | 플레이어 | 갑옷 거치대 | 돼지 |
+| --- | --- | --- | --- |
+| 없음 | 성공 | 성공 | 성공 |
+| 발 위치 Y=64 | 성공 | 거절 | 거절 |
+| 머리 높이 Y=65만 | 성공 | 거절 | 성공 |
+| Y=64–65 두 칸 | 성공 | 거절 | 거절 |
+| Y=66만 | 성공 | 성공 | 성공 |
+
+`checkForBlocks: true` 단독, `keepVelocity: false` 추가, 같은 차원을 `dimension`으로 지정한 경우 모두 위 결과였다. 성공은 `true`와 Z=2.5, 거절은 `false`와 Z=0.5였다. 플레이어는 자유 카메라로 아이템을 들었을 때와 카메라를 해제하고 빈손일 때 모두 성공했다. `checkForBlocks: false` 또는 옵션 생략 시에는 표의 모든 조합이 성공했다. [이 빌드의 네이티브 분기](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/foothold.md)에서도 플레이어로 해석되는 경로는 블록 검사 호출을 건너뛴다.
+
+**12틱 뒤에는 어디에 있을까?** 별도 대조에서는 플레이어를 돌려놓지 않았다. `checkForBlocks: true`와 `keepVelocity: false`를 함께 썼고 네 경우 모두 즉시 `true`였다.
+
+| 두 칸 벽 너머 | 두 칸 벽 안 | 발판 한 칸 제거 | 머리 높이에만 블록 |
+| --- | --- | --- | --- |
+| ![벽 건너의 흰 칸에 선 플레이어](/img/design/addon-runtime/foothold/probe-through.png) | ![주황 벽 안에 옮긴 뒤 옆으로 밀린 플레이어](/img/design/addon-runtime/foothold/probe-inside.png) | ![착지점에서 한 칸 내려간 플레이어](/img/design/addon-runtime/foothold/probe-float.png) | ![공중 블록 아래 엎드린 플레이어](/img/design/addon-runtime/foothold/probe-head.png) |
+| Z=2.5 유지 | Z=1.5에서 2.207 또는 2.257로 밀림 | Y=64에서 63으로 하강 | 발 좌표 유지, 엎드린 자세 |
+
+[구르기·넘기·벽 오르기](./events.mdx#roll-vault-and-climb) 예제는 아래 함수로 안전하게 통과할 수 있는 직선 구간만 고른다. `read(x, y, z)`는 `dimension.getBlock({ x, y, z })?.typeId`를 반환하고 `start`는 지상에 있던 발 좌표다. `axis`에는 `player.getViewDirection()`을 전달한다. 판정 결과가 `roll`, `vault`, `climb` 중 하나일 때만 이동을 시작한다. 읽기 실패나 예외가 나면 중단한다.
+
+<Foothold />
+
+검사 폭은 이 예제에서 정한 중심 좌우 0.38칸이다. 앞뒤로는 블록 중심에서 0.1칸 안에 서야 한다. 반 블록, 울타리, 액체와 미등록 블록을 모두 거절하며 다른 엔티티와의 충돌은 검사하지 않는다. 원격 서버, 다른 빌드, 청크를 넘는 장거리 이동은 확인하지 않았다. [틱별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [재현 방법](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## 원목까지 견인하고 공중에서 줄 풀기
+
+**도착은 원목과 발 위치로 확인한다.** 견인 도중 `isOnGround` 하나로 줄을 풀어도 되는지 판정하면 추락 피해를 받을 수 있다. 착지했는데도 이탈로 판정한 경우도 있었다.
+
+| 원목을 조준한 뒤 사용 | 줄을 감는 동안 | 반대편에서 내려다본 출발점 |
+| --- | --- | --- |
+| ![검정과 노랑 사이의 원목을 조준](/img/rendering/shaftline/mine.png) | ![원목 위로 뻗은 주황색 줄](/img/rendering/shaftline/reel.png) | ![도착한 원목 위에서 내려다본 갱도](/img/rendering/shaftline/arrival.png) |
+
+[갱도 견인기 예제](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/shaftline)에서는 `/give @s shaft:reel`로 도구를 받고 땅 위에 서서 참나무·가문비나무·짙은 참나무 원목을 조준한다. 껍질을 벗긴 종류도 허용한다. 사용하면 원목의 윗면 중앙으로 이동한다. 웅크리거나 다른 슬롯을 선택하면 멈춘다.
+
+영문 작업대 검색창에서 `shaft`를 찾으면 철 주괴 2개, 구리 주괴 2개, 실 1개로 만들 수 있다. 처음에는 제작 결과가 `item.shaft:reel`로 표시되고 검색해도 나오지 않았다. `minecraft:display_name`에 번역 키를 지정한 뒤 [검색과 재료 자동 배치](/img/rendering/shaftline/craft.png)를 확인했다.
+
+1. 발보다 1.62칸 위에서 시선 방향으로 블록 레이를 쏜다. 처음 맞은 블록이 대상 원목이어야 한다. 수평 거리가 2칸 이상이고 높이 차가 8칸 이내이며 도착점까지 직선거리가 14칸 이내여야 한다.
+2. 높은 쪽보다 0.12칸 위에서 모서리를 넘도록 경로를 꺾는다. 이동할 각 선분과 블록의 교차를 검사한다. 이때 블록의 범위를 수평으로 0.33칸, 아래로 1.84칸 늘려 발 좌표가 지나가면 몸이 닿는 곳까지 포함한다.
+3. 출발 전에 경로 전체를 검사한 뒤 매 틱 다음 구간과 착지 공간, 원목 종류를 다시 확인하고 최대 0.42칸씩 `tryTeleport`한다. 마지막 이동 다음 틱에 목표 중심까지 거리 0.15칸 이내, 발 높이 오차 0.01칸 이내인지 확인한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, BP·RP 한 쌍, `@minecraft/server` 2.12.0, 마우스와 키보드에서 시험했다.
+
+| 조건 | 결과 |
+| --- | --- |
+| 수평 9칸, 위로 6칸 또는 아래로 6칸 | 각각 30번 이동해 도착했다. 대각선의 껍질 벗긴 짙은 참나무 원목도 30번 이동했다. |
+| 발 높이에 참나무 반 블록 배치 | 아래쪽 반 블록은 24번 이동해 도착했다. 같은 칸의 위쪽 반 블록과 계단은 출발 전에 멈췄다. |
+| 돌벽, 돌 표적, 착지점의 낮은 천장, 중간 돌출부, 거리 초과 | 다섯 조건 모두 한 번도 이동하지 않았다. |
+| 이동 중에 벽 추가, 원목 제거 | 각각 18회, 14회 이동한 뒤 멈췄다. 추가된 벽은 Z=6에서 시작했고 발 중심은 Z=5.522였다. |
+
+### 공중에서 지면 플래그 확인하기
+
+`{실측}` 평지에서 Y=64에서 69로 한 번 옮겼다. 발밑은 공기였지만 직후와 1·2틱 뒤에도 `isOnGround`가 참이었다. 3틱 뒤 Y=68.922에서 거짓이 됐다. 반대로 원목 위 `(0.5, 69, 9.5)`에서는 정확히 도착하고도 판정 순간에는 거짓이었다. [이 빌드의 읽기 함수](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shaftline.md)는 지면 플래그를 조회한다. 이 지연을 일정한 틱 수로 가정하지 않는다.
+
+중단 시에는 지면 플래그와 발밑 블록의 윗면을 함께 확인한다. 아래의 [`shape`](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/route.js)는 공기면 값을 반환하지 않고 다른 블록은 칸 안에서 차지하는 높이의 하한과 상한을 반환한다. 예를 들어 아래쪽 반 블록은 `[0, 0.5]`다.
+
+<Shaftline />
+
+`{실측}` 17회 이동한 뒤 Y=69.202에서 슬롯을 바꿨다. 처음에는 지면 플래그가 참이라 보호를 건너뛰어 체력이 20에서 18로 줄었다. 발밑도 검사해 느린 낙하 160틱을 적용하자 체력 20으로 착지했다. 적용 직후 효과를 없앤 대조에서는 다시 낙하 피해 2가 발생했다.
+
+예제는 기존 느린 낙하 효과를 연장하지 않는다. 참나무·가문비나무·매끄러운 돌 반 블록만 위아래를 나누며 계단과 알 수 없는 모양은 한 칸으로 본다. 엔티티 충돌, 특수 블록의 돌출부, 효과가 끝날 만큼 깊은 수직갱, 터치와 원격 서버는 검증하지 않았다.
+
+[틱별 위치·피해 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shaftline.json) · [재현 절차와 속도 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/README.md)
+
+## 시선 방향으로 계단을 따라 이동하기
+
+**플레이어 중심에서 아래로 쏜 레이 하나로는 계단 위의 발 높이를 결정할 수 없다.** 시선은 진행 방향을 고르는 데 쓰고, 높은 단이 몸의 앞뒤에 닿는지 따로 검사한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, BP·RP 한 쌍, `@minecraft/server` 2.12.0, 키보드와 마우스에서 확인했다. Y=64에 둔 직선 참나무 계단 위로 플레이어를 옮긴 뒤 15틱 기다렸다. 네 방향 모두 아래와 같았다.
+
+| 낮은 끝에서 높은 쪽으로 잰 위치 | 수직 하향 레이의 `faceLocation.y` | 광선이 닿은 면의 Y | 멈춘 발의 Y |
+| --- | --- | --- | --- |
+| 0.10 | 0.5 | 64.5 | 64.5 |
+| 0.19 | 0.5 | 64.5 | 64.5 |
+| 0.21 | 0.5 | 64.5 | **65** |
+| 0.90 | 0 | 65 | 65 |
+
+`weirdo_direction` 값 0·1·2·3의 높은 쪽은 각각 +X·−X·+Z·−Z였다. 아래 함수는 같은 X·Z에서 수직으로 쏜 레이의 결과와 발 위치를 받는다. 예제는 직선 참나무 계단 한 칸에서 몸의 반폭을 0.30으로 가정해 표를 재현한다. 정확히 0.20인 경계와 다른 블록에 걸친 경우는 이 식으로 검증하지 않았다.
+
+<Stepcast />
+
+### 윗면 좌표가 0인 경우
+
+`{실측}` Y=64와 −20에서 돌과 위쪽 반 블록의 윗면에 수직으로 레이를 쏘면 `face`는 `Up`, `faceLocation.y`는 0이었다. 아래쪽 반 블록은 0.5였다. [이 빌드의 BlockRaycastHit 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/stepcast.md)에는 `modff`로 소수부만 취한 뒤 부호를 지우는 경로가 있다. 1의 소수부는 0이다. 위 보정은 시험한 윗면에만 쓴다. 블록 상호작용 이벤트나 다른 면에 일괄 적용하지 않는다.
+
+### 통과할 수 있는 여섯 칸 찾기
+
+[갱도 발걸쇠](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/stepcast)는 블록 중앙에 서서 동서남북 중 한쪽을 보고 `/give @s stair:stride`로 받은 도구를 사용하면 작동한다. 실험판은 지형을 바꾸므로 새 시험 월드에서만 실행한다.
+
+| 직선 계단 진입 | 도착 후 돌아본 모습 | 천장에 막힌 경로 |
+| --- | --- | --- |
+| ![계단을 향해 선 모습](/img/rendering/stepcast/approach.png) | ![계단 위에서 내려다본 출발점](/img/rendering/stepcast/summit.png) | ![머리 높이에 블록이 있어 거절됨](/img/rendering/stepcast/refused.png) |
+
+1. [경로 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/path.js)는 진행 축과 높이를 반 칸 단위로 나눈다. 이동할 0.25칸마다 중심 앞뒤 0.32칸과 겹치는 발판의 가장 높은 면을 고른다. 반폭에 여유를 조금 두고, 중심 아래에도 발판이 있어야 한다.
+2. 한 번에 반 칸까지만 오르내린다. 오를 때는 먼저 위로, 내려갈 때는 먼저 앞으로 이동한다. 각 구간에서 머리까지 두 칸을 비운다. 두 칸을 확보하지 못하면 멈춘다.
+3. 이동 전 경로 전체와 매 틱 다음 구간을 다시 검사한다. 경로를 막는 지형 변화가 생기거나 도구를 바꾸거나 웅크리면 중단한다.
+
+`{실측}` 직선 참나무 계단 3단을 네 방향으로 왕복한 8건 모두 여섯 칸을 24틱에 이동했다. 가문비나무·석재 벽돌 계단도 올라갔다. 벽, 한 칸 높이의 턱, 머리 높이의 돌, 통로의 구멍, 계단 뒷면과 옆면, 뒤집힌 계단과 바깥 모퉁이에서는 출발하지 않았다. 이동 도중 Z=4에 벽을 세우면 Z=3.5에서, 발판을 없애면 Z=3.75에서 멈췄다.
+
+35조건 중 도착 16건, 사전 거절 15건, 중단 4건이었다. 벽과 웅크리기 조건은 각각 한 번씩 도구 이벤트가 기록되지 않아 다시 시험했다. 이 두 입력과 중단 키를 보내지 못한 한 번은 집계에서 제외했다.
+
+이동 거리와 정렬 조건, 모퉁이 거절은 이 예제의 선택이다. 지정한 블록만 다루며 비스듬한 경로, 다른 엔티티와의 충돌, 탈것, 모바일과 원격 멀티플레이는 검증하지 않았다.
+
+[높이와 레이 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast-heights.json) · [이동 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast.json) · [시험 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/README.md)
+
+## 좌표 입력창으로 차량과 승객 함께 옮기기
+
+**승객이 탄 본체에 한 번만 [`tryTeleport`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#tryteleport)를 호출한다.** 플레이어에게 호출하면 혼자 내린다. [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable)으로 본체를 찾고 [`getRiders()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityrideablecomponent?view=minecraft-bedrock-stable)로 동승자를 확인한다. [`ModalFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformdata?view=minecraft-bedrock-stable)를 닫을 때까지 시간이 흐르므로 제출 후에도 리모컨, 본체 ID와 승객 ID를 다시 확인한다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0. 2인승 차량에 플레이어와 소포 엔티티를 하나씩 태웠다. 출발점은 (0.5, 64, 0.5), 도착점은 (10.5, 64, 0.5)다.
+
+| 이동 대상 | 호출 직후 | 다음 틱 |
+| --- | --- | --- |
+| 운전자만 | 운전자만 하차해 도착 | 차량과 소포는 출발점에 남음 |
+| 소포만 | 소포만 하차해 도착 | 차량과 운전자는 출발점에 남음 |
+| 차량에 `teleport`, `tryTeleport` 또는 `tp @s` | 차량 X는 10.5, 두 승객 X는 −0.16과 1.16. 두 탑승 연결은 유지 | 두 승객 X도 9.84와 11.16으로 변경 |
+
+| 운전자만 옮겼을 때 | 본체만 옮겼을 때 |
+| --- | --- |
+| ![주황색 바닥에 운전자가 혼자 서 있고 차량과 소포가 왼쪽에 남았다.](/img/design/addon-runtime/waycar/pilot-only.png) | ![운전자와 소포를 태운 채 오른쪽에 도착한 차량.](/img/design/addon-runtime/waycar/car-only.png) |
+
+**[`checkForBlocks`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable)만으로 승객의 머리 공간까지 확인할 수 없었다.** Y 64에 돌출된 블록은 차량 이동을 막았다. Y 66에만 천장을 둔 경우에는 `true`를 반환하고 운전자의 머리가 천장과 겹쳤다. 예제는 [로드된 청크](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded)에서 도착지 3×3 바닥 전체가 허용한 블록인지, 그 위 세 칸이 공기인지, 도착 좌표 반경 3블록에 다른 엔티티가 없는지 먼저 검사한다.
+
+| 차량 검사만 통과한 낮은 천장 | 같은 좌표를 입력창에 넣은 결과 |
+| --- | --- |
+| ![붉은 천장이 운전자의 머리 위쪽과 겹쳤다.](/img/design/addon-runtime/waycar/roof.png) | ![차량이 출발점에 남고 위쪽 세 칸을 비워 달라는 안내가 뜬다.](/img/design/addon-runtime/waycar/rejected.png) |
+
+높이 64인 새 평지에 `/summon aw:waycar 0.5 64 0.5 0 0`으로 차량을 놓고 `/give @s aw:waypad`로 리모컨을 받는다. 빈손으로 차체를 우클릭해 탄 뒤 리모컨을 들고 공중을 우클릭한다. `10 64 0`을 입력하면 X와 Z를 블록 중심으로 맞춘다. Y는 발을 둘 공기 칸이다. 평평한 잔디나 돌 위에서 시험한다.
+
+![탑승자가 리모컨으로 연 좌표 입력창과 이동 버튼.](/img/design/addon-runtime/waycar/demo-open.png)
+
+import Waycar from '@site/src/examples/Waycar.mdx';
+
+[리모컨 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/waycar.js)에서 입력과 이동을 처리하는 부분이다. `crew`는 주손과 탑승자, `parse`는 정수 세 개, `landing`은 거리와 도착 지형을 확인한다.
+
+<Waycar />
+
+생존 모드에서 시연 팩으로 왕복했다. 별도 크리에이티브 시험에서는 음수 좌표와 두 칸 높은 석영 발판에도 도착했다. 입력 중 하차, 취소, 숫자 누락, 소포가 이미 있는 도착지는 이동하지 않았다. 예제는 오버월드 48블록 이내에서 운전자 한 명과 소포만 허용한다. 이 제한은 예제의 선택이다. 실제 플레이어가 여럿인 경우, 다른 차원과 원격 서버는 미측정이다.
+
+### addrider 형식 고르기
+
+[`minecraft:addrider` 문서](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_addrider?view=minecraft-bedrock-stable)는 구형 단일 표기의 하위 호환을 설명한다. **엔티티의 `format_version`을 확인한다.** 게임과 팩의 최소 엔진 버전은 고정하고 같은 소포 하나를 지정했다. `riders` 안의 원소는 `{ "entity_type": "aw:parcel" }`이다.
+
+| 엔티티 파일 형식 | `addrider.entity_type` | `addrider.riders` 배열 |
+| --- | --- | --- |
+| 1.21.120 | 소포 탑승 | 차량은 생성됐지만 10틱 뒤 빈 좌석. `riders`가 유효하지 않다는 오류 |
+| 1.21.130 | `entity_type` 폐기 오류로 차량 정의 거부 | 소포 탑승 |
+| 1.26.0부터 1.26.70까지 10씩 올린 8종 | 8종 모두 차량 정의 거부 | 8종 모두 소포 탑승 |
+
+시연 팩의 차량은 형식 1.26.70과 배열을 쓴다. 위 비교의 의도적인 오류는 별도 실험 월드에서만 발생시켰다. [재현과 팩 빌드](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#waycar) · [좌표, 폼 응답과 20가지 형식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/waycar.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/waycar.md)
+
+## 멀리 날아간 발사체 정리하기
+
+**발사할 때 원점과 틱을 기록하고, 관리하는 탄만 사거리 또는 수명에 도달한 첫 검사에서 지운다.** [`isValid`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#isvalid)는 스크립트로 다룰 수 있는지, [`isChunkLoaded`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded)는 지정 위치를 쓸 수 있는지 확인한다. 두 값이 각각 참과 거짓이어도 탄이 날고 있을 수 있고 멈춰 있을 수도 있다.
+
+| 위로 쏜 탄 | 수평으로 쏜 탄 |
+| --- | --- |
+| ![높이 제한을 지난 기본 탄을 선택자로 찾았다. 직후 조회한 Y는 511이다.](/img/design/addon-runtime/fuse/sky.png) | ![수평 경계의 기본 탄도 두 선택자 모두에 잡혔다. 타이머가 있는 두 발도 남아 있다.](/img/design/addon-runtime/fuse/boundary.png) |
+| Y=319에서는 위치 확인값이 참, 328에서는 거짓이었다. 400틱에는 1144, [나중에는 1267](/img/design/addon-runtime/fuse/higher.png)까지 올라갔다. | 50틱에 Z=80.5로 이동한 뒤 1017틱까지 그 자리에 머물렀다. 속도는 계속 +1.5였다. [플레이어가 다가가자](/img/design/addon-runtime/fuse/resume.png) 다시 움직여 Z=160에 도달했다. |
+
+`{실측}` Windows 정식 1.26.71.1, 로컬 크리에이티브 평지, 실험 기능 끔, 안정 `@minecraft/server` 2.12.0이다. 중력이 없고 공기 관성이 1인 [커스텀 발사체](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile?view=minecraft-bedrock-stable)를 Y=−56에서 쐈다. 위와 수평 모두 위치 확인값이 거짓인 동안 `/testfor`, `world.getEntity`와 계열 조회에서 찾았다. 특정 높이의 조회 실패를 청크 전체의 언로드로 단정하지 않는다. 경계 좌표는 월드 설정에 따라 달라질 수 있다.
+
+**시연 팩**은 [Signal Comet](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#fuse)의 BP와 RP를 함께 쓴다. 빈 곳에서 `/scriptevent aw:comet fast`를 위로 쏘고, `/scriptevent aw:comet slow`를 수평으로 쏜다. 표시한 거리는 탄을 생성한 곳부터 현재 위치까지의 직선거리다.
+
+| 사거리로 제거 | 수명으로 제거 |
+| --- | --- |
+| ![위로 쏜 탄이 16틱에 사거리 24블록으로 사라졌다.](/img/design/addon-runtime/fuse/range.png) | ![수평으로 천천히 날아간 탄은 80틱에 4블록 떨어진 곳에서 사라졌다.](/img/design/addon-runtime/fuse/time.png) |
+
+1. [발사 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-demo.js)에서 발사체의 소유자를 정하고 `track(entity, 24, 80)`을 호출한 다음 `shoot`한다. 이 예제는 `aw:fuse_guided`만 발사한다. 가까운 [바닥에 맞으면](/img/design/addon-runtime/fuse/floor.png) `remove_on_hit`으로 먼저 사라진다.
+2. [추적 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/fuse-core.js)는 `c`에 생성 좌표, 차원 ID, 시작 틱, 사거리와 수명을 담는다. 매 틱 표에 있는 탄만 검사한다. 아래 함수에 현재 차원 ID, 위치와 [`system.currentTick`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/system?view=minecraft-bedrock-stable#currenttick)을 넣고 이유가 있으면 `remove()`한다. 판정은 이산적이라 한 틱 사이에 사거리를 넘거나 먼저 충돌할 수 있다.
+
+import Fuse from '@site/src/examples/Fuse.mdx';
+
+<Fuse />
+
+3. 유효하지 않은 참조는 표에서 뺀다. 다시 로드되는 종류에는 탄에 저장한 동적 속성을 `entityLoad`에서 읽어 재검사한다. 시작 틱보다 현재 틱이 작아지면 만료시킨다. 이 시연판은 다시 쓸 필요가 없는 탄에 [`minecraft:transient`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transient?view=minecraft-bedrock-stable)도 넣어 저장에서 제외한다.
+
+**시간과 저장을 따로 확인했다.**
+
+- `dodaylightcycle false`에서 [`world.getAbsoluteTime()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/world?view=minecraft-bedrock-stable#getabsolutetime)은 400틱 동안 30000이었다. 낮밤 주기를 켜면 80틱 뒤 값도 80 늘었다. `system.currentTick`으로 바꾼 판은 낮밤을 멈춰도 80틱에 처리했다.
+- 플레이어가 12틱에 608블록 떨어진 곳으로 이동했다. 스크립트는 80틱에 0.6블록 이동한 두 발을 지웠다. [3초 타이머](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_timer?view=minecraft-bedrock-stable)로 제거하게 한 두 발은 가까이 있을 때 61틱, 멀어졌다가 240틱에 돌아온 경우 242틱에 사라졌다. 타이머만으로 같은 만료 시점을 보장할 수 없다.
+- `transient`만 넣은 탄은 수평 경계에서도 400틱까지 남았다. [별도로 발사한 묶음](/img/design/addon-runtime/fuse/row.png)은 저장 직전 65틱에 여섯 발이 남았다. 다시 열 때 `transient`가 없는 네 발의 로드가 관찰됐고, 그중 스크립트에 등록한 한 발은 다시 검사해 지웠다. [조회 결과는 세 발](/img/design/addon-runtime/fuse/rejoin.png)이었다.
+
+같은 틱 값이 모든 재시작에서 이어진다고 보장할 수 없다. 원격 서버, 여러 플레이어, 다른 시뮬레이션 거리와 바닐라 화살은 시험하지 않았다. [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fuse.json) · [저장 경로 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fuse.md)
+
 ## ItemStack과 컨테이너
 
 처음 4개가 든 통에서 `getItem(0)`으로 꺼낸 `ItemStack`의 수량과 이름을 바꿔도, `getItem(0)`을 다시 읽으면 원래 값이 나왔다. `setItem(0, item)`을 호출한 뒤에만 `2`와 새 이름이 반영됐다(Windows 1.26.70.3, `@minecraft/server` 2.6.0). [Container API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable).
@@ -57,6 +250,72 @@ if (item) {
 const slot = inv.getSlot(1);
 slot.nameTag = "이름 변경";
 ```
+
+## 붙어 있는 큰 상자에서 짝 찾기
+
+**같은 높이에서 맞닿은 54칸짜리 상자를 모으고, 짝이 하나로 정해질 때만 좌표를 안내한다.** [블록 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockinventorycomponent?view=minecraft-bedrock-stable)의 [`container.size`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable#size)는 단일 상자에서 27, 큰 상자의 어느 쪽에서 읽어도 54다. 짝 좌표를 반환하는 속성은 안정 `@minecraft/server` 2.12.0에 없다. 같은 블록에서 새로 얻은 `container`끼리 비교해도 이번에는 `===`가 거짓이었다.
+
+`{실측}` Windows 정식판 1.26.71.1 로컬, 실험 기능 끔. 마우스로 누른 칸과 이웃이 같은 내용인지 비교하면 모두 빈 상자에서는 구분할 수 없다. [시연용 열쇠](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/twins.js)는 슬롯을 읽거나 쓰지 않는다. 별도 시험 월드에서만 판정 뒤 첫 칸과 마지막 칸에 이름 붙인 표식을 넣고, 같은 표식 두 개가 보인 상대를 기록한 뒤 같은 틱에 원상 복구했다.
+
+| 배치와 조작 | 슬롯 공유와 용량 |
+| --- | --- |
+| 빈 상자 여섯 칸을 X가 커지는 순서로 두기 | 1↔2, 3↔4, 5↔6. 중간의 2와 3은 서로 다른 상자다. |
+| 모든 슬롯에 돌 한 개씩 넣은 네 칸 | 1↔2, 3↔4. 두 상자 모두 [54칸이 찼다](/img/design/addon-runtime/twins/full-screen.png). |
+| 네 칸의 가운데 둘을 먼저 두기 | 27, 54, 54, 27. 가운데만 짝이다. |
+| 여섯 칸 중 3을 클릭해 파괴하고 다시 놓기 | 파괴 직후 같은 틱에 4는 27. 재설치한 틱에 3과 4가 다시 54였다. |
+| 다른 여섯 칸에서 3과 6을 차례로 제거 | 4와 5가 서로 붙어 있어도 20틱 뒤와 재입장 후 모두 27이었다. |
+
+| 열쇠로 세 번째 칸 확인 | 세 번째 칸을 부순 뒤 네 번째 확인 |
+| --- | --- |
+| ![생존 월드에서 3 64 2의 짝으로 4 64 2가 표시됐다.](/img/design/addon-runtime/twins/survey.jpg) | ![시험 월드에서 남은 4 64 2는 27칸이다.](/img/design/addon-runtime/twins/single.png) |
+
+1. 누른 곳부터 X와 Z의 양 방향으로 **같은 종류**의 54칸 블록을 따라간다. 일반 상자와 함정 상자는 따로 센다. 읽을 수 없는 이웃이나 [로드되지 않은 청크](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/dimension?view=minecraft-bedrock-stable#ischunkloaded)를 만나면 보류한다. 예제는 묶음당 최대 16칸까지 탐색한다.
+2. 각 칸에 수평으로 붙은 후보의 번호를 `edges`에 넣는다. 한 칸이 이웃 한 칸과 짝을 이룬다고 가정하면, 후보가 하나인 칸은 그 상대와 연결해야 한다. 두 칸을 제외하고 반복한다. 끝까지 정하지 못하면 묶음 전체를 보류한다. 코드의 번호는 0부터다.
+
+import Twins from '@site/src/examples/Twins.mdx';
+
+<Twins />
+
+3. [열쇠를 들고 누르면](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerinteractwithblockbeforeevent?view=minecraft-bedrock-stable) 상자 열기를 취소한다. 3틱 뒤 다시 읽어 결과가 같을 때만 두 좌표 또는 27칸을 표시한다. X 15와 16에 걸친 큰 상자에서 동서로 각각 멀어지니 한쪽 청크만 읽혀도 보이는 절반은 50틱 뒤까지 54였다. 두 번 모두 돌아온 틱에는 한쪽만 읽혔고 다음 틱에 양쪽을 읽었다.
+
+초기 19개 배치의 124칸 가운데 좌표를 표시할 수 있었던 84칸은 모두 공유 상대와 맞았다. 6칸은 단일, 16칸은 후보가 남았고 18칸은 탐색 상한을 넘겼다. 이 상한과 3틱은 예제에서 정했다.
+
+### 방향까지 같은 2×2 상자
+
+빈 상자 네 칸을 북쪽을 보게 두니 X축으로 두 쌍이 됐다. 다른 네 칸은 서쪽을 보게 놓아 Z축으로 짝지은 뒤 `setPermutation`으로 모두 북쪽을 보게 했다. [`getAllStates()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable#getallstates)에는 모두 `facing_direction: 2`와 `minecraft:cardinal_direction: north`가 있었고 크기와 빈 칸 수도 54로 같았다. **두 번째 배치는 저장 직전까지 Z축으로 슬롯을 공유했다.** 같은 방향과 크기만으로 짝을 알아낼 수 없는 경우다. 외형도 어긋났다.
+
+| 저장 전 | 월드를 다시 연 뒤 |
+| --- | --- |
+| ![왼쪽은 연결 뒤 방향을 바꿔 모델이 어긋난 네 칸이고 오른쪽은 원래의 두 쌍이다.](/img/design/addon-runtime/twins/rotated.png) | ![왼쪽만 작은 상자 네 개로 나뉘었다. 오른쪽은 그대로다.](/img/design/addon-runtime/twins/reopened.png) |
+
+다시 여니 방향을 바꾼 네 칸이 각각 27칸으로 분리됐고 [실제로 연 화면](/img/design/addon-runtime/twins/small-screen.png)도 세 줄이었다. [저장 코드](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twins.md)에서 짝 좌표를 별도로 다루는 것을 확인했다. 좌표 안내용 추정을 아이템 이동이나 상자 삭제의 근거로 쓰지 않는다. 원격 서버와 동시 조작은 미측정이다.
+
+[시연 팩과 재현 명령](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#twins) · [측정 기록 170행](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twins.json) · [2×2에서 보류한 화면](/img/design/addon-runtime/twins/defer.jpg)
+
+## 파이프로 상자에 한 묶음씩 나눠 보내기
+
+**이동할 때마다 길을 다시 찾고, 도착 상자에서 빈칸을 확인한 뒤 `moveItem`을 한 번 호출한다.** 도착 칸이 차 있으면 기존 아이템이 밀려나거나 합쳐진다고 가정하면 안 된다. 직접 호출한 대조군에서는 빵 3개가 있던 칸에 [사과 1개만 남았다](/img/rendering/routebox/occupied.png). 같은 이름의 사과가 하나씩 있을 때도 이동 후 목적지에 하나만 남았다. 바닥에 떨어진 아이템까지 추적하지는 않았다. `{실측}`
+
+![T자 금 블록 경로. 앞이 입력이고 왼쪽과 오른쪽 끝이 출력이다.](/img/rendering/routebox/path.png)
+
+[Routebox 행동 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#routebox)에서 철 블록 위에 입력 상자를 놓고 에메랄드 블록 위에 출력 상자를 놓는다. 각 상자는 **27칸짜리 단일 상자**다. 상자와 같은 높이에서 금 블록 1~64개를 동서남북으로 이어 파이프로 쓴다. 연결된 금 블록은 장식도 모두 경로에 들어간다.
+
+1. 입력에 [사과 여섯 묶음](/img/rendering/routebox/guide-in.png)을 놓고 6칸 안에서 입력 상자를 조준해 `/scriptevent routebox:send run`을 실행한다. 20틱마다 [한 묶음](/img/rendering/routebox/guide-send.png)씩 보낸다. 멈추려면 `/scriptevent routebox:send stop`을 쓴다.
+2. 출구를 번갈아 고르는 단위는 **묶음**이다. 이 배치에서 [왼쪽](/img/rendering/routebox/guide-left.png)은 1·5·13개, [오른쪽](/img/rendering/routebox/guide-right.png)은 2·8·21개를 받았다. 양쪽 모두 세 묶음이지만 총수는 19와 31이다.
+3. [첫 묶음 뒤 길을 끊으면](/img/rendering/routebox/guide-cut.png) 전송이 멈추고 [빵 7개가 입력에 남았다](/img/rendering/routebox/guide-hold.png). 복구하고 다시 실행하면 출구 선택도 처음부터 시작해 [빵 4개와 7개가 모두 왼쪽의 서로 다른 칸에 도착했다](/img/rendering/routebox/guide-retry.png).
+
+| 이름 붙인 사과 50개를 넣은 계측판 | 입력 | 왼쪽 | 오른쪽 |
+| --- | ---: | ---: | ---: |
+| T자 또는 [순환 경로](/img/rendering/routebox/loop.png) | 0 | 19 | 31 |
+| 왼쪽에 빈칸 없음 | 0 | 0 | 50 |
+| 양쪽에 빈칸 없음 | 50 | 0 | 0 |
+| 오른쪽과 공통 구간을 끊고 차례로 복구 | 0 | 21 | 29 |
+
+[경로 탐색 함수](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/routebox/route.js)는 방문한 좌표를 기록하고, 직전 출구 다음부터 빈칸을 찾는다. 합칠 수 있는 묶음만 있어도 빈칸이 없으면 건너뛴다. 계측판은 길이 끊겨도 다음 단계에서 다시 시도한다. 체험판은 입력이 비거나, 보낼 길이나 빈칸이 없거나, 27묶음을 보냈을 때 멈춘다. 입력 블록 좌표에서 8칸을 넘어가도 멈춘다.
+
+Windows 정식판 1.26.71.1, 새 로컬 평지 두 곳, 1인 크리에이티브, 치트 켬, 실험 기능 끔, BP 하나씩, 안정 `@minecraft/server` 2.12.0. 네트워크가 모두 로드된 상태에서 확인했다. 청크 경계의 로드 변화, 모바일, 원격 동시 접근과 다른 팩의 개입은 미측정이다.
+
+[상자별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/routebox.json) · [네이티브 반환 형식](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/routebox.md)
 
 ## 커스텀 컴포넌트
 
@@ -188,7 +447,7 @@ JSON이나 등록을 바꾸면 월드를 나갔다 다시 들어와야 반영되
 - **`isValid`는 속성**: `entity.isValid`/`block.isValid`(2.0부터, `isValid()`는 "not a function"). 이벤트·쿼리로 받은 엔티티도 무효일 수 있으며(`world.getPlayers()`가 입장 직후 무효 플레이어를 반환한 사례), 틱을 넘긴 참조(`system.run`, `runTimeout`, 캐시)는 사용 직전 `player?.isValid` 확인(객체 먼저). 동기 사용마다 감쌀 필요는 없다. 플레이어가 떠나면 네이티브 핸들이 파괴돼 속성 접근이 throw. 스폰 직후 자기 스크립트가 제거해 무효가 되는 경우도.
 - **플레이어 캐시**: `world.getAllPlayers()`(완전히 로드된 플레이어만; 2026-09 이후 `getPlayers()`와 함께 `Player[]` 반환, 이전엔 iterable)를 매 틱 부르지 말고 `playerSpawn`(initialSpawn) + `worldLoad`(이미 접속한 플레이어) + `playerLeave`(before 권장)로 Set/Map 유지. Map에 Player 참조를 두면 `world.getEntity(id)`보다 빠르다. `map.size`를 맹신하지 말고 주기적 재조정. 예: `https://github.com/Visual1mpact/Paradox_AntiCheat/blob/rewrite/penrose/classes/player-cache.ts` . 순서는 대략 입장순(보장 안 됨).
 - **호스트/권한 판정**: `player.commandPermissionLevel === CommandPermissionLevel.Host`(`world.getAllPlayers().find(...)`), OP는 `commandPermissionLevel >= 1 || playerPermissionLevel === PlayerPermissionLevel.Operator`(값 2=Operator, 3=Custom; 호스트가 3으로 나온 보고). `Player.isOp`은 1.21.90에서 제거, `PlayerPermissionLevel`은 1.21.90.21에 추가. Host가 없으면 BDS/Realm. Realm 소유자는 알 수 없다.
-- **플랫폼/클라이언트 정보**: `player.clientSystemInfo.platformType`(Desktop/Mobile/Console 범주만), `maxRenderDistance`, `memoryTier`, `locale`(취약). `deviceOS`/`deviceModel` 없음(Endstone류 필요). FOV, 시뮬레이션 거리, F1 HUD 상태, 카메라 시점, 게임 버전, 일시정지, 밝기 등 클라이언트 설정은 읽을 수 없다(`onScreenDisplay.getHiddenHudElements()`는 스크립트가 숨긴 것만). 시뮬레이션 거리는 `isChunkLoaded`를 바깥으로 크롤링해 추정. 지연: `player.getPing()`은 2.9.0-beta(Beta APIs; 로컬 프록시 뒤에서 부정확), 싱글에서도 클라-서버 지연 ~2틱. 파티 정보 `Player.partyInfo`는 beta에서 26.30에 제거.
+- **플랫폼/클라이언트 정보**: `player.clientSystemInfo.platformType`(Desktop/Mobile/Console 범주만), `maxRenderDistance`, `memoryTier`, `locale`(취약). `deviceOS`/`deviceModel` 없음(Endstone류 필요). FOV, 시뮬레이션 거리, F1 HUD 상태, 카메라 시점, 게임 버전, 일시정지, 밝기 등 클라이언트 설정은 읽을 수 없다. [F1과 숨김 목록](../server-ui/hud-and-titles.mdx#keeping-titles-while-the-hud-is-hidden)을 대조했을 때 `onScreenDisplay.getHiddenHudElements()`와 `isForcedHidden()`은 `/hud` 명령과 스크립트로 숨긴 요소에 반응했다. `{실측}` 시뮬레이션 거리는 `isChunkLoaded`를 바깥으로 크롤링해 추정. 지연: `player.getPing()`은 2.9.0-beta(Beta APIs; 로컬 프록시 뒤에서 부정확), 싱글에서도 클라-서버 지연 ~2틱. 파티 정보 `Player.partyInfo`는 beta에서 26.30에 제거.
 
 #### 컴포넌트
 
@@ -232,11 +491,42 @@ import TargetLink from '@site/src/examples/TargetLink.mdx';
 #### 이동, 회전, 텔레포트
 
 - **플레이어 회전은 `setRotation`/`lookAt`으로 안 된다**(클라이언트가 덮어씀; x만 되고 y는 안 된다는 보고, 2026-03-30 미수정). `player.teleport(loc, { rotation: {x, y} })`(도 단위) 또는 `{ facingLocation }`. 비플레이어는 `setRotation`이 되돌아가거나 늦게 동기화되므로 매 틱 재적용하거나 클라이언트 동기 속성 + 애니메이션. 엔티티가 반쯤 돌아간 채 멈추는 미해결 보고가 있고, X 회전은 틱마다 10도씩 0으로 돌아가고(5틱 뒤 0) Y는 남는다. AI 없는 엔티티와 갑옷 거치대도 같고, 1.26.65와 27.0.20 프리뷰가 같았으므로 26.70.23에서 고쳐졌다는 보고는 틀렸다 `{실측}`(2026-12-07). 3D 회전은 애니메이션으로만 가능하다. 매 틱 텔레포트로 플레이어를 얼릴 때는 카메라 입력 권한도 끈다. 시점 고정 대안: `camera.setCamera("minecraft:free", {location, rotation})` + `inputpermission set @s camera disabled`.
-- **텔레포트**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})`(플레이어에 `keepVelocity` 미지원 보고와 레일 엔티티용 keep-velocity `tryTeleport` 보고 공존), `tryTeleport(loc, {checkForBlocks})`는 boolean(블록과 겹치면 실패). 대상 위치는 발 위치. 스크립트 텔레포트는 클라이언트에서 부드럽게 보간된다(커맨드는 끊김). 차원 간 회전 미적용 보고. 언로드 청크로의 텔레포트(특히 다른 차원의 ticking area)는 엔티티 제거 위험(~2026-07-28 수정). BDS 1.26.31.1에서 `Player#teleport()`가 킥을 유발, 1.26.44.3에서 수정(`tryTeleport`는 무관).
+- **텔레포트**: `teleport(loc, {dimension, rotation, facingLocation, keepVelocity})`(플레이어에 `keepVelocity` 미지원 보고와 레일 엔티티용 keep-velocity `tryTeleport` 보고 공존), `tryTeleport(loc, {checkForBlocks})`는 boolean을 반환한다. [블록과 겹치는 경우는 플레이어와 다른 엔티티가 다르게 동작했다](#check-the-path-before-teleporting). 대상 위치는 발 위치. 스크립트 텔레포트는 클라이언트에서 부드럽게 보간된다(커맨드는 끊김). 차원 간 회전 미적용 보고. 언로드 청크로의 텔레포트(특히 다른 차원의 ticking area)는 엔티티 제거 위험(~2026-07-28 수정). BDS 1.26.31.1에서 `Player#teleport()`가 킥을 유발, 1.26.44.3에서 수정(`tryTeleport`는 무관).
 - **입력 권한**: `player.inputPermissions.setPermissionCategory(InputPermissionCategory.Jump|Movement|Camera, false)`(`/inputpermission` 대체). 매 틱 설정하면 이동 desync(끊김)가 생기므로 변경 시에만 설정. 자유 카메라 중에도 `getRotation`은 마우스를 따라 바뀌므로, 멈추려면 `Camera`를 끈다. `camera.clear()`는 이 권한을 되돌리지 않으니 직접 다시 켠다 `{실측}`([실측 기록](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **시선/좌표 계산**: `getHeadLocation()`(실제 카메라보다 ~0.1 낮음), `getViewDirection()`, 앞 지점 `location + viewDir * d`. 방향에서 회전: `yaw = atan2(-x, z)*180/π`, `pitch = atan2(y, hypot(x,z))*180/π` 또는 `{x: -asin(v.y)*180/PI, y: atan2(-v.x, v.z)*180/PI}`. 회전에서 방향: `x=-sin(yaw)cos(pitch), y=-sin(pitch), z=cos(yaw)cos(pitch)`. 로컬 `^ ^ ^`: forward = viewDir, left = normalize(-z,0,x), up = cross(left, forward); Minecraft의 `^`는 +x가 *왼쪽*이라 right 벡터를 뒤집어야 한다. 비플레이어 몹의 수평 `getViewDirection`/`getRotation`은 스폰·이동·피격 시에만 갱신(수직은 실시간). 축 규약: 북쪽 -Z, 동쪽 +X, yaw 0 = 남쪽(+Z). `Block.north()`는 -Z. jaylydev 문서의 `Direction` enum 설명은 남북이 뒤바뀌어 있다(문서 오류).
 - **히트스캔 탄 퍼짐**: 투사체 없이 퍼지게 하려면 시선 벡터의 각 축에 퍼짐 계수를 곱한 난수를 더하거나 곱한 뒤 그 벡터로 레이캐스트한다. 실제 투사체는 `ProjectileShootOptions`의 `uncertainty`를 쓴다 `{단일 보고}`.
 - **크기/히트박스**: `entity.getAABB()`(2.4.0, 1.21.120 무렵)로 너비 `extent.x*2`, 높이 `extent.y*2`(머리 ~0.85). 생존 모드 공격 사거리 검사 때문에 ~6블록보다 큰 커스텀 히트박스는 맞출 수 없다(크리에이티브는 됨). 블록 충돌 박스는 비공개. 슬라임과 마그마 큐브의 크기도 `getAABB()`로 판정한다.
+
+import Tideboard from '@site/src/examples/Tideboard.mdx';
+
+#### 엔티티 한 개의 표면에 버튼 세 개 만들기
+
+**월드에 세워 둔 판을 맨손으로 우클릭하면 누른 곳에 따라 다른 동작을 실행할 수 있다.** 잠수 보급대 예제에서 AIR는 수중 호흡, EYE는 야간 투시, FIN은 신속을 600틱 동안 준다. 버튼 테두리는 가장 최근에 동작한 키를 표시한다. 게임을 종료하고 월드를 다시 열어도 이 표시는 남았다. 효과의 남은 시간은 표시하지 않는다.
+
+![판을 돌려 세운 뒤 왼쪽 AIR를 누른 모습](/img/rendering/tideboard/turnLeft.png)
+
+`world.beforeEvents.playerInteractWithEntity`의 `target`으로 판을 식별한다. Windows 1.26.71.1의 등록부와 안정판 `@minecraft/server` 2.12.0의 타입 선언에 `faceLocation`과 `isFirstEvent`가 없어 어느 키를 눌렀는지는 직접 계산했다. `{코드(바이너리)}`
+
+1. 수직인 판의 너비는 2.5칸, 높이는 1.625칸이다. 앞면은 엔티티 원점에서 앞쪽으로 2/16칸, 윗변은 원점에서 위로 30/16칸이다. 판이 향하는 방향이 앞면의 법선이다.
+2. 서 있는 1인칭 플레이어의 발에서 1.62칸 위를 시선의 시작점으로 삼는다. 시선과 앞면이 만나는 점까지의 거리 `t`를 구하고, 판의 오른쪽과 아래쪽으로 잰 거리를 160×104 그림의 픽셀로 바꾼다. 사이 간격은 7픽셀이다. 아래 함수는 왼쪽부터 0, 1, 2를, 범위 밖이면 −1을 돌려준다.
+
+<Tideboard />
+
+3. 실제 팩은 앞면에 닿기 전에 돌 같은 완전한 블록을 맞히면 동작을 막는다. 엔티티의 넓은 판정 상자가 돌벽 앞으로 튀어나오면 **가려진 판에도 우클릭 이벤트가 왔다.** `getBlockFromRay`의 검색 길이는 10으로 두고 [면 좌표에서 맞힌 지점](./world-and-dimensions.mdx#splitting-a-block-face-into-cells)까지의 거리와 `t`를 비교했다. 얇은 모양의 블록은 별도 확인이 필요하다.
+4. 이벤트 안에서 기본 조작을 취소하고, 선택 결과를 저장한 뒤 `system.run`에서 플레이어와 판의 유효성을 확인한다. 같은 효과가 이미 있으면 갱신하지 않는다. 새 효과를 받은 경우에만 판의 동기화 속성 `tide:last`를 바꾼다. 효과는 누른 플레이어에게 가고, 판에 표시할 값은 엔티티 하나가 보관한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 로컬 평지, 실험 기능 끔, 생존, 마우스. 판 방향 0°, 37°, 90°, −135°, 180°에서 각각 세 위치로 옮겨 세 버튼을 눌렀다. 첫 시도 45회 중 44회는 맞았고 1회는 이벤트 기록이 없었다. 누락 조건에서 다섯 번 다시 눌러 모두 맞았다. 두 번째 순회에서 마우스 누름과 뗌 사이에 85ms를 두자 버튼 45회와 빈칸 10회가 모두 예상대로 동작했다.
+
+| 확인한 조건 | 결과 |
+| --- | --- |
+| `getHeadLocation()`을 그대로 사용 | 서 있을 때 높이가 1.52였다. 위쪽 빈칸 25행에서 효과가 생기고 버튼 안 84행은 놓쳤다. |
+| 발 위치에 1.62를 더해 다시 조준 | 25행은 무반응, 84행은 야간 투시였다. |
+| 뒤, 옆에서 비스듬히, 막대기를 든 손, 앞에 돌벽이 있는 경우 | 네 가지 모두 효과가 없었다. 돌벽을 치우자 야간 투시가 켜졌다. |
+| 연속 입력 간격을 플레이어마다 최소 10틱으로 설정 | EYE 직후 FIN을 8틱 뒤 누르면 무시했다. 19틱 뒤에는 두 효과가 함께 남았다. |
+
+[시험 코드와 팩 생성법](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tideboard) · [클릭별 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tideboard.json) · [이벤트 속성 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tideboard.md)
+
+예제 팩을 적용한 시험 월드에서 평평한 빈터에 서서 `/scriptevent tide:board place`를 입력하면 세 칸 앞에 판이 생긴다. `/scriptevent tide:board remove`는 다섯 칸 안에서 가장 가까운 판 하나를 없앤다. 이 계산은 땅에 서 있는 기본 1인칭 시점에 맞췄다. 수평 회전 이외의 기울기, 카메라 변경, 터치 입력, 원격 멀티플레이는 검증하지 않았다.
 
 #### 스폰, 제거, 속성
 
@@ -289,7 +579,7 @@ import TargetLink from '@site/src/examples/TargetLink.mdx';
 
 - **`Container` 메서드**: `getItem`, `setItem`, `getSlot`, `addItem`(타입은 `addItem(itemStack: ItemStack): ItemStack | undefined`로 다 넣지 못한 나머지를 돌려준다. 가득 차면 나머지를 `spawnItem`으로 떨군다 `{코드}`(출처: npm-minecraft-server 2.11.0). 가득 찬 상자에 돌 5개를 넣으면 돌 5개, 1칸에 2개만 남은 상자에 흙 5개를 넣으면 흙 3개가 돌아왔다 `{실측}`(2026-12-07 Windows 1.26.65)), `transferItem`(아래 상자 대조 참고), `swapItems(i, j, container)`(갑옷/보조손 제외), `emptySlotsCount`(빈 슬롯 개수), `find`/`findLast`/`contains`(ItemStack을 받으며 `contains`의 수량과 이름 비교는 아래 대조 참고; 커스텀 양조 물약에서 실패 보고)라 보통 슬롯 루프 + typeId 비교(`while (slot--) inv.getSlot(slot)`). 여러 스택에 걸친 N개 제거도 수동 루프. 컨테이너 규칙 오류로 `setItem`이 throw할 수 있어 try/catch. 내구도를 바꾼 사본을 setItem해 지울 수 없는 아이템이 생긴 미해결 보고.
 - **가상 컨테이너(virtual container, 2026-11 프리뷰)**: 커스텀 통 같은 컨테이너를 만드는 프리뷰 API. 보고된 한계는 호퍼 미지원, 비교기 동작이 바닐라와 다름, 모바일에 상호작용 버튼이 뜨지 않음. stable 반영은 "Drop 4"와 묶여 있고 날짜는 미정이며, 12월 릴리스에 들어온다는 말은 `{미검증}`이다. Preview 26.70.24의 가상 컨테이너는 실시간으로 갱신되고 아이템을 끌어 넣고 뺄 수 있으며 `virtual_container_screen.json`으로 꾸민다. 아이템 잠금은 그 화면 안에서도 플레이어 인벤토리 쪽에서만 동작한다. 26.70.24 changelog는 가상 컨테이너가 메모리에만 있다고 적는다. `world.virtualContainerManager`에는 `create`밖에 없어서 월드를 다시 열면 이전 컨테이너를 다시 얻을 방법이 없다. 남길 내용은 동적 속성 등에 따로 저장한다(`{실측}`(2026-12-07, 26.70 빌드가 남아 있지 않아 Windows 프리뷰 27.0.20에서 측정)). Java식 상자 메뉴는 `world.virtualContainerManager.create({ size: 27, title })`로 만들고 `setItem`으로 버튼 아이템을 채운 뒤 `open(player)`로 연다. 버튼은 `world.afterEvents.virtualContainerItemChange`(`player`, `slot`, `itemStack`, `beforeItemStack`, `container`)에서 처리한다. 누른 칸에는 `event.container.setItem(slot, newItem)`으로 새 ItemStack을 다시 넣고 플레이어의 `EntityComponentTypes.CursorInventory` 컴포넌트를 `clear()`한다. `beforeItemStack`이 `undefined`면 플레이어가 아이템을 넣은 것이므로 `player.addItem`으로 돌려주고 칸을 비운다. `scriptEventReceive`에서 여는 동작하는 예가 공유됐다.
-- **블록 컨테이너**: `block.getComponent('minecraft:inventory').container`(상자, 통, 화로, 제련 가속 가능; 많은 블록 스캔은 틱당 제한). 큰 상자는 크기 54(단일 27)이지만 어느 이웃인지는 알 수 없으니 슬롯 0에 고유 마커(무작위 DP/lore) 후 이웃 확인(같은 마커면 오탐), 또는 `sibling` 방향 상태를 가진 커스텀 상자. 루트는 슬롯 0부터 채워지므로 분산은 직접. 블록 복사 시 상자 내용·표지판 텍스트는 별도 복사. 플레이어가 상자를 열어 둔 동안 스크립트로 그 상자 컨테이너에 아이템을 넣으면 플레이어가 아이템을 옮길 수 없게 된다는 보고가 있다 `{단일 보고}`.
+- **블록 컨테이너**는 `block.getComponent('minecraft:inventory')?.container`로 읽는다(상자, 통, 화로, 제련 가속 가능). 많은 블록 스캔은 틱당 제한한다. [큰 상자 짝을 추정할 때](#pairing-adjacent-double-chests)는 실제 상자에 검사용 아이템을 쓸 필요가 없다. 커스텀 상자라면 `sibling` 방향 상태를 직접 관리할 수도 있다. 루트는 슬롯 0부터 채워지므로 분산은 직접. 블록 복사 시 상자 내용·표지판 텍스트는 별도 복사. 플레이어가 상자를 열어 둔 동안 스크립트로 그 상자 컨테이너에 아이템을 넣으면 플레이어가 아이템을 옮길 수 없게 된다는 보고가 있다 `{단일 보고}`.
 - **세계 생성 상자 루트 후킹 불가**: 플레이어가 놓은 상자는 `playerInteractWithBlock` + DP, 또는 `single_block_feature`로 `may_attach_to.bottom: [chest]`인 투명 블록을 함께 배치해 상호작용 시 읽기(새 청크에서만). 이미 생성된 콘텐츠는 새 애드온의 영향을 받지 않는다.
 - **컨테이너 UI 강제 열기 불가**(상자/화로/엔티티 인벤토리, 어떤 UI가 열려 있는지도 모름): 우회는 플레이어 위치에 인벤토리 엔티티(아이템을 들고 있지 않으면 제거; 내용은 플레이어 DP에 JSON), 상자 마인카트, 플레이어 앞으로 텔레포트하는 투명 엔티티(옛 Rubedo 방식은 렉), Herobrine Chest-UI 같은 상자형 폼, 커스텀 서버 소프트웨어의 가짜 인벤토리. 76칸 숨은 컨테이너 엔티티를 상자 UI로 쓰는 설계는 커서·드롭·스폰·피격 이벤트를 모두 처리해야 버튼 아이템 복제를 막을 수 있다(엔티티 인벤토리 크기는 생성 후 고정). 인벤토리 안 가짜 버튼: 텍스처 없는 아이템 + 이름(호버) + `entityContainerOpened/Closed`, `playerInventoryItemChange`, `entityItemDrop`, `cursor_inventory` 폴링.
 - **제작**: stable에는 제작 이벤트·크래프팅 그리드 아이템 감지가 없고(JSON UI는 `#item_id_aux`로 볼 수 있음), 제작 중 재료 아이템의 DP와 lore도 읽을 수 없다. 프리뷰 `2.13.0-beta.1.26.70-preview.21`에 `RecipeCraftingContext.getInputItem`이 있고, `BlockRecipeCraftingComponent` + `PlayerCraftRecipeAfterEvent`로 재료 도구의 내구도를 유지하는 아이디어가 나왔다 `{미검증}`. 인벤토리 변경 diff, 결과물을 더미 아이템으로 두고 교체하는 방식. 레시피 검증/관리 API가 없으니 bedrock-samples recipes 파싱(바닐라 레시피 파일이 전부는 아님), "Recipe Registry"/"Bedrock Registry" 애드온, 재귀 제작 트리 github.com/Efficient123/recursive-crafting(객체 키 조회, 순환 가드), Crafter에 `replaceitem`으로 넣고 레드스톤으로 결과를 읽는 런타임 방법(5~10틱, 공유 레시피는 실패). 레시피는 이름/lore를 매칭할 수 없고 아이템 태그만(예: `minecraft:coals`). 커스텀 제작대는 `crafting_table` 블록 컴포넌트 + 태그(3x3만), 커스텀 화로는 엔티티 상자 우회. 바닐라 화로/제작대의 제작·제련 이벤트 없음.
@@ -353,3 +643,31 @@ Minecraft for Windows 1.26.70.3의 전용 월드에서 안정 `@minecraft/server
 틱은 스크립트 콜백이 신호를 받은 시점이다. 명령의 엔진 내부 실행 시각이나 화면이 닫힌 정확한 틱은 이 값으로 판정하지 않는다. 별도 `/dialogue open` 시도에서는 장면 패킷이 돌아왔지만 화면이 채팅에 머물렀으므로 UI 판정에 포함하지 않았다. 시험용 NPC 한 개를 제거했고 월드의 행동 팩 연결은 원래 바이트와 SHA-256 일치를 확인했다.
 
 [공식 장면 속성](https://learn.microsoft.com/en-us/minecraft/creator/documents/npcdialogue?view=minecraft-bedrock-stable#scene-properties)은 각 훅의 조건을 정의한다. [RE10 V-01 a2](https://github.com/mcbe-dev/wiki/blob/a653cb9/addons/re10-probes/README.md#v-01-npc-dialogue-with-the-player-as-npc)는 같은 빌드에서 플레이어를 NPC 인자로 사용한 버튼 자동 닫힘 대조이며, 위 관측은 실제 NPC의 우클릭과 버튼 없는 ESC 대조를 추가한다.
+
+## 묶음마다 신선도를 이름과 로어 없이 보관하기
+
+**커스텀 아이템 한 묶음에 같은 만료 시각을 부여**하려면 먼저 `const data = stack.getComponent("minecraft:block_dynamic_properties")`로 지원 여부를 확인한다. 컴포넌트가 있을 때 `data.set("seconds", 731)`로 쓰고 `data.get("seconds")`로 확인한다. 인벤토리에서 꺼낸 사본이라면 원래 칸에 다시 넣는다. 매초 모든 칸을 갱신하는 대신 만료 기준 시각을 한 번 저장하는 방식도 고려할 수 있다. 이 시험은 숫자 보존을 다뤘고 시계 동작은 측정하지 않았다.
+
+Windows 정식 1.26.71.1 로컬 평지, 실험 끔, 팩 하나, 아이템 형식 1.26.70, 안정 `@minecraft/server` 2.12.0. 막대 아이콘과 최대 수량 64만 설정한 일반 커스텀 아이템 `fresh:key64`에서 동작했다. 이름과 로어를 설정하지 않았고 재시작 후 툴팁에도 숫자가 없었다.
+
+![시간 값이 없는 일반 툴팁](/img/rendering/fresh/hover.png)
+
+### 블록으로 설치할 수 없어도 되는가
+
+블록 배치 기능이 없는 커스텀 아이템 두 종류와 커스텀 블록 아이템 두 종류에서 모두 731을 읽었다. 한 블록만 블록 엔티티 저장을 켰다. 바닐라 사과·돌·상자에서는 컴포넌트를 얻지 못했다. 반면 일반 `stack.setDynamicProperty`는 최대 수량이 64인 여섯 조건에서 현재 수량 1이어도 `UnsupportedFunctionalityError`가 났다. 최대 수량 1인 대조군만 성공했다. 설치된 블록으로 값을 옮기는 절차는 [블록 회수와 복원](./dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item)을 참고한다.
+
+### 합치거나 나눈 뒤의 값
+
+세 가지 커스텀 정의에서 각각 731을 넣은 3개와 다른 2개를 상자에 넣었다. 두 번째 묶음도 731이면 한 칸에 5개가 됐다. 732이거나 키가 없으면 두 칸에 남았다. 9회 모두 `isStackableWith`와 실제 결과가 일치했다.
+
+- 63개에 3개를 더하니 64개와 2개 모두 731이었다. 기존 키를 지운 뒤에는 빈 데이터의 묶음과 합쳐졌다. 없는 키를 지우면 오류가 나므로 `data.get("seconds") !== undefined`를 확인한다.
+- 바닥에 생성한 아이템을 주워 상자로 옮기고 게임을 완전히 종료했다. 다시 들어와 731 묶음 3개를 우클릭으로 나누자 2개와 1개 모두 731이었다. 옆 묶음 2개는 732를 유지했다. 개체별 일련번호가 필요하면 이 분할 특성을 고려한다.
+- 별도 월드에서만 Beta APIs와 `@minecraft/server-gametest` 1.0.0-beta를 켜고 모의 플레이어에게 `transferItem`으로 왕복했다. 두 묶음의 수량과 값이 유지됐다. 실제 원격 거래, 주민 거래, 모바일과 다른 버전은 미확인이다.
+
+![분할 후 상자에서 읽은 값](/img/rendering/fresh/manual.png)
+
+## 상호작용한 엔티티를 한 개짜리 도구에 기록하기
+
+위와 같은 정식판에서 최대 수량 1인 `fresh:key1`을 들고 소를 우클릭했다. `world.beforeEvents.playerInteractWithEntity`에서 대상 ID 문자열과 선택 칸을 캡처하고 기본 동작을 취소한다. `system.run`에서 플레이어, 선택 칸과 도구 종류를 다시 확인하고 `item.setDynamicProperty("target", id)` 후 `container.setItem(slot, item)`을 호출한다. 사본만 바꾼 시점에는 원래 칸에 ID가 없었다. 다시 넣은 후 일치했고 바닥에서 주워 상자에 넣고 게임을 재시작한 뒤에도 `world.getEntity(id)`로 소를 찾았다.
+
+같은 종류의 도구로 바꿔치기할 수 있는 환경에서는 별도 고유 키도 대조한다. 대상이 로드되지 않아도 조회가 실패할 수 있으므로 조회 실패만으로 ID를 지우지 않는다.

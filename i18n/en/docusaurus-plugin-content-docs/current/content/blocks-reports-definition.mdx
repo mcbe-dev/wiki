@@ -34,8 +34,24 @@ These are individual reports from community research (2025-10-22 ~ 2026-11-13) t
 - **Where geometry and name translations go**: block geometry files go in RP `models/blocks/` (not `models/entity/`). Block name translations go in RP `texts/en_US.lang`. `/reload` rereads only scripts, and `/reload all` rereads everything.
 - **Blocks of a removed pack**: the identifier and states remain in the world and are restored when the pack is turned on again. Meanwhile they look like missing textures, and you cannot specify a replacement block or delete them automatically.
 - **traits location**: put `traits` inside `description`.
-- **Subfolders**: subfolders of `blocks/` usually work too. One user got `light_emission` working by moving the file directly under `blocks/`, but it is not confirmed as general (the cause in another case was bridge. not saving). `{single report}`
+- **Subfolders**: subfolders of `blocks/` usually work too. One user got `light_emission` working by moving the file directly under `blocks/`, but it is not confirmed as general (the cause in another case was bridge. not saving). `{single report}` See the controlled comparison below.
 - **Minimal light emission example (valid in 1.26.30)**: `"minecraft:geometry": {"identifier":"minecraft:geometry.full_block"}`, `material_instances`, `"minecraft:light_emission": 15`. The spelling is `light_dampening` (not "damping").
+
+#### Checking a light in a subfolder
+
+Measure the **adjacent air** in a sealed room after light has had time to update. In two fresh worlds we swapped the same two block files between `BP/blocks/` and `BP/blocks/other/`. Both registered in both locations. Even [two levels down](/img/rendering/sconce/b-deep.png), emission 15 gave 14, 13 and 12 in air one to three blocks east. The center read 0, just like vanilla glowstone. The original failure did not recur. Its cause remains unknown. `{Measured}`
+
+| File or control | Center, then east 1–3 at tick 20 |
+| --- | --- |
+| [two in other](/img/rendering/sconce/two.png), [two at root](/img/rendering/sconce/b-two.png), glowstone | 0, 14, 13, 12 |
+| [seven in other](/img/rendering/sconce/b-seven.png) | 0, 6, 5, 4 |
+| Emission 0, stone, air | 0, 0, 0, 0 |
+
+After switching from 15 to 7 the ID changed immediately while the first neighbor still read 14. It read 6 at ticks 1, 5 and 20. Recheck until stable. A one-tick delay may be insufficient elsewhere. With the guide BP, aim within eight blocks and run `/scriptevent sconce:read`. Compare total and sky light at each position. [Indoors](/img/rendering/sconce/indoor.png) the six neighbors read 14/0. [Outside](/img/rendering/sconce/outdoor.png) even the air above stone read 15/15 at noon.
+
+Windows release 1.26.71.1, local flat, experiments off, one BP, server 2.12.0. The paired files used format 1.26.20 and only mining, explosion and emission components. A nested 1.26.70 control also worked. Check the exported file and loaded ID first. Pack overrides, mobile and remote servers remain untested.
+
+[Procedure](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sconce) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sconce.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sconce.md)
 
 #### Reading the Content Log
 
@@ -118,7 +134,41 @@ The following report is historical. In the Windows 1.26.71.1 [permutation measur
 - **`/setblock` direction**: placing a `block_face` trait block with `/setblock` gives the default `down` (the vanilla item frame is the same). A cardinal block also faces differently than when placed by hand, so specify the state explicitly. The `cardinal_direction` order (NWSE) differs from expectations, so west is not -90/270. The block's `north()/south()/east()/west()` are world-relative neighbors regardless of `cardinal_direction`.
 - **N-way / 16-way rotation**: `minecraft:sixteen_way_rotation` / `n_way_visual_rotation` were confirmed in the 2026-08-04 stable release (https://wiki.bedrock.dev/blocks/n-way-rotation#sixteen-way-rotation, heads https://wiki.bedrock.dev/blocks/custom-heads). They cannot be used inside permutations, and a permutation that overrides geometry removes them. They do not work with hardcoded full-block models. The bug where the rotation was not visible to remote players/BDS/Realms (MCPE-241952) was reportedly fixed in 26.60.28/29, but there is a report on 2026-09-28 that it still does not work on Realms. It does not follow structure rotation (MCPE-243539, 2026-10-08). The problem of the 16-way y rotation offset being ineffective was fixed.
 - **Random rotation**: a lily pad style texture gets position-based random rotation with the material instance `"isotropic": true`. To randomize per placement, use `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])` in `beforeOnPlayerPlace`. Model variants decide their state the same way.
-- **Structure rotation**: custom directional blocks that do not use block traits (state-based rotation) rotate wrongly when saved in a structure and rotated. Pipe/connection blocks placed by scripts need their connection state recomputed after loading a structure (unresolved).
+- A community report describes incorrect rotation on custom blocks whose direction is stored without a direction trait. The test below covers six pipe connection flags.
+
+import Elbow from '@site/src/examples/Elbow.mdx';
+
+#### Rotating scripted pipe connections
+
+**After placing the whole structure, rebuild every pipe inside the rotated box and every pipe touching one of its six faces.** Set a face to `true` when a matching pipe is present and `false` when it is gone. A routine that only switches on connections leaves old arms pointing in their original directions.
+
+![After a 90 degree turn the red pad shows the saved flags, the orange pad has extra arms, and the lime pad shows the rebuilt L.](/img/design/addon-runtime/elbow/board.png)
+
+The 3×2×2 structure held five pipes in an L with a one-block rise at the end. Read the flags in the order `aw:north`, `aw:east`, `aw:south`, `aw:west`, `aw:up`, `aw:down`. A `1` means connected. The [vertical section](/img/design/addon-runtime/elbow/height.png) kept its up and down connections.
+
+| Middle of the straight run after a 90° turn | Flags | What to look for |
+| --- | --- | --- |
+| Immediately after placement | `010100` | The pipe still points east and west, leaving gaps. |
+| `onPlace` queues an add-only pass with `system.run` | `111100` | North and south connect, but east and west still stick out. |
+| Rebuild from the six current neighbors | `101000` | Only north and south remain. |
+
+**Why include the border?** Air in the structure erased a pipe inside the orange footprint. Just outside its left edge, the lower pipe needs to lose an east arm. The pipe above it needs a new east arm to meet its new neighbor. Scanning only inside misses both.
+
+![Beside the orange footprint an arm points into empty space and another connection is only half complete. The lime footprint includes the outside neighbors in the repair.](/img/design/addon-runtime/elbow/border.png)
+
+Copy the [repair helper](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/elbow-repair.mjs) as `elbow-repair.js` and adapt `pipe` and the state names. Pass the minimum integer corner of the [rotated box](../scripting/world-and-dimensions.mdx#aligning-a-rotated-structure) as `min` and the **original** `structure.size` as `size`. Call it once [`StructureManager.place`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/structuremanager?view=minecraft-bedrock-stable) returns or [`/structure load`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/structure?view=minecraft-bedrock-stable) succeeds for an immediate placement. For a manually operated structure block, consider a separate repair command for the known area once placement has finished.
+
+<Elbow />
+
+The helper includes cells replaced with air, collects [`withState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockpermutation?view=minecraft-bedrock-stable) results, then writes each changed block once. Reading the neighbors of outside pipes may require loaded blocks two cells beyond the box. A failed read stops before any writes. A failure during a write does not roll back previous writes. The example caps each box at 512 cells. Divide larger areas into smaller boxes after placement.
+
+**Measurement.** Two new local flat worlds on Windows retail 1.26.71.1, experiments off, block format 1.26.70, stable `@minecraft/server` 2.12.0. Both routes placed the same in-memory structure at 0°, 90°, 180° and 270°. Oak stairs changed `weirdo_direction` to 0, 2, 1 and 3, while the custom flags were copied unchanged. Each run of the 32 cases covered 208 pipe positions. Incorrect positions fell from 124 on placement to 100 after adding connections, 16 after rebuilding the interior and zero after including outside neighbors.
+
+In 16 more placements, a single immediate repair still matched after five ticks. A second pass wrote zero blocks in every case. No [`onPlace`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcustomcomponent?view=minecraft-bedrock-stable) callback had been recorded at return. Five appeared later in the same tick. Even in the eight cases that replaced existing pipes, `previousBlock.type.id` always read `minecraft:air`. Other environments may schedule callbacks differently. The structure block UI, mirrors, animated placement, multiplayer and mobile remain untested.
+
+**To try the demo**, enable the demo BP and RP together in a new single-player Creative world. Face open space and run `/scriptevent aw:elbow start` to see saved flags on the left and repaired pipes on the right. Replace `start` with `0`, `90`, `180` or `270` to change the rotation. The demo places ten actual pipe blocks. Use `/scriptevent aw:elbow clear` before leaving.
+
+[Demo frame](/img/design/addon-runtime/elbow/demo.png) · [Build both packs and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/elbow.md) · [Per-placement logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/elbow.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/elbow.md) · [Built-in connection rules](./blocks-reports-rendering.mdx#reading-block-connection-rules)
 
 #### Connection and stair traits
 
@@ -152,11 +202,12 @@ The following report is historical. In the Windows 1.26.71.1 [permutation measur
 
 ### Block entities, containers, dynamic properties
 
-- **`minecraft:block_entity`**: arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` is still experimental. The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. Before that, blocks had no dynamic properties and there was no piston move event.
-- **State in 2026-10~11**: the answer that containers are still experimental (only dynamic properties are stable) was repeated. The format is `{"minecraft:block_entity": {"container": {"slot_count": 9}}}`, it needs Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappears from creative. There is also a report that it is experimental in both the 26.60 stable release and Preview and has at most 54 slots `{unverified}`. In the 26.70 release changelog, `container` (`slot_count` 1~54) left experiments (format 1.26.20 or higher). `show_ui_on_interaction` is still experimental. `{docs}` (Source: minecraft-changelog-26-70).
+- **`minecraft:block_entity`**: arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) left experiments while `container {slot_count}` remained experimental. The UI was described as barrel style (modifiable with JSON UI), with no chest rendering or automatic hopper suction. [The stable hopper example](./blocks.mdx#flume) uses a script. Before that, blocks had no dynamic properties and there was no piston move event.
+- **State in 2026-10~11**: the answer that containers are still experimental (only dynamic properties are stable) was repeated. The format is `{"minecraft:block_entity": {"container": {"slot_count": 9}}}`, it needs Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappears from creative. There is also a report that it is experimental in both the 26.60 stable release and Preview and has at most 54 slots `{unverified}`. In the 26.70 release changelog, `container` (`slot_count` 1~54) left experiments (format 1.26.20 or higher). That changelog gives conflicting guidance for `show_ui_on_interaction`. [Windows 1.26.71.1](./blocks.mdx#signalbox) honored `false` with format 1.26.70 and experiments off.
 - **Container title**: `title` inside container (a localization key such as `tile.chest.name`, a plain string works for testing). Example: `"minecraft:block_entity": {"dynamic_properties": true, "entity_storage": true, "container": {"slot_count": 16, "title": "Synthesis"}}`. It is documented on Microsoft Learn.
-- **What cannot be done**: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations cannot be made. A chest opening animation is imitated by changing geometry in steps with states and permutations (stiff). A multi-block sharing one block entity also does not work yet. A way to connect a custom UI to a block entity container is not confirmed (only a rumor of showing a UI with a specially named item in slot 1).
-- **Bugs**: changing container items with scripts after a redstone update closes the open UI (26.50, presumed bug). A snowlogged container block entity drops its items.
+- **What cannot be done**: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations cannot be made. A chest opening animation is imitated by changing geometry in steps with states and permutations (stiff). A multi-block sharing one block entity also does not work yet.
+- **Container hints** were added to the built-in window with a [conditional resource pack](../json-ui/screen-hosts-and-data.mdx#routebadge) in Classic UI on Windows 1.26.71.1. The patch used the title. Attaching an arbitrary screen and compatibility with later builds remain unverified. An earlier report about a specially named item in slot 1 also remains unverified.
+- **Open containers**. A 26.50 report described a window closing after a scripted redstone update changed its items. In a [Windows 1.26.71.1 comparison](./blocks.mdx#signalbox), slot edits kept the window open. Replacing the block or clearing and rebuilding it closed the window. A separate report describes a snowlogged block entity dropping its contents.
 - **Carrying over to items**: giving `dynamic_properties:true` to the loot function `carry_over_block_entity_data` passes block dynamic properties to the item (26.40, Upcoming Creator Features). See [Survival placement on 1.26.71.1](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
 - **Storage methods before block entities**: keep per-block data in world or entity dynamic properties (kept after script reload and restart). Entity-based storage lags with many blocks and disappears with `/kill @e`. clone/fill cannot be intercepted.
 - **Item display**: a block entity can show items with an attachable (an entity pretending to be a block, with manual bone and slot mapping). Mojang said it is working on custom block containers.

@@ -171,7 +171,7 @@ The hooks that can be registered (`ItemCustomComponent`) are `onBeforeDurability
 - Reading warnings: `Item custom component 'x' is not being used by an item` means it is registered in the script but is on no item (you edited the wrong file or the format is below 1.21.90). `was not registered in script but used on an item` is the opposite. In some cases both were caused by a namespace typo (`ctf:` vs `cft:`).
 - Parameters: item tags can only be booleans (`ItemStack.hasTag`). Pass numeric values as custom component parameters (`customComponentParameters.params.value`). `hasTag` treats a missing namespace as `minecraft:`, so add a namespace to custom tags.
 - The `onHitEntity` event gives attackingEntity, hadEffect, hitEntity and itemStack. To detect a hit with a specific item, use the script `entityHitEntity` followed by `triggerEvent`, or use an entity `damage_sensor` + `has_equipment` filter.
-- Right click without a component is `world.afterEvents.itemUse`. To cancel vanilla behavior (for example an ActionForm instead of the vanilla book UI), cancel `world.beforeEvents.itemUse`. An item with `minecraft:interact_button` does not fire `onUse` when used on an entity (also in 26.30). Using a bucket on a custom block does not fire `onPlayerInteract`.
+- Right click without a component is `world.afterEvents.itemUse`. To cancel vanilla behavior (for example an ActionForm instead of the vanilla book UI), cancel `world.beforeEvents.itemUse`. Missing `onUse` was reported for `minecraft:interact_button` items used on entities in 26.30. [Near and far targets](../scripting/events.mdx#pulling-a-mob-with-an-item) in 1.26.71.1 produced both interaction-only and `onUse` cases. Using a bucket on a custom block does not fire `onPlayerInteract`.
 - Script pitfalls: `source.dimension.runCommand('spreadplayers ~ ~ 10 50 @s')` fails because `@s` becomes the dimension, so use `source.runCommand` or wrap it in `system.run(...)`. Writing `runcommand` in lowercase is a `Not a function` TypeError. Raycasting is `player.getBlockFromViewDirection()`, and `getHeadLocation()`/`getViewDirection()`. On Realms, use `runCommand` instead of the removed `runCommandAsync`.
 - The swing animation cannot be triggered by scripts. Give the item `minecraft:throwable` (`do_swing_animation: true`) + `minecraft:projectile` and cancel the use in a script (a throwing sound may play). The first-person eating/using animation is hardcoded.
 - Things only possible with scripts: durability loss on right click, ongoing armor effects, custom compasses, Silk Touch style items, items that change when thrown, gliding gear, Elytra replacements, enchantment level limits/repair adjustments. An armor effect example is `player.getComponent("equippable").getEquipment("Chest")` followed by `addEffect('speed', ticks, {amplifier, showParticles:false})`. Commands/functions using `hasitem={item=...,location=slot.armor.head}` also work, but running them from scripts gives bad performance.
@@ -205,11 +205,70 @@ Basic form:
 - `can_always_eat: false` is ignored. It is a game bug that lets you eat even when full (MCPE-178647) `{community confirmed}`. On 1.26.65 a format 1.26.30 item was still eaten at hunger 20/20 `{measured}` ([record](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). In the 27.0.20 preview, food that also has `minecraft:use_modifiers` respects `can_always_eat: false` and cannot be eaten when full (MCPE-188410, changelog and a community test) `{community confirmed}`. The only workaround is to use `minecraft:food` (`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"` on a format `1.20.40` item, but custom components and composting stop working (composting by script).
 - The trim sound cannot be turned off (the chewing/drinking sound is decided by `minecraft:use_animation`). Putting block_placer and `minecraft:food` in one item made the texture invisible (no answer).
 
+import Morsel from '@site/src/examples/Morsel.mdx';
+
+#### Trigger an effect once after eating
+
+For food you define, register [`onConsume`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcustomcomponent?view=minecraft-bedrock-stable) on an [item custom component](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/components-tutorial?view=minecraft-bedrock-stable). For vanilla food or items you cannot edit, filter `world.afterEvents.itemCompleteUse` by `event.itemStack.typeId` instead. Attach each effect to one handler. [`itemStopUse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstopuseafterevent?view=minecraft-bedrock-stable) also fires when the player releases early or switches slots.
+
+The [Morsel demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/morsel.js) shows a diamond to the player after they finish the apple from `/give @s aw:morsel_apple 1`. The variant below replaces **one designated test pad** with a diamond block. Register the `aw_morsel` icon in the RP, place smooth stone at `(-2, 63, -2)` in the Overworld and stand on it to eat. Relative coordinates in `source.runCommand` use the player who ate the food. At `(-1.3, 64, -1.7)` the block that changed was `(-2, 63, -2)`.
+
+<Morsel />
+
+<details>
+<summary>Compare the adjacent block and the target with the code above</summary>
+
+![Eating on the adjacent block leaves both smooth stone pads intact](/img/design/addon-runtime/morsel/adjacent.png)
+![Eating at the target changes only the designated pad](/img/design/addon-runtime/morsel/example.png)
+
+</details>
+
+[`minecraft:food`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_food?view=minecraft-bedrock-stable) and [`minecraft:use_modifiers`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_use_modifiers?view=minecraft-bedrock-stable) are sibling components. `use_duration` is in seconds. We used 1.6 seconds on Windows retail 1.26.71.1, item format 1.26.70, stable `@minecraft/server` 2.12.0, experiments off and one BP/RP pair per local single-player world. The table shows selected Survival cases. Inventory reads happened **during the callback**. The counters show Consume for `onConsume`, Complete for `itemCompleteUse` and Stop for `itemStopUse`.
+
+| Action | `onConsume` | `itemCompleteUse` | Inventory and pad |
+| --- | ---: | ---: | --- |
+| Finish the last apple, 3 trials | 3 | 3 | Empty hand, pad changed |
+| Eat one of three | 1 | 1 | Two left, pad changed |
+| Hold use to finish both apples, 2 trials | 4 | 4 | Empty hand, only first completion in each trial changed the pad |
+| Tap and release, 3 trials | 0 | 0 | Apple kept, 3 `itemReleaseUse` and 3 `itemStopUse` |
+| Switch to a stick 5 ticks after starting, 2 trials | 0 | 0 | Both apples kept, 2 stops and no releases |
+| Cancel in `beforeEvents.itemUse`, 3 trials | 0 | 0 | Apple kept, no start |
+| Omit the custom component, 2 trials | 0 | 2 | Global handler changed the pad |
+
+![One of three apples eaten, leaving two in the selected slot](/img/design/addon-runtime/morsel/stack.png)
+
+<details>
+<summary>Last serving, early release and slot switch</summary>
+
+![Finishing the last apple leaves an empty hand and a diamond block](/img/design/addon-runtime/morsel/last.png)
+![Releasing early produces a stop and leaves the pad intact](/img/design/addon-runtime/morsel/release.png)
+
+![The slot switch retains both apples and leaves the pad alone](/img/design/addon-runtime/morsel/swap.png)
+
+</details>
+
+**Read the consumed item's identity from the event.** Both the [`onConsume` argument](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcomponentconsumeevent?view=minecraft-bedrock-stable) and the [global completion event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemcompleteuseafterevent?view=minecraft-bedrock-stable) carried the earlier ID and amount. The amount was 3 when the slot dropped to 2 and 1 when the last apple disappeared. With `using_converts_to` the last serving left a bowl in the player's hand while the event still named the food. In Creative, three completions across two trials left the original apple in place.
+
+<details>
+<summary>Bowl replacement and the standalone demo</summary>
+
+![One serving replaced with a bowl while both completion notifications fire](/img/design/addon-runtime/morsel/bowl.png)
+![An interrupted use keeps the apple in the demo](/img/design/addon-runtime/morsel/abort.png)
+![The standalone demo shows a diamond when the player finishes eating](/img/design/addon-runtime/morsel/demo.png)
+
+</details>
+
+One of 28 primary recordings ended 21 ticks after use started, before any end signal. The raw data retains it outside the totals. In the other 27 trials the 20 completions on foods with the component each triggered `onCompleteUse`, `onConsume` and `itemCompleteUse` once in the same tick. Awarding the same benefit in all three would duplicate it. Holding use can start another serving. The `can_always_eat: false` control was edible twice each at hunger 20 and 12 in this build.
+
+**Migrating old `on_consume` items takes two checks.** In a separate world both 1.16.100 foods failed registration with a diagnostic requiring 1.20.0 or later, including the control without old events. Moving to 1.26.70 and updating the use duration still left two separate schema errors for `minecraft:food.on_consume` and item-level `events`. Remove both keys and use a current handler. Older clients, other engine minimums, multiplayer and remote servers remain untested.
+
+[Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#morsel) · [Raw records and diagnostics](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/morsel.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/morsel.md)
+
 ### Cooldown
 
-- `minecraft:cooldown` needs `category` (a namespaced string), `type` (for example `"use"`) and `duration` (seconds). Scripts read it with `player.getItemCooldown(category)` and start it with `player.startItemCooldown(category, ticks)` (category is any string and need not be defined beforehand). Use your own category, not `wind_charge`. Items of the same category share the cooldown, so using the item name as the category is recommended. A `type: "attack"` cooldown is accepted in format 1.21.120/1.21.130 and was rejected in 1.20.80.
+- Set `category` and `duration` in seconds on `minecraft:cooldown`. The lasso in item format 1.26.70 used `aw_lasso` as its category and omitted `type`. Scripts read it with `player.getItemCooldown(category)` and start it with `player.startItemCooldown(category, ticks)` (category is any string and need not be defined beforehand). Use your own category, not `wind_charge`. Items of the same category share the cooldown, so using the item name as the category is recommended. A `type: "attack"` cooldown is accepted in format 1.21.120/1.21.130 and was rejected in 1.20.80.
   - The stable 1.26.0 item schema defines `type` as the action that triggers cooldown. Items sharing the `category` enter cooldown for that action. The default is `use`, and Mojang's pinned 1.26.70.3 iron spear declares `category: "spear"` and `type: "attack"`. An `attack` cooldown starts only when an entity is hit, and use input, `itemUse`, `itemStartUse`, and `itemCompleteUse` keep working while it runs `{measured}`(Windows 1.26.71.1, 2026-12-16). [Stable item schema](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_item_v1_26_0?view=minecraft-bedrock-stable#minecraftcooldown) · [Pinned iron spear sample](https://github.com/Mojang/bedrock-samples/blob/8f675ac1018d3c170a8cc1027421275c7867ad2b/behavior_pack/items/iron_spear.json#L53-L57)
-- The automatic cooldown applies only to items that have a usable component (shooter, throwable, food, bundle_interaction). There is no generic usable component. For other items, call `itemStack.getComponent("minecraft:cooldown").startCooldown(player)` in `onUse`. Some say `onUse` does not fire during a cooldown and others say itemUse does. `{conflict}` To apply the cooldown only after use ends, set the JSON cooldown to 0 and call `source.startItemCooldown(category, ticks)` in `onCompleteUse`.
+- Some reports restrict automatic cooldowns to items with components such as `shooter`, `throwable`, `food` or `bundle_interaction`. `{conflict}` The [lasso test](../scripting/events.mdx#pulling-a-mob-with-an-item) used none of these and still read 19 ticks on entry to `onUse`. Rapid presses produced two `afterEvents.itemUse` callbacks and one `onUse`. Distinguish the events and check whether the timer starts automatically before using `itemStack.getComponent("minecraft:cooldown").startCooldown(player)`. A suggested way to delay the timer until use completes is a JSON duration of zero with `source.startItemCooldown(category, ticks)` in `onCompleteUse`.
 - There is a report that the item is removed when the cooldown ends (may be a Mojang change, no answer).
 - A cooldown can be used as a signal sent to an attachable: `q.cooldown_time_remaining('myaddon:toggle1')` + `player.startItemCooldown('myaddon:toggle1', 200)`. The cooldown of other players reads as 0 on my client, so it does not suit multiplayer. The attack cooldown can be made 0 with `startItemCooldown` (spear/lunge items are data-driven).
   - The second argument to `startItemCooldown` is in **ticks**. MoLang `query.cooldown_time_remaining` returns **seconds**. The example's `200` ticks correspond to 10 seconds at 20 ticks per second. [Player API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/player?view=minecraft-bedrock-stable#startitemcooldown) · [MoLang query](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_cooldown_time_remaining?view=minecraft-bedrock-stable)
@@ -309,6 +368,8 @@ This experiment did not cover slot 4, other mobs, update timing on mobile or rem
 
 ### Dyeing
 
+The [Solwing test](#solwing) compares PNG alpha bytes 0, 1 and 255 for a held item.
+
 - With `minecraft:dyeable`, the parts of the texture with alpha 1 are not dyed (alpha-based, see dog armor). Players cannot be stopped from dyeing it. Draw dyeable armor textures in grayscale. There is a report that a .tga with an alpha channel was needed and .png did not work. `{single report}` If the dye color does not show and the Content Log has no error, set the attachable `materials` to `"default": "entity_alphatest_change_color"` and `"enchanted": "entity_alphatest_change_color_glint"`, and make the texture a TGA with an alpha mask. A separate `dyed` entry in `textures` is said to be unnecessary. The person who got this advice later reported that dyeing works. `{single report}`
 - For the dyeable of a block item weapon, only the held look is dyed and the inventory icon is not (a bug). Crafting table dyeing is a Java feature, and one answer says Bedrock `minecraft:dyeable` items are dyed in a cauldron. Items with fixed color variants, like bundles, need one recipe per color (about 32).
 - There is no loot function that sets leather armor color, and `random_dye` is the best (`set_data` does not give black). Wolf armor does not accept `random_dye` (seen as a bug). A mob spawner cannot hold an equipment loot table in NBT, so a zombie in dyed armor is brought in with a structure. As of 2026-03 a dyed leather armor could not be made with ItemStack + ItemDyeableComponent.
@@ -391,7 +452,7 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ### Binding and position
 
-- If the item does not attach to the hand and appears at the feet or floats, the geometry bone has no binding. Give `"binding": "q.item_slot_to_bone_name(c.item_slot)"` (works for both main hand and offhand) or `"'rightitem'"` with the edit binding of Blockbench (Element > Binding) or on the root bone of the geo file (for example `root_item`). Binding needs geometry format_version 1.16 or higher. For back/body attachment bind to `body`. The player arm bone is `rightArm` (not "right arm"), and if the parent bone name is wrong it does not follow the arm animation. `{community confirmed}`
+- If the item does not attach to the hand and appears at the feet or floats, check the geometry bone's binding. Use `"binding": "q.item_slot_to_bone_name(c.item_slot)"` to follow the equipped hand, or `"'rightitem'"` to keep it on the right. Edit the binding in Blockbench (Element > Binding) or edit the root bone of the geo file (for example `root_item`). Binding needs geometry format_version 1.16 or higher. For back/body attachment bind to `body`. The player arm bone is `rightArm` (not "right arm"), and if the parent bone name is wrong it does not follow the arm animation. `{community confirmed}`
 - Use only one of `binding` and setting the arm bone name as parent (a case fixed an attachable floating in the world with `binding`). A held 3D model must be in Bedrock Entity format in Blockbench. `binding` accepts Molang, so it can attach per view as in `c.is_first_person ? 'head' : 'rightitem'`, and there is also a case of binding an offhand item to the head.
 - If a 2D icon shows instead of 3D, check whether you used the plural key `"render_controllers": [...]` and whether the same ID is in the render controller file. The broken UV after "import as attachable" was because Blockbench exported the UV size as 32x32 instead of 64x64.
 - There is a report that giving an attachable `min_engine_version >= 1.17.0` turns the attachable off. `{conflict}`
@@ -399,11 +460,56 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - `item_display_transforms` (the Blockbench Display panel) has no effect on attachables. Attachable bones are relative to the player bones, so only rotation shows, and position and scale are given by first-person/third-person animations. Block-style `display` transforms apply only to block items. To make the first-person and third-person models different you need an attachable.
 - To make it bigger, use an animation that scales the bone. If the attachable is transparent with no error, check the default material (`entity_alphatest`), and the `texture` field of the geo must point to a texture key defined in the attachable (for example `"default"`).
 
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**Store a color on each stack and use its enchantment state to switch parts of the attachable.** Both lanterns used `aw:solwing`. They needed no player file edits, scoreboard or second item identifier.
+
+![Teal offhand lantern and an orange main-hand lantern with open wings](/img/rendering/solwing/demo.png)
+
+1. The BP item used `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable` and a stack size of one. Skip the enchantment step if you only need color.
+2. Give the RP a 16×16 icon and a separate held model. Both `default` and `dyed` in `minecraft:icon.textures` mapped to one PNG. The attachable used `entity_alphatest_change_color` for `materials.default` and registered `default` and `hot` in `textures`.
+3. In the example, run `/give @s aw:solwing 2` and move one lantern to the offhand. Right-click air to cycle the main-hand color. Sneak and right-click to add or remove Unbreaking I and unfold or fold the wings. This changes the [tooltip and glint](/img/rendering/solwing/tooltip.png) too. The demo leaves outside enchantments alone.
+
+Set `color` on the stack copy to an RGB value in the 0–1 range and equip it again. Try `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`. The render controller below needs a bone named `wings`.
+
+<Solwing />
+
+**The PNG alpha byte controlled tint strength.** For a red dye over white, the [12-sample test](/img/rendering/solwing/alpha.png) showed the background at 0, white at 1, RGB (237, 118, 118) at 128 and (237, 0, 0) at 255. Here 1 means 1/255. The lantern used 8 for the metalwork and 255 on the dyed faces of the crystal. This material and PNG worked without TGA or `v.is_dyed`.
+
+**Five colors with wings either folded or open** gave ten states while the offhand stayed unchanged. Color and enchantments followed [both stacks](/img/rendering/solwing/dual.png) through [a swap](/img/rendering/solwing/swap.png) and [a full client restart](/img/rendering/solwing/restart.png). Compare the survival inventory [before](/img/rendering/solwing/inventory.png) and [after](/img/rendering/solwing/inventory2.png) a manual swap. The [red glint-only control](/img/rendering/solwing/glint.png) used `minecraft:glint`. Its icon glinted but its wings stayed folded.
+
+Tested on Windows release 1.26.71.1 in local flat worlds with experiments off, one BP/RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0 and keyboard and mouse. The ten-state run used creative mode and the demo controls were tested in survival. Selecting by name or potion attributes in the RP alone, mobile and remote multiplayer remain unverified. [Glasswork](#glasswork) shows how a script reads the selected potion.
+
+### Holding the same attachable in both hands
+
+import Windrose from '@site/src/examples/Windrose.mdx';
+
+**Check equipment, binding and camera pose separately.** We used `/give @s aw:windrose 2` to get two copies of one item and moved one into the [offhand slot](/img/design/addon-runtime/windrose-show-on-ui.jpg). A model appeared in each hand in both [first person](/img/design/addon-runtime/windrose-show-first.jpg) and [front third person](/img/design/addon-runtime/windrose-show-front.jpg). The packs leave the player definition intact. If both disappear, check [Hide Hand](../rendering/attachables-and-items.mdx) first. Here `gfx_hidehand` was 0.
+
+| Symptom | Where to look | Windrose control |
+| --- | --- | --- |
+| You cannot drop the icon into the offhand slot | `minecraft:allow_off_hand` on the BP item | A mouse transfer worked with `true`. With the component [omitted](/img/design/addon-runtime/windrose-omit-ui.jpg) or [set to false](/img/design/addon-runtime/windrose-false-ui.jpg), the cursor retained the item and no transfer request went to the offhand slot. |
+| The model appears in an empty main hand | The root bone's `binding` in the RP geometry | With only the offhand occupied, [a fixed `'rightitem'`](/img/design/addon-runtime/windrose-pinned-front.jpg) put it on the right hand. [The slot query](/img/design/addon-runtime/windrose-solo-front.jpg) put it on the left. |
+| The model floats over the body | Missing root `binding` | Omitting the binding with the same pose put the model [over the face in front view](/img/design/addon-runtime/windrose-loose-front.jpg). The position depends on the mesh. |
+| Two models appear in third person but only one in first person | `context.is_first_person` and `context.item_slot` | [Reusing the main-hand pose](/img/design/addon-runtime/windrose-same-first.jpg) lost the offhand markers in first person. [Third person](/img/design/addon-runtime/windrose-same-front.jpg) still showed both. |
+
+The `socket` bone selects the attachment point. The query maps `main_hand` to `rightitem` and `off_hand` to `leftitem`. The `grip` bone positions the model and rotates it around the handle. Below are the BP item, the bone list with cubes omitted and the actual pose animation. With `menu_category` omitted, the lab created the items from script but `/give` returned a syntax error. The standalone pack sets `category` to `items`. In the attachable, map `pose` to `animation.aw.windrose.pose` in `animations` and add `"pose"` to `scripts.animate`.
+
+<Windrose />
+
+**Mark asymmetric parts with different colors and check the front view.** In the [base model](/img/design/addon-runtime/windrose-dual-front.jpg), both hands show pink then mint from left to right on screen. Setting the Y rotation of `wing` to `context.item_slot == 'off_hand' ? 180.0 : 0.0` [reverses that order on just the offhand](/img/design/addon-runtime/windrose-turn-front.jpg). This also turns the front of that part to the back.
+
+These values depend on the size and pivots of the model. Start with the handle. Use [temporary cubes eight units apart](/img/design/addon-runtime/windrose-grid-first.jpg) to locate points in view. Here horizontal bars mark positive Z and the mint row is at Y=32. Remove the grid and adjust depth and tilt with the actual model.
+
+Tested on Windows release 1.26.71.1 in local Survival with experiments off, Classic UI, mouse and keyboard. The item uses format 1.21.60, the geometry 1.16.0 and the attachable 1.10.0. The [earlier failure](../design/content-rendering-claims.mdx#8-attachables) and [later success](../design/content-rendering-claims.mdx#19-attachables-and-the-player) used different conditions. This test cannot identify the earlier cause. Other player models, mobile, remote servers and using both items were outside the test.
+
 ### Animation
 
 - For an animation controller, define `"controller": "controller.animation.x"` in `animations` and put only `"controller"` in `scripts.animate`. Use short names inside the controller. Do not animate everything at once (sprint and third-person animations play over the first person).
 - `/playanimation` and `playAnimation` do not apply to attachables. An attachable is treated as a different entity from the player. Workarounds are to play a dummy animation that sets a variable for the controller to read, or to switch with a BP `player.json` entity property + the attachable `"scripts":{"pre_animation":["variable.animation_a = c.owning_entity -> q.property('property:name');"]}` + `v.animation_a` (enum `== 'value'`, bool, `>= 3`). The same method can also change per-item render controllers and models.
-- `v.attack_time` does not work if used directly in an attachable. Add `"pre_animation": ["variable.attack_time = c.owning_entity->v.attack_time;"]`, set `"variable.attack_time": "public"` in the player entity, and use a `v.attack_time>0` transition. The value is 0~1, and a swing that started before switching to the item plays the attack animation again. (conditional) In the Preview samples (2025-12), `v.attack_time` and `v.item_use_normalized` became public variables that attachables can use. A private variable reads as 0 with no error. The problem of `c.owning_entity -> v.short_arm_offset_left` being 0 was fixed by making that variable public in `player.entity.json` (the player must enter first person once) `{community confirmed}`. Vanilla 1.26.50 `player.entity.json` also declares the spear variables `variable.fp_melee_spear_use_attachable_rotation_z`, `tp_melee_spear_use_attachable_rotation_z`, `fp_melee_spear_attack_attachable_rotation_z` and `tp_melee_spear_attack_attachable_position_z` as public, and the vanilla spear attachable controller reads `c.owning_entity->query.ticks_since_last_kinetic_weapon_hit` (checked in the files, not measured in game).
+- In the [Windows 1.26.71.1 attachable test](../rendering/attachables-and-items.mdx#swinging-and-attack-animation), `"pre_animation": ["v.phase = c.owning_entity -> v.attack_time;"]` worked without editing the player. Reading `v.attack_time` on the attachable itself produced an unknown variable error. The value is 0~1, and a swing that started before switching to the item plays the attack animation again. (conditional) In the Preview samples (2025-12), `v.attack_time` and `v.item_use_normalized` became public variables that attachables can use. A private variable reads as 0 with no error. The problem of `c.owning_entity -> v.short_arm_offset_left` being 0 was fixed by making that variable public in `player.entity.json` (the player must enter first person once) `{community confirmed}`. Vanilla 1.26.50 `player.entity.json` also declares the spear variables `variable.fp_melee_spear_use_attachable_rotation_z`, `tp_melee_spear_use_attachable_rotation_z`, `fp_melee_spear_attack_attachable_rotation_z` and `tp_melee_spear_attack_attachable_position_z` as public, and the vanilla spear attachable controller reads `c.owning_entity->query.ticks_since_last_kinetic_weapon_hit` (checked in the files, not measured in game).
 - The pose of the player holding an item (two-hand pose, custom swing, arms) cannot be changed with attachables. Add/modify player animations in the client `player.entity.json` (and the render controller so that arms are visible). The swing can be customized with an attachable animation conditioned on `q.is_using_item`. You can stop the arm raise by changing the vanilla `animation.player.holding` in the RP: `"rightarm": {"rotation": ["query.is_item_name_any('slot.weapon.mainhand','custom:item') ? 0.0 : (variable.is_holding_right ? (-this * 0.5 - 18.0) : 0.0)", 0, 0]}`. Using `pre_animation` in the player entity scripts is better practice than replacing vanilla animations. A first-person custom item animation pattern is to add a sub-controller (`player.custom_item_1st_person`) to `controller.animation.player.root` and switch with `query.get_equipped_item_name` and `variable.item_use_normalized`. Redefining a vanilla player controller with the same ID in the RP also applied without `player.entity.json`. When the initial state of `controller.animation.player.crossbow` was made to play the vanilla short name `crossbow_hold`, an unloaded crossbow also gave the aiming pose ([measurement record](../design/content-rendering-claims.mdx#2-entities-properties-and-animations), 2026-11-19 Windows 1.26.65.1).
 - An attachable bone with the same name as a player bone receives player animations, so rename it to avoid that. The match ignored case: an attachable bone `Head` followed the head rotation exactly like `head` ([measurement record](../design/content-rendering-claims.mdx#8-attachables), 2026-11-19 Windows 1.26.65.1). Conversely, the same name can be used so that `/playanimation` also moves armor and attachables.
 - Holding a vanilla sword does not play the rightarm/rightitem first-person parry animation (hardcoded). For a custom sword to get the default swing and Actions & Stuff compatibility, it needs the tag `minecraft:is_sword`, and item tags need at least format 1.20.50.
@@ -416,8 +522,8 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ### Offhand and position problems
 
-- An offhand attachable showing in the main hand is because the animation is relative to the main hand. Split with `c.item_slot == 'main_hand'` / `'off_hand'`. The first-person hold animation is not mirrored for the offhand and may be off screen, so move the root bone up about 12px in a separate offhand animation. To hide the first-person offhand model, scale it to 0 when `c.item_slot=='off_hand' && c.is_first_person`. The totem `animation.leftblock.first_person_wield` forces offhand placement.
-- There is a report that custom offhand attachables are not rendered in first person (seems to be special engine handling, not resolved).
+- If the offhand model appears on the right, inspect the root binding before tuning the animation. Split the poses using `c.item_slot == 'main_hand'` and `c.item_slot == 'off_hand'`. One community suggestion raises the root about 12 units for the offhand. The required offset depends on the pivots. To hide the first-person offhand model, scale it to 0 when `c.item_slot=='off_hand' && c.is_first_person`. The totem `animation.leftblock.first_person_wield` forces offhand placement.
+- A report describes custom offhand attachables disappearing in first person. [Windrose](#holding-the-same-attachable-in-both-hands) reproduced a missing model with a shared pose and restored it by adjusting the offhand transform.
 - With the offhand experiment (`offhand_parity`) on, an item without `minecraft:allow_off_hand` goes in the offhand regardless of format_version (checked 1.26.10, 1.26.70 and 1.27.0), and `false` blocks it. Both the F key and `setEquipment` follow this value `{measured}` (2026-12-07, measured on Windows Preview 27.0.20 because no 26.70 build was left). On release 1.26.65 without the experiment, a custom item without the component and a stick did not go in the offhand `{measured}`.
 - In the same preview, custom items and blocks show wrong offhand transforms (position and rotation), and some items appear to have no left-hand transform defined. `{single report}`
 - Hand swapping in 26.70 stable works without the experiment for items that already go in the offhand (shields, maps, nautilus shells) `{single report}`.
@@ -454,7 +560,78 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - Hand and slot textures can be split (a 2D icon in the hotbar, a 3D model in the hand). Only the held look drawn by the attachable can change with a Molang condition; the hotbar and inventory icon cannot be switched with Molang `{single report}`. The item shows a 16x16 icon and the attachable uses a 32x32 texture. The higher-resolution hand model breaks the vanilla holding animation, so rebuild that animation inside the attachable. To use a block as an attachable, make a `block_placer` item and give that item the attachable.
 - To hide the held item for a 2D item, copy a sample attachable, change the identifier and use an empty geometry or a transparent texture. To hide the hand item together with a wearable, scale the `rightItem` bone to 0 (there is a report that it was still visible in first person).
 - For an animated texture in an attachable, use `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]` in the render controller. A sprite sheet totem animation uses an attachable with many textures and the render controller `controller.render.item_animation_totem`.
-- There is no query for per-item dynamic textures (potion kind/level/duration, item name). Send a variable from the BP through a player property. Potion textures cannot change by level or duration without a UI overlay.
+- For potion variants and custom names, see [Glasswork](#glasswork) for the distinction between held models and icons.
+
+### Glasswork
+
+import Glasswork from '@site/src/examples/Glasswork.mdx';
+
+**To keep a vanilla icon and change the model in the hand, match the attachable identifier to the item.** A single RP replaced the held `minecraft:iron_axe` without editing any icon or item definition. The [survival inventory](/img/rendering/glasswork/axeInv.png) kept the vanilla icon and tooltip. The [plain axe has a teal crystal](/img/rendering/glasswork/axe.png). With Unbreaking I, `v.is_enchanted` switches on [a scarlet gem and edge](/img/rendering/glasswork/axeEnchanted.png). Right-clicking [an oak log](/img/rendering/glasswork/axeLog.png) still [stripped the bark](/img/rendering/glasswork/axeStripped.png).
+
+**A script reading the selected stack can distinguish effects, stronger and longer variants, and custom names on the single ID `minecraft:potion`.** The example changes the bottle in the hand. The hotbar keeps the vanilla icons.
+
+![The held Healing II bottle is red with gold horns. Its vanilla potion icon remains in the hotbar.](/img/rendering/glasswork/k4s6.png)
+
+| Potion | Effect ID and ticks read by the script | Held result |
+| --- | --- | --- |
+| [Water](/img/rendering/glasswork/k0s2.png) | `water` 0 | Blue |
+| Fire resistance [regular](/img/rendering/glasswork/k1s3.png) and [extended](/img/rendering/glasswork/k2s4.png) | `fire_resistance` 3,600 / `long_fire_resistance` 9,600 | Orange, two gold bands on extended |
+| Healing [I](/img/rendering/glasswork/k3s5.png) and [II](/img/rendering/glasswork/k4s6.png) | `healing` 1 / `strong_healing` 1 | Both last one tick. Only II gains horns, selected by ID. |
+| Poison [regular](/img/rendering/glasswork/k5s7.png), [extended](/img/rendering/glasswork/k6s8.png) and [strong](/img/rendering/glasswork/k7s9.png) | `poison` 900 / `long_poison` 2,400 / `strong_poison` 450 | Green, bands on extended, horns on strong |
+| Healing II `nameTag` | `Moon tonic` → `Tonic` → `Moon tonic` | Same slot, diamond [on](/img/rendering/glasswork/jname0.png), [off](/img/rendering/glasswork/jname1.png), [on again](/img/rendering/glasswork/jname2.png) |
+
+1. Read the selected stack on `playerHotbarSelectedSlotChange` and on `playerInventoryItemChange` for that slot. The function below shows four potion families. Start with a color from 0 to 15, then add 16 for longer duration, 32 for stronger effects and 64 for the name badge. Pass only the resulting number in the expression. Keep the actual name out of it.
+2. In the RP, define `animation.aw_glasswork.signal` with a length of 0.15 seconds and no bone tracks. Place the first JSON in the attachable's `description.scripts` to read the player variable into a local one. The second JSON belongs in the render controller. Register 16 textures in color order in `Array.aw_tones` and define the `long`, `strong` and `moon` bones on the model.
+3. **Sending different expressions under the same controller name left an old color on screen.** One fixed name per code and `return 1.0` matched all ten selections, including revisits. Reuse these names across events. Sending just once at tick 20 after spawn left [a gray bottle on a restart](/img/rendering/glasswork/jreloaded.png), so the example reads the current slot at ticks 20, 60 and 140.
+
+<Glasswork />
+
+In the demo, renaming the bottle to `달빛 약병` in a survival [anvil](/img/rendering/glasswork/anv2.png) added the [diamond](/img/rendering/glasswork/kmoon.png). After two full client restarts the [ordinary Healing II](/img/rendering/glasswork/kstart.png) and [renamed Healing II](/img/rendering/glasswork/krejoin.png) each regained their appearance. The badge also appeared in [third person](/img/rendering/glasswork/kcam1.png). [Drinking](/img/rendering/glasswork/ksip.png) extended Fire Resistance left [an empty bottle and the effect](/img/rendering/glasswork/kdrank.png).
+
+In the [RP-only control](/img/rendering/glasswork/glass3.png) with `entity_alphatest_change_color`, all six tested drinkable bottles had white bodies. Static inspection also found a potion color path returning constant white. The tested splash and lingering definitions left those two items looking unchanged.
+
+Tested each pack separately on Windows release 1.26.71.1, local flat survival worlds with experiments off and keyboard and mouse. The potion demo needs stable `@minecraft/server` 2.12.0 and its RP. It leaves player definitions, scoreboards and UI files untouched. The signal represents the current player's main hand. For two simultaneous stacks of one item ID see [Solwing](#solwing). Other devices, remote players, pack combinations and the lifetime of temporaries across versions remain unverified.
+
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**Three lights on a single item icon can switch independently.** The Trilock meter (`aw:trilock`) records whether you carry redstone dust, an emerald and lapis lazuli when you use it. Eight stacks of one ID showed [different combinations](/img/rendering/trilock/trinv.png) at the same time. The meter uses a single item definition and leaves the UI files alone.
+
+![Blue and red on the offhand meter and green on the main hand. The hotbar contains eight combinations and a white control.](/img/rendering/trilock/tr2.png)
+
+- Like [Solwing](#solwing), the item has `minecraft:dyeable` and a maximum stack size of one. Paint pure red, green and blue areas at alpha 255 in both the 16×16 icon and the held model's PNG. The frame uses alpha 8. Both `default` and `dyed` use the same icon. The attachable uses `entity_alphatest_change_color`.
+- Write 0 for off and 254/255 for on in each channel. Green and blue left the red pixels alone, so the three lights worked independently. The offhand stayed red and blue in all nine captures. The opposite orientation in that hand reverses the order of the lights.
+- In the demo run `/give @s aw:trilock 2`. Right-click air to record your current inventory on the main-hand meter. After recording [two materials](/img/rendering/trilock/demoTwo.png), picking up lapis leaves the old reading intact. Use the other meter to record [all three](/img/rendering/trilock/demoThree.png). Sneak and right-click to step through all eight combinations one light at a time. Dyeing the stack elsewhere changes the reading.
+
+#### Reading the channels in JSON UI
+
+**In the separate lab, HUD bindings recovered three integers from a color written by a script.** Reserve a real item or slot for this. Give a stack panel the `collection_name` value `hotbar_items`, add a child panel with `collection_index` 0 and place this label inside it. It reads green from the first slot. Calling `writeBytes(container, 0, 18, 52, 86)` displays `G52`.
+
+<Trilock />
+
+`#item_custom_color` is [signed ARGB](../json-ui/expressions.mdx). The [sample values](/img/rendering/trilock/tp4.png) included −15584170 for `#123456` and −2 for `#FFFFFE`. **Writing pure white to the stack gave 2147483647.** In this build one color path sets the fourth component to 0.5 when all RGB bytes equal 255. This gives a high byte of 127. Hide the −1 returned for a plain stick separately. The expressions above normalize the signed remainder and leave the low 24 bits in `#packed`.
+
+| Channel | Integer expression for `#cell` |
+| --- | --- |
+| Red | `(#packed / 65536)` |
+| Green | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| Blue | `(#packed - ((#packed / 256) * 256))` |
+
+**A separate HUD icon can also follow this data.** The nine real meters all reported `#item_id_aux` 55967744. Changing only the payload displayed [nine icons](/img/rendering/trilock/tp0.png), [reversed them](/img/rendering/trilock/tp1.png) and [restored the original order](/img/rendering/trilock/tp2.png). The numeric IDs came from first placing the [real items in those slots](/img/rendering/trilock/tIds.png).
+
+1. Pass `7`, `(id >> 8) + (aux << 2)` and `id & 255` as the three bytes. This example allocates ten bits to the numeric ID and six to the data value. The first channel uses 7 as a marker.
+2. Replace the label with an `inventory_item_renderer` custom control, setting the initial `#item_id_aux` to 0 in its `property_bag`. Keep just the bindings through `#packed` and add these view bindings in order.
+3. The [drinkable, splash and lingering potion icons](/img/rendering/trilock/tpPotions.png) matched the [original item families](/img/rendering/trilock/toPotions.png). Regular and extended variants may still have identical icons.
+
+| Target | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Tested on Windows release 1.26.71.1, local flat survival worlds with experiments off, one BP/RP pair and stable `@minecraft/server` 2.12.0. Check numeric IDs again on the [target build and pack stack](../json-ui/renderers/item.mdx). Never rely on a color marker to identify an item. Arbitrary properties of other renderers, mobile and remote multiplayer remain untested.
 
 ## 11. Block items, 3D icons, animated items
 
@@ -465,7 +642,7 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - Animated item trick: give a block with a flipbook texture all `item_display_transforms` rotations of 0 so the inventory icon becomes flat. Block placement with `placement_filter` block condition air (no block_placer item needed). The format is block 1.20.80 or higher and item 1.21.60 or higher. In block JSON use the terrain_texture tile ID, not the texture path. Using a cube model variant with 16/32/64px textures makes frames late, so an extruded model per texture is recommended. Items cannot be animated with `flipbook_textures`. The options are (1) an attachable animation that switches bone groups with different textures (recommended for beginners), (2) an attachable whose render controller swaps textures, (3) an animated block that cannot be placed. Inventory icons are only fixed or flipbook, and to change the icon during a cooldown you must swap it for another item.
 - Glowing items: a block item can glow with `light_emission`. Adding a real item or attachable removes the glow. A custom block model cannot show the enchantment glint (only NBT enchantments). In Vibrant Visuals the light is covered when standing under another light source. The glint color cannot be changed (hardcoded) but the glint texture can. Blocks have no fuel component, but `minecraft:fuel` is an item component, so there is an answer that it can be put in `BP/items/<id>.json` together with `minecraft:block_placer` (`block`, `aligned_placement`, `replace_block_item`) (2026-05). `tag:minecraft:wool` in block `components` is a block tag, and item tags go in the item's `minecraft:tags`.
 - A block put in the offhand with `replaceitem` is rendered very small by default. A block item rendered as a block makes it easy to control the hand position. A 3D model icon is made by setting Angle to true isometric in Blockbench and taking a screenshot.
-- Block item bugs: `minecraft:liquid_clipped` places at water surface height and `use_liquid_clipping` is broken (MCPE-236319). block_placer places on top of the liquid, not inside it.
+- The item component `minecraft:liquid_clipped` controls interaction with liquid. Distinguish placing a block on water from the block's `use_liquid_clipping` setting. The [step and post comparison](./blocks.mdx#waterlogged-steps-and-blocked-faces) revisits reports that the latter did not work (MCPE-236319).
 - To make the inventory icon and placed texture of a vanilla block different (saplings), use `carried_textures` in `blocks.json` + a `terrain_texture.json` entry. It works only when the old geometry and the new item geometry are the same (2D to 2D). The `blocks.json` key is the block ID (`oak_sapling`), the `terrain_texture.json` short name is `sapling_oak`, and both the block and carried textures are defined there.
 
 ### Item size and textures
@@ -483,6 +660,51 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - The documented `minecraft:swing_sounds.attack_miss` trigger includes misses and hits that deal no damage due to invulnerability. The component requires item format 1.21.130 or later. The documented fields accept event names defined in `sound_definitions.json`, including vanilla events. With format 1.26.70 custom sound names work, and `attack_miss` plays only when hitting air, not when hitting a block. Format 1.21.130 rejects custom names `{measured}`(Windows 1.26.71.1, 2026-12-16). An attack that deals no damage because of invulnerability was not measured. [Official swing sounds reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_swing_sounds?view=minecraft-bedrock-stable)
 - Alternatives are to replace the vanilla disc with an RP (put a mono .ogg in `sounds/music/game/records` and add a lang entry) or to use community script samples. The custom disc script (API 1.19.0..2.1.0) works in survival if you drop the `record` item component (that component automatically puts it into the jukebox). If `itemStack` fails in survival, use `beforeItemStack`. With the sound category `ui`, the volume is constant regardless of distance.
 
+### Lava Chicken disc icons and labels
+
+import DiscLabel from '@site/src/examples/DiscLabel.mdx';
+
+**To customize one disc**, change its atlas entry and track description in the RP. We checked Lava Chicken alongside 13 and Cat. The `release` option in the [generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/disc-label) creates a single RP with original label art and Korean and English text. It contains no audio or BP.
+
+![Lava Chicken with an orange icon, yellow title and gold track description](/img/content/disc-label/release.jpg)
+![Lava Chicken, 13 and Cat from left to right. 13 and Cat retain their icons and the Cat tooltip still has its original description.](/img/content/disc-label/release-row.jpg)
+
+| Use | Value for Lava Chicken |
+| --- | --- |
+| Commands and scripts | `/give @s minecraft:music_disc_lava_chicken`, `stack.typeId === "minecraft:music_disc_lava_chicken"` |
+| Key in `RP/textures/item_texture.json` | `record_lava_chicken` |
+| Direct PNG replacement | `RP/textures/items/music_disc_lava_chicken.png` |
+| Track description in `RP/texts/ko_KR.lang` | `item.record_lava_chicken.desc=§6불씨 레이블§r` |
+| First line shared by all three discs | `item.record.name` |
+
+Find the key in the [sample atlas](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/item_texture.json). This example maps it to original art at `RP/textures/items/press_ember.png`. If the pack already has an atlas, merge the entry inside `texture_data`. For English set `item.record_lava_chicken.desc=§6Ember Label§r` in `RP/texts/en_US.lang`.
+
+<DiscLabel />
+
+Using the ID suffix `music_disc_lava_chicken` as the atlas key left the original picture in place. That same name worked for direct PNG replacement. Changing `item.record.name` also changed the title on 13. Each track retained its own description. `{measured}`
+
+![Lava Chicken with a direct PNG override and a new shared title](/img/content/disc-label/file.jpg)
+![13 shows the same new title and retains its original icon and description.](/img/content/disc-label/shared.jpg)
+
+If you receive an old ID such as `minecraft:record_lava_chicken`, check that `ItemTypes.get(oldId)` returns a type and pass that object to `new ItemStack(type)`. This created stacks with the current IDs for both Lava Chicken and 13. Passing the old strings directly threw an exception. The `/give` command rejected them too. Use `stack.typeId` to tell the tracks apart because all three returned the same `stack.localizationKey`.
+
+**What about rarity and name color?** The [official rarity reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_rarity?view=minecraft-bedrock-stable) specifies item format 1.21.30 or later. We tried these versions in the RP's `items` folder.
+
+| RP item definition targeting Lava Chicken | Inventory and content log |
+| --- | --- |
+| `minecraft:rarity` set to `rare` or `epic` in 1.10, or `epic` in 1.16.0 | Title stayed yellow. No item errors |
+| Custom `minecraft:icon` key in 1.10 | Original icon with either the current or the old ID |
+| `epic` in 1.16.100 and 1.21.30, or an icon in 1.21.30 | All three runs logged a rejection of item files at format 1.16.100 or later in resource packs |
+
+![The disc title stayed yellow with rare.](/img/content/disc-label/rare.jpg)
+![The custom rare control in the same world has a cyan title.](/img/content/disc-label/rare-control.jpg)
+
+We also gave a custom 1.10 item and Lava Chicken identical RP icon and `epic` settings. The custom item showed a purple picture and magenta name. The disc kept its original picture and yellow name. The control shows `item.press:purple.name` because we left its translation undefined.
+
+![Three discs followed by two custom controls. Only the fifth slot has a purple icon and magenta title.](/img/content/disc-label/pair-row.jpg)
+
+Windows release 1.26.71.1, Korean UI, local flat worlds, experiments off. We ran 13 new worlds with one BP/RP pair and server module 2.12.0, then checked the standalone RP in a separate world. We judged name color in inventory. Playback, English UI, mobile, BDS and multiplayer remain untested. [Comparison data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/disc-label.json) · [Item registration and version checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/disc-label.md) `{measured}` `{code (binary)}`
+
 ### Bundles
 
 - A custom bundle uses `minecraft:bundle_interaction` (`num_viewable_slots`), `minecraft:storage_item` (`max_slots`, `allow_nested_storage_items`, `allowed_items`) and `minecraft:storage_weight_limit` (`max_weight_limit`). There is a report that a format 1.21.60 bundle looked always full (a suggestion to test without `allowed_items`, not resolved). There is also a report that `storage_weight_limit` does not work as intended. The right-click action that spills the first slot cannot be blocked unless onUse is turned off. `minecraft:storage_weight_modifier` decides the size inside the bundle. `minecraft:allow_off_hand` is an item component. There is a case where `minecraft:storage_item` setItem undefined in scripts gave a ContainerRules violation.
@@ -499,9 +721,9 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 
 ## 13. Vanilla item overrides and aux IDs
 
-- Most vanilla items cannot be modified. The full vanilla behavior pack has only about 77 data-driven items and the rest have no JSON. What is data-driven (spear cooldown) works and what is not (netherite knockback) does not. Redefining a non-data-driven vanilla identifier (for example the mace) gives a game error. There was no answer on how to change only the name/texture of a vanilla item without replacing it.
+- Most vanilla items cannot be modified. The full vanilla behavior pack has only about 77 data-driven items and the rest have no JSON. What is data-driven (spear cooldown) works and what is not (netherite knockback) does not. Redefining a non-data-driven vanilla identifier (for example the mace) gives a game error. For [Lava Chicken](#lava-chicken-disc-icons-and-labels), an RP atlas entry and a translation changed the individual icon and description.
 - The aux value is the same as the `data` value of the give command. Item aux values still work, but block aux values were replaced by block states.
-- Overriding with an old format: a format `1.10` file can override old-format components of almost every vanilla item (for example `minecraft:max_durability`, a case that gave durability to an ender pearl). Format `>1.16.100` overrides only a few. Components that did not exist in 1.10 cannot be overridden, and custom components cannot be used in 1.10. In one test the 1.10 durability change was visually reset. `minecraft:explodable` was removed. `minecraft:foil` (glint), `minecraft:max_damage` (adds a `durability` component), `minecraft:block` (the held model becomes that block) and `minecraft:camera` (right-click places a tripod camera) appear only in vanilla 1.10 files and not in the reference; they worked when overriding a vanilla item with 1.10 and had no effect on custom items `{measured}` ([record](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). Vanilla item icon override example:
+- Overriding with an old format: a format `1.10` file can override old-format components of almost every vanilla item (for example `minecraft:max_durability`, a case that gave durability to an ender pearl). The pack type and target matter. The RP item files tested above produced load errors starting at 1.16.100. Components that did not exist in 1.10 cannot be overridden, and custom components cannot be used in 1.10. In one test the 1.10 durability change was visually reset. `minecraft:explodable` was removed. `minecraft:foil` (glint), `minecraft:max_damage` (adds a `durability` component), `minecraft:block` (the held model becomes that block) and `minecraft:camera` (right-click places a tripod camera) appear only in vanilla 1.10 files and not in the reference; they worked when overriding a vanilla item with 1.10 and had no effect on custom items `{measured}` ([record](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). Vanilla item icon override example:
 
 ```json
 {
@@ -538,7 +760,62 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 | No crafting table dyeing (a Java feature) | `minecraft:dyeable` uses the cauldron; fixed color variants need one recipe per color |
 | Bundle `storage_weight_modifier` ignored | Script container (nesting lags) |
 | No custom enchantments | An item such as an offhand book + scripts, `minecraft:glint` |
-| No Molang query for item components | Give the item `minecraft:tags` (for example `custom:comp`) and use `query.equipped_item_any_tag('slot.weapon.mainhand', 'custom:comp')` |
+| Distinguish held items by feature | [Compare Molang tags and IDs, BP filters and scripting](#checking-components-on-held-items) |
+
+### Checking components on held items
+
+import HandLensQueries from '@site/src/examples/HandLensQueries.mdx';
+import HandLensFilter from '@site/src/examples/HandLensFilter.mdx';
+import HandLensRead from '@site/src/examples/HandLensRead.mdx';
+
+To **choose a visual**, use Molang to check an item ID or a tag you control. For **interaction conditions**, try the BP filter `has_item_with_component`. To **read a value**, check whether the Script API exposes that component. These checks can give different results on the same item.
+
+#### Checking tags and IDs in an RP
+
+In this example, both `lens:field` and `lens:mark` include `"minecraft:tags": {"tags":["lens:marked"]}` in their item `components`. These render controller entries toggle three bones to show a main-hand group, an exact main-hand item and an offhand group.
+
+<HandLensQueries />
+
+`lens:mark` has no durability. `lens:tool` has durability and no tag. If a tag represents a feature, apply it consistently to the items that offer it. The [Molang query list](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions?view=minecraft-bedrock-stable) and the registration code we inspected contained no general query taking an arbitrary item component name. In client entity `scripts.initialize`, `q.has_item_with_component`, `q.item_has_component`, `q.equipped_item_has_component` and `q.has_component` all failed to resolve.
+
+![An equipment board comparing Molang queries, entity filters and scripting components](/img/content/hand-lens/board.png)
+
+Teal shows the three expressions above. Gold shows BP filters with `subject: self`. Purple shows which objects `ItemStack.getComponent` returned. In both groups DUR is `minecraft:durability`, DMG is `minecraft:damage`, and MOD is the registered V2 component `lens:imprint`. A plus means a match and a dash means no match. `{measured}`
+
+| Main hand | BP filter matches | Values available to script |
+| --- | --- | --- |
+| TOOL | Durability | Maximum 23 |
+| BLADE | Damage | `undefined` for `minecraft:damage` |
+| SEAL | None | `rank` 3 from `lens:imprint` |
+| FIELD | Durability and damage | Maximum durability 23 and `rank` 3 |
+| SWORD, vanilla iron sword | Neither built-in component | Maximum durability 250 |
+| APPLE, vanilla apple | `minecraft:food` in a separate check | A `minecraft:food` object |
+
+#### Reacting to a player's item without scripts
+
+Put the following entry in the lamp entity's `minecraft:interact.interactions`. The interacting player is `other`, and the event targets the lamp itself. The [complete example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hand-lens/gate.mjs) uses `!=` for the opposite condition. The events change a `client_sync` integer, `latch:result`, which the RP reads with `q.property('latch:result')` to choose the texture.
+
+<HandLensFilter />
+
+![The lamp displays a red X with the purple item in the offhand](/img/content/hand-lens/offhand.png)
+
+![The lamp displays a green check after moving the purple item to the main hand](/img/content/hand-lens/mainhand.png)
+
+Only the purple `latch:blade` declares `minecraft:damage` 7. Using the lamp with it in the main hand produced a green check. Holding it only in the offhand, with either an empty main hand or the yellow marker, produced a red X. The iron sword also produced an X. To recognize **all weapons** in your pack, choose an explicit set of IDs or tags. Do not assume this filter checks both hands. `{measured}`
+
+The [official filter reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_item_with_component?view=minecraft-bedrock-stable) specifies format 1.21.130 or later. The examples use 1.21.130. Changing only the board's BP entity format to 1.21.120 gave the same results. Both tests used minimum engine 1.26.70 on game 1.26.71.1. Earlier game releases were not tested.
+
+#### Reading both hands and component values in script
+
+The board pack registers `lens:imprint` at startup. The function below defaults to the main hand. Call `readHand(player, EquipmentSlot.Offhand)` to check the other hand separately. [ItemStack reference](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstack?view=minecraft-bedrock-stable)
+
+<HandLensRead />
+
+Although `lens:blade` explicitly defines its attack damage, `hasComponent('minecraft:damage')` returned false and `getComponents()` omitted it. If your script needs a number for an item you own, keep it in shared configuration or in parameters of a registered custom component. The sample sets `rank` explicitly.
+
+Tests ran on Windows retail 1.26.71.1 in local flat worlds with experiments off and one BP/RP pair each. The lamp is script-free. The board uses `@minecraft/server` 2.12.0. Its custom actors returned no script `minecraft:equippable` wrapper, so we set equipment with `replaceitem` and checked each occupied slot with `hasitem`. The purple columns used fresh stacks of the same IDs. We also inspected actual player equipment separately. Mobile, BDS and other players' views were not tested.
+
+[Build both packs and reproduce the comparison](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/hand-lens) · [Results by hand and item](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hand-lens.json) · [Filter and query registrations](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hand-lens.md)
 
 ## 15. Changes by version
 

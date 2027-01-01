@@ -22,19 +22,19 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 67 |
-| 네이티브 참조 | 11 |
+| 실측 표기 | 92 |
+| 네이티브 참조 | 28 |
 | 두 신호가 같은 행 | 3 |
-| 코드 표기 | 34 |
+| 코드 표기 | 35 |
 | 바닐라 표기 | 3 |
 | 작동팩 표기 | 1 |
-| 문서 표기 | 6 |
-| 커뮤니티 언급 | 15 |
-| 추론 표기 | 30 |
-| 실측과 버전 언급 | 19 |
-| 실측과 환경 언급 | 26 |
-| 재현 자료 경로 | 126 |
-| 추가 확인 후보 | 94 |
+| 문서 표기 | 7 |
+| 커뮤니티 언급 | 14 |
+| 추론 표기 | 29 |
+| 실측과 버전 언급 | 27 |
+| 실측과 환경 언급 | 34 |
+| 재현 자료 경로 | 284 |
+| 추가 확인 후보 | 120 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -48,7 +48,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [design/invui/ddui/basic-components](../../docs/design/invui/ddui/basic-components.mdx) | 0 | 0 | 0 | 2 | 1 | 1 |
 | [design/invui/ddui/enhanced-components](../../docs/design/invui/ddui/enhanced-components.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
 | [design/invui/ddui/slider](../../docs/design/invui/ddui/slider.mdx) | 0 | 0 | 0 | 6 | 1 | 1 |
-| [design/invui/entity-inventory-ui](../../docs/design/invui/entity-inventory-ui.mdx) | 0 | 0 | 0 | 18 | 5 | 5 |
+| [design/invui/entity-inventory-ui](../../docs/design/invui/entity-inventory-ui.mdx) | 1 | 4 | 3 | 25 | 5 | 5 |
 | [design/invui/hotbar-swap-buttons](../../docs/design/invui/hotbar-swap-buttons.mdx) | 0 | 0 | 0 | 3 | 1 | 1 |
 | [design/invui/input-interception](../../docs/design/invui/input-interception.mdx) | 0 | 0 | 0 | 3 | 2 | 2 |
 | [design/invui/inventory-buttons](../../docs/design/invui/inventory-buttons.mdx) | 1 | 1 | 0 | 3 | 2 | 2 |
@@ -60,14 +60,14 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [design/json-ui-performance/hud-sampling](../../docs/design/json-ui-performance/hud-sampling.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
 | [design/server-form-research-screen](../../docs/design/server-form-research-screen.mdx) | 1 | 0 | 0 | 4 | 2 | 2 |
 | [guides/chest-and-inventory-menus](../../docs/guides/chest-and-inventory-menus.mdx) | 1 | 3 | 0 | 3 | 1 | 0 |
-| [guides/hud-server-data](../../docs/guides/hud-server-data.mdx) | 2 | 7 | 1 | 2 | 0 | 0 |
-| [guides/reskin-server-form](../../docs/guides/reskin-server-form.mdx) | 2 | 3 | 0 | 1 | 0 | 0 |
-| [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 3 | 3 | 3 | 0 | 0 |
-| [server-ui/hud-and-titles](../../docs/server-ui/hud-and-titles.mdx) | 2 | 7 | 1 | 11 | 1 | 2 |
-| [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 22 | 0 | 5 | 0 | 0 |
-| [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 3 | 1 | 1 | 0 | 0 |
+| [guides/hud-server-data](../../docs/guides/hud-server-data.mdx) | 2 | 8 | 1 | 2 | 0 | 0 |
+| [guides/reskin-server-form](../../docs/guides/reskin-server-form.mdx) | 2 | 4 | 1 | 2 | 0 | 0 |
+| [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 7 | 4 | 6 | 0 | 0 |
+| [server-ui/hud-and-titles](../../docs/server-ui/hud-and-titles.mdx) | 2 | 14 | 3 | 15 | 1 | 2 |
+| [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 25 | 3 | 8 | 0 | 0 |
+| [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 5 | 3 | 4 | 0 | 0 |
 | [server-ui/multiselect](../../docs/server-ui/multiselect.mdx) | 2 | 7 | 0 | 4 | 0 | 0 |
-| [server-ui/reskinning-server-forms](../../docs/server-ui/reskinning-server-forms.mdx) | 1 | 0 | 0 | 5 | 0 | 0 |
+| [server-ui/reskinning-server-forms](../../docs/server-ui/reskinning-server-forms.mdx) | 1 | 3 | 5 | 10 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
 
@@ -79,7 +79,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - design/invui/ddui/basic-components ([20](../../docs/design/invui/ddui/basic-components.mdx#L20), [22](../../docs/design/invui/ddui/basic-components.mdx#L22))
 - design/invui/ddui/enhanced-components ([34](../../docs/design/invui/ddui/enhanced-components.mdx#L34))
 - design/invui/ddui/slider ([119](../../docs/design/invui/ddui/slider.mdx#L119), [149](../../docs/design/invui/ddui/slider.mdx#L149), [157](../../docs/design/invui/ddui/slider.mdx#L157), [239](../../docs/design/invui/ddui/slider.mdx#L239), [265](../../docs/design/invui/ddui/slider.mdx#L265), [289](../../docs/design/invui/ddui/slider.mdx#L289))
-- design/invui/entity-inventory-ui ([54](../../docs/design/invui/entity-inventory-ui.mdx#L54), [68](../../docs/design/invui/entity-inventory-ui.mdx#L68), [110](../../docs/design/invui/entity-inventory-ui.mdx#L110), [111](../../docs/design/invui/entity-inventory-ui.mdx#L111), [175](../../docs/design/invui/entity-inventory-ui.mdx#L175), [176](../../docs/design/invui/entity-inventory-ui.mdx#L176), [235](../../docs/design/invui/entity-inventory-ui.mdx#L235), [285](../../docs/design/invui/entity-inventory-ui.mdx#L285), [310](../../docs/design/invui/entity-inventory-ui.mdx#L310), [313](../../docs/design/invui/entity-inventory-ui.mdx#L313), [339](../../docs/design/invui/entity-inventory-ui.mdx#L339), [527](../../docs/design/invui/entity-inventory-ui.mdx#L527), [535](../../docs/design/invui/entity-inventory-ui.mdx#L535), [538](../../docs/design/invui/entity-inventory-ui.mdx#L538), [661](../../docs/design/invui/entity-inventory-ui.mdx#L661), [664](../../docs/design/invui/entity-inventory-ui.mdx#L664), [665](../../docs/design/invui/entity-inventory-ui.mdx#L665), [666](../../docs/design/invui/entity-inventory-ui.mdx#L666), [667](../../docs/design/invui/entity-inventory-ui.mdx#L667))
+- design/invui/entity-inventory-ui ([55](../../docs/design/invui/entity-inventory-ui.mdx#L55), [69](../../docs/design/invui/entity-inventory-ui.mdx#L69), [111](../../docs/design/invui/entity-inventory-ui.mdx#L111), [112](../../docs/design/invui/entity-inventory-ui.mdx#L112), [176](../../docs/design/invui/entity-inventory-ui.mdx#L176), [177](../../docs/design/invui/entity-inventory-ui.mdx#L177), [236](../../docs/design/invui/entity-inventory-ui.mdx#L236), [260](../../docs/design/invui/entity-inventory-ui.mdx#L260), [264](../../docs/design/invui/entity-inventory-ui.mdx#L264), [288](../../docs/design/invui/entity-inventory-ui.mdx#L288), [345](../../docs/design/invui/entity-inventory-ui.mdx#L345), [373](../../docs/design/invui/entity-inventory-ui.mdx#L373), [387](../../docs/design/invui/entity-inventory-ui.mdx#L387), [400](../../docs/design/invui/entity-inventory-ui.mdx#L400), [402](../../docs/design/invui/entity-inventory-ui.mdx#L402), [420](../../docs/design/invui/entity-inventory-ui.mdx#L420), [430](../../docs/design/invui/entity-inventory-ui.mdx#L430), [457](../../docs/design/invui/entity-inventory-ui.mdx#L457), [645](../../docs/design/invui/entity-inventory-ui.mdx#L645), [653](../../docs/design/invui/entity-inventory-ui.mdx#L653), [656](../../docs/design/invui/entity-inventory-ui.mdx#L656), [781](../../docs/design/invui/entity-inventory-ui.mdx#L781), [784](../../docs/design/invui/entity-inventory-ui.mdx#L784), [785](../../docs/design/invui/entity-inventory-ui.mdx#L785), [786](../../docs/design/invui/entity-inventory-ui.mdx#L786), [787](../../docs/design/invui/entity-inventory-ui.mdx#L787))
 - design/invui/hotbar-swap-buttons ([109](../../docs/design/invui/hotbar-swap-buttons.mdx#L109), [113](../../docs/design/invui/hotbar-swap-buttons.mdx#L113), [115](../../docs/design/invui/hotbar-swap-buttons.mdx#L115))
 - design/invui/input-interception ([102](../../docs/design/invui/input-interception.mdx#L102), [122](../../docs/design/invui/input-interception.mdx#L122), [126](../../docs/design/invui/input-interception.mdx#L126))
 - design/invui/inventory-buttons ([32](../../docs/design/invui/inventory-buttons.mdx#L32), [38](../../docs/design/invui/inventory-buttons.mdx#L38), [40](../../docs/design/invui/inventory-buttons.mdx#L40))
@@ -89,11 +89,11 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - design/invui/slot-dock ([20](../../docs/design/invui/slot-dock.mdx#L20))
 - design/server-form-research-screen ([130](../../docs/design/server-form-research-screen.mdx#L130), [139](../../docs/design/server-form-research-screen.mdx#L139), [141](../../docs/design/server-form-research-screen.mdx#L141), [192](../../docs/design/server-form-research-screen.mdx#L192))
 - guides/chest-and-inventory-menus ([360](../../docs/guides/chest-and-inventory-menus.mdx#L360), [402](../../docs/guides/chest-and-inventory-menus.mdx#L402), [406](../../docs/guides/chest-and-inventory-menus.mdx#L406))
-- guides/hud-server-data ([122](../../docs/guides/hud-server-data.mdx#L122), [173](../../docs/guides/hud-server-data.mdx#L173))
-- guides/reskin-server-form ([352](../../docs/guides/reskin-server-form.mdx#L352), [357](../../docs/guides/reskin-server-form.mdx#L357))
-- server-ui/chest-ui ([126](../../docs/server-ui/chest-ui.mdx#L126), [140](../../docs/server-ui/chest-ui.mdx#L140), [184](../../docs/server-ui/chest-ui.mdx#L184))
-- server-ui/hud-and-titles ([250](../../docs/server-ui/hud-and-titles.mdx#L250), [267](../../docs/server-ui/hud-and-titles.mdx#L267), [298](../../docs/server-ui/hud-and-titles.mdx#L298), [457](../../docs/server-ui/hud-and-titles.mdx#L457), [468](../../docs/server-ui/hud-and-titles.mdx#L468), [477](../../docs/server-ui/hud-and-titles.mdx#L477), [493](../../docs/server-ui/hud-and-titles.mdx#L493), [520](../../docs/server-ui/hud-and-titles.mdx#L520), [540](../../docs/server-ui/hud-and-titles.mdx#L540), [648](../../docs/server-ui/hud-and-titles.mdx#L648), [672](../../docs/server-ui/hud-and-titles.mdx#L672))
-- server-ui/inventory-menus ([203](../../docs/server-ui/inventory-menus.mdx#L203), [205](../../docs/server-ui/inventory-menus.mdx#L205), [280](../../docs/server-ui/inventory-menus.mdx#L280), [333](../../docs/server-ui/inventory-menus.mdx#L333), [376](../../docs/server-ui/inventory-menus.mdx#L376))
-- server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115))
-- server-ui/multiselect ([75](../../docs/server-ui/multiselect.mdx#L75), [138](../../docs/server-ui/multiselect.mdx#L138), [145](../../docs/server-ui/multiselect.mdx#L145), [146](../../docs/server-ui/multiselect.mdx#L146))
-- server-ui/reskinning-server-forms ([132](../../docs/server-ui/reskinning-server-forms.mdx#L132), [199](../../docs/server-ui/reskinning-server-forms.mdx#L199), [237](../../docs/server-ui/reskinning-server-forms.mdx#L237), [286](../../docs/server-ui/reskinning-server-forms.mdx#L286), [389](../../docs/server-ui/reskinning-server-forms.mdx#L389), [504](../../docs/server-ui/reskinning-server-forms.mdx#L504))
+- guides/hud-server-data ([124](../../docs/guides/hud-server-data.mdx#L124), [177](../../docs/guides/hud-server-data.mdx#L177))
+- guides/reskin-server-form ([360](../../docs/guides/reskin-server-form.mdx#L360), [402](../../docs/guides/reskin-server-form.mdx#L402), [407](../../docs/guides/reskin-server-form.mdx#L407))
+- server-ui/chest-ui ([83](../../docs/server-ui/chest-ui.mdx#L83), [157](../../docs/server-ui/chest-ui.mdx#L157), [171](../../docs/server-ui/chest-ui.mdx#L171), [188](../../docs/server-ui/chest-ui.mdx#L188), [202](../../docs/server-ui/chest-ui.mdx#L202), [246](../../docs/server-ui/chest-ui.mdx#L246))
+- server-ui/hud-and-titles ([312](../../docs/server-ui/hud-and-titles.mdx#L312), [334](../../docs/server-ui/hud-and-titles.mdx#L334), [351](../../docs/server-ui/hud-and-titles.mdx#L351), [382](../../docs/server-ui/hud-and-titles.mdx#L382), [541](../../docs/server-ui/hud-and-titles.mdx#L541), [552](../../docs/server-ui/hud-and-titles.mdx#L552), [561](../../docs/server-ui/hud-and-titles.mdx#L561), [577](../../docs/server-ui/hud-and-titles.mdx#L577), [604](../../docs/server-ui/hud-and-titles.mdx#L604), [654](../../docs/server-ui/hud-and-titles.mdx#L654), [664](../../docs/server-ui/hud-and-titles.mdx#L664), [772](../../docs/server-ui/hud-and-titles.mdx#L772), [796](../../docs/server-ui/hud-and-titles.mdx#L796), [810](../../docs/server-ui/hud-and-titles.mdx#L810), [830](../../docs/server-ui/hud-and-titles.mdx#L830))
+- server-ui/inventory-menus ([134](../../docs/server-ui/inventory-menus.mdx#L134), [241](../../docs/server-ui/inventory-menus.mdx#L241), [243](../../docs/server-ui/inventory-menus.mdx#L243), [333](../../docs/server-ui/inventory-menus.mdx#L333), [353](../../docs/server-ui/inventory-menus.mdx#L353), [382](../../docs/server-ui/inventory-menus.mdx#L382), [435](../../docs/server-ui/inventory-menus.mdx#L435), [478](../../docs/server-ui/inventory-menus.mdx#L478))
+- server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115), [174](../../docs/server-ui/modal-forms.mdx#L174), [176](../../docs/server-ui/modal-forms.mdx#L176), [282](../../docs/server-ui/modal-forms.mdx#L282))
+- server-ui/multiselect ([75](../../docs/server-ui/multiselect.mdx#L75), [140](../../docs/server-ui/multiselect.mdx#L140), [147](../../docs/server-ui/multiselect.mdx#L147), [148](../../docs/server-ui/multiselect.mdx#L148))
+- server-ui/reskinning-server-forms ([135](../../docs/server-ui/reskinning-server-forms.mdx#L135), [165](../../docs/server-ui/reskinning-server-forms.mdx#L165), [226](../../docs/server-ui/reskinning-server-forms.mdx#L226), [264](../../docs/server-ui/reskinning-server-forms.mdx#L264), [313](../../docs/server-ui/reskinning-server-forms.mdx#L313), [416](../../docs/server-ui/reskinning-server-forms.mdx#L416), [480](../../docs/server-ui/reskinning-server-forms.mdx#L480), [515](../../docs/server-ui/reskinning-server-forms.mdx#L515), [544](../../docs/server-ui/reskinning-server-forms.mdx#L544), [594](../../docs/server-ui/reskinning-server-forms.mdx#L594), [663](../../docs/server-ui/reskinning-server-forms.mdx#L663))

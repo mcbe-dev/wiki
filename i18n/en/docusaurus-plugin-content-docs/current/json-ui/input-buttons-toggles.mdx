@@ -1,6 +1,6 @@
 ---
 title: Input, buttons and toggles
-description: button_mappings, button IDs, the 8 toggle states, radio tabs, focus, chest input, and the hyperlink allow list (INP-01~58).
+description: button_mappings, button IDs, the 8 toggle states, radio tabs, focus, chest input, and the hyperlink allow list (INP-01~61).
 sidebar_position: 7
 sources:
   - repo-guide
@@ -46,6 +46,56 @@ Input controls are the parts of a screen that receive the user's actions. This p
     "source_property_name": "#toggle_state",
     "target_property_name": "#visible" } ] }
 ```
+
+import CursorDepth from '@site/src/examples/CursorDepth.mdx';
+
+### Move a parallax background with the mouse
+
+Keep the sky still. As the pointer moves toward the top left, move the mountains a little toward the bottom right and the lantern farther in the same direction. **Button hover states can select 63 distinct positions.** For a single marker that follows the cursor, put an image inside an `input_panel` with `follows_cursor` enabled (LAY-85).
+
+The [small chest example](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-chest.mjs) fills a 112×144 panel with seven columns and nine rows of 16×16 buttons. Enable `clips_children` and put a centered set of layers behind the buttons. Point `hover_control` and `pressed_control` at the same child. **Undo the button offset on that child** to center the background. Only the layers inside it should shift between cells.
+
+Count columns and rows from zero. Set `dx = 3 - column` and `dy = 4 - row`. The child panel offset is `[16 × dx, 16 × dy]`. Each 144×176 image leaves a margin of 16 on all four sides.
+
+| Layer | Offset | Top left | Bottom right |
+| --- | --- | --- | --- |
+| Sky and moon | Fixed | 0, 0 | 0, 0 |
+| Mountains and tower | dx, dy | 3, 4 | −3, −4 |
+| Trees and lantern | 4 × dx, 3 × dy | 12, 12 | −12, −12 |
+
+Here is the top left button. The trial includes the [texture generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/valley-textures.mjs) and the other buttons.
+
+<CursorDepth />
+
+![Three apples on the cursor over the lantern scene to the left of the chest. The stack draws above the background.](/img/design/addon-runtime/skystrip-lowpanel.png)
+
+`{measured}` In Classic UI on Windows release 1.26.71.1, **clicking inside the picture could drop the stack outside the chest** when the buttons had no mappings. With both `pressed` mappings above on every button and on an `input_panel` covering the full frame behind them, we picked up three apples and clicked both mouse buttons once in each of the 63 cells. All three apples remained. This only covers the picture and frame. Keep the picture low enough in the draw order to see the held item as well.
+
+The final pack showed the intended view at all 189 centers across three GUI scales. A pointer exactly on a boundary could select a different neighbor at another scale. One sample in an earlier version still showed the previous cell. The next 126 moves at that scale all matched. Markers reading `#on_screen_position_x` and `#on_screen_position_y` from a following panel or globally stayed still.
+
+[Top left](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardwest.png) · [Bottom right](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/skystrip-guardeast.png) · [Stack and input comparisons](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#skystrip). With gamepad directional input, focus moved between slots and the image stayed centered. Mobile touch and Pocket UI remain untested.
+
+import FoldSlots from '@site/src/examples/FoldSlots.mdx';
+
+### Collapse the first 22 slots when a chest opens
+
+**Keep all 27 cells and set a visibility condition on each.** Initially only indices 22–26 are visible. Press `+ 22` to reveal indices 0–26. Close and reopen the chest to return to five cells. Each visible slot keeps its original index and position.
+
+![The bottom right of the chest shows five paper stacks with counts from 23 through 27.](/img/design/addon-runtime/folded-bothclassic.png)
+
+1. Insert a regular `toggle` named `fold_switch` at the **front** of `controls` on `small_chest_panel_top_half`. Set `toggle_default_state` to `false`. The initial pack placed it after the grid and logged one unresolved control reference.
+2. Set `grid_item_template` on `small_chest_grid` to `chest.fold_cell`. The [generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/folded-chest.mjs) uses this template and button only when the capacity is 27 and the copied title is `Store Room`. See the [gift box example](./collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) for copying the title.
+3. The snippet below defines **the cell**. Get its index with `collection_details` (COL-26), then write the toggle's `#toggle_state` into `#fold_expanded` on the cell. Show the cell if expanded or its index is above 21. Put the control name `fold_switch` in `source_control_name`. The toggle's `toggle_name` is a separate setting.
+
+<FoldSlots />
+
+`{measured}` In a local world on Windows release 1.26.71.1, omitting `collection_details` left **zero cells** when collapsed and 27 when expanded. The regular toggle returned to its default on reopening (INP-58). A control with the default set to `true` reopened with 27 cells even after closing it collapsed. In Classic UI, switching between mouse and gamepad also restored the default while the screen stayed open.
+
+In Pocket UI use a cell derived from `common.pocket_ui_container_item` only when `$pane_collection` on `pocket_containers.inventory_grid` is `container_items` for the selected chest. This kept all 36 player slots on the left and the last five cells of the grid on the right. The number of columns depends on the available width and scale.
+
+![Pocket UI retains all 36 player slots. The five remaining container cells on the right span two rows.](/img/design/addon-runtime/folded-bothpocket.png)
+
+**Collapsed slots can still receive items.** Mouse clicks at the positions of hidden indices 0 and 21 sent no move request. Gamepad Y on the same layout put two diamonds [in hidden slot 0](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/folded-foldquicksee.png). For a real five-slot limit, set capacity in the BP. The [test steps and packs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#folded) were verified on Windows. Touch input and remote servers are untested.
 
 ### The Bedrock Wiki explanation (Buttons and Toggles) and button_mappings
 
@@ -290,6 +340,8 @@ The mapping between button IDs and keys is in INP-21. For the values of `input_m
 
 Both `ui` and `hostile` events from the resource pack played through `sound_name` on Windows 1.26.65.1. An unknown event and a `sound_volume` of zero were both silent. The unknown event produced no log entry. Check volume with a known event, then switch names at the same volume. `{measured}` [Trial conditions](../design/addon-technique-ideas.mdx#13-more-json-ui)
 
+On the classic start screen, reuse `button.menu_servers` from `start.servers_button` to open the Servers tab. This uses a built-in action. The `#hyperlink` restrictions in INP-24 and INP-34 still apply. [Keyboard and gamepad trials with a global pack](../ore-ui/play-menu.mdx)
+
 ## Toggles
 
 The 8 toggle state controls (vanilla names):
@@ -358,6 +410,12 @@ With stable `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.0.0, we save
 
 Slot buttons that work for a player with a full inventory, and nine buttons on one slot, are set up in [Chest slot buttons with the hotbar swap](../design/invui/hotbar-swap-buttons.mdx). A comparison of press methods is in [Comparing chest slot press methods](../design/invui/menu-press-probes.mdx).
 
+### Reading swipes and fast presses on a chest screen
+
+- **[INP-59]** On a chest screen, a `global` mapping from `button.menu_select` to `button.container_auto_place_one` fired when the mouse button went down. To make it fire on the release, give one always visible button a mapping from `menu_select` to a button ID of your own (`global` for both `mapping_type` and `scope`, with `consume_event: false`) and let the slot buttons take that ID with a `global` mapping. The slot button visible at the release then sent the request. With the slot buttons visible but the relay button hidden, nothing was sent. A radio toggle with `always_listen_to_input: true` remembers where the press started, and the hover state of buttons with `consume_hover_events: false` keeps changing while the button is held. Slot buttons inside the `hover_control` of one button per direction around the starting point can therefore tell a swipe in four directions apart. In 36 swipes on a chest screen and 36 on a virtual container screen every direction was right, and 14 presses without movement were ignored. In later runs on a PC busy with other work, about 1 swipe in 36 sent no request, and in one run 2 of 36 had a wrong direction (cause unknown). In an earlier run one swipe arrived twice, so the script merges repeats within a tick. On touch the press fires when the finger lifts and cannot remember the starting point, so use the method in INP-61. `{measured}` ([Source](../reference/source-abbreviations.mdx): projects/pocket-2048/ui.mjs (Windows 1.26.71.1, mouse, 2027-01-01))
+- **[INP-60]** In a menu that receives presses through `button.container_auto_place_one`, the next press can be rejected when the script removes the moved item from the player inventory after every press. On a virtual container screen with presses about 0.2 seconds apart, 7 of 120 requests were rejected with `ItemStackResponse` status 50. The rejected requests that were inspected named the same `StackNetworkID` for the receiving slot as the request before them. After the script left the moved items in the receiving slot while the screen was open and removed them on closing, all 78 requests on the virtual container screen and all 79 on a chest screen were accepted. `{measured}` ([Source](../reference/source-abbreviations.mdx): projects/pocket-2048/scripts/main.js, packet log (Windows 1.26.71.1 local world, 2027-01-01))
+- **[INP-61]** On a touch screen, a `button.menu_select` mapping fired when the finger lifted and not when it touched the screen. A radio toggle that takes the press turned on at the spot of the release, even with `always_listen_to_input: true`. While the finger moved on the screen, the hover state of buttons followed it, and it cleared on the release. To remember where the finger landed, give every starting square a radio toggle with `toggle_on_hover: true` and without `always_listen_to_input`, and show these squares only while one resting toggle with the same `toggle_name` is on. The first square under the finger turns on, which turns the resting toggle off and hides the other squares. A `global` mapping from `menu_select` turns the resting toggle back on when the finger lifts. In a setup without `#toggle_state: true` in the `property_bag` of the resting toggle, no starting square ever turned on. With starting squares of 25 GUI pixels, all 90 swipes of 40 to 60 pixels that started on the board had the right direction, 29 of 30 swipes of 32 pixels arrived, and 57 of 60 swipes of 24 pixels arrived. No swipe had a wrong direction. `{measured}` ([Source](../reference/source-abbreviations.mdx): projects/pocket-2048/ui.mjs (Android 16 phone, 1.26.71.1, touch input through adb, chest screen and virtual container screen, 2027-01-01))
+
 ### Slot locks and the form slider thumb (measured)
 
 - **Marker slots and shift-click**: shift-click quick move skips a slot that already holds a different unstackable item (for example a barrier). With a barrier in slot 0 of a large chest, shift-clicking 15 dirt from the inventory put the dirt in slot 1. Putting a marker item in an empty output slot blocks auto placement into it `{measured}`(Windows 1.26.70.3, 2026-12-10).
@@ -376,6 +434,33 @@ Test keyboard and touch separately for unintended default actions. [Trial record
 - In InvUI, global mappings for `button.menu_select`, `button.menu_secondary_select` and `button.menu_auto_place` block slot clicks too, so items cannot be moved. On a screen that uses its slots, map only the keys you need (number keys, E, Q and so on). In turn, mapping only E, Q and the number keys should stop the chest screen from closing, dropping items or moving items with those keys (a version that maps only a few keys was not measured). The hotbar switch by number keys cannot be blocked.
 - On mobile, the only input you can take is `menu_select` (tap) and `menu_cancel` (back), so use keyboard shortcuts only as a supplement to on-screen buttons.
 - To remove the initial hover and keep arrow key movement, leave the buttons as they are and give a small invisible button (no `button_mappings`) a `default_focus_precedence` larger than the buttons (section 6, measured on PC). Giving the buttons a negative value blocked movement in the server form and did not remove the hover in the chest screen.
+
+import Reed from '@site/src/examples/Reed.mdx';
+
+### Fixing number key swaps in the inventory
+
+**A tooltip can appear even when the number key has no slot to act on.** Open the Survival inventory with an empty cursor, hover over an item and try 4 and 5 separately. Check both the contents of the hotbar and which slot is selected.
+
+| Symptom | What to check first |
+| --- | --- |
+| [4 fails](/img/design/addon-runtime/reed-blind-i-inv4.jpg) and [5 works](/img/design/addon-runtime/reed-blind-i-inv5.jpg) | In `crafting.inventory_screen_base`, look for a `button_mappings` row from `button.slot4` to `button.slot_4`. Only the destination has an underscore. |
+| [Highlight and tooltip](/img/design/addon-runtime/reed-quiet-i-inv4.jpg) and [mouse pickup](/img/design/addon-runtime/reed-quiet-i-lift.jpg) work, but 4 and 5 both fail | Check the `pressed` mapping to `button.container_slot_hovered` in `crafting.inventory_container_slot_button`. Keep the slot's collection data. |
+| [No highlight and no click](/img/design/addon-runtime/reed-glass-i-before.jpg) | Look for a button covering the cells. A button receiving `button.menu_select` blocked both actions even with `focus_enabled: false`. A [decorative panel](/img/design/addon-runtime/reed-shine-i-before.jpg) of the same size and layer allowed both. |
+| [4 sends the item to the fifth slot](/img/design/addon-runtime/reed-front-i-inv4.jpg) | Look for duplicate inputs. Appending a mapping from 4 to `button.slot_5` to the same array [kept the fourth slot](/img/design/addon-runtime/reed-later-i-inv4.jpg). Prepending it selected the fifth destination. |
+
+[Vanilla key 4](/img/design/addon-runtime/reed-plain-four.jpg) swapped inventory slot 22 with hotbar slot 3, counting from zero. Removing either the screen's key 4 row or the button's hover row prevented the request. In both packs, [small chest](/img/design/addon-runtime/reed-quiet-c-box4.jpg) slot 13 still swapped with hotbar slot 3. The chest screen uses a separate mapping in `common.inventory_screen_common`.
+
+An [`input_panel` covering the grid](/img/design/addon-runtime/reed-empty-i-before.jpg) blocked hover and click even without a key mapping in this test. With a 16×16-pixel input panel in a corner and a global mapping from 4 to `button.slot_5`, [mouse pickup worked](/img/design/addon-runtime/reed-small-i-lift.jpg) but [both keys sent the apple to the fifth slot](/img/design/addon-runtime/reed-small-i-inv4.jpg). [Lowering the full-size panel from layer 106 to 6](/img/design/addon-runtime/reed-under-i-inv4.jpg) also sent key 4 to the fifth slot. Check coverage and global mappings separately. Placing `button_mappings` on a plain `panel` produced an unknown-property UI error.
+
+Reed reinstates one key 4 row and one hover row on the vanilla definitions. Merge just the relevant part into your pack. Each `remove` deletes the first matching row. Clear extra duplicates first. Replacing the full `button_mappings` array can also remove unrelated shortcuts.
+
+<Reed />
+
+We applied only `Reed.mcpack` from the [example and reproduction steps](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#reed) to a new world. While [hovering over an apple](/img/design/addon-runtime/reed-stand-i-before.jpg), we swapped it into each slot from the [first](/img/design/addon-runtime/reed-stand-i-inv1.jpg) through the [ninth](/img/design/addon-runtime/reed-stand-i-inv9.jpg) and returned it with the same key. All 18 requests succeeded.
+
+We added a second RP that removed just the key 4 row and reversed the order in `world_resource_packs.json`. With [Reed first](/img/design/addon-runtime/reed-ahead-i-inv4.jpg), 4 worked. With [the other pack first](/img/design/addon-runtime/reed-below-i-inv4.jpg), only 4 failed. For a redesigned inventory or a project with several packs, find and merge the definitions actually used by the slots.
+
+Measured on Windows release 1.26.71.1, local flat Survival worlds, experiments off, Classic UI, keyboard and mouse. The earlier server form experiment used a different screen. Here, the selected hotbar index stayed at 0 in the diagnostic readings even as items changed places. Only the diagnostic packs used `@minecraft/server` 2.12.0. We reproduced the symptoms separately because the reported pack was unavailable. Mobile, controllers, remote servers and remapped keys remain untested. [Packets and screenshots](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reed.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reed.md)
 
 ## StarLibV2's client search filter (SLB)
 

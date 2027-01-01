@@ -1,0 +1,189 @@
+---
+title: 모바일 밀기 제스처 읽기
+description: 상자 화면이나 가상 창고 화면에서 손가락과 마우스로 미는 방향을 JSON UI로 구분해 스크립트에 보내고, 되돌아오는 손가락과 겹친 버튼 입력을 걸러 낸다.
+sidebar_position: 30
+sources: [private-research, repo-guide]
+---
+
+JSON UI에는 미는 방향을 알려 주는 바인딩이 없다. 이 가이드는 시작 자리를 기억하는 토글과 호버되는 보이지 않는 버튼으로 네 방향을 구분한다. [포켓 2048](../showcase/pocket-2048.mdx)이 이 방법을 쓰며, 아래 JSON은 그 애드온을 빌드한 파일에서 옮겼다.
+
+<video controls preload="none" width="100%" aria-label="휴대폰에서 판을 밀어 타일을 움직이는 영상" poster={require('@site/static/img/projects/pocket-2048/touch.jpg').default} src={require('@site/static/video/projects/pocket-2048/touch.webm').default} />
+
+Android 휴대폰 녹화다. 흰 점은 손가락이 닿은 자리다.
+
+## 언제 쓰나
+
+- 상자 화면이나 가상 창고 화면을 내 창으로 바꿨고, 판이나 카드처럼 넓은 영역을 네 방향으로 밀게 하고 싶을 때 쓴다.
+- 스크립트는 손을 뗀 뒤 방향 하나만 받는다. 미는 동안의 좌표나 속도가 필요하면 이 방법은 맞지 않는다. 값을 끌어서 정하는 방법은 [슬라이더 기록](../design/invui/ddui/slider.mdx)에서 비교한다.
+- 밀기를 쓰지 못하는 사람과 기기를 위해 방향 버튼을 함께 둔다.
+
+상자 화면을 내 창으로 바꾸고 버튼 칸의 누름을 읽는 방법은 [엔티티 인벤토리로 메뉴 화면 만들기](../design/invui/entity-inventory-ui.mdx#25-a-button-that-reaches-the-script)를 먼저 본다.
+
+## 마우스와 손가락의 차이
+
+| | 마우스 | 손가락 |
+| --- | --- | --- |
+| `button.menu_select`가 발동하는 때 | 누를 때 | 뗄 때 |
+| 시작 자리를 아는 방법 | 누름을 받은 토글 | 처음 호버된 토글 |
+| 뗀 것을 아는 방법 | 중계 버튼이 바꿔 보낸 버튼 ID | `button.menu_select` |
+| 누른 채 움직일 때 | 호버가 커서를 따라간다 | 호버가 손가락을 따라간다 |
+
+근거는 INP-59와 INP-61이다. 마우스용 구성만 만들면 터치에서는 직전에 민 것이 끝난 자리가 시작 자리로 남아 방향이 틀린다. 그래서 컨트롤을 두 벌 만들고 `$touch`로 하나만 남긴다.
+
+## 구성
+
+1. 판을 작은 정사각형으로 나누고 칸마다 시작 토글을 둔다.
+2. 아무 칸도 시작하지 않았음을 뜻하는 대기 토글을 하나 둔다. 모두 같은 `toggle_name`의 라디오 토글이다.
+3. 시작 토글마다 그 칸을 둘러싼 보이지 않는 방향 버튼을 두고, 그 시작 토글이 켜졌을 때만 보이게 한다.
+4. 방향 버튼의 `hover_control` 안에 컨테이너 칸 버튼을 넣는다. 손을 떼는 순간 호버된 방향의 칸 버튼만 요청을 보낸다.
+5. 손을 떼면 대기 토글을 다시 켠다.
+
+### 터치용 시작 토글
+
+```json
+"from0": {
+  "type": "toggle",
+  "ignored": "(not $touch)",
+  "size": [ 19, 19 ],
+  "offset": [ 89, 24 ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left",
+  "toggle_name": "pocket2048_from",
+  "radio_toggle_group": true,
+  "toggle_group_forced_index": 0,
+  "toggle_group_default_selected": 68,
+  "toggle_on_hover": true,
+  "consume_hover_events": false,
+  "focus_enabled": false,
+  "button_mappings": [],
+  "bindings": [
+    {
+      "binding_type": "view",
+      "binding_condition": "always",
+      "source_control_name": "from68",
+      "source_property_name": "#toggle_state",
+      "target_property_name": "#visible"
+    }
+  ]
+}
+```
+
+`from68`은 대기 토글이다. 대기 토글이 켜진 동안에만 시작 토글이 보이므로, 손가락이 처음 닿은 칸 하나만 켜지고 나머지는 숨는다. 지나가는 칸이 시작 자리를 덮어쓰지 않는다. 실제 파일은 `checked_control`과 `unchecked_control` 같은 표시용 키도 적는다.
+
+### 대기 토글
+
+```json
+"from68": {
+  "type": "toggle",
+  "size": [ 330, 200 ],
+  "toggle_name": "pocket2048_from",
+  "radio_toggle_group": true,
+  "toggle_group_forced_index": 68,
+  "toggle_group_default_selected": 68,
+  "always_listen_to_input": true,
+  "consume_hover_events": false,
+  "property_bag": { "#toggle_state": true },
+  "button_mappings": [
+    {
+      "ignored": "(not $touch)",
+      "from_button_id": "button.menu_select",
+      "to_button_id": "button.pocket2048_rest",
+      "mapping_type": "global",
+      "consume_event": false
+    },
+    {
+      "ignored": "$touch",
+      "from_button_id": "button.pocket2048_release",
+      "to_button_id": "button.pocket2048_rest",
+      "mapping_type": "global",
+      "consume_event": false
+    }
+  ]
+}
+```
+
+`property_bag`의 `#toggle_state`를 빼면 시작 토글이 처음부터 숨은 채로 남아 한 번도 켜지지 않았다(INP-61).
+
+### 방향 버튼
+
+```json
+"around27": {
+  "type": "panel",
+  "size": [ 330, 200 ],
+  "visible": false,
+  "controls": [
+    { "n0@pocket2048.area_R": { "size": [ 5, 31 ], "offset": [ 171, 75 ] } },
+    { "n1@pocket2048.area_L": { "size": [ 5, 31 ], "offset": [ 135, 75 ] } },
+    { "n2@pocket2048.area_D": { "size": [ 31, 5 ], "offset": [ 140, 106 ] } },
+    { "n3@pocket2048.area_U": { "size": [ 31, 5 ], "offset": [ 140, 70 ] } }
+  ],
+  "bindings": [
+    {
+      "binding_type": "view",
+      "binding_condition": "always",
+      "source_control_name": "from27",
+      "source_property_name": "#toggle_state",
+      "target_property_name": "#visible"
+    }
+  ]
+}
+```
+
+시작 칸에서 멀어질수록 큰 직사각형을 네 방향에 겹치지 않게 늘어놓는다. 위는 가장 안쪽 한 겹이고, 포켓 2048은 시작 칸 가장자리에서 6, 11, 19, 32, 54 GUI 픽셀 떨어진 곳마다 겹을 나눈다. 안쪽 6픽셀은 비워 둔다. 직사각형으로는 대각선 경계를 그릴 수 없으므로 겹을 나눠 계단으로 흉내 낸다. 계단의 모서리에는 어느 방향도 아닌 작은 빈틈이 남는다.
+
+`area_R`은 `hover_control`과 `pressed_control`에만 칸 버튼이 들어 있는 버튼이다. 칸 버튼은 `button.menu_select`(마우스에서는 중계된 ID)를 `global`로 받아 `button.container_auto_place_one`으로 바꾼다.
+
+## 스크립트에서 거르기
+
+컨테이너 칸은 방향 버튼의 칸과 따로 둔다. 그래야 스크립트가 밀기와 버튼을 구분할 수 있다.
+
+```js
+const opposite = { U: "D", D: "U", L: "R", R: "L" }, returnTicks = 5;
+
+function steer(session, ids, tick) {
+  const swiped = ids.find(id => id.startsWith("swipe"));
+  if (!swiped) return ids;
+  const dir = swiped.at(-1), last = session.swipe;
+  if (last && dir === opposite[last.dir] && tick - last.tick <= returnTicks) return [];
+  session.swipe = { dir, tick };
+  return [dir];
+}
+```
+
+`ids`는 한 틱에 눌린 칸의 이름이다. 두 가지를 거른다.
+
+- **되돌아오는 손가락**: 손가락을 뗀 뒤 다음 밀기를 준비하며 화면을 스치면 반대 방향 밀기가 하나 더 들어온다. 민 뒤 5틱 안에 온 정반대 방향만 무시한다.
+- **손을 뗀 자리의 버튼**: 손가락은 뗄 때 `button.menu_select`를 발동시키므로, 판에서 밀기 시작해 되돌리기 버튼 위에서 손을 떼면 그 버튼도 같은 틱에 눌린다. 밀기가 있는 틱의 다른 입력은 버린다.
+
+방향 버튼의 누름은 거르지 않으므로 빠르게 번갈아 눌러도 모두 들어온다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 확인할 것 |
+| --- | --- | --- |
+| 터치에서 방향이 틀리거나 한 박자 밀린다 | 시작 토글이 뗄 때 켜진다 | INP-61. 터치용 토글에 `toggle_on_hover`를 주고 `always_listen_to_input`을 뺀다 |
+| 터치에서 아무 반응이 없다 | 대기 토글이 켜지지 않아 시작 토글이 숨어 있다 | 대기 토글의 `property_bag` |
+| 마우스에서 누르자마자 움직인다 | `menu_select`가 누를 때 발동한다 | INP-59의 중계 버튼. 항상 보여야 한다 |
+| 민 방향의 반대로 한 번 더 움직인다 | 되돌아오는 손가락 | `steer`의 `returnTicks`, 시작 칸 둘레의 빈 거리 |
+| 민 뒤에 버튼도 눌린다 | 버튼 위에서 손을 뗐다 | 같은 틱의 입력 버리기 |
+| 가끔 눌림이 사라진다 | 스크립트가 누를 때마다 아이템을 치운다 | INP-60 |
+
+## 측정
+
+`adb`로 터치를 흉내 내 Android 휴대폰 한 대(1.26.71.1)에서 쟀다 `{실측}`. 이 휴대폰에서 GUI 픽셀 하나는 화면 픽셀 약 5개다.
+
+| 입력 | 결과 |
+| --- | --- |
+| 왼쪽으로 민 직후 오른쪽으로 화면 픽셀 60개를 스침, 거르기 전 | 4번 모두 반대 방향이 한 번 더 들어왔다 |
+| 같은 입력 4번과 화면 픽셀 200개를 스친 3번, 거른 뒤 | 상자 화면과 가상 창고 화면 모두 반대 방향이 없었다 |
+| 0.2초 간격으로 좌우를 번갈아 밀기 4번 | 모두 들어왔다 |
+| 되돌리기 버튼 위에서 떼기 3번, 방향 버튼 위에서 떼기 3번 | 밀기만 한 번씩 들어왔다 |
+| 비스듬한 무작위 밀기 12번 | 11번 맞았고 1번은 들어오지 않았다 |
+
+Windows 1.26.71.1의 마우스로는 가상 창고 화면에서 36번 모두 방향이 맞았다. iOS, 태블릿, 게임패드는 시험하지 않았다. 창을 닫는 X 버튼 위에서 손을 떼는 경우도 시험하지 않았다. 닫기는 스크립트를 거치지 않으므로 `steer`로 막을 수 없다.
+
+## 더 읽을 곳
+
+- [판 위의 타일 움직임 만들기](./tile-motion.mdx)
+- [입력, 버튼, 토글](../json-ui/input-buttons-toggles.mdx#reading-swipes-and-fast-presses-on-a-chest-screen)의 INP-59~INP-61
+- [포켓 2048의 ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs)와 [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js)

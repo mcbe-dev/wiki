@@ -78,7 +78,7 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 - 모든 아이콘이 지형 플립북 시간을 함께 따른다. 아이템 상태(충전량 등)에 따라 프레임을 고를 수는 없다.
 - 플립북 프레임 사이 섞기가 기본으로 켜져 있어 중간 프레임에서 색이 섞여 보인다.
 - **플립북은 지형 키가 아니라 텍스처 경로에 걸린다.** 여러 지형 키가 같은 PNG 경로를 가리키면 그 키들이 모두 마지막 플립북으로 함께 돈다. 키마다 다른 PNG 경로를 준다.
-- 배열 지형 키(`"textures": [a, b]`)에서는 플립북의 `atlas_index`가 바꿀 칸을 고른다. 블록은 0번 칸을 쓰므로 `atlas_index` 1을 주면 보이지 않는 칸이 돌아 멈춰 보인다. `replicate` 2는 `quad` 없이는 차이가 없었고, `variations` 지형 키에 플립북을 함께 쓰면 다른 키의 플립북 그림이 섞여 나왔다.
+- 배열 지형 키(`"textures": [a, b]`)에서는 플립북의 `atlas_index`가 바꿀 칸을 고른다. 블록은 0번 칸을 쓰므로 `atlas_index` 1을 주면 보이지 않는 칸이 돌아 멈춰 보인다. `replicate` 2는 `quad` 없이는 차이가 없었고, 한 선행 실험에서 `variations` 지형 키에 플립북을 함께 쓰면 다른 키의 플립북 그림이 섞여 나왔다. [변종 번호별 대조](#weighted-flipbook-variants-on-one-block)는 아래에 있다.
 - `format_version` 1.21.60에 `minecraft:geometry` 없이 쓴 블록은 텍스처 키를 무엇으로 바꿔도 갈색 기본 텍스처로 보였다(로그 없음). 1.21.90과 `minecraft:geometry.full_block`을 넣자 정상이었다.
 
 **쓰임.** 반짝이는 희귀 아이템, 깜빡이는 퀘스트 아이템 아이콘.
@@ -114,8 +114,50 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 - 파일은 `textures/flipbook_textures.json`이다(`flipbook_texture.json`이 아니다). 항목은 `flipbook_texture`, `atlas_tile`, `ticks_per_frame`, `frames`, `blend_frames`다. 커스텀 블록 지오메트리에서도 동작하며 텍스처는 **정사각형 프레임**의 세로 띠(x by n*x, 예: 96x3456)여야 한다. 정사각형이 아니면 감지되지 않는다. 회전 축은 45도 회전한 모델을 복제하고 플립북으로 번갈아 보여 준다. 플립북 텍스처는 멀리서 밉맵된다.
 - 블록 플립북은 모든 블록이 한 아틀라스를 같이 쓰므로 월드를 불러온 때부터 도는 전역 타이머 하나로 넘어간다. 그래서 움직이는 퍼뮤테이션으로 바뀐 블록은 그 순간의 프레임부터 보이고, 블록마다 처음 프레임을 정할 수 없다. 우회는 상태 변경 시점을 주기에 맞추거나(sculk catalyst는 맞아떨어지는 것으로 보인다), 전환 동안 움직이는 엔티티나 블록 둘레의 평평한 파티클 6개를 겹쳐 띄우는 것이다.
 - MER 맵은 `flipbook_textures.json`이 아니라 `texture_set.json`에서 참조하고 파일 이름은 texture set 항목과 정확히 일치해야 한다.
-- 텍스처 변형과 플립북을 함께 쓰는 블록은 키 이름을 파일 이름의 알파벳 순서에 맞추고, 가중치가 변형을 고른다. 그림(painting)은 엔티티라서 플립북을 쓸 수 없다. 세로 띠는 캔버스 높이를 프레임 수 x 프레임 높이로 만들거나 GIMP의 Filter > Map > Tile로 만든다. 총구 화염 같은 짧은 애니메이션은 `q.life_time`으로 텍스처 배열을 넘긴다.
+- 가중치가 있는 플립북은 [배열 순서와 변종 번호를 맞춘다](#weighted-flipbook-variants-on-one-block). 그림(painting)은 엔티티라서 플립북을 쓸 수 없다. 세로 띠는 캔버스 높이를 프레임 수 x 프레임 높이로 만들거나 GIMP의 Filter > Map > Tile로 만든다. 총구 화염 같은 짧은 애니메이션은 `q.life_time`으로 텍스처 배열을 넘긴다.
 - **애니메이션 엔티티 텍스처**: 모델 텍스처 크기는 한 프레임 크기(64x256이 아니라 64x64)여야 하고 머티리얼 파일 이름은 `.json` 없이 `entity.material`이어야 한다. 속도는 렌더 컨트롤러의 `query.life_time * N`으로 정한다(180이 약 1초)(출처: bedrock-wiki `visuals/animated-entity-texture`).
+
+### 블록 한 종류에 움직이는 텍스처 변종 넣기
+
+**여러 칸에 놓을 때마다 무늬가 달라 보이면 충분하다면 RP만 쓴다.** `terrain_texture.json`의 한 타일 아래에 [가중치가 있는 `textures.variations`](https://learn.microsoft.com/en-us/minecraft/creator/documents/variationsblocktexture?view=minecraft-bedrock-stable)를 넣는다. `flipbook_textures.json`에는 **같은 `atlas_tile`을 세 번** 쓰고, `atlas_tile_variant`를 0·1·2로 준다. 이 구조에서는 `atlas_index`를 생략한다.
+
+`{실측}` Windows 정식판 1.26.71.1, 실험 기능을 끈 로컬 평지에서 바닐라 `minecraft:diamond_block`의 타일을 교체했다. [예제 생성기](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/reel)의 `gem` 팩은 블록 ID를 추가하지 않는다. 적용한 월드에서 다이아몬드 블록을 나란히 놓으면 된다. 커스텀 블록에서는 아래의 `diamond_block`을 고유한 키로 바꾸고 BP의 `minecraft:material_instances`에서 그 키를 가리킨다.
+
+기본 PNG 세 장은 16×16이다. 각각에 대응하는 `_spin.png`는 16×16 프레임 네 장을 세로로 이은 16×64 시트다. 색은 고정하고 흰 점만 모서리를 따라 움직이게 그렸다. [플립북 설정](https://learn.microsoft.com/en-us/minecraft/creator/documents/createanimatedblocktexture?view=minecraft-bedrock-stable)에서 프레임 혼합을 끄고 프레임당 12틱을 줬다.
+
+import ReelAtlas from '@site/src/examples/ReelAtlas.mdx';
+
+`textures/terrain_texture.json`
+
+<ReelAtlas />
+
+![같은 다이아몬드 블록 160칸에 세 색의 렌즈와 오른쪽 위 흰 점이 보인다](/img/rendering/reel/gem-0.png)
+
+[다른 프레임](/img/rendering/reel/gem-2.png)에서 160칸 모두 흰 점이 왼쪽 아래로 옮겨 갔다. 청록 53칸, 주황 56칸, 보라 51칸의 색 배치는 그대로였다. 가중치가 같아도 이 벽에서 각 색의 개수가 정확히 같아지지는 않았다.
+
+**한 색만 나오거나 일부가 멈췄을 때**는 두 번호부터 구분한다. `atlas_index`는 바깥쪽 `textures`의 칸을 고르고, `atlas_tile_variant`는 그 안의 변종을 고른다. 위 구조에는 바깥쪽 칸이 하나다. 변종 번호를 생략한 한 장은 그 안의 세 변종에 모두 연결됐다. [코드에서 확인한 선택 순서](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reel.md)도 이 차이를 설명한다.
+
+| 각 줄에 16칸씩 놓은 조건 | 보인 색 | 흰 점이 움직인 칸 |
+| --- | --- | --- |
+| 가중치만 있고 플립북 없음 | 세 색 | 0 |
+| 한 시트만 등록하고 두 번호 생략 | 청록 | 16 |
+| `atlas_tile_variant`만 0·1·2 | 세 색 | 16 |
+| `atlas_index`만 0·1·2 | 청록 | 16 |
+| 두 번호를 함께 0·1·2로 변경 | 세 색 | 청록 8칸만 |
+| `atlas_tile_variant` 1만 등록 | 세 색 | 주황 2칸만 |
+| `variations` 대신 일반 경로 배열, 두 번호 함께 변경 | 청록 | 16 |
+
+[바닐라 벽](/img/rendering/reel/stock-0.png)과 [커스텀 벽](/img/rendering/reel/custom-0.png)에서 위 표는 위쪽 일곱 줄이다. 4·5번째 줄은 인덱스 1·2에 `invalid atlas index`와 `expected UV count 1`이 기록됐다. 8번째 줄은 파일명을 알파벳순으로 두지 않고 플립북 항목을 2·0·1 순으로 선언해도 세 색이 모두 움직였다. 두 벽 모두 [같은 자리 재설치](/img/rendering/reel/stock-rebuilt-0.png)와 [월드 재입장](/img/rendering/reel/stock-rejoined-0.png) 뒤 160칸의 색 배치가 유지됐다.
+
+**같은 자리에서 다시 놓을 때도 새로 뽑으려면** 커스텀 블록 상태에 결과를 저장한다. `signal` 팩은 `reel:signal` 한 ID에 `reel:color` 0·1·2를 둔다. 색마다 아틀라스 키를 따로 만들고 각각에 시트 하나를 연결한다. 기본 재질은 0번이다. 1번과 2번은 `q.block_state('reel:color')` 조건으로 재질을 바꾼다. BP에는 `reel:choose`를 붙이고 안정 `@minecraft/server` 2.12.0의 [배치할 퍼뮤테이션](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcomponentplayerplacebeforeevent?view=minecraft-bedrock-stable#permutationtoplace)을 수정한다.
+
+import ReelChoice from '@site/src/examples/ReelChoice.mdx';
+
+<ReelChoice />
+
+`/give @s reel:signal 16`으로 받아 직접 놓고, 한 칸을 보면서 `/scriptevent reel:inspect now`로 값을 읽는다. [나란히 놓은 열 칸](/img/rendering/reel/signal-0.png)의 색은 [재입장](/img/rendering/reel/signal-rejoined-0.png) 뒤에도 같았다. [가운데 네 칸을 지우고 다시 놓자](/img/rendering/reel/signal-rebuilt-0.png) 세 칸은 색이 바뀌었고 한 칸은 이전과 같았다.
+
+[칸별 색·모서리와 오류 로그](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/reel.json) · 같은 색이 연속으로 나올 수 있다. 다른 플랫폼, 팩 중첩, 멀리서 보이는 밉맵과 아이템 렌더링은 이 시험에 포함하지 않았다.
 
 ## 이름과 참고
 
@@ -140,7 +182,7 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 - **채팅 글리프 실측 · Windows Bedrock 1.26.70.3.** 같은 화면에서 ASCII 대조와 작은 대문자 24개 `ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ`, 아래 첨자 숫자 10개 `₀₁₂₃₄₅₆₇₈₉`가 누락이나 대체 네모 없이 표시됐다. 별도의 팩 경고가 있어 어떤 팩의 글꼴이 사용됐는지는 확인하지 못했다. 이 기록은 해당 세션에서 표시된 문자에 한정된다.
 - **글리프 페이지**: `glyph_E0` 이전 페이지(예: `glyph_A0`, `D0`)는 전체 화면에서 이상하게·흐리게 렌더링되므로 커스텀 아이콘은 E 이상 페이지를 쓴다(바닐라가 쓰는 `glyph_E0`와 `E1`, 특히 `e1` 위쪽은 피한다). 아이콘은 D0보다 E1에서 커 보인다. 줄이려면 캔버스를 키우고 셀 안에서 글리프를 축소한다. `glyph_00`에는 얇은 폰트가 있으니 스무딩을 피하려면 8x8 격자 폰트로 바꾼다. Bedrock 글리프는 256x256, Java는 1024x1024라 Java 폰트를 옮기면 스케일이 달라진다. 글리프 생성기: mcbeeringi.github.io/apps/mc/glyph_v1.html, darkness9373.github.io/Glyph-Maker.
 - **글리프 시트의 투명 픽셀 색**: 같은 흰 원 시트를 투명 픽셀 RGB가 (255, 0, 255)인 것과 (0, 0, 0)인 것으로 두 장 만들어 배율 0.5, 1, 1.3(그림자), 2.5로 그렸을 때 테두리와 색이 같았고 자홍색이 번지지 않았다. 알파 0인 픽셀만 시험했고 알파 1~254는 보지 않았다 `{실측}`(Windows 1.26.70.3, 2026-12-13).
-- **글리프 페이지 충돌**: 임의 색의 그라데이션 랭크 글자처럼 커스텀 글리프로 만드는 텍스트는 `E*`, `F*`가 아닌 페이지에 두라는 권고가 있다. 다른 애드온도 이 페이지들의 글리프 시트를 많이 교체해서 함께 쓰면 겹친다 `{단일 보고}`. `E0` 이전 페이지가 흐리게 그려진다는 위 보고와 맞지 않으니 쓸 페이지는 게임에서 확인한다.
+- **글리프 페이지 충돌**: 임의 색의 그라데이션 랭크 글자처럼 커스텀 글리프로 만드는 텍스트는 `E*`, `F*`가 아닌 페이지에 두라는 권고가 있다. 다른 애드온도 이 페이지들의 글리프 시트를 많이 교체해서 함께 쓰면 겹친다 `{단일 보고}`. `E0` 이전 페이지가 흐리게 그려진다는 위 보고와 맞지 않으니 쓸 페이지는 게임에서 확인한다. 색마다 글자를 따로 그려 임의 색 글자를 내는 리소스 팩 하나는 글리프를 3,000개 넘게 쓴다. 이렇게 그린 글자는 플레이어가 고른 폰트 팩의 모양을 따르지 않는다 `{단일 보고}`.
 - **기본 폰트 교체**: 글리프 아틀라스를 `<resource_pack>/font/default8.png`에 둔다. 게임 내 기본 폰트 파일은 default8이고 다른 유니코드 범위는 `glyph_E0`, `glyph_E1` 같은 글리프 페이지다. TTF는 Ore UI에만 영향을 준다. 고해상도 커스텀 폰트는 작은 GUI 배율에서 흐리다. `font/emoticons.json` 채팅 단축 코드는 동작하지 않는다는 보고가 있다. 가이드: https://wiki.bedrock.dev/text/custom-emojis . MinecraftTen 폰트는 생성 스크립트로 비슷하게 처리한다.
 - **커스텀 ttf**: `font/font_metadata.json`(바닐라 항목 유지, 키 `font_format: "ttf"`, `font_name`, `font_file`, `lowPerformanceCompatible`)에 등록한 뒤 `font_type`에 그 이름을 쓴다. 글로벌 리소스 팩에서만 동작하고 같은 이름·경로로 바꾼 폰트는 캐시에 남는다. 스케일과 ttf 정의 예는 ZtechNetwork/MCBVanillaResourcePack 저장소에 있다. "Self-intersecting" ttf 오류 스레드도 있다.
 - **UI 머티리얼**: 기존 UI 머티리얼만 고칠 수 있다(`materials/ui.material`). `gradient_renderer`(`color1`, `color2`, `fill`) 머티리얼을 고쳐 화면 색을 반전한 사례가 있다. `anim_type: color`는 그라데이션 색을 트윈하지 않으니 두 그라데이션 사이에서 알파를 애니메이션한다. 하트는 엔진 렌더러라 다시 구현할 수 없고, 페이퍼돌과 `player.entity.json` 덮어쓰기는 되지만 다른 팩을 깨뜨린다. Nineslice는 정수를 받고 `[int,int]` 형식은 동작하지 않는다.

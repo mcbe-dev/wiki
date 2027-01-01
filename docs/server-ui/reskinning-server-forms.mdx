@@ -6,6 +6,9 @@ sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wi
 ---
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
+import FirstInk from '@site/src/examples/FirstInk.mdx';
+import Linen from '@site/src/examples/Linen.mdx';
+import Quayside from '@site/src/examples/Quayside.mdx';
 
 서버 폼의 글과 버튼은 서버가 정하지만 모양은 클라이언트의 `server_form.json`이 정한다. 서버가 리소스팩을 함께 보내 이 파일을 고치면 같은 폼 데이터로 전혀 다른 화면(상자, 표, 발전과제 트리, 상점)을 그릴 수 있다. 이 페이지는 그 방법을 개념, 구조 예제, 규칙과 실측 순서로 정리한다. 바닐라 폼 구조는 [서버 폼 API와 폼 종류](./modal-forms.mdx)의 8절에 있다.
 
@@ -136,6 +139,30 @@ grid 예제는 `main_screen_content`에 라우터를 넣는다. 다른 폼에 �
   - `042§r§r§r`처럼 숫자를 앞에 두면 `('%.12s' * #form_text)`가 숫자 42로 읽혀(EXP-30) 본문 자르기 `(#form_text - ('%.12s' * #form_text))`가 깨져 본문이 사라졌다.
 - **격자에 칸이 아닌 버튼**: 줄바꿈 격자는 숨은 버튼도 칸을 차지한다. 탭·뒤로·쪽 버튼까지 칸 수에 넣으면 빈 줄이 한 줄 더 생겨 화면이 몇 픽셀 스크롤됐다. 칸 버튼 수만 보내 해결했다. 표식 버튼은 칸 **뒤에** 둔다(앞에 두면 칸이 오른쪽으로 밀려 시작).
 - **식으로 계산한 길이**: 팩토리·격자 길이를 `#form_button_contents`·`#form_button_length`의 식(`* 1`, `* (표식 일치)`)으로 만들면 팩토리는 버튼을 만들지 않았고 격자는 식 자체가 됐다. Windows 1.26.65.1에서 다른 구조로 다시 재자 `(#form_button_length - 1)` 같은 식 길이도 동작했고, 빈 팩토리는 길이 바인딩 조건(`visible`)이 원인이었다(COL-36, [실측 기록](../design/json-ui-claims.mdx#6-additional-items)).
+
+## 빈 버튼 목록에서 스크롤이 생기는 이유
+
+**스크롤 안에서 높이를 차지하는 첫 번째 컨트롤부터 확인한다.** `common.scrolling_panel`의 표시 영역을 80으로 두고 `$scrolling_content`가 가리키는 부모 높이를 160으로 고정하자, 버튼을 모두 없애도 319픽셀이 움직였다. 안쪽 `grid`를 `stack_panel`로 바꾸거나 [자식까지 모두 지워도](/img/design/addon-runtime/quayside-blank-0-end.jpg) 같았다.
+
+Quayside는 버튼 한 행의 높이가 20이다. 바깥 스크롤 창의 높이는 유지하고, 그 안의 부모와 목록을 모두 `100%c`로 둔다. 빈 상태 안내는 스크롤 밖에 겹쳐 놓는다. 다음은 `server_form`에 넣을 두 정의다. 화면의 `controls`에서 첫 정의를 참조하고 버튼 템플릿 `quay_row`에 `form_buttons`의 `collection_details`와 `button.form_button_click`을 연결한다.
+
+<Quayside />
+
+| 표시 높이 | 목록과 바로 위 부모 | 휠을 내렸을 때 내용이 이동한 거리 |
+| --- | --- | --- |
+| 80 | 빈 grid 또는 stack, 부모 높이 160 | [grid](/img/design/addon-runtime/quayside-fixed-0-end.jpg)와 [stack](/img/design/addon-runtime/quayside-tower-0-end.jpg) 모두 319px |
+| 80 | 빈 grid, 부모 높이 80 → 81 | [0px](/img/design/addon-runtime/quayside-exact-0-top.jpg) → [4px](/img/design/addon-runtime/quayside-step-0-end.jpg) |
+| 12 | 빈 목록, 부모와 목록 모두 자동 | [grid](/img/design/addon-runtime/quayside-bay-0-end.jpg) 32px, [stack](/img/design/addon-runtime/quayside-pier-0-end.jpg) 0px |
+| 80 | 부모와 목록 모두 자동, 4행 → 5행 | 두 방식 모두 0px → 80px |
+| 80 | grid 4행 앞에 높이 8의 빈 패널 추가 | [32px](/img/design/addon-runtime/quayside-pad-4-end.jpg) |
+
+짧은 창에서는 **빈 grid 한 행**도 확인한다. 이 한 열짜리 가로 리스케일 grid는 버튼이 0개일 때도 높이 20을 차지했다. 창 높이가 12라면 8만큼 넘친다. 같은 조건에서 세로 stack은 0이었다. 높이 81에서는 스크롤 손잡이가 트랙을 다 덮은 채 내용 좌표만 4px 바뀌었다. 손잡이 모양만으로 이동 여부를 판정하기 어렵다.
+
+![마지막 네 항로를 표시한 Quayside의 12행 목록](/img/design/addon-runtime/quayside-all-end.jpg)
+
+배포본에서 [빈 목록](/img/design/addon-runtime/quayside-empty-top.jpg), 4행, 12행을 Windows 포켓 UI로 다시 열어도 이동 거리는 각각 0·0·638px였다. 두 프로필에서 12번째 항로를 누르면 응답은 `11`, [다른 제목의 기본 폼](/img/design/addon-runtime/quayside-stock.jpg)에서 2번째 버튼을 누르면 클래식 응답은 `1`이었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 클래식 UI, 1920×1034 화면과 480×259 UI 좌표에서 휠로 측정했다. 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0을 썼고 실험 기능은 껐다. 이 예제의 grid에서 12개 다음에 4개, 3개, 0개로 줄여도 빈 스크롤은 남지 않았다. 앞의 COL-34 충돌은 다른 버전과 구성에 대해 열어 둔다. 휴대폰 터치, 가로 스크롤, 다른 UI 팩과 원격 서버는 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#quayside) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quayside.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quayside.md)
 
 ## 두 열로 된 서버 폼 목록 구현
 
@@ -430,11 +457,143 @@ F의 팩토리는 길이를 `#form_button_length > 0`으로 정하고 바인딩 
 - **변수 블록의 식** `{기록}`: 개수 식은 라벨 자신의 `variables` 블록에 두어야 계산됐다. 부모 패널 `variables`의 식이나 `text` 안의 `('§r' + $변수)`는 계산되지 않았다. 변수 블록의 식을 다른 식 안에서 쓴 것도 계산되지 않았다.
 - **입력 폼 글자** `{기록}`: 바닐라 입력 칸의 글자는 흰색이라 밝은 카드 위에서는 보이지 않는다.
 
+### 폼의 입력칸 한 곳만 배경 바꾸기
+
+**바꿀 행의 `$control_name`을 전용 입력 컨트롤로 지정한다.** `server_form.custom_input`은 라벨과 설정을 묶는 행이다. 실제 입력칸은 그 안의 `settings_common.option_text_edit_control`이다. 두 배경 변수를 행에만 넣은 [첫 번째 칸은 회색으로 남았다](/img/design/addon-runtime/linen-wrapper-hover-0.jpg). 두 번째 칸은 안쪽 입력 컨트롤을 상속해서 배경을 바꾸자 [마우스를 올리면 금색 테두리](/img/design/addon-runtime/linen-wrapper-hover-1.jpg)가 나타났다.
+
+다음은 `ui/server_form.json`의 두 입력칸짜리 예제다. `linen_entry`를 대상 폼의 스크롤 내용에 넣는다. `$text_background_default`와 `$text_background_hover`에는 네임스페이스를 포함한 이미지 컨트롤 이름을 넣고, 각 이미지의 `texture`에는 팩의 PNG 경로를 확장자 없이 적는다. 공용 `ui_common.json`은 그대로 둔다.
+
+<Linen />
+
+| `common.text_edit_box`의 배경 설정 | 기본 | 마우스를 올림 | 눌러서 입력 중 |
+| --- | --- | --- | --- |
+| [기본 배경만 지정](/img/design/addon-runtime/linen-split-hover-1.jpg) | 청록 | 회색 | 회색 |
+| [호버 배경만 지정](/img/design/addon-runtime/linen-split-typed-1.jpg) | 회색 | 갈색 | 갈색 |
+| [두 배경을 모두 지정](/img/design/addon-runtime/linen-card-typed-1.jpg) | 청록 | 갈색 | 갈색 |
+
+입력 중에는 `pressed` 자식이 보였다. 이 컨트롤과 `hover`가 [같은 배경 변수](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L1741)를 쓴다. 키보드 포커스나 커서 유무는 [별도 시험](#first-ink)으로 구분한다.
+
+Linen은 제목 `Linen`과 제출 문구 `Check card`가 모두 맞을 때만 기본 행을 숨긴다. 입력칸은 `Thread`와 `Dye` 순으로 두 개다. [두 번째 칸에 먼저 입력](/img/design/addon-runtime/linen-inverse-typed-0.jpg)해도 응답은 `["Blue","Red"]`로 돌아왔다. [제목만 같은 폼](/img/design/addon-runtime/linen-same-hover-0.jpg)과 [다른 제목의 폼](/img/design/addon-runtime/linen-stock-hover-1.jpg)에는 기본 입력칸 두 개가 보였다. 실제 팩에서는 다른 폼과 겹치지 않는 표식을 정하고 필드 순서와 개수도 맞춘다.
+
+[Windows 포켓 UI](/img/design/addon-runtime/linen-pocket-typed-0.jpg)에서도 두 번째 칸부터 입력했을 때 응답은 행 순서대로 `["Quay","Ink"]`였다.
+
+Windows 정식판 1.26.71.1 로컬 평지에서 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0을 썼다. 실험 기능을 끄고 마우스와 키보드로 측정했다. 실험 초기의 동적 배치에서는 폼을 열 때 클라이언트가 종료됐다. 원인은 확인하지 못했다. 여기에 실은 결과와 예제는 모두 새 월드의 고정 두 행으로 확인했다. 잠긴 입력칸, 휴대폰 터치, 다른 UI 팩과 원격 서버는 확인하지 않았다. [재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#linen) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/linen.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/linen.md)
+
+### First Ink
+
+**폼이 뜨자마자 키보드로 쓰려면** 먼저 기본 폼 맨 앞에 `textField` 한 개만 넣어 본다. [첫 칸에 흰 테두리](/img/design/addon-runtime/first-ink-pilot-stock-before.jpg)가 있을 때는 마우스를 움직이지 않고 [`Ink`를 입력할 수 있었다](/img/design/addon-runtime/first-ink-pilot-stock-typed.jpg). 반면 [포인터를 창 밖으로 옮기고 쓴 `Blue`](/img/design/addon-runtime/first-ink-pilot-stock-away-typed.jpg)는 빈 문자열로 제출됐다.
+
+[기본 채팅](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chat_screen.json#L360)처럼 [클릭 없이 글자를 받게](/img/design/addon-runtime/first-ink-pilot-chat.jpg) 하려면 **실제 입력칸**에 `always_listening: true`를 준다. 이 예제에서는 입력칸을 화면의 첫 구성에 넣었다. 아래 표는 한 칸짜리 전용 폼에서 글자 입력이 끝난 뒤 기본 제출 버튼을 눌러 받은 값이다.
+
+| 첫 입력칸을 만든 방법 | 폼을 열고 `Ink` 입력 | 포인터를 바깥으로 옮기고 `Blue` 입력 |
+| --- | --- | --- |
+| 폼을 열 때 팩토리로 만든 행에 `always_listening` | [빈칸](/img/design/addon-runtime/first-ink-pilot-listen-typed.jpg) | 빈칸 |
+| 처음부터 배치한 행 | `Ink` | [빈칸](/img/design/addon-runtime/first-ink-static-no-away-typed.jpg) |
+| 처음부터 배치하고 `always_listening`을 켠 행 | `Ink` | [`Blue`](/img/design/addon-runtime/first-ink-static-away-typed.jpg) |
+
+팩토리 행에는 [우선순위 1만 준 경우](/img/design/addon-runtime/first-ink-pilot-rank-typed.jpg)와 [두 옵션을 함께 준 경우](/img/design/addon-runtime/first-ink-pilot-both-typed.jpg)도 빈칸이었다. [설정 없는 행](/img/design/addon-runtime/first-ink-pilot-blank-typed.jpg)은 [직접 누르거나](/img/design/addon-runtime/first-ink-pilot-click-typed.jpg), [위 방향키로 이동하면](/img/design/addon-runtime/first-ink-pilot-blank-down-typed.jpg) 입력됐다. 처음부터 배치한 행은 `always_listening`을 끈 상태에서도 [포인터만 올리면](/img/design/addon-runtime/first-ink-static-no-over-typed.jpg) 글자가 들어갔다. [흰 테두리](/img/design/addon-runtime/first-ink-static-before.jpg)와 깜박이는 글자 커서, 실제 응답을 구별해서 본다.
+
+**다른 폼을 건드리지 않는 배치**
+
+1. [기본 입력 행](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/server_form.json#L586)이 사용하는 `custom_input`과 `#custom_input_text`를 잇는다. `custom_form` 스택의 첫 행에 `@common.text_edit_box`를 둔다. 그 컨트롤에 직접 옵션을 넣는다.
+2. 제목과 제출 문구가 일치할 때만 전용 줄을 보인다. 부모 패널만 숨긴 버전에서는 [다른 폼의 같은 자리](/img/design/addon-runtime/first-ink-static-stock-away-typed.jpg)에도 마우스를 밖으로 옮긴 뒤 쓴 글자가 들어갔다. 예제는 입력칸 자체에 `#enabled`와 `#visible`을 함께 바인딩하고 글자와 자리표시자는 `visible`일 때 읽는다.
+3. `custom_form_scrolling_content`의 `generated_form` **뒤**에 `insert_after`로 추가한다. 지키려던 기본 폼은 앞에 삽입했을 때 [첫 포커스를 잃었고](/img/design/addon-runtime/first-ink-guarded-stock-before.jpg), 뒤로 옮기자 [원래 테두리](/img/design/addon-runtime/first-ink-ordered-stock-before.jpg)와 [첫 입력](/img/design/addon-runtime/first-ink-ordered-stock-typed.jpg)이 돌아왔다. 창 밖으로 움직인 뒤에는 [기본 폼은 빈칸](/img/design/addon-runtime/first-ink-ordered-stock-away-typed.jpg), [전용 폼은 `Blue`](/img/design/addon-runtime/first-ink-ordered-away-typed.jpg)였다.
+
+[전체 UI](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/first-ink.mjs)에서 첫 입력칸만 꺼낸 예다. 이 객체를 스택의 `controls` 배열에 넣는다. 원래 폼에는 0번 행이 있어야 한다. 번호가 큰 행은 [다른 폼의 응답 길이](../guides/reskin-server-form.mdx#twin-signals)에 영향을 줄 수 있다.
+
+<FirstInk />
+
+**직접 해 보기**
+
+1. 저장소 루트에 의존성을 설치한 뒤 `node trials/addon-runtime/first-ink.mjs ink-demo`로 새 폴더를 만든다. `FirstInk.mcaddon`을 가져와 명령을 켠 연습 월드에 두 팩을 적용한다. 실험 기능은 필요 없다.
+2. `/scriptevent aw:ink open`을 실행한다. [폼이 열리면](/img/design/addon-runtime/first-ink-release-away-before.jpg) 포인터를 밖에 둔 채 입력칸을 누르지 않고 [`Blue`를 쓴다](/img/design/addon-runtime/first-ink-release-away-typed.jpg). `Check ink`를 눌러 결과를 읽는다. [진단용 월드](/img/design/addon-runtime/first-ink-stable-away-typed.jpg)에서도 `Blue`였다. 행동 팩만 켠 월드는 [마우스를 가만히 두면](/img/design/addon-runtime/first-ink-plain-open-typed.jpg) `Ink`, [움직이면](/img/design/addon-runtime/first-ink-plain-away-typed.jpg) 빈칸이었다.
+3. `/scriptevent aw:ink pair`로 [두 칸을 연다](/img/design/addon-runtime/first-ink-stable-pair-before.jpg). 포인터를 밖에 두고 [`Blue`부터 입력한다](/img/design/addon-runtime/first-ink-stable-pair-first.jpg). [두 번째 칸을 클릭해 `Red`를 쓴다](/img/design/addon-runtime/first-ink-stable-pair-second.jpg). 제출하면 [첫 칸과 두 번째 칸이 따로 기록된다](/img/design/addon-runtime/first-ink-stable-pair-receipt.jpg). [배포본](/img/design/addon-runtime/first-ink-release-pair-typed.jpg)에서도 `Ink`와 `Red`가 분리됐다. 두 번째 칸은 이 폼에서만 만들며 첫 칸에만 `always_listening`을 켠다.
+4. `open`으로 돌아가 [`Mint` 입력 뒤](/img/design/addon-runtime/first-ink-stable-cancel.jpg) Esc를 한 번 누르니 폼이 남았고 두 번째에 [취소됐다](/img/design/addon-runtime/first-ink-stable-cancel-receipt.jpg). 마지막 인수를 `same`으로 바꿔 연 [제목만 같은 폼](/img/design/addon-runtime/first-ink-stable-same-away-typed.jpg)은 창 밖에서 쓴 글자를 받지 않았다. `toggle`로 연 [스위치만 있는 폼](/img/design/addon-runtime/first-ink-stable-toggle-typed.jpg)은 `[false]`를 보냈다.
+
+[스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/first-ink.js)는 예제용 영문자를 한 줄에 12개까지 받고 값을 보관하지 않는다. 제목과 제출 문구가 모두 같은 폼은 같은 레이아웃을 선택한다. 폼마다 행 구성과 응답 형식을 검사한다.
+
+Windows 정식 1.26.71.1, 클래식 UI, 로컬 크리에이티브, `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0으로 확인했다. 영문 문자 입력을 기준으로 했다. 터치 키보드 자동 표시, 패드, 한글 조합 입력, 원격 서버는 미확인이다. [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/first-ink.json) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/first-ink.md)
+
 ## 8. 화면 호스트 `{실측}`
 
 - **폼 화면 애니메이션**: `third_party_server_screen`에 `"$screen_animations": []`, `"$background_animations": []`를 준다. 창이 움직이는 동안 다음 폼이 오면 두 창이 겹쳐 보였고, 닫고 다시 여는 메인 메뉴 폼이 깜빡였다.
 - **폼 뒤 배경**: `third_party_server_screen`의 `$screen_bg_content`(안전 영역 밖, 화면 전환 때 밀리지 않음)를 바꿔 원하는 틀을 폼 뒤에 그린다. 거기의 `#title_text` 바인딩을 `once`로 두면 폼 내용이 오기 전에 평가돼 보이지 않았다.
-- **HUD는 폼 뒤에서 그려지지 않는다**: 폼이 열려 있는 동안 HUD는 그려지지 않는다. 폼 뒤에도 같은 틀을 보이려면 폼 배경에도 그린다. 바닐라는 폼 뒤를 `screen_background` 투명도 0.4로 어둡게 한다 `{기록}`.
+- **기본 폼은 HUD를 가린다.** 바닐라는 폼 뒤를 `screen_background` 투명도 0.4로 어둡게 한다 `{기록}`. 같은 틀을 폼 배경에도 그리거나 아래 실험처럼 `force_render_below`를 켜서 HUD와 함께 그릴 수 있다 `{실측}`.
+
+import TrailNoteLayer from '@site/src/examples/TrailNoteLayer.mdx';
+import TrailNoteForm from '@site/src/examples/TrailNoteForm.mdx';
+
+### PC에서 Tab으로 HUD 위의 폼 버튼 누르기
+
+`{실측}` **실제 폼을 한 번 열어 HUD 위에 작은 버튼으로 그리면 Tab으로 선택할 수 있다.** 인벤토리 위에서는 [입력 설정](#the-order-of-opening-inventory-and-the-form-matters)도 바꾼다. 선택하면 한 요청이 끝난다. 인벤토리를 자유롭게 쓰거나 걷는 흐름을 끊고 싶지 않다면 [아래 시계 예제](#run-one-action-without-a-screen-change)부터 써 본다.
+
+Windows 정식판 1.26.71.1, 로컬 서바이벌 평지, 실험 끔, 키보드·마우스, 안정판 `@minecraft/server` 2.12.0과 `@minecraft/server-ui` 2.4.0에서 비교했다. 아래 표의 좌표는 같은 자리에서 W와 시점 이동을 보낸 뒤 4번 키를 누른 한 구간의 끝값이다. 이동 입력이 감지된 시간이 14틱 또는 15틱으로 달라 속도 비교에는 쓰지 않는다. 시작은 Z 0.5, 좌우 회전 0°, 1번 칸이다.
+
+| 조건 | Z와 회전 | 칸 | 첫 버튼의 [선택 결과](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformresponse?view=minecraft-bedrock-stable) |
+| --- | --- | --- | --- |
+| 폼 없음 | 3.514 / 22.17° | 4 | 해당 없음 |
+| [기본 폼](/img/design/addon-runtime/trail-note-vanilla.jpg) | 0.5 / 0° | 1 | Tab으로 제출되지 않았다. 클릭으로 0 |
+| [HUD를 함께 그린 메뉴](/img/design/addon-runtime/trail-note-menu.jpg) | 0.5 / 0° | 1 | Tab, Enter, 클릭으로 각각 0 |
+| [같은 폼의 `is_showing_menu`만 끔](/img/design/addon-runtime/trail-note-walk.jpg) | 3.298 / 22.17° | 1 | Tab으로 0. 클릭 뒤에도 열려 있었다. |
+| 여기에 `should_steal_mouse`를 켬 | 3.314 / 22.17° | 1 | 클릭 뒤 열린 채였고 Tab으로 0 |
+
+단축키는 `form_buttons` 스택의 첫 자식 버튼에 둔다. [바닐라 HUD](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json)에서 쓰는 `button.scoreboard`를 `global`로 받아 `button.form_button_click`에 연결한다. 아래는 [생성기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trail-note.mjs)에서 화면 속성과 해당 버튼의 바인딩·Tab 매핑을 각각 발췌한 것이다. 두 번째 조각은 버튼 안의 일부다.
+
+<TrailNoteForm />
+
+**W를 누른 채 화면을 넘기면 다시 눌러야 했다.** 일반 HUD에서 W를 누르고 Tab을 눌렀다가 놓아도 두 표본 사이에 Z가 6.932에서 10.386으로 늘었다. 폼을 제출한 뒤에는 3.954에 머물렀다. W를 누른 채 폼을 열어도 4.383에서 4.385까지밖에 움직이지 않았다. 그 상태에서 W를 놓고 다시 누르니 7.4까지 걸었다. [별도로 짧게 걸으며 제출한 화면](/img/design/addon-runtime/trail-note-walk-stride.jpg)에는 그때의 좌표가 표시됐다. 테스트 도구로 보낸 시점 이동과 버튼 응답을 측정했다. 실제 운영체제 커서의 포획 상태는 측정하지 않았다.
+
+#### 가운데 로딩 막대가 남는 경우
+
+[바닐라 기본 화면](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json)의 `loading_bars_background`는 `$use_loading_bars`를 읽고 화면이 덮이는 `screen.exit_push` 등에 애니메이션을 시작한다. HUD에서 `render_only_when_topmost: false`를 주고 화면과 배경 애니메이션을 비운 뒤 그 위에 폼을 열었다. 폼에는 `force_render_below: false`와 `$use_loading_bars: false`를 똑같이 줬다.
+
+| HUD 기본값 | HUD에서만 `$use_loading_bars: false` 추가 |
+| --- | --- |
+| ![폼과 HUD 한가운데 남은 로딩 막대](/img/design/addon-runtime/trail-note-bars.jpg) | ![폼과 HUD는 보이고 중앙 막대만 사라짐](/img/design/addon-runtime/trail-note-quiet.jpg) |
+
+이 경우 HUD를 바꾸면 막대가 사라졌다. 둘 다 Tab으로 선택됐다. 먼저 상단 폼에 `force_render_below: true`를 둔 예제를 참고한다. 그 방법은 HUD 파일 자체를 바꾸지 않아도 된다.
+
+#### 인벤토리와 폼을 연 순서에 따라 달랐다
+
+- HUD에 [같은 이름의 버튼](/img/design/addon-runtime/trail-note-badge.jpg)을 따로 달면 눌러도 폼 응답이 없었다. 옆의 [8번 칸 선택](/img/design/addon-runtime/trail-note-badge-slot.jpg)은 작동했다. [가방의 독립 버튼](/img/design/addon-runtime/trail-note-bag-local.jpg)도 Tab이나 클릭으로 폼 응답을 보내지 않았다. 옆의 가방 닫기는 작동했다.
+- 먼저 가방을 열고 실제 폼을 요청하면 다음 틱에 [`UserBusy`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/formcancelationreason?view=minecraft-bedrock-stable)로 취소됐다. 가방을 닫아도 자동으로 열리지 않았다.
+- 반대로 이동을 허용한 폼에서 E로 [가방을 열었을 때](/img/design/addon-runtime/trail-note-walk-bag.jpg)는 Tab으로 제출되지 않았다. E로 가방을 닫자 [원래 폼](/img/design/addon-runtime/trail-note-walk-cycle-returned.jpg)이 돌아왔고 그때 Tab으로 제출됐다.
+- 시험용 가방 자체를 `is_showing_menu: false`로 두면 [가방 위에 요청한 폼](/img/design/addon-runtime/trail-note-bag-form.jpg)이 나타났다. 왼쪽 두 버튼 중 아래의 FORM에서 Tab과 클릭 모두 선택 0이 왔다. 폼 뒤의 가방 닫기는 작동하지 않았고, 폼을 닫은 뒤에도 E와 가방 닫기 버튼이 먹지 않았다. Esc는 일시정지를 열었다. 배포 월드에 이 설정을 권하지 않는다.
+
+**실제 폼을 기본 인벤토리 위에서도 쓰려면** 폼부터 열고 E를 누른다. HUD와 인벤토리 파일을 건드리지 않고, 위 폼의 `third_party_server_screen`에서 `should_steal_mouse`를 끈 다음 아래 세 속성을 추가했다.
+
+<TrailNoteLayer />
+
+| 인벤토리가 맨 위일 때 | `always_accepts_input: false` | `always_accepts_input: true` |
+| --- | --- | --- |
+| Tab을 누른 직후 | ![카드는 남고 제출되지 않음](/img/design/addon-runtime/trail-note-below-after.jpg) | ![카드 아래에 민트색 선이 생기고 선택 0을 받음](/img/design/addon-runtime/trail-note-both-after.jpg) |
+| 첫 행의 응답 | E로 인벤토리를 닫은 뒤 Tab을 다시 눌러야 선택 0 | Tab으로 선택 0. 다른 요청에서는 마우스로 왼쪽 위 카드를 클릭해도 0 |
+
+**응답이 와도 인벤토리를 닫을 때까지 카드가 남을 수 있다.** 두 번째 요청에서 카드 클릭 → [시계를 1번 칸에서 2번 칸으로 이동](/img/design/addon-runtime/trail-note-both-move.jpg) → Tab 순으로 진행하니 같은 폼 번호 2에 대한 응답 패킷이 두 번 나갔다. 스크립트의 선택 결과는 한 번이었다. E로 닫으면 HUD로 돌아왔다. 새 요청에서 [응답 전에 시계를 되돌리고](/img/design/addon-runtime/trail-note-both-before.jpg) E를 누르면 카드가 남아 Tab으로 고를 수 있었다. 이 예제는 좌표만 보여 준다. 보상이나 구매에 쓴다면 서버에서 각 요청의 처리 여부를 검사해야 한다.
+
+[HUD](/img/design/addon-runtime/trail-note-dummy-hud.jpg)와 [인벤토리](/img/design/addon-runtime/trail-note-dummy-bag.jpg)에 `collection_index: 0`과 `collection_details`까지 갖춘 버튼을 붙여도, 폼을 요청하지 않은 상태에서는 밑줄 애니메이션만 보였다. 폼 요청·응답은 없었다. 같은 월드에서 실제 폼을 연 뒤 Tab을 누르자 선택 0이 왔다. 따라서 밑줄이나 버튼 색으로 제출 성공을 판단하지 않는다.
+
+[앞선 R151·R152 실험](https://github.com/mcbe-dev/wiki/blob/main/native-notes/runtime-trials-1-26-71/r101-160-results.md)에서도 메뉴 표시를 끈 폼에서 이동은 되고 클릭 제출은 되지 않았다. 당시에는 닫은 뒤 4번 칸이 선택되거나 두 번째 Esc로 닫혔다. 이번 `walk` 화면에서는 제출한 뒤에도 1번 칸이었다. Esc로 일시정지에 들어갔다가 Esc로 돌아오니 폼은 남아 있었다. 화면 구성과 입력 순서가 달라 Esc 횟수에 의존한 종료 처리는 피한다.
+
+#### 화면을 바꾸지 않고 한 번만 실행하기
+
+`{실측}` **시계를 들고 웅크리기를 한 번 눌렀다 놓으면 자기 좌표를 표시한다.** 나침반을 들고 같은 동작을 하면 위치·시야 각도·뒤로 중 하나를 고르는 일반 서버 폼이 열린다. 이 방식은 메뉴가 필요할 때만 화면을 전환한다. 기본 웅크리기 동작은 그대로 일어난다.
+
+1. 위키의 의존성을 설치하고 `node trials/addon-runtime/trail-note.mjs my-trail`을 실행한다. 새로 만든 `my-trail/TrailNote.mcpack`을 열어 행동 팩만 켠다. 시계와 나침반은 일반 아이템이다. 명령을 켰다면 `/give @s clock`과 `/give @s compass`로 준비해도 된다.
+2. [시계로 좌표](/img/design/addon-runtime/trail-note-clock.jpg)를 보거나 [나침반 메뉴](/img/design/addon-runtime/trail-note-compass.jpg)에서 두 번째 줄을 눌러 [회전 각도](/img/design/addon-runtime/trail-note-angle.jpg)를 확인한다. 시험용 행동 팩에서는 W를 누른 채 시계로 좌표를 볼 때 이동 벡터가 23틱 동안 0이 아니었다.
+3. 누른 뒤 다른 칸을 골라 손을 떼면 실행되지 않는다. [스크립트](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trail-note.js)는 누른 때와 놓은 때의 아이템을 확인하고 칸이 바뀌면 대기를 취소한다. 폼이 취소됐을 때 자동으로 다시 열지 않는다.
+
+#### Tab 카드만 따로 시험하기
+
+같은 폴더의 `TrailMarker.mcaddon`은 **다른 폼이 없는 새 연습 월드 전용**이다. 서버 폼 전체의 화면 설정을 바꾼다. 위의 나침반 메뉴나 다른 팩과 함께 켜면 그 폼까지 바뀔 수 있다. 이 팩의 행동 팩과 리소스 팩을 모두 켜고 명령을 허용한다.
+
+플레이어가 `/scriptevent aw:pin open`을 실행하면 [Tab 카드](/img/design/addon-runtime/trail-note-pin.jpg)가 열린다. W를 눌러 걷다가 Tab을 누르면 [그 자리의 좌표](/img/design/addon-runtime/trail-note-pin-response.jpg)를 액션바에 표시하고 끝난다. 파일이나 월드에 위치를 저장하지 않는다. 다시 쓰려면 다시 연다. Esc는 일시정지를 열 수 있다. 시험용 중단 명령은 `/scriptevent aw:pin cancel`이다. 응답을 기다리는 중에만 [`closeAllForms`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/uimanager?view=minecraft-bedrock-stable)을 부르며 그 플레이어의 다른 폼도 닫을 수 있다.
+
+인벤토리에서도 쓰려면 **별도 연습 월드에 `TrailOverlay.mcaddon`만** 켠다. `aw:pin` 명령은 위와 같다. HUD에서 먼저 `/scriptevent aw:pin open`을 실행하고 E로 [인벤토리](/img/design/addon-runtime/trail-note-overlay.jpg)를 연다. Tab을 한 번 누르고 곧바로 E로 닫으면 [좌표](/img/design/addon-runtime/trail-note-overlay-tab.jpg)가 보인다. 액션바는 시간이 지나면 사라진다. 다른 요청에서 클릭과 E를 짧은 간격으로 보냈을 때 응답이 없었다. E로 인벤토리를 다시 열고 [버튼 클릭만 따로](/img/design/addon-runtime/trail-note-overlay-click.jpg) 보냈을 때는 응답이 왔다. 이 조합은 한 가지 화면 배율의 서바이벌 인벤토리에서만 확인했다.
+
+세 예제는 생성한 파일을 월드에 직접 넣어 실행했다. 가져오기 화면, 일반 마우스를 직접 연결한 입력, 터치, 게임패드, 원격 멀티플레이는 시험하지 않았다.
+
+[실험 순서와 응답 기록](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#trail-note) · [키·화면 설정·응답 패킷](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trail-note.md)
 
 ## 9. 고정 폭 레코드 프로토콜 (BedrockAdvancements)
 

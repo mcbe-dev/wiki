@@ -1,13 +1,13 @@
 ---
 title: Drawing entities at long distance
-description: Why entities vanish past 72 blocks, and how to draw models 1,000 to 29,000 blocks away with the ender dragon identifier, particles on a global custom entity, and a proxy scaled about the camera
+description: How chunk tracking and a 72-block camera box affect visibility, and how to draw models 1,000 to 29,000 blocks away with the ender dragon identifier, particles on a global custom entity, and a proxy scaled about the camera
 sidebar_position: 5.7
 sources: [private-research]
 ---
 
 # Drawing entities at long distance
 
-An ordinary entity is not drawn once it is about 72 blocks from the camera. Three methods get past that with packs alone.
+The distance at which an ordinary entity vanishes can change as you back away. Check the [player chunk and camera position](#tracking-and-the-camera-box) separately. Three pack techniques can show distant targets.
 
 | Method | Distance seen | Cost |
 | --- | --- | --- |
@@ -15,13 +15,13 @@ An ordinary entity is not drawn once it is about 72 blocks from the camera. Thre
 | [Redefining `minecraft:ender_dragon`](#many-models-from-the-ender-dragon-identifier) | 1,000 blocks | Changes the vanilla dragon. Cannot pass the render distance setting |
 | [Particles on a global custom entity](#custom-identifiers-and-particles) | 1,000 blocks | Only the particles are visible, not the model |
 
-Measured on Windows 1.26.71.1 in a local world with one player and a render distance of 80 chunks (2026-12-25). Values taken with other settings say so. Code addresses are for Windows 1.26.70.3.
+The December 25, 2026 measurements used Windows 1.26.71.1 in a local world with one player and a render distance of 80 chunks. The board and three-part marker were tested separately on December 29. Other settings are noted where applicable. Code addresses refer to Windows 1.26.70.3 unless stated otherwise.
 
 ## Why entities vanish
 
 Three separate steps limit the distance.
 
-1. **The server removes the entity.** When the player moved 90 blocks away, ordinary entities got a `RemoveActor` packet. The ender dragon and a custom entity with `runtime_identifier` set to `minecraft:ender_dragon` did not `{measured}`.
+1. **The client stops tracking the entity.** When the player moved 90 blocks away, ordinary entities got a `RemoveActor` packet. The ender dragon and a custom entity with `runtime_identifier` set to `minecraft:ender_dragon` did not `{measured}`.
 2. **The client leaves it out of the draw list.** The render list function `0x145d16ab0` collects actors in a box of at most 72 blocks per axis around the camera. It then adds global actors regardless of the box. The global flag (`0x1433a7e40`) is set by the ender dragon, lightning bolt and firework rocket classes, and the render part of the flag is added only when the namespace of the identifier is `minecraft` `{code}`. A custom identifier with the dragon runtime therefore stays on the client without a visible model.
 3. **It blends into the background at the edge of the render distance.** At 80 chunks a model 1,500 blocks away was a faint outline, and at 3,000 blocks it was gone. At 16 chunks it faded at 200 blocks and was gone at 300. A fixed fog pushed with `/fog` that starts at 90,000 blocks did not change this `{measured}`.
 
@@ -75,6 +75,41 @@ A real entity and a proxy model (`R = 25`) were placed at the same position. The
 - At 8 chunks a model at 100 blocks was already faded, and at 200 blocks it was gone `{measured}`.
 
 `R = 100` is clear at 16 chunks and above. Use a smaller `R` for lower settings. `query.client_max_render_distance` cannot pick it automatically: with the setting at 80, 16 and 8 chunks it returned 96, the maximum of the device `{measured}`. Targets in the sky have almost no occlusion problem.
+
+### Tracking and the camera box
+
+**At a separation of 70 blocks, first check the chunks of the player and target.** We placed a clock board 0.1 blocks wide in the Overworld and moved north. With the board at Z = 5.5 and the player at −64.5 their chunks were five apart. The client received `RemoveActor`. Shifting both one block south to 6.5 and −63.5 brought the gap to four chunks. The board appeared. This happened at simulation distances 4 and 8. `{measured}`
+
+1. **Tracking.** With the board in chunk (0, 0) and simulation distance 4, we visited a 9×9 grid and four more points five chunks away on the cardinal axes. The client kept the board at 57 of 85 points, including chunk offsets (4, 1). It was removed at (4, 2) and (3, 3). A new world set to 8 produced the same results on 38 shared points visited in reverse order. Other servers can use different rules. `{measured}`
+2. **Camera.** We kept the player close to the board and moved just the free camera. The board appeared at 72.04 blocks along Z and vanished at 72.06. Moving 72 blocks on both X and Z left it visible about 101.82 blocks away. It disappeared at 73 on both axes. No `RemoveActor` for the board arrived during this sweep. The [draw list for this build](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sightmark.md) constructs a box extending up to 72 blocks per axis. `{measured}` `{code}`
+
+| Straight on, 72.04 blocks | Diagonal, about 101.82 blocks |
+| --- | --- |
+| ![Navy clock board in the middle of the frame](/img/design/addon-runtime/sight-cz7204.png) | ![Smaller board seen from the diagonal](/img/design/addon-runtime/sight-cd72.png) |
+
+A board that disappears from the client can still exist in the world. We kept a ticking area around it. After removal, returning to range brought another `AddActor` for the same board. Check `tracked` and `area` separately in the [coordinates, packet observations and frame counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sightmark.json).
+
+### Letting walls hide a distant marker
+
+**If the render distance allows it, increase the depth cap first.** In the [example pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/sight-kit.mjs), `/scriptevent aw:sight demo` points 96 blocks south and 10 blocks above your feet. `/scriptevent aw:sight terrain` sets a cap of 128, placing this model at the actual target depth. A wall at Z = 72 failed to hide the marker with a cap of 64 and covered it completely at 128. After setting a target 1,024 blocks south with `sky` and choosing `terrain` again, we could still see the model. This does not load distant terrain or extend tracking of the real entity. `{measured}`
+
+| `deep` · cap 64 | `terrain` · cap 128 |
+| --- | --- |
+| ![Marker drawn over the center of the wall](/img/design/addon-runtime/sight-deep-far.png) | ![The same wall hiding the marker](/img/design/addon-runtime/sight-land-far.png) |
+
+When the cap must stay low, hide sections of the model behind **nearby terrain**. Every four ticks `bands` casts rays from the player's head to the lower, middle and upper sections. Visible samples contribute 1, 2 and 4 to a `client_sync` integer, `aw:bands`. Each bone reads its bit and scales to 0 or 1. This wall at Z = 40 blocked the two lower samples. `{measured}`
+
+| `near` · depth 16 | `center` · one ray |
+| --- | --- |
+| ![Entire marker overlapping the wall](/img/design/addon-runtime/sight-mid-near.png) | ![Even the tip above the wall is gone](/img/design/addon-runtime/sight-mid-center.png) |
+| **`bands` · three rays** | **`terrain` · actual depth** |
+| ![Only the top section remains](/img/design/addon-runtime/sight-mid-bands.png) | ![The top of the model above the wall](/img/design/addon-runtime/sight-wall-mid.png) |
+
+- The example samples **up to 60 blocks** and skips glass and glass panes. If the end chunk is unavailable or the query fails, it hides the section. It pads the [ray budget](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/reach.md) and compares the distance to the near face of the first hit's unit cell. Steps, thin fences, translucent surfaces and third-person cameras can give different pixel coverage.
+- **Keep the physical proxy out of the line of sight.** With a collision box of 0.01 blocks at head position or two blocks ahead, an emerald block survived an aimed Creative click. After raising the proxy 16 blocks the click broke the block from both positions. The example places it below the player when the head is above Y = 302. Compare the [original](/img/design/addon-runtime/sight-hit-marker-after.png) and [raised](/img/design/addon-runtime/sight-hit-high-after.png) frames after the click. Fast vertical movement, other players' targeting and combat remain untested. `{measured}`
+- At the destination run `/scriptevent aw:sight here` and step away. Clear it with `/scriptevent aw:sight off`. The script holds one target per connected player. For a moving boss, update the target while its coordinates are available and distinguish the last sighting from a live position.
+
+The [trial](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#sightmark) used Windows release 1.26.71.1, one local player, experiments off and stable `@minecraft/server` 2.12.0. The marker was not tested at low render distances, on mobile or from another connected player's view.
 
 ### Fast movement
 

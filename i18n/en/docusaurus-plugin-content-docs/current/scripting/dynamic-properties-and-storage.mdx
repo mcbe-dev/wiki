@@ -85,6 +85,42 @@ On a second pickaxe, replacing one 32,767-byte string with 32,768 bytes raised `
 
 `{code}` The length check precedes the per-key writes. This does not establish rollback on every error or simultaneous saving across targets. See `trials/addon-runtime/batch.js` and `results/batch.json`.
 
+import PagedMap from '@site/src/examples/PagedMap.mdx';
+
+### Recovering a snapshot split across properties
+
+When several profiles must load as a single `Map`, **keep the previous complete generation and publish the header of the new one last.** Consider the cost of rebuilding everything for small, frequently updated values.
+
+We tested 2,000 profiles containing Korean text and emoji on Windows local play and an unattended BDS, stable 1.26.71.1, experiments off, `@minecraft/server` 2.12.0. A single 107,780-byte JSON string raised a size error and left the key absent.
+
+| First save | Keys | `getDynamicPropertyTotalByteCount()` |
+| --- | ---: | ---: |
+| User ID as the key, one JSON profile per property | 2,000 | 99,779 |
+| JSON of key/value pairs split into five parts and one header | 6 | 107,922 |
+
+Grouping into six keys added 8,143 bytes to this counter. Keeping a second generation costs additional space. One world string counted as the UTF-8 sizes of the key and value plus two. Replacing the value of `one` with an empty string, `별🌋`, `true`, `23.5` and a three-component vector yielded 5, 12, 5, 12 and 16 bytes, respectively. Key `자료` with value `별🌋` counted as 15 bytes. This counter cannot predict disk size or save time.
+
+Copy the [storage module](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/snapshots.mjs) to `scripts/snapshots.js` in your behavior pack. Use string keys and plain JSON values. Wait for the previous call to finish before saving with the same prefix.
+
+<PagedMap />
+
+1. Read the newest valid slot, A or B. Invalidate the other header. Split at Unicode code point boundaries, write each part and read it back immediately.
+2. Clear leftover parts. Write the header last with the format version, generation, part count, UTF-8 length and checksum.
+3. On reopen, validate both slots. Distinguish damaged data from a new store.
+
+| Condition before a clean shutdown | Read in a fresh process |
+| --- | --- |
+| Stopped after B's first part | All 2,000 entries from A |
+| Both small control generations intact | Latest B |
+| One part missing in B, same-length substitution or broken header in separate trials | A in each of the three cases |
+| One part missing in each slot | `damaged`, refused to write |
+
+![After the first restart, three of the five small controls fell back to the older revision and one blocked writes.](/img/design/addon-runtime/journals-read.png)
+
+We then removed one key, updated another and added a 70,000-byte note. On a second restart, all 177,711 bytes reconstructed from eight parts matched the expected JSON. The example defaults to 24,000 bytes per part with a limit of 32 parts. Writes are staged, but serialization and validation each run synchronously. The checksum detects accidental changes.
+
+[Independent example and reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#journals) · [Native accounting](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/journals.md). Power loss, concurrent writers and third-party library performance remain untested.
+
 ### Block property budget
 
 For chest locks or machine settings, enable `dynamic_properties` on `minecraft:block_entity` and use `get`, `set` and `totalByteCount()` on `block.getComponent("minecraft:dynamic_properties")`. We tested in a local Windows 1.26.71.1 release world with block format 1.26.50, `@minecraft/server` 2.12.0 and experiments off.
@@ -155,6 +191,31 @@ Copy `trials/addon-runtime/palette.mjs` from the wiki repository to `scripts/cod
 `{code}` Reading the state list and resolving a candidate use separate paths. Handle exceptions and compare `type.id` and `getAllStates()` after resolution.
 
 These counts describe returned permutations. They do not establish persistence after placement or neighbor updates, waterlogging, container contents or behavior on other game builds.
+
+import StoredStack from '@site/src/examples/StoredStack.mdx';
+
+## Restoring items and their contents across a world restart
+
+For mail or loadout presets that preserve signed books and filled shulkers, **save a dedicated one-block barrel as a world structure and store its ID in a dynamic property.** If you only need the type and count, an explicit JSON record is simpler.
+
+We tested Windows local play and an unattended BDS on stable 1.26.71.1 with experiments off and `@minecraft/server` 2.12.0. Passing a pickaxe directly to `world.setDynamicProperty` raised a `TypeError` and left the old string in place. `JSON.stringify(stack)` returned `"{}"` for each of the four stacks. Within the same session, `clone()` preserved the fields below.
+
+| Item | Recreated from type and amount | World structure after restart |
+| --- | --- | --- |
+| Diamond pickaxe | Damage 0, no added attributes | Damage 137, Unbreaking II, matching name, lore, dynamic property, keep-on-death flag and place/destroy lists |
+| Signed book | Signed flag true, empty title, author and pages | `Notebook`, `Lab`, matching plain text and RawMessage pages |
+| Bundle | Empty | 13 amethyst shards |
+| Shulker box | Empty | 17 emeralds named `Hidden` in slot 0 and five sticks in slot 26 |
+
+![The top row holds the four restored stacks. The bottom row was built from type and count. The top shulker tooltip shows both stacks.](/img/design/addon-runtime/boxstore-filled.png)
+
+Immediately after capture, `getWorldStructureIds()` listed both `Memory` and `World`. We emptied and removed the original barrel, shut down normally and reopened the world in a new process. Only `World` remained. We restored it twice and used an upward dispenser to place each shulker and check both slots again.
+
+<StoredStack />
+
+`place` makes a copy. Placing the same ID again produced all four items again. This example keeps the original. Single-claim mail requires a separate claim record and a recovery plan. Reserve the coordinates, allocate unique IDs and account for orphaned structures if recording the reference fails. A successful `get` right after capture does not establish disk durability.
+
+[Reproduction and readings](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#boxstore) · [Native paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/boxstore.md). We did not test every internal tag on other items, abrupt shutdown or simultaneous claims.
 
 ## Storage on entities and players
 
@@ -259,8 +320,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 - **Targets and types**: World, all Entities (including projectiles) and Players, and non-stackable (max stack 1) ItemStacks. Values are only string, number, boolean and Vector3 (ItemStack and component objects are impossible, so use `JSON.stringify`). Write directly with `setDynamicProperty(key, value)` without a declaration, and an unset key is undefined (do not compare with `== false`; check with `typeof`). It cannot be set by commands. Resource packs and JSON UI cannot read DPs (for visuals, mirror it with a `client_sync` entity property or a title). `{community confirmed}`
 - **Size limit**: 32,767 **bytes** per string ("Maximum string size exceeded (x/32767) bytes"; the key too), so split larger data into several keys. Bytes are counted after conversion to UTF-8, so the limit is 10,922 Korean characters (3 bytes) or 8,191 emoji (4 bytes). Packing into 16-bit characters still incurs the UTF-8 length check `{code}` (2026-12-07 decompilation). The game matched (10,922 Korean characters, 8,191 emoji), and lone surrogates survived a rejoin, but **a string containing NUL reads back as an empty string**. Numbers are stored losslessly as doubles (`2**53+2`, `5e-324`, `-0`), and `NaN` and `Infinity` throw. Vector3 components are rounded to float32 (`16777217` becomes `16777216`). Keys may also be the empty string and `__proto__` `{measured}` ([record](../design/addon-technique-ideas.mdx#92-dp-custom-command-and-scriptevent-limits)). See [byte counts across keys](#property-byte-count) for aggregate measurements. Keep identifiers outside the JavaScript safe integer range as strings from the start.
-- **Write volume warning**: "X MB of dynamic properties were saved during the last minute, exceeding the 10 MB threshold" (every 30 seconds on BDS) is only a warning but a sign of a leak. Cases: a claim add-on that recorded a DP on every block placement left 434,962 entries (removed by a cleanup script inside the original pack, and the warning persisted after the pack was removed), and a land claim script that cloned instead of overwriting on every save wrote 32 MB per minute. The byte counts (world, console, `getDynamicPropertyTotalByteCount`) differ from one another. The total cap is not documented.
-- **Storage method and performance**: DPs are saved to disk in LevelDB. World DPs are bundled in one NBT tag so writing one re-saves everything, and there is a case where autosaving 33~55 KB every 60 seconds caused multi-second lag. Countermeasures: save only dirty data and less often, cache parse results in memory, one key per record (no single giant array), batch save every 20~30 seconds + save on leave. World DPs of a few hundred are no problem. Calling `getDynamicProperty`/`getScore` every tick is wasteful, so mirror in a Map. (The report that world DPs "do not cause lag by themselves" and the lag case above differ in data volume)
+- **Save volume warning**. Check key growth and the save schedule before diagnosing a leak. Cases: a claim add-on that recorded a DP on every block placement left 434,962 entries (removed by a cleanup script inside the original pack, and the warning persisted after the pack was removed), and a land claim script that cloned instead of overwriting on every save wrote 32 MB per minute. The byte counts (world, console, `getDynamicPropertyTotalByteCount`) differ from one another. The total cap is not documented.
+- **Storage and performance**. One report described multi-second stalls with 33–55 KB saved every minute. Compare updating dirty records and caching parsed data in the same world.
 - **Deletion**: `setDynamicProperty(key)` / `(key, undefined)` (the documentation says null but the type is undefined; a report that both delete). `JSON.parse(undefined)` throws, so check existence before parsing. Batch: `world.setDynamicProperties({k: v})`, iteration: `getDynamicPropertyIds()`.
 - **UUIDs and storage** — Check the pack header for worlds and players and the script module for an `ItemStack`. See the [replacement and restore tests](#missing-values-after-an-update). Tags and scoreboards are shared across the world. The local tests did not cover community reports of dynamic properties rolling back with a Realm.
 - **Entity DPs vanish with the entity** (despawn and death; can be read last in `entityRemove`). To preserve them, use `world.setDynamicProperty(entity.id, ...)` or save the entity to a structure. The DPs of an offline player cannot be read or cleared, so keep them in world DPs in the form `playerId:key`, and clean old entries by last join time. [Offline scores](#offline-scores) can be updated as soon as you identify the existing participant. Otherwise, queue the change for the next join. World storage is also better for the uninstall flow.
@@ -281,7 +342,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### ItemStack and large storage
 
-- **Lossless ItemStack preservation**: DP serialization loses NBT-only data (shulker contents, ominous bottle level, goat horn sound, banner patterns, trims). Recommended: copy into a custom entity inventory and save it with `world.structureManager.createFromWorld(id, dim, loc, loc, {includeBlocks:false, includeEntities:true, saveMode: StructureSaveMode.World})` and remove the entity (memory cache + restore from the structure on reload), or a chest structure. Libraries: QIDB (needs real ItemStack storage; Map-like storage, no orphan key GC; moved to TickingAreaManager + a `ready` Promise on 2026-09-22, fixed storage location (27000,318,27000), needs Beta APIs), Carchi777 QUICK-ITEM-DATABASE (`https://github.com/Carchi777/QUICK-ITEM-DATABASE` , fork `https://github.com/Aevarkan/item-database`). Entities themselves also cannot be stored in DPs, so use structures (bedrock-boost `EntitySaver`: `https://github.com/Bedrock-OSS/bedrock-boost/blob/main/src/utils/EntitySaver.ts`).
+- **Community suggestions for storing ItemStacks** — Recording only the type and amount loses extra data such as shulker contents. One approach is to copy into a custom entity inventory and save it with `world.structureManager.createFromWorld(id, dim, loc, loc, {includeBlocks:false, includeEntities:true, saveMode: StructureSaveMode.World})` and remove the entity (memory cache + restore from the structure on reload), or a chest structure. Libraries: QIDB (needs real ItemStack storage; Map-like storage, no orphan key GC; moved to TickingAreaManager + a `ready` Promise on 2026-09-22, fixed storage location (27000,318,27000), needs Beta APIs), Carchi777 QUICK-ITEM-DATABASE (`https://github.com/Carchi777/QUICK-ITEM-DATABASE` , fork `https://github.com/Aevarkan/item-database`). Entities themselves also cannot be stored in DPs, so use structures (bedrock-boost `EntitySaver`: `https://github.com/Bedrock-OSS/bedrock-boost/blob/main/src/utils/EntitySaver.ts`).
 - **QIDB V4** (Quick Item Database, `https://github.com/MineCart7/QUICK-ITEM-DATABASE`): saves ItemStacks with their NBT without stringifying. Keys may contain `-`, so `player.id` works as a key. Saving runs in the background with `system.runJob`, and the `saveTime` setting is its ms limit. It has `pending`, `flush(key)`, `unload(key)`, runtime `settings` and `QIDB.packs`, and two add-ons using QIDB in one world detect each other and warn about namespace clashes. License: Marketplace use needs an agreement with the author, and credit is required elsewhere.
 - **DB libraries**: `https://github.com/AutoAsteroid/script-api-database` (`world.db`, `player.db`, supports external JSON through server-net), KinetixDB (`https://github.com/DevelopmentKinetix/KinetixDB` , document-style insert/find/upsert), Paradox data-hive.ts. For numeric data of ~5000 players a DP DB is enough, an external DB costs latency and money, and one large JSON risks corruption. Use an external HTTP DB only as cold storage.
 - **ShulkerDB** (`https://github.com/Duskaraa/shulkerdb` , v1.2.0 2026-11-19): Map-like storage that bundles several JSON records into one DP (2,000 records in 12 keys) and batch-saves every second. ShulkerVault keeps real ItemStacks in storage entities (the performance claim against QIDB is disputed). A QIDB key holds up to 1024 items, so comparing with "200 keys of one item each" puts QIDB at a disadvantage; with 200 items in one key both performed about the same. A fair benchmark measures both storage layouts, and when timing with the `Date.now()` difference before and after, run it several times because values vary from run to run.
@@ -316,3 +377,25 @@ With server API 2.6.0, the fixture retains each `written_book` stack, edits its 
 On Windows BDS 1.26.65.1 with server API 2.6.0, the same literal text was submitted as a plain string, `{text: …}` and `{rawtext:[{text: …}]}`. For ASCII text, 230 characters passed and 231 failed in the direct object. The nested form passed at 216 and failed at 217. The tested translation argument passed at 195 and failed at 196. Translation output and line wrapping were unmeasured.
 
 In two additional worlds, both literal forms accepted ASCII, Korean and quote-containing inputs at 241 UTF-8 bytes of compact JS JSON and raised `ExceedsMaxPageLength` at 242. Every plain-string control containing the same text passed. A rejected `setContents` left even a previously populated book with zero pages. In-memory and barrel-slot readbacks matched across 48 conditions. The official API specifies a limit of 256 for strings and the JSON representation of a RawMessage. Internal serialization length was unmeasured. [Book API](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itembookcomponent?view=minecraft-bedrock-stable)
+
+## Crossing 500 world properties
+
+On Windows retail 1.26.71.1 in a local flat world with experiments off and `@minecraft/server` 2.12.0, we added 16-character ASCII values starting at `tally:k0000`. Counts of 500 and 501 returned 14,500 and 14,529 bytes. After closing the client and reopening the world, all 4,096 values matched at 118,784 bytes. This establishes a lower bound for these inputs. The maximum count, mobile and remote sessions remain untested.
+
+![Comparing values after restart](/img/rendering/tally/reopen.png)
+
+Log both `world.getDynamicPropertyIds().length` and `world.getDynamicPropertyTotalByteCount()` inside the owning BP. In a separate demo BP, writing the same 64 keys twice kept the total at 5,056 bytes. Clearing those keys returned it to zero.
+
+## Reading the BDS 10 MB save warning
+
+When you see `dynamic properties were saved during the last minute`, check backup times. Windows BDS 1.26.71.1 ran with zero players, empty-server pausing disabled and the same API and experiment settings. Each fresh world held 32,000-character ASCII strings for about three minutes.
+
+| Strings and subsequent updates | No explicit saves | Five save sequences, reported MB in order |
+| --- | --- | --- |
+| 384, no writes after filling | None | 24.59 → 36.88 → 36.88 |
+| 384, update one number every 40 ticks | None | 24.59 → 36.88 → 36.88 |
+| 192, update one number every 40 ticks | None | 12.29 → 18.44 → 18.44 |
+
+We requested `save hold` at about 12, 31, 71, 93 and 132 seconds, then `save query` two seconds later and `save resume` one second after that. Five sequences produced three warnings even with no subsequent writes. The first row reported 12,292,992 bytes through the API. The warnings cannot tell us how many bytes scripts changed or the disk wrote. After restarting the second server all 384 strings matched.
+
+The server checks the accumulated amount against 10,000,000 when the counter reaches 1,200 and resets both counters. This takes roughly 60 seconds at 20 TPS. Compare key counts, byte totals and backup logs before removing any data.

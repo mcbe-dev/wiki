@@ -17,6 +17,7 @@ sources:
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
 import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+import SiftPickup from '@site/src/examples/SiftPickup.mdx';
 
 ## Four branches of events
 
@@ -266,7 +267,54 @@ On Windows release 1.26.71.1 in local Creative with experiments off, two indepen
 
 ## Order of after-event handling
 
-After events that occur in the same tick are delivered in a fixed order decided by the engine. Mojang's order table (`engine-after-events-ordering.json` in bedrock-samples) is a list per module version. For example, in 1.3.0 the order is `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave`, and in 1.4.0 `ScriptEventCommandMessage` comes first, followed by `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, the item use family, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit` and `TripWireTrip` (Source: bedrock-samples).
+The engine defines an order for after-event types ready in a processing pass. That list alone cannot place timers or events that arrive in a later pass within the same tick. Mojang's order table (`engine-after-events-ordering.json` in bedrock-samples) is a list per module version. For example, in 1.3.0 the order is `ButtonPush`, `LeverAction`, `PlayerJoin`, `PlayerSpawn`, `PlayerLeave`, and in 1.4.0 `ScriptEventCommandMessage` comes first, followed by `EntityHitEntity`, `EntityHurt`, `EntityHealthChanged`, `EntityDie`, the item use family, `PlayerJoin/Spawn/Leave`, `PressurePlatePush/Pop`, `TargetBlockHit` and `TripWireTrip` (Source: bedrock-samples).
+
+import Cadence from '@site/src/examples/Cadence.mdx';
+
+### Do after events run before intervals
+
+**Do not rely on `world.afterEvents` running first.** If an after event records lever interactions, an existing interval that reads the records can miss the current tick's input. A task scheduled inside the event can still run later in that same tick.
+
+The [Scripting V2 overview](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/v2-overview?view=minecraft-bedrock-stable) describes repeated passes over system tasks and after events, with promise resolution between them. [System.run](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/system?view=minecraft-bedrock-stable) warns that load can affect whether a callback runs in the same or next tick. The numbers below come from two local single-player worlds on Windows retail 1.26.71.1, stable `@minecraft/server` 2.12.0, experiments off, with one trial BP/RP pair in each.
+
+| Input | Before all three existing one-tick timers | After all three timers |
+| --- | --- | --- |
+| 16 lever toggles | `beforeEvents.playerInteractWithBlock` | `leverAction`, `afterEvents.playerInteractWithBlock` |
+| 16 stone breaks and 16 placements | `beforeEvents.playerBreakBlock` | `afterEvents.playerBreakBlock`, `afterEvents.playerPlaceBlock` |
+| 16 snowballs | `beforeEvents.itemUse` | `entitySpawn`, `afterEvents.itemUse`, `projectileHitBlock` |
+| 16 canceled lever inputs | `beforeEvents.playerInteractWithBlock` | Neither lever after event fired |
+
+Each comparison uses the tick when the callback **arrived**. Launch and impact can have different ticks. We installed one timer before subscriptions, one after them and one at the start of each group. A recurring `system.run` also landed on the timer side for those inputs. The log retains additional before notifications from the cancellation control. The separate 16 `/scriptevent` receipts were `system.afterEvents`, all after existing timers.
+
+![Eight before interactions, lever actions and after interactions, with counts of earlier timer calls](/img/design/addon-runtime/cadence/order.png)
+![Zero lever or interaction after events when canceled](/img/design/addon-runtime/cadence/cancel.png)
+
+The top line gives the event and sample count. `I first` counts samples preceded by existing timer A. `Run +0` and `T0 +0` count new `run` and `runTimeout(…, 0)` callbacks that ran in the same tick as that event.
+
+**Check the first call separately from the repeat period.** For eight additional toggles we registered three intervals inside `leverAction`. These are the offsets from registration, in ticks.
+
+| Call | First | Second | Third |
+| --- | ---: | ---: | ---: |
+| `runInterval(fn, 0)` | 0 | 1 | 2 |
+| `runInterval(fn, 1)` | 1 | 2 | 3 |
+| `runInterval(fn, 2)` | 2 | 4 | 6 |
+
+The [timer guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/system-run-guide?view=minecraft-bedrock-stable) describes 0 and 1 as effectively equivalent. That matched the repeat period on this build. The first calls differed. All eight toggles fit `leverAction` → `run` → `applyDamage` → `beforeEvents.entityHurt` → return → `afterEvents.entityHurt` → a new `run` from that after event in one tick. A `run` requested by the before handler inside the damage call arrived next tick. We saw the same distinction in 16 trials each starting directly in `run`, `runInterval(…, 9)`, `runTimeout(…, 0)` or `runTimeout(…, 1)`. New `runTimeout` calls with delays of 0, 1 and 2 ran at offsets 0, 1 and 2. Recursive zero-delay timeouts can keep the tick from ending.
+
+![The before handler and two after handlers differ in how often run stayed in this tick](/img/design/addon-runtime/cadence/relay.png)
+
+#### Show one pulse per key and tick
+
+Keep the latest value and a count for each key in each `system.currentTick`. Drain only older ticks and remove the batch before calling application code. Reentrant input then belongs to a fresh batch. Use a synchronous `deliver` function that skips stale entities and inaccessible chunks.
+
+<Cadence />
+
+The [Cadence demo](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/cadence.js) keys by player, dimension and block coordinates. Use `/scriptevent aw:cadence start`, then flip a lever in the next 60 seconds. Two notifications produce one ring. Use `/scriptevent aw:cadence clear` to stop. The trial combined both signals on all 24 toggles and delivered the reentrant test signal one tick after the first delivery. Two genuine actions on the same key and tick would also merge. For per-action rewards choose one authoritative signal that distinguishes each action.
+
+![One player-local ring when switching a lever on](/img/design/addon-runtime/cadence/on.png)
+![A second color when switching the lever off](/img/design/addon-runtime/cadence/off.png)
+
+Other module versions, remote servers, cross-pack ordering and heavy load remain untested. [Procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#cadence) · [Raw ticks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/cadence.json) · [Native timer notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/cadence.md)
 
 ## Stable before events and reading loot
 
@@ -303,6 +351,201 @@ For contact, read `damagingEntity` and `hitEntity` from `entityHitEntity`. To co
 `{code}` The example type-checked against versions 2.5.0–2.12.0 among 33 stable declarations. When using both [subscription filters](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerswingeventoptions?view=minecraft-bedrock-stable), both must match. [Input procedure, screens and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#swing)
 
 Eye height in other poses, mobile touch controls, remote server ordering and a maximum input rate remain untested.
+
+import Plectrum from '@site/src/examples/Plectrum.mdx';
+
+### Playing a sound when selecting a mace
+
+**Read the stack in the newly selected slot and play the cue for that player.** A behavior pack is sufficient. The [selection event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerhotbarselectedslotchangeafterevent?view=minecraft-bedrock-stable) can omit `itemStack` when the slot is empty. Replace `minecraft:mace` with your item's identifier to use this with a custom item.
+
+<Plectrum />
+
+**Handle a player who joins holding a mace.** In a diagnostic pack with no spawn check, [restoring a mace in slot 3](/img/design/addon-runtime/plectrum-return-third.jpg) produced a selection change from slot 1 to 3 before `playerSpawn` on both attempts. No key was pressed. [Rejoining with a mace in slot 1](/img/design/addon-runtime/plectrum-return-first.jpg) gave no selection event. The example adds players to `ready` on spawn. In a separate [demo that restored slot 3](/img/design/addon-runtime/plectrum-demo-return.jpg), there was no playback request on entry. Selecting a mace manually afterwards produced a sound.
+
+| Action | Event and sound |
+| --- | --- |
+| [Empty hand to mace in slot 2](/img/design/addon-runtime/plectrum-first.jpg) | One cue. [Pressing the same key again](/img/design/addon-runtime/plectrum-repeat.jpg) gave no event and no cue. |
+| [Mace in slot 2 to mace in slot 3](/img/design/addon-runtime/plectrum-another.jpg) | Another cue even though both stacks had the same item type. |
+| Select a [stick](/img/design/addon-runtime/plectrum-stick.jpg) or an [empty slot](/img/design/addon-runtime/plectrum-empty.jpg) | The event fired without a cue. |
+| Scroll [onto a mace](/img/design/addon-runtime/plectrum-wheel-in.jpg) and [back to empty](/img/design/addon-runtime/plectrum-wheel-out.jpg) | Only the switch to the mace produced a cue. |
+| [Insert a mace](/img/design/addon-runtime/plectrum-fill.jpg) into the selected slot and [remove it](/img/design/addon-runtime/plectrum-vacate.jpg) by command | `playerInventoryItemChange` fired. No selection event or cue. |
+
+The table numbers slots like the keyboard, 1–9. Script and command indices are 0–8. A quick sequence of keys 2, 3, 2, 1, 3 requested a cue on all four mace selections. Add a further condition if you want to suppress consecutive cues when switching between maces.
+
+**Check playback requests and output separately.** While stationary, [selecting a mace in the demo](/img/design/addon-runtime/plectrum-demo-first.jpg) and calling the same `note.pling` directly both produced a game audio session peak of 0.0666. Zero volume and an undefined sound name both returned a sound instance and delivered a `PlaySound` packet with a peak of zero. During reentry we could not distinguish a mace cue from the menu click.
+
+We used Windows release 1.26.71.1, local flat worlds, experiments off and stable `@minecraft/server` 2.12.0. Reloading scripts resets `ready`, so an already connected player needs to spawn again. Mobile, remote multiplayer and loudness at the speakers remain untested. [Build the pack and inspect the runs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#plectrum)
+
+import HoldTag from '@site/src/examples/HoldTag.mdx';
+
+### Keep a tag only while a button is held
+
+**To charge a skill while the player holds Jump, read the existing Jump input.** Place this code in the behavior pack's `scripts/main.js`. It assigns `aw_jump` to Jump and `aw_sneak` to Sneak. Remove one line from `bindings` if you only need one button. The usual jump and sneak actions still work.
+
+<HoldTag />
+
+Check `player.hasTag("aw_jump")` when applying the effect. Tags can survive a save. Clear them on spawn and check each online player every tick, writing only when the tag disagrees with the input. Reserve these two names for this pack to avoid overwriting another pack's changes.
+
+**Try it in a new world.** With the wiki dependencies installed, run `node trials/addon-runtime/holdtag.mjs hold-demo`. Open the resulting `hold-demo/HoldTag.mcpack` and enable just that behavior pack. The action bar should show `Jump ON` while you hold Jump and `Jump OFF` after release. If you already use the action bar, remove the import of `holdtag-meter.js` from `main.js`. This starter pack keeps the existing HUD.
+
+| Holding the usual Jump key | After release |
+| --- | --- |
+| ![The action bar shows only Jump on](/img/design/addon-runtime/holdtag-starter.jpg) | ![The action bar shows both tags off](/img/design/addon-runtime/holdtag-off.jpg) |
+
+`{measured}` Windows release 1.26.71.1, local Creative, experiments off, stable `@minecraft/server` 2.12.0. The screenshots above use the behavior pack alone. Separate test worlds used one behavior pack and one HUD resource pack to record both tags and button states every tick.
+
+| Input | Observation |
+| --- | --- |
+| Jump down, Sneak down, Jump up, Sneak up | Jump only → both → Sneak only → both off |
+| Open the inventory while holding a key | Each key tested separately sent `Released` before key-up. The tag stayed off when closing the inventory with the key still down. |
+| Save and leave while holding Sneak, release the key and rejoin | `aw_sneak` was still present before the first update. The script removed it on the same tick. |
+| Tap Jump six times | Six press events produced five tagged intervals. One press and release landed in the same tick. |
+
+To count brief taps, subscribe to [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) and handle each event with `button === InputButton.Jump` and `newButtonState === ButtonState.Pressed`. [`getButtonState`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getbuttonstate) gives the state at the time of the query.
+
+#### Can a custom HUD button send the same signal?
+
+`{measured}` A mouse click on a HUD button mapping `button.menu_select` to `button.jump` showed the blue pressed state and green underline. The player input event count was zero and both tags stayed off. `button.sneak` and a custom ID gave the same result. Buttons on the same screen switched the selected hotbar slot from 1 to 8 to 5. The underline means the UI saw that event at least once.
+
+| Jump key during gameplay | Clicking Jump on a HUD configured as a menu |
+| --- | --- |
+| ![The Jump key turns the Jump tag on](/img/design/addon-runtime/holdtag-control.jpg) | ![The Jump button is blue with the tag still off](/img/design/addon-runtime/holdtag-click.jpg) |
+
+Configuring the HUD as a menu to accept mouse clicks also suppressed the regular Jump and Sneak inputs. We repeated the test on a **HUD with working gameplay keys**. Mapping the number 2 to `button.jump` lit the underline alone. The actual Jump key turned on the tag in the same world. A slot change cannot tell you when the player released a button.
+
+`{docs}` [`InputButton`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable) lists only `Jump` and `Sneak`. Touch Sneak reports a press of one tick or less even when held, so it cannot tell you when the finger lifts. Mobile touch and remote servers remain untested. [Procedure and tick logs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#holdtag) · [HUD handlers and the script query](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/holdtag.md)
+
+## Roll, vault and climb
+
+`{measured}` We used Windows release 1.26.71.1, a local Survival world with experiments off, `@minecraft/server` 2.12.0 and one custom BP/RP pair. Run `/give @s aw:grip 1`, hold the item in the main hand, stand still in the middle of a tile and look horizontally along a cardinal direction. Stamina starts at 6. We used keyboard input.
+
+| Terrain and input | Movement and cost | In-game capture |
+| --- | --- | --- |
+| Sneak on level ground | Roll forward two blocks over 10 ticks for 2 | ![Rolling from the blue tile to the white tile](/img/design/addon-runtime/foothold/roll-act.png) |
+| Jump facing an adjacent one-block obstacle | Vault two blocks forward over 16 ticks for 3 | ![Passing over the obstacle](/img/design/addon-runtime/foothold/vault-act.png) |
+| Jump facing an adjacent two-block wall | Move forward one block onto the wall over 14 ticks for 4 | ![Standing on top of the two-block wall](/img/design/addon-runtime/foothold/climb-end.png) |
+
+**Start a move once per press.** Collect only `Pressed` events from [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable). Choose one move two ticks after the first press. When both buttons arrived in the same tick the code prioritized Jump and performed just one vault. Holding Sneak for 1.9 seconds also produced a single roll. The code does not depend on the time until release because [Sneak on touch devices](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputbutton?view=minecraft-bedrock-stable#sneak) can be brief.
+
+| Another press during the roll | Another press six ticks after the roll | Climb attempt with 1 stamina |
+| --- | --- | --- |
+| ![busy on the action bar](/img/design/addon-runtime/foothold/roll-next.png) | ![cooldown on the action bar](/img/design/addon-runtime/foothold/roll-cooldown.png) | ![stamina on the action bar](/img/design/addon-runtime/foothold/low-energy.png) |
+| No second move | Rejected with 8 of 14 ticks left | Rejected because climbing costs 4 |
+
+Charge once on the first successful step. Recover 1 stamina 80 ticks after the move ends and 1 every 20 ticks thereafter. After the vault, stamina rose from 1 to 2, 3, 4, 5 and 6 at offsets 80, 100, 120, 140 and 160 ticks. These timings belong to this example. Each player has separate state that clears on leaving or reloading the script.
+
+**The player's feet may already be off the ground.** In the simultaneous input test the feet were at Y=64.42 when `Jump` arrived and Y=65.001 at decision time. Use the last grounded position from within two ticks to [check the floor and headroom](./entities-and-components.mdx#check-the-path-before-teleporting). Rejecting a move can still leave the ordinary jump in progress.
+
+| Edge of a one-block-wide wall | Same wall extended sideways | Landing blocked during movement |
+| --- | --- | --- |
+| ![Missing support on one side](/img/design/addon-runtime/foothold/edge-stop.png) | ![Landing atop a wider wall](/img/design/addon-runtime/foothold/edge-pass.png) | ![Stopping before the new block](/img/design/addon-runtime/foothold/close-stop.png) |
+| Rejected as `edge` at X=0.76 | Reached Y=66 at the same X | Stopped at Z=1.1 after three roll steps |
+
+Check the route before starting and again each tick, moving one point at a time with `tryTeleport`. Switching items stopped the move after two steps. An interruption preserves both the distance already covered and the cost already paid. `playAnimation` changes the pose. The example cannot roll through a one-block opening, scale a wall three or more blocks high or cancel fall damage. Remote multiplayer and touch controls remain untested.
+
+[Movement code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold.js) · [Route checks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/foothold-plan.mjs) · [Build the example and reproduce the trial](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## Pulling a mob with an item
+
+**Connect the component in the item JSON. Aim and apply force in the behavior pack script.** `player.getEntitiesFromViewDirection({maxDistance: 6})` gives a list of hits. Sort by distance and take the first entry's `entity`. Subtract `mob.location` from `player.location`, normalize the XZ direction and multiply it by the desired force. Supply lift separately as [the second argument of `applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback).
+
+The local flat worlds used Windows retail 1.26.71.1, experiments off, one BP and RP pair and stable `@minecraft/server` 2.12.0. The item format was 1.26.70. The `components` of `aw:lasso` include `"aw:cast": {}`, `"minecraft:interact_button": true` and `"minecraft:cooldown": {"category": "aw_lasso", "duration": 1}`. Here is the script for this item. If you put it in a separate module, call `register()` once from the entry point.
+
+import Lasso from '@site/src/examples/Lasso.mdx';
+
+<Lasso />
+
+**The same right click produced different events at different ranges.** In Survival a target five blocks away moved from Z 5.50 to 3.08 after 20 ticks. The player stayed at Z 0.50. After the cooldown expired, another click on the same target delivered `playerInteractWithEntity`. Its Z reached 2.29 after another 20 ticks. A control pack with only `onUse` missed the second pull. Creative delivered an entity interaction even at five blocks. Handle both events instead of predicting them by a fixed distance.
+
+- On the item path the timer read zero in `beforeEvents.itemUse` and **already read 19 ticks on entry to `onUse`**. Returning on a positive cooldown here can skip even the first use. In each of five rapid pairs the control logged two `afterEvents.itemUse` events and one `onUse`. Applying the force from both would duplicate it.
+- On the interaction path cancel the original action immediately only for the lasso on a mob. In `system.run`, check the target, held item and remaining time again and start a 20-tick cooldown manually. The scheduled work sometimes ran in the same tick. Each of two rapid pairs produced one pull. This example also prevents ordinary interactions such as feeding while using the lasso and spends the cooldown on misses and close stops.
+- With the actor center 6.25 blocks away, the [hit distance](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityraycasthit?view=minecraft-bedrock-stable) was 5.77 and the ray hit. It missed at 6.5. Only the diagnostic `ignoreBlockCollision: true` query saw the actor behind glass. In a line of two, only the nearer target moved. If the first hit is a player or lacks the `mob` family, this sample stops there.
+
+![Three targets on the yellow line before use](/img/design/addon-runtime/lasso/lassod-row-before.png)
+![Only the teal target moved toward the white line](/img/design/addon-runtime/lasso/lassod-row.png)
+
+**Separate force from travel distance.** A resting target received horizontal `{x: 0, z: -0.8}` and vertical 0.2. Immediate velocity still read zero, so the comparison uses the position change on the next tick.
+
+| Input in one tick | Resistance | Next-tick Z change |
+| --- | ---: | ---: |
+| One knockback | 0 | −0.32 |
+| Two in the same direction | 0 | −0.48 |
+| Reverse only the second knockback | 0 | +0.16 |
+| One knockback | 0.5 / 1 | −0.16 / 0 |
+| One `applyImpulse` | 0 / 0.5 / 1 | −0.80 in all three |
+| Two `applyImpulse` calls in the same direction | 0 | −1.60 |
+
+At zero resistance these results fit **half the previous horizontal velocity plus 0.4 times the new input**. Lift changed the time spent in the air and the total travel even with an identical first step. The 1.6-block cutoff and 1.5 force cap are choices to reduce overshoot. `Cast` means the script applied force. The dark target with resistance 1 stayed in place. Moving animals sometimes left the ray before the click.
+
+[Reproduce and build the sample](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#lasso) · [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/lasso.json) · [Horizontal force and resistance](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/lasso.md). Touch, controllers, remote multiplayer and cancellation by another pack remain untested.
+
+## Dashing in the direction of input
+
+**Read the movement input to distinguish WASD. Include the player's yaw to push in that direction.** [`getMovementVector()`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/inputinfo?view=minecraft-bedrock-stable#getmovementvector) returns a [`Vector2`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/vector2?view=minecraft-bedrock-stable). Its `x` is lateral and `y` is forward or back. `movement.z * 0.5` multiplies a missing value. Both negative controls produced a `NaN` error.
+
+| Key | Input x | Input y | Direction at yaw 0° | Direction at yaw 90° |
+| --- | ---: | ---: | --- | --- |
+| W | 0 | 1 | +Z | −X |
+| A | 1 | 0 | +X | +Z |
+| S | 0 | −1 | −Z | +X |
+| D | −1 | 0 | −X | −Z |
+| W+D | −0.707 | 0.707 | −X, +Z | −X, −Z |
+
+The last two columns give the directions calculated from the inputs. Left is positive. For diagonals check both signs. Testing only `x === 1` misses W+A. W+S or A+D gave (0, 0). Use the length of the pair to test for input. Actual travel can differ when a wall stops the player or another force pushes them.
+
+Call `step(source)` below from the item component's `onUse({ source })`. In the example pack, run `/give @s aw:pace`, select the item and use it while moving. An idle use also spends the one-second cooldown. Convert the yaw from `getRotation().y` to radians. Weight the forward direction by the input's `y` and the left direction by `x`, then send their sum to [`applyKnockback`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyknockback). The separate lift is 0.15.
+
+import Pace from '@site/src/examples/Pace.mdx';
+
+<Pace />
+
+**Why can simply substituting y for z push the player sideways?** W gave (0, 1) at every heading. Sending it directly always adds force on +Z. These are the first-tick position changes when using the item while already walking with W at yaw 90°. A second pass in reverse order gave the same rounded values.
+
+| Method | Change in X | Change in Z |
+| --- | ---: | ---: |
+| Walk only | −0.216 | 0 |
+| Scale x and y directly into X and Z | −0.157 | +0.200 |
+| Rotate by yaw | −0.357 | 0 |
+
+![Facing the green line and moving forward applies positive Z force](/img/design/addon-runtime/pace/paceb-green.jpg)
+![Turning 90 degrees and moving forward applies negative X force](/img/design/addon-runtime/pace/paceb-blue.jpg)
+
+W, A and W+D were each tested at eight headings in 45° steps. All 24 first horizontal steps aligned with the calculated direction. Looking up or down about 75° at the same yaw gave the same horizontal force. The displayed X and Z are the **requested force**. The player was already walking, so these numbers do not predict travel distance. The position and velocity reads immediately after the call were unchanged. Read subsequent ticks too.
+
+On the gamepad input path at yaw 90°, forward values 0.5 and 1 gave first-tick X changes of about −0.178 and −0.357. A full diagonal also produced (−1, 1). The example scales down only lengths above one and skips forces below 0.05 input. Normalizing all input to unit length would make a slight tilt as strong as a full one.
+
+Windows retail 1.26.71.1, local Survival, experiments off, one BP and RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0. Of 93 setups, 92 produced a callback, 69 with keyboard and mouse and 23 through the controller input path. The missed setup was repeated successfully. The relay supplied stick and trigger values. Physical controller calibration, touch and remote servers remain untested. [Reproduce and build the example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#pace) · [Inputs and positions](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pace.json) · [Input pair and horizontal force paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pace.md)
+
+## Add a second jump or an air dash
+
+**Wait for a release and a fresh press in the same flight.** [`playerButtonInput`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) fired on both edges. Starting at three and subtracting one for every `InputButton.Jump` event reached one on the first release. A single tap in trial 4 rose 2.89 blocks when that condition triggered an impulse. Use `newButtonState` with a capital B. The misspelled `newbuttonState` was `undefined` for all 224 events.
+
+1. Track recent ground contact and the initiating press per player. In all 54 starts from the floor, `isOnGround` was already false at the first `Pressed` event. The example treats a press with positive vertical velocity within two ticks of contact as takeoff. If a press arrives on the ground, it waits up to four ticks for upward motion.
+2. Spend the extra jump on the next press in that flight. Skip `Released` and the third press. Holding jump could cause ordinary jumps on successive landings without any extra impulse. Walking off a four-block ledge and pressing jump during the fall did not arm a boost in any of three runs.
+3. Reset on landing. Use one shared interval to track the floor. Discard the entry on leave, spawn and dimension change.
+
+**The same input timing can produce very different heights.** Adding a constant 0.42 along Y with [`applyImpulse`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#applyimpulse) spends part of the push on countering a fall. Each distance below is the highest later sampled Y minus Y at the second press.
+
+| Time from first press | Vertical velocity on press | Add 0.42 | Add 0.42 minus current vertical velocity |
+| --- | --- | --- | --- |
+| 4 ticks, rising | +0.08308 | 1.269 blocks | 0.865 blocks |
+| 9 ticks, falling | −0.30154 | 0.046 blocks | 0.885 blocks |
+
+Trials 54–57 matched both the observed tick gap and the starting speed. The compensated rule uses 0.42 as a calculation target. Reading velocity immediately after each of the 47 gated impulses returned the previous value. Check subsequent positions.
+
+| Starting line | Second press | After dashing with the same input |
+| --- | --- | --- |
+| ![The player stands at the yellow starting line.](/img/design/addon-runtime/hop/hopc-base.png) | ![The player rises again above the same line.](/img/design/addon-runtime/hop/hopc-rise.jpg) | ![The dash ends near the colored strip on the left.](/img/design/addon-runtime/hop/hopc-dash.jpg) |
+
+Use this code as the script entry and run `/tag @s add aw:hop_jump` on the ground. Remove that tag and add only `aw:hop_dash` to push forward on the second press. This version uses player yaw. From rest the eight headings ended about 4.50 blocks away after landing and slowing to a stop. The run with W held traveled about 8.00 blocks. To follow movement input use the rotation calculation above.
+
+import Hop from '@site/src/examples/Hop.mdx';
+
+<Hop />
+
+The [demo generator](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hop.mjs) adds `/function hop/jump`, `/function hop/dash` and `/function hop/off`. The pack confirms boosts on the action bar. The measuring wall and fixed camera were set up separately for screenshots.
+
+Windows release 1.26.71.1, local Survival, experiments off, one BP and stable `@minecraft/server` 2.12.0. In 57 trials we logged 224 button events and 2,970 position and velocity samples. After four gamepad A trials, `lastInputModeUsed` kept reporting Gamepad during keyboard input until a mouse movement. Touch, physical controllers, remote servers, jump effects and ceilings remain untested. [Reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#hop) · [Input and position](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hop.json) · [Event fields and velocity addition](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/hop.md)
 
 ## Community notes
 
@@ -373,12 +616,12 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Holding**: Start a `runInterval` in `itemStartUse` (keyed by `source.id` in a Map) and `clearRun` in `itemStopUse`. For performance the best is to store the start tick and compute the difference on stop. If it does not stop within ~2 ticks, judge it as a "hold". Tricks for continuously used items: `minecraft:use_modifiers` (a large `use_duration`, `movement_modifier` 1) + `minecraft:throwable` (a long draw duration) + `minecraft:projectile` (format 1.21.90), or `minecraft:food` + `use_modifiers` (format 1.26.30). Continuously changing the lore/DP of an item in use drops `itemStopUse`. An item with only `use_modifiers` `use_duration` 3600 and `use_animation` also gave `itemStartUse` on press and `itemReleaseUse` and `itemStopUse` on release, and the difference in `useDuration` between start and stop was the number of ticks held `{measured}` ([measurement record](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **Canceling charging**: `world.beforeEvents.itemUse` can cancel bow firing, `afterEvents.itemStartUse` cannot. A bug where merely registering an empty `world.beforeEvents.itemUse` listener breaks bundle drop/right click (MCPE-222669; reported again in 2026-08 and 2026-10). One report says the bundle component's right-click interaction cannot be canceled by any other means than this bug `{single report}`. There is no API to cancel eating (slot switch/equipment removal tricks risk desync and deletion).
 - **Crossbow**: No dedicated event, and the loaded state (`minecraft:charged_item`) is not exposed. Record "loaded" on complete use and treat the next use as a shot (item DPs persist only if written back to the slot). The shooter/throwable components are not exposed to script.
-- **The custom item component `onUse` stops when aiming at an entity** (after 26.20, when `minecraft:interact_button` is present). Fix: remove that component.
+- **Missing `onUse` when aiming at an entity** was reported after 26.20 for items with `minecraft:interact_button`. One suggestion was to remove that component. On 1.26.71.1 the [two-event approach](#pulling-a-mob-with-an-item) kept the button. The event delivered for the same target varied with distance and game mode.
 - **Offhand (26.70 experiment)**: `player.selectedSlotIndex` still returns 0-8, and the offhand is an equipment slot (`EquipmentSlot.Offhand` through equippable), not a container slot. Item use events, item custom components and `playerSwing` have no property that says which hand was used. A script that assumes the used item is in the mainhand and writes it back through the mainhand or the `selectedSlotIndex` slot can duplicate the item when it is in the offhand. The beta (2.14.0-beta) of the 27.0.20 Preview added `getItemInHandSlot(handSlot: HandSlot): ItemStack | undefined`, `setItemInHandSlot(handSlot: HandSlot, itemStack?: ItemStack): void` and the enum `HandSlot` (`Mainhand`, `Offhand`) to Entity. A `handSlot: HandSlot` property is on `ItemComponentUseEvent`, `ItemComponentUseOnEvent`, `ItemStartUseAfterEvent`, `ItemStopUseAfterEvent`, `ItemCompleteUseAfterEvent`, `ItemReleaseUseAfterEvent`, `BlockComponentPlayerInteractEvent` and `BlockComponentPlayerPlaceBeforeEvent` `{code}` (Source: npm-minecraft-server type definitions). In 26.70 stable, `world.beforeEvents.itemUse` fires for the mainhand item, so canceling it after checking `getEquipmentSlot(EquipmentSlot.Offhand)` cancels mainhand use too. One answer says that in the 27.0.20 Preview, checking `e.handSlot == HandSlot.Offhand` together with the item id in the `itemUse` before event cancels only offhand use (for example a bundle) `{single report}`. `getItemInHandSlot` reportedly needs a one-tick delay and cannot be used inside before events; use `event.handSlot` there `{single report}`.
 
 #### Input and click detection
 
-- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton` has only Jump and Sneak (no WASD, attack or sprint), and auto jump does not fire. `InputButton.Sneak` on touch is a 1-tick pulse. It does not fire while the inventory screen is open, and a Jump input does not guarantee an actual jump.
+- **`world.afterEvents.playerButtonInput`**: `{player, button, newButtonState}`, `InputButton` has only Jump and Sneak (no WASD, attack or sprint), and auto jump does not fire. A Jump input does not guarantee an actual jump. See [release on inventory entry and touch limits](#keep-a-tag-only-while-a-button-is-held).
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()` (Vector2 x,y; it updates even when input permissions block movement, so it is useful for drone/mount control), `lastInputModeUsed`. `getButtonState(InputButton.Jump)` was `Pressed` while the key was held even with the `Movement` and `Jump` permissions off `{measured}` ([measurement record](../design/content-rendering-claims.mdx#17-camera-input-permissions-fog-and-held-items), 2026-12-16 Windows 1.26.71.1).
 - **The Identify Block (pick block) key** cannot be read as an input from scripts.
 - **State properties**: `isSneaking`, `isSprinting` (read-only, useless when movement is disabled), `isJumping` (true while climbing scaffolding), `isOnGround`, `isFalling`, `isClimbing` (ladders only), `isInWater`, `isGliding` (read-only), `isSleeping`. The only sneak event is `entityStartSneaking` (added ~2026-05, no stop), so polling every tick is also cheap enough. There is no sleep start event (poll `isSleeping`).
@@ -395,8 +638,41 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **`world.afterEvents.playerInventoryItemChange`** (stable): `beforeItemStack`/`itemStack`; when picking up into an empty slot before is undefined, and on drop itemStack is undefined, so use `?.typeId`. It fires per stack. Equipment (armor) slots are not included, and there is no armor wear event (poll every 5~20 ticks). It fires for every item on world load/join, not on `/reload`. Player only (no entity/block inventory change events, so poll slots every 10~20 ticks). There is no before version. Beware of a recursive loop when setting lore.
 - **`world.afterEvents.entityItemDrop`**: `items` is an array of item *entities*, so read `entity.getComponent('minecraft:item').itemStack`. An old bug makes `for...of` throw, so use `Array.from(items)`/`forEach`. It also fires for mob loot drops (only drops of the `inventory` component; equipment and dispensers excluded), and fires after `entitySpawn`. On player death the equipment slots (armor, and the main hand by the rotation 0 judgment) are left out, so it does not fire if there is only armor. Changing the `nameTag` of an ItemStack copy does not work, so set it on the item entity. Stabilized in 26.10.
 - **Dropped items and `entitySpawn`** `{measured}`(Windows 1.26.70.3, 2026-12-09): Items dropped by block breaking (player, `/setblock destroy`, explosion, piston) and by mob death arrive in `entitySpawn` with `cause` `Spawned`. A block drop comes in the same tick as the break, a mob drop in the tick after `entityDie`. Putting loot into a chest (`/loot insert`, filling a loot chest) emits no event.
-- **`world.beforeEvents.entityItemPickup`**: `cancel` possible (pickup delay), `event.item` is an item entity (`typeId` is always `minecraft:item`), so read `item.getComponent("minecraft:item").itemStack`. The `amount` of an item entity is a read-only copy, so cancel, remove the entity, then give a new stack. It does not fire for hopper minecarts. An after version also exists (returns an ItemStack). An item from `dimension.spawnItem()` is picked up immediately even if you give it an impulse.
+- In **`world.beforeEvents.entityItemPickup`**, `event.entity` is the collector and `event.item` is the drop. See [the selective pickup example](#sift) for actual amounts and retries.
+- Separate reports describe no pickup notification for hopper minecarts and immediate collection despite applying an impulse after `dimension.spawnItem()`. The test below did not revisit those conditions.
 - **Container UI**: `EntityContainerOpenedAfterEvent` / `EntityContainerClosedAfterEvent` (Preview beta 2026-04, only for container UIs including the inventory), `blockContainerOpened`, and `BlockContainerOpenedAfterEvent`/`BlockContainerClosedAfterEvent` in the Preview documentation. There is no "GUI is open" boolean. Whether another UI is open can be guessed by showing a form and seeing whether `UserBusy` comes back, but it disturbs play. Chest log: snapshot on open + inventory change diff.
+
+#### Sift
+
+**Cancel each pickup attempt to leave a type on the ground. Count collected items in the after event.** In the before event, `event.item.typeId` was `minecraft:item` for both diamonds and emeralds. This minimal example blocks diamonds for all players. The after event's `items` lacked `Symbol.iterator` on this build, so the example uses `Array.from`.
+
+<SiftPickup />
+
+In the playable pack, run `/sift:filter` to edit your own list. Choose from inventory items, up to eight nearby drops within five blocks, and previously blocked types. Turn a switch on to block that type and press **Save filter**. Turn it off and save to collect the item again. The filter checks the item ID, so renaming an item keeps it in the same group. The pack sets its own limit of 16 blocked types.
+
+![Only diamonds selected in the filter](/img/design/addon-runtime/sift/select.png)
+
+In Survival with cheats disabled, we broke a grass block by hand and selected nearby dirt with an empty inventory. The dirt stayed at our feet after we stepped into the hole. Unblocking it moved it into the first slot.
+
+![Blocked dirt on the ground](/img/design/addon-runtime/sift/dirtBefore.png)
+![The first slot after unblocking dirt](/img/design/addon-runtime/sift/dirtAfter.png)
+
+A separate lab pack spawned a single stack of seven at the player and watched for 64 ticks. Both runs gave the same results for each condition below. All other slots were full of stone in the partial pickup tests.
+
+| Condition | Before calls | Total in after events | Left on ground |
+|---|---:|---:|---:|
+| Empty inventory, allowed | 1 | 7 | 0 |
+| One stack of 62, allowed | 1 | 2 | 5 |
+| Two stacks of 62 and 61, allowed | 1 | 5 | 2 |
+| One stack of 62, blocked | 64 | 0 | 7 |
+| No space, allowed or blocked | 0 | 0 | 7 |
+| Empty inventory, cancel first attempt only | 2 | 7 | 0 |
+
+Freeing a slot after 24 ticks in a full inventory triggered the first attempt on tick 25 and collected seven. A single diamond dropped with Q triggered 133 attempts on the same entity in 180 ticks. Avoid sending a message or granting a reward on every attempt. The block list survived saving and rejoining. Unblocking the diamond raised the count from two to three. The filter never removes or reissues items. Drops remain subject to despawning and collection by others.
+
+Windows release 1.26.71.1, local flat worlds, experiments off, one BP per world, `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. If the command is missing, check the content log for module version conflicts. Two independent players, hopper minecarts and mobile were outside this test.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sift) · [Counts and ticks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sift.json) · [Event fields and cancellation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sift.md)
 
 #### Combat, projectile and death events
 
@@ -449,19 +725,85 @@ Movement (`playerMove`), jumping (`entityJump`), stopping sneaking, starting sle
 #### `world.beforeEvents.entityHurt` (EntityHurtBeforeEvent)
 
 - **History**: Added in the 2025-12-03 Preview (1.21.13x / 26.0.23, server 2.6.0-beta), then usable with Beta APIs in the 2026-02 release Minecraft, then stable in @minecraft/server 2.6.0 (about 1.26.10) (confirmed 2026-04-19). Before that, in stable 1.21.131 and so on it was `cannot read property 'subscribe' of undefined`, and the alternatives were `damage_sensor`/editing player.json. `{community confirmed}`
-- **Fields**: `hurtEntity`, `damage` (writable, the final value after resistance and so on: 4 damage with Resistance IV gives 0.8; the original damage is not available; there are both a report that it is rounded to an integer and a report that zombies get ~0.94 from natural armor), `damageSource` (`cause`, `damagingEntity`, `damagingProjectile`; for `/damage` or script damage with no cause, cause is undefined), `cancel`. Changing damage needs no `system.run`.
-- **Pitfall of health values**: `health.currentValue` inside the handler already has the damage applied, so the original value is `+ event.damage`. A report that you must cancel first and then read health. Lethal check: `health.currentValue - damage <= 0` (+ for `/kill`, `damage === effectiveMax`), and check for a held totem.
-- **What canceling stops and does not stop**: It stops damage, armor/inventory durability loss, and `/kill` (`selfDestruct`, possible for invulnerable entities). It also stops knockback (including sprint/enchant/mace/projectile knockback) from the 2026-03-24 Preview (tests in 2026-04 and 2026-07). It cannot stop fire-infliction ignition (even with `extinguishFire` in `system.run`, half a cell is lost), mob aggro, on-hit effects, mace smash, invincibility frame judgment and the hit flash. It does not fire for non-living entities (minecart, armor stand) or for hitting a painting (MCPE-174388). No before attack event currently stops the side effects as well. `world.beforeEvents.playerItemAttackEntity` existed only in the typings of 2.12.0-beta (1.26.60 ~ 1.26.66) and 26.70 preview 23; it was dropped in 26.70 preview 24 without a changelog entry and is absent from 2.13.0-beta of the 26.70 release and 2.14.0-beta of the 27.0.20 preview.
+- **Fields**: `hurtEntity`, `damage` (writable, can differ from the health loss even after resistance: 4 damage with Resistance IV gives 0.8; the original damage is not available; there are both a report that it is rounded to an integer and a report that zombies get ~0.94 from natural armor), `damageSource` (`cause`, `damagingEntity`, `damagingProjectile`; for `/damage` or script damage with no cause, cause is undefined), `cancel`. Changing damage needs no `system.run`.
+- **Health timing**. In the sword trials below, `health.currentValue` already reflected the hit. Subtracting `event.damage` again can label a survivable hit as lethal. Test totems, listener changes and `/kill` separately.
+- **What canceling stops and does not stop**: It prevented damage and chestplate wear on the victim while the attacker’s sword or bow still wore down (see below). Cancellation of `/kill` (`selfDestruct`) has also been reported. It also stops knockback (including sprint/enchant/mace/projectile knockback) from the 2026-03-24 Preview (tests in 2026-04 and 2026-07). It cannot stop fire-infliction ignition (even with `extinguishFire` in `system.run`, half a cell is lost), mob aggro, on-hit effects, mace smash and the hit flash according to earlier reports. See below for the timing of a second hit after cancellation. It does not fire for non-living entities (minecart, armor stand) or for hitting a painting (MCPE-174388). No before attack event currently stops the side effects as well. `world.beforeEvents.playerItemAttackEntity` existed only in the typings of 2.12.0-beta (1.26.60 ~ 1.26.66) and 26.70 preview 23; it was dropped in 26.70 preview 24 without a changelog entry and is absent from 2.13.0-beta of the 26.70 release and 2.14.0-beta of the 27.0.20 preview.
 - **`damage = 0` vs `cancel`**: `damage = 0` keeps the hit flash, critical and knockback (if knockback looks exaggerated, `system.run(() => hurtEntity.clearVelocity())`) and keeps landing particles. Cancel gives late feedback and can conflict with other scripts.
 - **Invincibility frame bug**: The problem where lowering `damage` in before broke the invincibility timer so damage came in every tick was confirmed fixed in the 2026-06-06 Preview. There are reports that lowering below 1.0 creates no i-frame, and that if you do not change damage during i-frames the event itself does not fire (unresolved). In vanilla too, larger damage gets through during i-frames.
 - **Reapplication loop**: Canceling and then `applyDamage` in the same handler is an infinite loop, so use a guard variable or a DP (can be set in before).
-- **Recipes**: Custom totem (main hand/off hand totem + cancel when `damage >= currentValue`, empty the slot and `setCurrentValue` in `system.run`), fall immunity (`damage = 0`/cancel when `damageSource.cause === "fall"`), fire immunity (`fireTick`, `fire`, `lava` are separate causes), tag-based invulnerability, team damage (compare `team:` tags on both sides, no cache needed), melee damage multiplier (`ev.damage += 5`), disabling attacks (`damagingEntity instanceof Player` + a main hand check), converting a slime into a magma cube (cancel the lethal hit and replace on the next tick), custom death (cancel, switch to spectator mode, move the inventory to a container entity, and store the grave position in a DP), cactus damage immunity (cancel if cause is `"contact"` and there is no `damagingEntity`; magma blocks and sweet berry bushes are blocked too), harmless phantoms, server-verified melee attacks (cancel, check range, and `applyDamage` in `system.run`). A report that raising damage pierces totems `{unverified}`.
-- **Measuring effective health**: Attach a listener, call `applyDamage(x, {cause})`, record `event.damage`, cancel, then detach. effectiveHP = health / (dealt/input).
+- **Recipes**: Custom totem (main hand/off hand totem + track pre-hit health and effects separately before deciding to cancel a lethal hit, empty the slot and `setCurrentValue` in `system.run`), fall immunity (`damage = 0`/cancel when `damageSource.cause === "fall"`), fire immunity (`fireTick`, `fire`, `lava` are separate causes), tag-based invulnerability, team damage (compare `team:` tags on both sides, no cache needed), melee damage multiplier (`ev.damage += 5`), disabling attacks (`damagingEntity instanceof Player` + a main hand check), converting a slime into a magma cube (cancel the lethal hit and replace on the next tick), custom death (cancel, switch to spectator mode, move the inventory to a container entity, and store the grave position in a DP), cactus damage immunity (cancel if cause is `"contact"` and there is no `damagingEntity`; magma blocks and sweet berry bushes are blocked too), harmless phantoms, server-verified melee attacks (cancel, check range, and `applyDamage` in `system.run`). A report that raising damage pierces totems `{unverified}`.
+
+import Fortitude from '@site/src/examples/Fortitude.mdx';
+
+#### Measuring lethal damage in one hit
+
+**Give each fresh, identically prepared target one real hit and check whether it dies.** A target with 20 health and full diamond armor survived 35 with 0.75 health and died at 36. A canceled probe of 10 reported 3 damage. Extrapolating that ratio predicts a much higher threshold of about 66.67.
+
+![Three targets display estimates and measured outcomes. In the middle, the diamond set survived 35 and died at 36.](/img/design/addon-runtime/fortitude/armor.png)
+
+`{measured}` Windows retail 1.26.71.1, local flat world, experiments off, one Fortitude BP/RP pair, stable `@minecraft/server` 2.12.0. The cause was `EntityDamageCause.none`. The estimate is **health before the call × 10 ÷ damage read on cancellation**. Damage is the event value for an input of 10. We tested each adjacent integer input three times, one uncanceled hit per fresh target, and checked the armor slots with `hasitem`. The last column counts hits of 10 at ten-tick intervals on the same target until death.
+
+| Target | Damage | Estimate | Survived → died | Hits of 10 |
+| --- | ---: | ---: | ---: | ---: |
+| 20 health | 10 | 20 | 19 → 20 | 2 |
+| Current 8, maximum 20 | 10 | 8 | 7 → 8 | 1 |
+| Iron chestplate | 9.52 | 21.01 | 21 → 22 | 3 |
+| Full diamond armor | 3 | 66.67 | 35 → 36 | 7 |
+| Resistance II | 6 | 33.33 | 33 → 34 | 4 |
+| Resistance II and Absorption I | 6 | 33.33 | 39 → 40 | 4 |
+| Absorption I | 10 | 20 | 23 → 24 | 3 |
+| `damage_modifier: -3` | 7 | 28.57 | 22 → 23 | 3 |
+| `damage_multiplier: 0.5` | 5 | 40 | 39 → 40 | 4 |
+| Iron chestplate and Resistance II | 5.712 | 35.01 | 35 → 36 | 4 |
+
+**Balance a single hit and a series separately.** A target in full diamond died to one hit of 36 but still had 2 health after six hits of 10. With Absorption I, successive hits of 10 left 14, 4 and then 0 health.
+
+- **Match the cause and size of the hit.** With diamond armor, inputs of 10 and 20 yielded 3 and 8 damage. Switching to `magic` yielded 10 for an input of 10. A flat reduction of 3 also removes a smaller fraction as the input rises.
+- **Save health before the call.** A target starting at 8 health showed −2 inside `before` for an input of 10 and returned to 8 after cancellation. With Absorption I and no cancellation, a hit of 10 showed 10 health in `before` and 14 in `after`. Both events reported 10 damage. The target lost 6 health.
+- **Separate consecutive hits.** After an unarmored target took 5, another 5 nine ticks later returned `true` without a second event. An input of 8 at that point registered only the extra 3. At ten ticks the events reported 5 and 8 respectively. An Absorption I target ended at 14 health after canceling 10 and applying another 10 in the same tick.
+
+**If you know the armor values**, try candidate inputs in the defense formula below. We used 6 armor and 0 toughness for an iron chestplate, and 20 and 8 for full diamond. For the chestplate with Resistance II we multiplied the result by 0.6. Across 72 single hits in these three setups, including repeated inputs, each prediction differed from the event damage by less than 0.00001. This check excludes absorption and custom sensors.
+
+**Use this code only on practice targets.** Call `sampleHit(dummy, 10, EntityDamageCause.none)` outside restricted execution. It cancels only the selected target’s event and removes the listener immediately after the call. Resistance V produced a zero and `deals_damage: "no"` produced no event. Both leave the estimate empty. Even a canceled hit on the plain target returned `true`, so check health separately.
+
+An earlier listener in the same pack changed the damage to 2. The function below read 2 and estimated 100. When the earlier listener canceled instead, the temporary listener still ran, read `priorCancel` as `true` and left the estimate empty. It cannot automatically detect a previous rewrite.
+
+<Fortitude />
+
+Enable both packs on open, flat ground and run `/scriptevent aw:fortitude start`. Compare [input 10](/img/design/addon-runtime/fortitude/demo.png) with [input 4](/img/design/addon-runtime/fortitude/low.png) by replacing `start` with `low`. The right target subtracts 3 each time, so the estimate jumps from 28.57 to 80. Use `clear` to remove the targets. A separate lab measured the thresholds for [plain, absorption and flat reduction](/img/design/addon-runtime/fortitude/boundary.png) and [low health, resistance and combined effects](/img/design/addon-runtime/fortitude/effects.png).
+
+[Pack and procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#fortitude) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fortitude.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fortitude.md)
+
+The lethal thresholds for players, totems, multiple packs acting in sequence, mobile and remote servers remain untested.
+
+import AllyDamage from '@site/src/examples/AllyDamage.mdx';
+
+#### Cancel friendly fire without editing player.json
+
+**Cancel friendly melee hits and arrows in `beforeEvents.entityHurt`.** This example requires two different players sharing `team.red` or `team.blue`. Self damage and events without an attacker pass through. For arrows, `damagingEntity` identified the archer and `damagingProjectile` identified the arrow. The code also covers other `projectile` hits with a player source. Check the projectile type if only arrows should be blocked.
+
+<AllyDamage />
+
+`{measured}` BDS release 1.26.71.1, two simulated Survival players, Beta APIs enabled for GameTest, `@minecraft/server` 2.12.0. Starting from 20 health and an iron chestplate, these were the outcomes eight ticks after one iron sword attack.
+
+| Handling | Final health | Displacement along Z | Chestplate wear | Sword wear | `afterEvents.entityHurt` |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Opposing team | About 13.7 | About 1.57 blocks | 1 | 1 | About 6.3 |
+| Ally with `cancel = true` | 20 | 0 | 0 | 1 | None |
+| `damage = 0` | 20 | About 1.57 blocks | 1 | 1 | 0 |
+
+All three emitted `entityHitEntity`. Canceling a friendly arrow also preserved health and position while the bow lost one durability point. **For damage rewards**, check for a positive amount in the after event. Cancellation still cost the attacker weapon durability.
+
+**Avoid subtracting damage twice in the handler.** With no armor, a 7-damage sword hit at 10 health showed 3 inside `before` and left 3 afterward. The same hit at 3 health showed -4 inside the callback and left 3 after cancellation. Other listeners and totems could change the final outcome.
+
+![A separate Windows damage request returned true with 20 health remaining after cancellation.](/img/design/addon-runtime/allyhit-cancel.png)
+
+In a local Windows world with experiments off, we requested 4 damage with a cow as the source. On Normal, passing it through, forcing cancellation and setting zero all returned `true` from `applyDamage`. The resulting health values were 16, 20 and 20. In BDS a second request for 4 damage two ticks after an ordinary hit emitted no second `before`. Canceling or zeroing only the first request allowed the second to reach `before` and deal 4. [Both environments](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#allyhit) · [Separate fields for cancellation and damage](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/allyhit.md). Independent accounts and coexistence with another combat pack remain untested.
 
 #### `applyDamage`, invincibility frames, defense
 
 - **`entity.applyDamage(amount, {cause, damagingEntity, damagingProjectile})`**: `cause` is an enum such as `EntityDamageCause.projectile`, not a string. If the cause is projectile, `damagingProjectile` is needed (an error otherwise; Mojang sees it as a bug/unimplemented and asked for an MCPE report). It triggers a damage event and a hard-coded 0.5 second i-frame, so extra damage right after a melee hit is swallowed unless larger than the original damage. Small values are rounded up to 1, armor is already handled, and setting health directly bypasses i-frames but loses kill attribution. `health.setCurrentValue(health.currentValue + 1)` does not raise a damage event `{single report}`. The cause `override` ignores both i-frames and armor/resistance. For the Ender Dragon, `applyDamage` is blocked by the multi-part logic, so use the health component. For some entities and causes (including suffocation), `applyDamage` returns false and `/damage` also fails. A single report that `{ damagingEntity: player }` does not work but `{ damagingProjectile: player }` did.
-- **i-frame**: A 10-tick window. Track the last hit tick per mob in the script. There is no API that plays only the hurt animation.
+- **i-frame**: A 10-tick window. Track the last hit tick per mob in the script. There is no API that plays only the hurt animation. See the [nine- and ten-tick comparison](#measuring-lethal-damage-in-one-hit) for hits of 5 and 8.
 - **Defense formula** (reverse engineered): `dmg * (1 - min(20, max(def/5, def - 4*dmg/(toughness+8)))/25)`, and Resistance is 20% per level (level 5 is immunity). Defense values are `equippable.totalArmor`/`totalToughness` (players only). The defense value of an individual armor item cannot be read.
 - **Custom PvP (old method)**: Nullify vanilla damage with the Weakness effect and apply your own damage/knockback (also works in 1.18.0 stable), or weapon JSON damage 0 + a script heal and then `applyDamage`. player.json `damage_sensor` conflicts with other add-ons.
 - **Critical hit detection**: Not possible with the hurt event; in `entityHitEntity`, check `isFalling && !isOnGround && !isClimbing && !isInWater && !riding && !blindness && !isSprinting` (gliding is also `isFalling`). Example: `https://github.com/Visual1mpact/Paradox_AntiCheat/blob/rewrite/penrose/modules/criticals.ts`
@@ -470,9 +812,9 @@ Movement (`playerMove`), jumping (`entityJump`), stopping sneaking, starting sle
 
 #### Knockback and speed
 
-- **`applyKnockback`**: From 2.0, `entity.applyKnockback({x, z}, verticalStrength)` (put in a VectorXZ multiplied by the horizontal strength). The old 4-argument `(dirX, dirZ, horizontal, vertical)` gives "Incorrect number of arguments ... Expected 2, received 4"/no effect (the form before 1.21.60). It overwrites the current knockback (does not accumulate), and for knockback of an aerial hit it is better than `applyImpulse`. It is affected by knockback resistance, so for movement such as dashes `applyImpulse` is right. An entity that is pathfinding turns its direction back, so remove the path component group briefly.
+- **`applyKnockback`** takes `entity.applyKnockback({x, z}, verticalStrength)` since 2.0. Scale the `VectorXZ` by the desired horizontal force. The old four arguments `(dirX, dirZ, horizontal, vertical)` can cause an argument count error. [Two calls in one tick](#pulling-a-mob-with-an-item) retained part of the first horizontal contribution. Choose between this method and `applyImpulse` based on whether resistance should matter. A pathfinding mob can turn again.
 - **`applyImpulse(Vector3)`**: Adds to velocity (accumulates), and also works on players in stable. On the ground, a y component can make it bounce. For non-hosts in worlds/Realms it stutters because of server position correction (BDS relaxes the server-authoritative movement setting). `clearVelocity()` removes velocity, `getVelocity()` (replaces `player.velocity`). The velocity unit of `applyImpulse`/`shoot` is blocks/tick.
-- **Removing/replacing knockback**: Overwrite with 0 knockback, store velocity, `clearVelocity`, then reapply, `clearVelocity` on the next tick, teleport in place after being hit (awkward), opposite knockback in entityHitEntity. A knockback multiplier was added to player.json.
+- **Removing or replacing knockback.** Suggestions include saving velocity and reapplying it after `clearVelocity`, calling `clearVelocity` on the next tick, teleporting in place after a hit or applying an opposing force on `entityHitEntity`. One equally strong opposing call need not stop the target. A knockback multiplier was added to `player.json`.
 - **Movement speed**: `getComponent("minecraft:movement").setCurrentValue(v)` (default ~0.1, an absolute value, and sprint and effects reset it so reapply every tick), `resetToDefaultValue()`, attribute components such as `underwater_movement`. Speed/slowness effects change the FOV (no clean way to slow without camera zoom). Documentation: `https://stirante.com/script/server/2.10.0/classes/EntityMovementComponent.html`
 - **Fixing in the air/flying**: Teleport every tick (cheapest), opposite velocity impulse (stutters), riding an invisible weightless entity + disabling input permissions. Flight system: tag gate + `applyKnockback`/`applyImpulse` in the look direction + slow fall. Elytra-style flight is possible (affects anti-cheat in multiplayer). There is no `mayfly` API (the `ability` command is Education only). Gravity cannot be changed (`minecraft:gravitation_force` is an AI hallucination).
 - **Fall physics** `{code}`: next tick vertical speed = (speed - 0.08) * 0.98, terminal velocity about 3.92 blocks/tick. Better-pm-AC's physics constants (gravity 0.08, drag 0.98 applied after gravity) agree (source: better-pm-ac).
