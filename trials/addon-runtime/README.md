@@ -110,6 +110,10 @@
 
 [Camp List](camp-list/README.md)는 한 폼의 일부 토글을 체크박스로 그린다. [기록](results/camp-list.json)에서 기본 폼의 응답과 대조한다.
 
+## finial
+
+[Finial](finial/README.md)은 부엉이를 바닥 중앙에 네 방향으로 배치하고 회수한다. [기록](results/finial.json)에서 엔티티 형식 다섯 개와 회전 경계를 비교한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

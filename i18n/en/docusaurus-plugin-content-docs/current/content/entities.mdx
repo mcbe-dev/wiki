@@ -700,10 +700,38 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - To stop only one kind of mob from pushing an entity, add an entry to `presets` in `minecraft:pushable_by_entity` whose `filters` test `is_family` (`subject: "other"`) and set its `push_mode` to `"none"`. Add a second entry with `operator` `"!="` and `"default"` for all other mobs. The reporter filtered copper golems this way and called it a partial fix. `{single report}`
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
-- Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
+- See [Finial](#finial) for cardinal placement of decorations. Reports describe interference with moving mobs when `rotation_axis_aligned` is present. A `-q.body_y_rotation` animation can compensate visually. One report could not lock frog rotation with facing teleports or `max_turn`. When using a facing teleport to rotate immediately, north is yaw 180°. Another report describes compensating with animation because it could not disable teleport interpolation.
 - Cart height with `rail_movement` depends on [rail power and gravity](#why-a-cart-rises-on-an-unpowered-rail). `minecraft:dimension_bound` for portal blocking affects both dimensions.
 - To let a custom entity walk on brittle ice without breaking it, one answer gives it `minecraft:can_stand_on_brittle_ice`. The bedrock-samples entity files do not use it yet. `{single report}`
 - Making vehicles climb slabs and stairs `{code}`: psybox checks each registered vehicle entity every 2 ticks, finds the first non-air block downward from its feet, and if a neighbor in one of four directions is "a slab one step higher with air above it" (or a step down from a slab to air, or a step from a bottom slab to a top slab (`top_slot_bit`)), it applies `applyImpulse` in that direction. The force factor shrinks toward 0 with `cos` when the vehicle yaw is nearly perpendicular to the slope (within 20 degrees) and is 2 otherwise, a downward y force equal to the vehicle's weight is added, and nothing is pushed when the speed along the direction is almost zero. For stairs, the stair block's direction state gives the climbing direction (the repository uses another add-on's stair state `weirdo_direction` 0 to 3). At the same time it triggers the entity events `phy_front`, `phy_back`, with a `_rotation` suffix, and `phy_normal` to switch tilt animations (source: psybox, `src/physics.ts`).
+
+import Finial from '@site/src/examples/Finial.mdx';
+
+### Finial
+
+**To snap a decoration to the four cardinal directions**, put [`minecraft:rotation_axis_aligned`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rotation_axis_aligned?view=minecraft-bedrock-stable) on the entity and [`minecraft:entity_placer`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_entity_placer?view=minecraft-bedrock-stable) on the item. Using the top face placed the ornament in the center of the cell. We tested Windows retail 1.26.71.1 in local flat worlds with experiments off. `{measured}`
+
+![Two owl decorations placed at right angles](/img/design/addon-runtime/finial/fiGarden.png)
+
+In the [ordinary pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/finial), craft two owls with one oak plank and one feather. Use an owl on a floor block to place it facing you. A single hit drops one owl in Survival.
+
+Merge the first JSON fragment into the BP entity's `components` and the second into the BP item's `components`. The script shows how the ordinary pack calculates the center and facing direction.
+
+<Finial />
+
+- **Choose the key for your format.** On the same game build, `rotation_axis_aligned` registered with entity formats 1.21.90, 1.21.99, 1.21.100, 1.21.110 and 1.26.70. [`body_rotation_axis_aligned`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_axis_aligned?view=minecraft-bedrock-stable) registered only with the first two. All three tested formats from 1.21.100 onward produced schema errors.
+- **Measure entity yaw and player yaw separately.** After [`setRotation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable) set the entity to 32°, it read back 32° immediately and 0° after 35 ticks. After 30 ticks, ±44.99° gave 0°, ±45° gave ±90°, and both ±135° gave -180°. Initial spawn yaw could differ from player yaw plus 180°. The [ordinary pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/finial/main.js) rounds the player's angle to 0.0001° after use and aligns the ornament.
+- **Guard against placing twice.** In the observer-only control a second click on the center left one owl. Using the edge of the same block spawned another and displaced one by 0.9 blocks. The ordinary pack checks the destination and nearby owls before use with stable `@minecraft/server` 2.12.0. Clicking the center and edge again left one owl placed and 15 in inventory. After pickup and replacement all 13 placed owls kept their positions and orientations across a reload.
+
+[`body_rotation_blocked`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_blocked?view=minecraft-bedrock-stable) can leave the body facing its original direction even when the stored angle changes. From left to right the examples have both flags, body blocking alone, axis alignment alone and neither. The red beak marks the front.
+
+![After a change in facing, the two ornaments on the left kept their original pose.](/img/design/addon-runtime/finial/fiAfter.png)
+
+![After reopening the world the left pair also adopted the new facing.](/img/design/addon-runtime/finial/fiReopen.png)
+
+With a 122° input the aligned entities read 90° and the others read 122°. Only after a reload did the two blocked bodies on the left show the new direction. Omit body blocking if the decoration needs to turn later.
+
+[Original orientation](/img/design/addon-runtime/finial/fiBefore.png) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/finial.json) · [Format conversion and rounding](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/finial.md). Moving mobs, dispensers, mobile and remote multiplayer remain untested. Removing the supporting block does not trigger cleanup in this pack.
 
 import Sill from '@site/src/examples/Sill.mdx';
 
