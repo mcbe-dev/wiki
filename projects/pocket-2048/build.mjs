@@ -8,7 +8,7 @@ import {writeUI} from "./ui.mjs";
 import {level} from "../starwell/world.mjs";
 
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
-export const version=[1,0,0];
+export const version=[1,1,0];
 const base="Pocket2048-"+version.join(".");
 const uuid={bp:"00b4b9d8-ad2f-4e88-b0a9-737da06cdee1",rp:"372be40a-8641-4d63-8b85-ed2d0055ed43",starter:"22fc22e9-f4cd-4764-949d-be05531a554f"};
 const script={module_name:"@minecraft/server",version:"2.12.0"};

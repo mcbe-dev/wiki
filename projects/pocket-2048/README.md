@@ -35,7 +35,7 @@
 | `scripts/layout.js` | 스크립트와 JSON UI가 함께 쓰는 칸 번호와 버튼 위치 |
 | `scripts/main.js` | 엔티티 상자, 입력, 저장, 소리 |
 | `ui.mjs` | JSON UI를 만든다 |
-| `art.mjs` | 타일, 버튼, 아이콘을 그린다 |
+| `art.mjs` | 타일, 버튼, 아이콘을 그린다. 블록 타일은 테두리와 숫자만 그리고, 블록은 `scripts/layout.js`의 바닐라 텍스처 경로로 불러온다 |
 | `texts/` | 한국어와 영어 |
 | `starter.js` | 월드 파일에만 들어가는 팩. 첫 접속 때 게임기를 하나 준다 |
 
