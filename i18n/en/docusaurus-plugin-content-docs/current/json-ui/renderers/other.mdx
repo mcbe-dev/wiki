@@ -5,6 +5,7 @@ sidebar_position: 3
 sources:
   - repo-guide
   - bedrock-samples
+  - ms-learn
   - private-research
 ---
 
@@ -199,6 +200,57 @@ These were measured on Windows with a test pack (`UII`) that puts an address tex
 - **[ANI-07]** In 1.26.30 the vanilla HUD cursor (`cursor_renderer`) lost its instance at the HUD root and is referenced from `hud_crosshair_overlay.json` (the definition remains at `hud_screen.json:608`). The installed 1.26.70.3 vanilla UI files are the same. HUD modifications that used this as a reference point break. `{vanilla}` ([Source](../../reference/source-abbreviations.mdx): VN hud_crosshair_overlay.json:4, VN hud_screen.json v1.26.20.26 compared with v1.26.30.5, installed 1.26.70.3 vanilla ui/hud_crosshair_overlay.json and ui/hud_screen.json, MJ 4.1)
 
 Drawing tooltips with `hover_text_renderer` is covered by TXT-22 (a hover box clipped by a scroll view) in [Text and localization](../text-and-localization.mdx) and INP-28 (a tooltip that follows the cursor) in [Input, buttons, toggles](../input-buttons-toggles.mdx).
+
+### Gradeleaf
+
+Use a different tooltip background for each tier. **For vanilla gear**, one resource pack can read the title's first color code. **For a custom grading system**, mark the item lore instead. [Build either edition from source](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/gradeleaf). Enable one at a time because they edit the same slot controls.
+
+The tests ran in new local Survival worlds on Windows retail 1.26.71.1, with experiments off, Classic UI and a mouse. Both editions draw cards entirely in JSON UI.
+
+#### Follow the title color with one RP
+
+Enable `GradeleafColors.mcpack`, hold a trident and run `/enchant @s loyalty 1`. On the Korean client **the same trident went from a blue card to an orange one**. The attack damage and enchantment lines remained visible.
+
+| Before Loyalty I | After enchanting | In a chest |
+| --- | --- | --- |
+| ![Blue trident card](/img/rendering/gradeleaf/rp-trident.png) | ![Orange card with Loyalty I](/img/rendering/gradeleaf/rp-loyalty.png) | ![Card below the chest slot](/img/rendering/gradeleaf/rp-loyalty-chest.png) |
+
+| Initial formatting code | Background | Observed items |
+| --- | --- | --- |
+| `§e` | Green | Heart of the Sea, Totem of Undying |
+| `§b` | Blue | Enchanted Golden Apple, Nether Star, Trident, Sharpness I Diamond Sword |
+| `§d` | Orange | Dragon Egg, Loyalty I Trident |
+| Other | Vanilla tooltip | Diamond Sword, Golden Apple, Eye of Ender |
+
+Read `#hover_text` from the [vanilla slot's](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L3733-L3791) `$item_collection_name`. This is one view binding for the blue card. `§b` takes three UTF-8 bytes. The second check handles an italic prefix such as the `§o§b` of a renamed item. A color in the body alone has no effect.
+
+import Gradeleaf from '@site/src/examples/Gradeleaf.mdx';
+
+<Gradeleaf />
+
+[Base rarity](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_rarity?view=minecraft-bedrock-stable) can rise when an item is enchanted. The input here is the formatted display string. Another pack can change the classification by changing the title color or prepending another code.
+
+#### Mark only your custom tiers
+
+Enable both packs from `Gradeleaf.mcaddon`, free three inventory slots and run `/scriptevent leaf:sample`. The script uses [ItemStack.setLore](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemstack?view=minecraft-bedrock-stable#setlore) from `@minecraft/server` 2.12.0 to mark three Moonstones.
+
+| `§r§7[MOSS I]` | `§r§7[SURF II]` | `§r§7[FLARE III]` |
+| --- | --- | --- |
+| ![Green Moonstone card](/img/rendering/gradeleaf/ko-moss.png) | ![Blue Moonstone card](/img/rendering/gradeleaf/ko-surf.png) | ![Orange Moonstone card](/img/rendering/gradeleaf/ko-flare.png) |
+
+Each background uses a separate PNG. [The slot code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/gradeleaf/ui.mjs) subtracts each marker from the text and compares the result with the original. If **exactly one kind** is present, show that image and hide the vanilla `hover_text`. Renaming a marked stone kept its card. Paper with the same name, an unmarked stone and a stone with two different markers kept the vanilla tooltip. Even paper got a card when its lore carried the complete marker. Check trade and reward eligibility on the server.
+
+#### Long descriptions near the edge
+
+Add the [vanilla bundle renderer](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/gameplay_common.json#L821-L837) under `highlight_slot_panel/highlight` and size the background to its child label. Moving the pointer 29 pixels horizontally within one slot moved the card 29 pixels in the same direction. [Both renderer paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/gradeleaf.md) call a shared position routine.
+
+| Clipped at the upper left of a large chest | Same item and pointer after adjustment |
+| --- | --- |
+| ![Part of a long description outside the viewport](/img/rendering/gradeleaf/large-unfixed.png) | ![Description below the chest slot](/img/rendering/gradeleaf/large-fixed.png) |
+
+In a 1930×1094 client with a 480×266 GUI the long card's background measured 800×280 client pixels. Changing only the renderer's `offset` left it clipped. Shift the child label and its background right by 32% of the width. In `container_items` also shift them down by one card height plus 22 UI units. In the comparison above, the background origin moved from (−192, −123) to (64, 247). Other aspect ratios and longer descriptions can still clip.
+
+[Measurements and excluded samples](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/gradeleaf.json) include two captures shortly after pointer movements that showed the previous cell or no card. We checked again with the pointer stationary. Pocket UI, touch, gamepad, remote servers and other UI packs remain untested.
 
 ## `vignette_renderer`
 
