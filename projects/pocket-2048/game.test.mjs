@@ -4,7 +4,7 @@ import fs from "node:fs";
 import {dictionary} from "./languages.mjs";
 import {files,screenTitle} from "./ui.mjs";
 import {frame,open,press,rank,read,readRanks} from "./scripts/app.js";
-import {actions,buttonBase,finals,items,movers,neighbour,sizes,slotCount,slots,themes} from "./scripts/layout.js";
+import {actions,blockTextures,buttonBase,finals,items,movers,neighbour,sizes,slotCount,slots,themes} from "./scripts/layout.js";
 import {canMove,create,dayOf,maxExp,modeIds,modes,slide,undo,validGame} from "./scripts/rules.js";
 import {translator} from "./scripts/translate.js";
 
@@ -214,6 +214,9 @@ test("screen definitions only use known slots, templates, textures and keys",()=
     for(const [,name] of text.matchAll(/"textures\/(pocket2048\/\w+)"/g)) assert.ok(fs.existsSync(new URL("./build/rp/textures/"+name+".png",import.meta.url)),name);
   assert.ok(fs.readFileSync(new URL("./scripts/main.js",import.meta.url),"utf8").includes('"'+screenTitle+'"'));
   for(const id of actions) assert.ok(text.includes('"collection_index":'+(buttonBase+actions.indexOf(id))),id);
+});
+test("every tile value has its own game block",()=>{
+  assert.equal(new Set(blockTextures).size,maxExp);
 });
 test("every cell the game can send has an animation",()=>{
   const ui=files.pocket2048;

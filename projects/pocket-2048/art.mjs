@@ -125,96 +125,13 @@ function flat(image,fill) {
   rect(w-2,h-2,2,1,darker(fill,.14));
 }
 
-function dice(seed) {
-  let s=seed*7919+17;
-  return ()=>{
-    s=Math.imul(s^(s>>>15),2246822519)+0x9e3779b9|0;
-    return ((s^(s>>>13))>>>0)/4294967296;
-  };
-}
-const pickFrom=(list,r)=>list[Math.min(list.length-1,Math.floor(r*list.length))];
-const shades=(c,...steps)=>steps.map(k=>k<0 ? darker(hex(c),-k) : lighter(hex(c),k));
-function grain(image,colors,r) {
-  for(let y=0;y<image.h;y++) for(let x=0;x<image.w;x+=2) image.rect(x,y,2,1,pickFrom(colors,r()));
-}
-function cells(image,colors,gap,count,r) {
-  const points=Array.from({length:count},()=>[r()*image.w,r()*image.h,pickFrom(colors,r())]);
-  for(let y=0;y<image.h;y++) for(let x=0;x<image.w;x++) {
-    const near=points.map(([a,b,c])=>[Math.hypot(a-x,b-y),c,a+b]).sort((a,b)=>a[0]-b[0]);
-    const edge=near[1][0]-near[0][0]<1.3;
-    image.set(x,y,edge ? gap : x+y<near[0][2]-3 ? lighter(near[0][1],.12) : near[0][1]);
-  }
-}
-function planks(image,r) {
-  const tones=shades("b8945f",0,-.07,.06),row=Math.ceil(image.h/4);
-  for(let y=0;y<image.h;y++) for(let x=0;x<image.w;x++) image.set(x,y,tones[0]);
-  for(let n=0;n<image.w*3;n++) image.rect(Math.floor(r()*image.w),Math.floor(r()*image.h),3+Math.floor(r()*5),1,pickFrom(tones,r()));
-  for(let k=0;k<4;k++) {
-    image.rect(0,(k+1)*row-1,image.w,1,hex("7d6039"));
-    image.rect(Math.floor(image.w*(k%2 ? .25 : .7)),k*row,1,row,hex("7d6039"));
-  }
-}
-function oreIn(color) {
-  return (image,r)=>{
-    grain(image,shades("7f7f7f",0,-.06,.06),r);
-    for(let n=0;n<image.w/3.2;n++) {
-      const x=2+Math.floor(r()*(image.w-7)),y=2+Math.floor(r()*(image.h-7)),c=hex(color);
-      image.rect(x,y+1,4,2,darker(c,.25));
-      image.rect(x+1,y,2,3,c);
-      image.rect(x+1,y,1,1,lighter(c,.5));
-    }
-  };
-}
-function block(color,polish=.5) {
-  return (image,r)=>{
-    const c=hex(color),{w,h}=image;
-    image.rect(0,0,w,h,c);
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-      const band=(x+y)%Math.round(w*.62);
-      if(band<w*.12) image.set(x,y,lighter(c,polish*.5));
-      else if(band<w*.18) image.set(x,y,lighter(c,polish*.25));
-      else if(r()<.06) image.set(x,y,darker(c,.08));
-    }
-    for(const [inset,k] of [[1,0],[3,.16]]) {
-      const size=w-inset*2,top=k ? darker(c,k) : lighter(c,polish),low=k ? lighter(c,polish*.4) : darker(c,.3);
-      image.rect(inset,inset,size,1,top);
-      image.rect(inset,inset,1,size,top);
-      image.rect(inset,h-inset-1,size,1,low);
-      image.rect(w-inset-1,inset,1,size,low);
-    }
-  };
-}
-const glassy=(image,r)=>{
-  const {w,h}=image,core=Math.round(w*.2);
-  grain(image,shades("7fd4d8",0,.06,.12),r);
-  image.rect(core,core,w-core*2,h-core*2,hex("37a7c4"));
-  image.rect(core+2,core+2,w-core*2-4,h-core*2-4,hex("a8f6f2"));
-  image.rect(2,2,Math.round(w*.3),1,white);
-  image.rect(2,2,1,Math.round(w*.3),white);
-};
-const portal=(image,r)=>{
-  grain(image,shades("0b1a22",0,.05,-.2),r);
-  for(let n=0;n<image.w*3;n++) image.set(Math.floor(r()*image.w),Math.floor(r()*image.h),pickFrom(["3ad1b0","2d7f93","7fe9d2","5c5fd6","1d4f57"].map(hex),r()));
-};
-const blocks=[
-  (i,r)=>grain(i,shades("866043",0,-.12,.1,-.2),r),
-  planks,
-  (i,r)=>cells(i,shades("8b8b8b",0,-.1,.12),hex("565656"),Math.round(i.w/2.6),r),
-  oreIn("2b2b2b"),oreIn("e0b596"),block("c8704f"),block("dcdcdc",.7),block("2a52b4",.35),block("b41f10",.4),block("f5cf3f",.6),
-  block("62dfd6",.7),block("2bc35c",.55),
-  (i,r)=>cells(i,shades("8a63c9",0,-.15,.2),hex("5b3c94"),Math.round(i.w/2.2),r),
-  block("463f44",.25),
-  (i,r)=>cells(i,shades("63a497",0,-.18,.18),hex("2f5d5b"),Math.round(i.w/2),r),
-  glassy,portal
-];
-function cube(image,exp) {
-  blocks[exp-1](image,dice(exp));
-  const {w,h,set,get}=image;
-  for(let i=0;i<w;i++) {
-    set(i,h-1,darker(get(i,h-1),.45));
-    set(i,h-2,darker(get(i,h-2),.28));
-  }
-  for(let i=0;i<w;i++) for(const [x,y] of [[i,0],[i,h-1],[0,i],[w-1,i]]) set(x,y,hex("1a1a1c"));
+function frame(image) {
+  const {w,h,rect}=image,edge=hex("1a1a1c");
+  rect(1,h-3,w-2,2,black,90);
+  rect(0,0,w,1,edge);
+  rect(0,h-1,w,1,edge);
+  rect(0,0,1,h,edge);
+  rect(w-1,0,1,h,edge);
 }
 
 const luminance=([r,g,b])=>(r*3+g*6+b)/10;
@@ -232,7 +149,7 @@ export function tile(theme,size,exp) {
     image=scaled(face,2);
     number(image,value,dark ? hex("776e65") : hex("f9f6f2"),{drop:dark ? white : darker(fill,.3)});
   } else {
-    cube(face,exp);
+    frame(face);
     image=scaled(face,2);
     number(image,value,white,{outline:hex("17171a")});
   }

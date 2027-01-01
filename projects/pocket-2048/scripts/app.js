@@ -1,5 +1,5 @@
 import {canMove,create,daySeed,dayOf,modeIds,modes,slide,undo,validGame} from "./rules.js";
-import {finals,items,movers,neighbour,slots,themes} from "./layout.js";
+import {blockTextures,finals,items,movers,neighbour,slots,themes} from "./layout.js";
 
 const noteMs=3500;
 const sounds={L:"slide",R:"slide",U:"slide",D:"slide"};
@@ -243,6 +243,7 @@ export function frame(app,now) {
     const record=view==="over" && game.score>(game.record ?? 0);
     set("title",t("title."+(record ? "record" : view)));
     set("tile",data.theme+"4_"+game.top);
+    set("block",data.theme==="blocks" ? blockTextures[game.top-1] : null);
     set("lineA",t(view==="restart" ? "line.lose" : "line.score",group(game.score)));
     set("lineB",t(view==="over" ? "line.over" : view==="win" ? "line.win" : "line.keep",game.undos,2**(goal+1)));
     set("actA",t({over:"act.new",win:"act.go",restart:"act.new"}[view]));

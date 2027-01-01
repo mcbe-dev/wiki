@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import {maxExp} from "./scripts/rules.js";
-import {boardAt,boardSize,buttonSlot,cellOf,finals,items,movers,sizes,slots,themes,windowSize} from "./scripts/layout.js";
+import {blockTextures,boardAt,boardSize,buttonSlot,cellOf,finals,items,movers,sizes,slots,themes,windowSize} from "./scripts/layout.js";
 
 const ns="pocket2048";
 export const screenTitle="§b§p§2§0§4§8";
@@ -59,8 +59,10 @@ anim("float_out","alpha",1,0,.7,"in_cubic");
 
 const ways={L:[-1,0],R:[1,0],U:[0,-1],D:[0,1]};
 const centre={anchor_from:"center",anchor_to:"center"};
-const tileArt=(size,anims,layer=1)=>({type:"image",size:[size,size],layer,...centre,texture:"$tile",
-  disable_anim_fast_forward:true,anims});
+const tileArt=(size,anims,layer=1)=>{
+  const layerArt=(texture,above,extra={})=>({type:"image",size:[size,size],layer:layer+above,...centre,texture,disable_anim_fast_forward:true,anims,...extra});
+  return [layerArt("$block",0,{ignored:"(not ($theme = 'blocks'))"}),layerArt("$tile",1)];
+};
 
 const largest=size=>size===3 ? 11 : maxExp;
 function cellFactory(name,size,step,choices) {
@@ -69,7 +71,7 @@ function cellFactory(name,size,step,choices) {
     const base=id+"_"+code;
     ui[base]={type:"panel",size:[step,step],...node};
     for(let exp=code==="G0" ? 7 : 1;exp<=largest(size);exp++) {
-      ui[base+"_"+exp+ref(base)]={$tile:"('textures/pocket2048/' + $theme + '"+size+"_"+exp+"')"};
+      ui[base+"_"+exp+ref(base)]={$block:blockTextures[exp-1],$tile:"('textures/pocket2048/' + $theme + '"+size+"_"+exp+"')"};
       for(const side of "ab") {
         const key=code+side+exp;
         control_ids[key]=ref(base+"_"+exp);
@@ -82,9 +84,9 @@ function cellFactory(name,size,step,choices) {
 }
 for(const size of sizes) {
   const step=cellOf[size],w=step-2,big=w+Math.round(w*.18);
-  const moving={S0:{controls:named([tileArt(w,[ref("leave")])])}};
+  const moving={S0:{controls:named(tileArt(w,[ref("leave")]))}};
   for(const [dir,[x,y]] of Object.entries(ways)) for(let n=1;n<size;n++)
-    moving[dir+n]={controls:named([tileArt(w,[anim("slide"+size+dir+n,"offset",[0,0],[x*n*step,y*n*step],slideTime,"out_cubic"),ref("leave")])])};
+    moving[dir+n]={controls:named(tileArt(w,[anim("slide"+size+dir+n,"offset",[0,0],[x*n*step,y*n*step],slideTime,"out_cubic"),ref("leave")]))};
   cellFactory("mover",size,step,moving);
 
   anim("pop_down"+size,"size",[big,big],[w,w],.09,"in_out_sine");
@@ -96,16 +98,16 @@ for(const size of sizes) {
   anim("halo"+size,"size",[w,w],[w,w],slideTime,"linear","halo_out"+size);
   const glow=(extra={})=>({type:"image",texture:"textures/ui/White",size:[w-2,w-2],layer:2,...centre,disable_anim_fast_forward:true,...extra});
   const settled={
-    N0:{controls:named([tileArt(w,[ref("appear")])])},
-    M0:{controls:named([tileArt(w,[ref("appear"),ref("pop"+size)])])},
-    I0:{controls:named([tileArt(w,[])])},
-    P0:{controls:named([tileArt(w,[ref("spawn"+size)])])},
-    G0:{controls:named([tileArt(w,[ref("appear"),ref("pop"+size)],4),glow({layer:5,anims:[ref("flash")],alpha:0}),
+    N0:{controls:named(tileArt(w,[ref("appear")]))},
+    M0:{controls:named(tileArt(w,[ref("appear"),ref("pop"+size)]))},
+    I0:{controls:named(tileArt(w,[]))},
+    P0:{controls:named(tileArt(w,[ref("spawn"+size)]))},
+    G0:{controls:named([...tileArt(w,[ref("appear"),ref("pop"+size)],4),glow({layer:6,anims:[ref("flash")],alpha:0}),
       glow({texture:"textures/pocket2048/ring",nineslice_size:2,color:gold,layer:3,alpha:0,anims:[ref("flash"),ref("halo"+size)]})])}
   };
   for(const [dir,[x,y]] of Object.entries(ways)) {
     anim("bump_back"+dir,"offset",[x*3,y*3],[0,0],.08,"out_quad");
-    settled[dir.toLowerCase()+"0"]={controls:named([tileArt(w,[anim("bump"+dir,"offset",[0,0],[x*3,y*3],.05,"out_quad","bump_back"+dir)])])};
+    settled[dir.toLowerCase()+"0"]={controls:named(tileArt(w,[anim("bump"+dir,"offset",[0,0],[x*3,y*3],.05,"out_quad","bump_back"+dir)]))};
   }
   cellFactory("final",size,step,settled);
 
@@ -192,7 +194,7 @@ ui.menu=arrive([
   }),
   ...themes.flatMap(id=>{
     const rect=items.menu[id],[x,y,w,h]=rect;
-    return [...choice(id,rect,"dark",()=>[art(id+"5_11",10,3,27,27,1),label(ns+".theme."+id,0,31,w,{scale:.7,layer:1})]),
+    return [...choice(id,rect,"dark",()=>[...(id==="blocks" ? [{type:"image",texture:blockTextures[10],...place(10,3,27,27,1)}] : []),art(id+"5_11",10,3,27,27,2),label(ns+".theme."+id,0,31,w,{scale:.7,layer:1})]),
       when("theme",id,x+1,y+h-6,w-2,3,[box(green,0,0,w-2,3)],11)];
   }),
   ...choice("sound",items.menu.sound,"dark",()=>[]),live("sound",170,items.menu.sound[1]+8,150,{layer:11}),
@@ -213,11 +215,12 @@ ui.records=arrive([
     live("rank"+i,264,77+17*i,50,{align:"right",scale:.8,color:i ? white : gold})]),
   ...choice("back",items.records.back,"general",middle(ns+".back",100,22,ink))
 ]);
-const picture=cell(slots.tile,boardX+(boardSize-35)/2,boardY+38,35,35,{type:"image",size:[35,35],...corner,texture:"textures/pocket2048/ore4_1",
-  bindings:[raw,view("('textures/pocket2048/' + "+clean+")","#texture")]},5);
+const picture=(slot,source,layer)=>cell(slots[slot],boardX+(boardSize-35)/2,boardY+38,35,35,{type:"image",size:[35,35],...corner,texture:"textures/pocket2048/ore4_1",
+  bindings:[raw,view(source,"#texture"),view("(not ("+clean+" = ''))","#visible")]},layer);
 ui.dialog=arrive([
   box([.07,.07,.075],boardX+1,boardY+1,boardSize-2,boardSize-2,2,.94),blocker(boardX,boardY,boardSize,boardSize),
-  live("title",boardX,boardY+19,boardSize,{color:gold,scale:1.15}),picture,
+  live("title",boardX,boardY+19,boardSize,{color:gold,scale:1.15}),
+  picture("block",clean,5),picture("tile","('textures/pocket2048/' + "+clean+")",6),
   live("lineA",boardX,boardY+82,boardSize,{scale:1}),live("lineB",boardX,boardY+97,boardSize,{color:soft,scale:.8}),
   ...choice("first",items.dialog.first,"green",()=>[]),...choice("second",items.dialog.second,"general",()=>[]),
   live("actA",items.dialog.first[0],items.dialog.first[1]+7,66,{scale:.8,layer:11}),

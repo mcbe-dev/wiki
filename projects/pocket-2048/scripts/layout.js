@@ -5,12 +5,14 @@ export const boardSize=152;
 export const cellOf={3:49,4:37,5:29};
 export const sizes=Object.keys(cellOf).map(Number);
 export const themes=["ore","blocks","retro"];
+export const blockTextures=["dirt","planks_oak","cobblestone","coal_ore","iron_ore","copper_block","iron_block","lapis_block","redstone_block",
+  "gold_block","diamond_block","emerald_block","amethyst_block","netherite_block","prismarine_dark","beacon","crying_obsidian"].map(name=>"textures/blocks/"+name);
 
 const ids=["size","score","best","gain","label","goal","bar","undos","note","view","cursor",
   "title","lineA","lineB","actA","actB","tile",
   "name0","name1","name2","name3","info0","info1","info2","info3","active","sound","theme",
   "stat0","stat1","stat2","stat3","stat4","stat5",
-  "who0","who1","who2","who3","who4","rank0","rank1","rank2","rank3","rank4","tab","gainSide","pulse"];
+  "who0","who1","who2","who3","who4","rank0","rank1","rank2","rank3","rank4","tab","gainSide","block","pulse"];
 export const movers=0;
 export const finals=25;
 export const slots=Object.fromEntries(ids.map((id,i)=>[id,50+i]));
