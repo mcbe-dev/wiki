@@ -2,6 +2,10 @@
 
 2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
 
+## giltwing
+
+[Giltwing](giltwing/README.md) · 컨테이너가 실제로 열렸을 때 경첩을 올리고 닫히면 내렸다. 열기 취소, 빠른 재열기, 재접속 뒤 내용물 회수를 대조했다. [측정값](results/giltwing.json) · [판독](../../native-notes/addon-runtime/giltwing.md)
+
 ## splitstone
 
 [Splitstone](splitstone/README.md) · 금테 자수정 타일을 직접 조합하고 섬세한 손길과 일반 곡괭이로 캤다. 파괴 전후의 드롭, 옆 물건, 마모와 마지막 사용을 대조했다. [측정값](results/splitstone.json) · [판독](../../native-notes/addon-runtime/splitstone.md)

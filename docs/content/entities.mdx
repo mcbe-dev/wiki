@@ -1396,14 +1396,14 @@ Windows 정식판 1.26.71.1의 실험 기능을 끈 로컬 월드에서 커스�
 
 ### 인벤토리
 
-- 크기: `inventory_size`는 정수이고 적지 않으면 5다. 1.26.65 클라이언트의 컴포넌트 파서에는 상한으로 자르는 코드가 없다 `{코드(바이너리)}`(1.26.65.1 역컴파일). 최대 256이라는 보고는 이 파서로 뒷받침되지 않는다. `container_type: container`에서 `inventory_size: 54`를 줘도 27칸만 보인 것은 UI 쪽 제한이다. 엔티티 인벤토리 UI는 최대 27칸을 보이며 상자 UI에는 커스텀 화면이 필요하다. 27칸을 넘기려면 `inventory_size`를 올리고 JSON UI에 칸을 추가한다. 플레이어 인벤토리 크기는 바꿀 수 없다.
+- 크기: `inventory_size`는 정수이고 적지 않으면 5다. 1.26.65 클라이언트의 컴포넌트 파서에는 상한으로 자르는 코드가 없다 `{코드(바이너리)}`(1.26.65.1 역컴파일). 최대 256이라는 보고는 이 파서로 뒷받침되지 않는다. `container_type: container`에서 `inventory_size: 54`를 줘도 27칸만 보인 것은 UI 쪽 제한이다. 이 조건의 기본 작은 상자 화면은 27칸까지 표시한다. 27칸을 넘기려면 `inventory_size`를 올리고 JSON UI에 칸을 추가한다. 플레이어 인벤토리 크기는 바꿀 수 없다.
 - 스크립트 저장소로 쓰는 엔티티는 칸 수가 많을수록 스폰이 느려진다. `inventory_size` 10,000은 문제가 없었고 1,000,000은 스폰할 때 약 1초 멈췄다. 기기에 따라 다르며, 칸은 `container.size`와 `addItem`으로 쓴다(2026-03) `{단일 보고}`.
 - `container_type`은 필수다. `behavior.pickup_items`는 "none"이 아닌 타입(예: `inventory`)이어야 동작하고 아니면 조용히 실패한다. `behavior.equip_item`과 `minecraft:shareables`도 `inventory`가 필요하다. 벌/박쥐/가스트 같은 비행 패턴 몹은 아이템을 잘 줍지 못한다.
 - `private: true`는 인벤토리를 볼 수 없게 한다.
 - 아이템 줍기는 `behavior.pickup_items`의 옵션, inventory, `behavior.equip_item`을 함께 구성하고, 제외할 아이템은 `excluded_items`(쿼리 필터 가능)로 정한다.
 - inventory와 equippable 슬롯을 함께 쓰면 표시가 깨지고 아이템이 복제됐다. 슬롯을 잠그려면 item lock을 건 자리표시 아이템을 넣는다. `accepted_items`에 `"*"`는 무효다.
 - 백팩/상자 UI는 투명한 컨테이너 엔티티를 쓰는 패턴이 일반적이다.
-- 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). 조건이 맞은 `interact` 동작은 인벤토리 열기보다 먼저 처리될 수 있다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
+- 안정 `@minecraft/server` 2.12.0에서는 [엔티티 컨테이너의 열기와 닫기](#giltwing)를 감지할 수 있다. 이 예제에서는 플레이어가 직접 열고 스크립트는 그 결과를 받는다. 조건이 맞은 `interact` 동작이 인벤토리 열기보다 먼저 처리될 수 있다.
 - 사망 시 인벤토리 드롭은 스크립트로 막을 수 없다(die beforeEvent에서 컨테이너를 쓸 수 없음).
 - 엔티티 인벤토리 제목은 **이름을 설정하는 경로도 함께 확인한다**. Windows 1.26.70.3의 이름표 시험(2026-12-10)에서는 `minecraft:nameable`과 이름표가 모두 있을 때만 이름이 표시됐다 `{실측}`. 나머지는 `알 수 없음`이었다. 같은 lang 파일의 아이템 이름은 보였지만 `entity.<id>.name`은 제목에 쓰이지 않았다. Windows 1.26.71.1 로컬 월드에서 `/summon`으로 지정한 이름은 `nameable`을 추가해야 제목과 이름 선택자에 반영됐다. 반면 스크립트로 `Entity.nameTag`를 설정한 상자는 이 구성 요소 없이도 제목이 보였다. [선물 상자 UI](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [두 방식 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
 
@@ -1440,6 +1440,37 @@ RP가 `aw:marked`에 따라 뚜껑 색을 바꾼다. 막대는 소모되지 않�
 Windows 정식판 1.26.71.1, 로컬 평지, 클래식 UI와 마우스, 실험 끔. 생존의 직접 조작과 크리에이티브의 호퍼·사망 시험을 분리했다. BP와 RP 한 쌍, 계측에만 안정 `@minecraft/server` 2.12.0을 썼다. 스크립트를 뺀 두 예제에서도 각각 이동을 확인했다. 다른 플레이어, 원격 서버와 모바일은 미측정이다. `{실측}`
 
 [팩 만들기와 재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [설정값과 열기 판정](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
+
+import Giltwing from '@site/src/examples/Giltwing.mdx';
+
+#### Giltwing
+
+**보관함을 실제로 연 동안만 뚜껑을 들어 올리려면** [`entityContainerOpened`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitycontaineropenedafterevent?view=minecraft-bedrock-stable)와 [`entityContainerClosed`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitycontainerclosedafterevent?view=minecraft-bedrock-stable)에서 보관함의 `aw:lid_open`을 바꾼다. `event.entity`가 보관함이고, `openSource.entity`와 `closeSource.entity`에서 사용자를 확인한다. 예제는 상자별로 플레이어 ID를 모아 첫 사용자가 열 때 켜고 마지막 사용자가 닫을 때 끈다. 플레이어를 확인할 수 없는 이벤트는 건너뛴다.
+
+BP와 RP를 함께 적용하고 평지에서 `/summon aw:giltwing ~ ~ ~`으로 소환한다. 빈손으로 사용하면 [기본 인벤토리](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inventory?view=minecraft-bedrock-stable) 27칸이 열린다. 단축바 4번의 에메랄드 3개를 13번 칸에 넣고 닫았다. 월드를 저장하고 [다시 열어](/img/design/addon-runtime/giltwing/rReopen.png) [원래 칸으로 꺼냈다](/img/design/addon-runtime/giltwing/rTaken.png). 번호는 0부터 센다. 아래는 뚜껑을 보려고 카메라만 옆으로 옮긴 장면이다. 일반판은 시점을 바꾸지 않아 [가까이서 정면을 보면 창이 상자를 상당 부분 가린다](/img/design/addon-runtime/giltwing/rStoredNear.png).
+
+![옆에서 본 열린 보관함과 기본 상자 화면의 가운데 칸에 든 에메랄드 3개](/img/design/addon-runtime/giltwing/rShow.png)
+
+| Esc로 창을 닫은 직후 | 내려오는 중 | 걸쇠가 내려앉은 뒤 |
+| --- | --- | --- |
+| ![내부 장식이 보이는 열린 뚜껑](/img/design/addon-runtime/giltwing/rUnlatched.png) | ![뒤쪽 경첩을 축으로 기울어진 뚜껑](/img/design/addon-runtime/giltwing/rGap.png) | ![본체 앞에 걸쇠가 붙은 닫힌 뚜껑](/img/design/addon-runtime/giltwing/rShut.png) |
+
+**무엇을 신호로 쓸까?** 계측판에서 상호작용을 [취소한 경우](/img/design/addon-runtime/giltwing/hDenied.png)와 [비공개 보관함](/img/design/addon-runtime/giltwing/hLock.png)에서는 입력을 감지해도 열림 이벤트가 오지 않았다. [`q.is_chested`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_is_chested?view=minecraft-bedrock-stable)는 상자 장착 표식이다. 표식을 붙이면 [닫아도 분홍불이 남고](/img/design/addon-runtime/giltwing/hX4.png), 떼면 [열어도 청록불만 켜졌다](/img/design/addon-runtime/giltwing/hAgain.png). 청록불은 `client_sync`로 보낸 뚜껑 속성을 읽는다. 실행 파일에서도 장착 비트와 속성 조회는 서로 다른 경로를 쓴다. `{코드(바이너리)}`
+
+**애니메이션을 중간에서 되돌리기.** `lid`의 회전축을 뒤쪽 경첩에 두고 `clasp`를 그 자식으로 둔다. RP는 매 프레임 현재 진행도에서 목표 방향으로 움직이고 양 끝에서 속도를 줄인다. 예제 식은 최대 102도, 열기 약 0.40초, 닫기 약 0.31초로 잡았다. 한 번에 최대 0.05초만 반영하므로 프레임이 느리면 더 오래 걸릴 수 있다.
+
+<details>
+<summary>행동 엔티티와 클라이언트 엔티티의 관련 부분, 이벤트 처리와 경첩 애니메이션</summary>
+
+**BP · `minecraft:entity`**
+
+<Giltwing />
+
+</details>
+
+Windows 정식판 1.26.71.1, 로컬 생존, 클래식 UI와 키보드·마우스, 실험 끔. 각 월드에 BP와 RP 한 쌍, 안정 `@minecraft/server` 2.12.0을 썼다. 일반판은 4회 열어 Esc·X·인벤토리 키로 닫았다. 계측판은 거리 이탈을 포함해 열림과 닫힘이 각 6회였다. 콜백에서 즉시 읽으면 이전 값, 다음 틱에 읽으면 새 값이었다. 27273틱에 닫고 27280틱에 다시 열어 27285틱에는 이미 열려 있었다. 이전 닫기에 맞춘 타이머로 덮어쓰지 않는다. `{실측}`
+
+여러 플레이어의 동시 열람, 열어 둔 채 강제 종료하거나 청크를 내리는 경우, 모바일은 미측정이다. 엔티티는 피해를 받으며 보관함 접근을 제한하는 예제가 아니다. [팩 만들기와 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/giltwing/README.md) · [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/giltwing.json) · [실행 파일 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/giltwing.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 

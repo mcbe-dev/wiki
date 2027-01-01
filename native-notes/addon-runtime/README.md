@@ -145,6 +145,10 @@
 
 [Splitstone](splitstone.md) traces the Silk Touch branch that bypasses the block loot table.
 
+## giltwing
+
+[Giltwing](giltwing.md) distinguishes the chest flag from the open and close events that move the lid.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.
