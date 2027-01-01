@@ -1,0 +1,48 @@
+```js title="scripts/main.js"
+import { CommandPermissionLevel, CustomCommandParamType, system, world } from "@minecraft/server";
+
+const digits = (n) => [...String(n)].map((d) => `§${d}`).join("");
+
+function card({ id, aux, image, text }) {
+  return digits(10703) + digits(100000 + id) + digits(1000000000 + aux) + digits(100 + image) + "§r" + text;
+}
+
+const messages = new Map();
+let nextId = 0;
+
+function shareCard(seller, aux, image, text) {
+  const id = ++nextId;
+  messages.set(id, seller);
+  world.sendMessage(card({ id, aux, image, text }));
+}
+
+function onPress(player, id, button) {
+  const seller = messages.get(id);
+  if (!seller) return;
+  world.sendMessage(`${player.name} pressed button ${button} on card ${id} from ${seller}`);
+}
+
+system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
+  customCommandRegistry.registerCommand(
+    {
+      name: "chat_cards:press",
+      description: "Chat card button",
+      permissionLevel: CommandPermissionLevel.Any,
+      cheatsRequired: false,
+      mandatoryParameters: [
+        { name: "message", type: CustomCommandParamType.Integer },
+        { name: "button", type: CustomCommandParamType.Integer },
+      ],
+    },
+    (origin, id, button) => {
+      const player = origin.sourceEntity;
+      if (player) system.run(() => onPress(player, id, button));
+      return undefined;
+    },
+  );
+});
+
+system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity }) => {
+  if (id === "chat_cards:share") shareCard(sourceEntity.name, 318 * 65536 + 32768, 1, "Diamond Sword\nSharpness V");
+});
+```

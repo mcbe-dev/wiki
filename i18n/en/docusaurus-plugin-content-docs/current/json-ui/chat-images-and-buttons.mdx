@@ -1,0 +1,154 @@
+---
+title: Images and buttons in chat lines
+description: JSON UI that draws a different item icon and images in each chat message and turns one click on a button in the line into a custom command for a script, with in-game measurements
+sidebar_position: 8.5
+sources: [private-research, bedrock-samples]
+---
+
+import ChatCardsUi from '@site/src/examples/ChatCardsUi.mdx';
+import ChatCardsChatScreen from '@site/src/examples/ChatCardsChatScreen.mdx';
+import ChatCardsHud from '@site/src/examples/ChatCardsHud.mdx';
+import ChatCardsScript from '@site/src/examples/ChatCardsScript.mdx';
+
+# Images and buttons in chat lines
+
+A resource pack and a script are enough to put an item icon, several images and clickable buttons in one chat message. The script hides values in invisible color codes and sends them with `world.sendMessage`. JSON UI in the chat screen reads the values and draws them. A button has the same effect as the player typing a custom command.
+
+![Several messages in the chat screen. From the top: Accept and Decline buttons, three item icons with three textures, expanded text and poll bars](/img/json-ui/chat-cards/chat-lines.png)
+
+All results on this page were measured on 2027-01-01 in a local world on Windows 1.26.71.1, with the host as the only player, keyboard and mouse input and GUI scale 4. Servers with several players, gamepads and touch input were not checked.
+
+## Results
+
+| Checked | Result |
+| --- | --- |
+| Different content per message | Each message had its own icon, texture, text and button names |
+| HUD chat | The same icons and textures appeared. There is no mouse pointer, so leave the buttons out |
+| Buttons | One click sent the command and closed the chat. A server form opened directly from the command also appeared |
+| Scrolling | After 40 more lines and a scroll back up, the icon was still there and the button worked |
+| Closing and reopening the chat | Messages and buttons stayed. Expanded text was collapsed again |
+| Leaving and rejoining the world | The chat history was empty, as in vanilla |
+| Old messages | They were gone after 120 more lines. The factory limit in the vanilla chat screen is 100 |
+| Screen without the resource pack | Only the text appeared. The color codes of the header were not visible |
+| Player text that copies the header | Normal chat, `/me` and `/say` all put the name first, so none of them became a card |
+
+## Message format
+
+Put `§` before every digit of the header. `§1` is a color code, so it is not drawn, and it takes 3 bytes in UTF-8. A large number is added to every value to keep the digit count fixed.
+
+| Bytes | Value | Encoding |
+| --- | --- | --- |
+| 0-14 | Card marker | `10703` |
+| 15-32 | Message number | `100000 + number` |
+| 33-62 | Value for the item renderer | `1000000000 + #item_id_aux` |
+| 63-71 | Texture number | `100 + number` |
+| 72- | Text | Starts with `§r` |
+
+The UI cuts the front with `'%.15s' * #text` and subtracts it from the whole text to reach the next value. Subtracting `'§'` from a piece leaves only the digits. EXP-30 in [Expressions](./expressions.mdx) explains the `'@'` in front of each string subtraction.
+
+Start the text with `§r`. A label was empty when the cut text started with `-`, and it appeared once `§r` was in front.
+
+`#item_id_aux` is `item number * 65536 + data value`. Adding `32768` draws the enchantment glint. The script API does not expose the item number, so you need a table. See [item IDs and aux](../design/item-aux-id.mdx) for the conditions that change the numbers. If you put icon textures in the pack and draw them by texture number, you do not need the table, but you lose the 3D block icons and the glint.
+
+## How a button sends a command
+
+`button.send`, used by the vanilla send button, sends the text in the chat input. That input is an `edit_box` whose `text_box_name` is `#message_text_box`. Stacking two hidden `edit_box` controls with the same name where the button is sends the hidden text instead.
+
+- The upper box maps the click to `button.text_edit_box_selected`. Its `consume_event` is `false`, so the click also reaches the lower box.
+- The lower box maps the same click to `button.send`.
+- The `text_control` label of both boxes puts the same command in `#item_name`.
+
+| Setup | One click |
+| --- | --- |
+| A selecting box stacked on a sending box | The command of that button was sent |
+| One box that only sends | The chat closed and nothing was sent |
+| One box that selects and sends | Nothing was sent |
+| A selecting box over a normal button that sends | The chat closed and nothing was sent |
+| A sending box with `scope: global` | Its command was sent even when another button was clicked |
+
+The command text starts with a space (`' /chat_cards:press '`). The command that was sent did not contain the space. Wrapping it in double quotes (`'"/..."'`) also worked, but the value was empty when there were more double quotes inside.
+
+## Minimal example
+
+It draws the item icon, one texture, the text and two buttons, and each button carries the message number. Register `"ui/chat_cards.json"` in `ui/_ui_defs.json` and place textures at `textures/chat_cards/0.png`, `1.png` and so on. The behavior pack depended on `@minecraft/server` 2.6.0.
+
+![Two cards from the minimal example, each with a glinting diamond sword, a texture, text and the Details and Ask price buttons](/img/json-ui/chat-cards/minimal-card.png)
+
+<ChatCardsUi />
+
+<ChatCardsChatScreen />
+
+<ChatCardsHud />
+
+<ChatCardsScript />
+
+Run `/scriptevent chat_cards:share` to send a card. The `sourceEntity` of the command is the player who clicked. Players can also type the command, so check in the script that the message number was really sent and that this player may use the button.
+
+A UI file added while the game was running was not read after `ui_reload` or after rejoining the world. The game had to be restarted. Edits to existing files were picked up by rejoining the world.
+
+## Extensions
+
+### Share an item with the typed text
+
+Place the same kind of button above the input of the chat screen and add the text the player was typing to the command. `my:share` is a custom command with an optional String parameter.
+
+```json
+"bindings": [
+  { "binding_name": "#message_text_box_content", "binding_name_override": "#typed" },
+  { "binding_type": "view", "source_property_name": "(' /my:share ' + '\"' + #typed + '\"')", "target_property_name": "#item_name" }
+]
+```
+
+Typing `look at this` and clicking sent a command of the form `/my:share "look at this"`. An empty input sent `""`. Text that contains double quotes was not measured.
+
+Put the item name last in the `rawtext` as `{ "translate": item.localizationKey }`. The UI receives the translated text. The script does not know how long the translated name is, so it belongs in the last position, where no length is needed.
+
+### Use several texts
+
+To separate a title, a description and button names, write the UTF-8 byte count of each text in the header. Append `'s'` to `('%.' + #n)` and multiply the text by the result to cut that many bytes. Put one newline between the texts and drop that byte in the UI. Players without the pack then also see separate lines.
+
+### Expand text inside a line
+
+Place a `toggle` in the line and bind `#visible` of the panel around the text to `#toggle_state`. Find the toggle by name with `resolve_sibling_scope`. Expanding makes the line taller and pushes the other lines. Nothing is sent to the server.
+
+### Change a value in a message that was already sent
+
+For values that change, such as poll counts, send another hidden message with the message number and the new value. Add a second `messages_factory` with `max_children_size` set to `1` inside the poll line. While the chat is open, the newest arriving message is then also created inside that line. It reads the message number of the line with `resolve_ancestor_scope` and covers the original value only when the numbers match.
+
+```json
+"live": {
+  "type": "panel",
+  "size": [140, 30],
+  "layer": 20,
+  "factory": {
+    "name": "messages_factory",
+    "max_children_size": 1,
+    "control_ids": { "chat_screen_messages": "chat_screen_messages@my.live_wrap" }
+  }
+},
+"live_wrap@chat.message_tts_wrapper": { "$tts_label_panel": "my.live_cell" }
+```
+
+Messages from before the chat was opened do not reach the factory inside the line. Two more parts supplied the value after reopening.
+
+1. A `messages_factory` of size 0 with `max_children_size: 1` in the chat screen keeps the newest message.
+2. A factory in the poll line creates its item from `#collection_length`. The item is created late enough to find the control from part 1 by name. A binding placed directly in the line was created earlier and logged `control name could not be resolved`.
+
+The value is read only from the newest message, so it reverts when other chat follows.
+
+| Situation | Value in the poll line |
+| --- | --- |
+| A value message arrives while the chat is open | New value |
+| The chat is reopened while a value message is the last one | New value |
+| Other chat follows a value message while the chat is open | Value from when the chat was opened |
+| Other chat follows a value message and the chat is reopened | Initial value `0` |
+
+To keep the value, send the value message again after other messages. Value messages also stay in the history and count toward the limit of 100. Collect the changes from a short period and send them once instead of sending on every click.
+
+Without the resource pack the value did not change, and each value message appeared as blank lines in the HUD and the chat screen. The tested value messages ended with two newlines, so each took two lines.
+
+## Related pages
+
+- PAT-09 in [Pattern recipes (2)](./recipes-toast-and-widgets.mdx): read chat line text for a toast
+- [Collections and factories](./collections-and-factory.mdx): declare an engine factory again and count limits
+- [Item renderer](./renderers/item.mdx): `#item_id_aux` and icon size

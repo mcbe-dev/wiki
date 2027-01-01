@@ -13,6 +13,7 @@ const topics = [
     'json-ui/modifying-vanilla',
     'json-ui/screen-hosts-and-data',
     'json-ui/input-buttons-toggles',
+    'json-ui/chat-images-and-buttons',
     'guides/swipe-gesture',
     'design/pack-ui-traces',
     'design/pack-ui-patterns',
