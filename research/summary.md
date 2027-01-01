@@ -24,7 +24,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | B · 10 | [팩과 버전](reports/basics.md) | manifest 3 작성자 필드의 전달 경로 차이 | [manifest.mdx L36](../docs/basics/manifest.mdx#L36) |
 | B · 11 | [엔티티](reports/entities.md) | 다른 플레이어가 보는 탑승자 보정 | [README.md L5](../addons/rider-link-kit/README.md#L5) |
 | B · 12 | [월드 생성과 차원](reports/worldgen.md) | 월드 업데이트 때 방문한 청크가 저장되는 조건 | [worldgen-and-features.mdx L37](../docs/content/worldgen-and-features.mdx#L37) |
-| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L700](../docs/rendering/molang.mdx#L700) |
+| B · 13 | [Molang](reports/molang.md) | 폐기 쿼리와 1인칭 변수 비교 | [molang.mdx L733](../docs/rendering/molang.mdx#L733) |
 | B · 14 | [애니메이션](reports/animation.md) | 저틱 환경에서 바퀴 회전과 이동 거리 | [motion-kart.mdx L88](../docs/guides/motion-kart.mdx#L88) |
 | B · 15 | [파티클](reports/particles.md) | 입자 접촉의 대조 범위 확장 | [particle-contact.mdx L49](../docs/design/particle-contact.mdx#L49) |
 | B · 16 | [렌더링과 사운드](reports/rendering.md) | 색 전환 기준점과 설정 화면 관측 | [color-grading.md L103](../native-notes/r161-190/color-grading.md#L103) |
@@ -46,7 +46,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [JSON UI](reports/json-ui.md) | 59 | 41 | 3591 | 92 | 114 | 6 | 143 | 3 |
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2921 | 91 | 27 | 3 | 119 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 13 | 12 | 916 | 36 | 13 | 0 | 28 | 0 |
-| [Molang](reports/molang.md) | 1 | 1 | 570 | 9 | 2 | 0 | 7 | 0 |
+| [Molang](reports/molang.md) | 1 | 1 | 586 | 9 | 3 | 0 | 9 | 0 |
 | [렌더링과 사운드](reports/rendering.md) | 21 | 20 | 2029 | 208 | 40 | 14 | 113 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 363 | 29 | 4 | 0 | 13 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 504 | 29 | 14 | 0 | 28 | 2 |
@@ -61,7 +61,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 - 양 언어의 실측·충돌·바이너리 코드·미검증 표기 유무가 다른 문서는 2쪽이다. 번역 내용이나 문장별 일치 판정은 별도다.
 - 규칙 606개 중 실측 표시 582개, 코드와 실측 표시가 모두 있는 규칙 576개, 자체 측정과 클라이언트 분석 짝 573개다. 짝이 없는 33개와 충돌 3개는 서로 다른 기준이다.
 - 시험 90개 중 보류 변형이 있는 ID는 43개다. 보류 267행은 89개 변형의 반복을 포함한다. 정적 판독 근거와 현장 관찰이 모두 부족한 ID는 11개다.
-- 본문 158쪽에서 한계 표현 881행을 찾았다. 이 중 86행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
+- 본문 158쪽에서 한계 표현 883행을 찾았다. 이 중 86행에는 실측 표시도 있다. 전체 본문에서 충돌 표시 72행을 찾았다. 두 목록은 겹칠 수 있다. [표시 원문](conflicts.json)과 [검토 후보](verification-gaps.json)는 규칙과 실험 건수에 더하지 않는다.
 
 ## 독립 안내가 필요한 주제
 

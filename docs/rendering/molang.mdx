@@ -310,6 +310,39 @@ import Tachplate from '@site/src/examples/Tachplate.mdx';
 
 [계기판 재현법](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md#tachplate) · [입력과 화면 판독값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tachplate.json) · [두 쿼리의 벡터 계산](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#a-three-component-magnitude)
 
+## Railglass
+
+**일반 광산 수레에 RP 하나로 속도계와 구간 거리계를 붙인다.** [재현 팩](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/README.md)의 기본 빌드 AB를 적용하고 평평한 직선 선로에서 출발한다. 월드에 행동 팩이나 스크립트를 추가할 필요가 없다. 청록색은 수평 속력(m/s), 주황색은 후진도 더한 누적 거리(m)다. 1블록을 1m로 표시한다.
+
+![1인칭에서 보이는 속력 7.8과 거리 18.6](/img/rendering/railglass/bEastCab.png)
+
+[수평 속력 계산](#tachplate)과 거리 계산은 별개다. [`q.position`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position?view=minecraft-bedrock-stable)에서 이전 X, Z를 빼고 두 차의 제곱합에 제곱근을 취해 더한다. 첫 프레임은 현재 좌표를 초기값으로 쓴다. 아래는 클라이언트 엔티티의 `description`에 넣는 계산 부분이다. 이미 `pre_animation`이 있으면 배열 끝에 합친다.
+
+import Railglass from '@site/src/examples/Railglass.mdx';
+
+<Railglass />
+
+속력은 99.9, 거리는 999.9에서 표시만 멈춘다. 한 번에 1.5블록을 넘는 이동은 건너뛰고 기준점을 갱신한다. 이 기준으로 짧은 순간이동까지 구별할 수는 없으며, 갱신이 늦으면 실제 주행도 빠질 수 있다.
+
+원래 수레와 함께 두 번째 모델을 그린다. 각 자리의 숫자에 따라 [렌더 컨트롤러](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/display.mjs)가 49개 선분의 표시 여부를 바꾼다. 수레가 0.01블록을 넘게 움직이고 카메라가 12블록 이내에 있을 때 계기판이 보인다. 탑승자가 있고 카메라가 1.75블록보다 가까우면 시선 방향을 따른다. 다른 시점에서는 수레에서 카메라를 향한다. 다른 팩이 `minecraft:minecart`의 클라이언트 정의를 바꾸면 충돌할 수 있다.
+
+| Windows 정식판 1.26.71.1 로컬 월드, 실험 기능 끔 | AB에서 본 값 |
+| --- | --- |
+| X축 33블록 직선 | [정지 33.0](/img/rendering/railglass/bEastEnd.png) → [후진 중 52.2](/img/rendering/railglass/bWestFront.png) → [복귀 66.0](/img/rendering/railglass/bWestCab.png) |
+| Z축 39블록 직선 | [빈 수레 도착 39.0](/img/rendering/railglass/bEmptyEnd.png) → [탑승 후 후진 60.5](/img/rendering/railglass/bBackRear.png) → [정지 78.0](/img/rendering/railglass/bBackStop.png) |
+| 하차와 카메라 거리 | [하차 78.0](/img/rendering/railglass/bOff.png) → [표시 범위 밖](/img/rendering/railglass/bFar.png) → [재접근 78.0](/img/rendering/railglass/bNear.png) |
+| 제자리에서 위로 3.5블록 옮긴 뒤 낙하 | [공중](/img/rendering/railglass/bAir.png)과 [착지](/img/rendering/railglass/bGround.png) 모두 0.0과 78.0 |
+
+![동시에 보이는 두 수레에 각각 66.0과 78.0이 남은 화면](/img/rendering/railglass/bBoth.png)
+
+두 수레의 누적값은 서로 독립적이었다. 같은 누적식을 사용한 이전판 Z에서 월드를 나갔다 들어오면 [78.0](/img/rendering/railglass/zBeforeClose.png)이 [0.0](/img/rendering/railglass/zReopen.png)으로 바뀌었다. AB의 재접속은 미확인이다. 이 팩에는 저장 기능이 없으므로 영구 기록이나 요금 정산은 별도로 처리한다.
+
+AB에서 후진 중에도 속력은 양수였으며 10.6까지 읽힌 프레임이 있다. 별도 계측판 X·Y는 행동 팩과 `@minecraft/server` 2.12.0으로 좌표를 기록했다. 직선의 60틱 구간 네 곳에서 Z 변화량은 20틱당 +8 또는 −8블록이었다. [계측 화면](/img/rendering/railglass/yGo2.png)의 위에서부터 속력 8.0, 누적 15.5, 위치 차를 시간으로 나눈 값 4.0, [`q.modified_distance_moved`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_modified_distance_moved?view=minecraft-bedrock-stable) 0.0이다. 마지막 값은 [35.4블록 주행 후](/img/rendering/railglass/yGo4.png)에도 0.0이었다. 프레임과 틱을 동기화하지 않아 순간값만으로 속도 제한을 판정하기 어렵다.
+
+직선에서 마지막 이동 축을 따라 계기판의 수평 회전을 X축 180°, Z축 90°로 보정했다. 굽은 선로, 경사, 청크 언로드, 다른 차량, 원격 멀티플레이, 모바일과 Preview는 미측정이다.
+
+[빌드와 선로 배치](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/README.md) · [계측 로그와 화면 판독](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/railglass.json) · [네이티브 위치·회전 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/railglass.md)
+
 ## 바퀴를 전진과 후진에 맞춰 돌리기
 
 **이전 위치를 저장하고, 이동량에서 차체가 향하는 쪽의 성분만 구한다.** `query.ground_speed`는 전진과 후진의 속력이 같으면 구별하지 못한다. 애니메이션 컨트롤러에서 전진과 후진을 나눴다면 후진 상태의 전환 대상도 확인한다. 다시 후진을 가리키면 양수가 되어도 전진 상태로 돌아오지 않는다.
@@ -603,7 +636,7 @@ import Tread from '@site/src/examples/Tread.mdx';
 | `query.maximum_frame_time` | 최근 n프레임 중 가장 오래 걸린 프레임 시간(초). 인수 의미는 last_frame_time과 같다 |  |
 | `query.minimum_frame_time` | 최근 n프레임 중 가장 짧은 프레임 시간(초). 인수 의미는 last_frame_time과 같다 |  |
 | `query.model_scale` | 현재 엔티티의 스케일 |  |
-| `query.modified_distance_moved` | 수평 이동 거리 합(m, 로드 이후). is_baby, on_fire 같은 상태로 보정 |  |
+| `query.modified_distance_moved` | 수평 이동 거리 합(m, 로드 이후). is_baby, on_fire 같은 상태로 보정 | [일반 광산 수레에서는 0.0 관찰](#railglass) |
 | `query.modified_move_speed` | is_baby, on_fire 같은 상태로 보정한 걷기 속도 |  |
 | `query.modified_swing_duration` | 아이템으로 정해지고 효과를 반영한 휘두르기 길이 |  |
 | `query.moon_brightness` | 달 밝기(FULL_MOON 1, WANING_GIBBOUS 0.75, FIRST_QUARTER 0.5, WANING_CRESCENT 0.25, NEW_MOON 0, WAXING_CRESCENT 0.25, LAST_QUARTER 0.5, WAXING_GIBBOUS 0.75) |  |

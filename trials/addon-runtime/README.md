@@ -82,6 +82,10 @@
 
 [Flume](flume/README.md)는 위아래·옆면에서 호퍼를 연결한 커스텀 상자다. [전력 잠금, 포화, 메타데이터 보존 기록](results/flume.json)을 기본 통과 대조한다.
 
+## railglass
+
+[Railglass](railglass/README.md)는 기본 광산 수레에 주행 속력과 수레별 누적 거리를 표시한다. [두 수레 동시 표시와 판별 기록](results/railglass.json)에서 일반 RP와 실험용 계측 결과를 구분했다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
