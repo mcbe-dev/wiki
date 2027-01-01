@@ -286,6 +286,30 @@ There are 61. Trigonometric functions use degrees. All 30 `ease_*` functions tak
 | `math.sqrt(value)` | square root |
 | `math.trunc(value)` | round toward zero |
 
+## Tachplate
+
+**If a jump in place triggers wheel motion or a running effect**, remove the vertical component from [`q.ground_speed`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_ground_speed?view=minecraft-bedrock-stable). On the entity path in Windows release 1.26.71.1, this query included Y velocity. Read [`q.vertical_speed`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_vertical_speed?view=minecraft-bedrock-stable) in the same `pre_animation` pass.
+
+import Tachplate from '@site/src/examples/Tachplate.mdx';
+
+<Tachplate />
+
+`v.cg_h` is horizontal speed. Subtract the squares before rounding and clamp the difference to zero in case floating-point error makes it slightly negative. Squaring removes the sign of vertical velocity. Sideways motion also contributes, so calculate [forward and reverse rotation](#turn-wheels-forward-and-backward) separately.
+
+| Motion of the gravity-free board | Top amber `ground_speed` | Middle red `vertical_speed` | Bottom teal `v.cg_h` |
+| --- | ---: | ---: | ---: |
+| [At rest](/img/rendering/crossgear/tach0.png) | 0 | 0 | 0 |
+| [Horizontal](/img/rendering/crossgear/tachX.png) | 3 | 0 | 3 |
+| [Rising](/img/rendering/crossgear/tachAgain0.png) | 4 | 4 | 0 |
+| [Falling](/img/rendering/crossgear/tachMinus.png) | 4 | −4 | 0 |
+| [Horizontal and rising](/img/rendering/crossgear/tachDiag.png) | 5 | 4 | 3 |
+
+An `@minecraft/server` 2.12.0 script cleared velocity and applied a fixed impulse each tick in a local flat world with experiments off. The table shows examples in m/s from 16 complete frames. [Another upward frame](/img/rendering/crossgear/tachY.png) showed 4.3, 4.3, 0. In a [faster diagonal trial](/img/rendering/crossgear/tachS.png), the board showed 6.0, 5.3, 2.7 during a run where the script read (0.2, 0.4, 0) per tick. The rendered frames and script samples had separate clocks. A [frame missing two rows](/img/rendering/crossgear/tachOblique3.png) near the 15-block position reset was excluded.
+
+Use this expression to suppress RP effects during vertical travel. For gameplay decisions such as [gear changes](../content/entities.mdx#crossgear), measure XZ displacement separately in script. Other entity types, mobile and remote servers remain untested.
+
+[Board setup](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md#tachplate) · [Inputs and displayed readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tachplate.json) · [Vector calculation in the two queries](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#a-three-component-magnitude)
+
 ## Turn wheels forward and backward
 
 **Keep the last position and project the displacement onto the vehicle's forward axis.** `query.ground_speed` gives the same result for equal speeds in opposite directions. If you already use a controller with separate states, check the transition out of reverse. A transition back to the same state will never return to forward.
@@ -413,7 +437,7 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.get_pack_setting` | value of a pack setting slider (argument is its name) | resource pack only |
 | `query.get_root_locator_offset` | one axis of a locator offset on the root model |  |
 | `query.graphics_mode_is_any` | 1 if the client graphics mode is any argument ('simple', 'fancy', 'deferred', 'raytraced') | resource pack only |
-| `query.ground_speed` | ground speed in m/s | [Distinguish forward and reverse](#turn-wheels-forward-and-backward) |
+| `query.ground_speed` | speed in m/s, includes Y in the tested entity path | [Horizontal speed](#tachplate) · [Distinguish forward and reverse](#turn-wheels-forward-and-backward) |
 | `query.had_component_group` | for entity property defaults only; 1 if the data was saved with that component group | behavior pack only |
 | `query.has_all_biome_tags` | whether the biome at the placement position has all given tags |  |
 | `query.has_any_biome_tags` | whether the biome at the placement position has any given tag |  |

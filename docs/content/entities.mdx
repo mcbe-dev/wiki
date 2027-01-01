@@ -835,6 +835,26 @@ import Fender from '@site/src/examples/Fender.mdx';
 
 [두 시험장의 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fender.json) · [고체 플래그와 이동 충돌 처리](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fender.md)
 
+### Crossgear
+
+**탈것에 수동 변속을 붙이려면** 주행은 `minecraft:input_ground_controlled`에 맡기고 변속할 때만 [이동 속성의 현재 값](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityattributecomponent?view=minecraft-bedrock-stable#setcurrentvalue)을 바꾼다. [예제 카트](/img/rendering/crossgear/wmSide.png)는 1인승이다. 운전자의 [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable#entityridingon)이 `aw:crossgear`일 때만 변속기의 `onUse`를 받는다.
+
+[일반 팩을 만든 뒤](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md) 평지에서 `/summon aw:crossgear ~ ~ ~3 0 0`과 `/give @s aw:ratchet`을 실행한다. [빈손으로 탑승](/img/rendering/crossgear/wmMount.png)하고 변속기를 든다. 전진하면서 화살표가 초록색이 될 때마다 한 번씩 우클릭한다. 3인칭 뒤에서 보면 액션 바와 차체 뒤 숫자를 함께 확인할 수 있다. `MAX`는 3단 표시다. [웅크려 내리면](/img/rendering/crossgear/wmStop.png) 계기판 대신 해제 안내가 뜬다.
+
+| 기어 | `minecraft:movement` 설정값 | 5회 직선 주행에서 20틱당 이동한 블록 | 다음 단으로 올리는 조건 |
+| --- | ---: | ---: | --- |
+| [1단](/img/rendering/crossgear/wmOne.png) | 0.11 | 4.8457–4.8459 | 1.7 이상 |
+| [2단](/img/rendering/crossgear/wmTwo.png) | 0.20 | 8.8104–8.8106 | 3.4 이상 |
+| [3단](/img/rendering/crossgear/wmThree.png) | 0.34 | 14.9777–14.9779 | 최고 단수 |
+
+4틱마다 XZ 이동 거리를 경과 틱으로 나눈 뒤 20을 곱한다. 변속 사이에 최소 8틱을 두고, 3단에서 2.7 미만이나 2단에서 1.1 미만이 8틱 이상 이어지면 한 단씩 내린다. 전진 키를 누른 채 [3단으로 벽에 접근](/img/rendering/crossgear/finalMax.png)해도 [막히면 1단](/img/rendering/crossgear/finalWall.png)까지 내려갔다. [다시 눌러도](/img/rendering/crossgear/finalLocked.png) 속도 0에서는 1단이었다. 후진과 옆 밀림도 속력에 들어간다. 전진할 때만 올리려면 [차체 방향으로 투영한 이동량](../rendering/molang.mdx#turn-wheels-forward-and-backward)을 함께 검사한다.
+
+**한 틱 안에서 기어를 다시 읽을 때 주의한다.** 기록용 팩의 상향 변속 10회 모두 `afterEvents.itemUse`에서 `movement.currentValue`는 새 값, `getProperty('aw:gear')`는 이전 단수였다. 예를 들어 25652틱에는 0.20과 1단, 25654틱에는 0.20과 2단이었다. [`setProperty`의 변경은 다음 틱부터 적용된다.](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#setproperty) 그래서 속성 쓰기 성공 후 액션 바에는 스크립트가 기억하는 단수를 쓰고, 차체 숫자는 `client_sync` 속성으로 표시한다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 생존, 키보드와 마우스, 실험 기능 끔, 해당 BP와 RP 한 쌍, `@minecraft/server` 2.12.0에서 확인했다. 표의 구간은 기록용 팩, 표에 연결한 화면은 일반 팩이다. 속도 환산은 이 카트의 평지 실측값이다. 액션 바를 함께 쓰는 팩은 표시가 겹칠 수 있다. 경사로, 터치, 원격 멀티플레이는 미측정이다.
+
+[5회 주행 로그와 구간 산출식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/crossgear.json) · [이동 속성 쓰기 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#movement-writes) · [RP에서 상하 이동을 제외한 속력](../rendering/molang.mdx#tachplate)
+
 ### 탑승자를 탈것 애니메이션에 맞추기
 
 [예제 팩을 내려받아 3인칭에서 확인한다](../guides/rider-animation.mdx). 다른 플레이어 시점과 페르소나 스킨은 미확인이다.

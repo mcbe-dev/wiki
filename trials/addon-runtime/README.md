@@ -58,6 +58,10 @@
 
 [Gradeleaf](gradeleaf/README.md)에서 제목 색 또는 설명 표식에 따라 커서를 따라다니는 툴팁 카드를 바꾼다. [소지품과 상자 화면](results/gradeleaf.json).
 
+## crossgear
+
+[Crossgear](crossgear/README.md) 카트에서 직접 변속하고 벽에 막히거나 감속했을 때 자동으로 낮아지는 단수를 확인한다. [주행 기록](results/crossgear.json)과 [Tachplate 수평 속력 측정](results/tachplate.json)을 구분한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

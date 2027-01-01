@@ -835,6 +835,26 @@ import Fender from '@site/src/examples/Fender.mdx';
 
 [Both trial logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fender.json) · [Solid flags and movement collision](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fender.md)
 
+### Crossgear
+
+**For manual gears on a rideable entity**, use `minecraft:input_ground_controlled` for driving and [change the movement attribute](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityattributecomponent?view=minecraft-bedrock-stable#setcurrentvalue) on each shift. The [example cart](/img/rendering/crossgear/wmSide.png) has one seat. The shifter's `onUse` handler acts only when the rider's [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable#entityridingon) is an `aw:crossgear`.
+
+[Build the playable pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md), then run `/summon aw:crossgear ~ ~ ~3 0 0` and `/give @s aw:ratchet` on flat ground. [Mount with an empty hand](/img/rendering/crossgear/wmMount.png) and select the shifter. Hold forward and right-click once each time the arrow turns green. Rear third person shows both the action bar and the digit on the vehicle. `MAX` means third gear. [Sneak to dismount](/img/rendering/crossgear/wmStop.png) and the gauge gives way to an exit message.
+
+| Gear | `minecraft:movement` setting | Blocks per 20 ticks across five straight runs | Upshift at |
+| --- | ---: | ---: | --- |
+| [First](/img/rendering/crossgear/wmOne.png) | 0.11 | 4.8457–4.8459 | 1.7 or above |
+| [Second](/img/rendering/crossgear/wmTwo.png) | 0.20 | 8.8104–8.8106 | 3.4 or above |
+| [Third](/img/rendering/crossgear/wmThree.png) | 0.34 | 14.9777–14.9779 | Top gear |
+
+Every four ticks, divide the distance traveled in XZ by the elapsed ticks and multiply by 20. Allow at least eight ticks between shifts. Drop one gear after at least eight ticks below 2.7 in third or 1.1 in second. Even while holding forward, the cart went from [third approaching a wall](/img/rendering/crossgear/finalMax.png) to [first when blocked](/img/rendering/crossgear/finalWall.png). [Another click](/img/rendering/crossgear/finalLocked.png) at zero speed left it in first. Reverse and sideways motion count toward this speed. For forward-only upshifts, also check [displacement projected onto the vehicle's forward axis](../rendering/molang.mdx#turn-wheels-forward-and-backward).
+
+**Take care when reading back the gear in the same tick.** On all ten upshifts in the instrumented pack, `afterEvents.itemUse` saw the new `movement.currentValue` and the previous `getProperty('aw:gear')`. For example, tick 25652 showed 0.20 and first gear. Tick 25654 showed 0.20 and second. [`setProperty` takes effect the next tick.](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#setproperty) After a successful attribute write, the action bar uses the gear held by the script. The rear digit uses a `client_sync` property.
+
+Tested on Windows release 1.26.71.1, local flat Survival, keyboard and mouse, experiments off, one BP and RP pair with `@minecraft/server` 2.12.0. The table uses instrumented intervals and links to images from the playable pack. The speeds apply to this cart on level ground. Other packs can overwrite the action bar. Slopes, touch and remote multiplayer remain untested.
+
+[Five drive logs and interval calculations](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/crossgear.json) · [Movement attribute write](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#movement-writes) · [Exclude vertical travel in the RP](../rendering/molang.mdx#tachplate)
+
 ### Making riders follow a vehicle animation
 
 [Download the kit and test in third person](../guides/rider-animation.mdx). Remote observers and Persona skins remain untested.
