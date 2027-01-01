@@ -298,6 +298,48 @@ A Mojang-style outline example:
 - Debug shapes and VV: VV draws debug lines black and debug object colors differently. `TextPrimitive` shows through blocks under VV even with `depthTest` true (https://stirante.com/script/server/2.10.0/classes/TextPrimitive.html#depthtest , reporting the bug is recommended). 26.70 fixed script `TextPrimitive` icons rendering behind the text background and being affected by lighting. One map creator used entities instead of debug shapes because of the VV depth problem and because they vanish when F1 and the name display toggle.
 - Hiding name tags through walls: Modify the `name_tag_text` material with `+states [Blending, DisableDepthWrite]`, `+defines [ALPHA_TEST, USE_EMISSIVE]`, `msaaSupport: Both` and remove the `depthFunc: Always` in `ui3D.material`.
 
+### Showing teammates behind walls as a silhouette
+
+This setup for team games shows a teammate hidden by a wall as a flat silhouette. The parts that are not hidden look as usual `{single report}` (2026-02).
+
+The player is drawn twice. First a material that ignores depth and does not write it draws a flat-colored player, then the usual render controller draws over the visible parts. The parts behind a wall are not drawn over, so the silhouette stays there.
+
+`materials/entity.material`:
+
+```json
+{
+  "materials": {
+    "version": "1.0.0",
+    "team_silhouette:entity_alphatest": {
+      "+states": ["DisableDepthWrite"],
+      "depthFunc": "Always"
+    }
+  }
+}
+```
+
+Render controller:
+
+```json
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.player.team_silhouette": {
+      "geometry": "geometry.default",
+      "textures": ["texture.team_silhouette"],
+      "materials": [{ "*": "material.team_silhouette" }]
+    }
+  }
+}
+```
+
+- Add `team_silhouette` to `materials` and `textures` of the player client entity, and put `{ "controller.render.player.team_silhouette": "query.is_on_screen && !variable.is_first_person && !query.is_spectator" }` **first** in `render_controllers`. Placed later, the silhouette covers the usual look.
+- The texture can be a single color in the player skin layout. To change the color per team, use `overlay_color` in the render controller, not `color`. In the same kind of setup `color` did not change the color and `overlay_color` fixed it `{single report}` (2026-03).
+- To show it only to the team, add an entity property to the condition (`query.is_on_screen && query.property('ns:show_team')`) and let a script set the value for each viewer with `player.setPropertyOverrideForEntity(teammate, 'ns:show_team', true)`. Turning the property on with `setProperty` shows it to the other team as well `{inference}`. An override is gone after rejoining, so set it again ([a different value per viewer](./render-controllers.mdx#select-a-wearable-texture-by-score)). `query.is_on_screen` prevents the error `query.property` gives on paper dolls, which have no actor.
+- Most held items do not hide the silhouette, but it is not visible where an item with its own geometry overlaps it, such as a bow, crossbow, trident, shield or mob head `{single report}`.
+- To leave only a line around the body, use `outline_base` and `outline_main` from [stencil and outlines](#stencil-and-outlines). `depthFunc: Always` in `outline_main` makes the outline visible through walls.
+- This overrides player files, so follow the conditions in [Editing the player while keeping skins](./models-and-geometry.mdx#editing-the-player-while-keeping-skins).
+
 ## Lighting and shadow removal
 
 - Ignoring lighting: Use the render controller's `"ignore_lighting": true` (does not work on attachables). It also solves the problem of a model going black inside blocks. Per-direction shading is removed with an emissive material or `"-defines": ["FANCY"]` in the material JSON. A workaround of raising `light_color_multiplier` to the maximum to render at maximum brightness in any light was also used. There is a report that `ignore_lighting` did not work when HUD-like geometry attached to the player got darkened by lighting, so try an emissive material (the paper doll is too buggy). Entities go black when inside blocks (hard-coded, not under RTX).

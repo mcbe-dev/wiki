@@ -47,7 +47,7 @@ A는 여러 시험을 막는 선행 조건, 재사용 가능한 근거, 구현�
 | [서버 UI와 인벤토리](reports/server-ui.md) | 29 | 27 | 2938 | 92 | 28 | 3 | 120 | 3 |
 | [Ore UI와 DDUI](reports/ore-ui.md) | 13 | 12 | 916 | 36 | 13 | 0 | 28 | 0 |
 | [Molang](reports/molang.md) | 1 | 1 | 594 | 9 | 4 | 0 | 9 | 0 |
-| [렌더링과 사운드](reports/rendering.md) | 22 | 21 | 2267 | 220 | 48 | 15 | 115 | 14 |
+| [렌더링과 사운드](reports/rendering.md) | 22 | 21 | 2277 | 220 | 48 | 15 | 115 | 14 |
 | [애니메이션](reports/animation.md) | 9 | 9 | 363 | 29 | 4 | 0 | 13 | 0 |
 | [파티클](reports/particles.md) | 2 | 2 | 508 | 29 | 14 | 0 | 29 | 2 |
 | [서버와 프로토콜](reports/server.md) | 16 | 15 | 2173 | 157 | 80 | 10 | 71 | 1 |
