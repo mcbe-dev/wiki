@@ -38,6 +38,7 @@
 | [json-ui-performance/](./json-ui-performance/) | `docs/design/json-ui-performance/grid-button-list.mdx` |
 | [map-hud/](./map-hud/) | `docs/rendering/attachables-and-items.mdx` |
 | [menu-press-probes/](./menu-press-probes/) | `docs/design/invui/menu-press-probes.mdx` |
+| [virtual-container-lab/](./virtual-container-lab/) | `docs/design/invui/virtual-container-ui.mdx` |
 | [motion-blade/](./motion-blade/) | `docs/guides/motion-blade.mdx` |
 | [motion-kart/](./motion-kart/) | `docs/guides/motion-kart.mdx` |
 | [motion-lab/](./motion-lab/) | `docs/design/json-ui-performance/motion-lab.mdx` |

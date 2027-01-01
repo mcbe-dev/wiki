@@ -1,0 +1,50 @@
+---
+title: 가상 컨테이너로 메뉴 만들기
+description: 엔티티 없이 스크립트로 여는 가상 컨테이너(VirtualContainer)를 메뉴로 쓸 때의 열고 닫는 순서, 이름과 설명의 한도, 칸 변경 이벤트와 패킷을 잰 결과
+sidebar_position: 7
+sources:
+  - repo-guide
+---
+
+가상 컨테이너는 블록이나 엔티티 없이 스크립트로 여는 상자 화면이다. API 목록은 [26.70 프리뷰](../../basics/preview-26-70.mdx#virtualcontainer-267024)에 있다. 이 문서는 그것을 메뉴로 쓸 때 부딪히는 동작을 잰 기록이다. `@minecraft/server` `2.13.0-beta`와 "Beta APIs" 실험이 필요하다.
+
+서버 쪽 결과는 Linux BDS 1.26.71.1에 시험용 클라이언트를 붙여 쟀다(2027-01-01). 시험용 클라이언트는 서버의 닫기 요청에 바로 답하므로, 실제 게임에서는 틱 수가 더 늘 수 있다.
+
+## 1. 열고 닫는 순서 {#open-and-close}
+
+- **`open()`이 성공해도 화면이 보인다는 뜻은 아니다** `{실측}`: 클라이언트가 열기를 거절하게 해도 `open()`은 예외를 던지지 않았고 `getViewers()`는 바로 1명을 돌려줬다. 1~3틱 뒤 `virtualContainerClose`가 `UserBusy`로 왔다. 열렸는지는 이 이벤트로 판단한다.
+- **화면을 바꾸려면 한 틱 이상 기다린다** `{실측}`: 열려 있는 동안 같은 컨테이너든 다른 컨테이너든 `open()`은 `ContainerScreenOpen`을 던졌다. `close()` 직후 같은 틱에 열면 `PreviousScreenClosing`을 던졌고, 바로 답하는 클라이언트에서는 다음 틱에 열렸다.
+- **답이 없는 클라이언트는 계속 막힌다** `{실측}`: 클라이언트가 닫기 요청에 `Closed`로 답하지 않자 120틱이 지나도 `PreviousScreenClosing`이 이어졌다. 그래서 재시도에는 횟수 한도를 둔다.
+- **차원을 옮기면 닫힌다** `{실측}`: 닫힘 이유는 `ServerClosed`였다. 새 차원을 불러오는 동안 `open()`은 `PlayerNotReady`를 던졌다.
+- 닫힘 이벤트의 `items`는 길이가 칸 수와 같은 배열이고 빈 칸도 자리를 차지한다 `{실측}`.
+- 서버를 끄거나 스크립트를 다시 읽으면 닫힘 이벤트 없이 화면이 닫히고 내용도 사라진다. 남길 내용은 `system.beforeEvents.shutdown`에서 저장한다 `{문서}`.
+
+같은 칸 수로 화면만 바꿀 때는 닫고 다시 열지 않고 `setItem`으로 내용을 바꾸면 이 대기가 없다.
+
+## 2. 이름과 설명에 담을 수 있는 양 {#data-limits}
+
+칸의 아이템 이름과 설명은 JSON UI로 데이터를 보내는 통로다.
+
+| 값 | 한도 | 넘겼을 때 |
+| --- | --- | --- |
+| `nameTag` | UTF-8 255바이트. 한글은 85자 | `Name tag length (256) is longer than maximum length (255)` |
+| `setLore` | 100줄, 줄마다 1000자 | `ArgumentOutOfBoundsError` |
+| 제목(`title`) | UTF-8 256바이트 | `PropertyOutOfBoundsError` |
+| 칸 수(`size`) | 1~54 | `PropertyOutOfBoundsError` |
+
+1000자짜리 100줄을 한 아이템에 넣을 수 있었다 `{실측}`. 이름은 짧은 표식에, 긴 글은 설명에 담는다. 설명 한 줄 안의 줄바꿈 문자는 `getItem`으로 읽어도 그대로였다.
+
+## 3. 칸 변경과 패킷 {#slot-updates}
+
+- **스크립트가 바꾼 칸은 이벤트를 내지 않는다** `{실측}`: `setItem`과 `swapItems`는 `virtualContainerItemChange`를 일으키지 않았다. 누른 칸을 이벤트 안에서 되돌려도 되풀이되지 않는다.
+- **바꾼 칸은 두 번 전송된다** `{실측}`: 내용이 다른 아이템을 `setItem`하면 그 틱과 다음 틱에 `InventorySlot`이 하나씩 갔다. 같은 아이템을 다시 쓰면 한 번 갔다. 내용이 같으면 쓰지 않도록 스크립트에서 걸러야 전송이 준다.
+- **54칸을 매 틱 다시 쓸 때** `{실측}`: `InventorySlot`이 초당 약 2,160개(틱마다 108개) 갔고, 스크립트는 틱마다 평균 0.34~0.66ms, 가장 길 때 3ms를 썼다.
+- **여는 순서** `{실측}`: `VirtualContainerOpen`(366)이 모든 칸을 싣고 간 뒤 50ms 안에 같은 창 ID의 `InventoryContent`가 한 번 더 갔다. 닫을 때는 서버의 `Request`, 클라이언트의 `Closed`, 서버의 `Confirmed` 순서다. 세션 ID와 창 ID는 열 때마다 1씩 늘었다.
+
+<!-- CLIENT -->
+
+## 시험 팩 {#test-pack}
+
+`/scriptevent vcl:help`가 시험 목록을 보여 준다. 월드에서 "Beta APIs" 실험을 켜야 한다.
+
+<AddonDownload id="virtual-container-lab" />

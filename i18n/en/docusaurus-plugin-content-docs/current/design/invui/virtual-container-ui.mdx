@@ -1,0 +1,50 @@
+---
+title: Building menus with virtual containers
+description: "Measured behavior of script-opened virtual containers (VirtualContainer) used as menus: the open and close order, name and lore limits, slot change events and packets"
+sidebar_position: 7
+sources:
+  - repo-guide
+---
+
+A virtual container is a chest screen that a script opens without a block or an entity. The API is listed in [26.70 preview](../../basics/preview-26-70.mdx#virtualcontainer-267024). This page records measured behavior that matters when you use it as a menu. It needs `@minecraft/server` `2.13.0-beta` and the "Beta APIs" experiment.
+
+The server results come from Linux BDS 1.26.71.1 with a test client attached (2027-01-01). The test client answers a close request at once, so the real game can take more ticks.
+
+## 1. Open and close order {#open-and-close}
+
+- **A successful `open()` does not mean the screen is visible** `{measured}`: when the client refused to open, `open()` threw nothing and `getViewers()` returned one player right away. `virtualContainerClose` arrived with `UserBusy` 1 to 3 ticks later. Use that event to tell whether it opened.
+- **Wait at least one tick to change screens** `{measured}`: while a container was open, `open()` threw `ContainerScreenOpen` for the same container and for another one. Opening in the same tick right after `close()` threw `PreviousScreenClosing`, and with a client that answers at once it opened on the next tick.
+- **A client that does not answer stays blocked** `{measured}`: when the client did not answer the close request with `Closed`, `PreviousScreenClosing` continued past 120 ticks. Put a limit on retries.
+- **Changing dimension closes it** `{measured}`: the close reason was `ServerClosed`. While the new dimension loaded, `open()` threw `PlayerNotReady`.
+- `items` in the close event is an array as long as the slot count, and empty slots keep their place `{measured}`.
+- Stopping the server or reloading scripts closes the screen without a close event and loses the contents. Save what you need in `system.beforeEvents.shutdown` `{docs}`.
+
+When only the contents change and the slot count stays the same, replace them with `setItem` instead of closing and reopening, and this wait goes away.
+
+## 2. How much names and lore can hold {#data-limits}
+
+The item name and lore of a slot are a way to send data to JSON UI.
+
+| Value | Limit | When exceeded |
+| --- | --- | --- |
+| `nameTag` | 255 bytes of UTF-8, or 85 Korean characters | `Name tag length (256) is longer than maximum length (255)` |
+| `setLore` | 100 lines of 1000 characters each | `ArgumentOutOfBoundsError` |
+| `title` | 256 bytes of UTF-8 | `PropertyOutOfBoundsError` |
+| `size` | 1 to 54 | `PropertyOutOfBoundsError` |
+
+One item accepted 100 lines of 1000 characters `{measured}`. Put short markers in the name and long text in the lore. A newline character inside one lore line was unchanged when read back with `getItem`.
+
+## 3. Slot changes and packets {#slot-updates}
+
+- **Slots changed by a script raise no event** `{measured}`: `setItem` and `swapItems` did not raise `virtualContainerItemChange`. Restoring the pressed slot inside the event does not loop.
+- **A changed slot is sent twice** `{measured}`: `setItem` with a different item sent one `InventorySlot` in that tick and one in the next. Writing the same item again sent one. Skip writes that change nothing in the script to cut traffic.
+- **Rewriting 54 slots every tick** `{measured}`: about 2,160 `InventorySlot` packets per second (108 per tick) were sent, and the script took 0.34 to 0.66 ms per tick on average and 3 ms at worst.
+- **Packet order** `{measured}`: `VirtualContainerOpen` (366) carried every slot, and one `InventoryContent` with the same window ID followed within 50 ms. Closing goes `Request` from the server, `Closed` from the client, then `Confirmed` from the server. The session ID and the window ID each grew by 1 on every opening.
+
+<!-- CLIENT -->
+
+## Test pack {#test-pack}
+
+`/scriptevent vcl:help` lists the tests. The world needs the "Beta APIs" experiment.
+
+<AddonDownload id="virtual-container-lab" />

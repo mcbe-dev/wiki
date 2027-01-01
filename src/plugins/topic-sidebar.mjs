@@ -63,6 +63,7 @@ const topics = [
     'design/invui/input-interception',
     'design/invui/menu-press-probes',
     'design/invui/hotbar-swap-buttons',
+    'design/invui/virtual-container-ui',
   ]],
   ['server-ui/hud', 'HUD와 미니맵', 4, [
     'guides/hud-server-data',
