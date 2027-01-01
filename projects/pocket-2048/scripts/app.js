@@ -178,6 +178,16 @@ function choose(app,id,now) {
   if(id==="first") return restart(app,now);
   return current(app).undos ? back(app,now) : toMenu(app);
 }
+const opposite={U:"D",D:"U",L:"R",R:"L"},returnTicks=5;
+// A finger that lifts over a button after a swipe also presses that button in the same tick.
+export function steer(session,ids,tick) {
+  const swiped=ids.find(id=>id.startsWith("swipe"));
+  if(!swiped) return ids;
+  const dir=swiped.at(-1),last=session.swipe;
+  if(last && dir===opposite[last.dir] && tick-last.tick<=returnTicks) return [];
+  session.swipe={dir,tick};
+  return [dir];
+}
 export function press(app,id,now) {
   const panel=items[panelOf(app.view)];
   if(id==="undo") return app.view==="play" || app.view==="over" ? back(app,now) : [];

@@ -146,14 +146,14 @@ function pad(x,y,keys) {
     return press(dir,x+a*side,y+b*side,side-1,side-1,raised("general",side-1,side-1,iconFace(name,side-1,side-1,w,h,ink)),keys ? [arrowKeys[dir]] : []);
   });
 }
-const startsPerRow=6,startStep=25,reach=[0,10,24,50,400];
+const startsPerRow=8,startStep=19,reach=[6,11,19,32,54,400];
 const blank={a:{type:"panel",size:full}},idle={focus_enabled:false,consume_hover_events:false,default_control:"a",hover_control:"a",pressed_control:"a"};
 const everywhere=(from,to,extra)=>({from_button_id:"button."+from,to_button_id:"button."+to,mapping_type:"global",consume_event:false,...extra});
 // Wiki rule INP-59: a mouse triggers a global menu_select mapping on the press and its relayed button id on the release.
 const relay=everywhere("menu_select","pocket2048_release",{scope:"global"});
 for(const dir of "UDLR") ui["area_"+dir]={type:"button",...corner,...idle,hover_control:"b",pressed_control:"b",button_mappings:[],
   controls:[blank,{b:panel(0,0,...full,[["$touch","pocket2048_release"],["(not $touch)","menu_select"]].map(([ignored,from])=>
-    cell(buttonSlot(dir),0,0,...full,{type:"button",ignored,...place(0,0,...full,1),...idle,bindings:[details],
+    cell(buttonSlot("swipe"+dir),0,0,...full,{type:"button",ignored,...place(0,0,...full,1),...idle,bindings:[details],
       button_mappings:[everywhere(from,"container_auto_place_one")],controls:[blank]},1)))}]};
 const start=(i,x,y,w,h)=>({["from"+i]:{type:"toggle",...place(x,y,w,h,1),toggle_name:"pocket2048_from",radio_toggle_group:true,toggle_group_forced_index:i,
   toggle_group_default_selected:-1,toggle_default_state:false,focus_enabled:false,enable_directional_toggling:false,always_listen_to_input:true,consume_hover_events:false,
@@ -163,7 +163,7 @@ function area(dir,left,top,right,bottom) {
   const x=Math.max(left,0),y=Math.max(top,0),w=Math.min(right,windowW)-x,h=Math.min(bottom,windowH)-y;
   return w<1 || h<1 ? [] : [[dir,{size:[w,h],offset:[x,y]}]];
 }
-const squares=Array.from({length:startsPerRow**2},(_,i)=>[boardX+1+i%startsPerRow*startStep,boardY+1+Math.floor(i/startsPerRow)*startStep]);
+const squares=Array.from({length:startsPerRow**2},(_,i)=>[boardX+i%startsPerRow*startStep,boardY+Math.floor(i/startsPerRow)*startStep]);
 const around=([x,y],i)=>({["around"+i]:{type:"panel",...place(0,0,windowW,windowH,1),controls:reach.slice(1).flatMap((far,k)=>{
   const near=reach[k],X=x+startStep,Y=y+startStep;
   return [...area("R",X+near,y-near,X+far,Y+near),...area("L",x-far,y-near,x-near,Y+near),

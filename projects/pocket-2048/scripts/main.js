@@ -1,6 +1,6 @@
 import {ScriptEventSource,system,world} from "@minecraft/server";
 import dictionary from "./dictionary.js";
-import {frame,open,press,read,readRanks,submit} from "./app.js";
+import {frame,open,press,read,readRanks,steer,submit} from "./app.js";
 import {label,launcher,stock} from "./deck.js";
 import {box,boxHost,bridgeHost,fromBridge,toBridge} from "./hosts.js";
 import {actionAt,pack} from "./layout.js";
@@ -137,7 +137,8 @@ function update(player) {
   if(!session.opened || tooMany(held.amount)) collectExtra(session);
   if(!session.extra) session.held=census(player);
   if(!session.opened) return;
-  const moves=[...new Set(pressed)].map(index=>actionAt(index,session.app.view)).filter(Boolean);
+  const ids=[...new Set(pressed)].map(index=>actionAt(index,session.app.view)).filter(Boolean);
+  const moves=steer(session,ids,system.currentTick);
   session.queue=[...session.queue,...moves].slice(0,queueLimit);
   const id=session.queue.shift(),now=system.currentTick;
   if(id) {

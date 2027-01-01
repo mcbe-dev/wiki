@@ -29,12 +29,14 @@ export const cellCount=25,moverWidth=5;
 const common=["U","D","L","R","undo","new","menu","ok"];
 const panels=Object.values(items).map(panel=>Object.keys(panel));
 export const buttonBase=cellCount,buttonCount=common.length+Math.max(...panels.map(ids=>ids.length));
+const swipes=["swipeU","swipeD","swipeL","swipeR"],swipeBase=buttonCount-swipes.length;
 export function buttonSlot(id) {
+  if(swipes.includes(id)) return buttonBase+swipeBase+swipes.indexOf(id);
   const index=common.includes(id) ? common.indexOf(id) : common.length+Math.max(...panels.map(ids=>ids.indexOf(id)));
   if(index<common.length && !common.includes(id)) throw Error("Unknown button "+id);
   return buttonBase+index;
 }
-export const actionAt=(index,view)=>common[index] ?? Object.keys(items[panelOf(view)] ?? {})[index-common.length];
+export const actionAt=(index,view)=>common[index] ?? (view==="play" ? swipes[index-swipeBase] : Object.keys(items[panelOf(view)])[index-common.length]);
 
 const numbered=(widths,i)=>Object.fromEntries(Object.entries(widths).map(([id,width])=>[id+i,width]));
 const info={name:32,info:90},row={who:64,rank:12,stat:12};

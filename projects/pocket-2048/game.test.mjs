@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {dictionary} from "./languages.mjs";
 import {files} from "./ui.mjs";
-import {frame,open,press,rank,read,readRanks} from "./scripts/app.js";
+import {frame,open,press,rank,read,readRanks,steer} from "./scripts/app.js";
 import {actionAt,blockTextures,buttonBase,buttonCount,buttonSlot,fields,filler,items,lead,neighbour,pack,sizes,slotCount,themes} from "./scripts/layout.js";
 import {canMove,create,dayOf,maxExp,modeIds,modes,slide,undo,validGame} from "./scripts/rules.js";
 import {translator} from "./scripts/translate.js";
@@ -241,7 +241,7 @@ test("the virtual container screen reads only its own collection",()=>{
 test("a swipe area never overlaps an area of another direction",()=>{
   const around=[];
   JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^around\d+$/.test(key)) around.push(value.controls); return value; });
-  assert.equal(around.length,36);
+  assert.equal(around.length,64);
   for(const controls of around) {
     const areas=controls.map(control=>{
       const [[id,{size:[w,h],offset:[x,y]}]]=Object.entries(control);
@@ -256,10 +256,31 @@ test("a swipe starts on the press with a mouse and on the first hover with a fin
   const starts=[];
   JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^from\d+$/.test(key) && value.ignored) starts.push(value); return value; });
   const mouse=starts.filter(toggle=>toggle.ignored==="$touch"),touch=starts.filter(toggle=>toggle.ignored==="(not $touch)");
-  assert.equal(mouse.length,40);
-  assert.equal(touch.length,40);
+  assert.equal(mouse.length,68);
+  assert.equal(touch.length,68);
   assert.ok(mouse.every(toggle=>!toggle.toggle_on_hover && toggle.button_mappings.length===1));
   assert.ok(touch.every(toggle=>toggle.toggle_on_hover && !toggle.button_mappings.length && !toggle.always_listen_to_input));
+});
+test("a swipe back right after a swipe is ignored and arrow buttons are not",()=>{
+  const session={},swipe=(dir,tick)=>steer(session,["swipe"+dir],tick);
+  assert.deepEqual(swipe("L",100),["L"]);
+  assert.deepEqual(swipe("R",105),[]);
+  assert.deepEqual(swipe("R",106),["R"]);
+  assert.deepEqual(swipe("R",107),["R"]);
+  assert.deepEqual(swipe("U",108),["U"]);
+  assert.deepEqual(steer(session,["D"],109),["D"]);
+});
+test("a swipe that ends on a button moves the tiles once and leaves the button alone",()=>{
+  assert.deepEqual(steer({},["undo","swipeR"],1),["R"]);
+  assert.deepEqual(steer({},["R","swipeR"],1),["R"]);
+  assert.deepEqual(steer({},["undo"],1),["undo"]);
+});
+test("a late swipe cannot press a button of a dialog",()=>{
+  for(const dir of "UDLR") {
+    const index=buttonSlot("swipe"+dir)-buttonBase;
+    assert.equal(actionAt(index,"play"),"swipe"+dir);
+    for(const view of ["over","win","restart"]) assert.equal(actionAt(index,view),undefined);
+  }
 });
 test("every tile value has its own game block",()=>{
   assert.equal(new Set(blockTextures).size,maxExp);
