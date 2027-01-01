@@ -488,6 +488,30 @@ Setting `"slot_count": 9` and `"title": "Parcel Depot"` together inside `contain
 
 We loaded the lower hopper, container and upper hopper with 0, 2 and 3 apples respectively. After 100 ticks the barrel setup held 5, 0 and 0. The custom container setup still held 0, 2 and 3. Implement vertical transfers separately if needed.
 
+### Flume
+
+**To connect vanilla hoppers**, check the direction and lock state of neighboring hoppers on the storage block's [scheduled ticks](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_tick?view=minecraft-bedrock-stable) and move items between the two [block inventories](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockinventorycomponent?view=minecraft-bedrock-stable). The script handles just the crossing between a hopper and the custom block.
+
+[Flume](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/flume) uses one behavior pack. Put **one chest and one copper ingot** anywhere in the 2×2 grid to craft the nine-slot `flume:crate`. Sneak while placing hoppers on top or on the sides so their outlets point into the crate. Underneath, point a hopper toward a receiving barrel. Power only the lower hopper to hold deliveries until you are ready to release them.
+
+![A barrel feeds the upper hopper. The lower hopper points to the side barrel](/img/design/addon-runtime/flume/flumeTower.png)
+![Four diamonds in the crate with the lower hopper locked](/img/design/addon-runtime/flume/flumeLoaded.png)
+![Four diamonds in the side barrel after removing power](/img/design/addon-runtime/flume/flumeOutput.png)
+
+Crafting and placement were tested on Windows release 1.26.71.1 in local Survival with commands enabled, experiments off and stable `@minecraft/server` 2.12.0. A separate comparison recorded these amounts after 100 ticks.
+
+| Storage | Vertical layout, lower · middle · upper | Received from four side hoppers |
+| --- | --- | ---: |
+| Vanilla barrel | 5 · 0 · 0 | 10 |
+| Custom block with only the built-in container | 0 · 2 · 3 | 0 |
+| Flume | 5 · 0 · 0 | 10 |
+
+- The [block tick handler](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/flume/main.js) accepts hoppers only when `toggle_bit` is false. For hoppers above, west, east, north and south of the crate, `facing_direction` must be 0, 5, 4, 3 and 2 respectively.
+- Every eight ticks the [transfer code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/flume/route.js) sends one item downward and takes up to one from each input. It skips full slots and prefers compatible stacks. The example gives inputs priority in top, west, east, north, south order and sets its own interval.
+- Power stopped the corresponding transfer. Paper kept its name and lore and a pickaxe kept its dynamic property. Hopper minecarts, concurrent writes from other packs and remote multiplayer remain untested.
+
+[Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/flume.json) · [Native block actor selection](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/flume.md)
+
 ### Keeping both states and values on a two-part block
 
 The two vertical parts held 100 and 101. Get each part with `getParts()`, apply `withState('parcel:on', true)` to its own permutation and call `setPermutation` for both in the same tick. Both values survived 20 ticks in either order. They also survived a save and reload after the bottom-first update.
