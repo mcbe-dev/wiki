@@ -708,6 +708,37 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.wing_flap_speed` | wing flap speed, 0 if not applicable |  |
 | `query.yaw_speed` | yaw speed of the entity |  |
 
+### `query.noise(x, z)` implementation and BDS/client parity (Windows 1.26.71.1) `{code}`
+
+In Windows release BDS (`bedrock_server.exe`) and Client (`Minecraft.Windows.exe`) 1.26.71.1, both binaries use the same constants and gradient table for `noise2d` and match a float32-rounded Python reimplementation `31,576 / 31,576` bit-for-bit (`0` diffs) on each binary. Function addresses and table offsets are recorded in `native-notes/bds-client-1-26-71-worldgen-and-blend.md` and `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
+
+- Arguments and seed: requires an exact argument count of `2` and lazily constructs a static singleton `PerlinSimplex` with fixed seed `2345` and `octaves = 1`. Reads no world seed, dimension, entity, or tick state directly.
+- RNG and permutation table: uses standard MT19937 (state length `624`, twist offset `397`), draws 3 floats scaled by `256.0f` (unused by `noise2d`), shuffles `p = [0..255]` with Fisher-Yates, and duplicates `p[0..255]` into `p[256..511]`.
+- 2D simplex constants (`float32`): `F2 = 0.36602539f` (1 ULP below the rounded `float32` value of `(sqrt(3) - 1) / 2`), `G2 = 0.21132487f`, output multiplier `70.0f`. `F3` is unused in 2D.
+- Gradient table: 12 `vec3` entries (byte-identical between BDS and Client): `(±1, ±1, 0)`, `(±1, 0, ±1)`, `(0, ±1, ±1)` (only `.xy` are read in 2D).
+- 2D evaluation (`octaves = 1`, so `noise2d(x, z)` is returned directly):
+
+```text
+s  = (x + z) * F2
+i  = fl(x + s);  j = fl(z + s)      # fl(v) = (v > 0) ? trunc(v) : trunc(v) - 1
+t  = (i + j) * G2
+x0 = x - (i - t);  y0 = z - (j - t)
+(i1, j1) = (x0 > y0) ? (1, 0) : (0, 1)
+(x1, y1) = (x0 - i1 + G2, y0 - j1 + G2)
+(x2, y2) = (x0 - 1 + (G2 + G2), y0 - 1 + (G2 + G2))
+a = i & 255;  b = j & 255
+g0 = p[a + p[b]] % 12
+g1 = p[a + i1 + p[b + j1]] % 12
+g2 = p[a + 1 + p[b + 1]] % 12
+corner(dx, dy, g):
+    r = (0.5 - dx*dx) - dy*dy
+    return (r < 0) ? 0 : (r*r*r*r) * (dx*GRAD[g].x + dy*GRAD[g].y)
+return 70.0 * (corner(x0,y0,g0) + corner(x1,y1,g1) + corner(x2,y2,g2))
+```
+
+- Sample values and range: both BDS and Client return `(0, 0) -> 0.0`, `(1, 0) -> 0.420802`, `(0.5, 0.5) -> -0.614313`, `(1, 1) -> -0.880535`, `(1.5625, 3.125) -> -0.537835`, `(10.5, 3.25) -> 0.019277`, `(-45.217976, 183.782024) -> -0.997889`. Because the algorithm, constants, and seed-`2345` permutation match 1.26.52.3, the numerical bound (`|q.noise(x, z)| <= ~0.99789`) and lattice period vectors (`(+201.90, -54.10)`, `(-54.10, +201.90)`, `(+147.80, +147.80)`) carry over unchanged.
+- No range/NaN guard and `float32` precision loss: `s = (x + z) * F2` and `x + s` run in `float32`, then truncate directly to `int32` with no range or NaN guard (overflowing to `INT32_MIN` for `|coord + s| >= 2^31` or NaN/Inf). Because `float32` has only 24 significand bits, cell fractional offsets `x0 = x - (i - t)` degrade rapidly above `~2^20`, quantizing to `1.0`-block steps in `2^23..2^24` and `2.0`-block steps in `2^24..2^25` (inside the `|pos| < 2^25` world border enforced by `MovePlayerPacket::isValid`).
+
 ## Versioned changes
 
 Molang looks at the `min_engine_version` in the `manifest.json` of the resource or behavior pack that contains each expression to decide which rules apply. This lets behavior change without breaking existing content. It applies per expression, so loading several packs can have different versions active at once. A change is in effect when its version is less than or equal to the pack's `min_engine_version`. `{docs}`

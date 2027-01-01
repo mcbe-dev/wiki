@@ -6,6 +6,7 @@
 | --- | --- |
 | [play-menu/](./play-menu/README.md) | 기존 시작 화면용 전역 서버 단축키와 월드 정렬 대조 시험 (Windows 1.26.71.1·Preview 1.27.0.22) |
 | [addon-runtime/](./addon-runtime/README.md) | 동적 속성과 업데이트, 기계 회수, 상태별 블록 훅, 이벤트 취소와 구독, 서버 폼, 아이템 아이콘, 피처 룰과 청크의 비교 팩과 게임 기록(Windows 1.26.71.1) |
+| [bds-physics-and-combat/](./bds-physics-and-combat/README.md) | Windows BDS `1.26.71.1` 넉백·전투·이동·수영·엘리트라·버블 칼럼·립타이드 `rebuilt` 파이썬 모델, 단위 테스트 **`189/189` 통과**(`test_models.py`), `@minecraft/server` 실측 프로브(인게임 관찰 대기) |
 | [inventory-extension/](./inventory-extension/README.md) | `common.inventory_panel`에 `ext.root` 확장 패널을 붙이는 리소스 팩 실험 |
 | [meridian-vault/](./meridian-vault/README.md) | Meridian Vault 필드 실측 관찰 스크립트(`observer.js`) 및 재현 절차 (Windows 1.26.71.1) |
 | [pack-art/](./pack-art/README.md) | 텍스처·알파·트랙 대조용 팩 생성기 (`generate.py`, `alpha.py`, `tracks.py`, Windows 1.26.71.1) |
@@ -14,6 +15,7 @@
 | [r161-190/](./r161-190/README.md) | R161–R190 Vibrant Visuals 화면 필터 연구 키트 (결과는 `native-notes/runtime-trials-1-26-71/`) |
 | [render-layers/](./render-layers/README.md) | Layer Lab 렌더 레이어 대조용 팩 생성기 (`generate.py`, `spin.py`, Windows 1.26.71.1) |
 | [render-masks/](./render-masks/README.md) | 엔티티 마스크·스텐실 프로브 생성기 (`native-notes/render-masks/findings.md` 대응, Windows 1.26.71.1) |
+| [server-join-and-chunks/](./server-join-and-chunks/README.md) | Windows BDS `1.26.71.1` **라이브 NetherNet 와이어 벤치마크**(`run-wire-probe.go`, `bds-1-26-71-wire-results.json` Suites A–F, `bds-1-26-71-packopt-results.json`: `PackOptimizerConfigPath` `brarchive`/`brpak`/`unpacked`·`server-build-radius-ratio` 스윕·`cdn_config.json` `reloadconfig` 라이브 증명, `bds-1-26-71-join-verify.json`: `client-throttle-*` `+0x1f4` 와이어 증명·`max-threads=2/4/8/16` 절벽·`snappy` vs `zlib` 1 MiB 팩 전송, `bds-1-26-71-next-level-opt.json`: `commands.json` `0 B` 델타·`vd=4/6/8/12` 고정 `51`청크·`compression-threshold=1..1024`·Go `2.49 MB` 버스트 압축 마이크로벤치, `bds-1-26-71-hidden-keys.json`: 숨겨진 키 16케이스·`enable-script=false`·`PlayerListPacket` `17,140 B → 220 B` (`-98.7%`)·콜드/웜 기동·`FeatureRegistryPacket(191)` `139,733 B` vs `0 B`, `bds-1-26-71-block-perm-bench.json`: 커스텀 블록·퍼뮤테이션 `0..65,536` 13/13 라이브 케이스·`~1.66–1.77 KB/perm`·`F_50x16_r64` `StartGame` `5.8×`·`E_50x1` vs `C_50x256`·`G_50x256_seq`·Go `XXH64`/`FNV-1a-32` 마이크로벤치, `bds-1-26-71-perm-micro-opt.json`: 25/25 마이크로 최적화·OR 병합 `2.64×`·`7/10` 컴포넌트 와이어 감사·트레이트 `+145/+139 B/blk`·`1×256` vs `16×16` 분할), 패킷 제한·`server.properties` 클램프 실측 키트 및 NEL MCP 클라이언트 실행기(`A·5`, `C·19` 대기) |
 
 ## 실측 로그 자동 대조
 

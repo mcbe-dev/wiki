@@ -74,6 +74,15 @@ Dragonfly has no chunk visible to only one player, so the fork adds it to the se
 
 If you send the chunk center to another position with `NetworkChunkPublisherUpdate`, the client keeps and draws the chunks around that position instead of around the player (until it next moves to a different chunk). The client discards chunks outside the chunk center, so this is needed when showing a fake chunk right after a teleport. The SubChunk request protocol is in [protocol-basics.mdx](protocol-basics.mdx).
 
+### Protocol constraints when crafting fake chunks (1.26.71.1)
+
+When building fake chunk packets directly, follow these constraints verified by static analysis of Windows BDS and client 1.26.71.1 `{code}` (`native-notes/bds-1-26-71-chunks-and-limits.md`, `native-notes/server-join-and-chunks-client-1-26-71.md`).
+
+- **Serialization and size cap**: `LevelChunkPacket` (58), `SubChunkPacket` (174), and `SubChunkRequestPacket` (175) are `CerealOnly` (mode 5). All 18 chunk-related packets on BDS are capped at `10 MiB` (`0xa00000`) (the 8 checked packets on the client match).
+- **Palette bit widths**: Jump tables in both BDS `SubChunk::deserialize` and `LevelChunk::deserialize3DBiomes` allow only **`{0, 1, 2, 3, 4, 5, 6, 8, 16}`**. Values `7`, `9..15`, and `> 16` are rejected (`SubChunk::deserialize` checks the `0x7f` special sentinel before the reject path for `> 16`, and `deserialize3DBiomes` handles `0xfe`/`0xff` separately as inheritance/cleanup).
+- **`isValid()` checks**: BDS `LevelChunkPacket::isValid()` rejects `dimension == 3`, requires `subChunksCount == 0` in request mode, and requires `blobIds.size() >= subChunksCount + 1` when `cacheEnabled` (otherwise empty). `SubChunkPacket::isValid()` checks main heightmap `0..3`, render heightmap `0..4`, empty payload with no blob ID for `SuccessAllAir` (6), and `cacheEnabled && hasBlobId` for empty `Success` (1).
+- **`NetworkChunkPublisherUpdate` list cap**: Windows client 1.26.71.1 rejects `savedChunks` arrays longer than **`9,216` (`0x2400`)** entries and logs a warning.
+
 ### Example: a top-down map
 
 A region of the world is shown like a map far away (about +30000 in x and z). (Source: private research)

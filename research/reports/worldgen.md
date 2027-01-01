@@ -16,16 +16,16 @@
 
 ## 주제 보강 후보
 
-- [기존 월드의 생성 규칙 업데이트](../../docs/content/worldgen-and-features.mdx) — 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. 제목 일치 0쪽, 소제목 포함 1쪽.
+- [기존 월드의 생성 규칙 업데이트](../../docs/content/worldgen-and-features.mdx) — 기존 청크와 신규 청크의 생성 차이를 같은 시드에서 확인한다. 제목 일치 0쪽, 소제목 포함 2쪽.
 
 ## 본문 근거 신호
 
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 27 |
-| 네이티브 참조 | 1 |
+| 네이티브 참조 | 3 |
 | 두 신호가 같은 행 | 0 |
-| 코드 표기 | 7 |
+| 코드 표기 | 8 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 1 |
@@ -43,7 +43,7 @@
 |---|---|---|---|---|---|---|
 | [content/biomes-and-dimensions](../../docs/content/biomes-and-dimensions.mdx) | 2 | 2 | 1 | 7 | 0 | 0 |
 | [content/biomes-reports-dimensions](../../docs/content/biomes-reports-dimensions.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
-| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 14 | 0 | 10 | 0 | 0 |
+| [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 14 | 2 | 10 | 0 | 2 |
 | [content/worldgen-reports-features](../../docs/content/worldgen-reports-features.mdx) | 0 | 4 | 0 | 7 | 0 | 0 |
 | [guides/worldgen-features](../../docs/guides/worldgen-features.mdx) | 2 | 7 | 0 | 0 | 0 | 0 |
 
@@ -53,5 +53,5 @@
 
 - content/biomes-and-dimensions ([43](../../docs/content/biomes-and-dimensions.mdx#L43), [102](../../docs/content/biomes-and-dimensions.mdx#L102), [109](../../docs/content/biomes-and-dimensions.mdx#L109), [110](../../docs/content/biomes-and-dimensions.mdx#L110), [122](../../docs/content/biomes-and-dimensions.mdx#L122), [123](../../docs/content/biomes-and-dimensions.mdx#L123), [168](../../docs/content/biomes-and-dimensions.mdx#L168))
 - content/biomes-reports-dimensions ([21](../../docs/content/biomes-reports-dimensions.mdx#L21), [22](../../docs/content/biomes-reports-dimensions.mdx#L22), [24](../../docs/content/biomes-reports-dimensions.mdx#L24), [25](../../docs/content/biomes-reports-dimensions.mdx#L25), [32](../../docs/content/biomes-reports-dimensions.mdx#L32), [155](../../docs/content/biomes-reports-dimensions.mdx#L155))
-- content/worldgen-and-features ([71](../../docs/content/worldgen-and-features.mdx#L71), [119](../../docs/content/worldgen-and-features.mdx#L119), [131](../../docs/content/worldgen-and-features.mdx#L131), [132](../../docs/content/worldgen-and-features.mdx#L132), [191](../../docs/content/worldgen-and-features.mdx#L191), [197](../../docs/content/worldgen-and-features.mdx#L197), [224](../../docs/content/worldgen-and-features.mdx#L224), [264](../../docs/content/worldgen-and-features.mdx#L264), [269](../../docs/content/worldgen-and-features.mdx#L269), [288](../../docs/content/worldgen-and-features.mdx#L288), [359](../../docs/content/worldgen-and-features.mdx#L359))
+- content/worldgen-and-features ([71](../../docs/content/worldgen-and-features.mdx#L71), [127](../../docs/content/worldgen-and-features.mdx#L127), [139](../../docs/content/worldgen-and-features.mdx#L139), [140](../../docs/content/worldgen-and-features.mdx#L140), [242](../../docs/content/worldgen-and-features.mdx#L242), [248](../../docs/content/worldgen-and-features.mdx#L248), [275](../../docs/content/worldgen-and-features.mdx#L275), [315](../../docs/content/worldgen-and-features.mdx#L315), [320](../../docs/content/worldgen-and-features.mdx#L320), [339](../../docs/content/worldgen-and-features.mdx#L339), [410](../../docs/content/worldgen-and-features.mdx#L410))
 - content/worldgen-reports-features ([24](../../docs/content/worldgen-reports-features.mdx#L24), [26](../../docs/content/worldgen-reports-features.mdx#L26), [57](../../docs/content/worldgen-reports-features.mdx#L57), [90](../../docs/content/worldgen-reports-features.mdx#L90), [99](../../docs/content/worldgen-reports-features.mdx#L99), [104](../../docs/content/worldgen-reports-features.mdx#L104), [122](../../docs/content/worldgen-reports-features.mdx#L122), [174](../../docs/content/worldgen-reports-features.mdx#L174), [192](../../docs/content/worldgen-reports-features.mdx#L192))
