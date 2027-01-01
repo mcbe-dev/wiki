@@ -1,6 +1,6 @@
 ---
 title: "규칙: 입력, 버튼, 토글"
-description: "입력, 버튼, 토글 장의 규칙 58개를 판정, 근거 종류, 출처와 함께 적은 표다."
+description: "입력, 버튼, 토글 장의 규칙 60개를 판정, 근거 종류, 출처와 함께 적은 표다."
 sidebar_position: 7
 sources:
   - repo-guide
@@ -70,6 +70,8 @@ sources:
 | INP-56 | 관찰됨 | 모든 컨트롤이 읽는 토글, 슬라이더 관리 속성: `toggle_manager_behavior`는 `default`, `select`, `gather`, `clear` 가운데 하나의 문자열이고, 문자열이 아니면 `JSON UI parse failure - expected a string.` 경고가 난다. `toggle_manage_groups`, `slider_manage_groups`는 문자열 배열, `slider_manager_behavior`는 문자열이다(받는 값 목록은 찾지 못함). `use_last_focus`(기본 거짓)는 같은 공통 파서가 `focus_container`가 참일 때만 읽는다. 그래서 `focus_container` 없는 컨트롤에 두면 `Unknown property [use_last_focus]`로 보고된다. 각 값의 효과는 읽지 않았다. | 코드(바이너리), 실측 | Windows 1.26.70.3 | NB-404, 0x145e57650 (Windows 1.26.70.3), 실측: jui70-kb3 kb31-parse-logs, kb31-known-props (Windows 1.26.70.3, 2026-12-12) |
 | INP-57 | 관찰됨 | 입력을 받는 컨트롤의 컨트롤 단위 입력 속성 기본값: `hover_enabled`, `consume_hover_events`는 true, `always_handle_pointer`, `always_handle_controller_direction`, `always_listen_to_input`, `modal`, `inline_modal`, `prevent_touch_input`, `gamepad_deflection_mode`는 false다. 매핑의 `scope`는 `view`, `global`만 알아듣고 그 밖의 값은 기본(컨트롤러) 범위가 된다. `button_mappings`가 배열이 아니면 로그 없이 무시되고, 배열 안의 객체가 아닌 원소도 건너뛴다. | 코드(바이너리), 실측 | Windows 1.26.70.3 | NB-416, NB-800 (Windows 1.26.70.3), 실측: jui70-kb3 kb31-parse-logs (Windows 1.26.70.3, 2026-12-12) |
 | INP-58 | 관찰됨 | 일반 인벤토리 토글의 `#toggle_state`는 현재 화면에서 읽는 값이다. 같은 `toggle_name`만으로 두 비라디오 토글이 연동되지 않았다. 뷰 바인딩으로 연동한 경우에도 닫고 다시 열면 각각 `toggle_default_state`로 돌아갔다. | 코드(바이너리), 실측 | Windows 1.26.71.1 | Windows 1.26.71.1 바이너리 0x145E58940, native-notes/addon-runtime/retain.md, 실측: trials/addon-runtime/README.md (retain) |
+| INP-59 | 관찰됨 | 상자 화면에서 `global`로 받는 `button.menu_select` -> `button.container_auto_place_one` 매핑은 마우스를 누르는 순간 발동했다. 손을 뗄 때 발동시키려면 항상 보이는 버튼 하나가 `menu_select`를 직접 정한 버튼 ID로 바꾸는 매핑(`mapping_type`과 `scope` 모두 `global`, `consume_event: false`)을 갖고, 칸 버튼은 그 ID를 `global`로 받게 한다. 이때 뗀 순간에 보이는 칸 버튼이 요청을 보냈다. 칸 버튼만 보이고 중계 버튼이 숨어 있으면 아무것도 보내지 않았다. 누른 자리는 `always_listen_to_input: true`인 라디오 토글이 기억하고, 누른 채 움직이는 동안에도 `consume_hover_events: false`인 버튼의 호버 상태가 바뀌므로, 시작 자리를 둘러싼 방향별 버튼의 `hover_control` 안에 칸 버튼을 두면 판을 미는 동작을 네 방향으로 구분할 수 있다. 상자 화면과 가상 창고 화면에서 36번씩 밀어 방향이 모두 맞았고, 움직이지 않은 누름 14번은 무시됐다. 앞선 측정에서는 한 번 민 것이 두 번 들어온 경우가 1번 있어, 스크립트에서 같은 틱의 중복을 합친다. 터치에서는 확인하지 못했다 `{미검증}`. | 실측 | Windows 1.26.71.1 | projects/pocket-2048/ui.mjs (Windows 1.26.71.1, 마우스, 2027-01-01) |
+| INP-60 | 관찰됨 | `button.container_auto_place_one`으로 누름을 받는 메뉴에서, 플레이어 인벤토리로 옮겨진 아이템을 스크립트가 누를 때마다 바로 치우면 이어서 누른 것이 거절될 수 있다. 가상 창고 화면에서 약 0.2초 간격으로 누르자 요청 120개 가운데 7개가 `ItemStackResponse` 상태 50으로 거절됐다. 살펴본 거절된 요청은 받는 칸의 `StackNetworkID`가 바로 앞 요청과 같았다. 옮겨진 아이템을 화면이 열린 동안 받는 칸에 쌓아 두고 닫힐 때 치우자, 가상 창고 화면의 78개와 상자 화면의 79개 요청이 모두 받아들여졌다. | 실측 | Windows 1.26.71.1 | projects/pocket-2048/scripts/main.js, 패킷 기록 (Windows 1.26.71.1 로컬 월드, 2027-01-01) |
 
 ## 제안 규칙
 

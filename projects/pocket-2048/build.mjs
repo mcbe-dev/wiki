@@ -3,15 +3,16 @@ import {fileURLToPath} from "node:url";
 import {zipSync} from "fflate";
 import {drawAll} from "./art.mjs";
 import {dictionary,locales} from "./languages.mjs";
-import {slotCount} from "./scripts/layout.js";
+import {screenBox} from "./scripts/layout.js";
 import {writeUI} from "./ui.mjs";
 import {level} from "../starwell/world.mjs";
 
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
 export const version=[1,2,0];
 const base="Pocket2048-"+version.join(".");
-const uuid={bp:"00b4b9d8-ad2f-4e88-b0a9-737da06cdee1",rp:"372be40a-8641-4d63-8b85-ed2d0055ed43",starter:"22fc22e9-f4cd-4764-949d-be05531a554f"};
-const script={module_name:"@minecraft/server",version:"2.12.0"};
+const uuid={bp:"00b4b9d8-ad2f-4e88-b0a9-737da06cdee1",rp:"372be40a-8641-4d63-8b85-ed2d0055ed43",starter:"22fc22e9-f4cd-4764-949d-be05531a554f",
+  bridge:"7c667db3-bfa5-4e1f-b7f0-a98f3cb812c1"};
+const script={module_name:"@minecraft/server",version:"2.12.0"},betaScript={module_name:"@minecraft/server",version:"2.13.0-beta"};
 const write=(name,body)=>{
   fs.mkdirSync("build/"+name.slice(0,name.lastIndexOf("/")),{recursive:true});
   fs.writeFileSync("build/"+name,typeof body==="string" ? body : JSON.stringify(body,null,2)+"\n");
@@ -32,18 +33,23 @@ write("starter/manifest.json",{format_version:2,header:{...header(uuid.starter),
 write("starter/scripts/main.js",fs.readFileSync("starter.js","utf8"));
 for(const name of fs.readdirSync("scripts")) write("bp/scripts/"+name,fs.readFileSync("scripts/"+name,"utf8"));
 write("bp/scripts/dictionary.js","export default "+JSON.stringify(dictionary,null,2)+";\n");
+write("bridge/manifest.json",{format_version:2,header:{...header(uuid.bridge),name:"Pocket 2048 · Virtual Container",
+  description:"Opens the screen without an entity. Needs the Beta APIs experiment."},
+  modules:[{type:"data",uuid:"cb71ef34-7aeb-4956-bf06-9f947553ce88",version},
+    {type:"script",language:"javascript",uuid:"95532e5d-0c2c-49cd-a48a-b518ec8a44f5",entry:"scripts/main.js",version}],
+  dependencies:[{uuid:uuid.bp,version},betaScript],metadata:{authors:["PresentKim"],license:"MIT",url:"https://wiki.mcbe.dev/en/projects/pocket-2048/"}});
+write("bridge/scripts/main.js",fs.readFileSync("virtual.js","utf8"));
+write("bridge/scripts/deck.js",fs.readFileSync("scripts/deck.js","utf8"));
 
-write("bp/items/console.json",{format_version:"1.21.90","minecraft:item":{
+const consoleItem=extra=>({format_version:"1.21.90","minecraft:item":{
   description:{identifier:"pocket2048:console",menu_category:{category:"items"}},
-  components:{"minecraft:icon":"pocket2048_console","minecraft:display_name":{value:"pocket2048.item"},"minecraft:max_stack_size":64}
+  components:{"minecraft:icon":"pocket2048_console","minecraft:display_name":{value:"pocket2048.item"},"minecraft:max_stack_size":64,...extra}
 }});
+write("bp/items/console.json",consoleItem());
+write("bridge/items/console.json",consoleItem({"minecraft:interact_button":"action.interact.opencontainer"}));
 write("bp/items/label.json",{format_version:"1.21.90","minecraft:item":{
   description:{identifier:"pocket2048:label",menu_category:{category:"none"}},
   components:{"minecraft:icon":"pocket2048_console","minecraft:max_stack_size":1}
-}});
-write("bp/items/drag.json",{format_version:"1.21.90","minecraft:item":{
-  description:{identifier:"pocket2048:drag",menu_category:{category:"none"}},
-  components:{"minecraft:icon":"pocket2048_console","minecraft:max_stack_size":64}
 }});
 write("bp/recipes/console.json",{format_version:"1.20.10","minecraft:recipe_shaped":{
   description:{identifier:"pocket2048:console"},tags:["crafting_table"],
@@ -53,8 +59,8 @@ write("bp/recipes/console.json",{format_version:"1.20.10","minecraft:recipe_shap
 write("bp/entities/screen.json",{format_version:"1.21.90","minecraft:entity":{
   description:{identifier:"pocket2048:screen",is_spawnable:false,is_summonable:true},
   components:{
-    "minecraft:inventory":{container_type:"container",inventory_size:slotCount,private:false,can_be_siphoned_from:false},
-    "minecraft:collision_box":{width:.8,height:.8},
+    "minecraft:inventory":{container_type:"container",inventory_size:90,private:false,can_be_siphoned_from:false},
+    "minecraft:collision_box":{width:screenBox,height:screenBox},
     "minecraft:physics":{has_gravity:false,has_collision:false},
     "minecraft:pushable":{is_pushable:false,is_pushable_by_piston:false},
     "minecraft:damage_sensor":{triggers:{cause:"all",deals_damage:"no"}},
@@ -88,10 +94,13 @@ const pack=(name,files)=>{
   fs.writeFileSync("build/"+name,bytes);
   console.log(name,bytes.length,"bytes");
 };
-pack(base+".mcaddon",{...collect("bp","Pocket2048_BP/"),...collect("rp","Pocket2048_RP/")});
+pack(base+".mcaddon",{...collect("bp","Pocket2048_BP/"),...collect("rp","Pocket2048_RP/"),...collect("bridge","Pocket2048_Virtual_BP/")});
 const list=ids=>Buffer.from(JSON.stringify(ids.map(pack_id=>({pack_id,version}))));
-pack(base+".mcworld",{
-  "level.dat":level("Pocket 2048"),"levelname.txt":Buffer.from("Pocket 2048"),"db/":new Uint8Array(),
-  "world_behavior_packs.json":list([uuid.bp,uuid.starter]),"world_resource_packs.json":list([uuid.rp]),
-  ...collect("bp","behavior_packs/Pocket2048/"),...collect("starter","behavior_packs/Pocket2048Starter/"),...collect("rp","resource_packs/Pocket2048/")
+const world=(title,beta)=>({
+  "level.dat":level(title,beta),"levelname.txt":Buffer.from(title),"db/":new Uint8Array(),
+  "world_behavior_packs.json":list([...(beta ? [uuid.bridge] : []),uuid.bp,uuid.starter]),"world_resource_packs.json":list([uuid.rp]),
+  ...collect("bp","behavior_packs/Pocket2048/"),...collect("starter","behavior_packs/Pocket2048Starter/"),...collect("rp","resource_packs/Pocket2048/"),
+  ...(beta ? collect("bridge","behavior_packs/Pocket2048Virtual/") : {})
 });
+pack(base+"-beta.mcworld",world("Pocket 2048",true));
+pack(base+"-stable.mcworld",world("Pocket 2048 · Stable",false));

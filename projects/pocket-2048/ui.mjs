@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import {maxExp} from "./scripts/rules.js";
-import {columns} from "./scripts/swipe.js";
-import {blockTextures,boardAt,boardSize,buttonSlot,cellOf,dragBase,dragCells,finals,items,movers,sizes,slots,themes,windowSize} from "./scripts/layout.js";
+import {blockTextures,boardAt,boardSize,buttonSlot,cellOf,fields,filler,items,moverWidth,screenTitle,sizes,themes,windowSize} from "./scripts/layout.js";
 
 const ns="pocket2048";
-export const screenTitle="§b§p§2§0§4§8";
 const ref=id=>"@"+ns+"."+id;
 const corner={anchor_from:"top_left",anchor_to:"top_left"};
 const full=["100%","100%"];
@@ -21,20 +19,23 @@ const label=(text,x,y,w,{color=white,scale=.9,align="center",layer=4,font}={})=>
 
 const raw={binding_type:"collection",binding_collection_name:"container_items",binding_name:"#hover_text",binding_condition:"always"};
 const view=(source_property_name,target_property_name,extra={})=>({binding_type:"view",source_property_name,target_property_name,binding_condition:"always",...extra});
-const clean="(#hover_text - '§o' - '§f' - '§r')";
+const name=view("(#hover_text - '§o' - '§f' - '§r')","#name");
+const first=bytes=>"('%."+bytes+"s' * #name)";
+const part=(id,target,wrap=value=>value,head="")=>[raw,name,view(wrap("("+head+first(fields[id].end)+" - "+first(fields[id].start)+" - '"+filler+"')"),target)];
 const cell=(slot,x,y,w,h,node,layer=3)=>({type:"stack_panel",...place(x,y,w,h,layer),collection_name:"container_items",
   controls:[{cell:{...node,collection_index:slot}}]});
-const live=(id,x,y,w,style={})=>cell(slots[id],x,y,w,10,{...label("#text",0,0,w,{...style,layer:1}),
-  bindings:[raw,view("(('§r' + #hover_text) - '§o' - '§f')","#text")]},style.layer ?? 4);
-const when=(id,value,x,y,w,h,list,layer=3)=>cell(slots[id],x,y,w,h,{...panel(0,0,w,h,list),visible:false,
-  bindings:[raw,view("(('x' + "+clean+") = 'x"+value+"')","#visible")]},layer);
+const live=(id,x,y,w,style={})=>cell(fields[id].slot,x,y,w,10,{...label("#text",0,0,w,{...style,layer:1}),
+  bindings:part(id,"#text",value=>value,"'§r' + ")},style.layer ?? 4);
+const when=(id,value,x,y,w,h,list,layer=3)=>cell(fields[id].slot,x,y,w,h,{...panel(0,0,w,h,list),visible:false,
+  bindings:part(id,"#visible",found=>"(('x' + "+found+") = 'x"+value+"')")},layer);
 
+const details={binding_type:"collection_details",binding_collection_name:"container_items"};
 const send=(from,mode)=>({from_button_id:"button."+from,to_button_id:"button.container_auto_place_one",mapping_type:mode,consume_event:true});
 const press=(id,x,y,w,h,face,keys=[],layer=6)=>cell(buttonSlot(id),x,y,w,h,{
-  type:"button",...place(0,0,w,h,1),focus_enabled:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
+  type:"button",...place(0,0,w,h,1),focus_enabled:false,consume_hover_events:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
   sound_name:"random.click",sound_volume:.35,sound_pitch:1.2,
-  bindings:[{binding_type:"collection_details",binding_collection_name:"container_items"}],
-  button_mappings:[send("menu_select","pressed"),...keys.map(key=>send(key,"global"))],
+  bindings:[details],
+  button_mappings:[{...send("menu_select","pressed"),consume_event:false},...keys.map(key=>send(key,"global"))],
   controls:["rest","hover","press"].map(state=>({[state]:panel(0,0,w,h,face(state))}))
 },layer);
 const raised=(kind,w,h,content)=>state=>[plate(kind+"_"+state,0,0,w,h),panel(0,state==="press" ? 2 : 0,w,h-3,content(state),3)];
@@ -66,8 +67,9 @@ const tileArt=(size,anims,layer=1)=>{
 };
 
 const largest=size=>size===3 ? 11 : maxExp;
-function cellFactory(name,size,step,choices) {
-  const id=name+size,control_ids={},property_bag={"#k":[]};
+function cellFactory(kind,size,step,choices) {
+  const id=kind+size,control_ids={},moving=kind==="mover",tag=key=>"#k"+(moving ? key.padEnd(moverWidth,filler) : key);
+  const property_bag={"#k":[],[tag("")]:[]};
   for(const [code,node] of Object.entries(choices)) {
     const base=id+"_"+code;
     ui[base]={type:"panel",size:[step,step],...node};
@@ -76,12 +78,12 @@ function cellFactory(name,size,step,choices) {
       for(const side of "ab") {
         const key=code+side+exp;
         control_ids[key]=ref(base+"_"+exp);
-        property_bag["#k"+key]=[key];
+        property_bag[tag(key)]=[key];
       }
     }
   }
-  ui[id]={type:"stack_panel",size:[step,step],factory:{name:ns+"_"+id,control_ids,factory_variables:["$theme"]},property_bag,bindings:[raw,
-    view("('#k' + "+clean+")","#collection_length")]};
+  ui[id]={type:"stack_panel",size:[step,step],factory:{name:ns+"_"+id,control_ids,factory_variables:["$theme"]},property_bag,bindings:[raw,name,
+    view("('#k' + "+(moving ? first(moverWidth) : "(#name - "+first(moverWidth)+")")+")","#collection_length")]};
 }
 for(const size of sizes) {
   const step=cellOf[size],w=step-2,big=w+Math.round(w*.18);
@@ -113,23 +115,22 @@ for(const size of sizes) {
   cellFactory("final",size,step,settled);
 
   const pad=Math.floor((boardSize-step*size)/2);
-  const layerOf=(name,base,layer)=>panel(pad,pad,step*size,step*size,Array.from({length:size*size},(_,i)=>({
+  const layerOf=(kind,layer)=>panel(pad,pad,step*size,step*size,Array.from({length:size*size},(_,i)=>({
     type:"stack_panel",...place(i%size*step,Math.floor(i/size)*step,step,step,1),collection_name:"container_items",
-    controls:[{["cell"+ref(name+size)]:{collection_index:base+i}}]
+    controls:[{["cell"+ref(kind+size)]:{collection_index:i}}]
   })),layer);
-  ui["board"+size]=panel(0,0,boardSize,boardSize,[art("board"+size,0,0,boardSize,boardSize),
-    layerOf("mover",movers,5),layerOf("final",finals,10)]);
+  ui["board"+size]=panel(0,0,boardSize,boardSize,[art("board"+size,0,0,boardSize,boardSize),layerOf("mover",5),layerOf("final",10)]);
   for(const theme of themes) ui["board_"+theme+size+ref("board"+size)]={$theme:theme};
 }
 
-function swap(id,name,choices,x,y,w,h,layer) {
+function swap(id,kind,choices,x,y,w,h,layer) {
   const control_ids={},property_bag={"#p":[]};
   for(const [key,target] of Object.entries(choices)) {
     property_bag["#p"+key]=target ? [key] : [];
     if(target) control_ids[key]=ref(target);
   }
-  return cell(slots[id],x,y,w,h,{type:"stack_panel",size:[w,h],factory:{name:ns+"_"+name,control_ids},property_bag,
-    bindings:[raw,view(clean,"#key"),view("('#p' + #key)","#collection_length")]},layer);
+  return cell(fields[id].slot,x,y,w,h,{type:"stack_panel",size:[w,h],factory:{name:ns+"_"+kind,control_ids},property_bag,
+    bindings:part(id,"#collection_length",key=>"('#p' + "+key+")")},layer);
 }
 
 ui.gain_a=ui.gain_b={type:"panel",size:[77,10],controls:named([{...panel(0,0,77,10,[live("gain",0,0,77,{color:green,scale:.8})]),
@@ -145,26 +146,48 @@ function pad(x,y,keys) {
     return press(dir,x+a*side,y+b*side,side-1,side-1,raised("general",side-1,side-1,iconFace(name,side-1,side-1,w,h,ink)),keys ? [arrowKeys[dir]] : []);
   });
 }
-const dragStep=Math.floor(boardSize/columns);
-const dragCell=i=>cell(dragBase+i,boardX+1+i%columns*dragStep,boardY+1+Math.floor(i/columns)*dragStep,dragStep,dragStep,{
-  type:"button",...place(0,0,dragStep,dragStep,1),focus_enabled:false,default_control:"a",hover_control:"a",pressed_control:"a",
-  bindings:[{binding_type:"collection_details",binding_collection_name:"container_items"}],
-  button_mappings:[{from_button_id:"button.menu_select",to_button_id:"button.container_take_half_place_one",mapping_type:"pressed"},
-    ...["shape_drawing","container_slot_hovered"].map(id=>({to_button_id:"button."+id,mapping_type:"pressed"}))],
-  controls:[{a:{type:"panel",size:full}}]
-},14);
+const startsPerRow=5,startStep=30,reach=[0,10,24,50,400];
+const blank={a:{type:"panel",size:full}},idle={focus_enabled:false,consume_hover_events:false,default_control:"a",hover_control:"a",pressed_control:"a"};
+const everywhere=(from,to,extra)=>({from_button_id:"button."+from,to_button_id:"button."+to,mapping_type:"global",consume_event:false,...extra});
+// Wiki rule INP-59: a mouse triggers a global menu_select mapping on the press and its relayed button id on the release.
+const relay=everywhere("menu_select","pocket2048_release",{scope:"global"});
+for(const dir of "UDLR") ui["area_"+dir]={type:"button",...corner,...idle,hover_control:"b",pressed_control:"b",button_mappings:[],
+  controls:[blank,{b:panel(0,0,...full,[["$touch","pocket2048_release"],["(not $touch)","menu_select"]].map(([ignored,from])=>
+    cell(buttonSlot(dir),0,0,...full,{type:"button",ignored,...place(0,0,...full,1),...idle,bindings:[details],
+      button_mappings:[everywhere(from,"container_auto_place_one")],controls:[blank]},1)))}]};
+const start=(i,x,y,w,h)=>({["from"+i]:{type:"toggle",...place(x,y,w,h,1),toggle_name:"pocket2048_from",radio_toggle_group:true,toggle_group_forced_index:i,
+  toggle_group_default_selected:-1,toggle_default_state:false,focus_enabled:false,enable_directional_toggling:false,always_listen_to_input:true,consume_hover_events:false,
+  checked_control:"a",unchecked_control:"a",checked_hover_control:"a",unchecked_hover_control:"a",
+  button_mappings:[{from_button_id:"button.menu_select",to_button_id:"button.menu_select",mapping_type:"pressed",consume_event:false}],controls:[blank]}});
+function area(dir,left,top,right,bottom) {
+  const x=Math.max(left,0),y=Math.max(top,0),w=Math.min(right,windowW)-x,h=Math.min(bottom,windowH)-y;
+  return w<1 || h<1 ? [] : [[dir,{size:[w,h],offset:[x,y]}]];
+}
+const squares=Array.from({length:startsPerRow**2},(_,i)=>[boardX+1+i%startsPerRow*startStep,boardY+1+Math.floor(i/startsPerRow)*startStep]);
+const around=([x,y],i)=>({["around"+i]:{type:"panel",...place(0,0,windowW,windowH,1),controls:reach.slice(1).flatMap((far,k)=>{
+  const near=reach[k],X=x+startStep,Y=y+startStep;
+  return [...area("R",X+near,y-near,X+far,Y+near),...area("L",x-far,y-near,x-near,Y+near),
+    ...area("D",x-near,Y+near,X+near,Y+far),...area("U",x-near,y-far,X+near,y-near)];
+}).map(([dir,rect],n)=>({["n"+n+ref("area_"+dir)]:rect})),visible:false,bindings:[view("#toggle_state","#visible",{source_control_name:"from"+i})]}});
+const edgeX=boardX+boardSize,edgeY=boardY+boardSize;
+const outside=[[0,0,windowW,boardY],[0,edgeY,windowW,windowH-edgeY],[0,boardY,boardX,boardSize],[edgeX,boardY,windowW-edgeX,boardSize]];
+const swipe={type:"panel",size:windowSize,controls:[
+  ...squares.map(([x,y],i)=>start(i,x,y,startStep,startStep)),...outside.map((rect,i)=>start(squares.length+i,...rect)),
+  {relay:{type:"button",ignored:"$touch",size:[1,1],...idle,button_mappings:[relay],controls:[blank]}},
+  ...squares.map(around)
+]};
 const stat=(id,x,y,title,color=white)=>[plate("well",x,y,77,31,2),label(ns+"."+title,x,y+5,77,{color:dim,scale:.75}),
   live(id,x,y+15,77,{color,scale:1.15})];
-const progress=(x,y,w)=>[box([.1,.1,.105],x,y,w,3,4),cell(slots.bar,x,y,w,3,{type:"image",texture:"textures/ui/White",color:gold,size:[w,3],...corner,
-  clip_direction:"left",clip_pixelperfect:false,bindings:[raw,view("(("+clean+" - 0) * .01)","#clip_ratio")]},5)];
+const progress=(x,y,w)=>[box([.1,.1,.105],x,y,w,3,4),cell(fields.bar.slot,x,y,w,3,{type:"image",texture:"textures/ui/White",color:gold,size:[w,3],...corner,
+  clip_direction:"left",clip_pixelperfect:false,bindings:part("bar","#clip_ratio",percent=>"(("+percent+" - 0) * .01)")},5)];
 
 const closeKeys=[["menu_select","pressed"],["menu_cancel","global"],["menu_inventory_cancel","global"]].map(([from,mapping_type])=>({from_button_id:"button."+from,to_button_id:"button.menu_exit",mapping_type}));
 const titleBar=[
   plate("bar",0,0,windowW,21,2),
   {...label("2048",8,4,60,{color:gold,scale:1,align:"left",font:"MinecraftTen"})},
   live("label",80,6,170,{color:soft}),
-  press("menu",windowW-71,2,46,17,raised("dark",46,17,()=>[art("menu",5,3,8,7,1),label(ns+".menu",14,3,30,{scale:.8,layer:1})]),["menu_tab_right"]),
-  {type:"button",...place(windowW-23,2,21,17,6),focus_enabled:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
+  press("menu",windowW-71,2,46,17,raised("dark",46,17,()=>[art("menu",5,3,8,7,1),label(ns+".menu",14,3,30,{scale:.8,layer:1})]),["menu_tab_right"],20),
+  {type:"button",...place(windowW-23,2,21,17,20),focus_enabled:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
     button_mappings:closeKeys,controls:["rest","hover","press"].map(state=>({[state]:panel(0,0,21,17,
       raised(state==="rest" ? "dark" : "red",21,17,iconFace("close",21,17,9,9,white))(state))}))}
 ];
@@ -177,8 +200,7 @@ const play=[
   ...pad(6,96,true),...pad(247,96,false),
   press("ok",0,0,1,1,()=>[],["menu_ok"]),
   swap("size","board",Object.fromEntries(themes.flatMap(id=>sizes.map(s=>[id+s,"board_"+id+s]))),boardX,boardY,boardSize,boardSize,3),
-  ...Array.from({length:dragCells},(_,i)=>dragCell(i)),
-  when("hint",1,boardX+6,boardY+Math.floor(boardSize/2)-10,boardSize-12,20,[box([.07,.07,.075],0,0,boardSize-12,20,1,.9),label(ns+".drag",0,6,boardSize-12,{scale:.8,layer:2})],15),
+  when("view","play",0,0,windowW,windowH,[swipe],1),
   live("note",60,181,210,{color:soft,scale:.85})
 ];
 
@@ -220,12 +242,12 @@ ui.records=arrive([
     live("rank"+i,264,77+17*i,50,{align:"right",scale:.8,color:i ? white : gold})]),
   ...choice("back",items.records.back,"general",middle(ns+".back",100,22,ink))
 ]);
-const picture=(slot,source,layer)=>cell(slots[slot],boardX+(boardSize-35)/2,boardY+38,35,35,{type:"image",size:[35,35],...corner,texture:"textures/pocket2048/ore4_1",
-  bindings:[raw,view(source,"#texture"),view("(not ("+clean+" = ''))","#visible")]},layer);
+const picture=(id,wrap,layer)=>cell(fields[id].slot,boardX+(boardSize-35)/2,boardY+38,35,35,{type:"image",size:[35,35],...corner,texture:"textures/pocket2048/ore4_1",
+  bindings:[...part(id,"#texture",wrap),...part(id,"#visible",path=>"(not ("+path+" = ''))").slice(2)]},layer);
 ui.dialog=arrive([
   box([.07,.07,.075],boardX+1,boardY+1,boardSize-2,boardSize-2,2,.94),blocker(boardX,boardY,boardSize,boardSize),
   live("title",boardX,boardY+19,boardSize,{color:gold,scale:1.15}),
-  picture("block",clean,5),picture("tile","('textures/pocket2048/' + "+clean+")",6),
+  picture("block",path=>path,5),picture("tile",path=>"('textures/pocket2048/' + "+path+")",6),
   live("lineA",boardX,boardY+82,boardSize,{scale:1}),live("lineB",boardX,boardY+97,boardSize,{color:soft,scale:.8}),
   ...choice("first",items.dialog.first,"green",()=>[]),...choice("second",items.dialog.second,"general",()=>[]),
   live("actA",items.dialog.first[0],items.dialog.first[1]+7,66,{scale:.8,layer:11}),
@@ -248,11 +270,31 @@ ui.overlay={type:"panel",size:full,layer:1,$title:"$container_title",controls:[{
 
 const insert=(array_name,value)=>({modifications:[{array_name,operation:"insert_back",value:[value]}]});
 const hide=insert("bindings",view("#entity_ui_vanilla_visible","#visible",{source_control_name:"entity_ui_hide_vanilla"}));
-const inject=insert("controls",{["pocket2048_overlay"+ref("overlay")]:{}});
+const inject=target=>insert("controls",{["pocket2048_overlay"+ref(target)]:{}});
+
+function virtualCopy() {
+  const nameOf=key=>key.split("@")[0],texts=Object.entries(ui).filter(([key])=>key!=="namespace").map(([key,body])=>[key,JSON.stringify({[key]:body})]);
+  const used=new Set(),uses=text=>text.includes('"container_items"') || [...text.matchAll(/@pocket2048\.(\w+)/g)].some(([,id])=>used.has(id));
+  let size;
+  do {
+    size=used.size;
+    for(const [key,text] of texts) if(uses(text)) used.add(nameOf(key));
+  } while(used.size>size);
+  const swapped=text=>text.replaceAll('"container_items"','"virtual_container_items"').replace(/@pocket2048\.(\w+)/g,(all,id)=>used.has(id) ? ref("v_"+id) : all)
+    .replaceAll('"maximum_grid_items":27','"maximum_grid_items":54');
+  return Object.assign({},...texts.filter(([key])=>used.has(nameOf(key))).map(([key,text])=>{
+    const [[copied,body]]=Object.entries(JSON.parse(swapped(text)));
+    return {["v_"+copied]:body};
+  }));
+}
+Object.assign(ui,virtualCopy());
+
 export const files={
   pocket2048:ui,
-  chest_screen:{namespace:"chest",small_chest_panel:inject,"small_chest_panel/root_panel":hide},
-  pocket_containers:{namespace:"pocket_containers",panel:inject,header_area:hide,background_panel:hide,half_screen:hide},
+  chest_screen:{namespace:"chest",small_chest_panel:inject("overlay"),"small_chest_panel/root_panel":hide},
+  pocket_containers:{namespace:"pocket_containers",panel:inject("overlay"),header_area:hide,background_panel:hide,half_screen:hide},
+  virtual_container_screen:{namespace:"virtual_container",desktop_panel:inject("v_overlay"),"desktop_panel/root_panel":hide,
+    pocket_panel:inject("v_overlay"),pocket_header_area:hide,pocket_background_panel:hide,pocket_half_screen:hide},
   _ui_defs:{ui_defs:["ui/pocket2048.json"]}
 };
 export function writeUI() {

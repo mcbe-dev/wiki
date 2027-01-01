@@ -1,5 +1,4 @@
-import {columns} from "./swipe.js";
-
+export const screenTitle="§b§p§2§0§4§8",screenBox=2;
 export const windowSize=[330,200];
 export const boardAt=[89,24];
 export const boardSize=152;
@@ -9,15 +8,6 @@ export const sizes=Object.keys(cellOf).map(Number);
 export const themes=["ore","blocks","retro"];
 export const blockTextures=["dirt","planks_oak","cobblestone","coal_ore","iron_ore","copper_block","iron_block","lapis_block","redstone_block",
   "gold_block","diamond_block","emerald_block","amethyst_block","netherite_block","prismarine_dark","beacon","crying_obsidian"].map(name=>"textures/blocks/"+name);
-
-const ids=["size","score","best","gain","label","goal","bar","undos","note","view","cursor",
-  "title","lineA","lineB","actA","actB","tile",
-  "name0","name1","name2","name3","info0","info1","info2","info3","active","sound","theme",
-  "stat0","stat1","stat2","stat3","stat4","stat5",
-  "who0","who1","who2","who3","who4","rank0","rank1","rank2","rank3","rank4","tab","gainSide","block","hint","pulse"];
-export const movers=0;
-export const finals=25;
-export const slots=Object.fromEntries(ids.map((id,i)=>[id,50+i]));
 
 const column=(list,x,y,w,h,step)=>list.map((id,i)=>[id,[x,y+i*step,w,h]]);
 export const items={
@@ -32,12 +22,72 @@ export const items={
   ]),
   dialog:{first:[97,145,66,24],second:[167,145,66,24]}
 };
-export const actions=["U","D","L","R","undo","new","menu","ok",...Object.values(items).flatMap(v=>Object.keys(v))];
-export const buttonBase=50+ids.length;
-export const buttonSlot=id=>buttonBase+actions.indexOf(id);
-export const dragBase=buttonBase+actions.length;
-export const dragCells=columns*columns;
-export const slotCount=dragBase+dragCells;
+export const panelOf=view=>["over","win","restart"].includes(view) ? "dialog" : view;
+
+// A virtual container holds at most 54 slots: panels share button slots, and one slot name carries several texts.
+export const cellCount=25,moverWidth=5;
+const common=["U","D","L","R","undo","new","menu","ok"];
+const panels=Object.values(items).map(panel=>Object.keys(panel));
+export const buttonBase=cellCount,buttonCount=common.length+Math.max(...panels.map(ids=>ids.length));
+export function buttonSlot(id) {
+  const index=common.includes(id) ? common.indexOf(id) : common.length+Math.max(...panels.map(ids=>ids.indexOf(id)));
+  if(index<common.length && !common.includes(id)) throw Error("Unknown button "+id);
+  return buttonBase+index;
+}
+export const actionAt=(index,view)=>common[index] ?? Object.keys(items[panelOf(view)] ?? {})[index-common.length];
+
+const numbered=(widths,i)=>Object.fromEntries(Object.entries(widths).map(([id,width])=>[id+i,width]));
+const info={name:32,info:90},row={who:64,rank:12,stat:12};
+const layouts=[
+  {any:{size:8}},
+  {any:{view:8}},
+  {any:{gainSide:1,gain:12}},
+  {any:{score:12,best:12,goal:8,bar:3,undos:1}},
+  {any:{label:40,note:130}},
+  {any:{cursor:8,active:8,theme:8,tab:8,pulse:3}},
+  {menu:numbered(info,0),records:numbered(row,0),dialog:{title:60,tile:12,block:40}},
+  {menu:numbered(info,1),records:numbered(row,1),dialog:{lineA:60,lineB:90}},
+  {menu:numbered(info,2),records:numbered(row,2),dialog:{actA:40,actB:40}},
+  {menu:numbered(info,3),records:numbered(row,3)},
+  {menu:{sound:40},records:{...numbered(row,4),stat5:12}}
+];
+const textBase=buttonBase+buttonCount;
+export const slotCount=textBase+layouts.length;
+export const lead="`",filler="~";
+export const fields={};
+layouts.forEach((byPanel,i)=>{
+  for(const widths of Object.values(byPanel)) {
+    let start=lead.length;
+    for(const [id,width] of Object.entries(widths)) {
+      fields[id]={slot:textBase+i,start,end:start+width};
+      start+=width;
+    }
+  }
+});
+
+const bytesOf=char=>{
+  const code=char.codePointAt(0);
+  return code<0x80 ? 1 : code<0x800 ? 2 : code<0x10000 ? 3 : 4;
+};
+export function fit(text,width) {
+  let used=0,out="";
+  for(const char of text) {
+    const bytes=bytesOf(char);
+    if(used+bytes>width) break;
+    used+=bytes;
+    out+=char;
+  }
+  return out+filler.repeat(width-used);
+}
+export function pack({panel,texts,movers,finals}) {
+  const entries=[];
+  for(let i=0;i<cellCount;i++) entries.push([i,movers[i] || finals[i] ? (movers[i] ?? "").padEnd(moverWidth,filler)+(finals[i] ?? "") : null]);
+  layouts.forEach((byPanel,i)=>{
+    const widths=Object.entries(byPanel.any ?? byPanel[panel] ?? {});
+    entries.push([textBase+i,widths.some(([id])=>texts[id]!==undefined) ? lead+widths.map(([id,width])=>fit(texts[id] ?? "",width)).join("") : null]);
+  });
+  return entries;
+}
 
 export function neighbour(view,from,dir) {
   const all=items[view],[x,y,w,h]=all[from];

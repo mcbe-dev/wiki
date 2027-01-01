@@ -1,5 +1,5 @@
 import {canMove,create,daySeed,dayOf,modeIds,modes,slide,undo,validGame} from "./rules.js";
-import {blockTextures,finals,items,movers,neighbour,slots,themes} from "./layout.js";
+import {blockTextures,items,neighbour,panelOf,themes} from "./layout.js";
 
 const noteMs=3500;
 const sounds={L:"slide",R:"slide",U:"slide",D:"slide"};
@@ -39,7 +39,7 @@ export function rank(ranks,player,game) {
 
 export function open(data,t,ranks,player,now,random=Math.random) {
   const app={data,t,ranks,player,random,view:"play",cursor:"",parity:0,gain:"",gainSide:0,note:"",noteUntil:0,tab:data.mode,
-    cells:null,ranked:false,hint:true};
+    cells:null,ranked:false};
   enter(app,data.mode,now);
   if(!Object.values(data.stats).some(s=>s.moves)) say(app,"hint",now,15000);
   return app;
@@ -91,13 +91,11 @@ function show(app,view) {
   app.view=view;
   app.cursor=starts[view]?.(app) ?? "";
 }
-const panelOf=view=>["over","win","restart"].includes(view) ? "dialog" : view;
 
 function play(app,dir,now) {
   const game=current(app),{data}=app,size=modes[game.mode].size;
   const move=slide(game,dir);
   app.parity^=1;
-  app.hint=false;
   if(!move) {
     app.cells={movers:game.board.map(()=>null),finals:game.board.map(v=>v ? [dir.toLowerCase(),0,v] : null)};
     return ["blocked"];
@@ -199,15 +197,9 @@ export function press(app,id,now) {
 const group=n=>String(n).replace(/\B(?=(\d{3})+$)/g,",");
 export function frame(app,now) {
   const {data,t,view,parity}=app,game=current(app),{size,goal}=modes[game.mode],panel=panelOf(view);
-  const out={};
-  const set=(id,value)=>{ out[slots[id]]=value===null ? null : String(value); };
-  const side="ab"[parity];
-  for(let i=0;i<25;i++) {
-    for(const [base,list] of [[movers,app.cells.movers],[finals,app.cells.finals]]) {
-      const cell=list[i];
-      out[base+i]=cell ? cell[0]+cell[1]+side+cell[2] : null;
-    }
-  }
+  const texts={};
+  const set=(id,value)=>{ if(value!==null) texts[id]=String(value); };
+  const side="ab"[parity],code=cell=>cell ? cell[0]+cell[1]+side+cell[2] : null;
   const target=game.top>=goal ? Math.min(17,game.top+1) : goal,high=best(app);
   set("size",data.theme+size);
   set("score",group(game.score));
@@ -218,7 +210,6 @@ export function frame(app,now) {
   set("goal",2**target);
   set("bar",100-Math.round(game.top/target*100));
   set("undos",game.undos);
-  set("hint",app.hint && view==="play" ? 1 : null);
   set("note",now<app.noteUntil ? app.note : game.mode==="daily" ? t("note.day",game.day) : t("note.moves",group(game.moves)));
   set("view",panel);
   set("cursor",app.cursor || "none");
@@ -251,5 +242,5 @@ export function frame(app,now) {
     set("actA",t({over:"act.new",win:"act.go",restart:"act.new"}[view]));
     set("actB",view==="over" && game.undos ? t("act.undo",game.undos) : t({over:"act.menu",win:"act.new",restart:"act.cancel"}[view]));
   }
-  return out;
+  return {panel,texts,movers:app.cells.movers.map(code),finals:app.cells.finals.map(code)};
 }

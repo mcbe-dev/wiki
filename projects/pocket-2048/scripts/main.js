@@ -1,31 +1,25 @@
-import {ItemStack,system,world} from "@minecraft/server";
+import {ScriptEventSource,system,world} from "@minecraft/server";
 import dictionary from "./dictionary.js";
 import {frame,open,press,read,readRanks,submit} from "./app.js";
-import {actions,buttonBase,dragBase,dragCells,slots} from "./layout.js";
-import {cross,heading,stale,touch} from "./swipe.js";
+import {label,launcher,stock} from "./deck.js";
+import {box,boxHost,bridgeHost,fromBridge,toBridge} from "./hosts.js";
+import {actionAt,pack} from "./layout.js";
 import {translator} from "./translate.js";
 
-const launcher="pocket2048:console",label="pocket2048:label",drag="pocket2048:drag",box="pocket2048:screen";
-const internal=[label,drag],dragStock=32;
-const screenTitle="§b§p§2§0§4§8";
-const saveKey="pocket2048:save",rankKey="pocket2048:ranks";
-const stock=32;
+const saveKey="pocket2048:save",rankKey="pocket2048:ranks",extraKey="pocket2048:extra";
 const queueLimit=4;
-const sessions=new Map(),owed=new Map();
-let ranks;
+const sessions=new Map(),owed=new Map(),refused=new Set();
+let ranks,bridged=false;
 
 const bag=entity=>entity.getComponent("minecraft:inventory")?.container;
 const slotsOf=container=>Array.from({length:container.size},(_,i)=>container.getSlot(i));
 const consoles=slot=>slot.hasItem() && slot.typeId===launcher ? slot.amount : 0;
-const census=container=>slotsOf(container).map(consoles);
+const census=player=>slotsOf(bag(player)).map(consoles);
 const alive=entity=>entity.isValid && entity.getComponent("minecraft:health")?.currentValue>0;
+const usesBridge=player=>bridged && !refused.has(player.id);
 function inHand(player) {
   const item=bag(player)?.getItem(player.selectedSlotIndex);
   return item?.typeId===launcher ? item : null;
-}
-function spot(player) {
-  const eye=player.getHeadLocation(),view=player.getViewDirection();
-  return {x:eye.x+view.x*1.2,y:eye.y+view.y*1.2-.4,z:eye.z+view.z*1.2};
 }
 function take(player,count,before=[]) {
   const container=bag(player);
@@ -39,96 +33,35 @@ function take(player,count,before=[]) {
   return count;
 }
 function owe(id,count) {
-  if(count) owed.set(id,count);
-  else owed.delete(id);
+  if(count) owed.set(id,(owed.get(id) ?? 0)+count);
 }
-const cursorOf=player=>player.getComponent("minecraft:cursor_inventory");
+function settle(player) {
+  const left=take(player,owed.get(player.id) ?? 0);
+  if(left) owed.set(player.id,left);
+  else owed.delete(player.id);
+}
+// The server rejects a press that still names the old stack of the hand slot, so the moved consoles stay there while the screen is open.
+function setExtra(session,count) {
+  session.extra=count;
+  session.player.setDynamicProperty(extraKey,count || undefined);
+}
+function collectExtra(session) {
+  if(!session.extra || !session.player.isValid) return;
+  owe(session.player.id,take(session.player,session.extra,session.held));
+  setExtra(session,0);
+}
 function purge(player) {
-  const container=bag(player),cursor=cursorOf(player);
-  slotsOf(container).forEach((slot,i)=>{ if(slot.hasItem() && internal.includes(slot.typeId)) container.setItem(i); });
-  if(!sessions.get(player.id)?.opened && internal.includes(cursor?.item?.typeId)) cursor.clear();
+  const container=bag(player),cursor=player.getComponent("minecraft:cursor_inventory");
+  slotsOf(container).forEach((slot,i)=>{ if(slot.hasItem() && slot.typeId===label) container.setItem(i); });
+  if(cursor?.item?.typeId===label) cursor.clear();
 }
 
-function write(container,slot,value) {
-  if(value===null) return container.setItem(slot);
-  const item=new ItemStack(label);
-  item.nameTag=value;
-  container.setItem(slot,item);
-}
 function paint(session) {
-  const container=bag(session.box),next=frame(session.app,Date.now());
-  for(const [slot,value] of Object.entries(next)) {
-    if(session.shown[slot]===value) continue;
-    session.shown[slot]=value;
-    write(container,Number(slot),value);
-    session.painted=system.currentTick;
-  }
-}
-// Wiki rule COL-51: a factory inside a factory-created control stays empty until a slot of the container changes.
-function pulse(session) {
-  write(bag(session.box),slots.pulse,String(system.currentTick%1000));
-}
-// A player without the resource pack sees a plain chest and can put items into it.
-function giveBack({box,player,shown}) {
-  const container=bag(box);
-  slotsOf(container).forEach((slot,i)=>{
-    if(!slot.hasItem() || internal.includes(slot.typeId)) return;
-    const item=slot.getItem(),own=i>=buttonBase && i<dragBase && item.typeId===launcher ? Math.min(stock,item.amount) : 0;
-    if(own===item.amount) return;
-    if(own) slot.amount=own;
-    else {
-      container.setItem(i);
-      delete shown[i];
-    }
-    item.amount-=own;
-    const rest=bag(player).addItem(item);
-    if(rest) player.dimension.spawnItem(rest,player.location);
-  });
-}
-function clicks(session) {
-  const container=bag(session.box),pressed=[];
-  actions.forEach((id,i)=>{
-    const left=consoles(container.getSlot(buttonBase+i));
-    if(left===stock) return;
-    for(let n=left;n<stock;n++) pressed.push(id);
-    container.setItem(buttonBase+i,session.key);
-  });
-  return pressed;
-}
-function collect(session) {
-  const {player}=session,pressed=clicks(session);
-  if(pressed.length) owe(player.id,(owed.get(player.id) ?? 0)+take(player,pressed.length,session.held));
-  return pressed;
-}
-// A press swaps the cursor stack with a cell only when their names differ, and a drag then leaves one item in every cell it enters.
-function deal(session) {
-  const container=bag(session.box),item=new ItemStack(drag,dragStock);
-  session.tag=cursorOf(session.player)?.item?.nameTag==="a" ? "b" : "a";
-  item.nameTag=session.tag;
-  for(let i=0;i<dragCells;i++) container.setItem(dragBase+i,item);
-  session.amounts=Array(dragCells).fill(dragStock);
-  session.trail=null;
-}
-function swiped(session) {
-  const container=bag(session.box),now=system.currentTick,entered=[];
-  for(let i=0;i<dragCells;i++) {
-    const item=container.getItem(dragBase+i),amount=item?.amount ?? 0;
-    if(item && item.nameTag!==session.tag) session.trail??=touch(i,now);
-    else if(amount!==session.amounts[i]) {
-      session.amounts[i]=amount;
-      entered.push(i);
-    }
-  }
-  if(!session.trail) {
-    if(!entered.length) return null;
-    session.app.hint=false;
-    deal(session);
-    return null;
-  }
-  if(entered.length) cross(session.trail,entered,now);
-  const dir=heading(session.trail,now);
-  if(dir || stale(session.trail,now)) deal(session);
-  return dir;
+  const image=frame(session.app,Date.now());
+  image.texts.pulse=String(session.pulse);
+  const changed=pack(image).filter(([slot,value])=>session.shown.get(slot)!==value);
+  for(const [slot,value] of changed) session.shown.set(slot,value);
+  session.host.paint(changed);
 }
 function save(session) {
   const {player,app}=session;
@@ -150,20 +83,13 @@ function sound(player,event) {
   player.playSound(id,{volume,pitch});
 }
 
-function start(player,held) {
-  const at=spot(player),{min,max}=player.dimension.heightRange;
-  if(at.y<min || at.y>=max) return null;
-  const entity=player.dimension.spawnEntity(box,at);
-  entity.nameTag=screenTitle;
-  const t=translator(dictionary,player.clientSystemInfo.locale),owner={id:player.id,name:player.name};
-  const app=open(read(player.getDynamicProperty(saveKey)),t,ranks,owner,Date.now());
-  const key=held.clone();
-  key.amount=stock;
-  const session={player,owner,box:entity,key,app,shown:{},queue:[],opened:false,held:[]};
+const load=(data,player,owner)=>open(data,translator(dictionary,player.clientSystemInfo.locale),ranks,owner,Date.now());
+function start(player,host,key) {
+  const owner={id:player.id,name:player.name},app=load(read(player.getDynamicProperty(saveKey)),player,owner);
+  const session={player,owner,host,key,app,shown:new Map(),pulse:0,painted:0,queue:[],opened:false,held:[],extra:0};
   sessions.set(player.id,session);
-  clicks(session);
   paint(session);
-  session.held=census(bag(player));
+  session.held=census(player);
   return session;
 }
 function stop(id) {
@@ -171,47 +97,63 @@ function stop(id) {
   if(!session) return;
   sessions.delete(id);
   if(session.opened) { submit(session.app); save(session); }
-  if(!alive(session.box)) return;
-  try {
-    if(session.player.isValid) {
-      giveBack(session);
-      collect(session);
-    } else owe(id,(owed.get(id) ?? 0)+clicks(session).length);
-  } finally {
-    session.box.remove();
-  }
+  owe(id,session.host.close().length);
+  collectExtra(session);
+}
+function opened(session) {
+  session.opened=true;
+  session.openedAt=system.currentTick;
+  session.app=load(session.app.data,session.player,session.owner);
+  paint(session);
+}
+function closed(session) {
+  session.opened=false;
+  session.queue=[];
+  submit(session.app);
+  save(session);
 }
 function update(player) {
   let session=sessions.get(player.id);
-  if(owed.has(player.id)) owe(player.id,take(player,owed.get(player.id)));
+  settle(player);
   const held=inHand(player);
   if(!held || !alive(player)) return stop(player.id);
-  if(session && (!alive(session.box) || session.box.dimension.id!==player.dimension.id || !held.isStackableWith(session.key))) {
+  const outdated=session?.key && (!held.isStackableWith(session.key) || usesBridge(player) && !session.opened);
+  if(session && (outdated || !session.host.usable())) {
     stop(player.id);
     session=null;
   }
-  session??=start(player,held);
-  if(!session) return;
-  session.box.tryTeleport(spot(player));
-  if(session.opened) giveBack(session);
-  const pressed=collect(session);
-  session.held=census(bag(player));
+  if(!session) {
+    if(usesBridge(player)) return;
+    const key=held.clone();
+    key.amount=stock;
+    const host=boxHost(player,key);
+    if(!host) return;
+    session=start(player,host,key);
+  }
+  session.host.follow();
+  if(session.opened) for(const slot of session.host.strays()) session.shown.delete(slot);
+  const pressed=session.host.presses();
+  if(pressed.length) setExtra(session,session.extra+pressed.length);
+  if(!session.opened || tooMany(held.amount)) collectExtra(session);
+  if(!session.extra) session.held=census(player);
   if(!session.opened) return;
-  const dir=swiped(session);
-  if(dir && session.app.view==="play") pressed.push(dir);
-  session.queue=[...session.queue,...pressed].slice(0,queueLimit);
-  const id=session.queue.shift();
+  const moves=[...new Set(pressed)].map(index=>actionAt(index,session.app.view)).filter(Boolean);
+  session.queue=[...session.queue,...moves].slice(0,queueLimit);
+  const id=session.queue.shift(),now=system.currentTick;
   if(id) {
     for(const event of press(session.app,id,Date.now())) if(session.app.data.sound) sound(player,event);
     save(session);
+    session.painted=now;
   }
-  const now=system.currentTick;
-  if(id || now%10===0) paint(session);
-  if(session.painted!==now && (now-session.painted===1 || now-session.openedAt<=6 || now%10===0)) pulse(session);
+  // Wiki rule COL-51: a factory inside a factory-created control stays empty until a slot of the container changes.
+  const pulsing=!id && (now-session.painted===1 || now-session.openedAt<=6 || now%10===0);
+  if(pulsing) session.pulse=now%1000;
+  if(id || pulsing) paint(session);
 }
 
 world.afterEvents.worldLoad.subscribe(()=>{
   ranks=readRanks(world.getDynamicProperty(rankKey));
+  system.sendScriptEvent(toBridge,JSON.stringify([null,null,"hello",null]));
   system.runInterval(()=>{
     for(const player of world.getAllPlayers()) {
       try {
@@ -224,12 +166,37 @@ world.afterEvents.worldLoad.subscribe(()=>{
     }
   },1);
 });
+
+const tooMany=held=>held>=64-queueLimit;
+const refuse=player=>player.sendMessage(translator(dictionary,player.clientSystemInfo.locale)("stack"));
+world.afterEvents.itemUse.subscribe(({source:player,itemStack})=>{
+  if(itemStack.typeId!==launcher || !usesBridge(player) || sessions.has(player.id)) return;
+  if(tooMany(itemStack.amount)) return refuse(player);
+  const host=bridgeHost(player);
+  start(player,host,null);
+  host.show();
+});
+system.afterEvents.scriptEventReceive.subscribe(({id:event,sourceType,message})=>{
+  if(event!==fromBridge || sourceType!==ScriptEventSource.Server) return;
+  const [id,token,kind,value]=JSON.parse(message);
+  if(kind==="here") { bridged=true; return; }
+  const session=sessions.get(id),current=session?.host.token===token;
+  if(kind==="press") {
+    if(current) session.host.inbox.push(...value);
+    else owe(id,value.length);
+  } else if(current && kind==="opened") opened(session);
+  else if(current) {
+    if(kind==="failed") refused.add(id);
+    stop(id);
+  }
+});
+
 world.afterEvents.entityLoad.subscribe(({entity})=>{
-  if(entity.isValid && entity.typeId===box && ![...sessions.values()].some(s=>s.box.id===entity.id)) entity.remove();
+  if(entity.isValid && entity.typeId===box && ![...sessions.values()].some(s=>s.host.entity?.id===entity.id)) entity.remove();
 });
 world.afterEvents.entitySpawn.subscribe(({entity})=>{
   if(!entity.isValid || entity.typeId!=="minecraft:item") return;
-  if(internal.includes(entity.getComponent("minecraft:item")?.itemStack.typeId)) entity.remove();
+  if(entity.getComponent("minecraft:item")?.itemStack.typeId===label) entity.remove();
 });
 // Killing the box with a command drops the console stacks of its button slots.
 function clearDrops(dimension,location) {
@@ -243,30 +210,25 @@ world.afterEvents.entityDie.subscribe(({deadEntity})=>{
   clearDrops(dimension,location);
   system.run(()=>clearDrops(dimension,location));
 },{entityTypes:[box]});
+const sessionOf=(entity,player)=>{
+  const session=sessions.get(player?.id);
+  return session && session.host.entity?.id===entity.id ? session : null;
+};
 world.beforeEvents.playerInteractWithEntity.subscribe(event=>{
-  if(event.target.typeId!==box) return;
-  const session=sessions.get(event.player.id);
-  if(session?.box.id!==event.target.id) { event.cancel=true; return; }
-  if(session.held[event.player.selectedSlotIndex]<64-queueLimit) return;
+  const {player,target}=event;
+  if(target.typeId!==box) return;
+  const session=sessionOf(target,player);
+  if(session && !tooMany(session.held[player.selectedSlotIndex])) return;
   event.cancel=true;
-  system.run(()=>event.player.sendMessage(session.app.t("stack")));
+  if(session) system.run(()=>refuse(player));
 });
 world.afterEvents.entityContainerOpened.subscribe(({entity,openSource})=>{
-  const session=sessions.get(openSource.entity?.id);
-  if(session?.box.id!==entity.id) return;
-  session.opened=true;
-  session.openedAt=system.currentTick;
-  deal(session);
-  session.app=open(session.app.data,translator(dictionary,session.player.clientSystemInfo.locale),ranks,session.owner,Date.now());
-  paint(session);
+  const session=sessionOf(entity,openSource.entity);
+  if(session) opened(session);
 });
 world.afterEvents.entityContainerClosed.subscribe(({entity,closeSource})=>{
-  const session=sessions.get(closeSource.entity?.id);
-  if(!session || !entity.isValid || session.box.id!==entity.id) return;
-  session.opened=false;
-  session.queue=[];
-  submit(session.app);
-  save(session);
+  const session=entity.isValid && sessionOf(entity,closeSource.entity);
+  if(session) closed(session);
 });
 world.afterEvents.entityHurt.subscribe(({hurtEntity})=>{
   const session=sessions.get(hurtEntity.id);
@@ -274,4 +236,12 @@ world.afterEvents.entityHurt.subscribe(({hurtEntity})=>{
   stop(hurtEntity.id);
   session.player.sendMessage(session.app.t("hurt"));
 });
-world.afterEvents.playerLeave.subscribe(({playerId})=>stop(playerId));
+world.afterEvents.playerSpawn.subscribe(({player,initialSpawn})=>{
+  if(!initialSpawn) return;
+  owe(player.id,player.getDynamicProperty(extraKey));
+  player.setDynamicProperty(extraKey);
+});
+world.afterEvents.playerLeave.subscribe(({playerId})=>{
+  stop(playerId);
+  refused.delete(playerId);
+});

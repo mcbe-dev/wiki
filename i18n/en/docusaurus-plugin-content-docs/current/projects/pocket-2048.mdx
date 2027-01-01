@@ -5,7 +5,7 @@ sidebar_position: 2
 sources: [private-research, repo-guide]
 ---
 
-Hold the console item, open it and play 2048. The whole game is drawn with JSON UI on top of a chest screen, including the sliding and merging tiles. It needs no experiments and supports Korean and English.
+Hold the console item, open it and play 2048. The whole game is drawn with JSON UI on top of a chest screen, including the sliding and merging tiles. It supports Korean and English.
 
 <ProjectDownload id="pocket-2048" />
 
@@ -15,13 +15,18 @@ The pictures come from a test world with boards filled in advance. The world you
 
 ## Getting started
 
-**To try it right away**, download the world. You hold a console when you first join.
+**To try it right away**, download the world. You hold a console when you first join. There are two worlds with the same game in them.
+
+| World | How the screen opens | Experiments |
+| --- | --- | --- |
+| Beta APIs | It opens a virtual container directly. You can still mine while you hold the console | Beta APIs. Minecraft shows a notice about experimental worlds when you enter |
+| No experiments | It opens an invisible entity that follows you while you hold the console | None |
 
 1. Hold the console. Right-click on PC, or tap **Open** at the bottom of the screen on mobile.
-2. Slide the tiles with the arrow keys or the arrow buttons on screen. After you press the board once, you can also drag on it until you close the screen.
+2. Slide the tiles by swiping the board, or with the arrow keys or the arrow buttons on screen.
 3. Change the board or the tile style in **Menu** at the top right. Press **X** or Esc to close. The next time you open it, the game continues where you left it.
 
-**To add it to your own world**, download the add-on and turn on its behavior pack and resource pack. The console is in the Items tab of the creative inventory. In survival, craft it at a crafting table from 7 iron nuggets, 1 glass pane and 1 redstone dust.
+**To add it to your own world**, download the add-on and turn on the behavior pack **Pocket 2048** and the resource pack. To open the game as a virtual container, also turn on the behavior pack **Pocket 2048 · Virtual Container** and the **Beta APIs** experiment. The console is in the Items tab of the creative inventory. In survival, craft it at a crafting table from 7 iron nuggets, 1 glass pane and 1 redstone dust.
 
 | Row | Ingredients |
 | --- | --- |
@@ -61,22 +66,24 @@ It started from the example add-on [Entity 2048](../design/invui/entity-inventor
 
 | Screen or behavior | Method | Pages and source |
 | --- | --- | --- |
-| Using the item opens the screen | While you hold the console, an invisible entity stays in front of you. JSON UI redraws its container screen | [Ways to open the screen](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| Using the item opens the screen | It opens a virtual container from the Beta APIs. If the virtual container pack is missing or does not answer, an invisible 2x2 block entity surrounds your eyes while you hold the console, and its container opens | [Virtual container](../basics/preview-26-70.mdx#virtualcontainer-267024) · [Ways to open the screen](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [hosts.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/hosts.js) · [virtual.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/virtual.js) |
 | Tiles slide from the start on every move | The text in a slot holds the direction, the distance, an alternating mark and the value. When it changes, a factory creates the control again | COL-22, COL-23, ANI-37 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
 | Tiles show as soon as the screen opens | A factory inside a board made by another factory creates no cells from the first data. An unused slot changes for a few ticks after opening | COL-51 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
 | Merged tiles never flash a wrong number | Bindings reach a new control late, so each value has its own definition with a fixed picture | BND-07 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
 | Tile styles | `factory_variables` passes the style name into the factory | COL-29 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
 | Block tiles look exactly like the game's blocks | The vanilla textures in `textures/blocks/` are loaded by path, with a frame and a number drawn on top. The pack contains no block pictures | [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/layout.js) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
 | Arrow keys slide and Esc closes | Menu keys move one item out of a button slot, and the script puts it back | [Input interception](../design/invui/input-interception.mdx) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
-| Dragging on the board slides tiles | 36 invisible slots cover the board. Dragging with an item on the cursor leaves one item in every slot it enters (`button.shape_drawing`), and the script gets the direction from the first slot and the slots entered. Each press swaps the cursor stack with a slot stack of a different name, which refills it | INP-39 · [swipe.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/swipe.js) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
-| Buttons work with a full inventory | Button slots hold the same console item you are holding, so the moved item joins that stack | [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| Swiping the board slides tiles | A radio toggle remembers where the press started. Invisible buttons in four directions surround that spot, and the one under the release presses the slot of its direction. The client decides the direction, so the script handles it like an arrow button | INP-59 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Everything fits into the 54 slots of a virtual container | One slot name holds several short texts padded to a fixed number of bytes, and JSON UI expressions cut them apart | [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/layout.js) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| Buttons work with a full inventory and with fast presses | Button slots hold the same console item you are holding, so the moved item joins that stack. The script removes the extra consoles when the screen closes | INP-60 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
 | Games and rankings are kept | They are stored in dynamic properties of the player and the world and checked when read | [Dynamic properties](../scripting/dynamic-properties-and-storage.mdx) · [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js) |
 
 ## Tested environments and limits
 
-- It was played with mouse and keyboard in local worlds on Windows 1.26.71.1 `{measured}`. This covers all four boards, the tile styles, undo, reaching the goal, game over, a full inventory, fast repeated presses, taking damage and removing the entity with a command. Automated tests check the rules, saves and screen layout.
+- Both worlds were played with mouse and keyboard as local worlds on Windows 1.26.71.1 `{measured}`. This covers swipes, the arrow buttons, the menu and records, a full inventory, fast repeated presses and taking damage. Automated tests check the rules, saves and screen layout.
 - Touch on Android and iOS, gamepads, worlds with several players and dedicated servers have not been tested.
-- While you hold the console, the invisible entity in front of you blocks mining and attacking. It disappears when you switch to another item.
+- In the world without experiments, the invisible entity surrounds your eyes while you hold the console and blocks mining and attacking. It disappears when you switch to another item.
+- A game update that changes the Beta APIs can stop the virtual container from opening. The game is built to fall back to the entity in that case.
 - A stack of 60 or more consoles does not open. A message asks you to put some down.
 - Another resource pack that replaces the whole chest screen JSON UI can overlap with this one.
 
