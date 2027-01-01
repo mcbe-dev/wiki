@@ -18,8 +18,8 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 112 |
-| 네이티브 참조 | 31 |
+| 실측 표기 | 116 |
+| 네이티브 참조 | 32 |
 | 두 신호가 같은 행 | 5 |
 | 코드 표기 | 51 |
 | 바닐라 표기 | 1 |
@@ -27,18 +27,18 @@
 | 문서 표기 | 5 |
 | 커뮤니티 언급 | 62 |
 | 추론 표기 | 3 |
-| 실측과 버전 언급 | 73 |
-| 실측과 환경 언급 | 61 |
-| 재현 자료 경로 | 121 |
-| 추가 확인 후보 | 54 |
+| 실측과 버전 언급 | 75 |
+| 실측과 환경 언급 | 63 |
+| 재현 자료 경로 | 126 |
+| 추가 확인 후보 | 56 |
 | 충돌 표시 후보 | 11 |
 
 ## 본문별 대조
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [content/entities-items-appendix](../../docs/content/entities-items-appendix.mdx) | 2 | 9 | 0 | 4 | 0 | 0 |
-| [content/entities](../../docs/content/entities.mdx) | 3 | 91 | 31 | 47 | 0 | 4 |
+| [content/entities-items-appendix](../../docs/content/entities-items-appendix.mdx) | 2 | 10 | 0 | 5 | 0 | 0 |
+| [content/entities](../../docs/content/entities.mdx) | 3 | 94 | 32 | 48 | 0 | 4 |
 | [content/entity-death-and-hurt](../../docs/content/entity-death-and-hurt.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/custom-entity](../../docs/guides/custom-entity.mdx) | 2 | 11 | 0 | 2 | 0 | 0 |
 
@@ -46,7 +46,7 @@
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
-- content/entities-items-appendix ([14](../../docs/content/entities-items-appendix.mdx#L14), [53](../../docs/content/entities-items-appendix.mdx#L53), [172](../../docs/content/entities-items-appendix.mdx#L172), [278](../../docs/content/entities-items-appendix.mdx#L278), [327](../../docs/content/entities-items-appendix.mdx#L327))
-- content/entities ([131](../../docs/content/entities.mdx#L131), [133](../../docs/content/entities.mdx#L133), [142](../../docs/content/entities.mdx#L142), [260](../../docs/content/entities.mdx#L260), [339](../../docs/content/entities.mdx#L339), [383](../../docs/content/entities.mdx#L383), [416](../../docs/content/entities.mdx#L416), [443](../../docs/content/entities.mdx#L443), [460](../../docs/content/entities.mdx#L460), [487](../../docs/content/entities.mdx#L487), [503](../../docs/content/entities.mdx#L503), [508](../../docs/content/entities.mdx#L508), [548](../../docs/content/entities.mdx#L548), [588](../../docs/content/entities.mdx#L588), [622](../../docs/content/entities.mdx#L622), [654](../../docs/content/entities.mdx#L654), [715](../../docs/content/entities.mdx#L715), [739](../../docs/content/entities.mdx#L739), [769](../../docs/content/entities.mdx#L769), [796](../../docs/content/entities.mdx#L796), [827](../../docs/content/entities.mdx#L827), [854](../../docs/content/entities.mdx#L854), [860](../../docs/content/entities.mdx#L860), [905](../../docs/content/entities.mdx#L905), [924](../../docs/content/entities.mdx#L924), [942](../../docs/content/entities.mdx#L942), [943](../../docs/content/entities.mdx#L943), [948](../../docs/content/entities.mdx#L948), [952](../../docs/content/entities.mdx#L952), [999](../../docs/content/entities.mdx#L999), [1026](../../docs/content/entities.mdx#L1026), [1052](../../docs/content/entities.mdx#L1052), [1072](../../docs/content/entities.mdx#L1072), [1110](../../docs/content/entities.mdx#L1110), [1146](../../docs/content/entities.mdx#L1146), [1175](../../docs/content/entities.mdx#L1175), [1199](../../docs/content/entities.mdx#L1199), [1240](../../docs/content/entities.mdx#L1240), [1292](../../docs/content/entities.mdx#L1292), [1305](../../docs/content/entities.mdx#L1305), [1311](../../docs/content/entities.mdx#L1311), [1372](../../docs/content/entities.mdx#L1372), [1406](../../docs/content/entities.mdx#L1406), [1480](../../docs/content/entities.mdx#L1480), [1512](../../docs/content/entities.mdx#L1512), [1526](../../docs/content/entities.mdx#L1526), [1528](../../docs/content/entities.mdx#L1528), [1539](../../docs/content/entities.mdx#L1539), [1540](../../docs/content/entities.mdx#L1540), [1547](../../docs/content/entities.mdx#L1547), [1562](../../docs/content/entities.mdx#L1562), [1603](../../docs/content/entities.mdx#L1603), [1663](../../docs/content/entities.mdx#L1663), [1674](../../docs/content/entities.mdx#L1674), [1683](../../docs/content/entities.mdx#L1683), [1692](../../docs/content/entities.mdx#L1692), [1716](../../docs/content/entities.mdx#L1716))
+- content/entities-items-appendix ([14](../../docs/content/entities-items-appendix.mdx#L14), [53](../../docs/content/entities-items-appendix.mdx#L53), [172](../../docs/content/entities-items-appendix.mdx#L172), [200](../../docs/content/entities-items-appendix.mdx#L200), [278](../../docs/content/entities-items-appendix.mdx#L278), [327](../../docs/content/entities-items-appendix.mdx#L327))
+- content/entities ([131](../../docs/content/entities.mdx#L131), [133](../../docs/content/entities.mdx#L133), [142](../../docs/content/entities.mdx#L142), [260](../../docs/content/entities.mdx#L260), [339](../../docs/content/entities.mdx#L339), [383](../../docs/content/entities.mdx#L383), [416](../../docs/content/entities.mdx#L416), [443](../../docs/content/entities.mdx#L443), [460](../../docs/content/entities.mdx#L460), [487](../../docs/content/entities.mdx#L487), [503](../../docs/content/entities.mdx#L503), [508](../../docs/content/entities.mdx#L508), [550](../../docs/content/entities.mdx#L550), [579](../../docs/content/entities.mdx#L579), [619](../../docs/content/entities.mdx#L619), [653](../../docs/content/entities.mdx#L653), [685](../../docs/content/entities.mdx#L685), [746](../../docs/content/entities.mdx#L746), [770](../../docs/content/entities.mdx#L770), [800](../../docs/content/entities.mdx#L800), [827](../../docs/content/entities.mdx#L827), [858](../../docs/content/entities.mdx#L858), [885](../../docs/content/entities.mdx#L885), [891](../../docs/content/entities.mdx#L891), [936](../../docs/content/entities.mdx#L936), [955](../../docs/content/entities.mdx#L955), [973](../../docs/content/entities.mdx#L973), [974](../../docs/content/entities.mdx#L974), [979](../../docs/content/entities.mdx#L979), [983](../../docs/content/entities.mdx#L983), [1030](../../docs/content/entities.mdx#L1030), [1057](../../docs/content/entities.mdx#L1057), [1083](../../docs/content/entities.mdx#L1083), [1103](../../docs/content/entities.mdx#L1103), [1141](../../docs/content/entities.mdx#L1141), [1177](../../docs/content/entities.mdx#L1177), [1206](../../docs/content/entities.mdx#L1206), [1230](../../docs/content/entities.mdx#L1230), [1271](../../docs/content/entities.mdx#L1271), [1323](../../docs/content/entities.mdx#L1323), [1336](../../docs/content/entities.mdx#L1336), [1342](../../docs/content/entities.mdx#L1342), [1403](../../docs/content/entities.mdx#L1403), [1437](../../docs/content/entities.mdx#L1437), [1511](../../docs/content/entities.mdx#L1511), [1543](../../docs/content/entities.mdx#L1543), [1557](../../docs/content/entities.mdx#L1557), [1559](../../docs/content/entities.mdx#L1559), [1570](../../docs/content/entities.mdx#L1570), [1571](../../docs/content/entities.mdx#L1571), [1578](../../docs/content/entities.mdx#L1578), [1593](../../docs/content/entities.mdx#L1593), [1634](../../docs/content/entities.mdx#L1634), [1694](../../docs/content/entities.mdx#L1694), [1705](../../docs/content/entities.mdx#L1705), [1714](../../docs/content/entities.mdx#L1714), [1723](../../docs/content/entities.mdx#L1723), [1747](../../docs/content/entities.mdx#L1747))
 - content/entity-death-and-hurt ([13](../../docs/content/entity-death-and-hurt.mdx#L13))
 - guides/custom-entity ([309](../../docs/guides/custom-entity.mdx#L309), [336](../../docs/guides/custom-entity.mdx#L336))

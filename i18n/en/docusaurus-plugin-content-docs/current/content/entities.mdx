@@ -332,7 +332,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 
 ### Attack requirements
 
-- An attacking mob needs navigation (`navigation.walk`), `movement`/`movement.basic`, `follow_range`, a targeting goal (`nearest_attackable_target`, `hurt_by_target`), an attack behavior (`melee_attack`, `melee_box_attack`, `ranged_attack`, `delayed_attack`) and `minecraft:attack`, all of them. An attack behavior includes moving to the target. With only `behavior.move_towards_target` it approaches and then loses interest. Even an attacker standing in place needs navigation and pathfinding. `{community confirmed}`
+- An attacking mob needs navigation (`navigation.walk`), `movement`/`movement.basic`, `follow_range`, a targeting goal (`nearest_attackable_target`, `hurt_by_target`), an attack behavior (`melee_attack`, `melee_box_attack`, `ranged_attack`, `delayed_attack`) and `minecraft:attack`, all of them. An attack behavior includes moving to the target. One report describes an approach followed by loss of interest with only `behavior.move_towards_target`. Even an attacker standing in place needs navigation and pathfinding. `{community confirmed}` In a [Trailbell control](#trailbell), `nearest_attackable_target` with `move_towards_target` (`within_radius: 0`) left the walker at its starting position for 160 ticks. `{measured}`
 - Every `minecraft:behavior.*` needs a `priority`, and lower is higher priority (0 is the highest). A low-priority `look_at_player` can stop an attack. If a sitting entity slides, raise the sit priority above follow/interact. The `probability` 0.05 of `look_at_player` is evaluated every tick, so raise it to 0.5 to make it noticeable.
 - Common causes are the Peaceful difficulty and using `is_player` instead of `is_family` in the target filter.
 - If `nearest_attackable_target` has no `entity_types`, it attacks everything its hitbox touches. To make it not attack players unless provoked, remove player from entity_types and keep `hurt_by_target`. Include/exclude with the filter `is_family`, `subject: other` and `operator` `!=`.
@@ -506,7 +506,7 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 ### Pathfinding
 
 - Try intermediate targets if a long route stalls. The reported pathfinding range of about 16 blocks does not cap total pursuit. The [flat test](#finding-and-chasing-a-player-90-blocks-away) covered 90 blocks. We did not measure whether `follow_range` changes how far a single path calculation reaches.
-- To make it walk to a destination, spawn an invisible target entity at the destination and make the mob aim at it. Scripts have no pathfinding API. Instead, check obstacles with `if block ^ ^ ^0.25 air` and steer with facing teleports, or give `applyKnockback`/`applyImpulse` along the route.
+- To make it walk to a destination, place a dedicated marker at that point and use `follow_mob` as in [Trailbell](#trailbell). `{measured}`
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.
   - It detects only within about 20 blocks (64 is too large). It is very slow if the list is large or there are many blocks around (30~60 seconds in caves). A list of 21 failed.
@@ -519,6 +519,37 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost` (higher is chosen less and 1 is most preferred), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. The iron golem uses it. There are two reports that a mob with this component did not leave low-cost blocks even while attacking.
 - Pathfinding bugs and limits: in 1.21.114 pathfinding through custom doors failed, and the problem of pathfinding on dirt paths is MCPE-160960. The problem of large-hitbox mobs moving along walls is unresolved. To make it avoid fire, use `avoid_damage_blocks` of navigation.
 - `navigation.walk.blocks_to_avoid` avoids by tag with `[{"tags": "query.any_tag('trapdoors')"}]`. Making it pass through blocks is impossible. `behavior.mount_pathing` also finds paths while ridden, but only when the player is not controlling.
+
+import Trailbell from '@site/src/examples/Trailbell.mdx';
+
+### Trailbell
+
+**To send a mob to coordinates chosen at runtime**, spawn a dedicated flag entity there and enable [`follow_mob`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_follow_mob?view=minecraft-bedrock-stable) on the walker. Set the [`is_family`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_family?view=minecraft-bedrock-stable) subject to `other` to check the flag's family. The guide walked around a stone wall five blocks wide and three high without an attack goal. We tested Windows retail 1.26.71.1, local flat worlds with experiments off, entity format 1.26.70 and stable `@minecraft/server` 2.12.0. `{measured}`
+
+![Guide positions in the XZ plane sampled every five ticks. The guide passed the wall and stopped within 0.8 blocks of the flag.](/img/design/addon-runtime/trailbell/route.svg)
+
+[Build the ordinary pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/trailbell) and craft an Amber Trailbell with a stick and a copper ingot. Use it on the top face of a floor block to summon the guide, then use it on another floor to set a flag. Choose another destination while moving to redirect it. Sneak and use it on a block to stop, or do so while idle to dismiss the guide.
+
+Configure [the walker](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/build.mjs) with `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:jump.static`, physics and collision. Disable gravity and collision on the flag and include `trailbell_amber_pin` in its `minecraft:type_family`. The JSON below is the value of the walker's `trailbell:travel` entry in `component_groups`. The script shows calls to the [controller](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/guide.js) with its [two-tick update loop](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/main.js) installed.
+
+<Trailbell />
+
+In a writable callback call `sendGuide(player, { x: 3.5, y: -60, z: 8.5 })` to summon the guide. Pass the new foot position to the same function to direct it. A floor at y=-61 puts the feet at y=-60. We found no method to set a destination on the [navigation component](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitynavigationcomponent?view=minecraft-bedrock-stable) in this version. The script replaces the flag and the game steers the walker around obstacles.
+
+| Trial | Observation |
+| --- | --- |
+| Three-wide wall, 10 blocks to travel | All four `other` runs reached the 0.8-block radius within 160 ticks. With `self` the guide stayed at the start. |
+| Five-wide wall, 11 blocks to travel | Arrival took 134 and 137 ticks. At tick 75 of the first run the guide reached x=8.686, z=11.486. The wall occupied z from 6 up to 11 exclusive. |
+| Cancel and resume | We removed the flag and travel group, then set movement to zero. The guide drifted 0.230 blocks over 60 ticks and reached the new destination in both runs. |
+| Obstructed destination | A new point inside the wall was rejected and the previous destination stayed active. An empty cell enclosed by walls passed the initial check but ended in `stalled` at ticks 258 and 261. |
+
+![Two guides in Survival walking in opposite directions toward flags matching their colors](/img/design/addon-runtime/trailbell/tbPairMid.png)
+
+The pack reserves one guide per color per dimension. The Tide Trailbell recipe uses a stick and a prismarine shard. Each color has a **separate family**. Both guides reached their own flags even when sent to each other's starting positions. Multiple flags in one family would make the association ambiguous.
+
+The pack accepts destinations within 20 blocks of the guide and marks arrival within 0.8 blocks. It stops after 160 ticks without improving the best distance by more than 0.2 blocks, or after 420 ticks overall. Long detours may time out. The 20-block limit is a pack setting. Chunk unloading, mobile, remote servers and multiple players remain untested.
+
+[Recorded paths](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/trailbell.json) · [Filter and stop option analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trailbell.md). Two diagnostic entity types explicitly setting `abort_navigation_on_stop` to `true` or `false` failed to register. The ordinary pack omits this key.
 
 import Potpath from '@site/src/examples/Potpath.mdx';
 

@@ -102,6 +102,10 @@
 
 [Twin](twin/README.md)은 점수 두 개를 한 번에 보내고 별도 안내만 사라지게 한다. [기록](results/twin.json)에서 전송 전후와 입력 범위를 대조한다.
 
+## trailbell
+
+[Trailbell](trailbell/README.md)에서 종 두 개로 길잡이를 각자의 깃발에 보낸다. [기록](results/trailbell.json)에는 벽 우회, 목적지 변경과 막힌 곳 대조가 있다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
