@@ -18,6 +18,43 @@ sources:
 - **캐시 키**: 같은 UUID로 1.0.0 A → 1.0.0 B(내용만 바꿈) → 1.0.1 B → 1.0.0 C(버전 내림) → 1.0.0 D(+50 KiB)로 바꾸며 접속하자 A, A, B, A, A가 보였다. 서버가 알리는 크기가 달라져도 다시 받지 않고, 버전마다 캐시가 따로 남아 **버전을 내리면 그 버전으로 처음 받은 내용**이 나온다. 핫픽스는 버전을 올리고, 쓴 적 있는 버전 번호는 다시 쓰지 않는다.
 - **전송 시간(로컬)**: `ResourcePackDataInfo`부터 모두 받기까지 10 MiB 0.6초, 50 MiB 2.8초, 150 MiB 17.8초(크기 비례보다 느림). 청크는 102,400바이트 고정이고 클라이언트는 청크 요청을 여러 개 앞서 보낸다. 150 MiB에서는 "리소스 팩을 다운로드할까요?" 확인 창이 떴다(50 MiB 이하는 안 뜸). 실제 네트워크와 CDN은 재지 않았다.
 
+### Windows 클라이언트 1.26.71.1 다운로드 파이프라인과 확인 창
+
+Windows 클라이언트 1.26.71.1 분석(`native-notes/server-join-and-chunks-client-1-26-71.md`)에서 확인한 다운로드 흐름과 임계값이다. `{코드}`
+
+- 병렬 청크 요청: `ResourcePackFileDownloaderManager::tryStartDownloadingFile`은 빈 파일 이름, `.`, `..`, 또는 `/`, `\`, `:`, 널 문자가 든 경로를 거부한다(상태 `6`). 다운로드를 시작할 때 `min(mChunkCount, 100)`개의 `ResourcePackChunkRequest` 패킷을 동시에 보내고, `chunkReceived`가 순서 없이 도착한 청크를 정렬해 연속 구간을 비워 낼 때마다 슬라이딩 윈도우로 다음 요청을 1개씩 보충한다. `{코드}`
+- 다운로드 확인 창 임계값: 확인 창 생성 경로는 런타임 서비스 반환값에 따라 50 MiB 또는 100 MiB를 임계값으로 고르고, 전체 팩 크기 합이 임계값 미만이면 창을 띄우지 않고 자동 수락한다. 후속 분석(`native-notes/client-bds-1-26-71-join-audit-addendum.md`)에서 Windows 데스크톱 구현은 항상 100 MiB를 반환해 50 MiB 분기를 쓰지 않는 것으로 확인됐다. `{코드}` 위 1.26.65 관찰(50 MiB 이하 창 없음, 150 MiB 창 표시)은 이 범위와 맞는다. 해당 서비스의 구체 클래스명과 `texturepack-required` 플래그 대응, 실제 확인 창 동작은 아직 확인하지 않았다. `{실측 필요}`
+- 지연 `contents.json`, `BRPAK/1`, 스택 재사용(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`):
+  - `contents.json` 로더는 마운트 시 `"path"`와 `"version" == 1`만 지연 인덱싱하며 마운트 시점에 AES 복호화를 하지 않는다. 항목별 선택적 비암호화는 지원되지 않는다. `"key"`를 생략하거나 문자열이 아니면 항목을 건너뛰고, 복호화 경로는 빈 문자열을 평문 우회 없이 그대로 AES-256-CFB8에 넘긴다. 대용량 비민감 에셋은 별도 비암호화 동반 RP로 분리한다. `{코드}`, `{추론}`
+  - `content.zipe`·`brpak` 로더는 콜론 없는 7바이트 ZIP 코멘트 `"BRPAK/1"`, `__brpak_index.bin` 없음, `ZIP_CM_STORE` 전용, 엔트리 1~500,000개(항목당 최대 256 MiB)를 검증한다. `{코드}`
+  - `ResourcePackStackPacket` 처리는 스택 초기화·dirty 상태·스택 목록 일치·비호환 팩 실패 없음의 4가지 조건을 모두 만족하면 전체 리소스 재로딩을 생략한다. `{코드}`
+
+### BDS 1.26.71.1 팩 응답·청크·BRPAK 및 라이브 실측
+
+BDS 1.26.71.1 분석(`native-notes/client-bds-1-26-71-join-packs-net-deep.md`)과 NetherNet 루프백 와이어 실측(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C, 프로토콜 2259) 결과다.
+
+- `ResourcePackClientResponsePacket` 핸들러: 유효성 검사에 실패하면 이유 `49`로 연결을 끊는다. 상태 `0`(`Cancel`/`Refused`)은 이유 `54`로 종료하고, `1`(`SendPacks`)은 다운로드 전송을 시작하며, `2`(`HaveAllPacks`)는 `ResourcePackStackPacket`을 보내고, `3`(`Completed`)은 접속 후속 단계로 넘긴다. `{코드}`
+- `ResourcePackChunkRequestPacket` 핸들러와 `BRPAK/1`: 서브클라이언트 오류는 이유 `56`, 일치하는 팩이 없으면 이유 `90`으로 연결을 끊고 `FileUploadManager::_uploadChunk` 경로로 보낸다. BDS 작성기·판독기는 콜론 없는 7바이트 ZIP 코멘트 `"BRPAK/1"`을 검사해 외부 재압축 없이 직접 업로드 경로로 보낸다. `{코드}`
+
+| 팩 페이로드 | `DataChunkSize` | 청크 수 | 실제 전송 바이트 | 마지막 청크 | 전송 시간 | 처리율 | `texturepack-required=true` 거절 코드 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB (1,048,576 B) | 102,400 B (100 KiB) | 11 | 1,049,407 B | 25,407 B | 437.9 ms | 2.29 MiB/s | 54 (`MissingClient`) |
+| 5 MiB (5,242,880 B) | 102,400 B (100 KiB) | 52 | 5,244,991 B | 22,591 B | 2,007.4 ms | 2.49 MiB/s | 54 (`MissingClient`) |
+
+정적 분석에서 찾지 못했던 `ResourcePackChunkData` 기본 청크 크기는 라이브 와이어에서 102,400 B(100 KiB)로 확인됐고, `texturepack-required=true`에서 `PackResponseRefused` 응답 시 즉시 `Disconnect(Reason=54, Message="")`로 종료됐다. `{실측}` 합성 1 MiB `ZIP_STORED` 팩(1,049,279 B, `bds-1-26-71-join-verify.json`)에서 `zlib`과 `snappy` 모두 102,400 B 청크였고, `snappy`는 2회 평균 411.39 ms로 `zlib`(427.59 ms)보다 3.8% 빨랐지만 `wire_bytes_in`은 16.8% 더 컸다(1,673,293.0 B vs 1,432,083.5 B). `{실측}`
+
+공식 Windows BDS 1.26.71.1 `PackOptimizerConfigPath` 와이어 전송 비교(`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`, 합성 RP `synth_rp_fv2` 248파일 982,740 B 원본, `format_version: 2`, 세부 해석은 [join-loading-optimization.mdx](join-loading-optimization.mdx)): `{실측}`
+
+| 변형 | 파일 수 | `pack_optimization_version` | 평문 Deflate `.mcpack` | AES-256-CFB8 암호화 (배율) | BDS 기동 (ms) | 와이어 `ResourcePackChunkData` (청크, 전송 시간) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `pretty_loose` | 248 | 없음 | 323,979 B | 1,036,810 B (3.200×) | 11,529.96* | 328,939 B (4, 158.65 ms) |
+| `minified_loose` | 248 | 없음 | 289,527 B | 429,000 B (1.482×) | 4,743.75 | 294,487 B (3, 131.87 ms) |
+| `brarchive` | 17 | `"0.1.0"` | 215,764 B | 443,105 B (2.054×) | 4,394.72 | 216,104 B (3, 132.71 ms) |
+| `brpak` (`BRPAK/1`, STORE) | 1 | `"1.0.0"` | 210,807 B† | 408,194 B (1.936×) | 3,671.50 | 407,718 B (4, 166.33 ms) |
+| `unpacked` (minify) | 248 | `"0.1.0"` | 289,549 B | 429,022 B (1.482×) | 6,557.28 | 294,509 B (3, 117.28 ms) |
+
+- `*` `pretty_loose`는 신규 월드 최초 생성을 포함한다(나머지는 웜 재기동). `†` `.brpak`을 외부 Deflate ZIP으로 다시 묶었을 때의 크기다. BDS 직접 전송에서는 `brarchive`(216,104 B, 3청크, 132.71 ms)가 `brpak`(407,718 B, 4청크, 166.33 ms)보다 1.89× 작았다(평문 팩 기준). 암호화하면 `brarchive`(443,105 B)가 `brpak`(408,194 B)보다 크다. 기동 시간은 각 1회라 형식별 우열을 판단할 수 없다. 합성 BP(`synth_bp_fv2`, 144파일 90,602 B)는 `brarchive` 평문 16,720 B, 암호화 91,141 B(5.451×)였다. `{실측}`
+
 ## gophertunnel의 전달 설정 (MIT)
 
 gophertunnel `Listener`는 팩 데이터를 청크로 쪼개 보낸다. (출처: gophertunnel, minecraft/resource_pack_delivery.go)
@@ -176,3 +213,15 @@ Dragonfly v0.11.7-0.20261107232451-0f9a3a573626과 gophertunnel v1.63.0에 대�
 ```
 
 세부 요구(모든 비바닐라 RP를 정확한 버전으로 나열, 직접 링크, 올바른 `Content-Length`)는 [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx)에 있다.
+
+Windows BDS 1.26.71.1 분석(`native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`)과 라이브 와이어 측정(`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`)으로 확인한 `cdn_config.json` 동작이다. `DedicatedServer`는 기동 시 `cdn_config.json`을 읽지 않고, 콘솔·op 명령 `reloadconfig`(권한 레벨 `4`)를 실행할 때만 `CDNConfigAnon::_readConfigFile`을 호출해 읽는다. `{코드}` 그래서 `reloadconfig`를 실행하지 않으면 `DownloadURL`이 빈 문자열로 나가고 관련 로그도 남지 않는다. 키 형식은 `{"<uuid>_<semver>": "https://..."}`(36자 하이픈 또는 32자 16진수 UUID + SemVersion 문자열)이고, `playstation_4`, `playstation_4_pro`, `playstation_5_emu` 클라이언트는 CDN 목록을 우회한다. `{코드}`
+
+| `cdn_config.json` 케이스 | `reloadconfig` 이전 `DownloadURL` | `reloadconfig` / 접속 콘솔 로그 | `reloadconfig` 이후 `DownloadURL` |
+| --- | --- | --- | --- |
+| 파일 없음 | `""` | `INFO] No CDN config file found at: cdn_config.json for dedicated server` | `""` |
+| 잘못된 JSON | — | `ERROR] Failed to parse CDN config` | `""` |
+| UUID/버전 불일치 | — | `ERROR] Mismatch detected between CDN config and required resource packs.` → `Reverting to legacy world pack downloading.` | `""` |
+| 정상 1:1 (`texturepack-required=true`) | `""` | `INFO] Pack configurations have been reloaded from disk from 'config'` | `https://cdn.example.invalid/synth_rp_1.0.0.mcpack` |
+| 정상 1:1 (`texturepack-required=false`) | — | `INFO] Pack configurations have been reloaded from disk from 'config'` | `https://cdn.example.invalid/synth_rp_1.0.0.mcpack` |
+
+`reloadconfig` 실행 직후 `texturepack-required=true`와 `false` 모두에서 `ResourcePacksInfo.DownloadURL`이 전송됐다. `{실측}` 클라이언트 HTTP CDN 다운로더는 HTTP 상태 `{408, 412, 429, 498, 500, 502, 503, 504}`를 재시도하고 `Retry-After`가 없거나 파싱할 수 없으면 10초를 대기하며, 내려받은 팩을 `<base_path>/resource_pack_download_cache`에 저장한다(`native-notes/client-bds-1-26-71-join-audit-addendum.md`). `{코드}` 실제 클라이언트 GUI 재측정(`trials/server-join-and-chunks/run-nel-client-trial.mjs`)은 남아 있다. `{실측 필요}`

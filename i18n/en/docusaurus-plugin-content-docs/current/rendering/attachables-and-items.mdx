@@ -491,3 +491,234 @@ A vanilla-like fishing line cannot be reproduced, so use particles or an entity 
 - For a transparent item frame, put an empty item frame texture in the resource pack.
 - If there are pixels at the edge of a splash or lingering potion texture, a horizontal line appears on that row.
 - For keeping the outline and enchant glint together, and attachable stencil, see the stencil section of [Materials and shaders](./materials-and-shaders.mdx).
+
+## Transform math and Euler order (Client 1.26.71.1)
+
+Disassembly evidence from Windows Client 1.26.71.1 (`Minecraft.Windows.exe`) is recorded in `native-notes/client-1-26-71-attachables-and-hand-transforms.md`, vanilla resource-pack extractions in `native-notes/vanilla-1-26-71-attachables-reference-table.md`, and the existing doc gap audit in `native-notes/attachables-wiki-gap-audit.md`.
+
+### First-person camera space vs third-person bone space
+
+The 4×4 matrix uses a column-major layout (`col0=X`, `col1=Y`, `col2=Z`, `col3=T`) with right-multiplied stack operations (`M = M * op`). Converting between model pixels and world/block units uses `0.0625f` (`1/16`) `{code}`.
+
+- First-person camera space (`ItemInHandRenderer`) `{code}`: built directly in camera space rather than attached to the player skeleton's arm bone:
+  1. Swing translation: `translate(side * -0.4 * f1, +0.2 * f2, -0.2 * f3)` (`side = +1` right, `-1` left)
+  2. Base 1P offset: `translate(side * +0.56, -0.52, -0.72)`
+  3. Equip-height offset: `translate(0, -0.6 * (1.0 - equipHeight), 0)`
+  4. Base right-hand yaw: `rotateY(+45°)` (`0.78539819 rad`)
+  5. Swing rotations: `rotateY(side * -20° * sin(...))`, `rotateZ(side * -20° * sin(...))`, `rotateX(-80° * sin(...))`
+  6. Uniform 1P item scale: `scale(0.4, 0.4, 0.4)`
+  7. Apply `ItemDisplayTransforms::getDefault(1)` (`firstperson_righthand`)
+  8. `minecraft:fishing_rod` special case: extra `rotateY(180°)` (`3.1415927 rad`) flip
+- Third-person bone space `{code}`: copies the actor skeleton's `rightitem` or `leftitem` bone matrix, scales only `col3` by `0.0625`, and right-multiplies onto `MatrixStack`. If `rightitem` is missing, it falls back to `ModelPart::translateToMatrix` (`scale = 0.0625`) or the hardcoded offset `translate(-0.125, +0.4375, 0.0)` (`(-2, +7, 0)` px).
+- Why sharing one transform between 1P and 3P can break `{inferred}`: 3P coordinates are pixel offsets relative to the `rightitem`/`leftitem` bone pivot, while 1P already sits on top of camera-space `(+0.56, -0.52, -0.72) * rotateY(+45°) * scale(0.4)`. Omitting the `c.is_first_person` branch leaves geometry floating off-screen or clipping through the near plane.
+
+### ModelPart Euler rotation order and left-hand mirroring
+
+`ModelPart::translateToMatrix(Matrix&, float scale)` applies `translate(pos * 0.0625)` and then builds the following quaternion `{code}`:
+
+```text
+q = q_z(rz) * q_y(ry) * q_x(rx)
+R = R_z(rz) * R_y(ry) * R_x(rx)
+```
+
+In column-vector form, `v' = R_z(rz) * (R_y(ry) * (R_x(rx) * v))` — intrinsic Z→Y→X / extrinsic X→Y→Z: X rotates first (local), then Y, then Z `{code}`.
+
+Mirroring a right-hand (`main_hand`) 1P transform to the left hand (`off_hand`, reflecting across YZ `x -> -x`) follows these signs `{code}`:
+
+| Transform Component | Right Hand (`main_hand`) | Left Hand (`off_hand`) | Sign Rule |
+| --- | --- | --- | --- |
+| Base 1P offset `translate` | `(+0.56, -0.52, -0.72)` | `(-0.56, -0.52, -0.72)` | `tx` negated |
+| Swing offset `X` | `-0.4 * sin(...)` | `+0.4 * sin(...)` | `tx` negated |
+| Swing offset `Y` / `Z` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `+0.2 * sin(...)` / `-0.2 * sin(...)` | `ty`, `tz` unchanged |
+| Swing `rotateY` / `rotateZ` | `-20° * sin(...)` / `-20° * sin(...)` | `+20° * sin(...)` / `+20° * sin(...)` | `ry`, `rz` negated |
+| Swing `rotateX` | `-80° * sin(...)` | `-80° * sin(...)` | `rx` unchanged |
+
+In short, right-to-left mirroring negates `tx`, `ry`, and `rz`, while keeping `ty`, `tz`, and `rx` unchanged `{inferred}`.
+
+### ItemDisplayContext default transform table
+
+Hardcoded 10-entry table built by `ItemDisplayTransforms::getDefault(DisplayContext)` (distinct from block JSON defaults) `{code}`:
+
+| Enum | JSON Name | Default Matrix Ops | Exact Float Constants |
+| ---: | --- | --- | --- |
+| `0` | `gui` | `Identity` | — |
+| `1` | `firstperson_righthand` | `rotateY(-45°)` | `-0.78539819 rad` |
+| `2` | `firstperson_lefthand` | `Identity` (caller mirrors) | — |
+| `3` | `thirdperson_righthand` | `rotateX(+90°) * rotateZ(+180°)` | `+1.5707964 rad`, `+3.1415927 rad` |
+| `4` | `thirdperson_lefthand` | `translate(+0.125, 0, 0) * rotateX(+90°) * rotateZ(+180°)` | `tx = +0.125f` (`+2 px`) |
+| `5` | `ground` | path A: `translate(0, -0.1875, 0)` / path B: `translate(0, 0, -0.1875)` | `-0.1875f` (`-3 px`) |
+| `6` | `fixed` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
+| `7` | `head` | `rotateX(+180°) * rotateY(+180°) * scale(0.625, 0.625, 0.625)` | `3.1415927 rad`, `0.625f` (`5/8`) |
+| `8` | `embedded` | `Identity` | — |
+| `9` | `shelf` | `rotateY(+180°) * scale(0.5, 0.5, 0.5)` | `3.1415927 rad`, `0.5f` |
+
+### query.item_slot_to_bone_name mapping and bone casing rule
+
+`query.item_slot_to_bone_name` compares only two strings using a 64-bit FNV-1 hash `{code}`. Hash constants and function addresses are in `native-notes/client-1-26-71-attachables-and-hand-transforms.md`.
+
+| Input Slot String | Returned Bone Name |
+| --- | --- |
+| `"main_hand"` | `"rightitem"` |
+| `"off_hand"` | `"leftitem"` |
+| Other (`"head"`, `"torso"`, `"body"`, `"legs"`, `"feet"`, etc.) | input passed through unchanged |
+
+The 7 registered equipment slot strings are `slot.weapon.mainhand`, `slot.weapon.offhand`, `slot.armor.head`, `slot.armor.chest`, `slot.armor.legs`, `slot.armor.feet`, and `slot.armor.body` `{code}`.
+
+Bone casing rule (`native-notes/attachables-wiki-gap-audit.md`): keep bound bone names lowercase (`rightitem`, `leftitem`, `head`, `body`). On 1.26.71.1, uppercase names such as `'rightArm'` or `'leftLeg'` inside armor-slot bindings log `binding expression returned a bone name that doesn't exist`; place limb pieces in unbound bones sharing the player geometry's exact bone names and pivots `{measured}`.
+
+## Player hitbox and Steve vs Alex 17-bone cube geometry
+
+### Hitbox sizes
+
+| State | `(width, height)` (blocks) | Source |
+| --- | --- | --- |
+| Standing (default) | `(0.6, 1.8)` (`9.6 × 28.8 px`) | `behavior_packs/vanilla_1.26.70/entities/player.json` and client constant pool `{inferred}` |
+| Swimming / crawling / gliding | `(0.6, 0.6)` | client constant pool `{inferred}` |
+| Sleeping | `(0.2, 0.2)` | client constant pool `{inferred}` |
+
+The visual head top sits at `y = 32.0 px` (`2.0` blocks; `hat` outer layer `32.5 px`), while the standing collision box is `1.8` blocks (`28.8 px`).
+
+### Steve (geometry.humanoid.custom, 4×12×4 arms)
+
+From `vanilla_1.21.90/models/entity/humanoid.custom.geo.json` (`visible_bounds`: width `1`, height `2`, offset `[0, 1, 0]`, `16 px = 1 block`).
+
+| Bone | Parent | `pivot` | `mirror` | Cube `origin` | Cube `size` | `uv` | `inflate` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `root` | — | `[0.0, 0.0, 0.0]` | — | — | — | — | — |
+| `waist` | `root` | `[0.0, 12.0, 0.0]` | — | — | — | — | — |
+| `body` | `waist` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 16]` | — |
+| `head` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[0, 0]` | — |
+| `hat` | `head` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[32, 0]` | `0.5` |
+| `cape` | `body` | `[0.0, 24, 3.0]` | — | — | — | — | — |
+| `jacket` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 32]` | `0.25` |
+| `rightArm` | `body` | `[-5.0, 22.0, 0.0]` | — | `[-8.0, 12.0, -2.0]` | `[4, 12, 4]` | `[40, 16]` | — |
+| `rightSleeve` | `rightArm` | `[-5.0, 22.0, 0.0]` | — | `[-8.0, 12.0, -2.0]` | `[4, 12, 4]` | `[40, 32]` | `0.25` |
+| `rightItem` | `rightArm` | `[-6, 15, 1]` | — | — | — | — | — |
+| `leftArm` | `body` | `[5.0, 22.0, 0.0]` | — | `[4.0, 12.0, -2.0]` | `[4, 12, 4]` | `[32, 48]` | — |
+| `leftSleeve` | `leftArm` | `[5.0, 22.0, 0.0]` | — | `[4.0, 12.0, -2.0]` | `[4, 12, 4]` | `[48, 48]` | `0.25` |
+| `leftItem` | `leftArm` | `[6.0, 15.0, 1.0]` | — | — | — | — | — |
+| `rightLeg` | `root` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 16]` | — |
+| `rightPants` | `rightLeg` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 32]` | `0.25` |
+| `leftLeg` | `root` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[16, 48]` | — |
+| `leftPants` | `leftLeg` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 48]` | `0.25` |
+
+### Alex (geometry.humanoid.customSlim, 3×12×4 slim arms)
+
+From `vanilla/models/mobs.json`. Deltas from Steve are shown in **bold**.
+
+| Bone | Parent | `pivot` | `mirror` | Cube `origin` | Cube `size` | `uv` | `inflate` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `root` | — | `[0.0, 0.0, 0.0]` | — | — | — | — | — |
+| `waist` | `root` | `[0.0, 12.0, 0.0]` | — | — | — | — | — |
+| `body` | `waist` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 16]` | — |
+| `head` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[0, 0]` | — |
+| `hat` | `head` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 24.0, -4.0]` | `[8, 8, 8]` | `[32, 0]` | `0.5` |
+| `cape` | `body` | **`[0.0, 24, -3.0]`** | — | — | — | — | — |
+| `jacket` | `body` | `[0.0, 24.0, 0.0]` | — | `[-4.0, 12.0, -2.0]` | `[8, 12, 4]` | `[16, 32]` | `0.25` |
+| `rightArm` | `body` | **`[-5.0, 21.5, 0.0]`** | — | **`[-7.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[40, 16]` | — |
+| `rightSleeve` | `rightArm` | **`[-5.0, 21.5, 0.0]`** | — | **`[-7.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[40, 32]` | `0.25` |
+| `rightItem` | `rightArm` | **`[-6, 14.5, 1]`** | — | — | — | — | — |
+| `leftArm` | `body` | **`[5.0, 21.5, 0.0]`** | — | **`[4.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[32, 48]` | — |
+| `leftSleeve` | `leftArm` | **`[5.0, 21.5, 0.0]`** | — | **`[4.0, 11.5, -2.0]`** | **`[3, 12, 4]`** | `[48, 48]` | `0.25` |
+| `leftItem` | `leftArm` | **`[6, 14.5, 1]`** | — | — | — | — | — |
+| `rightLeg` | `root` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 16]` | — |
+| `rightPants` | `rightLeg` | `[-1.9, 12.0, 0.0]` | — | `[-3.9, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 32]` | `0.25` |
+| `leftLeg` | `root` | `[1.9, 12.0, 0.0]` | **`True`** | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[16, 48]` | — |
+| `leftPants` | `leftLeg` | `[1.9, 12.0, 0.0]` | — | `[-0.1, 0.0, -2.0]` | `[4, 12, 4]` | `[0, 48]` | `0.25` |
+
+### Palm and grip coordinate math (Steve vs Alex)
+
+| Metric (model pixels, feet = `(0, 0, 0)`) | Steve (`4×12×4` arm) | Alex (`3×12×4` slim arm) |
+| --- | --- | --- |
+| `rightArm` X span (center) | `[-8.0, -4.0]` (center **`-6.0`**) | `[-7.0, -4.0]` (center **`-5.5`**) |
+| `rightArm` Y span (bottom) | `[12.0, 24.0]` (bottom **`12.0`**) | `[11.5, 23.5]` (bottom **`11.5`**) |
+| `rightArm` Z span (center) | `[-2.0, +2.0]` (center **`0.0`**) | `[-2.0, +2.0]` (center **`0.0`**) |
+| `rightItem` pivot | **`[-6.0, 15.0, 1.0]`** | **`[-6.0, 14.5, 1.0]`** |
+| Grip Y offset above arm bottom | `+3.0 px` (`15.0 - 12.0`) | `+3.0 px` (`14.5 - 11.5`) |
+| Grip X offset from arm center | **`0.0 px`** (centered) | **`-0.5 px`** (outer off-center) |
+| Grip Z offset from arm center | **`+1.0 px`** | **`+1.0 px`** |
+| `leftItem` pivot / X center offset | **`[+6.0, 15.0, 1.0]`** / **`0.0 px`** | **`[+6.0, 14.5, 1.0]`** / **`+0.5 px`** |
+| Delta `rightItem` → arm bottom-center | `[0.0, -3.0, -1.0]` | `[+0.5, -3.0, -1.0]` |
+| Delta `leftItem` → arm bottom-center | `[0.0, -3.0, -1.0]` | `[-0.5, -3.0, -1.0]` |
+
+## Vanilla 1.26.71.1 attachables and weapon 1P/3P transform reference
+
+### Quick-reference table
+
+Vanilla baseline starting transforms for custom attachables (`format_version: "1.10.0"`).
+
+| Category | `binding` | Geo `pivot` | 1P `position` | 1P `rotation` | 3P `position` | 3P `rotation` | `scale` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Generic hand item / sword / axe / pickaxe | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` (R) / `[6, 15, 1]` (L) | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `[0, 0, 0]` | `1.0` |
+| Heavy / blocky item (`heavy_core` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | 3P value only | 3P value only | `[-1.0, 0.0, -2.0]` | `[0, 0, 0]` | `0.7` |
+| Brush / wand (`holding_brush` ref) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | 3P value only | 3P value only | `[-7, -1, -1]` | `[20, -30, -10]` | `1.5` |
+| Shield (main hand) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[5.3, 26.0, 0.4]` (block: `[3.3, 24.0, -1.6]`) | `[91.0, 65.0, -43.0]` (block: `y=53.0`) | `[-0.4, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[1, -1, -1]` |
+| Shield (off hand) | `q.item_slot_to_bone_name(c.item_slot)` | `[1.0, 15.5, 3.0]` | `[-13.5, -5.8, 5.1]` (block: `[-13.0, -2.6, 6.6]`) | `[1.0, 176.0, -2.5]` (block: `z=7.5`) | `[-1.6, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | 3P: `[-1, -1, 1]` |
+| Bow | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[-5.5, -3.0, -3.0]` (pull: `[-1.5, 2.5, -4.8]`) | `[38.0, -120.0, -63.0]` (pull: `[-53.0, 8.0, 35.0]`) | `[0.5, -2.5, 1.0]` | `[0.0, 0.0, 0.0]` | `1.0` |
+| Crossbow | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[13.0, 7.0, 2.0]` | `[-9.0, 60.0, -47.0]` | `[0.5, -0.5, -1.5]` | `[0.0, -3.0, 3.25]` | `1.0` |
+| Trident | `q.item_slot_to_bone_name(c.item_slot)` | `[0.0, 24.0, 0.0]` | `[-7.0, -3.0, -2.0]` (riptide: `[-2.0, -7.0, -10.0]`) | `[152.0, -9.0, 25.0]` (riptide: `[180.0, 60.0, -36.0]`) | `[1.5, -2.5, -10.5]` (raise: `[-0.7, 0, 17.5]`) | `[97.0, -1.5, -49.0]` (raise: `[-7, 180.0, -40.0]`) | `1.0` |
+| Melee spear (`1.21.130+`) | `q.item_slot_to_bone_name(c.item_slot)` | `[-6, 15, 1]` | `[0.0, 24.0, -27.0]` | `[0.0, 0.0, -20.0]` | `[0.0, 24.0, -27.0]` | `[0.0, 0.0, 0.0]` | `1.0` |
+| Spyglass | `q.item_slot_to_bone_name(q.main_hand_item_use_duration > 0.0f ? 'head' : 'main_hand')` | `[0, 0, 0]` | `[2.0, 25.0, -1.0]` | `[58.0, -48.0, -44.0]` | `[1.0, 22.0, 0.0]` (scope: `[-1.0, 27.0, -3.0]`) | `[0.0, -90.0, 0.0]` | `1.0` |
+| Helmet / hat | `head` | `[0.0, 24.0, 0.0]` | *(hidden in 1P)* | — | `armor_offset.helmet` | `[0, 0, 0]` | `1.0` (`inflate=0.5`) |
+| Back / cape / elytra | `body` (or `cape`) | `[0.0, 24.0, 3.0]` | *(hidden in 1P)* | — | `L:[4.5, 4, -2]`, `R:[-4.5, 4, -2]` | `L:[15, 0, -13]`, `R:[15, 0, 13]` | `body: 1.067`, wings: `[1, 1, 2]` |
+
+### Exact vanilla transforms by weapon and equipment
+
+Extracted verbatim from `vanilla*` resource packs (86 attachables) and `offhand_parity` (5 files: `bow`, `crossbow`, `shield`, `spyglass`, `trident`). See `native-notes/vanilla-1-26-71-attachables-reference-table.md` for the full inventory and controller transitions.
+
+| Weapon / Equipment | Animation | Bone | State | `position` | `rotation` | `scale` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bow | `animation.bow.wield` | `rightitem` | 1P / 3P | 1P: `[-5.5, -3.0, -3.0]`<br />3P: `[0.5, -2.5, 1.0]` | 1P: `[38.0, -120.0, -63.0]`<br />3P: `[0.0, 0.0, 0.0]` | — |
+| Bow (pull) | `animation.bow.wield_first_person_pull` | `rightitem` | 1P Pull | `[-1.5, 2.5 + shake, -4.8]` | `[-53.0, 8.0, 35.0]` | — |
+| Crossbow | `animation.crossbow.wield` | `rightitem` | 1P / 3P | 1P: `[13.0, 7.0, 2.0]`<br />3P: `[0.5, -0.5, -1.5]` | 1P: `[-9.0, 60.0, -47.0]`<br />3P: `[0.0, -3.0, 3.25]` | — |
+| Shield (main hand) | `animation.shield.wield_main_hand_first_person` (`_blocking`) | `shield` | 1P / Block | `[5.3, 26.0, 0.4]` → `[3.3, 24.0, -1.6]` | `[91.0, 65.0, -43.0]` → `[91.0, 53.0, -43.0]` | — |
+| Shield (off hand) | `animation.shield.wield_off_hand_first_person` (`_blocking`) | `shield` | 1P / Block | `[-13.5, -5.8, v.is_using_bow ? -25.0 : 5.1]` → `[-13.0, -2.6, ...6.6]` | `[1.0, 176.0, -2.5]` → `[1.0, 176.0, 7.5]` | — |
+| Shield (3P) | `animation.shield.wield_third_person` | `shield` | Main / Off | Main: `[-0.4, 9.0, 9.3]`<br />Off: `[-1.6, 9.0, 9.3]` | `[-90.0, 0.0, 90.0]` | Main: `[1.0, -1.0, -1.0]`<br />Off: `[-1.0, -1.0, 1.0]` |
+| Trident | `animation.trident.wield_first_person` / `_third_person` | `pole` | 1P / 3P | 1P: `[-7.0, -3.0, -2.0]`<br />3P: `[1.5, -2.5, -10.5]` | 1P: `[152.0, -9.0, 25.0]`<br />3P: `[97.0, -1.5, -49.0]` | — |
+| Spyglass | `animation.spyglass.holding` / `.scoping` | `spyglass` | 1P / 3P / Scope | 1P: `[2.0, 25.0, -1.0]`<br />3P: `[1.0, 22.0, 0.0]`<br />Scope: `[-1.0, 27.0, -3.0]` | 1P: `[58.0, -48.0, -44.0]`<br />3P/Scope: `[0.0, -90.0, 0.0]` | — |
+| Melee spear (`1.21.130+`) | `animation.spear.held_first_person` / `_third_person` | `spear` | 1P / 3P | `[0.0, 24.0, -27.0]` *(3P adds `+ tp_..._position_z`)* | 1P: `[0.0, 0.0, "-20.0 + fp_..._rot_z"]`<br />3P: `[0.0, 0.0, "-tp_..._rot_z"]` | — |
+| Elytra | `elytra.animation.json` | `left_wing` / `right_wing` | default / gliding / sleeping / sneaking / swimming | default: `[±4.5, 4, -2]`<br />gliding: `[±2, 2, -2]`<br />sneaking: `[±2, 3, -2]` | default: `[15, 0, ∓13]`<br />gliding: `[lerp(15,20), 0, ∓lerp(15,90)]`<br />sneaking: `[20, ∓15, ∓45]` | `body: 1.067`<br />wings: `[1, 1, 2]` |
+| Armor (`.player`) | `animation.armor.<slot>.offset` | `head`, `body`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg` | worn | `query.get_root_locator_offset('armor_offset.<part>', axis)` | `[0, 0, 0]` | `1.0` |
+
+### player_firstperson base arm and item poses
+
+Key 1P hold and use animations from `vanilla_1.26.70/animations/player_firstperson.animation.json`.
+
+| Animation | Bone | `position` | `rotation` | `scale` |
+| --- | --- | --- | --- | --- |
+| `base_pose` | `leftitem` | `[0.0, q.get_default_bone_pivot('leftarm',1) - q.get_default_bone_pivot('leftitem',1) - 7.0, -q.get_default_bone_pivot('leftitem',2)]` | — | — |
+| `empty_hand` | `rightarm` | `[13.5, -10.0, 12.0]` | `[95.0 + v.is_using_vr * 7.5, -45.0 + v.is_using_vr * 7.5, 115.0 + v.is_using_vr * -2.5]` | — |
+| `empty_hand` | `rightitem` | `[0.0, q.get_default_bone_pivot('rightarm',1) - q.get_default_bone_pivot('rightitem',1) - 7.0, -q.get_default_bone_pivot('rightitem',2)]` | — | — |
+| `crossbow_equipped` | `leftarm` | `[1.5 - v.item_use_normalized * 3.5, -3.8 + v.short_arm_offset_left, 8.25 - (1 - v.item_use_normalized)]` | `[165.0, -60.0, 45.0]` | `[0.4, 0.4, 0.4]` |
+| `crossbow_equipped` | `rightitem` | `[0.0, 2.0, 2.5 - q.item_remaining_use_duration('main_hand', 1.0) * 1.5]` | `[-20.0, -15.0, -30.0]` | `[1.0, 1.15 - q.item_remaining_use_duration('main_hand', 1.0) * 0.15, 1.0]` |
+| `melee_spear_hold` | `rightitem` | `[-1.5, 2.0, 3.5]` | `[45.0, 55.0, -12.5]` | — |
+| `shield_block` | `leftarm` / `rightarm` | `leftarm.y = -10.0 * (1.0 - c.player_offhand_arm_height)` | — | — |
+
+### Equipment and armor base positions and inflate hierarchy
+
+Effective armor and elytra geometry from `vanilla_1.19.80` (`player_armor.json`, `mobs.json`, `texturewidth: 64`, `textureheight: 32`, `visible_bounds: 2, 2, [0, 1, 0]`). See `native-notes/vanilla-1-26-71-armor-geometry-table.md` for full bone tables and inheritance chains. None of the vanilla armor or elytra geometries define a bone `rotation` or `binding`.
+
+**`geometry.player.armor.*` per-slot `inflate` and `parent_setup` layer-hide rules**:
+
+| Equipment slot | Base geo | Active bones & `inflate` (skin outer: `hat=0.5`, others `0.25`) | `parent_setup` script (7 standard sets + player turtle helmet + elytra) | Persona bones hidden |
+| --- | --- | --- | --- | --- |
+| Helmet (`helmet`) | `armor1` | `head: 1.0`, `hat: 1.5` (`neverRender: false`) | `variable.helmet_layer_visible = 0.0;` | `helmet` |
+| Chestplate (`chestplate`) | `armor1` | `body: 1.01`, `rightArm: 1.0`, `leftArm: 1.0` | `variable.chest_layer_visible = 0.0;` | `bodyArmor`, `leftArmArmor`, `rightArmArmor`, `belt` |
+| Leggings (`leggings`) | `armor2` | `body: 0.5`, `rightLeg: 0.49`, `leftLeg: 0.49` | `variable.leg_layer_visible = 0.0;` | `leftLegging`, `rightLegging`, `leftSock`, `rightSock`, `belt` |
+| Boots (`boots`) | `armor1` | `rightLeg: 1.0`, `leftLeg: 1.0` | `variable.boot_layer_visible = 0.0;` | `leftBoot`, `rightBoot`, `leftSock`, `rightSock` |
+| Elytra (`elytra`) | `geometry.elytra` | `left_wing`: `origin [-10, 0, 0]`, `size [10, 20, 2]`, `uv [22, 0]`<br />`right_wing`: `origin [0, 0, 0]`, `mirror: true` (same size/UV) | `variable.chest_layer_visible = 0.0;` | `bodyArmor`, `leftArmArmor`, `rightArmArmor`, `belt` |
+
+- **Anti-Z-fighting constants**: the only difference between `vanilla` and `vanilla_1.19.80` is `armor2` (leggings) reducing `rightLeg`/`leftLeg` `inflate` from **`0.5` → `0.49`**. Chestplate `body` uses **`1.01`** to sit `0.01` outside arms (`1.0`). (Only non-player `turtle_shell_helmet.json` omits `parent_setup`.)
+- **`geometry.humanoid.armor.*` vs `geometry.player.armor.*`**: shared bones have identical `pivot`/`origin`/`size`/`uv`/`inflate`/`mirror`/`reset` values, but `player.armor.*` parents `body -> waist`, `head/arms/legs -> body`, and `hat -> head` and runs `animation.armor.<slot>.offset`. `humanoid.armor.*` leaves them unparented and adds **11** extra empty bones (`helmet`, `rightArmArmor`, `leftArmArmor`, `rightLegging`, `leftLegging`, `rightBoot`, `leftBoot`, `rightSock`, `leftSock`, `bodyArmor`, `belt`).
+- **`armor_offset.*` locators**: standard `geometry.humanoid.custom` defines **zero** `armor_offset.*` locators (only `lead_hold: [-6, 15, 1]`), so `query.get_root_locator_offset('armor_offset.<part>', axis)` evaluates to `0.0` on Steve/Alex skins. Definitions exist exclusively in the 4 `persona` body skeletons (`smaller`, `small`, `medium`, `tall`): `armor_offset.default_neck` (`y = 16 / 20 / 24 / 26`) and `armor_offset.{left,right}_boot` (`[±1.9, 12.0, 0.0]` on `smaller`/`small`).
+
+## Common mistakes and placement checks
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Floating at feet or mid-air | Geometry uses `1.12.0` (ignores `binding`) or lacks `q.item_slot_to_bone_name(c.item_slot)` on a single root bone; or ignores Steve (`[-6, 15, 1]`) vs Alex (`[-6, 14.5, 1]`) pivot delta | Upgrade geometry to `1.16.0+`, bind a single root bone, and do not double-apply the grip offset in both `pivot` and animation `position` |
+| Upside down / unexpected rotation axis | Assumed a different Euler order instead of `ModelPart::translateToMatrix`'s intrinsic Z→Y→X (`R_z * R_y * R_x`), or missed the `fishing_rod` 180° Y flip | Recompute rotations in local X→Y→Z order, and do not copy block `item_display_transforms` numbers into attachables |
+| Clipping into camera or invisible in 1P | Reused 3P coordinates without `c.is_first_person`, undersized `visible_bounds`, or `gfx_hidehand=1` | Split animations with `c.is_first_person` / `!c.is_first_person`, enlarge `visible_bounds`, and check `gfx_hidehand=0` |
+| Off-hand (left) mirrored wrong | Negated or copied all 6 components (`tx, ty, tz, rx, ry, rz`) verbatim | Negating only `tx`, `ry`, and `rz` is how the engine's built-in hand transform mirrors, so use it only as a starting point `{inferred}`. Author off-hand keyframes separately, as the vanilla shield does |
+| Armor / limb piece fails to follow | Uppercase bone names (`'rightArm'`/`'leftLeg'`) in armor-slot binding (error on 1.26.71.1) | `q.item_slot_to_bone_name` only maps `main_hand`/`off_hand`. Keep bindings lowercase (`rightitem`, `leftitem`, `head`, `body`), and leave limb pieces unbound under matching player bone names/pivots |
+| Matches Blockbench but sits far off vertically in game | Uncompensated Blockbench `-24` Y engine offset on bound bones | Account for the `-24` Y offset and `player_firstperson.empty_hand` pivot delta; use the 1P right-arm preview guide (`pos [13.5, -10, 12]`, `rot [95, -45, 115]`) |

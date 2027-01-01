@@ -18,6 +18,43 @@ A server **sends resource packs down to the client** during join. The client cac
 - **Cache key**: joining while changing the same UUID through 1.0.0 A → 1.0.0 B (contents only) → 1.0.1 B → 1.0.0 C (version lowered) → 1.0.0 D (+50 KiB) showed A, A, B, A, A. The client does not redownload even when the size the server announces changes, and each version keeps its own cache, so **lowering the version shows what was first downloaded for that version**. Raise the version for hotfixes and never reuse a version number.
 - **Transfer time (local)**: from `ResourcePackDataInfo` to having everything, 10 MiB took 0.6 s, 50 MiB 2.8 s, and 150 MiB 17.8 s (slower than proportional). Chunks are fixed at 102,400 bytes and the client sends several chunk requests ahead. At 150 MiB a "download resource packs?" confirmation appeared (not at 50 MiB or below). Real networks and CDNs were not measured.
 
+### Windows client 1.26.71.1 download pipeline and confirmation modal
+
+Download flow and thresholds from analysis of Windows client 1.26.71.1 (`native-notes/server-join-and-chunks-client-1-26-71.md`). `{code}`
+
+- Parallel chunk requests: `ResourcePackFileDownloaderManager::tryStartDownloadingFile` rejects empty filenames, `.`, `..`, or paths containing `/`, `\`, `:`, or a null byte (status `6`). When starting a download, it sends `min(mChunkCount, 100)` concurrent `ResourcePackChunkRequest` packets, and `chunkReceived` sorts out-of-order chunks and slides the window forward by 1 request as contiguous runs drain. `{code}`
+- Download confirmation modal threshold: The modal builder chooses 50 MiB or 100 MiB depending on a runtime service flag, and auto-accepts without a modal when total pack size is below the threshold. Follow-up analysis (`native-notes/client-bds-1-26-71-join-audit-addendum.md`) found that the Windows desktop implementation always returns 100 MiB, leaving the 50 MiB branch unused. `{code}` The 1.26.65 observation above (no modal at 50 MiB or below, modal at 150 MiB) matches this range. The concrete class behind that service, how `texturepack-required` maps to the modal flags, and live modal behavior are not yet measured. `{needs measurement}`
+- Lazy `contents.json`, `BRPAK/1`, and stack reuse (`native-notes/client-bds-1-26-71-join-packs-net-deep.md`, `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `native-notes/client-1-26-71-join-dag-and-assets.md`):
+  - The `contents.json` loader lazily indexes `"path"` and `"version" == 1` with no mount-time AES decryption. Selective unencrypted entries are not supported: omitting or passing a non-string `"key"` skips the entry, and the decrypt path passes an empty string straight into AES-256-CFB8 with no plaintext bypass. Split large non-sensitive assets into a companion unencrypted RP instead. `{code}`, `{inferred}`
+  - The `content.zipe` and `brpak` loaders enforce the 7-byte ZIP comment `"BRPAK/1"` (no colon), no `__brpak_index.bin`, `ZIP_CM_STORE` only, and 1 to 500,000 entries (up to 256 MiB each). `{code}`
+  - `ResourcePackStackPacket` handling skips a full resource reload when four conditions hold: stack initialized, not dirty, identical stack list, and no incompatible-pack failure. `{code}`
+
+### BDS 1.26.71.1 pack response, chunks, BRPAK, and live measurements
+
+Findings from BDS 1.26.71.1 analysis (`native-notes/client-bds-1-26-71-join-packs-net-deep.md`) and live NetherNet loopback wire measurements (`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite C, protocol 2259).
+
+- `ResourcePackClientResponsePacket` handler: disconnects with reason `49` on invalid packets. Status `0` (`Cancel`/`Refused`) disconnects with reason `54`, `1` (`SendPacks`) starts pack transfer, `2` (`HaveAllPacks`) sends `ResourcePackStackPacket`, and `3` (`Completed`) continues join setup. `{code}`
+- `ResourcePackChunkRequestPacket` handler and `BRPAK/1`: disconnects with reason `56` on subclient error or `90` if no matching pack is found, then sends through `FileUploadManager::_uploadChunk`. The BDS writer and readers check the 7-byte ZIP comment `"BRPAK/1"` (no colon) and route it to direct upload without outer re-compression. `{code}`
+
+| Pack Payload | `DataChunkSize` | Chunks | Bytes Received | Last Chunk | Transfer Time | Throughput | `texturepack-required=true` Refusal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB (1,048,576 B) | 102,400 B (100 KiB) | 11 | 1,049,407 B | 25,407 B | 437.9 ms | 2.29 MiB/s | 54 (`MissingClient`) |
+| 5 MiB (5,242,880 B) | 102,400 B (100 KiB) | 52 | 5,244,991 B | 22,591 B | 2,007.4 ms | 2.49 MiB/s | 54 (`MissingClient`) |
+
+Closing the static gap, live wire confirmed `ResourcePackChunkData` uses 102,400 B (100 KiB) chunks and `PackResponseRefused` under `texturepack-required=true` immediately returns `Disconnect(Reason=54, Message="")`. `{measured}` On a synthetic 1 MiB `ZIP_STORED` pack (1,049,279 B, `bds-1-26-71-join-verify.json`), both `zlib` and `snappy` kept 102,400 B chunks; `snappy` averaged 411.39 ms over 2 runs versus 427.59 ms for `zlib` (-3.8%), with 16.8% more `wire_bytes_in` (1,673,293.0 B vs 1,432,083.5 B). `{measured}`
+
+Official Windows BDS 1.26.71.1 `PackOptimizerConfigPath` wire benchmark (`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`, synthetic RP `synth_rp_fv2`, 248 files, 982,740 B raw, `format_version: 2`; details in [join-loading-optimization.mdx](join-loading-optimization.mdx)): `{measured}`
+
+| Variant | Files | `pack_optimization_version` | Plain Deflate `.mcpack` | AES-256-CFB8 Encrypted (Ratio) | BDS Start (ms) | Wire `ResourcePackChunkData` (chunks, tx) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `pretty_loose` | 248 | none | 323,979 B | 1,036,810 B (3.200×) | 11,529.96* | 328,939 B (4, 158.65 ms) |
+| `minified_loose` | 248 | none | 289,527 B | 429,000 B (1.482×) | 4,743.75 | 294,487 B (3, 131.87 ms) |
+| `brarchive` | 17 | `"0.1.0"` | 215,764 B | 443,105 B (2.054×) | 4,394.72 | 216,104 B (3, 132.71 ms) |
+| `brpak` (`BRPAK/1`, STORE) | 1 | `"1.0.0"` | 210,807 B† | 408,194 B (1.936×) | 3,671.50 | 407,718 B (4, 166.33 ms) |
+| `unpacked` (minify) | 248 | `"0.1.0"` | 289,549 B | 429,022 B (1.482×) | 6,557.28 | 294,509 B (3, 117.28 ms) |
+
+- `*` `pretty_loose` includes creating the fresh world (others are warm restarts). `†` Re-zipped outer Deflate size of `.brpak`. For direct BDS delivery, `brarchive` (216,104 B, 3 chunks, 132.71 ms) is 1.89× smaller than `brpak` (407,718 B, 4 chunks, 166.33 ms) for plain packs. Once encrypted, `brarchive` (443,105 B) is larger than `brpak` (408,194 B). Startup was timed once per variant, so the formats cannot be ranked by it. The synthetic BP (`synth_bp_fv2`, 144 files, 90,602 B) measured 16,720 B plain Deflate versus 91,141 B encrypted (5.451×) as `brarchive`. `{measured}`
+
 ## gophertunnel delivery settings (MIT)
 
 The gophertunnel `Listener` splits pack data into chunks and sends them. (Source: gophertunnel, minecraft/resource_pack_delivery.go)
@@ -176,3 +213,15 @@ The evidence that an encrypted pack was trusted in Ore UI file lookup up to 26.6
 ```
 
 The detailed requirements (list every non-vanilla RP with its exact version, a direct link, a correct `Content-Length`) are in [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx).
+
+Analysis (`native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`) and live wire measurements (`trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`) on Windows BDS 1.26.71.1 show how `cdn_config.json` behaves. `DedicatedServer` does not read `cdn_config.json` at startup; it loads it only when `reloadconfig` (permission level `4`) calls `CDNConfigAnon::_readConfigFile`. `{code}` Without running `reloadconfig`, `DownloadURL` stays empty and no log message is printed. Keys use `{"<uuid>_<semver>": "https://..."}` (36-char hyphenated or 32-char hex UUID plus SemVersion string), and `playstation_4`, `playstation_4_pro`, and `playstation_5_emu` clients bypass the CDN list. `{code}`
+
+| `cdn_config.json` Case | `DownloadURL` Before `reloadconfig` | `reloadconfig` / Join Console Log | `DownloadURL` After `reloadconfig` |
+| --- | --- | --- | --- |
+| Missing file | `""` | `INFO] No CDN config file found at: cdn_config.json for dedicated server` | `""` |
+| Invalid JSON | — | `ERROR] Failed to parse CDN config` | `""` |
+| UUID/version mismatch | — | `ERROR] Mismatch detected between CDN config and required resource packs.` → `Reverting to legacy world pack downloading.` | `""` |
+| Valid 1:1 (`texturepack-required=true`) | `""` | `INFO] Pack configurations have been reloaded from disk from 'config'` | `https://cdn.example.invalid/synth_rp_1.0.0.mcpack` |
+| Valid 1:1 (`texturepack-required=false`) | — | `INFO] Pack configurations have been reloaded from disk from 'config'` | `https://cdn.example.invalid/synth_rp_1.0.0.mcpack` |
+
+After running `reloadconfig`, `ResourcePacksInfo.DownloadURL` was sent on the wire for both `texturepack-required=true` and `false`. `{measured}` The client HTTP CDN downloader retries status codes `{408, 412, 429, 498, 500, 502, 503, 504}`, waits 10 seconds when `Retry-After` is missing or invalid, and caches downloads under `<base_path>/resource_pack_download_cache` (`native-notes/client-bds-1-26-71-join-audit-addendum.md`). `{code}` Client GUI re-measurement (`trials/server-join-and-chunks/run-nel-client-trial.mjs`) is still pending. `{needs measurement}`

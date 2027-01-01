@@ -1,0 +1,489 @@
+---
+title: "서버 접속 로딩 최적화: 커스텀 블록·퍼뮤테이션과 대용량 애드온·리소스팩"
+description: "1.26.71.1 접속 버스트 패킷 실측, compression-threshold=0 함정, StartGamePacket 체크섬, 리소스 로딩 DAG, TextureAtlas 제한, SCTP Recovery Profile, 계층별 최적화 정리"
+sidebar_position: 13
+sources:
+  - private-research
+---
+
+이 문서는 커스텀 블록·퍼뮤테이션이 많거나 애드온·리소스팩이 큰 서버에서 접속 로딩이 왜 느려지는지, 그리고 바닐라 BDS·패키징·CDN·커스텀 서버 각 계층에서 어떻게 줄일 수 있는지 정리한다. 근거는 Windows 클라이언트 1.26.71.1 및 BDS 1.26.71.1 분석(`native-notes/`), NetherNet 루프백 와이어 및 `PackOptimizerConfigPath` 측정(`trials/server-join-and-chunks/`), 기존 실측 기록([performance.mdx](performance.mdx))이다. 바이너리 주소와 함수 오프셋 세부는 6절의 `native-notes/` 문서를 본다.
+
+각 문장 끝의 표시는 바이너리에서 직접 확인한 사실은 코드 근거, 루프백·실기기에서 직접 잰 값은 실측 근거, 코드 구조에서 이끌어 낸 권고·해석은 추론, 런타임 수치가 없는 항목은 실측 필요로 구분한다.
+
+## 1. 접속 로딩 전체 타임라인
+
+접속(`NetworkSettingsPacket`)부터 조작 가능 시점(`PlayStatus(PlayerSpawn)` / `SetLocalPlayerAsInitializedPacket`)까지 클라이언트와 서버는 아래 10단계를 거친다. `{코드}`, `{추론}`
+
+```mermaid
+flowchart LR
+  S1["1. NetworkSettings<br/>(압축/SCTP)"] --> S2["2. ResourcePacksInfo<br/>(CDN/100KiB 청크)"]
+  S2 --> S3["3. 마운트·아카이브 I/O<br/>(contents/brarchive/brpak)"]
+  S3 --> S4["4. ResourcePackStack<br/>(4조건 리로드 스킵)"]
+  S4 --> S5["5. 텍스처 탐색<br/>(textures_list.json)"]
+  S5 --> S6["6. 에셋 디코드<br/>(TGA/PNG/FMOD/UI/Geo)"]
+  S6 --> S7["7. 아틀라스 빌드<br/>(Terrain/Item 직렬)"]
+  S7 --> S8["8. 의존 팬인<br/>(아틀라스·엔티티·Finalize)"]
+  S8 --> S9["9. StartGame<br/>(O(B log B + P) 체크섬)"]
+  S9 --> S10["10. 스폰 게이트<br/>(BlobCache/ECS 완료)"]
+```
+
+| 단계 | 서브시스템 | 확인된 제약·병목 (1.26.71.1) | 1차 조정 방법 |
+| ---: | --- | --- | --- |
+| 1 | `NetworkSettingsPacket` (143) | BDS는 `zlib` 레벨 7 고정; 클라이언트는 `zlib`·`snappy`·무압축 수용, `SCTP` 프로파일 적용 `{코드}` | 동시 접속·CPU 부담 시 `compression-algorithm=snappy`, 손실망은 `transport-recovery-profile=fast` `{추론}` |
+| 2 | `ResourcePacksInfoPacket` (6) | CDN은 사전 `reloadconfig` 필요; 청크 폴백은 102,400 B(100 KiB) 100개 병렬 요청 `{코드}`, `{실측}`; 확인 창은 Windows 데스크톱에서 100 MiB `{코드}` | `reloadconfig`로 `cdn_config.json` 활성화, 다른 플랫폼 임계값은 확인하지 못했으므로 폴백 50 MiB 미만 유지 `{추론}` |
+| 3 | 팩 마운트·아카이브 I/O | `contents.json` 지연 인덱싱, `brarchive`, `brpak`, AES-256-CFB8 복호화 `{코드}` | 평문 팩의 BDS 직접 전송은 `.brarchive`, 전송 압축이 있는 HTTP CDN은 `.brpak`, 암호화 전 JSON minify `{실측}`, `{추론}` |
+| 4 | `ResourcePackStackPacket` (7) | 초기화·dirty 상태·스택 목록·호환성 4조건 통과 시 전체 리소스 재로딩 생략 `{코드}` | `TransferPacket` 전환 시 UUID·버전·순서·서브팩·실험 플래그 일치 유지 `{추론}` |
+| 5 | 텍스처 탐색 | `textures/textures_list.json`이 없거나 비어 있으면 `textures` 폴더 전체 스캔; 탐색 순서는 `.texture_set.json`, `.tga`, `.png` 순(`.dds` 없음) `{코드}` | 불필요 항목을 뺀 정확한 `textures/textures_list.json` 유지 `{추론}` |
+| 6 | 에셋 디코드 | `.tga`가 `.png`(`libpng`)보다 먼저 탐색; PBR은 최대 3배 디코드; 오디오는 압축 샘플 유지; `ui/_ui_defs.json` 즉시 파싱 `{코드}` | 긴 오디오는 `.fsb`/`.ogg`와 `stream: true`, 미사용 UI JSON 정리, PBR 균일값 활용 `{추론}` |
+| 7 | 아틀라스 빌드 | `num_mip_levels: 0`은 1로 클램프, 상한 `min(deviceMax/2, 16384)`, 초과 타일 절반 축소, 직렬 CPU 합성 `{코드}` | 밉맵이 불필요한 아틀라스는 `num_mip_levels: 1` 명시, 중복 경로 통합·초대형 타일 축소 `{추론}` |
+| 8 | 의존 팬인 | `TerrainAtlas`가 9개 후속 노드 차단, `ActorResourceDefinition`이 7개 노드 대기, `FinalizeLoad` 전체 배리어(42개 엣지) `{코드}` | `TerrainAtlas`를 가볍게 유지하고 선택형 HD/PBR은 서브팩으로 분리 `{추론}` |
+| 9 | `StartGamePacket` (11) | 동기 `BlockTypeRegistry` `XXH64` 체크섬(`O(B log B + P)`), 65,536 퍼뮤테이션 초과 경고 `{코드}` | `bone_visibility`로 상태 곱집합 축소, 장식 변형은 엔티티로 분리 `{추론}` |
+| 10 | 스폰 게이트 | `LoadingStateComponent` 완료, `DimensionStateComponent` 준비(30초 타임아웃), `BlobCache`(5 ms 간격, 4,095 해시) `{코드}` | 재접속 시 `ClientBlobCache` 유지, `server-build-radius-ratio=Disabled` 유지 `{실측}`, `{추론}` |
+
+### 1.1 라이브 47-패킷 조인 버스트 해부 (NetherNet 실측)
+
+Windows BDS 1.26.71.1(SHA-256 `B291C6AD67F821E3FEDEF46A0B6F11A18C9168DE7B4F321C7DB8D69AD3680CD0`, 프로토콜 2259) 루프백 인스턴스에 Go `gophertunnel@v1.64.0` + `go-nethernet`으로 접속해 `PlayStatus(PlayerSpawn)`까지 측정했다(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite A: `zlib`, `compression-threshold=1`, `view-distance=12`, `online-mode=false`, 팩 없음). `{실측}`
+
+- 주요 도달 시각: BDS 기동 3,184.3 ms, NetherNet 다이얼 438.7 ms, `NetworkSettings` (143) 457.6 ms, `LoginSuccess` 및 `ResourcePacksInfo` (6) 499.2 ms, `StartGame` (11) 683.0 ms, 첫 청크 2,633.1 ms, `PlayerSpawn` 3,081.7 ms. `{실측}`
+- 암호화 핸드셰이크: NetherNet(`DisableEncryption=true`)에서도 BDS는 `ServerToClientHandshake` (3)을 보내고, 클라이언트는 앱 계층 암호화를 켜지 않고 `ClientToServerHandshake` (4)로 응답한다. `{실측}`
+- 단일 47-패킷 조인 버스트 배치: 비압축 2,490,016 B가 `zlib` 와이어 328,733 B(7.57× 압축)로 줄었다. 상위 패킷 분포는 아래와 같다. `{실측}`
+
+| 패킷 (ID) | 개수 | 비압축 바이트 | 조인 버스트 비중 | 비고 |
+| --- | ---: | ---: | ---: | --- |
+| `CraftingData` (52) | 1 | 1,075,195 | ≈43.2% | 단일 최대 패킷 |
+| `AvailableCommands` (76) | 1 | 406,237 | ≈16.3% | 명령어 스키마 |
+| `BiomeDefinitionList` (122) | 1 | 338,760 | ≈13.6% | 바이옴 정의 전체 |
+| `JigsawStructureData` (313) | 1 | 209,537 | ≈8.4% | 직소 구조 데이터 |
+| `FeatureRegistry` (191) | 1 | 139,733 | ≈5.6% | 피처 레지스트리 |
+| `ItemRegistry` (162) | 1 | 116,731 | ≈4.7% | 아이템 정의·컴포넌트 |
+| `StartGame` (11) | 1 | 89,536 | ≈3.6% | 125개 블록 엔트리 |
+| `CreativeContent` (145) | 1 | 57,207 | ≈2.3% | 크리에이티브 목록 |
+| `VoxelShapes` (337) | 1 | 23,180 | ≈0.9% | 복셀 충돌 셰이프 |
+| `PlayerList` (63) | 2 | 17,134 | ≈0.7% | 8,567 B × 2 |
+| `AvailableActorIdentifiers` (119) | 1 | 9,037 | ≈0.4% | 엔티티 식별자 |
+
+참고로 Suite A 전체 누적 수신량은 비압축 2,701,673 B, 와이어 372,710 B였고 `LevelChunk` 65개(비압축 205,987 B), 수신 배치 81개 중 `zlib` 11개, 무압축 69개, 사전 압축 1개였다. `{실측}`
+
+## 2. 커스텀 블록과 퍼뮤테이션이 접속을 늦추는 이유
+
+커스텀 블록은 월드에 많이 배치할 때 엔티티보다 훨씬 가볍지만, 접속할 때마다 블록 수 `B`가 아니라 전체 퍼뮤테이션 수 `P = Σ(블록별 퍼뮤테이션 수)`에 비례하는 동기 CPU 비용이 든다. `{코드}`
+
+### 2.1 StartGamePacket 동기 체크섬 O(B log B + P)
+
+Windows 클라이언트 1.26.71.1의 `StartGamePacket` 핸들러는 내부에 워커 풀 디스패치가 없어 패킷 처리 스레드에서 동기 실행된다. `{코드}` 핸들러는 `BlockTypeRegistry` 체크섬 빌더를 호출해 서버가 보낸 64비트 체크섬과 비교하며, 다르면 `"BlockTypeRegistry checksums did not match between server and client"` 오류로 연결을 끊는다. `{코드}`
+
+```cpp
+// Windows 클라이언트 1.26.71.1 체크섬 빌더 동작 요약
+uint64_t computeBlockTypeRegistryChecksum(const BlockTypeRegistry& reg, const Filter& filter) {
+    std::string digestBytes; // P가 커지면 힙 재할당 반복
+    // std::map(RB-tree) 중위 순회: O(B log B)
+    for (const auto& node : reg.mBlockMap) {
+        const BlockType* block = node.value;
+        if (!block) continue;
+        if (filteredOut(block, filter)) continue;
+        // 모든 BlockPermutation 포인터 순회: 전체 O(P)
+        for (const BlockPermutation* perm : block->permutations) {
+            if (!perm) continue;
+            // CompoundTag::toString()은 "3 entries"(9 B, SSO 고정)만 반환
+            std::string entryCountStr = perm->mSerializationId.toString();
+            uint64_t h = XXH64(entryCountStr.data(), entryCountStr.size(), /*seed=*/0);
+            digestBytes.push_back(static_cast<uint8_t>(h & 0xFF));
+        }
+    }
+    return XXH64(digestBytes.data(), digestBytes.size(), /*seed=*/0);
+}
+```
+
+- 체크섬 내부 힙 할당 정정: `mSerializationId`의 `CompoundTag::toString()`은 상태 문자열을 직렬화하지 않고 `"{} entries"`(항목 3개 = `"3 entries"`, 9 B)만 포맷한다. MSVC `std::string`의 15 B SSO 안에 항상 들어가므로 퍼뮤테이션별 힙 할당·해제는 0회이고, 누적 문자열 `digestBytes`만 커질 때 재할당된다. `{코드}`
+- 엔진 내장 65,536 퍼뮤테이션 경고: 블록별 비-null 퍼뮤테이션 수를 합산·정렬해 `"Block permutation counts:"`를 기록하고, 65,536개를 넘으면 `"World with over %i block permutations may degrade performance. Current..."` 경고를 남긴다. `{코드}`
+- 상태 곱집합 증가: 독립적인 16값 상태 4개를 한 블록에 넣으면 `16^4 = 65,536`개, 불리언 10개면 `2^10 = 1,024`개의 퍼뮤테이션이 생겨 동기 순회와 퍼뮤테이션당 `304 B` `Block` 힙 할당이 함께 늘어난다. `{추론}`
+
+### 2.2 퍼뮤테이션 JSON·Molang 파싱, Cereal 바인딩 증명, 무조건 실행 FNV-1a-32
+
+- 블록 정의·퍼뮤테이션 파싱: 클라이언트와 BDS 모두 워커 풀 없이 단일 스레드로 항목마다 Molang `"condition"` 파싱, `"minecraft:unit_cube"` 선형 스캔, 컴포넌트 비트마스크 검사를 수행한다. 참고로 `"Too many properties on the definition"` 오류의 32개 제한은 액터(엔티티) 프로퍼티 제한이며 블록 상태 제한이 아니다. `{코드}`
+- `mBlockNetworkIdsAreHashes` 바인딩 확인: Cereal 스키마에서 `"BlockNetworkIds Are Hashes"` 필드는 클라이언트와 BDS 모두 `StartGamePacket`의 불리언 `mBlockNetworkIdsAreHashes`에 매핑된다. BDS `server.properties`의 `block-network-ids-are-hashes` 기본값은 `true`다. `{코드}`
+- 표준 블록-상태 NBT FNV-1a-32 해시(무조건 실행): 클라이언트와 BDS는 `mSerializationId`에서 `"name"`과 `"states"`만 복제(`"version"` 제거)해 LE NBT로 직렬화한 뒤 FNV-1a-32 해시를 계산한다. BDS 초기화 경로에 `block-network-ids-are-hashes` 가드가 없으므로 `false`로 꺼도 기동 시 NBT 복제·직렬화·FNV-1a-32 계산은 생략되지 않는다. `{코드}`
+
+### 2.3 커스텀 블록 스케일링 실측과 로딩-FPS 트레이드오프
+
+기존 [performance.mdx](performance.mdx)의 실측 결과는 위 구조와 일치한다.
+
+- 커스텀 블록 대 엔티티([performance.mdx](performance.mdx)): 같은 모양을 엔티티로 그릴 때 클라이언트 로딩은 4,005 ms, 커스텀 블록 2개(합계 74,498 퍼뮤테이션)는 9,019 ms(+5.0초)였다. 반면 12,083칸 렌더링 FPS는 엔티티 7~20, 블록 184(1% low 60)였다. `{실측}` (기존 문서 인용, 측정 빌드·날짜 원문 미기록)
+- 지오메트리·텍스처 축소 효과([performance.mdx](performance.mdx), 2026-11-09 각 1회): 팩 6개 암호화 합계를 2.96 MB에서 1.26 MB로 줄이자 전체 접속 시간이 17,629.5 ms에서 11,407.1 ms(-35%), 로그인~팩 완료가 4,971.6 ms에서 3,041.2 ms(-39%), 클라이언트 로딩이 12,657.9 ms에서 8,365.3 ms(-34%)로 줄었다. `{실측}`
+
+BDS 1.26.71.1 커스텀 블록·`block-network-ids-are-hashes` 와이어 실측(`trials/server-join-and-chunks/bds-1-26-71-wire-results.json`, Suite D, `format_version: "1.21.50"`, 각 3회, 콘텐츠 오류 0건, `view-distance=8`): `{실측}`
+
+| 케이스 | 정의 블록 / 퍼뮤테이션 | `StartGame` 블록 수 | `StartGame` raw | `ServerBlockStateChecksum` (`true`/`false` 동일) | 조인 배치 raw (`true` / `false`) | `spawn` 중앙값 ms (`true` / `false`) |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| `vanilla_baseline` | 0 / 0 | 125 | 89,537 B | `637271386114107523` | 2,490,005 / 2,481,679 B | 4,389.0 / 4,940.3 |
+| `50_blocks_x1_perm` | 50 / 50 | 175 | 107,088 B | `14514989910298662829` | 2,510,256 / 2,501,954 B | 5,023.3 / 5,128.5 |
+| `50_blocks_x4_perms` | 50 / 200 | 175 | 109,138 B | `9439486475974426649` | 2,512,306 / 2,504,067 B | 4,881.2 / 4,927.5 |
+| `50_blocks_x64_perms` | 50 / 3,200 | 175 | 111,838 B | `3286770848645953776` | 2,515,006 / 2,507,075 B | 4,929.8 / 4,983.1 |
+
+- 와이어 증분 해석: 50개 블록을 1→4→64 퍼뮤테이션(총 3,200 상태)으로 늘려도 `StartGame` raw 증가분은 +17,551 B → +19,601 B → +22,301 B에 그친다. 와이어 전송량은 퍼뮤테이션 수에 거의 비례하지 않는다. `{실측}` 이 시험은 Go 프로브로 접속했으므로 클라이언트 쪽 퍼뮤테이션 확장 비용은 재지 않았다. `{실측 필요}`
+- `block-network-ids-are-hashes=false` 패킷별 차이: `StartGame` 크기(89,537 B)와 `ServerBlockStateChecksum`은 동일했고, `CraftingData` (52)가 1,075,195 B에서 1,069,323 B(-5,872 B), `CreativeContent` (145)가 57,207 B에서 54,753 B(-2,454 B) 줄어 총 조인 버스트가 -8,326 B raw(2,490,006 → 2,481,680 B), -7,789 B zlib wire(328,737 → 320,948 B) 감소했다. `{실측}`
+
+### 2.4 `1.26.71.1` 퍼뮤테이션 확장 근본 원인, 13케이스 스케일링, 축소 플레이북
+
+#### 1.26.71.1 정적 근본 원인 (`native-notes/client-bds-1-26-71-block-permutation-scaling.md`) `{코드}`
+
+- 블록당 16비트 상한(65,536 슬롯): `BlockType::createBlockPermutations`는 사용 비트 수를 16으로 클램프하고 초과 시 일부 상태가 누락된다는 경고를 출력한다. `{코드}`
+- 밀집 배열과 빈 슬롯: 각 상태 비트 폭은 `ceil(log2(cardinality))`로 올림되므로 2의 거듭제곱이 아닌 상태(3, 5, 6값 등)는 배열 안에 `nullptr` 빈 슬롯을 남긴다. 유효한 퍼뮤테이션마다 304 B `Block` 객체가 힙에 할당된다. `{코드}`
+- 월드 전역 65,536 경고: 비-null 퍼뮤테이션 합계가 65,536을 넘으면 경고 로그가 출력된다(마켓플레이스 제출은 이 상한으로 차단된다). `{코드}`
+- 무조건 이중 해시: `Block::buildSerializationId`는 `block-network-ids-are-hashes` 설정과 무관하게 모든 퍼뮤테이션의 64비트 해시와 표준 NBT FNV-1a-32를 둘 다 계산한다. `{코드}`
+- 트레이트·`bone_visibility`·프록시 상태 제거:
+  - `minecraft:placement_direction`과 `minecraft:placement_position` 트레이트는 표준 상태로 풀려 똑같이 곱집합 확장된다. `{코드}`
+  - `bone_visibility`는 렌더링 단계 불리언 마스크이므로 추가 퍼뮤테이션·할당·해시가 0개다. `{코드}`, `{추론}`
+  - 프록시나 커스텀 서버에서 와이어상 상태 NBT를 임의로 제거하면 `BlockTypeRegistry` 체크섬 불일치로 클라이언트가 연결을 끊는다. `{코드}`
+
+#### 라이브 13케이스 스케일링 표 (`trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`) `{실측}`
+
+Windows BDS 1.26.71.1(프로토콜 2259, NetherNet 루프백, `format_version: "1.21.50"`, 오류 0건; `A_baseline`은 웜 기동, 콜드 최초 부팅은 7,895.27 ms)에서 0~65,536 퍼뮤테이션을 측정했다. `{실측}`
+
+| 케이스 | `B` / `P/blk` / `P_tot` | `E` (규칙 합) | 기동 (ms) | Steady RAM (MB) | Peak RAM (MB) | `StartGame` raw | `StartGame` 배치 wire | 체크섬 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `A_baseline` | 0 / 0 / 0 | 0 | 3,371.02 | 318.50 | 458.93 | 89,536 B | 328,729 B | `637271386114107523` |
+| `B_200x1` | 200 / 1 / 200 | 0 | 4,439.53 | 319.61 | 447.18 | 128,027 B | 333,319 B | `9439486475974426649` |
+| `E_50x1` | 50 / 1 / 50 | 0 | 3,274.46 | 318.03 | 462.96 | 99,129 B | 330,020 B | `14514989910298662829` |
+| `C_50x4` | 50 / 4 / 200 | 0 | 3,248.47 | 320.00 | 464.99 | 101,229 B | 330,034 B | `9439486475974426649` |
+| `C_50x16` | 50 / 16 / 800 | 0 | 3,514.91 | 321.21 | 444.14 | 102,627 B | 330,006 B | `9889427898914779505` |
+| `C_50x64` | 50 / 64 / 3,200 | 0 | 3,444.99 | 325.70 | 471.32 | 104,029 B | 330,091 B | `3286770848645953776` |
+| `C_50x256` | 50 / 256 / 12,800 | 0 | 3,502.83 | 340.65 | 482.89 | 105,427 B | 330,112 B | `14933815827708468062` |
+| `D_4x4096` | 4 / 4,096 / 16,384 | 0 | 3,167.50 | 344.98 | 490.26 | 90,869 B | 328,932 B | `1650228187256265334` |
+| `D_100x256` | 100 / 256 / 25,600 | 0 | 3,529.88 | 359.95 | 499.16 | 121,327 B | 331,369 B | `4607965390927594965` |
+| `D_256x256` | 256 / 256 / 65,536 | 0 | 4,465.80 | 426.11 | 554.56 | 171,091 B | 334,682 B | `2357671156075030733` |
+| `F_50x16_r16` | 50 / 16 / 800 | 800 | 3,455.20 | 322.15 | 474.33 | 205,829 B | 331,590 B | `9889427898914779505` |
+| `F_50x16_r64` | 50 / 16 / 800 | 3,200 | 3,657.57 | 326.92 | 473.88 | 597,077 B | 335,993 B | `9889427898914779505` |
+| `G_50x256_seq` | 50 / 256 / 12,800 | 0 | 3,212.19 | 337.50 | 489.98 | 105,428 B | 322,681 B | `14933815827708468062` |
+
+#### 세 가지 독립 스케일링 축 `{실측}`, `{추론}`
+
+1. RAM은 `P_tot`에 비례한다(steady 약 1.66~1.77 KB/perm): `C_50x256`(1.772), `D_4x4096`(단 4블록으로 +26.5 MB, 1.655), `D_100x256`(1.658), `D_256x256`(기준 대비 +107.6 MB steady, peak 554.6 MB, 1.681). `{실측}`
+2. `StartGame` 와이어는 블록 수 `B`(약 192 B/blk)와 `permutations[]` 규칙 수 `E`(약 129~155 B/rule)에 비례한다. `F_50x16_r64`는 `C_50x16`과 같은 체크섬인데 `StartGame` raw가 5.8배(+494,450 B) 컸다(`r16`: +103,202 B, 129.0 B/rule; `r64`: 154.52 B/rule; `ItemRegistry` 약 17.5 B/blk). `{실측}`
+3. 순수 해시 CPU 비용은 작다: Go 10회 중앙값 기준 65,536 퍼뮤테이션(53 B)의 `XXH64`는 1.203 ms(18.35 ns/perm), `FNV-1a-32`는 6.510 ms(99.33 ns/perm)였다. 병목은 순수 해시가 아니라 메모리·힙 할당, 가상 직렬화, `O(E)` Molang 파싱이다. `{실측}`, `{추론}`
+
+- 상태 축소 비교(`E_50x1` vs `C_50x256`): 50×256을 50×1로 줄이면 steady RAM이 22.62 MB, `StartGame` raw가 6,298 B 줄었다. 기동 시간 차이(228.37 ms)는 케이스마다 한 번만 잰 값의 흔들림 범위 안이라 효과로 볼 수 없다. `G_50x256_seq`는 `hash_ids=false`로 체크섬이 같고 `StartGame` +1 B, 배치 wire -7,431 B였다. `{실측}`
+
+#### 축소 플레이북 (`native-notes/bedrock-block-permutation-optimization-survey.md`) `{추론}`
+
+- `bone_visibility` 활용: 충돌·조명이 같은 시각 토글은 별도 지오메트리나 상태 대신 `bone_visibility` 불리언으로 합친다(새 상태를 만들지 않는 한 퍼뮤테이션 증가 0). `{코드}`, `{추론}`
+- 상호 배타 상태 병합(16 → 5): 동시에 참일 수 없는 불리언 4개(16개)를 단일 enum/int(`none` + 4모드 = 5개)로 합치고, 드문 조합은 별도 블록 ID로 나눈다. `{추론}`
+- 최소 트레이트 선택: 수평 회전만 필요하면 `facing_direction`(6값, 3비트/8슬롯) 대신 `cardinal_direction`(4값, 2비트/4슬롯)을 쓴다. `{코드}`, `{추론}`
+- `permutations[]` 규칙 최소화: 같은 컴포넌트 블록을 여러 규칙에 복제하지 말고 `||` 조건으로 묶어 파싱과 `StartGame` 증분(129~155 B/rule)을 줄인다. `{실측}`, `{추론}`
+- 엔티티·`block_entity` 분리: 연속 골격 애니메이션·인벤토리·조합 폭발 소품만 분리한다. `{추론}`
+- `flipbook_textures.json`: 상태 변화 없는 표면 애니메이션은 상태 0·퍼뮤테이션 0의 플립북으로 대체한다. `{추론}`
+
+### 2.5 정확한 상태 비트 패킹, `CompoundTag::toString` 정정, 25개 마이크로 최적화
+
+- 상태 비트 패킹: `BlockType::addState`는 각 상태 폭을 `ceil(log2(max(count, 1)))`로 계산하며 정수 범위는 `count = max - min + 1`이다(예: `[1..4]`는 2비트). 상태 간 패딩이 없어 선언 순서는 총 비트 수에 영향을 주지 않는다. `{코드}`
+- 체크섬 정정: `CompoundTag::toString()`은 `"{} entries"`(`"3 entries"`, 9 B)만 반환해 15 B SSO 안에 항상 들어가고 퍼뮤테이션별 힙 할당이 없다. 따라서 체크섬은 상태 이름·값이 아니라 퍼뮤테이션 수와 항목 수에만 의존하며, 서로 다른 800-퍼뮤테이션 변형이 모두 같은 값(`9889427898914779505`)을 낸 이유를 설명한다. `{코드}`, `{실측}`
+- `bone_visibility` Molang 제약: 평가 시 `RenderParams`에 블록만 채워지고 액터·블록 소스는 비어 있다. 따라서 `q.block_state`는 동작하지만 `q.cardinal_facing*`과 `q.property`는 동작하지 않는다. `{코드}`
+
+라이브 마이크로 최적화 실측(25/25, `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`): `{실측}`
+
+| 축 | 비교 케이스 | `StartGame` raw | 핵심 차이 / 해석 |
+| --- | --- | --- | --- |
+| 상태 타입 (50×16) | `int[0..15]` == `int[1..16]` < `str_enum_16` < `bool×4` | 101,577 B < 102,377 B < 104,027 B | 같은 800퍼뮤테이션 체크섬 `9889427898914779505`; `int`가 최소 |
+| 이름·값 길이 (50×16) | `2b_long_int` vs `2d_long_str` (36 B 긴 enum 값) | 104,028 B vs 132,829 B | +28,801 B (50×16×36 B만큼 와이어 증가) |
+| 규칙 OR 병합 (50×16) | `3b_r1_or16_q` vs `3d_r16_q` (기준 `3a_r0` 101,577 B) | +27,351 B vs +72,301 B | 2.64× 절감; `q.` vs `query.` -3,200 B(-3,199 B) |
+| 와이어 스트립 감사 | `4_component_wire_audit` (10종) | 7/10 전송 vs 3/10 스트립 | 전송: `collision_box`, `destructible_by_mining`, `friction`, `geometry`, `light_emission`, `material_instances`, `selection_box` / 스트립: `flammable`, `map_color`, `loot` (`"events"`도 미판독) |
+| 트레이트 vs 수동 (50블록) | `placement_direction` (`cardinal` / `facing`) | 109,477 vs 102,227 B / 109,478 vs 102,527 B | 트레이트가 와이어에서 +145 B/blk(`cardinal`), +139 B/blk(`facing`) 더 큼 |
+| 분할 트레이드오프 (256퍼뮤테이션) | `1×256` vs `16×16` (기준 89,536 B) | +275 B vs +3,847 B | 같은 256퍼뮤테이션이라도 `16×16`이 `StartGame` 14× 더 큼 |
+
+## 3. 대용량 애드온과 리소스팩이 접속을 늦추는 이유
+
+### 3.1 ResourceLoadManager 36-노드 DAG, 지연 복호화, TextureAtlas
+
+- `ResourceLoadManager` 초기화: 클라이언트 리소스 로더는 `"Main Thread"`와 `"resource dispatch"` 큐를 만들고 36개 `ResourceLoadType` 의존성 노드를 등록한다(`All` 배리어가 전체 대기). `{코드}`
+
+```mermaid
+flowchart LR
+  TEX["Texture"] --> TA["TerrainAtlas"]
+  TEX --> IA["ItemAtlas"]
+  TEX --> AA["AnimatedAtlas"]
+  TEX --> FC["FoliageColors"]
+  TA --> BG["BlockGraphics"]
+  TA --> TS["TextureShift"]
+  BG --> FIN["FinalizeLoad (All 배리어)"]
+  TS --> FIN
+```
+
+  블록 텍스처 수·해상도·밉맵 단계 증가는 모두 `TerrainAtlas` → `BlockGraphics`·`TextureShift` → `FinalizeLoad` 임계 경로를 늦춘다. `{코드}`, `{추론}`
+
+- 팩 스택·지연 `contents.json`·`BRPAK/1`:
+  - `contents.json` 로더는 마운트 시 `"path"`와 `"version" == 1`만 지연 인덱싱하고 마운트 시점 AES 복호화를 하지 않는다. 실제 파일 읽기 시점에 OpenSSL AES-256-CFB8로 스트리밍 복호화한다. `{코드}`
+  - BDS는 `"BRPAK/1"` 매직을 판별하며, 클라이언트의 `content.zipe`·`brpak` 로더는 스트림 가능 엔트리를 지원한다. `{코드}`
+  - 빈 스크립트 팩 1/5/20개 측정(BDS 1.26.65.1, 2026-12-07)에서 작업 집합 메모리는 팩당 약 9.3 MB씩 늘었다([performance.mdx](performance.mdx)). `{실측}`
+
+- `TextureAtlas` 클램프·축소·직렬 실행: `{코드}`
+  - `num_mip_levels: 0`은 1로 클램프된다. 1은 기본 레벨(mip 0만)이므로 0을 써도 빨라지지 않고, 4는 SIMD 밉 피라미드로 약 1.33× 면적·필터 비용을 쓴다. `padding` 기본값은 0이다. `{코드}`
+  - 최대 해상도 상한과 타일 축소: 최대 타일 한 변은 `max(16, min(deviceMax/2, 16384) - 2 * mipAlign)`이다. 이를 넘는 타일은 페이지 분할이나 오류 없이 가로·세로를 반복 절반 축소한 뒤 패킹한다. `{코드}`
+  - 전체 아틀라스 면적 초과 시 밉드롭·재패킹: 밉체인 사용량이 예산을 넘고 `mipLevels >= 2`이면 페이지 분할 없이 밉 레벨을 1 낮추고 패딩을 절반으로 줄여 다시 패킹한다(`w >= 8192` 또는 `h >= 8192`에서 패딩 2배). 아틀라스 초과 시 텍스처가 흐려지고 재패킹 비용이 더해지는 원인이다. `{코드}`, `{추론}`
+  - 2단계 클로저: 내부 워커 풀 없이 직렬로 도는 CPU 합성 클로저와 GPU 업로드 클로저 두 개로 나뉜다. `{코드}`
+
+#### 3.1.1 전체 36-노드 DAG 표 (서버 2노드 포함) 및 임계 경로
+
+클라이언트는 36개 노드를 등록하고, 로컬 서버 매니저는 `ServerLevelLoad`·`ServerLevelAssignResults` 2개만 등록한다(총 38개). `FinalizeLoad`의 `All` 배리어는 자기 자신을 제외한 모든 노드를 기다리는 42개 엣지로 펼쳐진다. `{코드}`
+
+| 큐 종류 | 호출 지점 수(한 노드가 여러 번 나올 수 있음) | 대표 `ResourceLoadType` |
+| --- | ---: | --- |
+| 태스크 그룹 큐 | 8 | `Geometry`, `UIDefinitionReferences`, `ActorAnimation`, `ActorAnimationController`, `RenderController`, `ParticleEffect`, `BlockCulling` |
+| 고정 큐 | 17 | 아틀라스 3종, `BlockGraphics`, `Seasons`, `UIDefinitionResults`, 렌더러·정리 단계 |
+| 노드 지정 큐 | 30 | `Sound`, `TerrainAtlas`, `ItemAtlas`, `ClientInstanceLoadResources`, `FinalizeLoad` |
+
+| ID | 노드 이름 | 명시적 선행 의존성 | ID | 노드 이름 | 명시적 선행 의존성 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `Texture` | 없음 | 21 | `MaterialDescription` | 없음 |
+| 2 | `Sound` | 없음 | 22 | `RenderController` | `Geometry`, `Texture`, `ActorAnimation`, `ActorAnimationController`, `Material` |
+| 3 | `MusicDefinition` | 없음 | 23 | `ClientInstanceLoadResources` | `ActorResourceDefinition`, `Texture`, `Geometry`, `TerrainAtlas` |
+| 4 | `Localization` | 없음 | 24 | `ItemRenderer` | `ItemAtlas`, `TerrainAtlas` |
+| 5 | `Geometry` | 없음 | 25 | `DynamicTextures` | `TerrainAtlas`, `ItemAtlas` |
+| 6 | `TerrainAtlas` | `Texture` | 26 | `LevelRenderer` | `Geometry`, `TerrainAtlas` |
+| 7 | `ItemAtlas` | `Texture` | 27 | `ParticleStaticResources` | `TerrainAtlas`, `ItemAtlas` |
+| 8 | `AnimatedAtlas` | `Texture` | 28 | `FoliageColors` | `Texture` |
+| 9 | `FontGlyph` | 없음 | 29 | `ClearAndResetFontData` | `Texture`, `FontGlyph` |
+| 10 | `BlockGraphics` | `TerrainAtlas` | 30 | `FinalizeLoad` | `All` 배리어 (42개 엣지) |
+| 11 | `Tessellator` | `BlockGraphics`, `TerrainAtlas` | 31 | `ParticleEffect` | 없음 |
+| 12 | `Material` | 없음 | 32 | `Lighting` | 없음 |
+| 13 | `Seasons` | `Texture`, `DynamicTextures` | 35 | `BlockCulling` | 없음 |
+| 14 | `ActorResourceDefinition` | `Geometry`, `Texture`, `ActorAnimation`, `ActorAnimationController`, `RenderController`, `Material`, `ParticleEffect` | 38 | `BlockThumbnailAtlas` | `TerrainAtlas`, `ItemAtlas`, `BlockGraphics`, `ItemRenderer` |
+| 15 | `UIDefinitions` | 없음 | 39 | `TextureShift` | `TerrainAtlas` |
+| 16 | `UIDefinitionReferences` | `UIDefinitions` | 40 | `OfflineMusicPacks` | 없음 |
+| 17 | `UIDefinitionReports` | 없음 | 41 | `ServerLevelLoad` | 없음 (서버 매니저) |
+| 18 | `UIDefinitionResults` | `UIDefinitionReports` | 42 | `ServerLevelAssignResults` | `ServerLevelLoad` (서버 매니저) |
+| 19 | `ActorAnimation` | 없음 | — | 미사용 열거형 ID | 0, 33, 34, 36, 37 |
+| 20 | `ActorAnimationController` | `ActorAnimation`, `Geometry` | — | — | — |
+
+- 최장 임계 경로: `Texture` → `TerrainAtlas`(9개 후속 노드 차단) → `BlockGraphics` → `BlockThumbnailAtlas` / `Tessellator` → `FinalizeLoad`. 병렬 5단계 체인으로 `Geometry`/`ActorAnimation` → `ActorAnimationController` → `RenderController` → `ActorResourceDefinition`(7개 선행 대기) → `ClientInstanceLoadResources`가 있다. `{코드}`
+
+#### 3.1.2 에셋 디코드 파이프라인 정정 (텍스처·오디오·폰트·UI)
+
+Windows 클라이언트 1.26.71.1 분석(`native-notes/client-1-26-71-join-dag-and-assets.md`)에서 확인한 사항이다.
+
+- `textures/textures_list.json`은 전체 디렉터리 스캔을 건너뛴다: 비어 있지 않으면 재귀 `textures` 폴더 스캔을 생략하고 매니페스트 인덱스로 사용한다. `{코드}`
+- 리소스팩 확장자 탐색 순서: 기본 텍스처는 `.texture_set.json`, `.tga`, `.png`, `.jpg`, `.jpeg`, `.hdr`, `.ktx` 순이다. `.tga`가 `.png`보다 먼저 탐색되며 `.dds`는 팩 탐색 표에 없다. PNG는 `libpng`를 쓰고 KTX는 `bimg`와 전용 `"KTX 11"` 로더 두 경로다. `{코드}`
+- PBR `*.texture_set.json`과 `flipbook_textures.json`: `minecraft:texture_set`의 `color`, `heightmap`/`normal`, `metalness_emissive_roughness` 파일 레이어는 텍스처 1개를 최대 3개 이미지 디코드와 VRAM 맵으로 늘린다(균일 상수값으로 회피 가능). `{코드}`, `{추론}` `"flipbook-blit-throttle"` 문자열은 참조가 0건이다. `{코드}`
+- 오디오 탐색 순서와 `stream: false`: 오디오 탐색 순서는 `.fsb`, `.ogg`, `.wav`다. `"load_on_low_memory"` 키는 1.26.71.1에 없다. `{코드}` `FMOD::System::createSound`는 기본적으로 압축 샘플을 유지하는 플래그(`FMOD_CREATECOMPRESSEDSAMPLE`, `FMOD_OPENMEMORY`, `FMOD_LOWMEM`)를 넘기므로 `stream: false`라도 즉시 비압축 PCM으로 풀지 않는다(`.wav` 원본 등 예외). 긴 음악·환경음은 `stream: true`가 유리하다. `{코드}`, `{추론}`
+- 폰트와 JSON UI: `font/font_metadata.json`의 `"generate_pages_on_start"`와 `"lowPerformanceCompatible"` 기본값은 모두 `true`이고 `ttf`/`bitmap`/`msdf`/`ttfmsdf`를 지원한다. `{코드}` `ui/_ui_defs.json`은 `FinalizeLoad` 배리어 아래에서 즉시 파싱되므로 화면을 열 때만 지연 로드되지 않는다. 미사용 UI JSON은 정리한다. `{코드}`, `{추론}`
+
+#### 3.1.3 brarchive·MCB·brpak·PackOptimizerConfigPath와 선택적 암호화 불가 증명
+
+Windows BDS 1.26.71.1은 정식판에서도 `PackOptimizerConfigPath`가 활성화되어 있다(`native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`, `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`).
+
+- `brarchive` 구조: 매직·엔트리 수·버전 뒤에 고정 256 B 엔트리 표와 내부 압축 없는 원시 연결 페이로드가 이어진다(정확한 매직·필드 레이아웃은 `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md`). 외부 Deflate `.mcpack` 안에서 반복 JSON이 단일 32 KiB LZ77 사전을 공유해 전송 크기를 줄인다. `{코드}`, `{추론}`
+- 디렉터리 제한 없음과 `format_version: 2` 지원, `MCB`: 실제 1.26.71.1 배포 코퍼스(BDS BP 672개, BDS RP 7개, Client RP 1,335개)는 `.png`, `.tga`, `.fsb`, `.ogg`, `.fontdata`, `.material`, `.js`, `.nbt`, `.mcstructure`와 0 B `.lang` 자리표시자를 모두 담는다. 바닐라 BP 매니페스트 76개 전체가 `format_version: 2`와 `"pack_optimization_version": "0.1.0"`을 쓴다. `PackOptimizerConfigPath` 도움말은 MCB 바이너리 최적화가 항상 비활성이고 JSON minify가 항상 활성임을 명시한다. `{코드}`
+- `brpak` (`"BRPAK/1"`): 1.27.0.20 프리뷰와 달리 공식 1.26.71.1 BDS와 클라이언트는 콜론 없는 7바이트 ZIP 코멘트 `"BRPAK/1"`, `__brpak_index.bin` 없음, `ZIP_CM_STORE` 전용, `"pack_optimization_version": "1.0.0"`을 쓴다(엔트리 1~500,000개, 단일 항목 최대 256 MiB). `{코드}`, `{실측}`
+
+합성 RP(`synth_rp_fv2`, 248파일, 982,740 B 원본) 실측 비교(`bds-1-26-71-packopt-results.json`): `{실측}`
+
+| 변형 | 파일 수 | `pack_optimization_version` | 평문 Deflate `.mcpack` | AES-256-CFB8 암호화 (배율) | BDS 기동 (ms) | 와이어 `ResourcePackChunkData` (청크, 전송 시간) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `pretty_loose` | 248 | 없음 | 323,979 B | 1,036,810 B (3.200×) | 11,529.96* | 328,939 B (4, 158.65 ms) |
+| `minified_loose` | 248 | 없음 | 289,527 B | 429,000 B (1.482×) | 4,743.75 | 294,487 B (3, 131.87 ms) |
+| `brarchive` | 17 | `"0.1.0"` | 215,764 B | 443,105 B (2.054×) | 4,394.72 | 216,104 B (3, 132.71 ms) |
+| `brpak` (ZIP STORE) | 1 | `"1.0.0"` | 210,807 B† | 408,194 B (1.936×) | 3,671.50 | 407,718 B (4, 166.33 ms) |
+| `unpacked` (minify) | 248 | `"0.1.0"` | 289,549 B | 429,022 B (1.482×) | 6,557.28 | 294,509 B (3, 117.28 ms) |
+
+- `*` `pretty_loose`는 신규 월드 최초 생성을 포함하고 나머지 4종은 동일 월드 웜 재기동이다. `†` `.brpak`을 외부 Deflate ZIP으로 재압축한 크기다. 합성 BP(`synth_bp_fv2`, 144파일, 90,602 B)는 `brarchive` 평문 16,720 B, 암호화 91,141 B(5.451×)였다. `{실측}`
+- 트레이드오프: BDS 직접 전송은 `brarchive`(216,104 B, 3청크, 132.71 ms)가 `brpak`(407,718 B, 4청크, 166.33 ms)보다 1.89× 작고 빠르다. 이 비교는 평문 팩 기준이다. 암호화하면 `brarchive`(443,105 B)가 minify한 낱파일(429,000 B)과 `brpak`(408,194 B)보다 크다. 기동 시간은 변형마다 한 번만 쟀고, 내용이 거의 같은 `minified_loose`(4,743.75 ms)와 `unpacked`(6,557.28 ms)도 1.8초 차이가 나므로 형식별 우열을 판단할 수 없다. `{실측}` 평문 팩을 직접 전송할 때는 `.brarchive`, 전송 압축(`br`/`gzip`)이 있는 HTTP CDN에는 `.brpak`을 고른다. `{추론}`
+- 선택적 비암호화 불가: 클라이언트 1.26.71.1 `contents.json`에서 `"key"`를 생략하거나 문자열이 아니면 항목을 건너뛰고, 빈 문자열은 평문 우회 없이 AES-256-CFB8에 그대로 넘어간다. 큰 비민감 에셋(PNG/OGG)은 별도 비암호화 동반 RP로 나눈다. `{코드}`, `{추론}`
+
+### 3.2 전송 계층: `compression-threshold=0` 함정, `SCTP` 프로파일, 스로틀 버그, 청크 반경
+
+- BDS `zlib` 레벨 7 고정과 `compression-threshold=0` 함정: 임계값이 0이거나 패킷 크기가 임계값 미만이면 압축을 건너뛰고, `zlib` 또는 알 수 없는 값은 경고 없이 `zlib 1.3.1` 레벨 7을 쓴다. `{코드}` Suite B 실측(`zlib`/`snappy` × `threshold=0/1/256/1024`, 각 5회, `vd=12`): `{실측}`
+
+| 알고리즘 | `threshold` | 성공 | 조인 버스트 배치 와이어(중앙값) | 배치 접두사 | `time_to_spawn` 중앙값 (ms) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `zlib` | 0 | 5/5 | 2,490,006 B | `none` | 2,718.7 |
+| `zlib` | 1 | 5/5 | 328,745 B | `zlib` | 2,690.8 |
+| `zlib` | 256 | 5/5 | 328,794 B | `zlib` | 2,801.4 |
+| `zlib` | 1024 | 5/5 | 328,737 B | `zlib` | 2,836.9 |
+| `snappy` | 0 | 5/5 | 2,490,006 B | `none` | 2,964.5 |
+| `snappy` | 1 | 5/5 | 525,807 B | `snappy` | 2,770.4 |
+| `snappy` | 256 | 5/5 | 525,810 B | `snappy` | 3,035.1 |
+| `snappy` | 1024 | 5/5 | 525,867 B | `snappy` | 2,768.0 |
+
+  `compression-threshold=0`은 전부 압축이 아니라 전부 비압축으로 동작해 조인 버스트 와이어가 7.57×(2.49 MB vs 328.7 KB) 커진다. `snappy`는 `zlib`보다 1.60×(525.8 KB vs 328.7 KB) 크고, 압축해도 작아지지 않는 소형 패킷은 `threshold=1`에서도 비압축으로 나간다. `{실측}` (동시 접속 1/5/10명 비교는 [performance.mdx](performance.mdx)에 있다.)
+
+- `SCTP Recovery Profile`: BDS `transport-recovery-profile`은 `NetworkSettingsPacket`으로 클라이언트에 전달돼 `dcsctp` 재전송·지연 ACK 타이밍 표(ms) 4개 값을 고른다. `{코드}`
+
+| 프로파일 | 열거형 값 | 값 0 (ms) | 값 1 (ms) | 값 2 (ms) | 값 3 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `default` | 0 | 400 | 220 | 200 | 3000 |
+| `balanced` | 2 | 200 | 220 | 100 | 3000 |
+| `fast` | 1 | 60 | 5 | 50 | 1000 |
+
+  라이브 와이어에서 `transport-recovery-profile=fast`는 `NetworkSettings.SCTPRecoveryProfile`을 0에서 1로 바꿨다. `{실측}` 손실·지터가 큰 모바일 망의 조인 버스트 지연을 줄이는 데 유리하다. `{추론}`
+
+- 바닐라 BDS `client-throttle-*` 복사 버그: 내부 초기화가 `clientThrottleEnabled`와 `clientThrottleThreshold` 두 필드에 모두 `0`을 복사해 `client-throttle-threshold`가 무시된다(로그 출력만 읽는다). 클라이언트는 `enabled`가 참일 때만 스로틀을 적용하므로 바닐라 BDS `server.properties`의 스로틀 설정은 효과가 없다. 커스텀 서버·프록시만 `enabled=1`을 직접 보내 켤 수 있다. `{코드}` 라이브 와이어에서도 `ClientThrottleScalar`만 전달되고 `ClientThrottle=false`, `ClientThrottleThreshold=0`이 유지됐다. `{실측}`
+
+- `server-build-radius-ratio`와 `ClientSideGeneration` 스윕(`bds-1-26-71-packopt-results.json`, `vd=12`, `csgen=true`, 각 3회):
+  - 정적 원인: `server-build-radius-ratio`가 `Disabled` 외의 숫자면 클라이언트 세대 지원 조회를 건너뛰어 `ClientSideGeneration=false`를 강제하고 비율을 1.0으로 덮어쓴다. `{코드}`
+
+| `server-build-radius-ratio` | `ClientSideGeneration` (와이어) | 초기 청크 수 (중앙값) | 청크 raw 합계 | `spawn` 중앙값 (ms) | `wire_bytes_in` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Disabled` | `true` | 65 | 44,571 B | 3,107.37 | 343,629 B |
+| `0.0` | `false` | 545 | 1,100,381 B | 7,445.65 | 524,349 B |
+| `0.1` | `false` | 545 | 1,100,381 B | 7,079.61 | 526,869 B |
+| `0.2` | `false` | 545 | 1,100,381 B | 7,736.74 | 528,468 B |
+| `0.5` | `false` | 545 | 1,100,381 B | 7,546.43 | 524,318 B |
+| `1.0` | `false` | 545 | 1,100,381 B | 7,686.79 | 524,166 B |
+
+  0.0부터 1.0까지 모든 숫자가 초기 청크를 65개에서 545개(8.38×), raw 합계를 44,571 B에서 1,100,381 B(24.69×), 스폰 중앙값을 3,107.37 ms에서 7,079.61~7,736.74 ms로 늘렸다. `{실측}`
+
+- 팩 청크 크기·확인 창·`cdn_config.json` `reloadconfig` 트리거:
+  - BDS 1.26.71.1의 `ResourcePackDataInfo.DataChunkSize`와 `ResourcePackChunkData` 크기는 102,400 B(100 KiB)다(1 MiB 437.9 ms, 5 MiB 2,007.4 ms). `{실측}` 합성 1 MiB `ZIP_STORED` 팩에서도 `zlib`·`snappy` 모두 102,400 B 청크였고, `snappy`가 411.39 ms 대 427.59 ms(-3.8%, 각 2회)였으나 `wire_bytes_in`은 +16.8% 컸다. `{실측}` 클라이언트는 최대 100개 청크를 병렬 요청하고, Windows 데스크톱 확인 창 임계값은 항상 100 MiB다(50 MiB 분기 미사용). `{코드}`
+  - `cdn_config.json` 기동 미로드 원인: `DedicatedServer`는 기동 시 파일을 읽지 않고, 권한 레벨 4 명령 `reloadconfig`를 실행할 때만 읽는다. `{코드}` 라이브 시험에서도 실행 전에는 `DownloadURL`이 비어 있었으나 실행 직후 `texturepack-required=true`와 `false` 모두에서 `DownloadURL`이 전송됐다(`playstation_4`, `playstation_4_pro`, `playstation_5_emu`는 우회, 불일치 시 `"Reverting to legacy world pack downloading."` 로그 후 폴백). `{실측}`, `{코드}`
+  - 주요 단일 패킷 상한은 모두 10 MiB다. `{코드}`
+
+### 3.3 접속 버스트 레지스트리 패킷, 5 ms `BlobCache`, 스폰 게이트 ECS
+
+주요 접속 패킷의 클라이언트 처리 특성과 최적화 단서다. `{코드}`
+
+| 패킷 (ID) | 핵심 동작·최적화 단서 (`{코드}`) |
+| --- | --- |
+| `ResourcePackStackPacket` (7) | 초기화·dirty 상태·스택 목록 일치·비호환 팩 실패 없음 4조건 충족 시 36노드 재로딩 생략 |
+| `ResourcePacksInfoPacket` (6) | vibrant visuals 플래그와 템플릿 정보 포함 |
+| `StartGamePacket` (11) | 동기 실행, `O(B log B + P)` `XXH64` 체크섬 |
+| `CraftingDataPacket` (52) | 동기 실행; `clearRecipes`가 1일 때만 기존 레시피를 비워 0으로 점진 푸시 가능 |
+| `BiomeDefinitionListPacket` (122) | 동기 실행; 빈 리스트는 루프를 즉시 종료, 커스텀 바이옴 예약 ID 상한 29,999 |
+| `ItemRegistryPacket` (162) | `ServerItemComponentsConstraint` 검사 |
+| `AvailableActorIdentifiersPacket` (119) | 엔티티 식별자 목록 등록 |
+| `CreativeContentPacket` (145) | 크리에이티브 목록 등록 |
+| `NetworkSettingsPacket` (143) | `SCTP` 프로파일, 압축 설정, `client-throttle` 적용(커스텀 서버 `enabled=1`) |
+| `SubChunkPacket` (174) / `LevelChunkPacket` (58) | 청크 역직렬화 진입점 |
+| `ClientCacheMissResponsePacket` (136) | `XXH64`(seed=0) 검증 |
+
+- `TransferPacket` (85) 빠른 재접속 조건: 허브와 게임 서버 전환 시 동일한 팩 UUID·버전·순서·서브팩과 동일한 플래그·실험 메타를 유지하면 전체 리소스 재로딩을 건너뛴다. `{코드}`, `{추론}`
+- `ClientCacheBlobStatusPacket` 5 ms 스로틀: 5 ms 간격으로 제한하며 패킷당 최대 4,095개 해시, 300초 지난 대기 항목 정리, `XXH64`(seed=0) 검증을 수행한다. `{코드}`
+- 스폰 게이트 ECS 컴포넌트: `LoadingStateComponent` 완료, `DimensionStateComponent` 준비(30초 타임아웃), 1회 전송 가드를 모두 통과해야 `SetLocalPlayerAsInitializedPacket` (113)을 보낸다. `{코드}`
+
+## 4. 전 계층 최적화 매트릭스
+
+### 4.1 바닐라 BDS (`server.properties` · `cdn_config.json`)
+
+| 레버 | 근거 | 권장 조치 |
+| --- | --- | --- |
+| `compression-threshold`를 0으로 두지 않기 | 0은 비압축(7.57× 폭증: 2.49 MB vs 328.7 KB) `{실측}` | 1 이상(보통 512~2048) 유지 `{추론}` |
+| `compression-algorithm=snappy` | `zlib` 레벨 7 대비 10명 동시 접속 `spawn` p50 785 ms(8.6%) 단축, 와이어 1.64×(조건마다 1회; BDS CPU 증분은 11.66초 대 11.52초로 줄지 않음) `{실측}` | 동시 접속 버스트는 자기 서버에서 `snappy`와 `zlib`을 비교하고, 대역폭 제약 시 `zlib` `{추론}` |
+| `server-build-radius-ratio=Disabled` | 0.0~1.0 숫자는 `ClientSideGeneration=false`를 강제해 65→545청크(8.38×, 바이트 24.69×), 스폰 7.08~7.74 s `{코드}`, `{실측}` | 바닐라 지형 서버는 `Disabled`와 `client-side-chunk-generation-enabled=true` 유지 `{추론}` |
+| `transport-recovery-profile=fast` | 와이어 `SCTPRecoveryProfile=1`, `dcsctp (60, 5, 50, 1000)` `{코드}`, `{실측}` | 손실·지터가 큰 모바일·Wi-Fi 접속이 많으면 `fast` 또는 `balanced` `{추론}` |
+| `max-threads >= 4` | 틱당 청크 예산 20(`<4`) → 40(`>=4`); `"Streaming Pool"` 크기는 2~3이면 2, 4 이상이면 `max-threads - 1`, 2 미만이면 1(세부는 `native-notes/`) `{코드}`; 라이브에서 스폰 4초 뒤 2는 325~370/529청크, 4·8·16은 529청크(평균 스폰 시간은 7.4~7.8초로 비슷, 각 2회) `{실측}` | 다중 플레이어 로비에서 4 미만으로 제한하지 않기 `{추론}` |
+| `block-network-ids-are-hashes=true` | `false`로 꺼도 기동 시 FNV-1a-32 실행 `{코드}`, 와이어 절감은 -7.8 KB뿐 `{실측}` | 애드온 순서 변경 안정성을 위해 기본값 `true` 유지 `{추론}` |
+| `cdn_config.json` + `reloadconfig` 실행 | 기동 시 미로드; 권한 4 `reloadconfig` 실행 후 `DownloadURL` 전송 확인 `{코드}`, `{실측}` | 운영 시작·팩 교체 후 `reloadconfig` 실행, PS 콘솔은 50 MiB 미만 고려 `{추론}` |
+
+### 4.2 애드온·리소스팩 패키징
+
+| 레버 | 근거 | 권장 조치 |
+| --- | --- | --- |
+| 퍼뮤테이션 축소 + `bone_visibility` | `O(P)` 동기 체크섬, 65,536 경고, 불리언 전용 마스크 `{코드}` | 지오메트리 1개 + `bone_visibility`로 상태 축소; 고변형 소품은 엔티티·어태처블 분리 `{추론}` |
+| `num_mip_levels: 1`, `padding: 0` | 0은 1로 클램프, 4는 약 1.33× 피라미드 비용 `{코드}` | 밉맵 불필요한 UI·아이템 아틀라스는 1 명시 `{추론}` |
+| 텍스처 중복 제거·적정 해상도 | `TerrainAtlas` 직렬 빌드가 후속 노드 차단; 초대형 타일 절반 축소 `{코드}` | 같은 PNG 경로 공유, 과도한 128~512 px 타일 축소, 플립북 프레임 절감 `{추론}` |
+| `brarchive` vs `brpak` (`"BRPAK/1"`) | 직접 와이어는 `brarchive` 216,104 B 대 `brpak` 407,718 B(1.89×); 암호화하면 `brarchive` 443,105 B 대 `brpak` 408,194 B로 뒤집힘 `{실측}` | 평문 팩의 BDS 직접 전송은 `brarchive`, HTTP CDN 전송 압축 환경은 `brpak` `{추론}` |
+| 암호화 전 JSON minify + 동반 RP 분리 | AES-256-CFB8 팽창(`pretty` 3.200×, BP `brarchive` 5.451×); 선택적 비암호화 불가 `{코드}`, `{실측}` | 암호화 전 minify(1,036,810 → 429,000 B), 비민감 에셋은 비암호화 동반 RP로 분리 `{추론}` |
+| `textures/textures_list.json` & `.fsb`/`.ogg` | 비어 있지 않으면 `textures` 전체 스캔 생략; `.tga`→`.png`(`.dds` 없음); 압축 샘플 유지 `{코드}` | 정확한 `textures_list.json` 유지, 긴 오디오 `stream: true`, `load_on_low_memory` 제거 `{추론}` |
+| 팩 통합·subpack | 팩당 스크립트 컨텍스트 약 9.3 MB(1.26.65.1) `{실측}` | 작은 다중 팩 통합, 선택형 HD PBR은 subpack·비필수 팩으로 분리 `{추론}` |
+| `UUID+version` 핀 + 공통 `ResourcePackStack` | 스택 일치 시 재로딩 생략 `{코드}` | 내용 변경 시에만 버전 증가; `TransferPacket` 시 동일 필수 스택 유지 `{추론}` |
+
+### 4.3 HTTP CDN 엣지 구성
+
+| 레버 | 근거 | 권장 조치 |
+| --- | --- | --- |
+| HTTP/2+ · TLS 1.3 · `Cache-Control: immutable` | 내부 `HttpClient`의 동시 요청·연결 한도 `{코드}` | 버전 URL 장기 캐시, 엣지 동시성 확보, 리다이렉트 체인 제거 `{추론}` |
+| `Content-Type` · `Content-Length` · `Retry-After` | 재시도 코드 `{408, 412, 429, 498, 500, 502, 503, 504}`, `Retry-After` 누락 시 10초 대기, 캐시 폴더 `resource_pack_download_cache` `{코드}` | `application/zip`과 정확한 `Content-Length` 필수, Deflate ZIP 이중 압축 금지, `429`/`503` 시 짧은 `Retry-After` 명시 `{추론}` |
+
+### 4.4 커스텀 서버·프록시 (Dragonfly · WaterdogPE · gophertunnel)
+
+| 레버 | 근거 | 권장 조치 |
+| --- | --- | --- |
+| Flate 레벨 1 / `snappy` / 무압축 | 바닐라 BDS는 `zlib` 레벨 7 고정, Go Flate 레벨 1은 1.17 ms 대 레벨 6은 5.50 ms `{실측}` | 프록시·커스텀 서버에서 `zlib` 레벨 1 또는 `snappy`, 소형·사전압축 페이로드는 무압축 `{추론}` |
+| 사전 직렬화·사전 압축 버스트 | `CraftingData` (52) 1.08 MB 등 정적 패킷이 버스트 대부분(2.49 MB) `{실측}` | 기동 시 1회 직렬화·압축 후 접속자마다 원시 프레이밍 버퍼 송출 `{추론}` |
+| `CraftingData` `clearRecipes=0` 점진 푸시 | `clearRecipes == 1`일 때만 기존 레시피 초기화 `{코드}` | 접속 시 최소 레시피 전송 후 스폰 뒤 점진 추가(실기기 확인 권장) `{추론}` |
+| 빈 `BiomeDefinitionList` 허용 | 빈 리스트에서 루프 즉시 종료, 예약 ID 상한 29,999 `{코드}` | 가시 청크에 없는 바이옴 정의 정리(실기기 확인 권장) `{추론}` |
+| `client-throttle enabled=1` 직접 전송 | 바닐라 BDS는 복사 버그로 비활성, 클라이언트는 `enabled == 1` 시 적용 `{코드}` | 클라이언트 CPU 보호가 필요하면 `NetworkSettingsPacket`에서 직접 활성화 `{추론}` |
+| 초기 작은 `ChunkRadiusUpdated` → 점진 확대 | 스폰 게이트는 큰 반경이 아니라 로딩·차원 상태만 확인 `{코드}` | 초기 반경 2~4로 로딩 화면을 먼저 해제하고 스폰 직후 확대 `{실측 필요}` |
+| `SCTPRecoveryProfile=1` & `XXH64` 허브 블롭 | `fast` 표 `(60, 5, 50, 1000)`, `ClientCacheBlobStatus` 5 ms/최대 4,095개 `{코드}` | 프록시 `NetworkSettings`에 1 송출, 로비 청크를 결정론적 동일 페이로드로 유지 `{추론}` |
+| 비동기 팩 청크 송신 | 클라이언트 100개 병렬 요청 윈도우, BDS 102,400 B 청크 `{실측}` | CDN 미사용 시 병렬 요청을 비동기로 처리(1.26.30+ 과잉 전송 실패 주의) `{추론}` |
+
+### 4.5 차세대 최적화 레버: 압축 벤치마크·버스트 트림·숨겨진 속성·4계층 아키텍처
+
+#### Go 압축 마이크로벤치마크 (2,490,017 B 실제 조인 버스트, 20회 중앙값) `{실측}`
+
+실제 캡처한 조인 버스트(`trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`)를 Go로 측정했다. 단독 `AvailableCommandsPacket` (406,237 B)은 `zlib_7` 88,538 B(17.83/1.86 ms), `zlib_4` 93,038 B(5.07/1.89 ms), `zlib_1` 110,760 B(2.53/2.02 ms), `snappy` 143,170 B(0.65/0.23 ms)였다. `{실측}`
+
+| 알고리즘 | 압축 크기 | 원본 대비 | `zlib-7` 대비 | 인코드 중앙값 (MB/s) | 디코드 중앙값 (MB/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `zlib_level_7` (BDS) | 328,744 B | 13.20% | 0.00% | 51.2494 ms (46.34) | 5.2006 ms (456.61) |
+| `zlib_level_4` | 356,694 B | 14.32% | +8.50% | 20.1933 ms (117.60) | 6.2010 ms (382.95) |
+| `zlib_level_1` | 413,938 B | 16.62% | +25.91% | 10.1136 ms (234.80) | 7.5684 ms (313.76) |
+| `snappy` | 509,826 B | 20.47% | +55.08% | 2.0472 ms (1,159.96) | 1.0186 ms (2,331.30) |
+
+- 정적 조인 버스트를 기동 시 1회 사전 압축할 때는 `zlib` 레벨 7이 레벨 1보다 와이어 크기(328,744 B vs 413,938 B)와 클라이언트 디코드(5.20 ms vs 7.57 ms) 모두 유리하다. 동적 CPU 병목 트래픽에만 `snappy`(인코드 25×, 디코드 5.1× 빠름, 와이어 +55.08%)를 쓴다. `{실측}`, `{추론}`
+
+#### 라이브 버스트 트림 실측 (`bds-1-26-71-next-level-opt.json`) `{실측}`
+
+- `config/commands.json` (0 B 변화): 바닐라 명령어 30개를 `"internal"`로 지정해도 `AvailableCommandsPacket` (76)은 406,237 B raw로 변화가 없었다. `{실측}`
+- `view-distance` 스윕(4/6/8/12, `csgen=true`, `ratio=Disabled`): 모두 동일한 51청크(123,014 B raw) 초기 링을 보냈다(`wire_bytes_in` 356,818~358,176 B, `spawn` 2,477.2~2,534.9 ms). `csgen=true` 환경에서는 `view-distance`만 줄여도 초기 버스트가 줄지 않는다. `{실측}`
+- `compression-threshold` 스윕(1 → 1024): `zlib`은 총 수신량이 356,559~358,341 B로 평탄한 채 압축 배치가 25개에서 13개로 줄었고, `snappy`는 578,904~580,565 B로 평탄한 채 20개에서 15개로 줄었다. 임계값을 높이면 와이어 손실 없이 소형 패킷 압축 부담만 줄어든다. `{실측}`, `{추론}`
+
+#### 숨겨진 BDS `server.properties` 레버와 상위 5개 패킷 게이트 `{코드}`
+
+- 숨겨진 `server.properties` 키: `enable-script`(기본 1, 스크립트 런타임 비활성화), `server-wakeup-frequency`, `raknet-joinflood-protection`(기본 0), `minecraft-services-timeout`(기본 60 s, 0~600 클램프), `allow-unconnected-pings`(기본 1), `nethernet-log-level`(기본 1), `http-log-level`(기본 2), `disable-emote-chat`, `enable-packet-rate-limiter`(기본 0), `enable-packet-receipt-eventing`(기본 0). `{코드}`
+- 라이브 숨겨진 키 실측(`trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`, 16케이스): `disable-persona=true`, `disable-custom-skins=true`, `disable-emote-chat=true` 조합에서 `PlayerListPacket`이 17,140 B에서 220 B(-98.7% raw)로 줄었고, `enable-script=false`는 스크립팅 비활성 로그를 출력했다. `baseline_cold` 기동은 7,271.30 ms, `baseline_warm`은 3,333.44 ms(-54.2%)였다. `FeatureRegistryPacket` (191)은 `csgen=true`에서 139,733 B(51청크), `csgen=false`에서 0 B(356청크)였다. `{실측}`
+- 상위 5개 버스트 패킷 게이트:
+  - `FeatureRegistryPacket` (191, 139,733 B): `clientSideGen`에 100% 게이팅된다. 빈·정적 로비 커스텀 서버에서는 생략할 수 있지만 바닐라 BDS에서는 545청크 증가로 손해다. `{코드}`, `{추론}`
+  - `BiomeDefinitionListPacket` (122, 338,760 B): `clientSideGen`별 2슬롯 캐시를 쓴다. `{코드}`
+  - `JigsawStructureDataPacket` (313, 209,537 B): 월드 구조 데이터가 있으면 속성 게이트 없이 전송한다. `{코드}`
+  - `AvailableCommandsPacket` (76, 406,237 B)은 플레이어별 생성, `CraftingDataPacket` (52, 1,075,195 B)은 복제 전송(바닐라 BDS 생략 스위치 없음). `{코드}`
+
+#### 4계층 배포 아키텍처 요약 (`native-notes/bedrock-join-speed-architecture-survey.md`)
+
+- 1. 바닐라 BDS: `PackOptimizerConfigPath`(`__brarchive/`), `view-distance`(`csgen=false`일 때만 초기 청크 감소를 기대), `tick-distance`, `compression-threshold=512`, `content-log-file-enabled=false`. `transport-recovery-profile=fast`는 비공식 키이므로 버전마다 동작을 확인한다. `{코드}`, `{실측}`, `{추론}`
+- 2. BDS + 팩/CDN/플러그인: `ResourcePacksInfoPacket` CDN 오프로드, Deflate `.mcpack`/PNG/OGG는 재압축 없이 `identity`, 비압축 `.brarchive`/STORE는 `br`/`gzip`, 비암호화 미디어 팩과 소형 암호화 로직 팩 분리, `subpacks`, `textures_list.json`, `pngquant`+`oxipng`, 모노 OGG + `stream: true`. `{추론}`
+- 3. 리버스 프록시(WaterdogPE · gophertunnel): `pack_cache_size`, `prefer_fast_transfer: true`, 서버 간 동일 팩 해시 공유, CDN URL 재작성, 점진적 `ChunkRadiusUpdated` 확대, `CreativeContent`·`AvailableCommands` 필터. NetherNet은 Full ICE 수집을 쓰므로 응답 없는 STUN/TURN 후보가 있으면 접속이 약 15초 멈출 수 있다. `{추론}`
+- 4. 커스텀 서버(Dragonfly · PocketMine-MP): 기동 시 사전 직렬화를 `ItemRegistry`·`BiomeDefinitionList`·`AvailableCommands`까지 확장하고 병렬 청크 인코딩과 `snappy`/`zlib` 혼합을 적용한다. `{추론}`
+
+## 5. 아직 미확인·실측 대기 중인 항목
+
+- 정적 분석 미위치:
+  - `BlockType` 상태 곱집합을 `BlockPermutation` 객체로 펼치는 단일 확장 루프.
+  - `ResourceLoadType::Texture` 내부 PNG 디코드 스레딩과 CPU 합성 클로저의 정확한 실행 스레드.
+  - 확인 창 임계값 서비스의 구체 클래스명(Windows 데스크톱 동작은 항상 100 MiB로 확인됨).
+  - `AvailableActorIdentifiersPacket`·`CreativeContentPacket`의 정확한 `ClientNetworkHandler` 슬롯 번호와 `TransferPacket` (85) 구체 수신 핸들러.
+  - 사운드 `stream` 플래그가 `createSound`와 `createStream`으로 분기하는 정확한 중간 지점.
+  - 내부 `HttpClient` 동시성·타임아웃·초기 재시도 횟수 기본 수치.
+- 런타임 실측 대기(`trials/server-join-and-chunks/`):
+  - 실제 클라이언트 GUI 측정(팩 정책 모달, 반복 접속 시간 행렬, 아틀라스·퍼뮤테이션 프로파일, `.tga` vs `.png` 디코드, `textures_list.json` 스캔 절감, 서버 전환 리로드 스킵 시간): 현재 OS에 Minecraft Appx 패키지가 등록돼 있지 않아 대기 중이다. `{실측 필요}`
+
+## 6. 재현용 정적 분석 로케이터와 참고 노트
+
+정확한 함수 주소, vtable 오프셋, 구조체 레이아웃은 아래 `native-notes/` 문서에 있다.
+
+| 주제 | 참고 노트 (`native-notes/`) |
+| --- | --- |
+| 퍼뮤테이션 확장·16비트 상한·이중 해시 | `native-notes/client-bds-1-26-71-block-permutation-scaling.md` |
+| 퍼뮤테이션 와이어·직렬화·체크섬 | `native-notes/client-bds-1-26-71-perm-wire-and-serialization.md` |
+| 상태 비트 패킹·SSO 체크섬·`bone_visibility` | `native-notes/client-bds-1-26-71-perm-bitpacking-and-bake.md` |
+| 퍼뮤테이션 축소 전략 조사 | `native-notes/bedrock-block-permutation-optimization-survey.md` |
+| 잔여 정적 분석 마감(`Streaming Pool` 등) | `native-notes/client-bds-1-26-71-remaining-re-closure.md` |
+| 숨겨진 `server.properties` 키·패킷 게이트 | `native-notes/client-bds-1-26-71-next-level-join-levers.md` |
+| 4계층 접속 속도 아키텍처 조사 | `native-notes/bedrock-join-speed-architecture-survey.md` |
+| 100 MiB 확인 창·CDN 재시도·캐시 보강 | `native-notes/client-bds-1-26-71-join-audit-addendum.md` |
+| 36-노드 DAG·에셋 디코드(텍스처·오디오·UI) | `native-notes/client-1-26-71-join-dag-and-assets.md` |
+| `brarchive`·`MCB`·`brpak`·`cdn_config.json` | `native-notes/client-bds-1-26-71-pack-formats-and-cdn.md` |
+| 블록 초기화·`TextureAtlas` 클램프 | `native-notes/client-1-26-71-join-blocks-and-atlas.md` |
+| 팩 응답·청크·네트워크 심층 분석 | `native-notes/client-bds-1-26-71-join-packs-net-deep.md` |
+| 접속 로딩 병목 종합 분석 | `native-notes/client-1-26-71-join-loading-bottlenecks.md` |
+| BDS 접속·압축·`SCTP`·스로틀 | `native-notes/bds-1-26-71-join-and-network.md` |
+| 클라이언트 팩 다운로드·스폰 게이트 | `native-notes/server-join-and-chunks-client-1-26-71.md` |
+| 패킷 수명주기·핸들러·상한 | `native-notes/bds-1-26-71-packet-lifecycle.md` |
+
+실측 데이터:
+- `trials/server-join-and-chunks/bds-1-26-71-block-perm-bench.json`
+- `trials/server-join-and-chunks/bds-1-26-71-perm-micro-opt.json`
+- `trials/server-join-and-chunks/bds-1-26-71-hidden-keys.json`
+- `trials/server-join-and-chunks/bds-1-26-71-next-level-opt.json`
+- `trials/server-join-and-chunks/bds-1-26-71-join-verify.json`
+- `trials/server-join-and-chunks/bds-1-26-71-packopt-results.json`
+- `trials/server-join-and-chunks/bds-1-26-71-wire-results.json`
+- `trials/server-join-and-chunks/README.md`

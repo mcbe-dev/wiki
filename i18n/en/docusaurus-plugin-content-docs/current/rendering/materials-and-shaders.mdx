@@ -66,7 +66,7 @@ These are the values the material parser of the Windows 1.26.65.1 client accepts
 | Field | Accepted values and internal values |
 |---|---|
 | `depthFunc`, `stencilFunc` | `Equal` 0, `NotEqual` 1, `Always` 2, `Less` 3, `Greater` 4, `GreaterEqual` 5, `LessEqual` 6. There is no `Never` |
-| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. There is no `OneMinusDestAlpha` |
+| `blendSrc`, `blendDst`, `alphaSrc`, `alphaDst` | `DestColor` 0, `SourceColor` 1, `Zero` 2, `One` 3, `OneMinusDestColor` 4, `OneMinusSrcColor` 5, `SourceAlpha` 6, `DestAlpha` 7, `OneMinusSrcAlpha` 8. Both `OneMinusDestAlpha` and `OneMinusSourceColor` are absent (use `OneMinusSrcColor`) |
 | `stencilFailOp`, `stencilDepthFailOp`, `stencilPassOp` | `Keep` 1, `Replace` 3 |
 | `primitiveMode` | `None` 0, `QuadList` 1, `TriangleList` 2, `TriangleStrip` 3, `LineList` 4, `Line` 5. `LineStrip` is a name in another table and not a value of this field |
 | `msaaSupport` | `NonMSAA` 1, `MSAA` 2, `Both` 3. If an internal global value is 1, it overrides the value read with `NonMSAA` (what this global means is unknown) |
@@ -111,6 +111,38 @@ These are the defaults the Windows 1.26.65 material constructor sets. They remai
 
 - `geometryShader` is read alongside `vertexShader` and `fragmentShader`.
 - The actor path in 1.26.71.1 does not read `stencilRefOverride` `{code (binary)}`. In-game, `stencilRefOverride` 0 and 1 looked the same, and when `stencilRef` was absent the comparison used 0 whatever this key was set to. `{measured}` (Windows 1.26.70.3, 2026-12-13).
+
+### Blend parser, 8-pair conversion table, and ignored `alphaSrc`/`alphaDst` (Windows 1.26.71.1) `{code}`
+
+Static analysis and isolated execution of the Windows Client 1.26.71.1 (`Minecraft.Windows.exe`) material JSON parser, factor lookup map, and render-state converter. Function addresses and struct offsets are recorded in `native-notes/bds-client-1-26-71-worldgen-and-blend.md` and `native-notes/bds-client-1-26-71-causal-chains-net-wg.md`.
+
+- Constructor defaults and storage: defaults are `blendSrc = SourceAlpha`, `blendDst = OneMinusSrcAlpha`, `alphaSrc = One`, `alphaDst = OneMinusSrcAlpha`, RGBA write enabled, and `Blending` off. When `blendSrc`/`blendDst` is supplied and `alphaSrc`/`alphaDst` is omitted, `blendSrc`/`blendDst` is copied. `OneMinusSourceColor` and `OneMinusDestAlpha` are absent from the binary; only `OneMinusSrcColor` exists.
+- Internal refactor in 1.26.71.1: instead of the 1.26.52.3 scalar `BlendMode` enum and 11-entry bgfx bitmask table, the converter writes a 7-byte `{enabled, srcRGB, dstRGB, opRGB, srcA, dstA, opA}` struct directly at the start of the render-state description (internal factor values: `0=ZERO`, `1=ONE`, `2=SRC_COLOR`, `3=INV_SRC_COLOR`, `4=DEST_COLOR`, `5=INV_DEST_COLOR`, `6=SRC_ALPHA`, `7=INV_SRC_ALPHA`). External behavior is unchanged.
+- `alphaSrc`/`alphaDst` ignored: the converter checks only `Blending == 1` and reads only `blendSrc` and `blendDst`; `alphaSrc` and `alphaDst` are never read.
+
+| `blendSrc` (internal value) | `blendDst` (internal value) | 7-byte output (`en, srcRGB, dstRGB, opRGB, srcA, dstA, opA`) | Effective color (`src, dst`) | Effective alpha (`src, dst`) |
+| --- | --- | --- | --- | --- |
+| `One` (`3`) | `Zero` (`2`) | `(1, 1, 0, 0, 1, 0, 0)` | `ONE, ZERO` | `ONE, ZERO` |
+| `SourceAlpha` (`6`) | `OneMinusSrcAlpha` (`8`) | `(1, 6, 7, 0, 1, 7, 0)` | `SRC_ALPHA, INV_SRC_ALPHA` | `ONE, INV_SRC_ALPHA` |
+| `One` (`3`) | `OneMinusSrcAlpha` (`8`) | `(1, 1, 7, 0, 1, 7, 0)` | `ONE, INV_SRC_ALPHA` | `ONE, INV_SRC_ALPHA` |
+| `OneMinusDestColor` (`4`) | `OneMinusSrcColor` (`5`) | `(1, 5, 3, 0, 5, 3, 0)` | `INV_DEST_COLOR, INV_SRC_COLOR` | `INV_DEST_COLOR, INV_SRC_COLOR` |
+| `One` (`3`) | `One` (`3`) | `(1, 1, 1, 0, 1, 1, 0)` | `ONE, ONE` | `ONE, ONE` |
+| `SourceAlpha` (`6`) | `One` (`3`) | `(1, 6, 1, 0, 6, 1, 0)` | `SRC_ALPHA, ONE` | `SRC_ALPHA, ONE` |
+| `DestColor` (`0`) | `Zero` (`2`) | `(1, 4, 0, 0, 4, 0, 0)` | `DEST_COLOR, ZERO` | `DEST_COLOR, ZERO` |
+| `DestColor` (`0`) | `SourceColor` (`1`) | `(1, 4, 2, 0, 4, 2, 0)` | `DEST_COLOR, SRC_COLOR` | `DEST_COLOR, SRC_COLOR` |
+| All other 73 JSON pairs (and all other 65,528 byte pairs) | | `(0, 1, 0, 0, 1, 0, 0)` | blending disabled (`enabled=0`) | blending disabled (`enabled=0`) |
+| `Blending != 1` (any pair) | | `(0, 1, 0, 0, 1, 0, 0)` | blending disabled (`enabled=0`) | blending disabled (`enabled=0`) |
+
+- The `SourceAlpha`/`OneMinusSrcAlpha` row forces `srcA = 1 (ONE)`. Downstream, the D3D factor table maps color factors stored in `srcA`/`dstA` (`5`, `3`, `4`, `2`) to their alpha equivalents (`INV_DEST_ALPHA`, `INV_SRC_ALPHA`, `DEST_ALPHA`, `SRC_ALPHA`).
+- Verification and callers: isolated execution matched `13,122 / 13,122` JSON factor combinations (`9^4 × 2`) and `65,536 / 65,536` raw byte pairs (`256^2` with `Blending=1`), and confirmed `alphaSrc`/`alphaDst` invariance across all `81` `(blendSrc, blendDst)` pairs (`0` pairs changed). The converter is called at 9 sites across 8 functions (actor/entity, block/overlay, PBR/fullscreen, `PrevBones`/`PrevWorld`, and other paths).
+- `states` bitmask, depth coupling, and caller `writeMask` overrides:
+  - Verified state bits: `DisableDepthTest` (bit 0), `Blending` (bit 1), `DisableColorWrite` (bit 3, clears RGB write), `DisableAlphaWrite` (bit 4, clears Alpha write), `DisableDepthWrite` (bit 5), and `EnableStencilTest` (bit 8). Bits 2, 6, and 7 are `DisableCulling`, `StencilWrite`, and `InvertCulling` in the table above.
+  - Depth write coupling: effective `depthWriteEnabled` is `!DisableDepthWrite && !DisableDepthTest`. Turning on `DisableDepthTest` therefore forces depth writes off even when `DisableDepthWrite` is omitted.
+  - Caller-side `writeMask` overrides and `ALPHA_TEST` checks:
+    - Actor/entity path (referencing `MERSTexture`/`ActorFPEpsilon`/`GlintColor`) unconditionally clears Alpha write right after the converter returns, regardless of `DisableAlphaWrite`.
+    - ForwardPBR mesh/sign path (referencing `GlowInkSignForwardPBR`/`MeshFallbackForwardPBR`/`MERSUniforms`) unconditionally forces full RGBA write right after the converter returns, regardless of `DisableColorWrite` or `DisableAlphaWrite`.
+    - Fullscreen / `SingleBlockForwardPBR` path checks the `"ALPHA_TEST"` define and `"fullscreen_cube_overlay"` name independently of `blend.enabled`.
+- Scope caveat: the intermediate mapping from the internal `0..7` codes to the packed D3D/bgfx bitfield and specialized render paths bypassing this converter (sky/stars, portal, UI inventory glint) were not traced.
 
 ### Pack merging and applying defines `{code (binary)}` (Windows 1.26.65, 1.26.70.3)
 
