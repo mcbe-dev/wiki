@@ -137,6 +137,10 @@
 
 [Camp List](camp-list.md) follows custom_toggle responses and tooltips in mixed forms.
 
+## outpost
+
+[Outpost](outpost.md) follows participant names and scores into a shared sidebar row.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.
