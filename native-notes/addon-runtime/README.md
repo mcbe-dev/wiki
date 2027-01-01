@@ -141,6 +141,10 @@
 
 [Outpost](outpost.md) follows participant names and scores into a shared sidebar row.
 
+## splitstone
+
+[Splitstone](splitstone.md) traces the Silk Touch branch that bypasses the block loot table.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.
