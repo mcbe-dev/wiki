@@ -14,6 +14,7 @@ sources:
 ---
 
 import ToggleLayoutExample from '@site/src/examples/ToggleLayout.mdx';
+import Signalbox from '@site/src/examples/Signalbox.mdx';
 import ToggleBehaviorManifestExample from '@site/src/examples/ToggleBehaviorManifest.mdx';
 import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceManifest.mdx';
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
@@ -428,7 +429,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 ## 6. Block entities, containers, dynamic properties
 
-- `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. Only `show_ui_on_interaction` still needs Upcoming Creator Features `{docs}` (Source: minecraft-changelog-26-70). The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. The container title is `title` inside container (a localization key or a plain string for testing).
+- `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` was experimental until 2026-11 (it needed Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappeared from creative). In the 26.70 release `container` (`slot_count` 1~54, `title`) left experiments and works without a toggle with format 1.26.20 or higher, and such a block gets a `BlockInventoryComponent` without an experiment. [Windows 1.26.71.1](#signalbox) honored `show_ui_on_interaction` with format 1.26.70 and experiments off. Set `container.title` to a localization key or string. The basic container provides no chest rendering or automatic hopper transfer.
 - What cannot be done: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations. A chest opening animation is imitated by changing geometry in steps with states and permutations. A multi-block sharing one block entity also does not work yet.
 - Bugs: changing container items with scripts after a redstone update closes the open UI (26.50). A snowlogged container block entity drops its items.
 - `carry_over_block_entity_data` with `dynamic_properties: true` required Upcoming Creator Features in Windows 1.26.71.1. With experiments off, [write values to the actual drop](../scripting/dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item).
@@ -511,6 +512,33 @@ Crafting and placement were tested on Windows release 1.26.71.1 in local Surviva
 - Power stopped the corresponding transfer. Paper kept its name and lore and a pickaxe kept its dynamic property. Hopper minecarts, concurrent writes from other packs and remote multiplayer remain untested.
 
 [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/flume.json) · [Native block actor selection](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/flume.md)
+
+### Signalbox
+
+**To update an open container on a redstone pulse**, work with the slots of the existing block. Craft the [Signalbox example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/signalbox) with a chest and a redstone repeater anywhere in the 2×2 grid. Load the blue box, then cycle power off and on. The two end slots trade places. Leave one empty to move a stack to that end. A shop display could use this to rotate stock.
+
+![Crafting a Signal Box from a chest and a repeater](/img/design/addon-runtime/signalbox/sbCraft.png)
+![After the first pulse the box holds three sheets of paper, four diamonds and two apples](/img/design/addon-runtime/signalbox/sbAfter.png)
+![The second pulse restores the original order](/img/design/addon-runtime/signalbox/sbAgain.png)
+
+Set `dynamic_properties: true` alongside the nine-slot `container` in `minecraft:block_entity`. Set `minecraft:redstone_consumer.min_power` to zero and add `signalbox:route` to the block components. Store the previous power state and call [`swapItems`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable#swapitems) once per low-to-high transition. If the first observation is high, just record it.
+
+<Signalbox />
+
+Tested on Windows release 1.26.71.1, Korean Classic UI, local flat worlds, commands enabled, stable `@minecraft/server` 2.12.0. We crafted and placed the box in Survival with experiments off. After two pulses we removed the paper. A third pulse moved two apples into the empty slot. All four diamonds remained in the middle after reopening.
+
+| Separate Creative comparison | Window and contents |
+| --- | --- |
+| Power alone, writing and removing a stack with `setItem`, `swapItems`, `clearAll` | One window stayed open. The power callback visibly switched the center slot between diamond and coal. |
+| Light-only state change via `setPermutation`, or `setType` with the same identifier from the default state | The window, stacks and block property value 17 survived. |
+| Replace the block, or set it to air and restore the same type in one tick | The window closed that tick. The old container became invalid and its items dropped. |
+| Move the player about 21 blocks away from the box | The window closed. The original container and stacks survived. |
+
+Log both [`blockContainerOpened` and `blockContainerClosed`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldafterevents?view=minecraft-bedrock-stable) with coordinates and ticks. Here `closeSource.entity` pointed to the player for both manual closure and replacement. At replacement the close event already referred to the new block type. Avoid relying on the old contents being readable from that event.
+
+**For a custom interaction**, set `container.show_ui_on_interaction` to `false`. With block format 1.26.70 we compared experiments off and only Upcoming Creator Features on. In both worlds omission and `true` opened a window. With `false` the stacks survived and `onPlayerInteract` ran without opening a window. The general and experimental sections of the [26.70 changelog](https://www.minecraft.net/en-us/article/minecraft--bedrock-edition-26-70-changelog) disagree. Earlier formats, the closure reported on 26.50, mobile and concurrent remote use remain untested.
+
+[Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/signalbox.json) · [Native defaults and close events](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/signalbox.md)
 
 ### Keeping both states and values on a two-part block
 

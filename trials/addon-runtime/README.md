@@ -86,6 +86,10 @@
 
 [Railglass](railglass/README.md)는 기본 광산 수레에 주행 속력과 수레별 누적 거리를 표시한다. [두 수레 동시 표시와 판별 기록](results/railglass.json)에서 일반 RP와 실험용 계측 결과를 구분했다.
 
+## signalbox
+
+[Signalbox](signalbox/README.md) 열린 보관함에서 레드스톤 신호로 내용물 교환과 창 닫힘 조건을 대조한 [기록](results/signalbox.json)
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

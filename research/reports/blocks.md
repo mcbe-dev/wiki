@@ -12,25 +12,25 @@
 
 **완료 기준**  두 플레이어가 같은 기계를 열 때와 상자가 포화된 상태에서 재진입할 때, 재료와 생산물 및 인출량의 합계를 대조한다.
 
-[blocks.mdx L220](../../docs/content/blocks.mdx#L220) · [blocks.mdx L153](../../docs/content/blocks.mdx#L153) · [custom-block-addon.mdx L151](../../docs/guides/custom-block-addon.mdx#L151) · [blocks.mdx L185](../../docs/content/blocks.mdx#L185)
+[blocks.mdx L221](../../docs/content/blocks.mdx#L221) · [blocks.mdx L154](../../docs/content/blocks.mdx#L154) · [custom-block-addon.mdx L151](../../docs/guides/custom-block-addon.mdx#L151) · [blocks.mdx L186](../../docs/content/blocks.mdx#L186)
 
 ## 본문 근거 신호
 
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 65 |
-| 네이티브 참조 | 19 |
+| 네이티브 참조 | 20 |
 | 두 신호가 같은 행 | 7 |
 | 코드 표기 | 18 |
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 0 |
-| 문서 표기 | 13 |
+| 문서 표기 | 11 |
 | 커뮤니티 언급 | 46 |
 | 추론 표기 | 1 |
 | 실측과 버전 언급 | 45 |
 | 실측과 환경 언급 | 30 |
-| 재현 자료 경로 | 66 |
-| 추가 확인 후보 | 35 |
+| 재현 자료 경로 | 71 |
+| 추가 확인 후보 | 36 |
 | 충돌 표시 후보 | 5 |
 
 ## 본문별 대조
@@ -39,7 +39,7 @@
 |---|---|---|---|---|---|---|
 | [content/blocks-reports-definition](../../docs/content/blocks-reports-definition.mdx) | 1 | 1 | 2 | 4 | 0 | 0 |
 | [content/blocks-reports-rendering](../../docs/content/blocks-reports-rendering.mdx) | 1 | 4 | 1 | 7 | 0 | 0 |
-| [content/blocks](../../docs/content/blocks.mdx) | 3 | 46 | 14 | 21 | 0 | 0 |
+| [content/blocks](../../docs/content/blocks.mdx) | 3 | 46 | 15 | 22 | 0 | 0 |
 | [guides/connected-glass](../../docs/guides/connected-glass.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/custom-block-addon](../../docs/guides/custom-block-addon.mdx) | 3 | 13 | 2 | 2 | 0 | 0 |
 
@@ -49,6 +49,6 @@
 
 - content/blocks-reports-definition ([52](../../docs/content/blocks-reports-definition.mdx#L52), [99](../../docs/content/blocks-reports-definition.mdx#L99), [167](../../docs/content/blocks-reports-definition.mdx#L167), [206](../../docs/content/blocks-reports-definition.mdx#L206))
 - content/blocks-reports-rendering ([24](../../docs/content/blocks-reports-rendering.mdx#L24), [46](../../docs/content/blocks-reports-rendering.mdx#L46), [48](../../docs/content/blocks-reports-rendering.mdx#L48), [65](../../docs/content/blocks-reports-rendering.mdx#L65), [88](../../docs/content/blocks-reports-rendering.mdx#L88), [89](../../docs/content/blocks-reports-rendering.mdx#L89), [138](../../docs/content/blocks-reports-rendering.mdx#L138), [187](../../docs/content/blocks-reports-rendering.mdx#L187), [231](../../docs/content/blocks-reports-rendering.mdx#L231), [257](../../docs/content/blocks-reports-rendering.mdx#L257))
-- content/blocks ([195](../../docs/content/blocks.mdx#L195), [216](../../docs/content/blocks.mdx#L216), [241](../../docs/content/blocks.mdx#L241), [264](../../docs/content/blocks.mdx#L264), [365](../../docs/content/blocks.mdx#L365), [385](../../docs/content/blocks.mdx#L385), [511](../../docs/content/blocks.mdx#L511), [519](../../docs/content/blocks.mdx#L519), [573](../../docs/content/blocks.mdx#L573), [586](../../docs/content/blocks.mdx#L586), [589](../../docs/content/blocks.mdx#L589), [616](../../docs/content/blocks.mdx#L616), [638](../../docs/content/blocks.mdx#L638), [650](../../docs/content/blocks.mdx#L650), [689](../../docs/content/blocks.mdx#L689), [763](../../docs/content/blocks.mdx#L763), [764](../../docs/content/blocks.mdx#L764), [783](../../docs/content/blocks.mdx#L783), [849](../../docs/content/blocks.mdx#L849), [871](../../docs/content/blocks.mdx#L871), [875](../../docs/content/blocks.mdx#L875), [899](../../docs/content/blocks.mdx#L899))
+- content/blocks ([196](../../docs/content/blocks.mdx#L196), [217](../../docs/content/blocks.mdx#L217), [242](../../docs/content/blocks.mdx#L242), [265](../../docs/content/blocks.mdx#L265), [366](../../docs/content/blocks.mdx#L366), [386](../../docs/content/blocks.mdx#L386), [512](../../docs/content/blocks.mdx#L512), [539](../../docs/content/blocks.mdx#L539), [547](../../docs/content/blocks.mdx#L547), [601](../../docs/content/blocks.mdx#L601), [614](../../docs/content/blocks.mdx#L614), [617](../../docs/content/blocks.mdx#L617), [644](../../docs/content/blocks.mdx#L644), [666](../../docs/content/blocks.mdx#L666), [678](../../docs/content/blocks.mdx#L678), [717](../../docs/content/blocks.mdx#L717), [791](../../docs/content/blocks.mdx#L791), [792](../../docs/content/blocks.mdx#L792), [811](../../docs/content/blocks.mdx#L811), [877](../../docs/content/blocks.mdx#L877), [899](../../docs/content/blocks.mdx#L899), [903](../../docs/content/blocks.mdx#L903), [927](../../docs/content/blocks.mdx#L927))
 - guides/connected-glass ([23](../../docs/guides/connected-glass.mdx#L23))
 - guides/custom-block-addon ([236](../../docs/guides/custom-block-addon.mdx#L236), [252](../../docs/guides/custom-block-addon.mdx#L252))
