@@ -22,16 +22,16 @@
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 26 |
+| 실측 표기 | 27 |
 | 네이티브 참조 | 1 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 7 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 1 |
-| 커뮤니티 언급 | 25 |
+| 커뮤니티 언급 | 24 |
 | 추론 표기 | 0 |
-| 실측과 버전 언급 | 13 |
+| 실측과 버전 언급 | 14 |
 | 실측과 환경 언급 | 12 |
 | 재현 자료 경로 | 22 |
 | 추가 확인 후보 | 29 |
@@ -44,7 +44,7 @@
 | [content/biomes-and-dimensions](../../docs/content/biomes-and-dimensions.mdx) | 2 | 2 | 1 | 7 | 0 | 0 |
 | [content/biomes-reports-dimensions](../../docs/content/biomes-reports-dimensions.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
 | [content/worldgen-and-features](../../docs/content/worldgen-and-features.mdx) | 2 | 14 | 0 | 10 | 0 | 0 |
-| [content/worldgen-reports-features](../../docs/content/worldgen-reports-features.mdx) | 0 | 3 | 0 | 7 | 0 | 0 |
+| [content/worldgen-reports-features](../../docs/content/worldgen-reports-features.mdx) | 0 | 4 | 0 | 7 | 0 | 0 |
 | [guides/worldgen-features](../../docs/guides/worldgen-features.mdx) | 2 | 7 | 0 | 0 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치

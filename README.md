@@ -13,7 +13,7 @@ Build Minecraft Bedrock add-ons and servers with examples you can run. Follow a 
 
 ## Play a finished add-on
 
-**[STARWELL](https://wiki.mcbe.dev/en/projects/starwell/)** is a solo idle game drawn with JSON UI. Download a world and play it, then use the technique table to find the page and [source](projects/starwell/) behind each part of the screen. [Finished add-ons](https://wiki.mcbe.dev/en/projects/) are kept apart from the example packs that teach or measure one technique.
+**[STARWELL](https://wiki.mcbe.dev/en/projects/starwell/)** is a solo idle game drawn with JSON UI. Download a world and play it, then use the technique table to find the page and [source](projects/starwell/) behind each part of the screen. **[Pocket 2048](https://wiki.mcbe.dev/en/projects/pocket-2048/)** puts 2048 on a console item you can craft in a survival world ([source](projects/pocket-2048/)). [Finished add-ons](https://wiki.mcbe.dev/en/projects/) are kept apart from the example packs that teach or measure one technique.
 
 [![Four planets in STARWELL](static/img/projects/starwell/planets.jpg)](https://wiki.mcbe.dev/en/projects/starwell/)
 

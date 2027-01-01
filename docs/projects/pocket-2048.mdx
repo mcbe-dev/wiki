@@ -1,0 +1,84 @@
+---
+title: 포켓 2048
+description: 손에 드는 게임기로 즐기는 2048이다. 네 가지 판과 타일 모양 세 가지, 되돌리기와 월드 순위가 있고 생존 월드에도 넣을 수 있다.
+sidebar_position: 2
+sources: [private-research, repo-guide]
+---
+
+게임기 아이템을 들고 화면을 열어 2048을 한다. 타일이 미끄러지고 합쳐지는 움직임까지 상자 화면 위에 JSON UI로 그렸다. 실험 기능을 쓰지 않고 한국어와 영어를 지원한다.
+
+<ProjectDownload id="pocket-2048" />
+
+![클래식, 미니, 빅 판과 메뉴 화면](/img/projects/pocket-2048/boards.jpg)
+
+그림은 판을 미리 채운 시험용 월드의 영어 화면이다. 받은 월드는 빈 기록에서 시작하며, 게임 언어가 한국어이면 한국어로 나온다.
+
+## 시작하기
+
+**바로 해 보려면** 월드를 받는다. 처음 들어가면 게임기를 하나 들고 있다.
+
+1. 게임기를 들고 PC에서는 우클릭하고, 모바일에서는 화면 아래의 **열기**를 누른다.
+2. 방향키나 화면의 방향 버튼으로 타일을 민다. 판의 가장자리를 눌러도 그쪽으로 밀린다.
+3. 오른쪽 위 **메뉴**에서 판과 타일 모양을 바꾼다. **X**나 Esc를 누르면 닫히고, 다시 열면 그 자리에서 이어진다.
+
+**내 월드에 넣으려면** 애드온을 받아 행동 팩과 리소스 팩을 켠다. 게임기는 크리에이티브 인벤토리의 아이템 분류에 있다. 생존에서는 제작대에서 철 조각 7개, 유리판 1개, 레드스톤 가루 1개로 만든다.
+
+| 가로줄 | 재료 |
+| --- | --- |
+| 위 | 철 조각, 철 조각, 철 조각 |
+| 가운데 | 철 조각, 유리판, 철 조각 |
+| 아래 | 철 조각, 레드스톤 가루, 철 조각 |
+
+| 키 | 동작 |
+| --- | --- |
+| 방향키 | 타일 밀기, 메뉴에서 고르기 |
+| Enter | 고른 항목 누르기 |
+| Z 또는 `[` | 되돌리기 |
+| `]` | 메뉴 열고 닫기 |
+| Esc, E | 닫기 |
+
+## 판과 기능
+
+![메뉴에서 판과 타일 모양을 고르는 화면](/img/projects/pocket-2048/menu.jpg)
+
+| 판 | 목표 | 특징 |
+| --- | ---: | --- |
+| 클래식 4x4 | 2048 | 기본 규칙 |
+| 미니 3x3 | 256 | 좁아서 금방 찬다 |
+| 빅 5x5 | 8192 | 넓어서 오래 이어진다 |
+| 오늘의 판 4x4 | 2048 | 날짜(UTC)마다 모두 같은 타일이 나온다. 되돌리기는 없지만 처음부터 몇 번이든 다시 할 수 있고, 순위에는 가장 높은 점수가 오른다 |
+
+- 판마다 진행 중인 게임을 따로 저장한다. 다른 판을 하다가 돌아와도 이어진다.
+- 되돌리기는 3번으로 시작하고, 256 이상인 타일을 처음 만들 때마다 하나씩 얻는다. 최대 5번이다.
+- **기록**에서 최고 점수, 가장 큰 타일, 목표를 이룬 횟수와 이 월드의 상위 점수를 본다.
+- 화면을 연 동안 피해를 입으면 게임을 저장하고 화면을 닫는다.
+
+![목표 달성 화면과 기록 화면](/img/projects/pocket-2048/results.jpg)
+
+## 쓰인 기술
+
+출발점은 예제 애드온 [Entity 2048](../design/invui/entity-inventory-ui.mdx#85-example-add-on)이다.
+
+| 화면이나 동작 | 방법 | 문서와 소스 |
+| --- | --- | --- |
+| 아이템을 들고 누르면 화면이 열린다 | 게임기를 든 동안 보이지 않는 엔티티를 시선 앞에 두고, 그 상자를 JSON UI로 다시 그린다 | [화면을 여는 방법](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| 수마다 타일이 처음부터 다시 미끄러진다 | 칸 글자에 이동 방향, 거리, 번갈아 바뀌는 표식, 값을 넣고 글자가 바뀌면 팩토리가 컨트롤을 새로 만든다 | COL-22, COL-23, ANI-37 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| 화면을 열자마자 타일이 보인다 | 팩토리가 만든 판 안의 팩토리는 첫 데이터로 칸을 만들지 않는다. 연 직후 몇 틱 동안 쓰지 않는 칸 하나를 바꾼다 | COL-51 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| 합쳐진 타일이 잠깐 다른 숫자로 보이지 않는다 | 새로 만든 컨트롤의 바인딩은 늦게 들어오므로 값마다 그림을 고정한 정의를 따로 둔다 | BND-07 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| 타일 모양을 바꾼다 | `factory_variables`로 테마 이름을 팩토리 안에 넘긴다 | COL-29 · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| 블록 타일이 게임의 블록과 똑같다 | `textures/blocks/`의 바닐라 텍스처를 경로로 불러오고 그 위에 테두리와 숫자를 겹친다. 팩에는 블록 그림이 들어 있지 않다 | [layout.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/layout.js) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) |
+| 방향키로 밀고 Esc로 닫는다 | 메뉴 키를 버튼 칸의 아이템 하나 옮기기로 연결하고, 스크립트가 옮겨진 아이템을 되돌린다 | [입력 가로채기](../design/invui/input-interception.mdx) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| 인벤토리가 가득 차도 눌린다 | 버튼 칸에 손에 든 것과 같은 게임기를 넣어 들고 있는 묶음에 합쳐지게 한다 | [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/main.js) |
+| 게임과 순위가 남는다 | 플레이어와 월드의 동적 속성에 저장하고 읽을 때 검사한다 | [동적 속성](../scripting/dynamic-properties-and-storage.mdx) · [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js) |
+
+## 확인한 환경과 한계
+
+- Windows 1.26.71.1의 로컬 월드에서 마우스와 키보드로 확인했다 `{실측}`. 네 가지 판, 타일 모양, 되돌리기, 목표 달성과 게임 종료, 가득 찬 인벤토리, 빠른 연속 입력, 피해를 입었을 때, 명령으로 엔티티를 없앴을 때를 포함한다. 규칙, 저장, 화면 구성은 자동 시험으로 검사한다.
+- Android와 iOS의 터치, 게임패드, 여러 명이 함께하는 월드와 전용 서버는 시험하지 않았다.
+- 게임기를 들고 있으면 보이지 않는 엔티티가 시선 앞에 있어 블록을 캐거나 몹을 때릴 수 없다. 다른 아이템으로 바꾸면 사라진다.
+- 게임기를 60개 이상 겹쳐 들면 열리지 않는다. 몇 개를 내려놓으라는 안내가 나온다.
+- 상자 화면의 JSON UI를 통째로 바꾸는 다른 리소스 팩과는 화면이 겹칠 수 있다.
+
+## 라이선스
+
+코드와 그림은 [MIT 라이선스](https://github.com/mcbe-dev/wiki/blob/main/LICENSE)다. 블록 타일에 보이는 블록 텍스처는 게임에 들어 있는 Mojang의 것이며 이 애드온에 포함하지 않는다. 2048은 Gabriele Cirulli가 만든 게임이며([원본](https://github.com/gabrielecirulli/2048)), 이 애드온은 원본의 코드와 그림을 쓰지 않고 새로 만들었다.

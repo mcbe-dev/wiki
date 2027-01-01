@@ -70,7 +70,7 @@ sources:
   "iterations": "v.oldfloor=q.above_top_solid(v.worldx,v.worldz); v.olddepth=62-v.oldfloor; v.adddepth=math.clamp(3*v.olddepth,0,90); v.newfloor=v.oldfloor-v.adddepth; return v.adddepth;"
   ```
 - **물 제거**: 바닐라 수중 동굴 carver 룰(`overworld_underwater_cave_carver_feature` / `underground_underwater_cave_carver_feature`)을 커스텀 carver로 덮으면 지하 물이 많이 사라진다. carver는 덮을 수 있지만 aquifer는 안 된다. 바다 물을 공기로 바꾼 뒤 남는 물은 해초/켈프 룰을 덮어 지운다. `springs`류 덮어쓰기는 일부만 돕는다.
-- **깊은 바다의 해초 줄이기**: 바닐라 `minecraft:ocean_surface_seagrass_feature` 룰은 `ocean` 태그만 검사한다(1.26.71.1 설치 파일). 깊은 바다에도 이 태그가 있으므로 빼려면 `deep` 태그 제외 조건을 더한다. 다만 이 룰에서 `deep`을 빼고 나머지 해초 룰까지 덮어써도 새 월드에 해초가 많이 남았다는 보고가 있고 해결법은 나오지 않았다. `{단일 보고}`
+- **깊은 바다의 해초 줄이기**: 바닐라 `minecraft:ocean_surface_seagrass_feature` 룰은 `ocean` 태그만 검사한다(1.26.71.1 설치 파일). 깊은 바다에도 이 태그가 있지만, 룰에 `deep` 태그 제외 조건을 더하는 것만으로는 해초가 남는다. 이웃 바이옴의 해초가 경계를 넘어오는 것으로 보인다. 바닐라 해초 피처 룰 11개의 `iterations`를 모두 0으로 덮고, 커스텀 피처로 해초를 다시 놓으면서 중첩한 `minecraft:scatter_feature`가 실제로 놓일 위치의 바이옴을 검사하게 한다. 안쪽 scatter의 `iterations`는 `(q.has_biome_tag('ocean') && !q.has_biome_tag('deep') && !q.has_biome_tag('frozen')) ? 1 : 0`이다. 시드 2개의 18개 구역에서 비교한 예로 깊은 바다의 해초는 3,241개에서 0개, 바이옴 경계 근처의 깊은 바다는 2,183개에서 0개, 일반 바다는 842개에서 671개가 됐다. `{실측}`(1.26.71.1) 이 구성은 짧은 해초만 놓고 바닐라 분포와 다르며, 켈프는 그대로다.
 - **돌을 네더랙으로**: 16x16 청크 fixed_grid scatter, 열 피처 256개, single block 피처 순, 광석은 나중 패스. 엔드 비우기: 청크마다 single block으로 공기를 놓는 룰. 섬과 코러스 같은 일부 바닐라 블록은 애드온 룰 뒤에 놓이므로 스크립트로 나중에 지운다(End_Void_BP.zip). 엔드 공허에 구조물을 놓는 데는 `scatter_chance`와 무작위 y가 동작한다(End_Void_v2_BP.zip).
 - **커스텀 엔드 "바이옴"**: 엔드는 바이옴이 하나라 커스텀 바이옴이 동작하지 않는다. 관련 룰이 모두 같은 저주파 noise 범위를 검사하게 한다. 경계는 고주파·저진폭 noise로 흐리게 하며, 최소 크기는 보장되지 않고 Voronoi noise가 대안이다.
   ```

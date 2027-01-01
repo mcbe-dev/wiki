@@ -7,7 +7,7 @@
 | 추가 대조 사유 | 규칙 수 | ID |
 |---|---|---|
 | 두 표기 없음 | 5 | MOD-20, BND-03, ANI-07, ALT-02, DBG-13 |
-| 실측만 있고 코드 없음 | 6 | EXP-60, EXP-63, EXP-64, DBG-02, DBG-03, DBG-04 |
+| 실측만 있고 코드 없음 | 7 | EXP-60, EXP-63, EXP-64, COL-51, DBG-02, DBG-03, DBG-04 |
 | 코드만 있고 실측 없음 | 19 | LAY-70, INP-30, INP-53, INP-55, HOST-47, HOST-54, ALT-08, ALT-10, DBG-05, DBG-07, DBG-10, DBG-11, DBG-14, DBG-20, DBG-21, DBG-23, DBG-26, DBG-28, DBG-29 |
 | 둘 다 있으나 자체 실측·클라이언트 분석 짝 미확인 | 3 | INP-58, HOST-55, DBG-22 |
 
@@ -61,6 +61,7 @@
 | [EXP-63](../../rules/05-expressions.json#L928) | observed | — | 문자열 처리 경로 대조 |
 | [EXP-64](../../rules/05-expressions.json#L940) | partial | — | 문자열 처리 경로 대조 |
 | [COL-34](../../rules/06-collections-and-factory.json#L469) | conflict | binary | 충돌별 대조군은 연구 목록 참조 |
+| [COL-51](../../rules/06-collections-and-factory.json#L775) | observed | — | 문자열 처리 경로 대조 |
 | [INP-30](../../rules/07-input-buttons-toggles.json#L699) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-53](../../rules/07-input-buttons-toggles.json#L775) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
 | [INP-55](../../rules/07-input-buttons-toggles.json#L799) | unverified | binary | 해당 화면·기기에서 대조군과 실측 |
