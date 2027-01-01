@@ -23,7 +23,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 208 |
-| 네이티브 참조 | 39 |
+| 네이티브 참조 | 40 |
 | 두 신호가 같은 행 | 14 |
 | 코드 표기 | 78 |
 | 바닐라 표기 | 5 |
@@ -33,8 +33,8 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 추론 표기 | 17 |
 | 실측과 버전 언급 | 76 |
 | 실측과 환경 언급 | 66 |
-| 재현 자료 경로 | 156 |
-| 추가 확인 후보 | 112 |
+| 재현 자료 경로 | 164 |
+| 추가 확인 후보 | 113 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -45,7 +45,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [design/portal-clipping](../../docs/design/portal-clipping.mdx) | 0 | 6 | 2 | 11 | 0 | 1 |
 | [design/render-layers](../../docs/design/render-layers.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [rendering/attachables-and-items](../../docs/rendering/attachables-and-items.mdx) | 2 | 42 | 7 | 21 | 1 | 2 |
-| [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 1 | 2 | 1 | 0 |
+| [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 2 | 3 | 1 | 0 |
 | [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
 | [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 17 | 2 | 6 | 0 | 0 |
@@ -70,7 +70,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - design/portal-clipping ([17](../../docs/design/portal-clipping.mdx#L17), [85](../../docs/design/portal-clipping.mdx#L85), [119](../../docs/design/portal-clipping.mdx#L119), [142](../../docs/design/portal-clipping.mdx#L142), [161](../../docs/design/portal-clipping.mdx#L161), [162](../../docs/design/portal-clipping.mdx#L162), [163](../../docs/design/portal-clipping.mdx#L163), [164](../../docs/design/portal-clipping.mdx#L164), [165](../../docs/design/portal-clipping.mdx#L165), [171](../../docs/design/portal-clipping.mdx#L171), [172](../../docs/design/portal-clipping.mdx#L172))
 - design/render-layers ([57](../../docs/design/render-layers.mdx#L57))
 - rendering/attachables-and-items ([22](../../docs/rendering/attachables-and-items.mdx#L22), [24](../../docs/rendering/attachables-and-items.mdx#L24), [79](../../docs/rendering/attachables-and-items.mdx#L79), [90](../../docs/rendering/attachables-and-items.mdx#L90), [103](../../docs/rendering/attachables-and-items.mdx#L103), [118](../../docs/rendering/attachables-and-items.mdx#L118), [186](../../docs/rendering/attachables-and-items.mdx#L186), [188](../../docs/rendering/attachables-and-items.mdx#L188), [205](../../docs/rendering/attachables-and-items.mdx#L205), [223](../../docs/rendering/attachables-and-items.mdx#L223), [238](../../docs/rendering/attachables-and-items.mdx#L238), [253](../../docs/rendering/attachables-and-items.mdx#L253), [268](../../docs/rendering/attachables-and-items.mdx#L268), [308](../../docs/rendering/attachables-and-items.mdx#L308), [331](../../docs/rendering/attachables-and-items.mdx#L331), [367](../../docs/rendering/attachables-and-items.mdx#L367), [391](../../docs/rendering/attachables-and-items.mdx#L391), [424](../../docs/rendering/attachables-and-items.mdx#L424), [428](../../docs/rendering/attachables-and-items.mdx#L428), [430](../../docs/rendering/attachables-and-items.mdx#L430), [456](../../docs/rendering/attachables-and-items.mdx#L456), [486](../../docs/rendering/attachables-and-items.mdx#L486))
-- rendering/block-ghosts ([22](../../docs/rendering/block-ghosts.mdx#L22), [68](../../docs/rendering/block-ghosts.mdx#L68))
+- rendering/block-ghosts ([25](../../docs/rendering/block-ghosts.mdx#L25), [71](../../docs/rendering/block-ghosts.mdx#L71), [221](../../docs/rendering/block-ghosts.mdx#L221))
 - rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [48](../../docs/rendering/block-rendering.mdx#L48), [57](../../docs/rendering/block-rendering.mdx#L57))
 - rendering/depth-and-stencil ([25](../../docs/rendering/depth-and-stencil.mdx#L25), [29](../../docs/rendering/depth-and-stencil.mdx#L29), [52](../../docs/rendering/depth-and-stencil.mdx#L52), [93](../../docs/rendering/depth-and-stencil.mdx#L93))
 - rendering/far-entities ([84](../../docs/rendering/far-entities.mdx#L84), [110](../../docs/rendering/far-entities.mdx#L110), [113](../../docs/rendering/far-entities.mdx#L113), [163](../../docs/rendering/far-entities.mdx#L163), [167](../../docs/rendering/far-entities.mdx#L167), [169](../../docs/rendering/far-entities.mdx#L169))

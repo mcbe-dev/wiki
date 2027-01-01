@@ -66,6 +66,10 @@
 
 [경험치 막대 위에 불꽃 표시하기](emberclock/README.md) · [플립북 8조건과 두 판의 캡처](results/emberclock.json) · [네이티브 판독](../../native-notes/addon-runtime/emberclock.md). Windows 정식판 1.26.71.1 로컬 생존에서 실험 기능을 끄고 RP만 사용했다. 왼쪽 판은 레벨이 0에서 123으로 바뀌어도 같은 X에 남았다.
 
+## bellhop
+
+[Bellhop](bellhop/README.md)에서 손에 든 블록의 크기와 기준점을 맞춘다. 일반판의 위장 발판 2층과 실험판 3층 이동, 막힘과 재접속을 [측정 기록](results/bellhop.json)에서 구분한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
