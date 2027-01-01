@@ -70,6 +70,10 @@
 
 [Bellhop](bellhop/README.md)에서 손에 든 블록의 크기와 기준점을 맞춘다. 일반판의 위장 발판 2층과 실험판 3층 이동, 막힘과 재접속을 [측정 기록](results/bellhop.json)에서 구분한다.
 
+## northmark
+
+[Northmark](northmark/README.md)에서 실행 중 좌표를 정하고 두 스택의 여백을 바꿔 표식 하나를 옮긴다. [29개 상태](results/northmark.json), 재입장과 아이템 교환, 같은 색을 가진 다른 아이템을 대조했다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

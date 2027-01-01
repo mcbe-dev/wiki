@@ -39,7 +39,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 92 |
-| 네이티브 참조 | 112 |
+| 네이티브 참조 | 113 |
 | 두 신호가 같은 행 | 6 |
 | 코드 표기 | 59 |
 | 바닐라 표기 | 2 |
@@ -49,8 +49,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 186 |
-| 추가 확인 후보 | 141 |
+| 재현 자료 경로 | 194 |
+| 추가 확인 후보 | 142 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -82,7 +82,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/community-reports-versions-and-bugs](../../docs/json-ui/community-reports-versions-and-bugs.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
 | [json-ui/community-reports](../../docs/json-ui/community-reports.mdx) | 0 | 6 | 1 | 5 | 0 | 0 |
 | [json-ui/conflicts](../../docs/json-ui/conflicts.mdx) | 2 | 0 | 0 | 1 | 0 | 0 |
-| [json-ui/controls-and-layout](../../docs/json-ui/controls-and-layout.mdx) | 2 | 3 | 2 | 6 | 0 | 0 |
+| [json-ui/controls-and-layout](../../docs/json-ui/controls-and-layout.mdx) | 2 | 3 | 3 | 7 | 0 | 0 |
 | [json-ui/debugging-and-versions](../../docs/json-ui/debugging-and-versions.mdx) | 2 | 0 | 1 | 0 | 0 | 0 |
 | [json-ui/expressions](../../docs/json-ui/expressions.mdx) | 2 | 3 | 19 | 2 | 0 | 0 |
 | [json-ui/factory-synthesis](../../docs/json-ui/factory-synthesis.mdx) | 2 | 0 | 20 | 3 | 0 | 0 |
@@ -125,7 +125,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/community-reports-versions-and-bugs ([29](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L29), [56](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L56), [70](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L70), [74](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L74), [110](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L110))
 - json-ui/community-reports ([25](../../docs/json-ui/community-reports.mdx#L25), [50](../../docs/json-ui/community-reports.mdx#L50), [61](../../docs/json-ui/community-reports.mdx#L61), [67](../../docs/json-ui/community-reports.mdx#L67), [80](../../docs/json-ui/community-reports.mdx#L80))
 - json-ui/conflicts ([25](../../docs/json-ui/conflicts.mdx#L25), [31](../../docs/json-ui/conflicts.mdx#L31))
-- json-ui/controls-and-layout ([72](../../docs/json-ui/controls-and-layout.mdx#L72), [74](../../docs/json-ui/controls-and-layout.mdx#L74), [127](../../docs/json-ui/controls-and-layout.mdx#L127), [314](../../docs/json-ui/controls-and-layout.mdx#L314), [319](../../docs/json-ui/controls-and-layout.mdx#L319), [329](../../docs/json-ui/controls-and-layout.mdx#L329))
+- json-ui/controls-and-layout ([72](../../docs/json-ui/controls-and-layout.mdx#L72), [74](../../docs/json-ui/controls-and-layout.mdx#L74), [127](../../docs/json-ui/controls-and-layout.mdx#L127), [242](../../docs/json-ui/controls-and-layout.mdx#L242), [336](../../docs/json-ui/controls-and-layout.mdx#L336), [341](../../docs/json-ui/controls-and-layout.mdx#L341), [351](../../docs/json-ui/controls-and-layout.mdx#L351))
 - json-ui/expressions ([389](../../docs/json-ui/expressions.mdx#L389), [434](../../docs/json-ui/expressions.mdx#L434))
 - json-ui/factory-synthesis ([50](../../docs/json-ui/factory-synthesis.mdx#L50), [68](../../docs/json-ui/factory-synthesis.mdx#L68), [195](../../docs/json-ui/factory-synthesis.mdx#L195))
 - json-ui/files-and-definitions ([251](../../docs/json-ui/files-and-definitions.mdx#L251), [254](../../docs/json-ui/files-and-definitions.mdx#L254), [256](../../docs/json-ui/files-and-definitions.mdx#L256), [260](../../docs/json-ui/files-and-definitions.mdx#L260), [277](../../docs/json-ui/files-and-definitions.mdx#L277), [278](../../docs/json-ui/files-and-definitions.mdx#L278), [292](../../docs/json-ui/files-and-definitions.mdx#L292), [316](../../docs/json-ui/files-and-definitions.mdx#L316), [336](../../docs/json-ui/files-and-definitions.mdx#L336))
