@@ -794,3 +794,37 @@ The UI files are the code above as is (v1.1.0). The resource pack manifest uses 
 The vanilla title alpha chain reads separate fade-in, stay and fade-out durations. The actionbar label reads `$actionbar_text`. [Mojang HUD definition](https://github.com/Mojang/bedrock-samples/blob/46ba6ea985fb5a92d79a9419198f10dda14c199d/resource_pack/ui/hud_screen.json)
 
 At 480×270, Tester `5615b8d` produced 735 controls for an empty HUD host, 737 for actionbar only, 742 for title only and 744 for both. Each supplied string appeared in its corresponding factory label. Each run built a fresh screen. Fade timing and updates to existing controls remain unmeasured.
+
+## Distinguish HUD feedback from opening a form
+
+`{Measured}` We held a Field dial in a flat local world on Windows 1.26.71.1 with Classic UI, keyboard and mouse, and experiments off. Each of the three trials used one BP and one RP.
+
+| Input | Visible response | Script result |
+| --- | --- | --- |
+| Map keys 1, 2 and 3 to `button.use`, `button.build_or_interact` and `button.dial_open` respectively | A `play_event` underline for each target | Zero uses or form opens |
+| Right-click in air | Field dial form | One `onUse`, canceled with Esc |
+| Map key 4 to `button.slot_8` | Apple selected | Selected index 7, no additional form |
+
+![First three targets lit on the HUD](/img/design/addon-runtime/dialpad/key-custom.png)
+
+For a tool menu, record the selected slot in the custom component's `onUse` and defer `ActionFormData.show` with `system.run`. The player must hold the tool. We sent the same target IDs from number keys. Direct touch input remains untested.
+
+## Combine inspection and reloading while keeping two hotbar slots free
+
+`{Measured}` Run `/give @s dial:reader 1` and use it from slot 5. We left apples and bread in slots 8 and 9. **Inspect** reported 3/8 with 9 in reserve. **Reload** moved the smaller of free capacity and reserve, adding 5. Repeating at full capacity added zero.
+
+![Hotbar with apples and bread after reloading](/img/design/addon-runtime/dialpad/guide-load.png)
+
+One player dynamic property holds the state. After opening the map once, another reader in slot 2 showed 7/8 with 4 in reserve. Removing it with the menu open and choosing Reload produced a response without a refill. The callback checks the selected slot and item type again. A replacement of the same type in the same slot passes this test. Per-device ammunition needs separate identity and storage.
+
+## Pan a north-up terrain map four blocks at a time
+
+`{Measured}` **Map** spends one charge to open a 9×9 view with one block per cell. The form body pairs a color code with `█` using `getTopmostBlock` for loaded columns. Cyan marks the player and skips the terrain lookup. Black marks a failed read and shades of gray indicate stone or an unmapped block.
+
+![North-up view of the test site](/img/design/addon-runtime/dialpad/guide-north.png)
+![Centered player with two dirt columns at left](/img/design/addon-runtime/dialpad/guide-scan.png)
+![View after panning east four blocks](/img/design/addon-runtime/dialpad/guide-east.png)
+
+**East +4** moved the center X from 0 to 4, placing the player in the leftmost column. **West -4** restored all nine rows. Reopening while facing east changed the heading from S to E and preserved the rows. Both water columns returned dirt code `n`. If surface color matters, check separately for water above the returned block.
+
+Each session displays up to 12 frames. Only button panning was exercised. Dragging, a persistent HUD, Pocket UI, controllers and multiplayer remain untested.

@@ -253,6 +253,34 @@ Windows 1.26.71.1에서 [두 열 폼의 두 번째 제출](/img/design/addon-run
 
 폼 값은 클라이언트가 보낸 것이다. 범위(`min`~`max`)와 드롭다운 번호의 유효성을 서버가 다시 검사하는 것이 안전하다. 서버가 JSON으로 직접 보내는 경우는 7절의 검증 항목을 따른다.
 
+### Camp List
+
+**여러 항목을 체크박스로 받으려면 항목마다 `toggle`을 하나씩 만들고 표시할 그림만 바꾼다.** [서버 전용 `multiselect`](./multiselect.mdx)와 달리 각 행이 원래 위치에 불리언 하나씩을 돌려준다. 기본 스위치와 슬라이더도 한 화면에 둘 수 있다.
+
+![체크박스 세 개와 기본 스위치, 툴팁 아이콘과 슬라이더가 있는 Camp List](/img/rendering/camp-list/classic.png)
+
+[Camp List 예제](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/camp-list)의 BP와 RP를 함께 적용하고 플레이어로 `/scriptevent aw:camp_list open`을 실행한다. 치트를 켠 로컬 월드에서 시험했다. 아래 코드는 `player`를 가진 비동기 코드에서 실행한다. [기본값과 툴팁](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformdatatoggleoptions?view=minecraft-bedrock-stable)은 일반 옵션 객체로 전달한다.
+
+import CampList from '@site/src/examples/CampList.mdx';
+
+<CampList />
+
+`ui/server_form.json`에서 [원래 `custom_toggle`](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/server_form.json#L362-L382)의 `$control_name`만 바꾼다. 새 컨트롤은 [`settings_common.option_toggle_control`](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/settings_sections/settings_common.json#L879-L908)을 상속한다. 제목이 `Camp List`이고 `#custom_text`의 처음 6바이트가 `§r§r`인 행만 체크박스 그림을 쓴다. `#custom_toggle_state`, `custom_form`의 인덱스와 툴팁은 원래 행이 처리한다. 이 표식은 이 팩의 규약이다. 같은 제목과 표식을 쓰는 다른 폼에도 적용된다.
+
+| 조작 | 실제 응답 패킷의 JSON |
+| --- | --- |
+| [원형](/img/rendering/camp-list/stock.png)과 체크박스판에서 기본값 제출 | `[null,true,false,false,true,2]` |
+| [Lantern 그림과 Map 라벨 클릭](/img/rendering/camp-list/edited.png) | `[null,false,false,true,true,2]` |
+| [Night watch와 Meals를 바꾸고 슬라이더를 4로 이동](/img/rendering/camp-list/mixed.png) | `[null,false,true,true,false,4]` |
+
+세 제출 모두 원형과 같은 결과였다. 첫 칸은 머리글이다. 대조판의 [`formValues`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/modalformresponse?view=minecraft-bedrock-stable#formvalues)에서 이 칸의 타입은 `undefined`였다. `filter(Boolean)`을 쓰면 꺼진 값도 사라지므로 인덱스로 읽는다. 예제는 제출한 값을 접속 중에만 기억하며, 취소 후 다시 열었을 때 이전 값이 유지됐다.
+
+- **툴팁**은 [Lantern](/img/rendering/camp-list/lantern-tip.png), [기본 스위치](/img/rendering/camp-list/watch-tip.png), [Map](/img/rendering/camp-list/map-tip.png), [슬라이더](/img/rendering/camp-list/slider-tip.png)에서 각각 열렸다. 아이콘을 눌러도 값은 유지됐다. 툴팁 없는 Meals에서는 같은 가로 위치가 토글 영역이라 값이 바뀌었다.
+- **대조**는 명령 끝의 `open`을 `plain` 또는 `other`로 바꾼다. [표식을 뺀 경우](/img/rendering/camp-list/plain.png)와 제목만 바꾼 경우 모두 네 행이 스위치로 보였다.
+- **Windows 포켓 UI**에서는 [라벨 아래에 입력칸이 놓인다](/img/rendering/camp-list/pocket.png). 라벨 클릭만으로는 바뀌지 않았다. 체크박스 그림을 클릭하고 아래로 스크롤해 제출했다. [툴팁](/img/rendering/camp-list/pocket-tip.png)도 열렸다.
+
+Windows 정식판 1.26.71.1, `@minecraft/server` 2.12.0, `@minecraft/server-ui` 2.4.0, 실험 끔, 마우스 입력에서 확인했다. 클래식 화면의 바인딩 수는 원형 124개에서 508개로 늘었다. 긴 목록의 성능, 모바일 기기와 터치, 게임패드, 화면 읽기, 원격 서버는 미확인이다. [측정과 응답](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/camp-list.json) · [네이티브 입력 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/camp-list.md)
+
 ## 6. 서버 소프트웨어가 보내는 원시 폼
 
 Dragonfly·PocketMine·Nukkit 계열 서버나 프록시에는 Script API가 없다. 이들은 `ModalFormRequest` 패킷에 폼 JSON을 직접 담아 보낸다. 환경 한 가지를 예로 들면 Dragonfly는 `form.Menu`(액션 폼), `form.Custom`(모달 폼)을 제공하고, 버튼 글·아이콘·본문·제목이 데이터 채널이다 (출처: 비공개 조사).

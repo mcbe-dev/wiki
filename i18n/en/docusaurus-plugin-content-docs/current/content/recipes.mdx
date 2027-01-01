@@ -61,23 +61,69 @@ The vanilla bread recipe (bedrock-samples, format 1.20.10) consists of `pattern:
 | smithing transform | `minecraft:recipe_smithing_transform` | tags, template, base, addition, result |
 | smithing trim | `minecraft:recipe_smithing_trim` | base, addition, template |
 
-- For `priority`, a lower number is a higher priority. Setting `assume_symmetry` (default true) to false lets you define the mirrored recipe separately to give a different result.
+- For `priority`, a lower number is a higher priority. Swapping those numbers alone did not change the winner in the [crafter test with overlapping inputs](#pantry). Setting `assume_symmetry` (default true) to false lets you define the mirrored recipe separately to give a different result.
 - The `output` of a furnace recipe is the string `"ns:item"`, not `{ "item": ... }`.
 - The client code has 8 recipe kinds, including `minecraft:recipe_material_reduction` (`input` one ingredient, `output` an ingredient array). Furnace recipes have `priority` (integer, default 0). Material reduction was accepted without a log line with a string `input` and a string `output` array, and with an object `input` and an object `output` array (`count` 3), but whether it reached `CraftingData` was not confirmed `{code, measured}`. When two furnace recipes have the same `input` and different `output`, the one read first in file name order wins and the later one is dropped with `Skipping duplicate furnace recipe.`. `priority` did not change this `{measured}`. Details are in [section 5 of Loot tables and trade tables](./loot-and-trading.mdx#5-client-code-and-measurements-windows-126651).
 - An item descriptor is a string (`"minecraft:planks"`, with a data suffix `"minecraft:planks:2"`) or an object (`{"item": "minecraft:planks", "data": 2, "count": 3}`). The `count` of an object works only in crafting and furnace results, and giving a value greater than 1 to a non-stackable item is an error. Functions cannot be used in a descriptor. The data of a spawn egg can also be Molang (`"data": "q.get_actor_info_id('minecraft:chicken')"`). Base potions use identifiers of the form `minecraft:potion_type:strength` in strings only (water, awkward, mundane, thick, healing, regeneration, swiftness, strength, harming, poison, slowness, weakness, water_breathing, fire_resistance, nightvision, invisibility, leaping, slow_falling). There are no splash/lingering potion variants.
 
 ### Recipe unlocking
 
-Since 1.20.10 the player unlocks recipes. The manifest `min_engine_version` must be 1.20.11 or higher (1.20.30 recommended). If a recipe is not visible, add `"unlock": { "context": "AlwaysUnlocked" }`. A format 1.20.10 or 1.26.70 recipe without `unlock` logs `1.20+ Recipes require unlock data` and is not registered (no crash) `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). Format 1.12 and 1.20.0 files load without `unlock`. There is a report that unlocking by tag was dropped (2026-10). The `unlock` array uses `{ "item": ..., "data": ...}` (unlocks when the inventory has that item) and `{ "context": ... }` (`AlwaysUnlocked`, `PlayerInWater`: when first entering water, `PlayerHasManyItems`: more than 10 items in the inventory). A crafting table uses `"unlock": {"context": "AlwaysUnlocked"}`.
+Since 1.20.10 the player unlocks recipes. The manifest `min_engine_version` must be 1.20.11 or higher (1.20.30 recommended). To make the recipe available from the start, add `"unlock": { "context": "AlwaysUnlocked" }`. A format 1.20.10 or 1.26.70 recipe without `unlock` logs `1.20+ Recipes require unlock data` and is not registered (no crash) `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). Format 1.12 and 1.20.0 files load without `unlock`.
 
-When the game rule `recipesunlock` is false, unlocking is not needed and the recipe book shows every recipe. To give and take recipes only with commands, keep `recipesunlock` true and use `dolimitedcrafting`. Automatic unlocking is said to be controlled by `dolimitedcrafting`, not `recipesunlock`. With this arrangement players cannot both unlock recipes by themselves and be limited to the recipes they unlocked. The related bug MCPE-186699 is reported as fixed (2026-12-24). `{single report}`
+The [recipe introduction](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking) distinguishes an array of item discoveries from an object describing a context. An item can include `data` to identify a variant. Contexts include `AlwaysUnlocked`, `PlayerInWater` for the first time in water, and `PlayerHasManyItems` for more than ten items. The crafting table example uses `"unlock": {"context": "AlwaysUnlocked"}`.
+
+A report says that disabling `recipesunlock` shows all recipes in the book and that MCPE-186699 was fixed (2026-12-24). `{single report}` The tests below track individual grants and actual crafting separately from the complete contents of the book.
+
+import Keyring from '@site/src/examples/Keyring.mdx';
+import KeyringIds from '@site/src/examples/KeyringIds.mdx';
+
+### Keyring
+
+**Let any one of several items teach the same recipe.** Give each item `"minecraft:tags": {"tags": ["keyring:trail"]}` in its `components`, then name that tag once in the recipe's `unlock` array. Here a trail token teaches a player how to bind paper and leather into a book. The player keeps the token. See the [item tag definition](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_tags?view=minecraft-bedrock-stable).
+
+<Keyring />
+
+A report from October 2026 said tag unlocks had been dropped. They worked in local Survival on Windows release 1.26.71.1. Two separate test recipes used the same unlock tag with file formats 1.20.10 and 1.26.70. Both ran in a pack requiring engine 1.26.70.
+
+| Item acquired | Tag check | Result |
+| --- | --- | --- |
+| Either trail token | The item has `keyring:trail`. | Both formats unlocked. |
+| The shelf as an inventory item | Only the default block permutation has `keyring:trail`. | Both stayed locked. Explicit item IDs worked. |
+| Oak planks | The stack has `minecraft:planks`. | Both the planks tag and the oak item ID unlocked recipes. |
+
+**To include blocks in one group**, run [the converter](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/expand.mjs) at build time. `node trials/addon-runtime/keyring/expand.mjs PATH_TO_BP keyring:trail` reads top-level tags in that pack's item and block definitions. Copy its `unlock` field into the recipe and regenerate it when group membership changes. Any one of these three IDs suffices. The converter skips tags defined only in permutations and does not read other packs.
+
+<KeyringIds />
+
+#### Learning a recipe and allowing a craft
+
+With `doLimitedCrafting` off, manually placing paper and a stick let the player make a cookie before learning the test recipe. Taking the cookie unlocked it. To require prior learning, enable both [game rules](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/gamerules?view=minecraft-bedrock-stable) and arrange grants per player.
+
+| `recipesUnlock` | `doLimitedCrafting` | Conditional recipes learned upon receiving the amber token |
+| --- | --- | --- |
+| On or off | Off | Four in each run |
+| On or off | On | Zero in each run |
+
+These counts use player unlock updates and the success counts of `recipe take`. The tests did not count every entry shown in the book. With limited crafting on, laying out the ingredients left the result slot empty. The [command](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/recipe?view=minecraft-bedrock-stable) `recipe give @s keyring:tag` succeeded while the grid was open. The slot stayed empty until the player **moved the stick to another cell**. The cookie then appeared and could be taken.
+
+![No result for the locked recipe with limited crafting on](/img/design/addon-runtime/keyring/fixedLocked.png)
+![Moving the stick after a grant reveals the cookie](/img/design/addon-runtime/keyring/movedGrant.png)
+
+#### Try the two modes
+
+- **Ordinary world.** Use the script-free `Keyring` pack. Craft a shelf from a stick and a brick to learn the name tag recipe (paper and string). Combine a stick with a gold nugget or lapis lazuli for a trail token to learn the book recipe (paper and leather) as well. Each recipe takes one of each ingredient in the 2×2 grid.
+- **Both rules enabled.** Use `KeyringLimited` on its own. Lapis unlocked the blue token recipe. Moving the crafted token into the inventory taught the book and name tag. Revoking the book and rejoining with the token restored the recipe. The [grant script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/grant.js) covers only five recipes. If you limit crafting across a world, players will need another way to learn vanilla recipes too.
+
+![The book and name tag recipes after taking the token](/img/design/addon-runtime/keyring/tokenTaken.png)
+
+Classic UI, keyboard and mouse, commands enabled, experiments off and one behavior pack per world. The limited and lab variants used stable `@minecraft/server` 2.12.0. Mobile, multiplayer, worlds with commands off and combinations with other packs remain untested. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/keyring) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/keyring.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/keyring.md)
 
 ## 3. Rules and limits (community reports)
 
 - Only shaped recipes can give back container items. A shapeless recipe cannot give several results. Stonecutter recipes are shapeless, so they cannot give leftover items or several results. There is no ingredient `count`. A creative-only recipe is impossible. Several recipes can output the same item. Potions are specified by data value. For crafting by wood type, use the item tag (`minecraft:logs`) rather than scripts. There is a web recipe generator tool (set to Bedrock 1.21).
 - Vanilla item IDs that cause problems (matched down to variants when in the ingredient position): anvil, bucket (milk, lava, powder snow, fish, water buckets), coal (charcoal), cobblestone_wall (all walls), dirt (coarse dirt), prismarine, purpur_block, quartz_block, red_sandstone, sand (red sand), sandstone, sponge (wet sponge), stone (granite/diorite/andesite and polished ones), tnt (underwater TNT). Append `:0` as in `"minecraft:stone:0"`. A regex for checking is `"(?:minecraft:)?(?:anvil|bucket|coal|cobblestone_wall|dirt|prismarine|purpur_block|quartz_block|red_sandstone|sand|sandstone|sponge|stone|tnt)(?!:0)"`.
 - Overriding a vanilla recipe needs the same `description.identifier` (for example `minecraft:bread`) and valid content, and an empty file does nothing. There was a suggestion to set the result to `minecraft:air` with count 0. One user could override bread only in another add-on (cache suspected: raise the manifest version or use a new world). The root cause was not found.
-- No way was found to hide a recipe from the recipe book while keeping it craftable (ideas are an unlock item or a custom crafting table tag). Using several crafting tags on a custom crafting block can make recipes invisible (MCPE-240719).
+- Keeping a recipe hidden permanently while allowing manual crafting remains unconfirmed. [Keyring](#keyring) unlocked the recipe after the first manual craft. Using several crafting tags on a custom crafting block can make recipes invisible (MCPE-240719).
 - For a custom crafting table, match the block's `"minecraft:crafting_table": {"crafting_tags": ["ns:tag"], "table_name": "..."}` with the recipe's `"tags": ["ns:tag"]`. A recipe that looks locked is fixed with the `AlwaysUnlocked` unlock context, and this component is a stable release feature as of 2026-08.
 - Vanilla recipes are overridden with the same file name (for example `torch.json`) and the same identifier. There is a report that when the same recipe is duplicated, vanilla registers first and wins.
 - A prefilled book cannot be a recipe result, so hand it out with a loot table. There is no generic tag that groups all slabs. The unlocking rules are in the [MS Learn recipe introduction](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking).
@@ -136,6 +182,80 @@ To **keep a tool's name and accumulate wear** while removing rust from armor, us
 <ToolWear />
 
 This bypasses the crafting screen. The new iron helmet does not inherit the armor's name or enchantments. The two writes are not atomic. Concurrent multiplayer changes, automatic crafters and bulk crafting remain unverified. See `filetool` in `trials/addon-runtime/README.md` for reproduction.
+
+import CrumbPress from '@site/src/examples/CrumbPress.mdx';
+
+### Crumb
+
+**To return a reusable bowl and an empty bottle, list the cookies, bowl and bottle in the shaped recipe's result array.** For repeated crafting at a table, start with two bowls stacked in the input slot. An automatic crafter needs a way to collect the returned bowl and feed it back after each craft.
+
+<CrumbPress />
+
+#### Bowls at the crafting table
+
+We used three cocoa beans, three wheat and three honey bottles, varied the number of bowls and took each result separately with the mouse.
+
+- With **one bowl**, the bowl and empty bottle went to the hotbar after the first craft. Two of every other ingredient remained. The empty bowl slot prevented another craft.
+- With **two bowls**, both remained in the grid across three crafts. We ended with 12 cookies, three empty bottles and two bowls. Starting with three bowls also allowed three crafts. See the tool return test above for named or damaged tools.
+
+![A single bowl returned to the hotbar after one craft](/img/design/addon-runtime/press/oneDone.png)
+![Two bowls still in the input slot after three crafts](/img/design/addon-runtime/press/pairDone.png)
+
+#### A barrel facing the crafter
+
+We supplied one set of ingredients and varied the barrel's free space. Both runs produced the same quantities. The input slots emptied in every row.
+
+| Barrel | Stored | Dropped |
+|---|---|---|
+| Empty | Four cookies, bowl, empty bottle | Nothing |
+| Two free slots | Four cookies, bowl | Empty bottle |
+| One free slot | Four cookies | Bowl, empty bottle |
+| A stack of 62 cookies, all other slots full | Two cookies | Two cookies, bowl, empty bottle |
+| Full of stone | Nothing | Four cookies, bowl, empty bottle |
+
+A full barrel still allowed the crafter to consume ingredients. Check capacity before supplying power when every output matters. The screenshots show the script-free pack with two sets of ingredients and a lever switched on, off and on again.
+
+![Two sets of inputs with only four cookies in the preview](/img/design/addon-runtime/press/demoMachine.png)
+![Eight cookies, two bowls and two empty bottles after two crafts](/img/design/addon-runtime/press/demoDone.png)
+
+A second shaped recipe consumed two honey bottles and specified `count: 2` for empty bottles in its second result. Both stations gave six cookies and two empty bottles. A shapeless control listing three outputs and a shaped control listing only cookies each gave four cookies alone at both stations.
+
+Windows 1.26.71.1 local Survival, Classic UI, experiments off, one BP per world. The playable pack has no scripts. The lab used `@minecraft/server` 2.12.0 for counts. Single-input bulk crafting, mobile and remote multiplayer remain unverified. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/press) · [Slot counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/press.json) · [Native result traversal](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/press.md)
+
+import Pantry from '@site/src/examples/Pantry.mdx';
+
+### Pantry
+
+**Read `getOutputItem()` on `minecraft:recipe_processing` to see what the crafter would make next.** Leave the power off and the ingredients in place. The crafter did not expose an ordinary `minecraft:inventory` component.
+
+In the playable pack, hold a book and right-click the crafter. The fraction shows occupied input slots over all slots. Put four oak logs in one slot to see **1/9 → Oak Planks ×4**. Adding a feather beside the logs changes the result to `–`. Taking the feather out brings the four planks back. An empty hand still opens the regular crafter screen.
+
+![One occupied slot and a book preview of four planks](/img/design/addon-runtime/pantry/demoResume.png)
+
+On the first `playerInteractWithBlock` event for each use, call this function and show its message on the action bar via `system.run`. Cancel the default interaction only when using a book on a crafter. The playable pack shows `?` if the component is missing or the read fails.
+
+<Pantry />
+
+- **One craft.** After previewing the result, one pulse with a barrel at the output left three logs in the crafter and put four planks in the barrel.
+- **First result only.** The [recipe that returns a bowl](#crumb) previews just four cookies. A real pulse also returns a bowl and an empty bottle. Reserving just enough space for the preview can cause overflow.
+- **Hypothetical inputs.** The lab tried 11 arrangements in one tick on a dedicated empty crafter. Shifting the 2×2 pattern to the lower right worked. Filling the first four slots in sequence with the same ingredients failed. A custom item worked both as an output and as an ingredient. The [lab function](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/pantry/sample.js) writes and clears real slots. Keep it away from players’ crafters.
+
+Windows 1.26.71.1 local Survival, Classic UI, experiments off, one BP per world, stable `@minecraft/server` 2.12.0. A regular crafting table did not expose this component. Mobile, multiplayer and concurrent hopper access remain untested. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/pantry) · [Preview log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry.json) · [Native trace](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/pantry.md)
+
+import PantryMirror from '@site/src/examples/PantryMirror.mdx';
+
+#### Choose between two outputs with the same ingredients
+
+**Give the player two distinct layouts.** Set `assume_symmetry` to `false` on both shaped recipes. Duplicate the example below. In the second file, change the identifier to `pantry:split_apple`, the pattern to `["YX"]` and the result to `{"item":"minecraft:apple","count":3}`.
+
+<PantryMirror />
+
+Paper on the left and flint on the right produced two cookies. Reversing the order produced three apples. The book, the crafter screen and the barrel after one pulse all agreed. These recipes are in lab D. The playable book pack adds no recipes.
+
+![Paper on the left previews two cookies](/img/design/addon-runtime/pantry/paperFirstGrid.png)
+![Flint on the left previews three apples](/img/design/addon-runtime/pantry/flintFirstGrid.png)
+
+**With identical layouts**, the preview did not list competing recipes. Swapping `priority` values 1 and 9 still yielded two cookies with two shaped recipes, two shapeless recipes or one of each. Swapping just the two result definitions yielded three apples. The actual pulse agreed with the preview. These observations establish no general rule about file names or registration order. [Four-world comparison](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/pantry-priority.json)
 
 import BenchGrid from '@site/src/examples/BenchGrid.mdx';
 

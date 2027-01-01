@@ -56,6 +56,25 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 ## Blocks
 
+### Swap slots in an open container with redstone<RuleAnchor id="tech-signalbox" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** The first rising edge swapped two apples with three sheets of paper. After removing the paper, the apples moved to the empty slot. The window stayed open until manual closure.
+- **Observed · Windows · 1.26.71.1** In Creative with experiments off, a callback slot write and a light change kept the window open. Replacement or a same-tick rebuild invalidated the old container and closed the window immediately.
+- **Observed · Windows · 1.26.71.1** With block format 1.26.70, show&#95;ui&#95;on&#95;interaction set to false triggered interaction without opening a window both with experiments off and with Upcoming Creator Features on. Omission and true opened a window.
+- **Code review · Windows · 1.26.71.1** The container parser records true for an omitted display field and reads an explicit value as a boolean. That branch does not establish experiment requirements.
+
+### Connect vanilla hoppers to a custom storage block<RuleAnchor id="tech-flume" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** The plain nine-slot custom container did not transfer through the vertical or four side hoppers after 100 ticks. The barrel controls transferred five and ten items.
+- **Code review · Windows · 1.26.71.1** One directional lookup dispatches Barrel 42 through the block table. DataDriven 62 exceeds its limit of 59 and reaches a separate candidate search.
+- **Observed · Windows · 1.26.71.1** Flume input and output resumed when power was removed. A reversed hopper and a full crate each left the three input items in place.
+- **Observed · Windows · 1.26.71.1** The pickaxe kept dynamic value 47 and stacked paper retained its name and lore. Setting a dynamic property directly on stackable paper failed.
+- **Observed · Windows · 1.26.71.1** Unlocking the lower hopper while the crafted crate was open reduced its first slot from four to zero. The side barrel then contained four items.
+
 ### Change vanilla block shapes<RuleAnchor id="tech-blockshape" />
 
 [Read the guide](../basics/file-formats.mdx)
@@ -190,6 +209,16 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The block geometry path compares bone key lengths and bytes.
 - **Open question** Icons, attachables, entity render controllers, mobile and remote play remain untested.
 
+### Rebuild six pipe faces after rotating a structure<RuleAnchor id="tech-elbow" />
+
+[Read the guide](../content/blocks-reports-definition.mdx)
+
+- **Observed · Windows · 1.26.71.1** After a 90° turn the manual east-west flags stayed at 010100. Adding connections from onPlace produced 111100. Recomputing all six faces produced 101000.
+- **Observed · Windows · 1.26.71.1** Among 208 pipe positions, 16 exterior errors remained after an interior pass. Including face-adjacent pipes removed all 16.
+- **Observed · Windows · 1.26.71.1** All 16 direct repairs recorded five onPlace callbacks later in the placement tick. Even the eight replacements of existing pipes reported air as previousBlock.
+- **Code review · Windows · 1.26.71.1** After transforming coordinates, a block-processing branch checks the four built-in connection keys before remapping their values.
+- **Open question** Does the same repair timing work for manual structure blocks, mirrors, animated placement and remote worlds?
+
 ### Read a block connection policy and its current directions<RuleAnchor id="tech-joint" />
 
 [Read the guide](../content/blocks-reports-rendering.mdx)
@@ -199,7 +228,106 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** Connection policy and directional state are separate. Component and permutation state lookups have distinct entry points.
 - **Open question** Dynamic permutation changes and remote sessions remain untested.
 
+### Check a light source by path and neighboring light<RuleAnchor id="tech-sconce" />
+
+[Read the guide](../content/blocks-reports-definition.mdx)
+
+- **Observed · Windows · 1.26.71.1** Swapping the two files between root and subfolder kept the first neighbor at 14 for emission 15.
+- **Observed · Windows · 1.26.71.1** After changing emission from 15 to 7 the neighbor read 14 immediately and 6 one tick later.
+- **Code review · Windows · 1.26.71.1** The total light path selects the larger of two values.
+- **Open question** Pack conflicts and remote behavior remain open.
+
+### Switching a remote lamp by hand and redstone<RuleAnchor id="tech-wickline" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** An empty-hand click and redstone controlled a lamp eight blocks away. Light one block in front was 0 with both inputs off and 14 with either input on.
+- **Observed · Windows · 1.26.71.1** One lever operation produced two reports from 0 to 15 two ticks apart. Storing the manual latch separately kept the lamp lit through repeated reports.
+- **Observed · Windows · 1.26.71.1** After reconnecting to a lamp twelve blocks away only the new lamp lit up. Stone replacing the broken lamp stayed intact. Breaking a switch turned its paired lamp off.
+- **Observed · Windows · 1.26.71.1** A lamp and switch placed by hand in Survival across two loaded chunks 18 blocks apart retained their powered state. Releasing the lever after reentry turned the lamp off.
+- **Code review · Windows · 1.26.71.1** The block power and interaction callbacks are registered separately. The total light path contains a comparison that selects the larger of two values. Sky light uses a separate calculation.
+- **Open question** Separate chunk loads and concurrent players need further testing.
+
+### Settle machine output after a chunk reload<RuleAnchor id="tech-shift" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** The returned press held nine bricks and its control ten. Settling at tick 202 brought both to ten. A second pass added none.
+- **Observed · Windows · 1.26.71.1** Absolute time held steady for 120 ticks with daylight cycling off. Adding 1,200 advanced it by 1,221 over 21 ticks.
+- **Code review · Windows · 1.26.71.1** Absolute time uses a virtual call. The chunk check floors three coordinates.
+- **Open question** Concurrent remote withdrawals and forced shutdown remain untested.
+
+### Manage block data through breaks, state changes and container updates<RuleAnchor id="tech-parcelblock" />
+
+[Read the guide](../content/blocks.mdx)
+
+- **Observed · Windows · 1.26.71.1** A container alone gave nine slots. Enabling data too allowed a read of 16.
+- **Observed · Windows · 1.26.71.1** On manual break only the before event saw 73.
+- **Observed · Windows · 1.26.71.1** Both values survived same-tick edits. After a one-tick delay the top was gone.
+- **Observed · Windows · 1.26.71.1** Power updated a slot in the open UI. Hoppers moved no apples through the custom container.
+- **Code review · Windows · 1.26.71.1** Dynamic data has distinct read and write functions. Container title handling is separate from slot count.
+- **Open question** Concurrent remote breaks remain untested.
+
 ## Items and crafting
+
+### Teach one recipe through several items and blocks<RuleAnchor id="tech-keyring" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** Either token with the item tag unlocked recipes in formats 1.20.10 and 1.26.70. A shelf with only a block tag matched explicit item IDs.
+- **Code review · Windows · 1.26.71.1** The unlock array reader permits tags. A separate path handles the context object.
+- **Observed · Windows · 1.26.71.1** The amber token automatically unlocked four conditional recipes only in the two combinations with doLimitedCrafting off. The explicit recipe grant worked in all four.
+- **Observed · Windows · 1.26.71.1** With limited crafting on, the populated grid stayed blank after a recipe grant. Moving the stick allowed the player to take a cookie.
+- **Observed · Windows · 1.26.71.1** Rejoining with a token restored the revoked book recipe in the limited variant.
+
+### Use three item color channels for independent lights and HUD data<RuleAnchor id="tech-trilock" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** Eight stacks of one item ID showed all eight three-light combinations in both inventory views. Selecting each left the offhand unchanged.
+- **Observed · Windows · 1.26.71.1** Explicit white gave 2147483647 in #item&#95;custom&#95;color, #FFFFFE gave −2 and a stick gave −1. The HUD recovered all three RGB bytes from the tested dyes.
+- **Observed · Windows · 1.26.71.1** Nine meters shared one numeric item ID. Their dye bytes reversed the HUD icons and also transmitted potion data values.
+- **Code review · Windows · 1.26.71.1** The all-white storage path writes 0.5 to the fourth lane. The hotbar path multiplies by 255 and truncates before packing the integer.
+- **Open question** Other renderer properties, mobile and remote multiplayer remain untested.
+
+### Preview the next result in an unpowered crafter<RuleAnchor id="tech-pantry" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** Four logs previewed four planks. A pulse left three logs and delivered four planks. Only four cookies appeared in the recipe preview that also returns a bowl and a bottle.
+- **Observed · Windows · 1.26.71.1** Eleven queries ran on one empty lab crafter in the same tick. Both runs showed empty inputs, no output and zero nearby item entities 20 ticks later.
+- **Code review · Windows · 1.26.71.1** The preview and power paths share one calculation function. The preview path passes just the first item.
+- **Observed · Windows · 1.26.71.1** Identical layouts yielded two cookies after swapping priorities 1 and 9. Swapping the results alone yielded three apples.
+- **Observed · Windows · 1.26.71.1** Two horizontal recipes disabled mirroring. Reversing paper and flint switched two cookies to three apples.
+
+### Change held axes and potions while keeping vanilla icons<RuleAnchor id="tech-glasswork" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** One RP changed the held iron axe and added a colored edge with Unbreaking I. The inventory icon and log stripping remained intact.
+- **Observed · Windows · 1.26.71.1** Selected potion effect IDs distinguished the bands on extended variants from the horns on stronger ones. Both Healing I and II reported one tick.
+- **Observed · Windows · 1.26.71.1** A name change on Healing II toggled the diamond. It returned after renaming at a survival anvil and restarting the client.
+- **Observed · Windows · 1.26.71.1** A shared controller name left an older color visible. Pairing a name with each code supported red, orange, red.
+- **Code review · Windows · 1.26.71.1** One potion virtual method returns four constant white lanes. An attachable path calls parent&#95;setup before pre&#95;animation.
+- **Open question** Visibility on other devices and remote players and the transfer of temporaries on other versions remain open.
+
+### Return bowls and bottles at a crafting table or crafter<RuleAnchor id="tech-press" />
+
+[Read the guide](../content/recipes.mdx)
+
+- **Observed · Windows · 1.26.71.1** With two bowls stacked, both remained in the grid across three crafts.
+- **Observed · Windows · 1.26.71.1** A barrel with space for only two cookies stored two and ejected two cookies, a bowl and a bottle.
+- **Code review · Windows · 1.26.71.1** The crafter callback passes the result list through a transfer routine and traverses its remainder.
+
+### Change color and wings per stack on one item type<RuleAnchor id="tech-solwing" />
+
+[Read the guide](../content/items.mdx)
+
+- **Observed · Windows · 1.26.71.1** With one item ID in both hands, five main-hand colors and two wing states left the offhand unchanged in all ten observations.
+- **Observed · Windows · 1.26.71.1** With red dye on white PNG samples, alpha bytes 0, 1, 128 and 255 showed the background, white, a blend and red respectively.
+- **Observed · Windows · 1.26.71.1** The stacks retained their colors and enchantments after a restart and survival inventory swap. A glint-only control had folded wings.
+- **Code review · Windows · 1.26.71.1** The attachable variable path checks the list type of ench and the tint path unpacks RGB from customColor.
+- **Open question** Switching by name or potion attributes in the RP alone is untested.
 
 ### Check item hand offset formats<RuleAnchor id="tech-render-offsets" />
 
@@ -367,6 +495,38 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Open question** Older game builds, different engine minima and multiplayer remain untested.
 
 ## Entities
+
+### Place an owl decoration facing a cardinal direction<RuleAnchor id="tech-finial" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** On one build, rotation&#95;axis&#95;aligned registered in all five entity formats. Only 1.21.90 and 1.21.99 accepted body&#95;rotation&#95;axis&#95;aligned.
+- **Code review · Windows · 1.26.71.1** The entity fixup for formats before 1.21.100 replaces the longer key with the shorter one in components and component&#95;groups.
+- **Observed · Windows · 1.26.71.1** At 30 ticks the aligned entities read 0° for ±44.99° and ±90° for ±45°. Both ±135° inputs read back as -180°.
+- **Observed · Windows · 1.26.71.1** With body rotation blocked, the beaks of two ornaments stayed in place despite updated yaw. The new orientation appeared on reload.
+- **Observed · Windows · 1.26.71.1** A second edge placement left two decorations 0.9 blocks apart. Checking the destination before use prevented a duplicate and further consumption.
+- **Observed · Windows · 1.26.71.1** All 13 decorations kept their positions and angles after pickup, replacement and reload in Survival. The two crafted in the ordinary pack reloaded at -180° and 90°.
+
+### Guide a walking mob to coordinates with a flag<RuleAnchor id="tech-trailbell" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** With is&#95;family on other, follow&#95;mob went around the three-wide wall and reached the 0.8-block radius within 160 ticks in all four runs. With self the walker stayed at the start.
+- **Code review · Windows · 1.26.71.1** The filters field of follow&#95;mob and leader&#95;filters of follow&#95;target&#95;leader reach the same filter handler. A stop key also appears in registration and fixup code.
+- **Observed · Windows · 1.26.71.1** The walker rounded the five-wide wall in 134 and 137 ticks. Its ID stayed the same and its largest single-tick displacement was 0.104 blocks.
+- **Observed · Windows · 1.26.71.1** The guide changed course when the flag moved and accepted a new target after a 60-tick stop. Both guides reached their own flags placed at each other's starting points.
+- **Observed · Windows · 1.26.71.1** A point inside the wall left the previous flag active. An empty cell surrounded by walls triggered a stall at 258 and 261 ticks.
+- **Observed · Windows · 1.26.71.1** Only the type omitting the stop key registered. After removing its flag alone on flat ground, the guide had moved another 0.230 blocks at 80 ticks.
+
+### Shift a cart up manually and down by speed<RuleAnchor id="tech-crossgear" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** Movement settings of 0.11, 0.20 and 0.34 on the same cart gave about 4.85, 8.81 and 14.98 blocks per 20 ticks across five level runs.
+- **Observed · Windows · 1.26.71.1** With forward held against a wall, third dropped to second and then first. Another use at rest left first engaged.
+- **Observed · Windows · 1.26.71.1** All ten upshifts showed a new movement value and the prior gear in the item-use callback. Both matched at the next sample.
+- **Code review · Windows · 1.26.71.1** The shared setCurrentValue path writes the attribute float. Converting this value to travel speed requires a separate measurement.
+- **Open question** Do the same shift thresholds work on slopes, with touch or in remote play?
 
 ### Test cobweb slowdown immunity<RuleAnchor id="tech-web-fall" />
 
@@ -661,7 +821,66 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** Summon choice and casting state use separate paths. One teleport path returns at or below the squared distance threshold.
 - **Open question** Moving targets, slopes, mobile and remote sessions remain untested.
 
+### Stop fire, alternate projectiles and correct drift in water<RuleAnchor id="tech-aimline" />
+
+[Read the guide](../content/entities.mdx)
+
+- **Observed · Windows · 1.26.71.1** The hand filter blocked initial acquisition. Re-equipping allowed three shots. Removing attack goals stopped firing while a shot in flight still hit.
+- **Observed · Windows · 1.26.71.1** Switching the projectile owner’s shooter group alternated shots at 21-tick intervals.
+- **Observed · Windows · 1.26.71.1** Liquid inertia 1 still allowed 2.94 blocks of drift over 20 ticks. Compensation removed lateral drift but missed the unpinned dummy.
+- **Code review · Windows · 1.26.71.1** The client registers equipment checks, targeting fields and projectile owner bindings and loads separate inertia values.
+- **Open question** Other currents, volleys, mobile and remote play remain untested.
+
 ## Script API and commands
+
+### Restore three personal destinations on join<RuleAnchor id="tech-hearthpin" />
+
+[Read the guide](../scripting/world-and-dimensions.mdx)
+
+- **Observed · Windows · 1.26.71.1** Saving the coordinates as player dynamic properties restored all three destinations after reconnect and server restart. The separate probe found zero registered before each of eight joins.
+- **Observed · Windows · 1.26.71.1** The circle disappeared as the player turned at the same recorded position and was temporarily obscured after an XP gain.
+- **Observed · Windows · 1.26.71.1** A circle disabled before registration appeared. Disabling it in the same callback after registering hid it. Each order was repeated three times.
+- **Observed · Windows · 1.26.71.1** The second pack could register 256 waypoints alongside the first pack's marker. Disabled instances counted.
+- **Code review · Windows · 1.26.71.1** The client skips drawing at a wrapped angular magnitude of about 60° or more. The server registration path checks for duplicates and a limit of 256.
+- **Open question** Concurrent players, dimension round trips, mobile, Preview, Realms and the original report's cause remain unverified.
+
+### Move six blocks along stairs and stop before walls<RuleAnchor id="tech-stepcast" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** At 0.19 and 0.21 from the low edge of straight oak stairs, rays hit the same height but standing heights differed by half a block in all four directions.
+- **Observed · Windows · 1.26.71.1** Downward ray hits returned faceLocation.y of 0 on stone and top slabs and 0.5 on bottom slabs.
+- **Observed · Windows · 1.26.71.1** Eight runs up and down three steps in four directions arrived. Inserting a wall or removing support interrupted movement.
+- **Code review · Windows · 1.26.71.1** One block ray result path used modff and cleared the sign of the fractional part.
+- **Open question** Diagonal travel, riding, mobile and remote servers remain untested.
+
+### Reel onto a log and handle interrupted landings<RuleAnchor id="tech-shaftline" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Segment checks allowed a rise or drop of six blocks. A top slab and stairs blocked takeoff.
+- **Observed · Windows · 1.26.71.1** A slot change at Y=69.202 caused two damage without Slow Falling. With it health stayed at 20.
+- **Observed · Windows · 1.26.71.1** The flag was true with air beneath the player and false at an exact log landing.
+- **Code review · Windows · 1.26.71.1** The ground getter looked up OnGroundFlagComponent. One velocity branch used PostTickPositionDeltaComponent.
+- **Open question** Deep shafts that outlast the effect, touch and remote servers are open.
+
+### Pick a button on a world-space entity panel<RuleAnchor id="tech-tideboard" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** The second pass separated 45 button presses and ten gaps on rotated panels. One first-pass event was missing.
+- **Observed · Windows · 1.26.71.1** Using a ray origin 1.62 blocks above the feet corrected both edge cases.
+- **Observed · Windows · 1.26.71.1** A stone wall still let the click event arrive. A block ray stopped the effect.
+- **Code review · Windows · 1.26.71.1** The entity interaction before event registered four properties.
+- **Open question** Modified cameras, touch input and remote multiplayer are open.
+
+### Filter pickups and count partial stacks<RuleAnchor id="tech-sift" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** A single drop triggered 133 attempts. After saving and rejoining, lifting the block collected it.
+- **Observed · Windows · 1.26.71.1** A stack of 62 accepted two of seven and left five. With no space the before event did not fire.
+- **Code review · Windows · 1.26.71.1** Before pickup, item shares a tag with entity. After pickup, items uses a different tag.
 
 ### Size individual and combined dynamic properties<RuleAnchor id="tech-dp-limit" />
 
@@ -1057,6 +1276,17 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The placement path floors coordinates, computes (size − 1) / 2 and adds the placement offset after rotation.
 - **Open question** Mirroring, entities, delayed placement and remote sessions remain untested.
 
+### Measure lethal damage for a single hit and repeated hits<RuleAnchor id="tech-fortitude" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** A 10-point probe predicted 66.67 for a target with 20 health and full diamond armor. It survived 35, died at 36 and took seven hits of 10 spaced ten ticks apart.
+- **Observed · Windows · 1.26.71.1** With Absorption I both events reported 10 damage, but health dropped by 6. A fresh target survived 23 and died at 24.
+- **Observed · Windows · 1.26.71.1** A second hit of 5 after nine ticks returned true without another event. At ten ticks the event reported 5.
+- **Observed · Windows · 1.26.71.1** Within one pack a later listener read 2 after a rewrite from 10. With prior cancellation it read 10 and the cancellation flag.
+- **Code review · Windows · 1.26.71.1** The damage value, its write flag and the cancellation flag occupy distinct fields. The native path checks for a write before reading cancellation separately.
+- **Open question** Players, totems, multiple packs, mobile and remote servers need separate measurements.
+
 ### Avoid a retained direction when replaying camera splines<RuleAnchor id="tech-azimuth" />
 
 [Read the guide](../scripting/world-and-dimensions.mdx)
@@ -1067,7 +1297,127 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** Both lists require a time above the previous time plus single-precision 0.05. The camera system includes a path interpolating three rotation components.
 - **Open question** The retained direction after receipt, pitch, roll, mobile and remote play need more testing.
 
+### Playing a sound when selecting a mace<RuleAnchor id="tech-plectrum" />
+
+[Read the guide](../scripting/events.mdx)
+
+- **Observed · Windows · 1.26.71.1** Moving to a different mace slot produced a new cue. Pressing the active key again or replacing the contents of the selected slot produced no selection event.
+- **Observed · Windows · 1.26.71.1** The reference call and a demo mace selection produced the same 0.0666 peak. Zero volume and a missing sound name each yielded a result and an incoming packet with zero game audio session output.
+- **Observed · Windows · 1.26.71.1** Restoring a mace in slot 3 produced a selection event before initial spawn twice. Waiting for spawn suppressed the request on reentry and preserved later manual cues.
+- **Code review · Windows · 1.26.71.1** The hotbar event registration describes the previous and new slots and item stack. Player sound creation checks a result flag. The playback packet describes volume and pitch.
+- **Open question** A separate mace cue during world entry and spawn ordering on mobile or remote clients remain unconfirmed.
+
+### Route one stack at a time between marked single chests<RuleAnchor id="tech-routebox" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Alternating six stacks gave three per chest but 19 and 31 apples, also with a loop.
+- **Observed · Windows · 1.26.71.1** One full output redirected all 50 apples. Two full outputs left them at the input. Cutting and repairing the route preserved 50 apples.
+- **Observed · Windows · 1.26.71.1** Direct moveItem left only one apple in a destination that held three bread or a matching apple.
+- **Code review · Windows · 1.26.71.1** The result types distinguish a void move from a transfer with an optional item handle.
+- **Open question** Chunk availability changes and concurrent remote access remain untested.
+
+### Check world property count and save warnings<RuleAnchor id="tech-tally" />
+
+[Read the guide](../scripting/dynamic-properties-and-storage.mdx)
+
+- **Observed · Windows · 1.26.71.1** All 4,096 values matched after restart.
+- **Observed · Windows BDS · 1.26.71.1** Three warnings appeared with explicit saves and no further writes.
+- **Code review · Windows · 1.26.71.1** Every 1,200 calls the check includes 10,000,000.
+- **Open question** Maximum key count remains open.
+
+### Store a stack value or a tool target<RuleAnchor id="tech-fresh" />
+
+[Read the guide](../scripting/entities-and-components.mdx)
+
+- **Observed · Windows · 1.26.71.1** Equal values merged and distinct values stayed separate.
+- **Observed · Windows · 1.26.71.1** Both parts kept the value after restart and splitting.
+- **Observed · Windows · 1.26.71.1** The stored ID resolved a cow after restart.
+- **Code review · Windows · 1.26.71.1** Ordinary property writes and merge checks share a predicate.
+- **Open question** Remote trades remain open.
+
 ## JSON UI
+
+### Two score meters and a notice in one action bar<RuleAnchor id="tech-twin" />
+
+[Read the guide](../json-ui/screen-hosts-and-data.mdx)
+
+- **Observed · Windows · 1.26.71.1** Twin displayed two unpadded scores from 0 to 100 with separate numbers and meters. At 17 and 83 the two 402 px controls showed 68 and 333 solid fill pixels.
+- **Observed · Windows · 1.26.71.1** Changing the scores alone left the previous pair visible. A send between changes showed the intermediate pair. Send once after both changes.
+- **Observed · Windows · 1.26.71.1** Appending a tilde and short notice to the same message left the card visible after the notice faded. A separate ordinary action bar replaced the card.
+- **Observed · Windows · 1.26.71.1** The card disappeared for tested malformed pairs and TW:off. Title clear and reset left it visible. Resending after reopening the world displayed the saved scores.
+- **Code review · Windows · 1.26.71.1** The factory receives &#36;actionbar&#95;text. The integer path accepts a leading decimal, and the #clip&#95;ratio write clamps to the range from 0 to 1.
+- **Open question** Mobile devices, remote multiplayer, other HUD packs and multiple sends in one tick remain untested.
+
+### Match custom block container hints by untranslated title key<RuleAnchor id="tech-routebadge" />
+
+[Read the guide](../json-ui/screen-hosts-and-data.mdx)
+
+- **Observed · Windows · 1.26.71.1** In Classic UI the custom block opened as type 37 and showed the data&#95;driven&#95;container patch. Chests and barrels opened as type 0 and showed only the chest patch. The screen has no backward compatibility guarantee.
+- **Observed · Windows · 1.26.71.1** A patch at the original UI path kept the title and slots. Registering identical bytes as a separate file via &#95;ui&#95;defs.json left the upper panel blank even as slot updates arrived.
+- **Observed · Windows · 1.26.71.1** Two keys with identical displayed translations selected separate labels by raw title. A different block sharing a literal title also matched the same condition.
+- **Code review · Windows · 1.26.71.1** Client dispatch entry 37 selects data&#95;driven&#95;container.screen. The block path under entry 0 further branches on block actor type for chests and barrels.
+
+### Hide HUD and chat header coordinates across paper doll and UI settings<RuleAnchor id="tech-veil" />
+
+[Read the guide](../json-ui/screen-hosts-and-data.mdx)
+
+- **Observed · Windows · 1.26.71.1** The position row took Y values 0, 206, 132 and 337 across Classic, Pocket and paper doll settings. Removing it moved Days played there. Replacing its child kept a badge on that row.
+- **Observed · Windows · 1.26.71.1** The paper doll faded while its padding remained. The setting and the HUD hide command removed the padding.
+- **Observed · Windows · 1.26.71.1** A long coordinate row with a 60-character prefix spanned 1970 pixels. The badge under the same translation override spanned 410 pixels.
+- **Observed · Windows · 1.26.71.1** With coordinate copying enabled, chat retained its own coordinate label after showcoordinates was turned off. A separate child replacement showed the badge.
+- **Code review · Windows · 1.26.71.1** HUD and chat request coordinate text under different keys. A HUD path applies floorf to three floats.
+- **Open question** Touch, mobile devices, remote servers, Education agents and other HUD overrides remain untested.
+
+### Move one HUD marker to a runtime waypoint<RuleAnchor id="tech-northmark" />
+
+[Read the guide](../json-ui/controls-and-layout.mdx)
+
+- **Observed · Windows · 1.26.71.1** Two absolute size bindings positioned a single marker in 24 of 29 ordinary states. Five states hid it.
+- **Observed · Windows · 1.26.71.1** Swaps and reopening the world restored each instrument’s target. The item read back 16777217 after reentry.
+- **Observed · Windows · 1.26.71.1** A separate item without a target triggered the display at RGB 14, 47, 197. Blue 196 hid it.
+- **Code review · Windows · 1.26.71.1** Each absolute size path converts the value to single precision, keeps the other axis and compares the sizes.
+- **Open question** Do placement and update timing hold on touch devices, in remote multiplayer or with another HUD pack?
+
+### Animate an icon above the XP bar<RuleAnchor id="tech-emberclock" />
+
+[Read the guide](../json-ui/images-and-animation.mdx)
+
+- **Observed · Windows · 1.26.71.1** An eight-frame 16×128 vertical strip with uv&#95;size matched the horizontal strip at frame&#95;step 1, 16 and 37 in all 29 comparisons.
+- **Observed · Windows · 1.26.71.1** At levels 0 and 123 the parent anchor differed by 36 pixels in X. Attaching directly to the XP image kept X at 519 at both levels.
+- **Observed · Windows · 1.26.71.1** The centered icon disappeared when the progress bar was hidden and remained when only the hotbar was hidden.
+- **Observed · Windows · 1.26.71.1** The centered pack separated a two-line item popup from the actionbar. Three lines with armor equipped overlapped it.
+- **Code review · Windows · 1.26.71.1** A flipbook update path divides the selected dimension by frame count and retains the other UV dimension.
+- **Open question** Touch, mobile, remote servers, riding and the locator bar remain untested.
+
+### Change inventory tooltip backgrounds by grade<RuleAnchor id="tech-gradeleaf" />
+
+[Read the guide](../json-ui/renderers/other.mdx)
+
+- **Observed · Windows · 1.26.71.1** The RP read the trident title color. Adding Loyalty I changed the card from blue to orange.
+- **Observed · Windows · 1.26.71.1** One distinct lore marker selected a card. Mixing two marker types kept the stock tooltip.
+- **Observed · Windows · 1.26.71.1** Shifting the inner label and background of a long card in the upper-left large chest slot moved its corner from (−192, −123) to (64, 247).
+- **Code review · Windows · 1.26.71.1** The bundle and stock hover renderers have paths calling the same positioning function.
+- **Open question** Pocket UI, touch, controllers, remote servers and other UI overrides remain untested.
+
+### Add folding details and a count band to a single chest<RuleAnchor id="tech-slipway" />
+
+[Read the guide](../design/invui/entity-inventory-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** Opening the details moved the inventory down 32 UI units. The new slot took seven apples.
+- **Observed · Windows · 1.26.71.1** With the full input panel the tag returned to the hotbar after a gap click and Escape.
+- **Observed · Windows · 1.26.71.1** With 32 feathers the band was 66 pixels tall with 257 pixels of fill.
+- **Code review · Windows · 1.26.71.1** The count formatter skips the digits for counts below two.
+- **Open question** Input on Pocket UI and with competing chest packs remains open.
+
+### Display nine large counts on one sheet of paper<RuleAnchor id="tech-quarry" />
+
+[Read the guide](../design/invui/entity-inventory-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** One slot supplied up to 20 digits per count and repeated values in the same window.
+- **Observed · Windows · 1.26.71.1** After rejoining the counter showed one gold, two diamond and one emerald.
+- **Code review · Windows · 1.26.71.1** The precision operator passes a byte slice back to the value classifier.
+- **Open question** Hiding the paper on Pocket UI or under competing UI packs is untested.
 
 ### Read riding state on the HUD<RuleAnchor id="tech-hud-riding" />
 
@@ -1334,7 +1684,38 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The input button.slot4 and destination button.slot&#95;4 are distinct. The destination callback passes a slot index.
 - **Open question** Does this hold on remote servers, touch devices, gamepads or with custom key bindings?
 
+### Add item badges to Creative search, inventory and the HUD<RuleAnchor id="tech-slotmark" />
+
+[Read the guide](../json-ui/renderers/item.mdx)
+
+- **Observed · Windows · 1.26.71.1** The sword badge missing from Creative search with the base patch alone appeared after patching the crafting cell too.
+- **Observed · Windows · 1.26.71.1** Integer division marked an enchanted sword. Its gold cross followed the sword when swapped with stone.
+- **Code review · Windows · 1.26.71.1** A slot path combines the item value with bit 15 based on the ench lookup.
+- **Open question** Negative IDs, arbitrary names, Pocket UI and overlapping packs are unverified.
+
+### Switch region arrays and portrait IDs together<RuleAnchor id="tech-bag" />
+
+[Read the guide](../json-ui/bindings.mdx)
+
+- **Observed · Windows · 1.26.71.1** A title switched between two predefined pairs of corner arrays.
+- **Observed · Windows · 1.26.71.1** The integer ID drew a portrait. The string and decimal did not.
+- **Code review · Windows · 1.26.71.1** The portrait checks the integer type before reading eight bytes.
+- **Observed · Windows · 1.26.71.1** Child defaults reached grandchildren and local values took precedence.
+- **Observed · Windows · 1.26.71.1** A fixed stage showed a one-block change at a runtime source location.
+- **Open question** Automatic parsing of 20 digits remains open.
+
 ## Server UI and inventory
+
+### Checkboxes and switches in one ModalFormData form<RuleAnchor id="tech-camp-list" />
+
+[Read the guide](../server-ui/modal-forms.mdx)
+
+- **Observed · Windows · 1.26.71.1** Three checkboxes and a switch shared a form. The four toggles returned individual Booleans. Three response bodies matched the stock control.
+- **Observed · Windows · 1.26.71.1** Hover showed the row tooltip. Clicking the first bulb left the value intact. The same horizontal position toggled a row without a tooltip.
+- **Observed · Windows · 1.26.71.1** Changing the title or removing the markers displayed four switches. Canceling retained the last saved values.
+- **Observed · Windows · 1.26.71.1** On Pocket UI for Windows a click on the label alone left the value unchanged. The images changed the four values before scrolling to submit.
+- **Code review · Windows · 1.26.71.1** The custom&#95;toggle handler updates value in the contentItems row selected by the event index. Separate callbacks read the label and tooltip.
+- **Open question** Long-form performance, mobile devices, narration and remote servers are untested.
 
 ### Draw icons from a subtitle<RuleAnchor id="tech-hud-icon" />
 
@@ -1673,7 +2054,46 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Code review · Windows · 1.26.71.1** The edit control and its background images follow distinct parsing paths. Reusing the hover background during typing is a choice in this UI definition.
 - **Open question** Will the same arrangement work for a locked field or touch input on a phone?
 
+### Transfer cargo from a fixed high seat<RuleAnchor id="tech-roost" />
+
+[Read the guide](../design/invui/entity-inventory-ui.mdx)
+
+- **Observed · Windows · 1.26.71.1** The original window closed automatically in eight trials at a fixed high seat. A separate form moved seven apples out and back.
+- **Code review · Windows · 1.26.71.1** Container events and form display have distinct paths. The call from a distance check to closure remains unconfirmed.
+- **Open question** Moving mounts and concurrent access are untested.
+
+### Separate work and heat in an entity kiln<RuleAnchor id="tech-kilnbox" />
+
+[Read the guide](../server-ui/inventory-menus.mdx)
+
+- **Observed · Windows · 1.26.71.1** A wooden sword showed 54/59 while sand progress was 7/10. Checking maximum durability hid the sword reading.
+- **Observed · Windows · 1.26.71.1** Three clay balls and two sticks produced three bricks. Four sand and one stick produced three glass with one sand left.
+- **Observed · Windows · 1.26.71.1** With the output full, work stayed at 7/20 across a rejoin. Reducing the stack to 63 allowed one more product.
+- **Code review · Windows · 1.26.71.1** The chest title and remaining durability follow separate paths. The remaining amount converts maximum minus damage to a float.
+- **Open question** Chunk unloads and concurrent use are untested.
+
+### Open a tool menu and pan a terrain map<RuleAnchor id="tech-dialpad" />
+
+[Read the guide](../server-ui/hud-and-titles.mdx)
+
+- **Observed · Windows · 1.26.71.1** Three HUD targets lit indicators. Right-clicking in air opened the form.
+- **Observed · Windows · 1.26.71.1** Reload moved five units. Panning east and back restored all nine map rows.
+- **Code review · Windows · 1.26.71.1** Separate code paths describe the HUD input, item use, action forms and column lookup.
+- **Open question** Direct touch delivery from HUD buttons remains untested.
+
 ## Ore UI and DDUI
+
+### Open Servers from classic Start and track world order<RuleAnchor id="tech-play-menu" />
+
+[Read the guide](../ore-ui/play-menu.mdx) · [ALT-11](../reference/rules/alternatives.mdx#alt-11) · [ALT-13](../reference/rules/alternatives.mdx#alt-13) · [INP-24](../reference/rules/input-buttons-toggles.mdx#inp-24) · [INP-34](../reference/rules/input-buttons-toggles.mdx#inp-34)
+
+- **Observed · Windows · 1.26.71.1** The classic Start button and &#93; opened the Ore Servers tab.
+- **Code review · Windows · 1.26.71.1** The classic Servers callback passes tab index 2.
+- **Observed · Windows · 1.27.0.22** The earlier Preview button reached the saved list.
+- **Observed · Windows · 1.26.71.1** Virtual gamepad input opened My Servers twice.
+- **Observed · Windows · 1.26.71.1** Saving just a name change updated LastPlayed and brought that world to the top.
+- **Code review · Windows · 1.26.71.1** A recent external server selection follows the join path with warning checks.
+- **Open question** Can a user actually see and join through this recent card on the new main menu?
 
 ### Test a DDUI layout in a user pack<RuleAnchor id="tech-ddui-layout" />
 
@@ -1690,6 +2110,26 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Open question** Can two users update their open DDUI views independently?
 
 ## Molang
+
+### Add a speedometer and trip meter to an ordinary minecart<RuleAnchor id="tech-railglass" />
+
+[Read the guide](../rendering/molang.mdx)
+
+- **Observed · Windows · 1.26.71.1** AB displayed horizontal speed and trip using a single RP on ordinary minecarts. The two carts showed 66.0 and 78.0 together after round trips on 33- and 39-block lines.
+- **Observed · Windows · 1.26.71.1** A trip of 78.0 remained after dismount and a return from outside display range. A 3.5-block vertical lift and drop showed speed 0.0 and trip 78.0.
+- **Observed · Windows · 1.26.71.1** In the earlier Z build with the same accumulator, a stopped cart changed from 78.0 to 0.0 across world re-entry.
+- **Observed · Windows · 1.26.71.1** After 35.4213 blocks of motion on instrumented build Y, position accumulation showed 35.4 while the modified&#95;distance&#95;moved row showed 0.0.
+- **Code review · Windows · 1.26.71.1** On this build the actor path for position reads individual coordinates. The modified&#95;distance&#95;moved path interpolates separate fields.
+- **Open question** AB re-entry, trip values across chunk unloading, orientation on slopes and curves, and what other players see are unverified.
+
+### Calculate horizontal speed during jumps<RuleAnchor id="tech-tachplate" />
+
+[Read the guide](../rendering/molang.mdx)
+
+- **Observed · Windows · 1.26.71.1** Vertical-only motion showed ground&#95;speed 4 and vertical&#95;speed 4 rising or −4 falling. The square root of the difference of the squares was zero in both cases.
+- **Observed · Windows · 1.26.71.1** One diagonal trial with script readings of (0.2, 0.4, 0) per tick displayed 6.0, 5.3 and 2.7. The two sample streams were unsynchronized.
+- **Code review · Windows · 1.26.71.1** On the same entity vector, ground&#95;speed takes the magnitude of all three axes scaled by 20. Vertical speed uses signed Y scaled by 20.
+- **Open question** Does the correction carry over to other entities, mobile and remote servers?
 
 ### Choose render controller queries<RuleAnchor id="tech-render-query" />
 
@@ -1726,6 +2166,27 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Open question** How do rendering gaps or position corrections on a remote server affect spin?
 
 ## Rendering and sound
+
+### Resize held blocks and disguise elevator landings<RuleAnchor id="tech-bellhop" />
+
+[Read the guide](../rendering/block-ghosts.mdx)
+
+- **Observed · Windows · 1.26.71.1** Changing the same display's scale property from 0.25 to 1.375 changed the width from 46 to 256 px. Zero and a negative value both matched the 69 px unit-scale control.
+- **Code review · Windows · 1.26.71.1** The held&#95;item&#95;scale parser has an error branch for a literal zero. A nonpositive expression result falls back to 1.0.
+- **Observed · Windows · 1.26.71.1** Lowering the display bone pivot from Y 10 to 9 reduced the top edge discrepancy from 10 px to 1 px.
+- **Observed · Windows · 1.26.71.1** Using a block to disguise a landing left the stack count intact. One display persisted on rejoin and disappeared after breaking the landing.
+- **Observed · Windows · 1.26.71.1** A jump or sneak moved the player one floor at a time across three floors. Blocked headroom on the next floor prevented skipping to the farther one.
+- **Observed · Windows · 1.26.71.1** Two landings crafted in the regular pack's 2×2 grid supported an up-and-down trip while disguised.
+
+### Select four windmill geometries by camera distance<RuleAnchor id="tech-windspire" />
+
+[Read the guide](../rendering/render-controllers.mdx)
+
+- **Observed · Windows · 1.26.71.1** In 42 visible frames, including oblique views, lod&#95;index(10,20,30) matched inclusive distance tests. At 10, 20 and 30 it returned 0, 1 and 2.
+- **Observed · Windows · 1.26.71.1** At 10.01 blocks, (10,10,30), (20,10,30) and (10,20,30) gave 2, 0 and 1 respectively.
+- **Observed · Windows · 1.26.71.1** The scriptless windmill retained the near model with the camera at 8 while the player was 25 blocks to the side. A camera distance of 33 selected the outline.
+- **Code review · Windows · 1.26.71.1** Both query handlers read the same distance field. The first threshold at least as large as the distance exits the scan before incrementing the index.
+- **Open question** Frame cost, draw limits for other entities, mobile and remote multiplayer remain open.
 
 ### Switch visibility by camera distance<RuleAnchor id="tech-camera-distance" />
 
@@ -1816,6 +2277,13 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 
 - **Observed · Windows · 1.26.71.1** The color setting applied with the warden runtime and USE&#95;COLOR&#95;MASK.
 - **Open question** Does the warden runtime also change sounds or behavior?
+
+### Draw an item icon in a particle by item ID<RuleAnchor id="tech-item-icon" />
+
+[Read the guide](../rendering/item-atlas.mdx)
+
+- **Observed · Windows · 1.26.71.1** Overridden breaking&#95;item&#95;icon and breaking&#95;item&#95;terrain particles drew the flat texture of the item whose runtime ID was sent in a LevelEvent.
+- **Open question** Does the same packet draw the icon on mobile and consoles?
 
 ### Compare blending in Vibrant Visuals<RuleAnchor id="tech-vv-material" />
 
@@ -2234,6 +2702,15 @@ For example, the retained button count on Windows 1.26.52 did not recur on 1.26.
 - **Observed · Windows · 1.26.71.1** When the queued colour was reset near cast selection, 11 of 12 active spells stayed pink. The summon results likewise split into eleven pink and one green.
 - **Code review · Windows · 1.26.71.1** The summon attack parser reads particle&#95;color and packs the four channels into distinct byte positions.
 - **Open question** How do mobile clients, multiplayer, different shaders or colour management affect the result?
+
+### Send particles to one player<RuleAnchor id="tech-pindrop" />
+
+[Read the guide](../rendering/particles.mdx)
+
+- **Observed · Windows · 1.26.71.1** The observer received 50 when targeted and zero when targeting a simulated player.
+- **Observed · Windows · 1.26.71.1** Both modes delivered 50 in a solo world with experiments off.
+- **Code review · Windows · 1.26.71.1** The Player binding registers spawnParticle.
+- **Open question** Remote rendering remains open.
 
 ## Servers and protocols
 

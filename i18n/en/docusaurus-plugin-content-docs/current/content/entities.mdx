@@ -332,7 +332,7 @@ No JSON field turns off the tilt on death or the removal 1 second later, and `qu
 
 ### Attack requirements
 
-- An attacking mob needs navigation (`navigation.walk`), `movement`/`movement.basic`, `follow_range`, a targeting goal (`nearest_attackable_target`, `hurt_by_target`), an attack behavior (`melee_attack`, `melee_box_attack`, `ranged_attack`, `delayed_attack`) and `minecraft:attack`, all of them. An attack behavior includes moving to the target. With only `behavior.move_towards_target` it approaches and then loses interest. Even an attacker standing in place needs navigation and pathfinding. `{community confirmed}`
+- An attacking mob needs navigation (`navigation.walk`), `movement`/`movement.basic`, `follow_range`, a targeting goal (`nearest_attackable_target`, `hurt_by_target`), an attack behavior (`melee_attack`, `melee_box_attack`, `ranged_attack`, `delayed_attack`) and `minecraft:attack`, all of them. An attack behavior includes moving to the target. One report describes an approach followed by loss of interest with only `behavior.move_towards_target`. Even an attacker standing in place needs navigation and pathfinding. `{community confirmed}` In a [Trailbell control](#trailbell), `nearest_attackable_target` with `move_towards_target` (`within_radius: 0`) left the walker at its starting position for 160 ticks. `{measured}`
 - Every `minecraft:behavior.*` needs a `priority`, and lower is higher priority (0 is the highest). A low-priority `look_at_player` can stop an attack. If a sitting entity slides, raise the sit priority above follow/interact. The `probability` 0.05 of `look_at_player` is evaluated every tick, so raise it to 0.5 to make it noticeable.
 - Common causes are the Peaceful difficulty and using `is_player` instead of `is_family` in the target filter.
 - If `nearest_attackable_target` has no `entity_types`, it attacks everything its hitbox touches. To make it not attack players unless provoked, remove player from entity_types and keep `hurt_by_target`. Include/exclude with the filter `is_family`, `subject: other` and `operator` `!=`.
@@ -506,7 +506,7 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 ### Pathfinding
 
 - Try intermediate targets if a long route stalls. The reported pathfinding range of about 16 blocks does not cap total pursuit. The [flat test](#finding-and-chasing-a-player-90-blocks-away) covered 90 blocks. We did not measure whether `follow_range` changes how far a single path calculation reaches.
-- To make it walk to a destination, spawn an invisible target entity at the destination and make the mob aim at it. Scripts have no pathfinding API. Instead, check obstacles with `if block ^ ^ ^0.25 air` and steer with facing teleports, or give `applyKnockback`/`applyImpulse` along the route.
+- To make it walk to a destination, place a dedicated marker at that point and use `follow_mob` as in [Trailbell](#trailbell). `{measured}`
 - Obstacles when writing your own pathfinder such as A* in a script: searching the Y axis too makes it much more expensive, the path breaks when the entity unloads outside the simulation distance, and a path kept only in memory is lost when the world is reopened. `{single report}`
 - `behavior.move_to_block` is the recommended route/waypoint tool. Place blocks as waypoints, change groups in `on_reach` to aim at the next block kind, and give it top priority to avoid jitter. The limits are as follows.
   - It detects only within about 20 blocks (64 is too large). It is very slow if the list is large or there are many blocks around (30~60 seconds in caves). A list of 21 failed.
@@ -519,6 +519,37 @@ In two longer runs the original attack setup closed the distance and dealt 1 dam
 - `minecraft:preferred_path`: `default_block_cost`, `jump_cost` (higher is chosen less and 1 is most preferred), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. The iron golem uses it. There are two reports that a mob with this component did not leave low-cost blocks even while attacking.
 - Pathfinding bugs and limits: in 1.21.114 pathfinding through custom doors failed, and the problem of pathfinding on dirt paths is MCPE-160960. The problem of large-hitbox mobs moving along walls is unresolved. To make it avoid fire, use `avoid_damage_blocks` of navigation.
 - `navigation.walk.blocks_to_avoid` avoids by tag with `[{"tags": "query.any_tag('trapdoors')"}]`. Making it pass through blocks is impossible. `behavior.mount_pathing` also finds paths while ridden, but only when the player is not controlling.
+
+import Trailbell from '@site/src/examples/Trailbell.mdx';
+
+### Trailbell
+
+**To send a mob to coordinates chosen at runtime**, spawn a dedicated flag entity there and enable [`follow_mob`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_follow_mob?view=minecraft-bedrock-stable) on the walker. Set the [`is_family`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_family?view=minecraft-bedrock-stable) subject to `other` to check the flag's family. The guide walked around a stone wall five blocks wide and three high without an attack goal. We tested Windows retail 1.26.71.1, local flat worlds with experiments off, entity format 1.26.70 and stable `@minecraft/server` 2.12.0. `{measured}`
+
+![Guide positions in the XZ plane sampled every five ticks. The guide passed the wall and stopped within 0.8 blocks of the flag.](/img/design/addon-runtime/trailbell/route.svg)
+
+[Build the ordinary pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/trailbell) and craft an Amber Trailbell with a stick and a copper ingot. Use it on the top face of a floor block to summon the guide, then use it on another floor to set a flag. Choose another destination while moving to redirect it. Sneak and use it on a block to stop, or do so while idle to dismiss the guide.
+
+Configure [the walker](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/build.mjs) with `minecraft:navigation.walk`, `minecraft:movement.basic`, `minecraft:jump.static`, physics and collision. Disable gravity and collision on the flag and include `trailbell_amber_pin` in its `minecraft:type_family`. The JSON below is the value of the walker's `trailbell:travel` entry in `component_groups`. The script shows calls to the [controller](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/guide.js) with its [two-tick update loop](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/trailbell/main.js) installed.
+
+<Trailbell />
+
+In a writable callback call `sendGuide(player, { x: 3.5, y: -60, z: 8.5 })` to summon the guide. Pass the new foot position to the same function to direct it. A floor at y=-61 puts the feet at y=-60. We found no method to set a destination on the [navigation component](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitynavigationcomponent?view=minecraft-bedrock-stable) in this version. The script replaces the flag and the game steers the walker around obstacles.
+
+| Trial | Observation |
+| --- | --- |
+| Three-wide wall, 10 blocks to travel | All four `other` runs reached the 0.8-block radius within 160 ticks. With `self` the guide stayed at the start. |
+| Five-wide wall, 11 blocks to travel | Arrival took 134 and 137 ticks. At tick 75 of the first run the guide reached x=8.686, z=11.486. The wall occupied z from 6 up to 11 exclusive. |
+| Cancel and resume | We removed the flag and travel group, then set movement to zero. The guide drifted 0.230 blocks over 60 ticks and reached the new destination in both runs. |
+| Obstructed destination | A new point inside the wall was rejected and the previous destination stayed active. An empty cell enclosed by walls passed the initial check but ended in `stalled` at ticks 258 and 261. |
+
+![Two guides in Survival walking in opposite directions toward flags matching their colors](/img/design/addon-runtime/trailbell/tbPairMid.png)
+
+The pack reserves one guide per color per dimension. The Tide Trailbell recipe uses a stick and a prismarine shard. Each color has a **separate family**. Both guides reached their own flags even when sent to each other's starting positions. Multiple flags in one family would make the association ambiguous.
+
+The pack accepts destinations within 20 blocks of the guide and marks arrival within 0.8 blocks. It stops after 160 ticks without improving the best distance by more than 0.2 blocks, or after 420 ticks overall. Long detours may time out. The 20-block limit is a pack setting. Chunk unloading, mobile, remote servers and multiple players remain untested.
+
+[Recorded paths](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/trailbell.json) · [Filter and stop option analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/trailbell.md). Two diagnostic entity types explicitly setting `abort_navigation_on_stop` to `true` or `false` failed to register. The ordinary pack omits this key.
 
 import Potpath from '@site/src/examples/Potpath.mdx';
 
@@ -669,10 +700,38 @@ The [sample builder](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-run
 - Ball physics (1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant` (movement_type "bobbing"), the `pushable_by_entity` preset (`push_mode: "ball"`, kick speed field).
 - To stop only one kind of mob from pushing an entity, add an entry to `presets` in `minecraft:pushable_by_entity` whose `filters` test `is_family` (`subject: "other"`) and set its `push_mode` to `"none"`. Add a second entry with `operator` `"!="` and `"default"` for all other mobs. The reporter filtered copper golems this way and called it a partial fix. `{single report}`
 - Stopping movement is movement value 0 (at 0 the mob twitches). In scripts it is `Entity.clearVelocity()`.
-- Behaving like a block (rotation/placement) uses `minecraft:body_rotation_blocked` and `minecraft:rotation_axis_aligned`. `rotation_axis_aligned` locks to 90-degree steps and breaks movement on moving mobs, so in that case lock only visually with a `-q.body_y_rotation` animation. A facing teleport can rotate it instantly, but frog rotation was not fixed by tp (north yaw 180), and `max_turn` had no effect. Teleport interpolation cannot be turned off and can only be corrected with animations.
+- See [Finial](#finial) for cardinal placement of decorations. Reports describe interference with moving mobs when `rotation_axis_aligned` is present. A `-q.body_y_rotation` animation can compensate visually. One report could not lock frog rotation with facing teleports or `max_turn`. When using a facing teleport to rotate immediately, north is yaw 180°. Another report describes compensating with animation because it could not disable teleport interpolation.
 - Cart height with `rail_movement` depends on [rail power and gravity](#why-a-cart-rises-on-an-unpowered-rail). `minecraft:dimension_bound` for portal blocking affects both dimensions.
 - To let a custom entity walk on brittle ice without breaking it, one answer gives it `minecraft:can_stand_on_brittle_ice`. The bedrock-samples entity files do not use it yet. `{single report}`
 - Making vehicles climb slabs and stairs `{code}`: psybox checks each registered vehicle entity every 2 ticks, finds the first non-air block downward from its feet, and if a neighbor in one of four directions is "a slab one step higher with air above it" (or a step down from a slab to air, or a step from a bottom slab to a top slab (`top_slot_bit`)), it applies `applyImpulse` in that direction. The force factor shrinks toward 0 with `cos` when the vehicle yaw is nearly perpendicular to the slope (within 20 degrees) and is 2 otherwise, a downward y force equal to the vehicle's weight is added, and nothing is pushed when the speed along the direction is almost zero. For stairs, the stair block's direction state gives the climbing direction (the repository uses another add-on's stair state `weirdo_direction` 0 to 3). At the same time it triggers the entity events `phy_front`, `phy_back`, with a `_rotation` suffix, and `phy_normal` to switch tilt animations (source: psybox, `src/physics.ts`).
+
+import Finial from '@site/src/examples/Finial.mdx';
+
+### Finial
+
+**To snap a decoration to the four cardinal directions**, put [`minecraft:rotation_axis_aligned`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_rotation_axis_aligned?view=minecraft-bedrock-stable) on the entity and [`minecraft:entity_placer`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_entity_placer?view=minecraft-bedrock-stable) on the item. Using the top face placed the ornament in the center of the cell. We tested Windows retail 1.26.71.1 in local flat worlds with experiments off. `{measured}`
+
+![Two owl decorations placed at right angles](/img/design/addon-runtime/finial/fiGarden.png)
+
+In the [ordinary pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/finial), craft two owls with one oak plank and one feather. Use an owl on a floor block to place it facing you. A single hit drops one owl in Survival.
+
+Merge the first JSON fragment into the BP entity's `components` and the second into the BP item's `components`. The script shows how the ordinary pack calculates the center and facing direction.
+
+<Finial />
+
+- **Choose the key for your format.** On the same game build, `rotation_axis_aligned` registered with entity formats 1.21.90, 1.21.99, 1.21.100, 1.21.110 and 1.26.70. [`body_rotation_axis_aligned`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_axis_aligned?view=minecraft-bedrock-stable) registered only with the first two. All three tested formats from 1.21.100 onward produced schema errors.
+- **Measure entity yaw and player yaw separately.** After [`setRotation`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable) set the entity to 32°, it read back 32° immediately and 0° after 35 ticks. After 30 ticks, ±44.99° gave 0°, ±45° gave ±90°, and both ±135° gave -180°. Initial spawn yaw could differ from player yaw plus 180°. The [ordinary pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/finial/main.js) rounds the player's angle to 0.0001° after use and aligns the ornament.
+- **Guard against placing twice.** In the observer-only control a second click on the center left one owl. Using the edge of the same block spawned another and displaced one by 0.9 blocks. The ordinary pack checks the destination and nearby owls before use with stable `@minecraft/server` 2.12.0. Clicking the center and edge again left one owl placed and 15 in inventory. After pickup and replacement all 13 placed owls kept their positions and orientations across a reload.
+
+[`body_rotation_blocked`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_body_rotation_blocked?view=minecraft-bedrock-stable) can leave the body facing its original direction even when the stored angle changes. From left to right the examples have both flags, body blocking alone, axis alignment alone and neither. The red beak marks the front.
+
+![After a change in facing, the two ornaments on the left kept their original pose.](/img/design/addon-runtime/finial/fiAfter.png)
+
+![After reopening the world the left pair also adopted the new facing.](/img/design/addon-runtime/finial/fiReopen.png)
+
+With a 122° input the aligned entities read 90° and the others read 122°. Only after a reload did the two blocked bodies on the left show the new direction. Omit body blocking if the decoration needs to turn later.
+
+[Original orientation](/img/design/addon-runtime/finial/fiBefore.png) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/finial.json) · [Format conversion and rounding](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/finial.md). Moving mobs, dispensers, mobile and remote multiplayer remain untested. Removing the supporting block does not trigger cleanup in this pack.
 
 import Sill from '@site/src/examples/Sill.mdx';
 
@@ -835,6 +894,26 @@ import Fender from '@site/src/examples/Fender.mdx';
 </details>
 
 [Both trial logs](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fender.json) · [Solid flags and movement collision](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fender.md)
+
+### Crossgear
+
+**For manual gears on a rideable entity**, use `minecraft:input_ground_controlled` for driving and [change the movement attribute](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityattributecomponent?view=minecraft-bedrock-stable#setcurrentvalue) on each shift. The [example cart](/img/rendering/crossgear/wmSide.png) has one seat. The shifter's `onUse` handler acts only when the rider's [`entityRidingOn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entityridingcomponent?view=minecraft-bedrock-stable#entityridingon) is an `aw:crossgear`.
+
+[Build the playable pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md), then run `/summon aw:crossgear ~ ~ ~3 0 0` and `/give @s aw:ratchet` on flat ground. [Mount with an empty hand](/img/rendering/crossgear/wmMount.png) and select the shifter. Hold forward and right-click once each time the arrow turns green. Rear third person shows both the action bar and the digit on the vehicle. `MAX` means third gear. [Sneak to dismount](/img/rendering/crossgear/wmStop.png) and the gauge gives way to an exit message.
+
+| Gear | `minecraft:movement` setting | Blocks per 20 ticks across five straight runs | Upshift at |
+| --- | ---: | ---: | --- |
+| [First](/img/rendering/crossgear/wmOne.png) | 0.11 | 4.8457–4.8459 | 1.7 or above |
+| [Second](/img/rendering/crossgear/wmTwo.png) | 0.20 | 8.8104–8.8106 | 3.4 or above |
+| [Third](/img/rendering/crossgear/wmThree.png) | 0.34 | 14.9777–14.9779 | Top gear |
+
+Every four ticks, divide the distance traveled in XZ by the elapsed ticks and multiply by 20. Allow at least eight ticks between shifts. Drop one gear after at least eight ticks below 2.7 in third or 1.1 in second. Even while holding forward, the cart went from [third approaching a wall](/img/rendering/crossgear/finalMax.png) to [first when blocked](/img/rendering/crossgear/finalWall.png). [Another click](/img/rendering/crossgear/finalLocked.png) at zero speed left it in first. Reverse and sideways motion count toward this speed. For forward-only upshifts, also check [displacement projected onto the vehicle's forward axis](../rendering/molang.mdx#turn-wheels-forward-and-backward).
+
+**Take care when reading back the gear in the same tick.** On all ten upshifts in the instrumented pack, `afterEvents.itemUse` saw the new `movement.currentValue` and the previous `getProperty('aw:gear')`. For example, tick 25652 showed 0.20 and first gear. Tick 25654 showed 0.20 and second. [`setProperty` takes effect the next tick.](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entity?view=minecraft-bedrock-stable#setproperty) After a successful attribute write, the action bar uses the gear held by the script. The rear digit uses a `client_sync` property.
+
+Tested on Windows release 1.26.71.1, local flat Survival, keyboard and mouse, experiments off, one BP and RP pair with `@minecraft/server` 2.12.0. The table uses instrumented intervals and links to images from the playable pack. The speeds apply to this cart on level ground. Other packs can overwrite the action bar. Slopes, touch and remote multiplayer remain untested.
+
+[Five drive logs and interval calculations](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/crossgear.json) · [Movement attribute write](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#movement-writes) · [Exclude vertical travel in the RP](../rendering/molang.mdx#tachplate)
 
 ### Making riders follow a vehicle animation
 
@@ -1178,6 +1257,47 @@ Save the BP entity as `entities/dart.json` and the script as `scripts/rebound.js
 `{code}` The event stores position and direction separately. `shoot` passes direction and length separately. The example passed the stable 2.0.0–2.12.0 type declarations. [Pack generator, five frames and tick records](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#ricochet)
 
 The example assumes straight flight at constant speed between hits, with zero gravity and air inertia 1. Gravity or water drag may change the incoming speed. Thin blocks, simultaneous corner contacts, recovery across chunk unloads or reconnects, and real remote players remain untested.
+
+### Stop shooting a player who holds an emerald
+
+Check when the player equips the item. Under `entity_types` in `minecraft:behavior.nearest_attackable_target`, combine the player family and `has_equipment` in `all_of`. Use subject `other`, domain `hand`, operator `!=` and value `minecraft:emerald`. The player stood 11 blocks away and held each state for 74 ticks.
+
+| Condition | Held from the start | Equipped again after acquisition with an empty hand |
+| --- | --- | --- |
+| No equipment check | 3 shots | 4 shots |
+| Hand check | 0 shots | 3 shots |
+| Hand check and removal of attack goals on re-equipping | 0 shots | 0 shots |
+
+With `reselect_targets: true` and `scan_interval: 10`, the counter [reached six after re-equipping](/img/design/addon-runtime/aimline/hand.png). In the third run we explicitly removed the group containing target selection and `ranged_attack` at tick 148 and restored it at 222. The shot fired at 145 hit at 155. Firing resumed at 244. Protecting against shots in flight requires a separate check. No target escape event was recorded.
+
+With domain `inventory`, the turret fired from the first phase in separate tests with the selected slot, unselected hotbar slot six and an extra emerald in the first inventory slot. For bag-wide protection, consider checking slots in script and switching the group on changes. The trial scheduled those changes directly. Disabling the entire turret would affect other players too.
+
+### Alternate two projectiles from one turret
+
+Count actual spawns. The [switch code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/aimline/change.js) filters `world.afterEvents.entitySpawn` to two projectile IDs. It checks the projectile component's `owner` and changes that turret's `minecraft:shooter` group to B after A and to A after B. The sequence advances before the shot hits or misses.
+
+Over 155 ticks the fixed turret fired six A shots. The switching turret fired A B A B A B A. The first shots came at ticks 31 and 23 respectively, followed by intervals of 21 ticks on both. The last alternating shot had no recorded hit by cleanup.
+
+Enable the [guide variant](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/aimline) on an empty flat world. Leave a nine-block lane clear seven blocks ahead and run `/scriptevent aw:aimline start` to see [seven shots with their ticks](/img/design/addon-runtime/aimline/relay.png). Use `/scriptevent aw:aimline clear` to stop early. The demo targets only its own dummy.
+
+### Reduce projectile drift in flowing water
+
+Setting `liquid_inertia` to 1 preserved forward speed but [the shot drifted sideways](/img/design/addon-runtime/aimline/cross.png). We measured displacement in blocks after 20 ticks with zero gravity and initial Z velocity 0.32 in a one-block-deep channel flowing along X.
+
+| Condition | Sideways X | Forward Z |
+| --- | ---: | ---: |
+| Air | 0 | 6.4 |
+| Liquid inertia 0.6 | 0.648 | 0.8 |
+| Liquid inertia 1 | 2.94 | 6.4 |
+| 1, `isolated_physics` off | 2.022 | 2.847 |
+| 1, clear velocity and shoot again each tick | 0.28 | 6.4 |
+| 1, also set X velocity to −0.014 on each shot | 0 | 6.4 |
+
+The compensation matched only this current. The dummy was free to move and the corrected shot missed. After filling the far end with source blocks even the launch area lost its sideways push. In that run liquid inertia 1 alone produced a hit at tick 26. The same compensation caused 0.35 blocks of drift the other way at tick 25.
+
+For a floor marker, try firing down. A shot started at rest with liquid inertia 1 drifted 2.94 blocks by tick 20. When fired into glass with Y velocity −0.45, samples from ticks 1 through 35 all showed X displacement 0.006 with or without `stick_in_ground`.
+
+All three trials used Windows release 1.26.71.1, local flat single player, no experiments, one BP and one RP, entity format 1.26.70 and `@minecraft/server` 2.12.0. Player tests used Normal Survival with Resistance V. Other currents, simultaneous volleys, mobile and remote multiplayer remain untested. [Procedure](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#aimline) · [Tick log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/aimline.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/aimline.md)
 
 ## 9. Breeding, taming, age
 

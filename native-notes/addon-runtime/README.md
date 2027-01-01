@@ -29,6 +29,118 @@
 | [전리품 조건](gates.md) | 풀·항목·개별 함수의 조건 목록과 확률 비교 |
 | [블록 광선](reach.md) | 방향 정규화, 끝점과 별도 정수 인수 |
 
+## sift
+
+[Sift](sift.md) · `entityItemPickup`에서 item, items, cancel 등록 위치와 읽기·쓰기 비교
+
+## solwing
+
+[Solwing](solwing.md) · 양손 스택의 염색과 마법 부여 여부를 분리해 확인했다.
+
+## tideboard
+
+[Tideboard](tideboard.md) · PlayerInteractWithEntityBeforeEvent에 등록된 필드와 외부 취소를 확인했다.
+
+## press
+
+[그릇과 빈 병](press.md)을 돌려주는 모양 있는 조합에서 자동 제작기가 결과별로 저장과 배출을 시도하는 경로를 추적했다.
+
+## quarry
+
+[상자 한 칸의 수량 아홉 개](quarry.md)에서 툴팁 조회와 바이트 자르기 후 타입 재판정을 대조했다.
+
+## glasswork
+
+[바닐라 물약과 철 도끼의 손 모델](glasswork.md)에서 아이템 등록, 효과 읽기, 모델 전환 조건을 확인했다.
+
+## shaftline
+
+[견인과 지면 판정](shaftline.md)에서 이동 뒤 발밑 블록과 지면 플래그가 어긋나는 경우를 확인하고 속도 조회와 대조했다.
+
+## pantry
+
+[자동 제작기 미리보기](pantry.md)의 첫 번째 결과와 경쟁 레시피 선택 경로를 확인했다.
+
+## trilock
+
+[아이템 색 읽기](trilock.md)에서 완전한 흰색의 예외와 부호 있는 정수를 대조했다.
+
+## stepcast
+
+[계단을 가로지르는 발판](stepcast.md)에서 수직 레이의 면 좌표 계산과 계단 방향을 대조했다.
+
+## slipway
+
+[상자 칸 옮기기](slipway.md)에서 토글 초기값, 수량 글자와 입력 패널 등록을 대조했다.
+
+## windspire
+
+[카메라 거리로 모델 고르기](windspire.md)에서 LOD 경계와 같은 값에서 반환하는 순서를 확인했다.
+
+## keyring
+
+[태그로 제작법 열기](keyring.md)에서 아이템 태그와 블록 태그의 구분, 게임 규칙에 따른 해금 경로를 확인했다.
+
+## gradeleaf
+
+[등급별 툴팁](gradeleaf.md)에서 커서 위치를 쓰는 두 렌더러와 같은 이름의 아이템을 구분하는 경로를 대조했다.
+
+## crossgear
+
+[Crossgear와 Tachplate](crossgear.md)에서 주행 입력과 속성 반영 시점, 몰랑의 두 속력 쿼리가 읽는 성분을 구분한다.
+
+## emberclock
+
+[Emberclock](emberclock.md)에서 `flip_book`의 축 선택과 프레임 폭 계산, `#hotbar_with_xp_bar` 조건을 추적했다. `progress_bar`와 `hotbar`를 따로 숨긴 화면을 대조한다.
+
+## bellhop
+
+[Bellhop](bellhop.md)에서 `held_item_scale`의 표현식 입력과 양수가 아닌 값의 대체 배율을 화면의 폭과 대조한다.
+
+## northmark
+
+[Northmark](northmark.md)에서 단축바 색의 세 채널을 두 축의 절대 크기와 표시 상태에 연결한다. 입력한 좌표와 UI에서 실제로 쓰는 숫자의 범위를 구분한다.
+
+## veil
+
+[Veil](veil.md)에서 HUD 좌표를 내림하는 경로와 종이 인형 여백, 채팅 좌표 라벨의 별도 등록을 대조한다.
+
+## flume
+
+[Flume](flume.md)에서 호퍼의 방향별 컨테이너 탐색과 기본 통, 사용자 정의 블록의 처리 차이를 대조한다.
+
+## railglass
+
+[Railglass](railglass.md)에서 수레가 읽는 위치의 갱신과 이동 거리 쿼리를 비교한다.
+
+## signalbox
+
+[Signalbox](signalbox.md) 보관함 상호작용 설정과 창 닫힘 이벤트
+
+## routebadge
+
+[RouteBadge](routebadge.md) 보관함 화면 분기와 같은 번역을 쓰는 다른 키의 구별
+
+## hearthpin
+
+[Hearthpin](hearthpin.md) traces the client bearing test and the dedicated server registration branch. It compares initial visibility with the first received marker and bar crop.
+
+## twin
+
+[Twin](twin.md) follows the action bar factory, conversion of score text and the lifetime of a caption.
+
+## trailbell
+
+[Trailbell](trailbell.md) examines family selection in follow_mob and distinguishes target selection from pathfinding.
+
+## camp-list
+
+[Camp List](camp-list.md) follows custom_toggle responses and tooltips in mixed forms.
+
+## finial
+
+[Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.
+
 ## join-warning
 
 `%multiplayer.packErrors`는 `15084E0E0`에 있다. `147683B10` 안의 `147683F73–147683F8B`에서 포인터 +150이 있고 `142EDC410`이 참일 때 경고를 구성한다. `147683FDC`의 `realms` 분기와 `147684032`의 표준 메시지는 구분된다. `142EDC430–142EDC447`에서 항목 +78/+80의 범위가 비지 않았거나, 두 번째 목록의 `142EDC4D0–142EDC4DE`에서 범위가 비지 않으면 참일 수 있다. 이 지점만으로 문제가 된 팩 이름을 특정할 수 없다. 팩을 빼고 저장한 대조군에서도 경고를 받았으므로 경고 유무만으로 팩의 활성화나 적용 실패를 판정하지 않았다.
@@ -560,3 +672,73 @@
 ## joint
 
 [Block connection policy and the current four directions](joint.md)
+
+## fortitude
+
+[피격 전 이벤트의 피해 수치와 취소 플래그](fortitude.md)
+
+## plectrum
+
+[핫바 선택 이벤트와 효과음 출력](plectrum.md)
+
+## sconce
+
+[좌표의 빛과 발광 설정](sconce.md)
+
+## roost
+
+[고정 좌석의 기본 창과 별도 화물 메뉴](roost.md) · [재현](../../trials/addon-runtime/roost/README.md)
+
+탑승물 컨테이너 열림과 닫힘 이벤트의 등록 경로, `ActionFormData.show`에서 폼의 버튼과 그림을 구성하는 경로, `Container.moveItem` 등록을 확인했다. 창 번호별 첫 회신과 폼 응답은 구분한다. 거리 후보에서 창을 닫는 호출까지는 확인하지 못했다.
+
+## elbow
+
+[Structure rotation and six custom pipe flags](elbow.md)
+
+## wickline
+
+[우클릭과 레드스톤으로 원격 등불 제어](wickline.md)
+
+## shift
+
+[작업 시계와 청크 로드 상태 구분](shift.md)
+
+## routebox
+
+[파이프 분배와 상자 슬롯 이동의 반환 형식](routebox.md)
+
+## kilnbox
+
+[엔티티 화로의 진행도와 잔열](kilnbox.md)
+
+## slotmark
+
+[크리에이티브 검색과 가방의 아이템 표식](slotmark.md)
+
+## tally
+
+[월드 속성 개수와 저장 경고 구분하기](tally.md)
+
+## pindrop
+
+[한 플레이어에게만 파티클 보내기](pindrop.md)
+
+## parcelblock
+
+[블록 저장값과 파괴 알림, 보관함, 다중 블록](parcelblock.md)
+
+## dialpad
+
+[HUD 버튼, 도구 메뉴와 지형 지도](dialpad.md)
+
+## aimline
+
+[표적 선택과 발사 순서, 물속 투사체](aimline.md)
+
+## fresh
+
+[커스텀 묶음의 숫자와 단일 도구의 대상 저장](fresh.md)
+
+## bag
+
+[큰 정수와 좌표 배열을 읽는 HUD](bag.md)

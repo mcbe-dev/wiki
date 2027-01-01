@@ -368,6 +368,8 @@ import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
 
 ### 염색
 
+손에 든 아이템의 PNG 알파와 염색을 직접 비교한 [Solwing 시험](#solwing)에서 0과 1, 255를 구분한다.
+
 - `minecraft:dyeable`은 텍스처 alpha 1 부분이 염색되지 않는다(알파 기반, 개 갑옷 참고). 플레이어가 염색하는 것을 막을 수 없다. 염색 방어구 텍스처는 회색조로 그린다. 알파 채널이 있는 .tga가 필요하고 .png로는 안 됐다는 보고가 있다. `{단일 보고}` Content Log 오류 없이 염색 색이 보이지 않으면 어태처블의 `materials`를 `"default": "entity_alphatest_change_color"`, `"enchanted": "entity_alphatest_change_color_glint"`로 두고 텍스처를 알파 마스크가 있는 TGA로 만든다. 이때 `textures`에 `dyed` 항목은 따로 필요 없다고 한다. 조언을 받은 사람이 나중에 염색이 된다고 알렸다. `{단일 보고}`
 - 블록 아이템 무기의 dyeable은 손에 든 모습만 물들고 인벤토리 아이콘은 물들지 않는다(버그). 제작대 염색은 Java 기능이고, Bedrock의 `minecraft:dyeable` 아이템은 가마솥으로 염색한다는 답이 있었다. 번들처럼 색 변형이 고정된 아이템을 색마다 만들려면 색마다 레시피가 필요하다(약 32개).
 - 가죽 갑옷 색을 정하는 전리품 함수는 없고 `random_dye`가 최선이다(`set_data`로 검은색이 나오지 않음). 늑대 갑옷은 `random_dye`를 받지 않는다(버그로 여겨짐). 몹 스포너는 NBT에 장비 전리품 표를 담지 못하니 염색 갑옷을 입은 좀비를 구조물로 불러온다. 2026-03 시점에는 ItemStack + ItemDyeableComponent로 염색된 가죽 갑옷을 만들 수 없었다.
@@ -458,6 +460,28 @@ geometry 루트 뼈에는 `"binding": "q.item_slot_to_bone_name(c.item_slot)"`�
 - `item_display_transforms`(Blockbench Display 패널)는 어태처블에 효과가 없다. 어태처블 뼈는 플레이어 뼈를 기준으로 하므로 회전만 보이고 위치와 스케일은 1인칭/3인칭 애니메이션으로 준다. 블록식 `display` 변환은 블록 아이템에만 적용된다. 1인칭과 3인칭 모델을 다르게 하려면 어태처블이 필요하다.
 - 크기 키우기는 뼈를 스케일하는 애니메이션을 쓴다. 어태처블이 투명한데 오류가 없으면 기본 머티리얼(`entity_alphatest`)을 확인하고, geo의 `texture` 필드는 어태처블에 정의된 텍스처 키(예: `"default"`)를 가리켜야 한다.
 
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**아이템 하나에 여러 색과 모양을 줄 때는 스택에 색을 저장하고, 실제 마법 부여 여부로 어태처블의 장식을 바꿀 수 있다.** 같은 `aw:solwing` 등불 두 개에 적용했다. 플레이어 파일, 점수판, 별도 아이템 ID는 쓰지 않았다.
+
+![청록색 보조 손 등불과 날개가 열린 주황색 주손 등불](/img/rendering/solwing/demo.png)
+
+1. BP 아이템에 `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable`을 두고 최대 수량을 1로 설정했다. 색만 필요하면 마법 부여 단계는 생략한다.
+2. RP에서 16×16 아이콘과 손에 든 3D 모델을 따로 그린다. `minecraft:icon.textures`의 `default`와 `dyed`는 같은 PNG에 연결했다. 어태처블은 `materials.default`에 `entity_alphatest_change_color`를 지정하고 `textures`에 `default`와 `hot`을 등록했다.
+3. 예제에서 `/give @s aw:solwing 2`로 등불을 받아 하나를 보조 손에 넣는다. 빈 공간을 우클릭할 때마다 주손의 색이 바뀐다. 웅크리고 우클릭하면 주손에 견고 I을 추가하거나 제거해 날개를 펴고 접는다. 실제 [도움말과 광택](/img/rendering/solwing/tooltip.png)도 바뀐다. 외부에서 붙인 마법은 그대로 둔다.
+
+스크립트에서 스택 복사본의 `color`를 0~1 사이의 RGB로 설정한 다음 다시 장착한다. 예를 들어 `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`을 사용한다. 아래 렌더 컨트롤러는 지오메트리에 `wings` 뼈가 있어야 한다.
+
+<Solwing />
+
+**PNG의 알파 바이트에 따라 염색 강도가 달라졌다.** 흰색에 빨강을 입힌 [12칸 시험](/img/rendering/solwing/alpha.png)에서 0은 배경이 보였고 1은 흰색, 128은 RGB (237, 118, 118), 255는 (237, 0, 0)으로 보였다. 1은 255분의 1이다. 등불은 금속 틀에 8, 보석의 색을 받는 면에 255를 썼다. 이 재질과 PNG 조합에서는 TGA나 `v.is_dyed`가 필요하지 않았다.
+
+**5색과 날개 두 상태를 조합한 10회** 모두 보조 손은 그대로였다. [두 스택](/img/rendering/solwing/dual.png)을 [교환](/img/rendering/solwing/swap.png)하거나 [클라이언트를 다시 켠 뒤](/img/rendering/solwing/restart.png)에도 색과 마법은 스택을 따라갔다. 생존 인벤토리에서도 [교환 전](/img/rendering/solwing/inventory.png)과 [교환 후](/img/rendering/solwing/inventory2.png)를 비교했다. `minecraft:glint`만 켠 [빨간 대조군](/img/rendering/solwing/glint.png)은 아이콘이 빛났으나 날개가 접혀 있었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 단독 BP·RP, 아이템 1.26.70, 안정 `@minecraft/server` 2.12.0과 키보드·마우스로 확인했다. 10회 비교는 크리에이티브, 체험판 조작은 생존에서 했다. RP의 아이템 이름과 물약 속성만으로 모델을 선택하는 방법, 모바일과 원격 멀티플레이는 미확인이다. 선택된 물약을 스크립트로 읽는 방법은 [Glasswork](#glasswork)에서 다룬다.
+
 ### 양손에 같은 어태처블을 들기
 
 import Windrose from '@site/src/examples/Windrose.mdx';
@@ -536,7 +560,78 @@ Windows 정식판 1.26.71.1의 로컬 생존 월드, 실험 기능 끔, 클래�
 - 손과 슬롯 텍스처는 나눌 수 있다(핫바에는 2D 아이콘, 손에는 3D 모델). Molang 조건에 따라 바뀌는 것은 어태처블이 그리는 손 모습뿐이고, 핫바와 인벤토리 아이콘은 Molang으로 바꿀 수 없다 `{단일 보고}`. 아이템은 16x16 아이콘을 보이고 어태처블은 32x32 텍스처를 쓴다. 해상도가 높은 손 모델은 바닐라 들기 애니메이션을 깨뜨리므로 그 애니메이션을 어태처블 안에 다시 만든다. 블록을 어태처블로 쓰려면 `block_placer` 아이템을 만들고 그 아이템에 어태처블을 준다.
 - 2D 아이템에서 들고 있는 아이템을 숨기려면 샘플 어태처블을 복사해 식별자를 바꾸고 빈 geometry나 투명 텍스처를 쓴다. 착용품과 함께 손 아이템을 숨기려면 `rightItem` 뼈를 0으로 스케일한다(1인칭에서는 보였다는 보고).
 - 어태처블의 애니메이션 텍스처는 렌더 컨트롤러에서 `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]`를 쓴다. 스프라이트 시트 토템 애니메이션은 텍스처가 많은 어태처블과 렌더 컨트롤러 `controller.render.item_animation_totem`을 쓴다.
-- 아이템별 동적 텍스처(물약 종류/레벨/지속, 아이템 이름)는 쿼리가 없다. BP에서 플레이어 속성으로 변수를 보낸다. 물약 텍스처는 UI 오버레이 없이는 레벨이나 지속 시간에 따라 바꿀 수 없다.
+- 물약·아이템 이름에 따른 표시는 [Glasswork](#glasswork)에서 손 모델과 아이콘을 구분한다.
+
+### Glasswork
+
+import Glasswork from '@site/src/examples/Glasswork.mdx';
+
+**바닐라 아이콘을 유지하면서 손의 모델만 바꾸려면 어태처블의 식별자를 해당 아이템과 맞춘다.** RP 하나로 `minecraft:iron_axe`를 바꿨다. 아이콘 파일과 아이템 정의는 건드리지 않아 [생존 인벤토리](/img/rendering/glasswork/axeInv.png)에 기본 아이콘과 도움말이 보였다. [평소에는 청록색](/img/rendering/glasswork/axe.png)이고, 견고 I을 붙이면 `v.is_enchanted`가 [주홍색 보석과 날](/img/rendering/glasswork/axeEnchanted.png)을 켠다. 바닐라 도끼로 [참나무 원목](/img/rendering/glasswork/axeLog.png)을 우클릭해 [껍질을 벗기는 동작](/img/rendering/glasswork/axeStripped.png)도 유지됐다.
+
+**마시는 물약은 스크립트로 선택한 스택을 읽으면 같은 `minecraft:potion`에서 종류·강화·연장·이름을 구분할 수 있다.** 아래 예제는 손에 든 물약병만 바꾼다. 핫바에는 바닐라 물약 아이콘이 남는다.
+
+![강화된 치유의 물약을 손에 들면 붉은 병에 금색 뿔이 보이고 핫바에는 기본 물약 아이콘이 보인다](/img/rendering/glasswork/k4s6.png)
+
+| 물약 | 스크립트로 읽은 효과 ID와 틱 | 손에 나타난 차이 |
+| --- | --- | --- |
+| [물병](/img/rendering/glasswork/k0s2.png) | `water` 0 | 파란색 |
+| 화염 저항 [기본](/img/rendering/glasswork/k1s3.png)과 [연장](/img/rendering/glasswork/k2s4.png) | `fire_resistance` 3,600 / `long_fire_resistance` 9,600 | 주황색, 연장에 금띠 두 줄 |
+| 치유 [I](/img/rendering/glasswork/k3s5.png)과 [II](/img/rendering/glasswork/k4s6.png) | `healing` 1 / `strong_healing` 1 | 둘 다 1틱이다. ID로 II에만 뿔을 붙였다. |
+| 독 [기본](/img/rendering/glasswork/k5s7.png), [연장](/img/rendering/glasswork/k6s8.png), [강화](/img/rendering/glasswork/k7s9.png) | `poison` 900 / `long_poison` 2,400 / `strong_poison` 450 | 녹색, 연장에 금띠, 강화에 뿔 |
+| 치유 II의 `nameTag` | `Moon tonic` → `Tonic` → `Moon tonic` | 같은 슬롯에서 [마름모 표시](/img/rendering/glasswork/jname0.png), [해제](/img/rendering/glasswork/jname1.png), [다시 표시](/img/rendering/glasswork/jname2.png) |
+
+1. BP 스크립트는 `playerHotbarSelectedSlotChange` 및 선택된 슬롯의 `playerInventoryItemChange`에서 스택을 읽는다. 아래 함수는 네 가지 계열을 보여 준다. 색 번호는 0~15이고 연장에 16, 강화에 32, 이름 표식에 64를 더한다. 정해진 숫자만 식에 넣어 플레이어에게 전달한다. 이름 문자열을 식에 넣지 않는다.
+2. RP에 뼈를 움직이지 않는 길이 0.15초의 `animation.aw_glasswork.signal`을 등록한다. 어태처블의 `description.scripts`에 첫 JSON을 넣어 플레이어 변수를 로컬 변수로 옮긴다. 두 번째 JSON은 렌더 컨트롤러 일부다. 색 순서에 맞춰 텍스처 16개를 `Array.aw_tones`에 등록하고 모델에 `long`, `strong`, `moon` 뼈를 둔다.
+3. **동일한 컨트롤러에 다른 식을 보내면 이전 색이 남았다.** 값별로 이름을 고정하고 `return 1.0`으로 종료하니 10회 왕복이 모두 맞았다. 매번 고유 이름을 만들 필요가 없다. 예제는 월드 입장 후 20틱에만 보내면 재시작 시 [회색으로 남는 경우](/img/rendering/glasswork/jreloaded.png)가 있어 20·60·140틱에 현재 슬롯을 다시 읽는다.
+
+<Glasswork />
+
+배포용 예제에서도 생존 [모루](/img/rendering/glasswork/anv2.png)에서 이름을 `달빛 약병`으로 바꾸자 [마름모](/img/rendering/glasswork/kmoon.png)가 생겼다. [치유 II](/img/rendering/glasswork/kstart.png)와 [이름을 바꾼 치유 II](/img/rendering/glasswork/krejoin.png)를 각각 선택한 채 클라이언트를 완전히 종료하고 다시 실행했을 때도 외형이 맞았다. [3인칭](/img/rendering/glasswork/kcam1.png)에서 장식이 보였고 연장 화염 저항을 [마시면](/img/rendering/glasswork/ksip.png) [빈 병과 상태 효과](/img/rendering/glasswork/kdrank.png)가 남았다.
+
+RP만으로 `entity_alphatest_change_color`를 적용한 [대조군](/img/rendering/glasswork/glass3.png)에서 6개 물약의 병 몸체는 모두 흰색이었다. 코드 판독에서도 물약의 한 색 반환 경로가 고정된 흰색을 돌려준다. 투척용과 잔류형은 시험한 정의로는 기존 모습이었다.
+
+Windows 정식판 1.26.71.1 로컬 평지, 생존, 실험 기능 끔, 키보드·마우스에서 각 팩을 따로 확인했다. 물약 예제에는 안정 `@minecraft/server` 2.12.0과 전용 RP가 필요하다. 플레이어 정의, 점수판, UI 파일을 수정하지 않는다. 전달값은 현재 플레이어가 선택한 주손용이다. 같은 ID인 스택들을 화면에서 동시에 구분하려면 [Solwing](#solwing)의 스택별 색을 참고한다. 다른 기기, 원격 플레이어, 다른 팩과의 조합, 임시 변수의 버전 간 유지 여부는 미확인이다.
+
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**한 아이템의 아이콘에 독립적인 표시등 세 개를 넣을 수 있다.** 세빛 광물 탐지기(`aw:trilock`)는 사용한 순간의 레드스톤 가루, 에메랄드, 청금석 보유 여부를 기록한다. 새 아이템을 만들거나 UI 파일을 바꾸지 않고, 같은 ID의 스택 여덟 개가 [서로 다른 조합](/img/rendering/trilock/trinv.png)을 동시에 보였다.
+
+![보조 손에는 빨강과 파랑, 주손에는 초록이 켜진 탐지기. 핫바에 여덟 조합과 순백색 대조군이 있다.](/img/rendering/trilock/tr2.png)
+
+- [Solwing](#solwing)처럼 최대 수량 1인 `minecraft:dyeable` 아이템을 쓴다. 16×16 아이콘과 손 모델의 PNG에 순수한 빨강, 초록, 파랑을 각각 알파 255로 칠한다. 금속 테두리는 알파 8을 썼다. 아이콘의 `default`와 `dyed`는 같은 이미지, 어태처블은 `entity_alphatest_change_color` 재질이다.
+- 각 표시등을 끌 때 해당 색 성분에 0, 켤 때 254/255를 썼다. 빨간 픽셀은 초록이나 파랑의 영향을 받지 않아 세 표시등이 따로 켜졌다. 보조 손은 아홉 번 모두 빨강과 파랑으로 유지됐다. 양손에서 모델이 돌아가는 방향 때문에 표시등 순서가 반대로 보인다.
+- 예제에서 `/give @s aw:trilock 2`를 실행한다. 빈 공간을 우클릭하면 현재 보유 상태를 주손 탐지기에 저장한다. [두 재료](/img/rendering/trilock/demoTwo.png)를 기록한 다음 청금석을 얻어도 이전 측정은 남는다. 다른 탐지기에 [세 재료](/img/rendering/trilock/demoThree.png)를 기록해 비교할 수 있다. 웅크리고 우클릭하면 표시등 하나씩 바꾸며 여덟 상태를 순환한다. 외부에서 염색하면 기록도 달라진다.
+
+#### JSON UI에서 읽기
+
+**별도 시험 팩에서는 스크립트가 쓴 색 세 성분을 HUD에서 정수 세 개로 읽었다.** 실제 스택을 쓰므로 전용 슬롯이나 아이템을 마련할 수 있을 때 쓴다. `hotbar_items`를 `collection_name`으로 지정한 스택 패널 아래에 `collection_index`가 0인 패널을 놓고 그 안에 아래 라벨을 넣으면 첫 번째 슬롯의 초록 성분이 보인다. 예를 들어 `writeBytes(container, 0, 18, 52, 86)`은 `G52`를 표시한다.
+
+<Trilock />
+
+`#item_custom_color`는 [부호 있는 ARGB](../json-ui/expressions.mdx)다. [측정한 값](/img/rendering/trilock/tp4.png)에서 `#123456`은 −15584170, `#FFFFFE`는 −2였다. **스택에 순백색을 직접 기록하면 2147483647이었다.** 이 빌드에서 RGB가 모두 255인 경로는 네 번째 성분이 0.5가 되어 상위 바이트가 127이다. 일반 막대기의 −1은 따로 숨긴다. 위 식은 부호를 정리한 다음 하위 24비트를 `#packed`에 남긴다.
+
+| 읽을 성분 | `#cell`에 연결할 정수식 |
+| --- | --- |
+| 빨강 | `(#packed / 65536)` |
+| 초록 | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| 파랑 | `(#packed - ((#packed / 256) * 256))` |
+
+**별도 HUD 그림도 바꿀 수 있었다.** 탐지기 9개의 실제 `#item_id_aux`는 전부 55967744였다. 데이터만 바꿔 [아홉 가지 아이콘](/img/rendering/trilock/tp0.png)을 [역순](/img/rendering/trilock/tp1.png)으로 전환하고 [원래 순서](/img/rendering/trilock/tp2.png)로 복원했다. 이 과정에서 [실제 슬롯의 아이템](/img/rendering/trilock/tIds.png)을 한 번씩 넣어 읽은 숫자 ID를 사용했다.
+
+1. 위 함수의 세 색에 `7`, `(id >> 8) + (aux << 2)`, `id & 255`를 쓴다. 예제는 숫자 ID 10비트와 데이터 6비트를 할당했다. 첫 성분 7은 예제의 표시용 표식이다.
+2. 위 라벨을 `inventory_item_renderer` 커스텀 컨트롤로 바꾸고 `property_bag`에 `#item_id_aux` 초기값 0을 넣는다. `#packed`까지의 바인딩만 유지한 뒤 아래 순서로 view 바인딩을 추가한다.
+3. [마시는 물약, 투척용, 잔류형](/img/rendering/trilock/tpPotions.png)도 [실제 아이템](/img/rendering/trilock/toPotions.png)과 같은 종류의 그림이 나타났다. 기본과 연장의 아이콘 자체가 같으면 이것만으로 구별되지 않는다.
+
+| 대상 속성 | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Windows 정식판 1.26.71.1 로컬 평지 생존, 실험 기능 끔, 단독 BP·RP, 안정 `@minecraft/server` 2.12.0에서 확인했다. 숫자 ID는 [대상 빌드와 팩 구성](../json-ui/renderers/item.mdx)에서 다시 확인한다. 표시용 표식만으로 아이템의 신원을 판단하지 않는다. 다른 렌더러의 임의 속성, 모바일, 원격 멀티플레이는 미확인이다.
 
 ## 11. 블록 아이템, 3D 아이콘, 애니메이션 아이템
 

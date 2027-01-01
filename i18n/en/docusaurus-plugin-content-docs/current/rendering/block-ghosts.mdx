@@ -5,6 +5,8 @@ sidebar_position: 5.8
 sources: [private-research]
 ---
 
+import BellhopZoom from '@site/src/examples/BellhopZoom.mdx';
+
 # Drawing another block translucent or tinted
 
 The falling blocks and held blocks that the game draws take no color or opacity. Bringing the block's texture into an entity or a particle lets you change both.
@@ -14,6 +16,7 @@ The falling blocks and held blocks that the game draws take no color or opacity.
 | Any block, translucent | [Entity on the terrain atlas](#entity-on-the-terrain-atlas) | Yes | Yes | A cube with the same texture on all six faces |
 | The same with particles | [Particles on the terrain atlas](#particles-on-the-terrain-atlas) | Yes | Yes | Same as above |
 | Keep the shape and per-face textures, change only the color | [Held block and a color box](#held-block-and-a-color-box) | Yes | No | Unchanged |
+| Resize a block or disguise a landing | [Bellhop](#bellhop) | Original | Original material | Default item model |
 | Keep the shape and show through as a grid | [Falling block and a depth mask](#making-a-falling-block-show-through-as-a-grid) | Yes | Grid, Fancy only | Unchanged |
 | A fixed set of blocks placed in the world | [Custom block](#custom-block) | Yes | With a PNG that has alpha | Up to you |
 
@@ -161,7 +164,7 @@ The render controller colors a white texture from entity properties. These are f
 ```
 
 - The box is a cube 16.8 on a side. Keep it in the same geometry as the bones of the held block. With separate geometries the held block was not visible.
-- To stand the block upright at real size, give the `rightItem` bone the pivot `[4, 10, -4]` and rotation `[-20, 135, 0]`, and set `held_item_scale` to 2.678. The pivot of its parent `rightArm` is `[0, 8, 0]`.
+- To stand the block upright at real size, give the `rightItem` bone the pivot `[4, 10, -4]` and rotation `[-20, 135, 0]`, and set `held_item_scale` to 2.678. The pivot of its parent `rightArm` is `[0, 8, 0]`. The [floor alignment example](#bellhop) lowers the `rightItem` pivot by one model unit.
 - `held_item_scale` was accepted with a client entity `format_version` of 1.26.0. With 1.10.0 it gave the error `child 'held_item_scale' not valid here.`
 - Change the block with `/replaceitem`. The behavior pack entity needs `minecraft:equipment`.
 - Alpha and additive blending also mix in a color.
@@ -177,6 +180,45 @@ Three problems remain `{measured}`.
 ### A held block cannot be made translucent
 
 With `DisableColorWrite` added to all 233 materials in `entity.material`, entity bodies and falling blocks disappeared, but held blocks and dropped items stayed visible `{measured}`. Held blocks seem to be drawn with the `ItemInHand` materials built into the game, not with the pack's `.material` files `{inferred}`. A block that is translucent to begin with, such as stained glass, stays translucent when held `{measured}`.
+
+### Bellhop
+
+**Resize a held block at runtime** by setting the client entity's `held_item_scale` to a Molang expression. Merge the following members into the behavior entity and client entity `description` objects, respectively. Keep other properties intact. In the last line, `actor` refers to the display entity.
+
+<BellhopZoom />
+
+The same display entity handled every change. The reference scale is 2.678. A held diamond block appears on the left and a placed block at the same distance on the right. These fixed-camera widths **include the visible side face**.
+
+| `bellhop:zoom` | Left width | Right width |
+| --- | ---: | ---: |
+| 0.25 | 46 px | 184 px |
+| 0.5 | 92 px | 184 px |
+| 1 | 186 px | 184 px |
+| 1.375 | 256 px | 184 px |
+| 0, −0.5 and 1 ÷ 2.678 | 69 px each | 184 px |
+| Back to 1 | 186 px | 184 px |
+
+![The left display at 0.5 with the real block for comparison](/img/design/addon-runtime/bellhop/half.png)
+![The same display at 1.375](/img/design/addon-runtime/bellhop/large.png)
+
+- **Zero does not hide the item.** A zero or negative expression result falls back to scale 1.0. A literal zero in the JSON takes a separate error branch during parsing.
+- **To align this model with the floor**, set the `rightItem` pivot to `[4, 9, -4]`. At `[4, 10, -4]`, the top edge was 10 px above the edge of a real block in the same spot. The new pivot brought the difference down to 1 px. Lowering the entity itself by 1/16 of a block left a dark model in the floor.
+- **To put a block in the display's hand**, the example gives the behavior entity `minecraft:equipment`. The [script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/bellhop/main.js) equips a fresh default item via `replaceitem`. The display did not expose `minecraft:equippable`. Item data, container contents and block permutations are not copied.
+
+#### Disguised elevator landings
+
+1. [Build the example](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/bellhop) and enable both packs in `Bellhop.mcaddon`. Place **an ender pearl, an iron ingot and redstone dust** anywhere in the 2×2 grid to make two `bellhop:pad` blocks. Lapis lazuli and a clay ball make two `bellhop:tile` blocks for trying a custom finish.
+2. Stack the landings 3–32 blocks apart at the same X and Z. Leave two air blocks above each one. Stand upright and use a block on the landing to change its appearance. Use shears to clear it. **Jump** to move up one floor or **sneak** to move down one. An obstructed landing stops the trip.
+3. Listen only for `Pressed` on the [button input event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbuttoninputafterevent?view=minecraft-bedrock-stable) to move one floor per press. The player was already airborne when the jump event arrived. Remember contact with the landing for three ticks, then check the player position and the landing again. The [teleport options](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/teleportoptions?view=minecraft-bedrock-stable) are `checkForBlocks: true` and `keepVelocity: false`.
+
+No disguise appeared in the first regular build with `is_summonable` disabled on the display. The final version enables it and handles spawn errors. The plank grain [initially ran across the floor grain](/img/design/addon-runtime/bellhop/crossGrain.png). Rotating `rightArm` by `[0, 90, 0]` aligned the grain. Lighting and edges may still differ.
+
+![The landing installed in a library](/img/design/addon-runtime/bellhop/libraryBase.png)
+![The same landing after applying dark oak planks](/img/design/addon-runtime/bellhop/disguise.png)
+
+Tested on Windows release 1.26.71.1 in local Survival with commands enabled, experiments off and stable `@minecraft/server` 2.12.0. The regular pack was tested by crafting both recipes, placing the landings and **travelling up and down**. On three floors in the lab, two jumps and two sneaks moved the player's feet from Y −59 to −53, −47, −53 and back to −59. Shears and breaking the landing both cleared the display. A tile disguise survived rejoining with one display entity.
+
+The regular pack uses a fixed scale to fit a landing. The size comparison uses a separate lab entity. A hollow or transparent block may show the landing underneath. Worlds with commands disabled, mobile input and remote multiplayer remain untested. See the [measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/bellhop.json) and [scale analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/bellhop.md).
 
 ## Making a falling block show through as a grid
 

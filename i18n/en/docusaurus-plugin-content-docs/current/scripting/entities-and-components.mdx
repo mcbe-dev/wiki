@@ -12,6 +12,8 @@ sources:
 ---
 
 import Foothold from '@site/src/examples/Foothold.mdx';
+import Shaftline from '@site/src/examples/Shaftline.mdx';
+import Stepcast from '@site/src/examples/Stepcast.mdx';
 
 ## Entities and players
 
@@ -70,6 +72,86 @@ The [roll, vault and climb](./events.mdx#roll-vault-and-climb) example uses this
 <Foothold />
 
 The example checks 0.38 blocks on either side of center. Along the travel axis the player must start within 0.1 blocks of the cell center. It rejects slabs, fences, liquids and all unlisted blocks. It does not check collisions with other entities. Remote servers, other builds and long moves across chunks remain untested. [Tick records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/foothold.json) · [Reproduction](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#foothold)
+
+## Reel a player onto a log and release midair
+
+**Check the log and the player's feet on arrival.** Relying on `isOnGround` alone cost the player health when the cable was released. It also reported a missed landing with the player at the exact destination.
+
+| Aim and use | Reel in | Look back from the log |
+| --- | --- | --- |
+| ![A log between black and yellow markers](/img/rendering/shaftline/mine.png) | ![Amber line leading to the top of the log](/img/rendering/shaftline/reel.png) | ![Looking down into the shaft from the other side](/img/rendering/shaftline/arrival.png) |
+
+In the [Shaftline sample](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/shaftline), run `/give @s shaft:reel`. Stand on the ground and aim at an oak, spruce or dark oak log. Stripped variants work too. Use the reel to move to the center of the top face. Sneak or change slots to release.
+
+Search for `shaft` in the English crafting table to make the reel from two iron ingots, two copper ingots and one string. The output initially displayed `item.shaft:reel` and a search found nothing. Setting a translation key in `minecraft:display_name` enabled [search and automatic ingredient placement](/img/rendering/shaftline/craft.png).
+
+1. Cast a block ray from 1.62 blocks above the feet along the view direction. The first block hit must be an allowed log. Require at least two blocks of horizontal travel, at most eight blocks of vertical travel and a straight-line distance of at most 14 blocks.
+2. Bend the route 0.12 blocks above the higher endpoint to clear the ledge. Check each segment against the blocks along it. Extend each block by 0.33 horizontally and 1.84 downwards so a test against the path of the feet also accounts for the body.
+3. Check the entire route before starting. Recheck the next segment, landing clearance and log type each tick, then use `tryTeleport` to move at most 0.42 blocks. On the tick after the last move, require a distance of at most 0.15 from the target and a foot height within 0.01 of the surface.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, `@minecraft/server` 2.12.0, keyboard and mouse.
+
+| Setup | Result |
+| --- | --- |
+| Nine blocks horizontally and six up or down | Both took 30 moves. A diagonal trip to a stripped dark oak log also took 30. |
+| Oak slab at foot level | With a bottom slab the player landed after 24 moves. A top slab or stairs in the same cell stopped the trip before takeoff. |
+| Stone wall, stone target, low landing ceiling, mid-route overhang or excessive range | No movement in all five cases. |
+| Insert a wall or remove the log during travel | Stopped after 18 or 14 moves respectively. The wall began at Z=6 and the center of the feet stopped at Z=5.522. |
+
+### Check the ground flag in midair
+
+`{measured}` A single lift from Y=64 to 69 left `isOnGround` true immediately and one and two ticks later despite air directly below. It became false at Y=68.922 three ticks later. In the other direction the flag was false during the arrival check at exactly `(0.5, 69, 9.5)` on top of the log. [The getter in this build](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/shaftline.md) reads a ground flag. Do not assume a fixed delay.
+
+On interruption check both the flag and the top of the block underfoot. The [`shape` helper](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/route.js) returns nothing for air and the lower and upper bounds of other blocks relative to their cells. A bottom slab returns `[0, 0.5]`.
+
+<Shaftline />
+
+`{measured}` Changing slots after 17 moves at Y=69.202 initially skipped protection because the ground flag was true. Health fell from 20 to 18. Checking support and applying Slow Falling for 160 ticks brought the player down with 20 health. Removing the effect immediately caused two points of fall damage again.
+
+The sample does not extend existing Slow Falling. It distinguishes top and bottom halves for oak, spruce and smooth stone slabs only. Stairs and unknown shapes occupy a full cell in the model. Entity collisions, protruding special blocks, shafts deep enough to outlast the effect, touch and remote servers remain untested.
+
+[Position and damage by tick](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/shaftline.json) · [Reproduction and velocity controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/shaftline/README.md)
+
+## Follow the player's view up and down stairs
+
+**A single downward ray through the center of the player cannot determine standing height on stairs.** Use the view direction to pick a lane. Separately check whether the player's footprint overlaps the high tread.
+
+`{measured}` Windows release 1.26.71.1, local Survival, experiments off, one BP/RP pair, `@minecraft/server` 2.12.0, keyboard and mouse. The trial dropped the player onto straight oak stairs at Y=64 and waited 15 ticks. All four orientations gave the same results.
+
+| Position measured from the low edge toward the high side | Downward ray `faceLocation.y` | Surface Y at that point | Standing feet Y |
+| --- | --- | --- | --- |
+| 0.10 | 0.5 | 64.5 | 64.5 |
+| 0.19 | 0.5 | 64.5 | 64.5 |
+| 0.21 | 0.5 | 64.5 | **65** |
+| 0.90 | 0 | 65 | 65 |
+
+The high sides for `weirdo_direction` values 0, 1, 2 and 3 were +X, −X, +Z and −Z. The function takes a downward ray hit at the same X and Z as the player's feet. A half-width of 0.30 reproduces this table on one straight oak stair. Exactly 0.20 and feet overlapping other blocks were not tested with this formula.
+
+<Stepcast />
+
+### When a top face returns zero
+
+`{measured}` Downward rays at Y=64 and −20 returned `Up` and `faceLocation.y` of 0 on stone and top slabs. Bottom slabs returned 0.5. [One BlockRaycastHit path in this build](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/stepcast.md) takes the fractional part with `modff` and clears its sign. The fractional part of 1 is 0. Apply this correction only to the tested top faces. Block interaction events and other faces require separate checks.
+
+### Find six passable blocks
+
+Get the [Stepcast cleat](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/stepcast) with `/give @s stair:stride`. Stand in the center of a block and use it while facing a cardinal direction. The lab version changes the terrain and belongs in a fresh disposable world.
+
+| Approach the stairs | Look back from the top | Low ceiling |
+| --- | --- | --- |
+| ![Facing the staircase](/img/rendering/stepcast/approach.png) | ![The starting point seen from the top](/img/rendering/stepcast/summit.png) | ![A block at head level stops the trip](/img/rendering/stepcast/refused.png) |
+
+1. The [path code](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/path.js) divides the lane and height into half-blocks. Every 0.25 blocks, find the highest surface within 0.32 blocks forward or back. That half-width includes a small margin. Require support under the center as well.
+2. Allow at most half a block of rise or drop per move. Move up before advancing and advance before moving down. Require two clear blocks of headroom throughout each segment.
+3. Check the entire path before moving and recheck the next segment each tick. Stop on a conflicting terrain change, an item switch or sneaking.
+
+`{measured}` All eight runs up and down three oak stairs in four directions covered six blocks in 24 ticks. Spruce and stone brick stairs also worked uphill. The tool refused a wall, a full-block step, a stone at head height, a hole, the back or side of a stair, an upside-down stair and an outer corner before moving. Inserting a wall at Z=4 during travel stopped the player at Z=3.5. Removing the floor there stopped the player at Z=3.75.
+
+The 35 conditions yielded 16 arrivals, 15 refusals before movement and four interruptions. The wall and sneak trials each needed a retry after a missing tool event. Those two inputs and one failed request to send the stop key are excluded from the count.
+
+The sample chooses the distance, alignment tolerance and corner exclusion. It supports a limited block list. Diagonal travel, entity collisions, riding, mobile and remote multiplayer remain untested.
+
+[Heights and rays](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast-heights.json) · [Movement log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/stepcast.json) · [Reproduction](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/stepcast/README.md)
 
 ## Teleporting a vehicle with a coordinate form
 
@@ -209,6 +291,31 @@ Four empty chests facing north formed two pairs along X. A second grid faced wes
 After reopening, the rotated blocks each read 27 and [the opened chest](/img/design/addon-runtime/twins/small-screen.png) had three rows. [Native save code](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/twins.md) handles paired coordinates separately. Keep this inference for display. Moving items or deleting chests requires independent confirmation. Remote servers and concurrent use remain untested.
 
 [Demo build and commands](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#twins) · [170 recorded rows](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/twins.json) · [Deferral on a 2×2 grid](/img/design/addon-runtime/twins/defer.jpg)
+
+## Routing stacks between chests
+
+**Trace the path on each attempt, find an empty destination slot and call `moveItem` once.** Do not assume an occupied slot swaps or merges items. In a direct control, a slot containing three bread ended up with [only one apple](/img/rendering/routebox/occupied.png). Moving one apple onto another with the same name also left only one at the destination. We did not track item entities on the ground. `{Measured}`
+
+![A T of gold blocks. The input is in front and the outputs are at the left and right ends.](/img/rendering/routebox/path.png)
+
+With the [Routebox behavior pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#routebox), place the input chest on iron and each output on emerald. Use **single chests with 27 slots**. Join them at chest height with 1–64 gold blocks touching horizontally along cardinal directions. Connected gold decorations also count as pipe.
+
+1. Put [six stacks of apples](/img/rendering/routebox/guide-in.png) in the input, aim at it from within six blocks and run `/scriptevent routebox:send run`. The pack sends [one stack](/img/rendering/routebox/guide-send.png) every 20 ticks. Run `/scriptevent routebox:send stop` to interrupt it.
+2. The outputs take turns by **stack**. The [left chest](/img/rendering/routebox/guide-left.png) received 1, 5 and 13 apples and the [right chest](/img/rendering/routebox/guide-right.png) received 2, 8 and 21. Three stacks each gave totals of 19 and 31.
+3. [Breaking the shared path after the first stack](/img/rendering/routebox/guide-cut.png) stopped the job with [seven bread still at the input](/img/rendering/routebox/guide-hold.png). Rebuilding and running again reset the output order. [Both bread stacks, four and seven, arrived in separate slots on the left](/img/rendering/routebox/guide-retry.png).
+
+| Lab with 50 named apples | Input | Left | Right |
+| --- | ---: | ---: | ---: |
+| T or [loop](/img/rendering/routebox/loop.png) | 0 | 19 | 31 |
+| No empty slot on the left | 0 | 0 | 50 |
+| No empty slots on either side | 50 | 0 | 0 |
+| Cut the right and shared segments and restore in stages | 0 | 21 | 29 |
+
+The [routing function](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/routebox/route.js) tracks visited coordinates and starts checking after the previous output. It skips a chest with no empty slots even if it could merge stacks. The lab retries on the next step after a cut. The guide stops on an empty input, missing path, no free destination or 27 transfers. It also stops beyond eight blocks from the input block coordinates.
+
+Windows release 1.26.71.1, two fresh local flat worlds, single-player Creative, cheats on, experiments off, one BP per world, stable `@minecraft/server` 2.12.0. The whole network was loaded. Changes in chunk availability, mobile, concurrent remote access and interference from other packs remain untested.
+
+[Inventory records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/routebox.json) · [Native return types](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/routebox.md)
 
 ## Custom components
 
@@ -390,6 +497,37 @@ Keep other commands from writing to `picked`. Atomic execution of the multi-comm
 - **Hitscan bullet spread**: For spread without projectiles, add (or multiply) a random value scaled by a spread factor to each axis of the view direction vector, then raycast with the new vector. Real projectiles use the `uncertainty` field of `ProjectileShootOptions` `{single report}`.
 - **Size/hitbox**: `entity.getAABB()` (2.4.0, around 1.21.120) gives width `extent.x*2`, height `extent.y*2` (head ~0.85). Because of the survival-mode attack range check, a custom hitbox larger than ~6 blocks cannot be hit (creative can). The block collision box is not exposed. The size of slimes and magma cubes is also judged with `getAABB()`.
 
+import Tideboard from '@site/src/examples/Tideboard.mdx';
+
+#### Put three buttons on a single entity
+
+**An empty-hand right-click on a panel in the world can trigger a different action at each location.** On the dive station, AIR gives Water Breathing, EYE gives Night Vision and FIN gives Speed for 600 ticks. The border marks the last successful key. It persisted after quitting the game and reopening the world. It does not show remaining effect time.
+
+![AIR pressed on a rotated dive station](/img/rendering/tideboard/turnLeft.png)
+
+Use `target` in `world.beforeEvents.playerInteractWithEntity` to identify the board. Neither the Windows 1.26.71.1 registration nor the stable `@minecraft/server` 2.12.0 declarations exposed `faceLocation` or `isFirstEvent`. The pack computes the key itself. `{code (binary)}`
+
+1. The upright panel is 2.5 blocks wide and 1.625 blocks high. Its front plane is 2/16 of a block forward of the entity origin. Its top edge is 30/16 above the origin. The entity's facing direction is the plane normal.
+2. Start the ray 1.62 blocks above the feet of a standing first-person player. Compute the distance `t` along the ray to the front face. Measure right and down on that plane in pixels of a 160×104 image. A seven-pixel gap separates each pair of keys. This function returns 0, 1 or 2 from left to right, or −1 outside the keys.
+
+<Tideboard />
+
+3. In the pack a full block such as stone in front of the contact point stops the action. **The event still arrived for a hidden panel** when its wide hitbox extended in front of a stone wall. We gave `getBlockFromRay` a search budget of 10 and compared the distance to the [block contact point](./world-and-dimensions.mdx#splitting-a-block-face-into-cells) against `t`. Thin shapes need separate checks.
+4. Cancel the default interaction inside the event, save the selection and recheck the player and board in `system.run`. Skip effects that are already active. Update the synced `tide:last` property only on a new grant. The player gets the effect. The entity stores the display state.
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off, Survival, mouse. We pressed each key from three positions at panel yaw 0°, 37°, 90°, −135° and 180°. The first pass yielded 44 correct results in 45 attempts and one missing event record. Five repeats at that position all worked. On a second pass with 85 ms between mouse down and up, all 45 keys and ten gap presses behaved as expected.
+
+| Check | Result |
+| --- | --- |
+| Use `getHeadLocation()` directly | Standing head height was 1.52. Empty row 25 above EYE activated it, and row 84 inside the key missed. |
+| Add 1.62 to foot height and repeat | Row 25 did nothing. Row 84 gave Night Vision. |
+| Back, grazing side, stick in hand, stone wall in front | None granted an effect. Removing the wall allowed Night Vision. |
+| Require at least ten ticks between interactions per player | FIN eight ticks after EYE was ignored. At 19 ticks both effects remained active. |
+
+[Build the trial or demo](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/tideboard) · [Per-press log](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tideboard.json) · [Event registration](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/tideboard.md)
+
+In a test world with both packs, stand on clear level ground. Run `/scriptevent tide:board place` to place a board three blocks ahead. `/scriptevent tide:board remove` removes the nearest board within five blocks. These calculations assume a standing, grounded player in standard first person. Tilted boards, modified cameras, touch and remote multiplayer remain untested.
+
 #### Spawning, removal, properties
 
 - **Spawn**: `dimension.spawnEntity(id, loc, { spawnEvent: "ns:event", initialPersistence: true, initialRotation })` - variants/babies through `spawnEvent` (`minecraft:entity_born`), `initialPersistence` prevents despawning outside simulation distance (name tags and ticking areas did not work), and `initialRotation` is Y only. Spawn at the block center (x+0.5, z+0.5) or `block.center()`. Outside the world height there is an out-of-bounds error. Spawning many in one tick (80 projectiles) lags, so keep it to ~10 per tick. A vanilla fireball cannot be summoned (a clone entity with `is_summonable` or a structure). Tag after spawn: `const e = spawnEntity(...); e.addTag("t")` (`setProperty()` is void so no chaining).
@@ -505,3 +643,31 @@ A dedicated Minecraft for Windows 1.26.70.3 world used a test pack declaring sta
 The ticks are script callback receipt times. The internal command execution ticks and the exact UI close tick were not measured. A separate `/dialogue open` attempt returned a scene packet while the screen stayed in chat, so it was excluded from the UI result. The tester confirmed removal of the single probe NPC and restoration of the original world behavior-pack binding bytes and SHA-256.
 
 The [official scene properties](https://learn.microsoft.com/en-us/minecraft/creator/documents/npcdialogue?view=minecraft-bedrock-stable#scene-properties) define the condition for each hook. [RE10 V-01 a2](https://github.com/mcbe-dev/wiki/blob/a653cb9/addons/re10-probes/README.md#v-01-npc-dialogue-with-the-player-as-npc) observed automatic button close in the same build using a player in the NPC argument. The follow-up adds a right-clicked NPC and a separate ESC-only control.
+
+## Keep a freshness value on a stack without a name or lore
+
+To give a custom stack one expiry time, check `const data = stack.getComponent("minecraft:block_dynamic_properties")`. If present, write `data.set("seconds", 731)` and read `data.get("seconds")`. Put a copy retrieved from an inventory back into its slot. Consider storing one expiry timestamp to avoid updating every slot each second. We tested numeric persistence only.
+
+Windows retail 1.26.71.1, local flat world, experiments off, one BP, item format 1.26.70 and stable `@minecraft/server` 2.12.0. The ordinary custom item `fresh:key64` only specified a stick icon and maximum stack size 64. It had no custom name or lore. The number did not appear in its tooltip after restart.
+
+![Chest tooltip without the value](/img/rendering/fresh/hover.png)
+
+### Does the item need to place a block?
+
+Both custom items without block placement and both custom block items returned 731. Only one block enabled block entity storage. Vanilla apples, stone and chests lacked the component. Ordinary `stack.setDynamicProperty` threw `UnsupportedFunctionalityError` for all six definitions with maximum size 64 even at count one. Only the single-item control succeeded. See [moving a block](./dynamic-properties-and-storage.mdx#moving-a-machine-or-chest-as-an-item) for placement.
+
+### Merging and splitting
+
+For each of three custom definitions we combined three units marked 731 with two more. Two marked 731 yielded five in one slot. Two marked 732 or missing the key stayed separate. All nine outcomes matched `isStackableWith`.
+
+- Adding three to 63 left 64 and two, both marked 731. Removing an existing key allowed merging with a blank stack. Removing a missing key threw an error. Check `data.get("seconds") !== undefined` first.
+- We picked up spawned drops, moved them into a chest and closed the game. After restarting, right-clicking the three marked 731 split them into two and one, both retaining 731. The adjacent pair kept 732. A split therefore duplicates a per-stack identifier.
+- A separate world enabled Beta APIs and `@minecraft/server-gametest` 1.0.0-beta for a round trip via `transferItem` with a simulated player. Both counts and values survived. Remote trading, villager trades, mobile and other versions remain untested.
+
+![Reading the split stacks](/img/rendering/fresh/manual.png)
+
+## Remember the entity used with a single-item tool
+
+On the same retail build we right-clicked a cow holding `fresh:key1` with maximum size one. Capture the target ID string and selected slot in `world.beforeEvents.playerInteractWithEntity` and cancel the default action. In `system.run`, recheck the player, slot and tool type, call `item.setDynamicProperty("target", id)`, then `container.setItem(slot, item)`. Changing the copy alone left the slot without the ID. It matched after writing back. After dropping, picking up, storing in a chest and restarting, `world.getEntity(id)` resolved the cow.
+
+Check a unique tool identifier as well if another tool of the same type can replace it. An unloaded target may fail to resolve. Keep the ID on a transient lookup failure.

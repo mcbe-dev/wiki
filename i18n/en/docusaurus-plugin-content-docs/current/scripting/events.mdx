@@ -17,6 +17,7 @@ sources:
 import CancelGuards from '@site/src/examples/CancelGuards.mdx';
 import BreakFilter from '@site/src/examples/BreakFilter.mdx';
 import PistonBreak from '@site/src/examples/PistonBreak.mdx';
+import SiftPickup from '@site/src/examples/SiftPickup.mdx';
 
 ## Four branches of events
 
@@ -351,6 +352,30 @@ For contact, read `damagingEntity` and `hitEntity` from `entityHitEntity`. To co
 
 Eye height in other poses, mobile touch controls, remote server ordering and a maximum input rate remain untested.
 
+import Plectrum from '@site/src/examples/Plectrum.mdx';
+
+### Playing a sound when selecting a mace
+
+**Read the stack in the newly selected slot and play the cue for that player.** A behavior pack is sufficient. The [selection event](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerhotbarselectedslotchangeafterevent?view=minecraft-bedrock-stable) can omit `itemStack` when the slot is empty. Replace `minecraft:mace` with your item's identifier to use this with a custom item.
+
+<Plectrum />
+
+**Handle a player who joins holding a mace.** In a diagnostic pack with no spawn check, [restoring a mace in slot 3](/img/design/addon-runtime/plectrum-return-third.jpg) produced a selection change from slot 1 to 3 before `playerSpawn` on both attempts. No key was pressed. [Rejoining with a mace in slot 1](/img/design/addon-runtime/plectrum-return-first.jpg) gave no selection event. The example adds players to `ready` on spawn. In a separate [demo that restored slot 3](/img/design/addon-runtime/plectrum-demo-return.jpg), there was no playback request on entry. Selecting a mace manually afterwards produced a sound.
+
+| Action | Event and sound |
+| --- | --- |
+| [Empty hand to mace in slot 2](/img/design/addon-runtime/plectrum-first.jpg) | One cue. [Pressing the same key again](/img/design/addon-runtime/plectrum-repeat.jpg) gave no event and no cue. |
+| [Mace in slot 2 to mace in slot 3](/img/design/addon-runtime/plectrum-another.jpg) | Another cue even though both stacks had the same item type. |
+| Select a [stick](/img/design/addon-runtime/plectrum-stick.jpg) or an [empty slot](/img/design/addon-runtime/plectrum-empty.jpg) | The event fired without a cue. |
+| Scroll [onto a mace](/img/design/addon-runtime/plectrum-wheel-in.jpg) and [back to empty](/img/design/addon-runtime/plectrum-wheel-out.jpg) | Only the switch to the mace produced a cue. |
+| [Insert a mace](/img/design/addon-runtime/plectrum-fill.jpg) into the selected slot and [remove it](/img/design/addon-runtime/plectrum-vacate.jpg) by command | `playerInventoryItemChange` fired. No selection event or cue. |
+
+The table numbers slots like the keyboard, 1–9. Script and command indices are 0–8. A quick sequence of keys 2, 3, 2, 1, 3 requested a cue on all four mace selections. Add a further condition if you want to suppress consecutive cues when switching between maces.
+
+**Check playback requests and output separately.** While stationary, [selecting a mace in the demo](/img/design/addon-runtime/plectrum-demo-first.jpg) and calling the same `note.pling` directly both produced a game audio session peak of 0.0666. Zero volume and an undefined sound name both returned a sound instance and delivered a `PlaySound` packet with a peak of zero. During reentry we could not distinguish a mace cue from the menu click.
+
+We used Windows release 1.26.71.1, local flat worlds, experiments off and stable `@minecraft/server` 2.12.0. Reloading scripts resets `ready`, so an already connected player needs to spawn again. Mobile, remote multiplayer and loudness at the speakers remain untested. [Build the pack and inspect the runs](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#plectrum)
+
 import HoldTag from '@site/src/examples/HoldTag.mdx';
 
 ### Keep a tag only while a button is held
@@ -613,8 +638,41 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **`world.afterEvents.playerInventoryItemChange`** (stable): `beforeItemStack`/`itemStack`; when picking up into an empty slot before is undefined, and on drop itemStack is undefined, so use `?.typeId`. It fires per stack. Equipment (armor) slots are not included, and there is no armor wear event (poll every 5~20 ticks). It fires for every item on world load/join, not on `/reload`. Player only (no entity/block inventory change events, so poll slots every 10~20 ticks). There is no before version. Beware of a recursive loop when setting lore.
 - **`world.afterEvents.entityItemDrop`**: `items` is an array of item *entities*, so read `entity.getComponent('minecraft:item').itemStack`. An old bug makes `for...of` throw, so use `Array.from(items)`/`forEach`. It also fires for mob loot drops (only drops of the `inventory` component; equipment and dispensers excluded), and fires after `entitySpawn`. On player death the equipment slots (armor, and the main hand by the rotation 0 judgment) are left out, so it does not fire if there is only armor. Changing the `nameTag` of an ItemStack copy does not work, so set it on the item entity. Stabilized in 26.10.
 - **Dropped items and `entitySpawn`** `{measured}`(Windows 1.26.70.3, 2026-12-09): Items dropped by block breaking (player, `/setblock destroy`, explosion, piston) and by mob death arrive in `entitySpawn` with `cause` `Spawned`. A block drop comes in the same tick as the break, a mob drop in the tick after `entityDie`. Putting loot into a chest (`/loot insert`, filling a loot chest) emits no event.
-- **`world.beforeEvents.entityItemPickup`**: `cancel` possible (pickup delay), `event.item` is an item entity (`typeId` is always `minecraft:item`), so read `item.getComponent("minecraft:item").itemStack`. The `amount` of an item entity is a read-only copy, so cancel, remove the entity, then give a new stack. It does not fire for hopper minecarts. An after version also exists (returns an ItemStack). An item from `dimension.spawnItem()` is picked up immediately even if you give it an impulse.
+- In **`world.beforeEvents.entityItemPickup`**, `event.entity` is the collector and `event.item` is the drop. See [the selective pickup example](#sift) for actual amounts and retries.
+- Separate reports describe no pickup notification for hopper minecarts and immediate collection despite applying an impulse after `dimension.spawnItem()`. The test below did not revisit those conditions.
 - **Container UI**: `EntityContainerOpenedAfterEvent` / `EntityContainerClosedAfterEvent` (Preview beta 2026-04, only for container UIs including the inventory), `blockContainerOpened`, and `BlockContainerOpenedAfterEvent`/`BlockContainerClosedAfterEvent` in the Preview documentation. There is no "GUI is open" boolean. Whether another UI is open can be guessed by showing a form and seeing whether `UserBusy` comes back, but it disturbs play. Chest log: snapshot on open + inventory change diff.
+
+#### Sift
+
+**Cancel each pickup attempt to leave a type on the ground. Count collected items in the after event.** In the before event, `event.item.typeId` was `minecraft:item` for both diamonds and emeralds. This minimal example blocks diamonds for all players. The after event's `items` lacked `Symbol.iterator` on this build, so the example uses `Array.from`.
+
+<SiftPickup />
+
+In the playable pack, run `/sift:filter` to edit your own list. Choose from inventory items, up to eight nearby drops within five blocks, and previously blocked types. Turn a switch on to block that type and press **Save filter**. Turn it off and save to collect the item again. The filter checks the item ID, so renaming an item keeps it in the same group. The pack sets its own limit of 16 blocked types.
+
+![Only diamonds selected in the filter](/img/design/addon-runtime/sift/select.png)
+
+In Survival with cheats disabled, we broke a grass block by hand and selected nearby dirt with an empty inventory. The dirt stayed at our feet after we stepped into the hole. Unblocking it moved it into the first slot.
+
+![Blocked dirt on the ground](/img/design/addon-runtime/sift/dirtBefore.png)
+![The first slot after unblocking dirt](/img/design/addon-runtime/sift/dirtAfter.png)
+
+A separate lab pack spawned a single stack of seven at the player and watched for 64 ticks. Both runs gave the same results for each condition below. All other slots were full of stone in the partial pickup tests.
+
+| Condition | Before calls | Total in after events | Left on ground |
+|---|---:|---:|---:|
+| Empty inventory, allowed | 1 | 7 | 0 |
+| One stack of 62, allowed | 1 | 2 | 5 |
+| Two stacks of 62 and 61, allowed | 1 | 5 | 2 |
+| One stack of 62, blocked | 64 | 0 | 7 |
+| No space, allowed or blocked | 0 | 0 | 7 |
+| Empty inventory, cancel first attempt only | 2 | 7 | 0 |
+
+Freeing a slot after 24 ticks in a full inventory triggered the first attempt on tick 25 and collected seven. A single diamond dropped with Q triggered 133 attempts on the same entity in 180 ticks. Avoid sending a message or granting a reward on every attempt. The block list survived saving and rejoining. Unblocking the diamond raised the count from two to three. The filter never removes or reissues items. Drops remain subject to despawning and collection by others.
+
+Windows release 1.26.71.1, local flat worlds, experiments off, one BP per world, `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.4.0. If the command is missing, check the content log for module version conflicts. Two independent players, hopper minecarts and mobile were outside this test.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/sift) · [Counts and ticks](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sift.json) · [Event fields and cancellation](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sift.md)
 
 #### Combat, projectile and death events
 
@@ -667,14 +725,56 @@ Movement (`playerMove`), jumping (`entityJump`), stopping sneaking, starting sle
 #### `world.beforeEvents.entityHurt` (EntityHurtBeforeEvent)
 
 - **History**: Added in the 2025-12-03 Preview (1.21.13x / 26.0.23, server 2.6.0-beta), then usable with Beta APIs in the 2026-02 release Minecraft, then stable in @minecraft/server 2.6.0 (about 1.26.10) (confirmed 2026-04-19). Before that, in stable 1.21.131 and so on it was `cannot read property 'subscribe' of undefined`, and the alternatives were `damage_sensor`/editing player.json. `{community confirmed}`
-- **Fields**: `hurtEntity`, `damage` (writable, the final value after resistance and so on: 4 damage with Resistance IV gives 0.8; the original damage is not available; there are both a report that it is rounded to an integer and a report that zombies get ~0.94 from natural armor), `damageSource` (`cause`, `damagingEntity`, `damagingProjectile`; for `/damage` or script damage with no cause, cause is undefined), `cancel`. Changing damage needs no `system.run`.
+- **Fields**: `hurtEntity`, `damage` (writable, can differ from the health loss even after resistance: 4 damage with Resistance IV gives 0.8; the original damage is not available; there are both a report that it is rounded to an integer and a report that zombies get ~0.94 from natural armor), `damageSource` (`cause`, `damagingEntity`, `damagingProjectile`; for `/damage` or script damage with no cause, cause is undefined), `cancel`. Changing damage needs no `system.run`.
 - **Health timing**. In the sword trials below, `health.currentValue` already reflected the hit. Subtracting `event.damage` again can label a survivable hit as lethal. Test totems, listener changes and `/kill` separately.
 - **What canceling stops and does not stop**: It prevented damage and chestplate wear on the victim while the attacker’s sword or bow still wore down (see below). Cancellation of `/kill` (`selfDestruct`) has also been reported. It also stops knockback (including sprint/enchant/mace/projectile knockback) from the 2026-03-24 Preview (tests in 2026-04 and 2026-07). It cannot stop fire-infliction ignition (even with `extinguishFire` in `system.run`, half a cell is lost), mob aggro, on-hit effects, mace smash and the hit flash according to earlier reports. See below for the timing of a second hit after cancellation. It does not fire for non-living entities (minecart, armor stand) or for hitting a painting (MCPE-174388). No before attack event currently stops the side effects as well. `world.beforeEvents.playerItemAttackEntity` existed only in the typings of 2.12.0-beta (1.26.60 ~ 1.26.66) and 26.70 preview 23; it was dropped in 26.70 preview 24 without a changelog entry and is absent from 2.13.0-beta of the 26.70 release and 2.14.0-beta of the 27.0.20 preview.
 - **`damage = 0` vs `cancel`**: `damage = 0` keeps the hit flash, critical and knockback (if knockback looks exaggerated, `system.run(() => hurtEntity.clearVelocity())`) and keeps landing particles. Cancel gives late feedback and can conflict with other scripts.
 - **Invincibility frame bug**: The problem where lowering `damage` in before broke the invincibility timer so damage came in every tick was confirmed fixed in the 2026-06-06 Preview. There are reports that lowering below 1.0 creates no i-frame, and that if you do not change damage during i-frames the event itself does not fire (unresolved). In vanilla too, larger damage gets through during i-frames.
 - **Reapplication loop**: Canceling and then `applyDamage` in the same handler is an infinite loop, so use a guard variable or a DP (can be set in before).
-- **Recipes**: Custom totem (main hand/off hand totem + cancel when `damage >= currentValue`, empty the slot and `setCurrentValue` in `system.run`), fall immunity (`damage = 0`/cancel when `damageSource.cause === "fall"`), fire immunity (`fireTick`, `fire`, `lava` are separate causes), tag-based invulnerability, team damage (compare `team:` tags on both sides, no cache needed), melee damage multiplier (`ev.damage += 5`), disabling attacks (`damagingEntity instanceof Player` + a main hand check), converting a slime into a magma cube (cancel the lethal hit and replace on the next tick), custom death (cancel, switch to spectator mode, move the inventory to a container entity, and store the grave position in a DP), cactus damage immunity (cancel if cause is `"contact"` and there is no `damagingEntity`; magma blocks and sweet berry bushes are blocked too), harmless phantoms, server-verified melee attacks (cancel, check range, and `applyDamage` in `system.run`). A report that raising damage pierces totems `{unverified}`.
-- **Measuring effective health**: Attach a listener, call `applyDamage(x, {cause})`, record `event.damage`, cancel, then detach. effectiveHP = health / (dealt/input).
+- **Recipes**: Custom totem (main hand/off hand totem + track pre-hit health and effects separately before deciding to cancel a lethal hit, empty the slot and `setCurrentValue` in `system.run`), fall immunity (`damage = 0`/cancel when `damageSource.cause === "fall"`), fire immunity (`fireTick`, `fire`, `lava` are separate causes), tag-based invulnerability, team damage (compare `team:` tags on both sides, no cache needed), melee damage multiplier (`ev.damage += 5`), disabling attacks (`damagingEntity instanceof Player` + a main hand check), converting a slime into a magma cube (cancel the lethal hit and replace on the next tick), custom death (cancel, switch to spectator mode, move the inventory to a container entity, and store the grave position in a DP), cactus damage immunity (cancel if cause is `"contact"` and there is no `damagingEntity`; magma blocks and sweet berry bushes are blocked too), harmless phantoms, server-verified melee attacks (cancel, check range, and `applyDamage` in `system.run`). A report that raising damage pierces totems `{unverified}`.
+
+import Fortitude from '@site/src/examples/Fortitude.mdx';
+
+#### Measuring lethal damage in one hit
+
+**Give each fresh, identically prepared target one real hit and check whether it dies.** A target with 20 health and full diamond armor survived 35 with 0.75 health and died at 36. A canceled probe of 10 reported 3 damage. Extrapolating that ratio predicts a much higher threshold of about 66.67.
+
+![Three targets display estimates and measured outcomes. In the middle, the diamond set survived 35 and died at 36.](/img/design/addon-runtime/fortitude/armor.png)
+
+`{measured}` Windows retail 1.26.71.1, local flat world, experiments off, one Fortitude BP/RP pair, stable `@minecraft/server` 2.12.0. The cause was `EntityDamageCause.none`. The estimate is **health before the call × 10 ÷ damage read on cancellation**. Damage is the event value for an input of 10. We tested each adjacent integer input three times, one uncanceled hit per fresh target, and checked the armor slots with `hasitem`. The last column counts hits of 10 at ten-tick intervals on the same target until death.
+
+| Target | Damage | Estimate | Survived → died | Hits of 10 |
+| --- | ---: | ---: | ---: | ---: |
+| 20 health | 10 | 20 | 19 → 20 | 2 |
+| Current 8, maximum 20 | 10 | 8 | 7 → 8 | 1 |
+| Iron chestplate | 9.52 | 21.01 | 21 → 22 | 3 |
+| Full diamond armor | 3 | 66.67 | 35 → 36 | 7 |
+| Resistance II | 6 | 33.33 | 33 → 34 | 4 |
+| Resistance II and Absorption I | 6 | 33.33 | 39 → 40 | 4 |
+| Absorption I | 10 | 20 | 23 → 24 | 3 |
+| `damage_modifier: -3` | 7 | 28.57 | 22 → 23 | 3 |
+| `damage_multiplier: 0.5` | 5 | 40 | 39 → 40 | 4 |
+| Iron chestplate and Resistance II | 5.712 | 35.01 | 35 → 36 | 4 |
+
+**Balance a single hit and a series separately.** A target in full diamond died to one hit of 36 but still had 2 health after six hits of 10. With Absorption I, successive hits of 10 left 14, 4 and then 0 health.
+
+- **Match the cause and size of the hit.** With diamond armor, inputs of 10 and 20 yielded 3 and 8 damage. Switching to `magic` yielded 10 for an input of 10. A flat reduction of 3 also removes a smaller fraction as the input rises.
+- **Save health before the call.** A target starting at 8 health showed −2 inside `before` for an input of 10 and returned to 8 after cancellation. With Absorption I and no cancellation, a hit of 10 showed 10 health in `before` and 14 in `after`. Both events reported 10 damage. The target lost 6 health.
+- **Separate consecutive hits.** After an unarmored target took 5, another 5 nine ticks later returned `true` without a second event. An input of 8 at that point registered only the extra 3. At ten ticks the events reported 5 and 8 respectively. An Absorption I target ended at 14 health after canceling 10 and applying another 10 in the same tick.
+
+**If you know the armor values**, try candidate inputs in the defense formula below. We used 6 armor and 0 toughness for an iron chestplate, and 20 and 8 for full diamond. For the chestplate with Resistance II we multiplied the result by 0.6. Across 72 single hits in these three setups, including repeated inputs, each prediction differed from the event damage by less than 0.00001. This check excludes absorption and custom sensors.
+
+**Use this code only on practice targets.** Call `sampleHit(dummy, 10, EntityDamageCause.none)` outside restricted execution. It cancels only the selected target’s event and removes the listener immediately after the call. Resistance V produced a zero and `deals_damage: "no"` produced no event. Both leave the estimate empty. Even a canceled hit on the plain target returned `true`, so check health separately.
+
+An earlier listener in the same pack changed the damage to 2. The function below read 2 and estimated 100. When the earlier listener canceled instead, the temporary listener still ran, read `priorCancel` as `true` and left the estimate empty. It cannot automatically detect a previous rewrite.
+
+<Fortitude />
+
+Enable both packs on open, flat ground and run `/scriptevent aw:fortitude start`. Compare [input 10](/img/design/addon-runtime/fortitude/demo.png) with [input 4](/img/design/addon-runtime/fortitude/low.png) by replacing `start` with `low`. The right target subtracts 3 each time, so the estimate jumps from 28.57 to 80. Use `clear` to remove the targets. A separate lab measured the thresholds for [plain, absorption and flat reduction](/img/design/addon-runtime/fortitude/boundary.png) and [low health, resistance and combined effects](/img/design/addon-runtime/fortitude/effects.png).
+
+[Pack and procedure](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#fortitude) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/fortitude.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/fortitude.md)
+
+The lethal thresholds for players, totems, multiple packs acting in sequence, mobile and remote servers remain untested.
 
 import AllyDamage from '@site/src/examples/AllyDamage.mdx';
 
@@ -703,7 +803,7 @@ In a local Windows world with experiments off, we requested 4 damage with a cow 
 #### `applyDamage`, invincibility frames, defense
 
 - **`entity.applyDamage(amount, {cause, damagingEntity, damagingProjectile})`**: `cause` is an enum such as `EntityDamageCause.projectile`, not a string. If the cause is projectile, `damagingProjectile` is needed (an error otherwise; Mojang sees it as a bug/unimplemented and asked for an MCPE report). It triggers a damage event and a hard-coded 0.5 second i-frame, so extra damage right after a melee hit is swallowed unless larger than the original damage. Small values are rounded up to 1, armor is already handled, and setting health directly bypasses i-frames but loses kill attribution. `health.setCurrentValue(health.currentValue + 1)` does not raise a damage event `{single report}`. The cause `override` ignores both i-frames and armor/resistance. For the Ender Dragon, `applyDamage` is blocked by the multi-part logic, so use the health component. For some entities and causes (including suffocation), `applyDamage` returns false and `/damage` also fails. A single report that `{ damagingEntity: player }` does not work but `{ damagingProjectile: player }` did.
-- **i-frame**: A 10-tick window. Track the last hit tick per mob in the script. There is no API that plays only the hurt animation.
+- **i-frame**: A 10-tick window. Track the last hit tick per mob in the script. There is no API that plays only the hurt animation. See the [nine- and ten-tick comparison](#measuring-lethal-damage-in-one-hit) for hits of 5 and 8.
 - **Defense formula** (reverse engineered): `dmg * (1 - min(20, max(def/5, def - 4*dmg/(toughness+8)))/25)`, and Resistance is 20% per level (level 5 is immunity). Defense values are `equippable.totalArmor`/`totalToughness` (players only). The defense value of an individual armor item cannot be read.
 - **Custom PvP (old method)**: Nullify vanilla damage with the Weakness effect and apply your own damage/knockback (also works in 1.18.0 stable), or weapon JSON damage 0 + a script heal and then `applyDamage`. player.json `damage_sensor` conflicts with other add-ons.
 - **Critical hit detection**: Not possible with the hurt event; in `entityHitEntity`, check `isFalling && !isOnGround && !isClimbing && !isInWater && !riding && !blindness && !isSprinting` (gliding is also `isFalling`). Example: `https://github.com/Visual1mpact/Paradox_AntiCheat/blob/rewrite/penrose/modules/criticals.ts`
