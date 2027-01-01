@@ -50,7 +50,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
 | 재현 자료 경로 | 209 |
-| 추가 확인 후보 | 145 |
+| 추가 확인 후보 | 144 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -63,7 +63,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [design/json-ui-performance/catalog-lab](../../docs/design/json-ui-performance/catalog-lab.mdx) | 1 | 0 | 1 | 1 | 1 | 2 |
 | [design/json-ui-performance/collection-view-order](../../docs/design/json-ui-performance/collection-view-order.mdx) | 0 | 0 | 0 | 3 | 1 | 1 |
 | [design/json-ui-performance/field-suite](../../docs/design/json-ui-performance/field-suite.mdx) | 1 | 9 | 1 | 6 | 7 | 8 |
-| [design/json-ui-performance/grid-button-list](../../docs/design/json-ui-performance/grid-button-list.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
+| [design/json-ui-performance/grid-button-list](../../docs/design/json-ui-performance/grid-button-list.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
 | [design/json-ui-performance/motion-lab](../../docs/design/json-ui-performance/motion-lab.mdx) | 1 | 0 | 1 | 1 | 2 | 3 |
 | [design/json-ui-performance/radar-lab](../../docs/design/json-ui-performance/radar-lab.mdx) | 1 | 1 | 1 | 1 | 1 | 2 |
 | [design/json-ui-performance/shared-grid](../../docs/design/json-ui-performance/shared-grid.mdx) | 1 | 0 | 0 | 2 | 1 | 1 |
@@ -109,7 +109,6 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - design/json-ui-performance/catalog-lab ([12](../../docs/design/json-ui-performance/catalog-lab.mdx#L12))
 - design/json-ui-performance/collection-view-order ([56](../../docs/design/json-ui-performance/collection-view-order.mdx#L56), [58](../../docs/design/json-ui-performance/collection-view-order.mdx#L58), [88](../../docs/design/json-ui-performance/collection-view-order.mdx#L88))
 - design/json-ui-performance/field-suite ([64](../../docs/design/json-ui-performance/field-suite.mdx#L64), [100](../../docs/design/json-ui-performance/field-suite.mdx#L100), [101](../../docs/design/json-ui-performance/field-suite.mdx#L101), [139](../../docs/design/json-ui-performance/field-suite.mdx#L139), [140](../../docs/design/json-ui-performance/field-suite.mdx#L140), [146](../../docs/design/json-ui-performance/field-suite.mdx#L146))
-- design/json-ui-performance/grid-button-list ([86](../../docs/design/json-ui-performance/grid-button-list.mdx#L86))
 - design/json-ui-performance/motion-lab ([91](../../docs/design/json-ui-performance/motion-lab.mdx#L91))
 - design/json-ui-performance/radar-lab ([43](../../docs/design/json-ui-performance/radar-lab.mdx#L43))
 - design/json-ui-performance/shared-grid ([58](../../docs/design/json-ui-performance/shared-grid.mdx#L58), [60](../../docs/design/json-ui-performance/shared-grid.mdx#L60))

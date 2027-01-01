@@ -22,7 +22,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 92 |
+| 실측 표기 | 93 |
 | 네이티브 참조 | 28 |
 | 두 신호가 같은 행 | 3 |
 | 코드 표기 | 35 |
@@ -31,10 +31,10 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 문서 표기 | 8 |
 | 커뮤니티 언급 | 14 |
 | 추론 표기 | 29 |
-| 실측과 버전 언급 | 27 |
-| 실측과 환경 언급 | 34 |
+| 실측과 버전 언급 | 28 |
+| 실측과 환경 언급 | 35 |
 | 재현 자료 경로 | 284 |
-| 추가 확인 후보 | 120 |
+| 추가 확인 후보 | 115 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -43,11 +43,11 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 |---|---|---|---|---|---|---|
 | [design/hud-item-icons](../../docs/design/hud-item-icons.mdx) | 1 | 1 | 0 | 1 | 0 | 1 |
 | [design/hud-routing](../../docs/design/hud-routing.mdx) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [design/invui/block-buttons](../../docs/design/invui/block-buttons.mdx) | 1 | 1 | 0 | 1 | 1 | 1 |
+| [design/invui/block-buttons](../../docs/design/invui/block-buttons.mdx) | 1 | 2 | 0 | 1 | 1 | 1 |
 | [design/invui/container-button-scope](../../docs/design/invui/container-button-scope.mdx) | 1 | 2 | 0 | 3 | 1 | 1 |
 | [design/invui/ddui/basic-components](../../docs/design/invui/ddui/basic-components.mdx) | 0 | 0 | 0 | 2 | 1 | 1 |
 | [design/invui/ddui/enhanced-components](../../docs/design/invui/ddui/enhanced-components.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
-| [design/invui/ddui/slider](../../docs/design/invui/ddui/slider.mdx) | 0 | 0 | 0 | 6 | 1 | 1 |
+| [design/invui/ddui/slider](../../docs/design/invui/ddui/slider.mdx) | 0 | 0 | 0 | 3 | 1 | 1 |
 | [design/invui/entity-inventory-ui](../../docs/design/invui/entity-inventory-ui.mdx) | 1 | 4 | 3 | 25 | 5 | 5 |
 | [design/invui/hotbar-swap-buttons](../../docs/design/invui/hotbar-swap-buttons.mdx) | 0 | 0 | 0 | 3 | 1 | 1 |
 | [design/invui/input-interception](../../docs/design/invui/input-interception.mdx) | 0 | 0 | 0 | 3 | 2 | 2 |
@@ -58,7 +58,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [design/invui/slot-dock](../../docs/design/invui/slot-dock.mdx) | 1 | 0 | 1 | 1 | 1 | 2 |
 | [design/json-ui-performance/hud-queue](../../docs/design/json-ui-performance/hud-queue.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
 | [design/json-ui-performance/hud-sampling](../../docs/design/json-ui-performance/hud-sampling.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
-| [design/server-form-research-screen](../../docs/design/server-form-research-screen.mdx) | 1 | 0 | 0 | 4 | 2 | 2 |
+| [design/server-form-research-screen](../../docs/design/server-form-research-screen.mdx) | 1 | 0 | 0 | 2 | 2 | 2 |
 | [guides/chest-and-inventory-menus](../../docs/guides/chest-and-inventory-menus.mdx) | 1 | 3 | 0 | 3 | 1 | 0 |
 | [guides/hud-server-data](../../docs/guides/hud-server-data.mdx) | 2 | 8 | 1 | 2 | 0 | 0 |
 | [guides/reskin-server-form](../../docs/guides/reskin-server-form.mdx) | 2 | 4 | 1 | 2 | 0 | 0 |
@@ -74,20 +74,20 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
 - design/hud-item-icons ([55](../../docs/design/hud-item-icons.mdx#L55))
-- design/invui/block-buttons ([46](../../docs/design/invui/block-buttons.mdx#L46))
+- design/invui/block-buttons ([47](../../docs/design/invui/block-buttons.mdx#L47))
 - design/invui/container-button-scope ([32](../../docs/design/invui/container-button-scope.mdx#L32), [50](../../docs/design/invui/container-button-scope.mdx#L50), [51](../../docs/design/invui/container-button-scope.mdx#L51))
 - design/invui/ddui/basic-components ([20](../../docs/design/invui/ddui/basic-components.mdx#L20), [22](../../docs/design/invui/ddui/basic-components.mdx#L22))
 - design/invui/ddui/enhanced-components ([34](../../docs/design/invui/ddui/enhanced-components.mdx#L34))
-- design/invui/ddui/slider ([119](../../docs/design/invui/ddui/slider.mdx#L119), [149](../../docs/design/invui/ddui/slider.mdx#L149), [157](../../docs/design/invui/ddui/slider.mdx#L157), [239](../../docs/design/invui/ddui/slider.mdx#L239), [265](../../docs/design/invui/ddui/slider.mdx#L265), [289](../../docs/design/invui/ddui/slider.mdx#L289))
+- design/invui/ddui/slider ([119](../../docs/design/invui/ddui/slider.mdx#L119), [157](../../docs/design/invui/ddui/slider.mdx#L157), [239](../../docs/design/invui/ddui/slider.mdx#L239))
 - design/invui/entity-inventory-ui ([55](../../docs/design/invui/entity-inventory-ui.mdx#L55), [69](../../docs/design/invui/entity-inventory-ui.mdx#L69), [111](../../docs/design/invui/entity-inventory-ui.mdx#L111), [112](../../docs/design/invui/entity-inventory-ui.mdx#L112), [176](../../docs/design/invui/entity-inventory-ui.mdx#L176), [177](../../docs/design/invui/entity-inventory-ui.mdx#L177), [236](../../docs/design/invui/entity-inventory-ui.mdx#L236), [260](../../docs/design/invui/entity-inventory-ui.mdx#L260), [264](../../docs/design/invui/entity-inventory-ui.mdx#L264), [288](../../docs/design/invui/entity-inventory-ui.mdx#L288), [345](../../docs/design/invui/entity-inventory-ui.mdx#L345), [373](../../docs/design/invui/entity-inventory-ui.mdx#L373), [387](../../docs/design/invui/entity-inventory-ui.mdx#L387), [400](../../docs/design/invui/entity-inventory-ui.mdx#L400), [402](../../docs/design/invui/entity-inventory-ui.mdx#L402), [420](../../docs/design/invui/entity-inventory-ui.mdx#L420), [430](../../docs/design/invui/entity-inventory-ui.mdx#L430), [457](../../docs/design/invui/entity-inventory-ui.mdx#L457), [645](../../docs/design/invui/entity-inventory-ui.mdx#L645), [653](../../docs/design/invui/entity-inventory-ui.mdx#L653), [656](../../docs/design/invui/entity-inventory-ui.mdx#L656), [781](../../docs/design/invui/entity-inventory-ui.mdx#L781), [784](../../docs/design/invui/entity-inventory-ui.mdx#L784), [785](../../docs/design/invui/entity-inventory-ui.mdx#L785), [786](../../docs/design/invui/entity-inventory-ui.mdx#L786), [787](../../docs/design/invui/entity-inventory-ui.mdx#L787))
 - design/invui/hotbar-swap-buttons ([109](../../docs/design/invui/hotbar-swap-buttons.mdx#L109), [113](../../docs/design/invui/hotbar-swap-buttons.mdx#L113), [115](../../docs/design/invui/hotbar-swap-buttons.mdx#L115))
 - design/invui/input-interception ([102](../../docs/design/invui/input-interception.mdx#L102), [122](../../docs/design/invui/input-interception.mdx#L122), [126](../../docs/design/invui/input-interception.mdx#L126))
 - design/invui/inventory-buttons ([32](../../docs/design/invui/inventory-buttons.mdx#L32), [38](../../docs/design/invui/inventory-buttons.mdx#L38), [40](../../docs/design/invui/inventory-buttons.mdx#L40))
 - design/invui/inventory-extension-ideas ([12](../../docs/design/invui/inventory-extension-ideas.mdx#L12), [97](../../docs/design/invui/inventory-extension-ideas.mdx#L97), [110](../../docs/design/invui/inventory-extension-ideas.mdx#L110), [147](../../docs/design/invui/inventory-extension-ideas.mdx#L147), [192](../../docs/design/invui/inventory-extension-ideas.mdx#L192), [220](../../docs/design/invui/inventory-extension-ideas.mdx#L220))
-- design/invui/menu-press-probes ([158](../../docs/design/invui/menu-press-probes.mdx#L158), [160](../../docs/design/invui/menu-press-probes.mdx#L160), [161](../../docs/design/invui/menu-press-probes.mdx#L161), [163](../../docs/design/invui/menu-press-probes.mdx#L163))
+- design/invui/menu-press-probes ([83](../../docs/design/invui/menu-press-probes.mdx#L83), [171](../../docs/design/invui/menu-press-probes.mdx#L171), [172](../../docs/design/invui/menu-press-probes.mdx#L172), [174](../../docs/design/invui/menu-press-probes.mdx#L174))
 - design/invui/player-inventory-slot-count ([12](../../docs/design/invui/player-inventory-slot-count.mdx#L12), [56](../../docs/design/invui/player-inventory-slot-count.mdx#L56), [106](../../docs/design/invui/player-inventory-slot-count.mdx#L106))
 - design/invui/slot-dock ([20](../../docs/design/invui/slot-dock.mdx#L20))
-- design/server-form-research-screen ([130](../../docs/design/server-form-research-screen.mdx#L130), [139](../../docs/design/server-form-research-screen.mdx#L139), [141](../../docs/design/server-form-research-screen.mdx#L141), [192](../../docs/design/server-form-research-screen.mdx#L192))
+- design/server-form-research-screen ([130](../../docs/design/server-form-research-screen.mdx#L130), [139](../../docs/design/server-form-research-screen.mdx#L139))
 - guides/chest-and-inventory-menus ([360](../../docs/guides/chest-and-inventory-menus.mdx#L360), [402](../../docs/guides/chest-and-inventory-menus.mdx#L402), [406](../../docs/guides/chest-and-inventory-menus.mdx#L406))
 - guides/hud-server-data ([124](../../docs/guides/hud-server-data.mdx#L124), [177](../../docs/guides/hud-server-data.mdx#L177))
 - guides/reskin-server-form ([360](../../docs/guides/reskin-server-form.mdx#L360), [402](../../docs/guides/reskin-server-form.mdx#L402), [407](../../docs/guides/reskin-server-form.mdx#L407))

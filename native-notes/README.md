@@ -64,6 +64,7 @@
 | [block-ghost.md](./block-ghost.md) | 블록을 반투명하거나 물들여 그리는 방법의 실측 기록 (Windows 1.26.71.1), 시험 팩 `addons/block-ghost/` |
 | [bds-client-1-26-71-worldgen-and-blend.md](./bds-client-1-26-71-worldgen-and-blend.md) | Windows BDS·클라이언트 1.26.71.1 — `docs/rendering/molang.mdx`, `docs/content/worldgen-and-features.mdx`, `docs/rendering/materials-and-shaders.mdx` (`q.noise` 시드 `2345` 패리티, `ScatterParams`, 후처리 3×3 청크 경계, `material-blend` 7바이트 리팩터링 및 `alphaSrc`/`alphaDst` 무시) |
 | [item-atlas.md](./item-atlas.md) | `docs/rendering/item-atlas.mdx`, `atlas.items`와 아이템 ID로 아이콘 그리기 (Windows 1.26.71.1) |
+| [s22-mobile.md](./s22-mobile.md) | Galaxy S22에서 다시 잰 렌더링, 터치 UI, 소리, 사망, 탑승 항목의 실측 기록 (Android 1.26.71.1) |
 | [custom-fluid.md](./custom-fluid.md) | `docs/content/custom-fluids.mdx`, 애드온 `addons/custom-fluid/` (Windows 1.26.71.1, 헤엄치기는 1.26.65) |
 | [client-1-26-71-attachables-and-hand-transforms.md](./client-1-26-71-attachables-and-hand-transforms.md) | Windows 클라이언트 1.26.71.1 — `docs/rendering/attachables-and-items.mdx` (`ItemInHandRenderer` 1P 변환 스택·왼손 미러링, `ModelPart::translateToMatrix` Z→Y→X 오일러 순서, `ItemDisplayContext` 10항목 기본 변환 표, 3P `rightitem`/`leftitem` 폴백, `q.item_slot_to_bone_name` FNV-1 매핑, `.rdata` 히트박스 상수) |
 | [vanilla-1-26-71-attachables-reference-table.md](./vanilla-1-26-71-attachables-reference-table.md) | Windows 클라이언트 1.26.71.1 — `docs/rendering/attachables-and-items.mdx` (바닐라 어태처블 86종 + `offhand_parity` 5종 목록, 스티브·알렉스 17본 큐브 지오메트리 및 그립 좌표, 활·석궁·방패·삼지창·망원경·창·겉날개·갑옷·`player_firstperson` 정확한 변환값, AI 빠른 참조표) |
