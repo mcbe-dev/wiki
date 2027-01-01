@@ -72,6 +72,7 @@ sources:
 - **물 제거**: 바닐라 수중 동굴 carver 룰(`overworld_underwater_cave_carver_feature` / `underground_underwater_cave_carver_feature`)을 커스텀 carver로 덮으면 지하 물이 많이 사라진다. carver는 덮을 수 있지만 aquifer는 안 된다. 바다 물을 공기로 바꾼 뒤 남는 물은 해초/켈프 룰을 덮어 지운다. `springs`류 덮어쓰기는 일부만 돕는다.
 - **깊은 바다의 해초 줄이기**: 바닐라 `minecraft:ocean_surface_seagrass_feature` 룰은 `ocean` 태그만 검사한다(1.26.71.1 설치 파일). 깊은 바다에도 이 태그가 있지만, 룰에 `deep` 태그 제외 조건을 더하는 것만으로는 해초가 남는다. 이웃 바이옴의 해초가 경계를 넘어오는 것으로 보인다. 바닐라 해초 피처 룰 11개의 `iterations`를 모두 0으로 덮고, 커스텀 피처로 해초를 다시 놓으면서 중첩한 `minecraft:scatter_feature`가 실제로 놓일 위치의 바이옴을 검사하게 한다. 안쪽 scatter의 `iterations`는 `(q.has_biome_tag('ocean') && !q.has_biome_tag('deep') && !q.has_biome_tag('frozen')) ? 1 : 0`이다. 시드 2개의 18개 구역에서 비교한 예로 깊은 바다의 해초는 3,241개에서 0개, 바이옴 경계 근처의 깊은 바다는 2,183개에서 0개, 일반 바다는 842개에서 671개가 됐다. `{실측}`(1.26.71.1) 이 구성은 짧은 해초만 놓고 바닐라 분포와 다르며, 켈프는 그대로다.
 - **돌을 네더랙으로**: 16x16 청크 fixed_grid scatter, 열 피처 256개, single block 피처 순, 광석은 나중 패스. 엔드 비우기: 청크마다 single block으로 공기를 놓는 룰. 섬과 코러스 같은 일부 바닐라 블록은 애드온 룰 뒤에 놓이므로 스크립트로 나중에 지운다(End_Void_BP.zip). 엔드 공허에 구조물을 놓는 데는 `scatter_chance`와 무작위 y가 동작한다(End_Void_v2_BP.zip).
+- **엔드 표면을 층으로 바꾸고 구조물 놓기**: `the_end` 피처 룰을 두 개 쓴다. `surface_pass` 룰은 16x16 기둥마다 heightmap - 1에 aggregate를 놓는다. aggregate는 맨 위 `end_stone`을 바꾸는 single block과 그 아래 `end_stone`을 바꾸는 아래 방향 scatter로 이뤄진다. `after_surface_pass` 룰은 structure template 피처를 heightmap에 놓는다. 동작했지만 엔드 전체를 덮으므로, 일부 구역에만 두려면 아래 noise 조건을 함께 쓴다 `{단일 보고}`.
 - **커스텀 엔드 "바이옴"**: 엔드는 바이옴이 하나라 커스텀 바이옴이 동작하지 않는다. 관련 룰이 모두 같은 저주파 noise 범위를 검사하게 한다. 경계는 고주파·저진폭 noise로 흐리게 하며, 최소 크기는 보장되지 않고 Voronoi noise가 대안이다.
   ```
   "iterations": "v.biome = 100*(1 + q.noise(v.originx/8000, v.originz/8000))/2; return v.biome >= 28 && v.biome <= 45;"
@@ -154,7 +155,7 @@ sources:
 - **projection**: `rigid`는 지형을 따르지 않는다. `terrain_matching`은 조각(길)을 지형 높이에 맞추며 start_height를 무시한다(그래서 마을 고도 범위를 정할 수 없고, 공중엔 rigid). 자연 생성에서만 동작하고 `/place`에서는 아니다. 지형 맞춤 길은 실제로 매끄럽게 할 수 없다. 한 저자는 terrain_matching/rigid 혼합이 생성되지 않자 지그소 블록 둘을 다시 배치해 고쳤다. 지형 맞춤 조각이 엔티티를 5-10칸 지하에 소환했다는 보고가 있다(재현 안 됨).
 - **`terrain_adaptation`**: `bury`, `beard_box`, `beard_thin`, `none`, 그리고 `encapsulate`도 있다. 바닐라 대응은 트라이얼 챔버 encapsulate, trail ruins bury, 고대 도시 beard_box, 마을/전초기지 beard_thin, 보루 none이다. 적응은 구조물 전체 단위라는 보고가 있다 `{단일 보고}`. 시작 조각은 항상 땅에 묻히므로 바닥에 structure void 층을 저장하거나 구조물을 나눈다. beard_box는 다 채우지 않고 땅속에 놓는다(마을 때문에 의도된 것으로 봄). 배가 늘 받침대 위에 생기던 문제는 `"none"`과 올바른 start_height(`"absolute": 1`)로 고쳤다. 떠 있는 것을 피하려면 `beard_thin`이 가장 낫다. 묻으려면 start_height에 y 오프셋 + `none`을 쓴다(bury는 주변을 바꿈). 적응 박스에는 지역 바이옴의 블록이 쓰이며 제어할 수 없다. 이웃 조각을 덮어쓰게 하는 유일한 방법이 지형 적응이다. 네더와 엔드에서는 동작하지 않는다.
 - **지형 높이 판단 불가**: 지그소는 지형 높이를 조각 원점과 비교하거나 높이로 pool 원소를 고를 수 없고, 특정 블록 위에만 생성되게 할 수도 없다. 좌표 범위 제한 옵션도 없다(피처는 distribution으로 가능). 우회법은 배치 후 스크립트, `minecraft:protected_blocks` processor로 "다리" 만들기, feature pool element로 기둥 만들기다(기둥은 땅에서 멈추지 않아 동굴 공기를 덮어씀. 동굴 공기 블록이 없으므로 한 패스 앞에 동굴 공기 교체를 돌리자는 아이디어가 있다).
-- **떠 있는 구조물의 기초**: 구조물 아래에 지그소로 큰 블록 큐브를 붙이고 지면 블록 태그를 가진 `minecraft:protected_blocks` processor를 쓴다(wiki.bedrock.dev/world-generation/jigsaw-structures#protected-blocks-processor). 동굴 공기도 덮어쓴다.
+- **떠 있는 구조물의 기초**: 구조물 아래에 지그소로 큰 블록 큐브를 붙이고 지면 블록 태그를 가진 `minecraft:protected_blocks` processor를 쓴다(wiki.bedrock.dev/world-generation/jigsaw-structures#protected-blocks-processor). 동굴 공기도 덮어쓴다. 기초 조각은 윗면이 평평하고 높이가 50블록 이상이게 만들고 `rigid` projection을 준다. 구조물 바닥의 아래를 향한 지그소와 기초 윗면의 위를 향한 지그소를 같은 name/target으로 잇는다. processor가 공기와 잔디, 풀, 흙 같은 표면 블록만 바꾸게 하면 아래 지형이 남는다 `{단일 보고}`.
 - **바이옴 경계**: 지그소는 바이옴 경계를 전혀 처리하지 않는다(마을은 Java와 Bedrock 모두 경계를 넘는다). 큰 구조물이 바이옴 경계에서 잘리면 지그소를 쓴다. 여러 바이옴은 `any_of`가 필요하다. 아니면 생성되지 않으니, 대안으로 원하는 바이옴 모두에 커스텀 태그를 단다.
   ```json
   "biome_filters": [{"any_of":[{"test":"has_biome_tag","operator":"==","value":"plains"},{"test":"has_biome_tag","operator":"==","value":"taiga"}]}]
@@ -197,7 +198,7 @@ sources:
 - **무한 구조물(SCP-3008식)**: 틱킹 구역 + 명령 블록 시스템으로 만든다. 기반암 표식 위 갑옷 거치대가 확장 지점을 표시하고, 함수가 중복을 지우며, 각 구획이 이웃을 생성한다. `/schedule on_area_loaded`와 `/tickingarea preload`로 청크를 순서대로 로드하고, 스크립트에서 영역별 청크 비트맵을 둘 수 있다.
 - **시드 트릭**: 지그소 `start_height`를 고정하면 무작위 시드가 배치 명령의 입력 y를 쓰고 구조물은 start_height에 놓이므로, 입력 y가 자신만의 RNG 시드 역할을 한다(월드 밖 값도 가능). 구조 블록 시드는 integrity와 함께만 쓴다.
 - **크래시**: 1.21.12x 이후 구조물 애드온 두 개를 합치면 일부 지역에서 크래시가 났고, 한 팩의 .mcstructure 하나로 좁혀졌다(MCPE-232661, Mojang 2025-12-02 확인). 조각을 많이 추가한 뒤 생성 크래시가 나자 지그소 블록이 빠진 조각을 지워 해결한 사례도 있다.
-- **Java 변환**: Java 데이터팩 구조물은 직접 변환할 수 없다(지그소 형식이 다름). 하지만 Java 지그소 튜토리얼은 대부분 적용된다. Java NBT는 변환 도구([도구 목록](../tools/tool-list.mdx))로 .mcstructure로 바꾼다.
+- **Java 변환**: Java 데이터팩 구조물은 직접 변환할 수 없다(지그소 형식이 다름). 하지만 Java 지그소 튜토리얼은 대부분 적용된다. 문법이 Java와 비슷해 바닐라 Java JSON(보루 등)에 format version을 넣고 Bedrock에 없는 processor를 빼는 식으로 옮겨 쓴다 `{단일 보고}`. Java NBT는 변환 도구([도구 목록](../tools/tool-list.mdx))로 .mcstructure로 바꾼다.
 - **Editor 충돌**: 1.21.130에서 지그소 worldgen 폴더가 있는 애드온을 켜면 Editor 도구 대부분이 사라진다(애드온/폴더를 빼면 복구).
 - **.litematic 변환**: Fabric + Litematica + WorldEdit `//schem save` 뒤 Amulet Editor에서 `.mcstructure`로 내보낸다.
 - **버전 차이**: 한 사용자는 json pool BP가 v26에서는 동작했지만 1.21.130에서는 안 됐다. 행동 팩(BP)은 서브팩을 지원하지 않는다(RP만 지원). 지그소의 서브팩 지원은 불명이다.
