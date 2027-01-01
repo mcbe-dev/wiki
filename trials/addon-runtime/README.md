@@ -62,6 +62,10 @@
 
 [Crossgear](crossgear/README.md) 카트에서 직접 변속하고 벽에 막히거나 감속했을 때 자동으로 낮아지는 단수를 확인한다. [주행 기록](results/crossgear.json)과 [Tachplate 수평 속력 측정](results/tachplate.json)을 구분한다.
 
+## emberclock
+
+[경험치 막대 위에 불꽃 표시하기](emberclock/README.md) · [플립북 8조건과 두 판의 캡처](results/emberclock.json) · [네이티브 판독](../../native-notes/addon-runtime/emberclock.md). Windows 정식판 1.26.71.1 로컬 생존에서 실험 기능을 끄고 RP만 사용했다. 왼쪽 판은 레벨이 0에서 123으로 바뀌어도 같은 X에 남았다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

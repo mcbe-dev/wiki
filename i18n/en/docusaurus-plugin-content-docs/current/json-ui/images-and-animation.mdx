@@ -6,6 +6,7 @@ sources:
   - minecraft-changelog-26-70
   - repo-guide
   - bedrock-samples
+  - ms-learn
   - bedrock-wiki
   - private-research
   - netease-mcdocs
@@ -166,6 +167,43 @@ What the engine draws through `"type": "custom"` and `renderer` (item icons, pla
 ## Replaying an animation from a form toggle state `{measured}`
 
 To replay an animation from the start each time a toggle is turned on while a modal form stays open, put the animation control inside a factory cell and decide the cell count from the toggle state. If you pass the vanilla toggle's state (`#custom_toggle_state`, `collection_index` 0) to the `collection_panel` factory as `#collection_length = (#toggle_state * 1)`, a cell is newly created when it turns on, so the alpha animation inside it (`disable_anim_fast_forward`) runs from the start, and when it turns off the cell disappears and returns to the initial state. The control to show in the off state is set separately with `(not #toggle_state)`. Turning the toggle on and off repeatedly with the keyboard replayed it every time (Windows 1.26.70.3, 2026-12-09). The example that picks a pose per slider value cuts `#custom_slider_text` and shows one of the premade poses (dragging could not be measured).
+
+## Emberclock
+
+**To show a single animated flame above the XP bar**, play a vertical PNG strip through the `uv` of an image. [Sources and build instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/emberclock) are available for two resource packs. Neither applies fire or damage to the player.
+
+| At the edge, with the original popup positions | Centered, with a two-line item name |
+| --- | --- |
+| ![Flame to the upper left of the XP bar and an iron sword](/img/rendering/emberclock/edge.png) | ![The actionbar, sword name, flame and level 123 from top to bottom](/img/rendering/emberclock/stack.png) |
+
+- `EmberclockEdge.mcpack` places the icon just outside the upper left corner of the bar. It leaves item names and the actionbar in place.
+- `Emberclock.mcpack` centers it above the level number. It adds 20 UI units below the [item name stack](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L1984-L2089) while the XP bar is visible. It also moves the actionbar 32 UI units higher at all times. With armor equipped and two enchantments, [the three-line name overlapped the actionbar again](/img/rendering/emberclock/three-lines.png). Activate one edition at a time.
+
+This excerpt from the edge pack's `ui/hud_screen.json` patches the [standard XP panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L133-L209). Arrange eight 16×16 frames from top to bottom in a 16×128 image at `textures/ui/emberclock.png`. Use a separate definition like the [vanilla animation](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L6344-L6352), then connect it through the image's `uv`. A zero-width panel keeps the icon out of the parent's `100%c` sum of child widths.
+
+**For a fixed left edge, attach to `empty_progress_bar`.** Its parent also sums the level label's width. With the parent as the anchor, switching from level 0 to 123 moved the icon 36 pixels left. Using the bar itself kept the icon at X=519 and the bar at X=599 at both levels on a 1930×1094 client with a 480×266 GUI.
+
+import Emberclock from '@site/src/examples/Emberclock.mdx';
+
+<Emberclock />
+
+### When the entire sheet shows up
+
+![From left to right, full strip, default orientation, three frame steps, four frames, omitted uv_size and a horizontal strip](/img/rendering/emberclock/lab-3.png)
+
+The comparison used eight side-by-side controls on Windows retail 1.26.71.1 in a fresh local world with experiments off, keyboard and mouse. The [measurement record](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/emberclock.json) lists 29 samples. The [capture directory](https://github.com/mcbe-dev/wiki/tree/main/static/img/rendering/emberclock) contains one comparison for each pose.
+
+| What appeared | What to check |
+| --- | --- |
+| Eight flames in one column | `strip` drew the entire sheet without `uv` or `uv_size`. |
+| A thin slice or a blank | `default` omitted `orientation` on a vertical strip. Set it to `vertical`. |
+| Two flames at once | `count4` divided height 128 into four cells. Set `frame_count` to 8 for a 16-pixel cell. |
+| No visible flame | `noSize` omitted `uv_size`. Supply `[16, 16]` for this example. |
+| Same pose for 1, 16 and 37 | The three `step` cells differed only in `frame_step`. All three matched the horizontal strip in `across` in every sample. |
+
+The [update path](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/emberclock.md) divides the selected texture dimension by the frame count and retains the other UV dimension. The pack requests `fps: 8`. These captures do not measure playback speed.
+
+The centered flame animated at levels 0 and 123. With the [HUD command](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable), `/hud @s hide progress_bar` [hid the flame](/img/rendering/emberclock/hide-xp.png). After `/hud @s reset progress_bar`, running `/hud @s hide hotbar` [left it visible](/img/rendering/emberclock/hide-bar.png). It disappeared in Creative and when F1 hid the HUD. Mobile, touch, remote servers, riding, the locator bar and other HUD packs remain untested.
 
 ## Aseprite sprite animation (the Bedrock Wiki original)
 
