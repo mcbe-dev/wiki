@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const releases = JSON.parse(readFileSync('projects/releases.json', 'utf8'));
-const roots = ['docs/projects', 'i18n/en/docusaurus-plugin-content-docs/current/projects'];
+const roots = ['docs/showcase', 'i18n/en/docusaurus-plugin-content-docs/current/showcase'];
 
 test('every project has a release, a source folder and a listed page in both languages', () => {
   const folders = readdirSync('projects', { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);

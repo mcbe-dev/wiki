@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {dictionary} from "./languages.mjs";
-import {files,screenTitle} from "./ui.mjs";
-import {frame,open,press,rank,read,readRanks} from "./scripts/app.js";
-import {actions,blockTextures,buttonBase,finals,items,movers,neighbour,sizes,slotCount,slots,themes} from "./scripts/layout.js";
+import {files} from "./ui.mjs";
+import {frame,open,press,rank,read,readRanks,steer} from "./scripts/app.js";
+import {actionAt,blockTextures,buttonBase,buttonCount,buttonSlot,fields,filler,items,lead,neighbour,pack,sizes,slotCount,themes} from "./scripts/layout.js";
 import {canMove,create,dayOf,maxExp,modeIds,modes,slide,undo,validGame} from "./scripts/rules.js";
 import {translator} from "./scripts/translate.js";
 
@@ -12,7 +12,7 @@ const t=translator(dictionary,"en_US"),day=86400000,owner={id:"1",name:"Alex"};
 const board=rows=>rows.join(" ").split(/\s+/).map(Number);
 const withBoard=(mode,cells,extra={})=>({...create(mode,1),board:cells,top:Math.max(...cells),...extra});
 const boot=(raw,now=day,ranks=readRanks())=>open(read(raw),t,ranks,owner,now,()=>.5);
-const shown=(app,id,now=day)=>frame(app,now)[slots[id]];
+const shown=(app,id,now=day)=>id==="view" ? frame(app,now).panel : frame(app,now).texts[id];
 const put=(app,cells,extra)=>{ app.data.games[app.data.mode]=withBoard(app.data.mode,cells,extra); };
 const nearlyFull=board(["1 2 1 2","2 1 2 1","1 2 1 2","2 1 3 3"]);
 
@@ -152,9 +152,12 @@ test("panel presses do nothing while the panel is closed",()=>{
   for(const id of ["classic","sound","back","first","second","ok","blocks"]) assert.deepEqual(press(app,id,day),[]);
   assert.equal(JSON.stringify(app.data),before);
 });
-test("every action has its own id and every menu choice is listed",()=>{
-  assert.equal(new Set(actions).size,actions.length);
+test("every button slot leads back to its action in the view that shows it",()=>{
   assert.deepEqual(Object.keys(items.menu),[...modeIds,...themes,"sound","records","resume"]);
+  for(const id of ["U","D","L","R","undo","new","menu","ok"]) assert.equal(actionAt(buttonSlot(id)-buttonBase,"play"),id);
+  for(const [view,all] of Object.entries(items)) for(const id of Object.keys(all))
+    assert.equal(actionAt(buttonSlot(id)-buttonBase,view==="dialog" ? "over" : view),id);
+  assert.equal(actionAt(buttonSlot("classic")-buttonBase,"play"),undefined);
 });
 test("the ranking matches the best score after an undo",()=>{
   const app=boot(undefined);
@@ -189,14 +192,24 @@ test("rankings keep one best row per player",()=>{
   assert.deepEqual(ranks.classic.map(r=>[r.name,r.score]),[["Alex",80],["Sam",60]]);
 });
 
-test("every screen has text for each language and fits the slot name limit",()=>{
+test("every text survives packing into the shared slots in each language",()=>{
+  assert.ok(slotCount<=54);
+  const cut=(name,bytes)=>Buffer.from(name).subarray(0,bytes).toString();
+  const ranks=readRanks(),name="가나다라마바사아자차카타파하가나";
+  for(const mode of modeIds) for(let i=0;i<5;i++) rank(ranks,{id:mode+i,name},{mode,day:mode==="daily" ? dayOf(day) : "",score:3888888+i});
   for(const locale of Object.keys(dictionary)) {
-    const app=open(read(),translator(dictionary,locale),readRanks(),owner,day,()=>.5);
-    for(const view of ["play","menu","records","over","win","restart"]) {
-      app.view=view;
-      for(const [slot,value] of Object.entries(frame(app,day))) {
-        assert.ok(Number(slot)<buttonBase);
-        assert.ok(value===null || (value.length && value.length<64 && !value.includes("undefined")),value);
+    const app=open(read(),translator(dictionary,locale),ranks,owner,day,()=>.5);
+    for(const theme of themes) for(const mode of modeIds) for(const view of ["play","menu","records","over","win","restart"]) {
+      Object.assign(app.data,{theme,mode:"classic"});
+      put(app,board([`${maxExp} 1 2 3`,"0 0 0 0","0 0 0 0","0 0 0 0"]),{score:3888888,moves:1234567,undos:5});
+      Object.assign(app,{view,tab:mode,gain:"+131072"});
+      const image=frame(app,day),names=new Map(pack(image));
+      assert.ok([...names.keys()].every(slot=>slot<slotCount && (slot<buttonBase || slot>=buttonBase+buttonCount)));
+      for(const [id,text] of Object.entries(image.texts)) {
+        const {slot,start,end}=fields[id],whole=names.get(slot);
+        if(id==="sound" && view!=="menu") continue;
+        assert.ok(!text.includes("undefined") && !text.includes(filler) && !text.includes(lead) && whole.length<256,text);
+        assert.equal(cut(whole,end).replaceAll(cut(whole,start),"").replaceAll(filler,""),text,id);
       }
     }
   }
@@ -212,8 +225,62 @@ test("screen definitions only use known slots, templates, textures and keys",()=
   for(const [,key] of text.matchAll(/"text":"pocket2048\.([^"]+)"/g)) assert.ok(dictionary.en_US[key],key);
   if(fs.existsSync(new URL("./build/rp",import.meta.url)))
     for(const [,name] of text.matchAll(/"textures\/(pocket2048\/\w+)"/g)) assert.ok(fs.existsSync(new URL("./build/rp/textures/"+name+".png",import.meta.url)),name);
-  assert.ok(fs.readFileSync(new URL("./scripts/main.js",import.meta.url),"utf8").includes('"'+screenTitle+'"'));
-  for(const id of actions) assert.ok(text.includes('"collection_index":'+(buttonBase+actions.indexOf(id))),id);
+  for(let slot=0;slot<slotCount;slot++) assert.ok(text.includes('"collection_index":'+slot+"}") || text.includes('"collection_index":'+slot+","),slot);
+});
+test("the virtual container screen reads only its own collection",()=>{
+  const ui=files.pocket2048,seen=new Set(),walk=id=>{
+    if(seen.has(id)) return;
+    seen.add(id);
+    const key=Object.keys(ui).find(k=>k.split("@")[0]===id),text=JSON.stringify({[key]:ui[key]});
+    assert.ok(!text.includes('"container_items"'),id);
+    for(const [,next] of text.matchAll(/@pocket2048\.(\w+)/g)) walk(next);
+  };
+  walk("v_overlay");
+  assert.ok(seen.size>50);
+});
+test("a swipe area never overlaps an area of another direction",()=>{
+  const around=[];
+  JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^around\d+$/.test(key)) around.push(value.controls); return value; });
+  assert.equal(around.length,64);
+  for(const controls of around) {
+    const areas=controls.map(control=>{
+      const [[id,{size:[w,h],offset:[x,y]}]]=Object.entries(control);
+      return {dir:id.at(-1),x,y,X:x+w,Y:y+h};
+    });
+    assert.equal(new Set(areas.map(a=>a.dir)).size,4);
+    for(const a of areas) for(const b of areas)
+      assert.ok(a.dir===b.dir || a.X<=b.x || b.X<=a.x || a.Y<=b.y || b.Y<=a.y);
+  }
+});
+test("a swipe starts on the press with a mouse and on the first hover with a finger",()=>{
+  const starts=[];
+  JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^from\d+$/.test(key) && value.ignored) starts.push(value); return value; });
+  const mouse=starts.filter(toggle=>toggle.ignored==="$touch"),touch=starts.filter(toggle=>toggle.ignored==="(not $touch)");
+  assert.equal(mouse.length,68);
+  assert.equal(touch.length,68);
+  assert.ok(mouse.every(toggle=>!toggle.toggle_on_hover && toggle.button_mappings.length===1));
+  assert.ok(touch.every(toggle=>toggle.toggle_on_hover && !toggle.button_mappings.length && !toggle.always_listen_to_input));
+});
+test("a swipe back right after a swipe is ignored and arrow buttons are not",()=>{
+  const session={},swipe=(dir,tick)=>steer(session,["swipe"+dir],tick);
+  assert.deepEqual(swipe("L",100),["L"]);
+  assert.deepEqual(swipe("R",105),[]);
+  assert.deepEqual(swipe("R",106),["R"]);
+  assert.deepEqual(swipe("R",107),["R"]);
+  assert.deepEqual(swipe("U",108),["U"]);
+  assert.deepEqual(steer(session,["D"],109),["D"]);
+});
+test("a swipe that ends on a button moves the tiles once and leaves the button alone",()=>{
+  assert.deepEqual(steer({},["undo","swipeR"],1),["R"]);
+  assert.deepEqual(steer({},["R","swipeR"],1),["R"]);
+  assert.deepEqual(steer({},["undo"],1),["undo"]);
+});
+test("a late swipe cannot press a button of a dialog",()=>{
+  for(const dir of "UDLR") {
+    const index=buttonSlot("swipe"+dir)-buttonBase;
+    assert.equal(actionAt(index,"play"),"swipe"+dir);
+    for(const view of ["over","win","restart"]) assert.equal(actionAt(index,view),undefined);
+  }
 });
 test("every tile value has its own game block",()=>{
   assert.equal(new Set(blockTextures).size,maxExp);
@@ -229,9 +296,8 @@ test("every cell the game can send has an animation",()=>{
       press(app,"LDRUL"[i%5],day);
       if(app.view!=="play") press(app,app.view==="win" ? "first" : "new",day);
       const out=frame(app,day);
-      for(let k=0;k<size*size;k++) for(const [base,ids] of [[movers,mover],[finals,final]]) {
-        if(out[base+k]) assert.ok(ids[out[base+k]],out[base+k]);
-      }
+      for(const code of out.movers.filter(Boolean)) assert.ok(mover[code],code);
+      for(const code of out.finals.filter(Boolean)) assert.ok(final[code],code);
     }
   }
 });

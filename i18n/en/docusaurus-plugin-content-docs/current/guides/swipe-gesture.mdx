@@ -1,0 +1,189 @@
+---
+title: Reading swipe gestures on mobile
+description: Detect the direction of a finger or mouse swipe with JSON UI on a chest or virtual container screen, send it to a script, and filter out returning fingers and overlapping buttons.
+sidebar_position: 30
+sources: [private-research, repo-guide]
+---
+
+JSON UI has no binding that reports the direction of a swipe. This guide tells four directions apart with toggles that remember the starting spot and invisible buttons that react to hover. [Pocket 2048](../showcase/pocket-2048.mdx) uses this method, and the JSON below comes from its built files.
+
+<video controls preload="none" width="100%" aria-label="Swiping the board on a phone to slide the tiles" poster={require('@site/static/img/projects/pocket-2048/touch.jpg').default} src={require('@site/static/video/projects/pocket-2048/touch.webm').default} />
+
+Recorded on an Android phone. The white dot shows where the finger touches the screen.
+
+## When to use it
+
+- Use it when you have replaced a chest or virtual container screen with your own window and want players to swipe a large area, such as a board or a card, in four directions.
+- The script receives one direction after the release. If you need coordinates or speed during the swipe, this method does not fit. The [slider notes](../design/invui/ddui/slider.mdx) compare ways to drag a value.
+- Keep arrow buttons next to it for players and devices that cannot swipe.
+
+To replace a chest screen with your own window and read presses on button slots, start with [Building menu screens from an entity inventory](../design/invui/entity-inventory-ui.mdx#25-a-button-that-reaches-the-script).
+
+## How a mouse and a finger differ
+
+| | Mouse | Finger |
+| --- | --- | --- |
+| When `button.menu_select` fires | On the press | On the release |
+| How to find the starting spot | The toggle that took the press | The first toggle that was hovered |
+| How to detect the release | A button ID sent by a relay button | `button.menu_select` |
+| Moving while held down | Hover follows the cursor | Hover follows the finger |
+
+INP-59 and INP-61 hold the evidence. With only the mouse setup, the end of the previous swipe stays as the starting spot on touch, and the direction is wrong. Build the controls twice and keep one set with `$touch`.
+
+## Structure
+
+1. Split the board into small squares and give each square a starting toggle.
+2. Add one resting toggle that means no square has started. All of them are radio toggles with the same `toggle_name`.
+3. For each starting toggle, surround its square with invisible direction buttons that are visible only while that toggle is on.
+4. Put a container slot button inside the `hover_control` of each direction button. At the release, only the slot button of the hovered direction sends a request.
+5. Turn the resting toggle back on at the release.
+
+### Starting toggle for touch
+
+```json
+"from0": {
+  "type": "toggle",
+  "ignored": "(not $touch)",
+  "size": [ 19, 19 ],
+  "offset": [ 89, 24 ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left",
+  "toggle_name": "pocket2048_from",
+  "radio_toggle_group": true,
+  "toggle_group_forced_index": 0,
+  "toggle_group_default_selected": 68,
+  "toggle_on_hover": true,
+  "consume_hover_events": false,
+  "focus_enabled": false,
+  "button_mappings": [],
+  "bindings": [
+    {
+      "binding_type": "view",
+      "binding_condition": "always",
+      "source_control_name": "from68",
+      "source_property_name": "#toggle_state",
+      "target_property_name": "#visible"
+    }
+  ]
+}
+```
+
+`from68` is the resting toggle. The starting toggles are visible only while it is on, so the first square under the finger turns on and the others disappear. Squares the finger passes later cannot replace the starting spot. The real file also sets display keys such as `checked_control` and `unchecked_control`.
+
+### Resting toggle
+
+```json
+"from68": {
+  "type": "toggle",
+  "size": [ 330, 200 ],
+  "toggle_name": "pocket2048_from",
+  "radio_toggle_group": true,
+  "toggle_group_forced_index": 68,
+  "toggle_group_default_selected": 68,
+  "always_listen_to_input": true,
+  "consume_hover_events": false,
+  "property_bag": { "#toggle_state": true },
+  "button_mappings": [
+    {
+      "ignored": "(not $touch)",
+      "from_button_id": "button.menu_select",
+      "to_button_id": "button.pocket2048_rest",
+      "mapping_type": "global",
+      "consume_event": false
+    },
+    {
+      "ignored": "$touch",
+      "from_button_id": "button.pocket2048_release",
+      "to_button_id": "button.pocket2048_rest",
+      "mapping_type": "global",
+      "consume_event": false
+    }
+  ]
+}
+```
+
+Without `#toggle_state` in the `property_bag`, the starting toggles stayed hidden from the beginning and never turned on (INP-61).
+
+### Direction buttons
+
+```json
+"around27": {
+  "type": "panel",
+  "size": [ 330, 200 ],
+  "visible": false,
+  "controls": [
+    { "n0@pocket2048.area_R": { "size": [ 5, 31 ], "offset": [ 171, 75 ] } },
+    { "n1@pocket2048.area_L": { "size": [ 5, 31 ], "offset": [ 135, 75 ] } },
+    { "n2@pocket2048.area_D": { "size": [ 31, 5 ], "offset": [ 140, 106 ] } },
+    { "n3@pocket2048.area_U": { "size": [ 31, 5 ], "offset": [ 140, 70 ] } }
+  ],
+  "bindings": [
+    {
+      "binding_type": "view",
+      "binding_condition": "always",
+      "source_control_name": "from27",
+      "source_property_name": "#toggle_state",
+      "target_property_name": "#visible"
+    }
+  ]
+}
+```
+
+Place rectangles in all four directions that grow with the distance from the starting square and never overlap. The excerpt shows the innermost ring. Pocket 2048 starts a new ring at 6, 11, 19, 32 and 54 GUI pixels from the edge of the starting square. The first 6 pixels stay empty. Rectangles cannot draw a diagonal border, so the rings approximate one with steps. Small gaps that belong to no direction remain at the corners of the steps.
+
+`area_R` is a button that holds a slot button only in its `hover_control` and `pressed_control`. The slot button takes `button.menu_select` (the relayed ID for a mouse) with a `global` mapping and turns it into `button.container_auto_place_one`.
+
+## Filtering in the script
+
+Give swipes their own container slots, separate from the arrow buttons. The script can then tell a swipe from a button.
+
+```js
+const opposite = { U: "D", D: "U", L: "R", R: "L" }, returnTicks = 5;
+
+function steer(session, ids, tick) {
+  const swiped = ids.find(id => id.startsWith("swipe"));
+  if (!swiped) return ids;
+  const dir = swiped.at(-1), last = session.swipe;
+  if (last && dir === opposite[last.dir] && tick - last.tick <= returnTicks) return [];
+  session.swipe = { dir, tick };
+  return [dir];
+}
+```
+
+`ids` holds the names of the slots pressed in one tick. The function filters two cases.
+
+- **A returning finger**: when the finger grazes the screen on its way back to the next swipe, one more swipe arrives in the opposite direction. Only the exact opposite within 5 ticks of a swipe is ignored.
+- **A button under the release**: a finger fires `button.menu_select` when it lifts. A swipe that starts on the board and ends on the Undo button also presses Undo in the same tick. Other input in a tick with a swipe is dropped.
+
+Arrow buttons are not filtered, so fast alternating presses all arrive.
+
+## Common mistakes
+
+| Symptom | Cause | What to check |
+| --- | --- | --- |
+| On touch, the direction is wrong or one swipe behind | The starting toggle turns on at the release | INP-61. Give the touch toggles `toggle_on_hover` and remove `always_listen_to_input` |
+| Touch does nothing | The resting toggle is off, so the starting toggles stay hidden | The `property_bag` of the resting toggle |
+| With a mouse, the tiles move on the press | `menu_select` fires on the press | The relay button of INP-59. It must always be visible |
+| One more move in the opposite direction | A returning finger | `returnTicks` in `steer`, and the empty distance around the starting square |
+| A button is pressed after a swipe | The finger lifted over it | Dropping other input from the same tick |
+| Presses go missing now and then | The script removes the moved item after every press | INP-60 |
+
+## Measurements
+
+Measured with touches simulated through `adb` on one Android phone with 1.26.71.1 `{measured}`. One GUI pixel covers about 5 screen pixels on this phone.
+
+| Input | Result |
+| --- | --- |
+| A left swipe, then a 60-pixel graze to the right, before filtering | The opposite direction arrived once more in all 4 tries |
+| The same input 4 times and a 200-pixel graze 3 times, after filtering | No opposite move on either the chest or the virtual container screen |
+| 4 swipes alternating left and right, 0.2 seconds apart | All arrived |
+| 3 releases over Undo and 3 over an arrow button | Only the swipe arrived, once each |
+| 12 random slanted swipes | 11 were correct and 1 did not arrive |
+
+With a mouse on Windows 1.26.71.1, all 36 swipes on the virtual container screen had the right direction. iOS, tablets and gamepads were not tested. Lifting the finger over the X button that closes the window was not tested either. Closing does not go through the script, so `steer` cannot stop it.
+
+## Further reading
+
+- [Moving tiles on a board](./tile-motion.mdx)
+- INP-59 to INP-61 in [Input, buttons and toggles](../json-ui/input-buttons-toggles.mdx#reading-swipes-and-fast-presses-on-a-chest-screen)
+- [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) and [app.js](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/scripts/app.js) of Pocket 2048

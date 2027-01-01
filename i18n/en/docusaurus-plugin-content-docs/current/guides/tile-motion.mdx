@@ -1,0 +1,112 @@
+---
+title: Moving tiles on a board
+description: Slide JSON UI tiles from a single text sent by the script, time merges and new tiles to follow the slide, and replay the animations from the start on every move.
+sidebar_position: 31
+sources: [private-research, repo-guide]
+---
+
+A script can change the text in a slot, but it cannot send a position for every frame. In this guide the script sends one text per move that says what goes where, and animations in the resource pack change the position and size. [Pocket 2048](../showcase/pocket-2048.mdx) uses this method, and the JSON below comes from its built 4x4 board.
+
+<video controls preload="none" width="100%" aria-label="Tiles sliding and merging" poster={require('@site/static/img/projects/pocket-2048/touch.jpg').default} src={require('@site/static/video/projects/pocket-2048/touch.webm').default} />
+
+## When to use it
+
+- Use it on screens where the start and end of each movement are known in advance, such as puzzle boards, cards and sorted lists.
+- The number of distances must be small, because each direction and distance needs its own animation. A 4x4 board needs 12: three distances in four directions.
+- It does not fit elements that follow a finger in real time.
+
+## Two layers
+
+Draw the board twice in the same place.
+
+| Layer | What it draws | On a move |
+| --- | --- | --- |
+| Moving layer | Old values at their old positions | Slides to the destination, then disappears |
+| Result layer (on top) | New values at their new positions | Stays hidden until the slide ends, then appears |
+
+When two 2s merge, both 2s of the moving layer meet at the same position. At their arrival, the 4 of the result layer appears, grows and shrinks back. No control has to change its value while it moves.
+
+## The text to send
+
+One slot item name holds the values of both layers. The moving layer takes 5 bytes and the result layer takes the rest.
+
+```text
+L2a1~M0a2
+```
+
+| Part | Example | Meaning |
+| --- | --- | --- |
+| Movement | `L2` | 2 cells to the left. `S0` stays in place |
+| Mark | `a` | Alternates between `a` and `b` on every move |
+| Value | `1` | 2 to the power of 1, which is 2 |
+| Filler | `~` | Pads the moving layer to 5 bytes |
+| Result | `M0` | Merged. `N0` is unchanged, `P0` is a new tile, `G0` is a new best tile of 128 or higher |
+
+Without the mark, the animation does not replay when the same text comes twice. The text has to change before the factory creates the control again, and the animations of the new control start from the beginning (ANI-37). Turning `#visible` off and on does not restart them. [Animation replay](../design/invui/entity-inventory-ui.mdx#82-animation-replay) shows the whole factory that picks a control from the text.
+
+## Timing
+
+Both layers start from the same text at the same time. The result layer waits for the length of the slide with an animation that changes nothing, then continues with `next`.
+
+```json
+"slide4L2": { "anim_type": "offset", "from": [ 0, 0 ], "to": [ -74, 0 ], "duration": 0.11, "easing": "out_cubic" },
+"leave": { "anim_type": "alpha", "from": 1, "to": 1, "duration": 0.16, "easing": "linear", "next": "@pocket2048.gone" },
+"gone": { "anim_type": "alpha", "from": 0, "to": 0, "duration": 0.01, "easing": "linear" },
+
+"appear": { "anim_type": "alpha", "from": 0, "to": 0, "duration": 0.11, "easing": "linear", "next": "@pocket2048.shown" },
+"shown": { "anim_type": "alpha", "from": 1, "to": 1, "duration": 0.01, "easing": "linear" },
+"pop4": { "anim_type": "size", "from": [ 35, 35 ], "to": [ 35, 35 ], "duration": 0.11, "easing": "linear", "next": "@pocket2048.pop_up4" },
+"pop_up4": { "anim_type": "size", "from": [ 35, 35 ], "to": [ 41, 41 ], "duration": 0.06, "easing": "out_cubic", "next": "@pocket2048.pop_down4" },
+"pop_down4": { "anim_type": "size", "from": [ 41, 41 ], "to": [ 35, 35 ], "duration": 0.09, "easing": "in_out_sine" }
+```
+
+| Time | Moving layer | Result layer |
+| ---: | --- | --- |
+| 0 s | Starts to slide | Hidden |
+| 0.11 s | Arrives | Appears, and merged tiles start to grow |
+| 0.16 s | Disappears | Still growing |
+| 0.26 s | | Back to its normal size |
+
+The moving layer stays 0.05 seconds after it arrives, so no frame is empty while the layers change over. New tiles wait for the same time and then grow with `out_back`. When a direction is blocked, the tiles move 3 pixels that way and come back.
+
+Give the tile image both animations. Anchor it at `center` so that it keeps its middle while the size changes.
+
+```json
+"mover_tile": {
+  "type": "image",
+  "size": [ 35, 35 ],
+  "anchor_from": "center",
+  "anchor_to": "center",
+  "texture": "$tile",
+  "disable_anim_fast_forward": true,
+  "anims": [ "@pocket2048.slide4L2", "@pocket2048.leave" ]
+}
+```
+
+## Common mistakes
+
+| Symptom | Cause | What to check |
+| --- | --- | --- |
+| Tiles stop sliding from the second move on | The text in the slot did not change | Alternate the marks `a` and `b` (ANI-37) |
+| A merged tile shows a wrong number for a moment | Bindings reach a new control late | Make one definition with a fixed picture per value (BND-07) |
+| The board is empty when the screen opens | A factory inside a board made by another factory creates no cells from the first data | Change an unused slot for a few ticks after opening (COL-51) |
+| Tiles move again when only the score changes | The score and the tiles share one text | Give each effect its own slot or its own part of the text |
+| The whole board flickers when a slot changes | Hidden vanilla slots are drawn for one frame | [Flicker and the empty grid](../design/invui/entity-inventory-ui.mdx#83-flicker-and-the-empty-grid) |
+
+## Connecting it to input
+
+The next input can arrive during the 0.26 seconds in which tiles move. Pocket 2048 queues up to four directions and handles one per tick. It does not wait for the animation, so with fast swipes the new text cuts off the previous movement and draws the next move at once. The script finishes the rules first, so the values on the board stay correct even when an effect is cut off.
+
+## How to check
+
+- Swipe twice in the same direction and see that the tiles slide both times.
+- Step through a screen recording frame by frame and look for a frame without a tile.
+- The tests of Pocket 2048 check that every text the script can send has a control ([game.test.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/game.test.mjs)). A text without one shows an empty cell.
+
+Checked on Windows 1.26.71.1 and Android 1.26.71.1 on chest and virtual container screens `{measured}`. iOS was not tested.
+
+## Further reading
+
+- [Reading swipe gestures on mobile](./swipe-gesture.mdx)
+- [Images and animation](../json-ui/images-and-animation.mdx)
+- [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/pocket-2048/ui.mjs) of Pocket 2048: the generator that makes the definitions for every board size and value

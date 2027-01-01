@@ -1,5 +1,5 @@
 import {canMove,create,daySeed,dayOf,modeIds,modes,slide,undo,validGame} from "./rules.js";
-import {blockTextures,finals,items,movers,neighbour,slots,themes} from "./layout.js";
+import {blockTextures,items,neighbour,panelOf,themes} from "./layout.js";
 
 const noteMs=3500;
 const sounds={L:"slide",R:"slide",U:"slide",D:"slide"};
@@ -91,7 +91,6 @@ function show(app,view) {
   app.view=view;
   app.cursor=starts[view]?.(app) ?? "";
 }
-const panelOf=view=>["over","win","restart"].includes(view) ? "dialog" : view;
 
 function play(app,dir,now) {
   const game=current(app),{data}=app,size=modes[game.mode].size;
@@ -179,6 +178,16 @@ function choose(app,id,now) {
   if(id==="first") return restart(app,now);
   return current(app).undos ? back(app,now) : toMenu(app);
 }
+const opposite={U:"D",D:"U",L:"R",R:"L"},returnTicks=5;
+// A finger that lifts over a button after a swipe also presses that button in the same tick.
+export function steer(session,ids,tick) {
+  const swiped=ids.find(id=>id.startsWith("swipe"));
+  if(!swiped) return ids;
+  const dir=swiped.at(-1),last=session.swipe;
+  if(last && dir===opposite[last.dir] && tick-last.tick<=returnTicks) return [];
+  session.swipe={dir,tick};
+  return [dir];
+}
 export function press(app,id,now) {
   const panel=items[panelOf(app.view)];
   if(id==="undo") return app.view==="play" || app.view==="over" ? back(app,now) : [];
@@ -198,15 +207,9 @@ export function press(app,id,now) {
 const group=n=>String(n).replace(/\B(?=(\d{3})+$)/g,",");
 export function frame(app,now) {
   const {data,t,view,parity}=app,game=current(app),{size,goal}=modes[game.mode],panel=panelOf(view);
-  const out={};
-  const set=(id,value)=>{ out[slots[id]]=value===null ? null : String(value); };
-  const side="ab"[parity];
-  for(let i=0;i<25;i++) {
-    for(const [base,list] of [[movers,app.cells.movers],[finals,app.cells.finals]]) {
-      const cell=list[i];
-      out[base+i]=cell ? cell[0]+cell[1]+side+cell[2] : null;
-    }
-  }
+  const texts={};
+  const set=(id,value)=>{ if(value!==null) texts[id]=String(value); };
+  const side="ab"[parity],code=cell=>cell ? cell[0]+cell[1]+side+cell[2] : null;
   const target=game.top>=goal ? Math.min(17,game.top+1) : goal,high=best(app);
   set("size",data.theme+size);
   set("score",group(game.score));
@@ -249,5 +252,5 @@ export function frame(app,now) {
     set("actA",t({over:"act.new",win:"act.go",restart:"act.new"}[view]));
     set("actB",view==="over" && game.undos ? t("act.undo",game.undos) : t({over:"act.menu",win:"act.new",restart:"act.cancel"}[view]));
   }
-  return out;
+  return {panel,texts,movers:app.cells.movers.map(code),finals:app.cells.finals.map(code)};
 }

@@ -13,6 +13,7 @@ const topics = [
     'json-ui/modifying-vanilla',
     'json-ui/screen-hosts-and-data',
     'json-ui/input-buttons-toggles',
+    'guides/swipe-gesture',
     'design/pack-ui-traces',
     'design/pack-ui-patterns',
     'design/ui-framework',
@@ -28,6 +29,7 @@ const topics = [
     'design/json-ui-performance/catalog-lab',
   ]],
   ['json-ui/motion', '이미지와 화면 전환', 8, [
+    'guides/tile-motion',
     'json-ui/images-and-animation',
     'design/json-ui-performance/motion-lab',
   ]],
