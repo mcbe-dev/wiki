@@ -39,7 +39,7 @@ export function rank(ranks,player,game) {
 
 export function open(data,t,ranks,player,now,random=Math.random) {
   const app={data,t,ranks,player,random,view:"play",cursor:"",parity:0,gain:"",gainSide:0,note:"",noteUntil:0,tab:data.mode,
-    cells:null,ranked:false};
+    cells:null,ranked:false,hint:true};
   enter(app,data.mode,now);
   if(!Object.values(data.stats).some(s=>s.moves)) say(app,"hint",now,15000);
   return app;
@@ -97,6 +97,7 @@ function play(app,dir,now) {
   const game=current(app),{data}=app,size=modes[game.mode].size;
   const move=slide(game,dir);
   app.parity^=1;
+  app.hint=false;
   if(!move) {
     app.cells={movers:game.board.map(()=>null),finals:game.board.map(v=>v ? [dir.toLowerCase(),0,v] : null)};
     return ["blocked"];
@@ -217,6 +218,7 @@ export function frame(app,now) {
   set("goal",2**target);
   set("bar",100-Math.round(game.top/target*100));
   set("undos",game.undos);
+  set("hint",app.hint && view==="play" ? 1 : null);
   set("note",now<app.noteUntil ? app.note : game.mode==="daily" ? t("note.day",game.day) : t("note.moves",group(game.moves)));
   set("view",panel);
   set("cursor",app.cursor || "none");

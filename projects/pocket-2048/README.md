@@ -33,6 +33,7 @@
 | `scripts/rules.js` | 2048 규칙. Minecraft API를 쓰지 않는다 |
 | `scripts/app.js` | 화면 상태와 버튼 처리. 칸마다 보낼 글자를 만든다 |
 | `scripts/layout.js` | 스크립트와 JSON UI가 함께 쓰는 칸 번호와 버튼 위치 |
+| `scripts/swipe.js` | 끌면서 지나간 칸으로 방향을 정한다 |
 | `scripts/main.js` | 엔티티 상자, 입력, 저장, 소리 |
 | `ui.mjs` | JSON UI를 만든다 |
 | `art.mjs` | 타일, 버튼, 아이콘을 그린다. 블록 타일은 테두리와 숫자만 그리고, 블록은 `scripts/layout.js`의 바닐라 텍스처 경로로 불러온다 |

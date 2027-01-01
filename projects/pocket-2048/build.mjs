@@ -8,7 +8,7 @@ import {writeUI} from "./ui.mjs";
 import {level} from "../starwell/world.mjs";
 
 process.chdir(fileURLToPath(new URL(".",import.meta.url)));
-export const version=[1,1,0];
+export const version=[1,2,0];
 const base="Pocket2048-"+version.join(".");
 const uuid={bp:"00b4b9d8-ad2f-4e88-b0a9-737da06cdee1",rp:"372be40a-8641-4d63-8b85-ed2d0055ed43",starter:"22fc22e9-f4cd-4764-949d-be05531a554f"};
 const script={module_name:"@minecraft/server",version:"2.12.0"};
@@ -40,6 +40,10 @@ write("bp/items/console.json",{format_version:"1.21.90","minecraft:item":{
 write("bp/items/label.json",{format_version:"1.21.90","minecraft:item":{
   description:{identifier:"pocket2048:label",menu_category:{category:"none"}},
   components:{"minecraft:icon":"pocket2048_console","minecraft:max_stack_size":1}
+}});
+write("bp/items/drag.json",{format_version:"1.21.90","minecraft:item":{
+  description:{identifier:"pocket2048:drag",menu_category:{category:"none"}},
+  components:{"minecraft:icon":"pocket2048_console","minecraft:max_stack_size":64}
 }});
 write("bp/recipes/console.json",{format_version:"1.20.10","minecraft:recipe_shaped":{
   description:{identifier:"pocket2048:console"},tags:["crafting_table"],

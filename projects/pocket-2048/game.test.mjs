@@ -6,6 +6,7 @@ import {files,screenTitle} from "./ui.mjs";
 import {frame,open,press,rank,read,readRanks} from "./scripts/app.js";
 import {actions,blockTextures,buttonBase,finals,items,movers,neighbour,sizes,slotCount,slots,themes} from "./scripts/layout.js";
 import {canMove,create,dayOf,maxExp,modeIds,modes,slide,undo,validGame} from "./scripts/rules.js";
+import {cross,heading,stale,touch} from "./scripts/swipe.js";
 import {translator} from "./scripts/translate.js";
 
 const t=translator(dictionary,"en_US"),day=86400000,owner={id:"1",name:"Alex"};
@@ -214,6 +215,22 @@ test("screen definitions only use known slots, templates, textures and keys",()=
     for(const [,name] of text.matchAll(/"textures\/(pocket2048\/\w+)"/g)) assert.ok(fs.existsSync(new URL("./build/rp/textures/"+name+".png",import.meta.url)),name);
   assert.ok(fs.readFileSync(new URL("./scripts/main.js",import.meta.url),"utf8").includes('"'+screenTitle+'"'));
   for(const id of actions) assert.ok(text.includes('"collection_index":'+(buttonBase+actions.indexOf(id))),id);
+});
+test("a drag moves toward the axis it covers most",()=>{
+  const after=(start,cells,wait=0)=>{
+    const trail=touch(start,0);
+    if(cells.length) cross(trail,cells,1);
+    return heading(trail,1+wait);
+  };
+  assert.deepEqual([[7,[8,9]],[10,[9,8]],[1,[7,13]],[31,[25,19]],[7,[15]]].map(([start,cells])=>after(start,cells)),["R","L","D","U","R"]);
+  assert.equal(after(7,[8]),null);
+  assert.equal(after(7,[8],3),"R");
+  assert.equal(after(7,[14],3),null);
+  assert.equal(after(7,[],3),null);
+});
+test("a press that goes nowhere is dropped",()=>{
+  assert.ok(!stale(touch(7,0),10));
+  assert.ok(stale(touch(7,0),11));
 });
 test("every tile value has its own game block",()=>{
   assert.equal(new Set(blockTextures).size,maxExp);

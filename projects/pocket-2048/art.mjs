@@ -217,28 +217,30 @@ const flip=(rows,x,y)=>(y ? [...rows].reverse() : rows).map(row=>x ? [...row].re
 icons.down=flip(icons.up,false,true);
 icons.right=flip(icons.left,true,false);
 
-const console16=[
-  "................",
-  "..oooooooooooo..",
-  ".owwwwwwwwwwwwo.",
-  ".owkkkkkkkkkkwo.",
-  ".owkaaakbbbkkwo.",
-  ".owkaaakbbbkkwo.",
-  ".owkaaakbbbkkwo.",
-  ".owkkkkkkkkkkwo.",
-  ".owkcccAAAAkkwo.",
-  ".owkcccAAAAkkwo.",
-  ".owkkkkkkkkkkwo.",
-  ".owwwwwwwwwwwwo.",
-  ".owgwwwwwwrwwwo.",
-  ".ogggwwwwrrrwso.",
-  ".osgsssssssssso.",
-  "..oooooooooooo.."
+const cardDigits=[
+  ".####...####..##..##..####.",
+  "######.######.##..##.######",
+  "##..##.##..##.##..##.##..##",
+  "....##.##..##.##..##.##..##",
+  "....##.##..##.##..##.##..##",
+  "...###.##..##.######..####.",
+  "..###..##..##.######.######",
+  ".###...##..##.....##.##..##",
+  "###....##..##.....##.##..##",
+  "##.....##..##.....##.##..##",
+  "######.######.....##.######",
+  "######..####......##..####."
 ];
-const ink={o:"1e1e1f",w:"d0d1d5",s:"8c8d90",k:"242426",a:"e1b922",b:"bd6429",c:"ce2727",A:"387e24",g:"48494a",r:"c93636"};
-export function launcher() {
-  const image=canvas(16,16);
-  console16.forEach((row,y)=>[...row].forEach((c,x)=>{ if(ink[c]) image.set(x,y,hex(ink[c])); }));
+export function card() {
+  const image=canvas(32,32),gold=hex("edc22e"),{rect,set}=image;
+  rect(1,0,30,32,gold);
+  rect(0,1,32,30,gold);
+  rect(2,0,28,1,lighter(gold,.3));
+  rect(1,30,30,1,darker(gold,.16));
+  rect(2,31,28,1,darker(gold,.28));
+  const text=(dy,c)=>cardDigits.forEach((row,y)=>[...row].forEach((bit,x)=>{ if(bit==="#") set(2+x,9+y+dy,c); }));
+  text(1,darker(gold,.22));
+  text(0,hex("f9f6f2"));
   return image;
 }
 export function packIcon() {
@@ -263,6 +265,6 @@ export function drawAll() {
   for(const kind of buttonKinds) for(const state of ["rest","hover","press"]) write(kind+"_"+state,face(kind,state));
   for(const [name,colors] of Object.entries(sheets)) write(name,sheet(...colors));
   write("ring",outline("ffffff"));
-  write("console",launcher());
+  write("console",card());
   for(const kind of ["bp","rp"]) fs.writeFileSync(new URL("./build/"+kind+"/pack_icon.png",import.meta.url),encode(packIcon()));
 }

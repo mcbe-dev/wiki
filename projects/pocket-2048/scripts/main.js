@@ -1,10 +1,12 @@
 import {ItemStack,system,world} from "@minecraft/server";
 import dictionary from "./dictionary.js";
 import {frame,open,press,read,readRanks,submit} from "./app.js";
-import {actions,buttonBase,slots} from "./layout.js";
+import {actions,buttonBase,dragBase,dragCells,slots} from "./layout.js";
+import {cross,heading,stale,touch} from "./swipe.js";
 import {translator} from "./translate.js";
 
-const launcher="pocket2048:console",label="pocket2048:label",box="pocket2048:screen";
+const launcher="pocket2048:console",label="pocket2048:label",drag="pocket2048:drag",box="pocket2048:screen";
+const internal=[label,drag],dragStock=32;
 const screenTitle="§b§p§2§0§4§8";
 const saveKey="pocket2048:save",rankKey="pocket2048:ranks";
 const stock=32;
@@ -40,10 +42,11 @@ function owe(id,count) {
   if(count) owed.set(id,count);
   else owed.delete(id);
 }
+const cursorOf=player=>player.getComponent("minecraft:cursor_inventory");
 function purge(player) {
-  const container=bag(player),cursor=player.getComponent("minecraft:cursor_inventory");
-  slotsOf(container).forEach((slot,i)=>{ if(slot.hasItem() && slot.typeId===label) container.setItem(i); });
-  if(cursor?.item?.typeId===label) cursor.clear();
+  const container=bag(player),cursor=cursorOf(player);
+  slotsOf(container).forEach((slot,i)=>{ if(slot.hasItem() && internal.includes(slot.typeId)) container.setItem(i); });
+  if(!sessions.get(player.id)?.opened && internal.includes(cursor?.item?.typeId)) cursor.clear();
 }
 
 function write(container,slot,value) {
@@ -69,8 +72,8 @@ function pulse(session) {
 function giveBack({box,player,shown}) {
   const container=bag(box);
   slotsOf(container).forEach((slot,i)=>{
-    if(!slot.hasItem() || slot.typeId===label) return;
-    const item=slot.getItem(),own=i>=buttonBase && item.typeId===launcher ? Math.min(stock,item.amount) : 0;
+    if(!slot.hasItem() || internal.includes(slot.typeId)) return;
+    const item=slot.getItem(),own=i>=buttonBase && i<dragBase && item.typeId===launcher ? Math.min(stock,item.amount) : 0;
     if(own===item.amount) return;
     if(own) slot.amount=own;
     else {
@@ -96,6 +99,36 @@ function collect(session) {
   const {player}=session,pressed=clicks(session);
   if(pressed.length) owe(player.id,(owed.get(player.id) ?? 0)+take(player,pressed.length,session.held));
   return pressed;
+}
+// A press swaps the cursor stack with a cell only when their names differ, and a drag then leaves one item in every cell it enters.
+function deal(session) {
+  const container=bag(session.box),item=new ItemStack(drag,dragStock);
+  session.tag=cursorOf(session.player)?.item?.nameTag==="a" ? "b" : "a";
+  item.nameTag=session.tag;
+  for(let i=0;i<dragCells;i++) container.setItem(dragBase+i,item);
+  session.amounts=Array(dragCells).fill(dragStock);
+  session.trail=null;
+}
+function swiped(session) {
+  const container=bag(session.box),now=system.currentTick,entered=[];
+  for(let i=0;i<dragCells;i++) {
+    const item=container.getItem(dragBase+i),amount=item?.amount ?? 0;
+    if(item && item.nameTag!==session.tag) session.trail??=touch(i,now);
+    else if(amount!==session.amounts[i]) {
+      session.amounts[i]=amount;
+      entered.push(i);
+    }
+  }
+  if(!session.trail) {
+    if(!entered.length) return null;
+    session.app.hint=false;
+    deal(session);
+    return null;
+  }
+  if(entered.length) cross(session.trail,entered,now);
+  const dir=heading(session.trail,now);
+  if(dir || stale(session.trail,now)) deal(session);
+  return dir;
 }
 function save(session) {
   const {player,app}=session;
@@ -164,6 +197,8 @@ function update(player) {
   const pressed=collect(session);
   session.held=census(bag(player));
   if(!session.opened) return;
+  const dir=swiped(session);
+  if(dir && session.app.view==="play") pressed.push(dir);
   session.queue=[...session.queue,...pressed].slice(0,queueLimit);
   const id=session.queue.shift();
   if(id) {
@@ -194,7 +229,7 @@ world.afterEvents.entityLoad.subscribe(({entity})=>{
 });
 world.afterEvents.entitySpawn.subscribe(({entity})=>{
   if(!entity.isValid || entity.typeId!=="minecraft:item") return;
-  if(entity.getComponent("minecraft:item")?.itemStack.typeId===label) entity.remove();
+  if(internal.includes(entity.getComponent("minecraft:item")?.itemStack.typeId)) entity.remove();
 });
 // Killing the box with a command drops the console stacks of its button slots.
 function clearDrops(dimension,location) {
@@ -221,6 +256,7 @@ world.afterEvents.entityContainerOpened.subscribe(({entity,openSource})=>{
   if(session?.box.id!==entity.id) return;
   session.opened=true;
   session.openedAt=system.currentTick;
+  deal(session);
   session.app=open(session.app.data,translator(dictionary,session.player.clientSystemInfo.locale),ranks,session.owner,Date.now());
   paint(session);
 });

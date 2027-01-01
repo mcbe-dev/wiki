@@ -1,3 +1,5 @@
+import {columns} from "./swipe.js";
+
 export const windowSize=[330,200];
 export const boardAt=[89,24];
 export const boardSize=152;
@@ -12,7 +14,7 @@ const ids=["size","score","best","gain","label","goal","bar","undos","note","vie
   "title","lineA","lineB","actA","actB","tile",
   "name0","name1","name2","name3","info0","info1","info2","info3","active","sound","theme",
   "stat0","stat1","stat2","stat3","stat4","stat5",
-  "who0","who1","who2","who3","who4","rank0","rank1","rank2","rank3","rank4","tab","gainSide","block","pulse"];
+  "who0","who1","who2","who3","who4","rank0","rank1","rank2","rank3","rank4","tab","gainSide","block","hint","pulse"];
 export const movers=0;
 export const finals=25;
 export const slots=Object.fromEntries(ids.map((id,i)=>[id,50+i]));
@@ -33,7 +35,9 @@ export const items={
 export const actions=["U","D","L","R","undo","new","menu","ok",...Object.values(items).flatMap(v=>Object.keys(v))];
 export const buttonBase=50+ids.length;
 export const buttonSlot=id=>buttonBase+actions.indexOf(id);
-export const slotCount=buttonBase+actions.length;
+export const dragBase=buttonBase+actions.length;
+export const dragCells=columns*columns;
+export const slotCount=dragBase+dragCells;
 
 export function neighbour(view,from,dir) {
   const all=items[view],[x,y,w,h]=all[from];

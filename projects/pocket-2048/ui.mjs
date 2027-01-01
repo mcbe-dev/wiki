@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import {maxExp} from "./scripts/rules.js";
-import {blockTextures,boardAt,boardSize,buttonSlot,cellOf,finals,items,movers,sizes,slots,themes,windowSize} from "./scripts/layout.js";
+import {columns} from "./scripts/swipe.js";
+import {blockTextures,boardAt,boardSize,buttonSlot,cellOf,dragBase,dragCells,finals,items,movers,sizes,slots,themes,windowSize} from "./scripts/layout.js";
 
 const ns="pocket2048";
 export const screenTitle="§b§p§2§0§4§8";
@@ -144,11 +145,14 @@ function pad(x,y,keys) {
     return press(dir,x+a*side,y+b*side,side-1,side-1,raised("general",side-1,side-1,iconFace(name,side-1,side-1,w,h,ink)),keys ? [arrowKeys[dir]] : []);
   });
 }
-function edge(dir,x,y,w,h) {
-  const [name,iw,ih]=arrows[dir];
-  return press(dir,boardX+x,boardY+y,w,h,state=>state==="rest" ? [] : [box(white,0,0,w,h,1,state==="press" ? .16 : .07),
-    art(name,...centred(w,h,iw,ih),iw,ih,2,{alpha:.8})],[],14);
-}
+const dragStep=Math.floor(boardSize/columns);
+const dragCell=i=>cell(dragBase+i,boardX+1+i%columns*dragStep,boardY+1+Math.floor(i/columns)*dragStep,dragStep,dragStep,{
+  type:"button",...place(0,0,dragStep,dragStep,1),focus_enabled:false,default_control:"a",hover_control:"a",pressed_control:"a",
+  bindings:[{binding_type:"collection_details",binding_collection_name:"container_items"}],
+  button_mappings:[{from_button_id:"button.menu_select",to_button_id:"button.container_take_half_place_one",mapping_type:"pressed"},
+    ...["shape_drawing","container_slot_hovered"].map(id=>({to_button_id:"button."+id,mapping_type:"pressed"}))],
+  controls:[{a:{type:"panel",size:full}}]
+},14);
 const stat=(id,x,y,title,color=white)=>[plate("well",x,y,77,31,2),label(ns+"."+title,x,y+5,77,{color:dim,scale:.75}),
   live(id,x,y+15,77,{color,scale:1.15})];
 const progress=(x,y,w)=>[box([.1,.1,.105],x,y,w,3,4),cell(slots.bar,x,y,w,3,{type:"image",texture:"textures/ui/White",color:gold,size:[w,3],...corner,
@@ -173,7 +177,8 @@ const play=[
   ...pad(6,96,true),...pad(247,96,false),
   press("ok",0,0,1,1,()=>[],["menu_ok"]),
   swap("size","board",Object.fromEntries(themes.flatMap(id=>sizes.map(s=>[id+s,"board_"+id+s]))),boardX,boardY,boardSize,boardSize,3),
-  edge("U",0,0,boardSize,38),edge("D",0,boardSize-38,boardSize,38),edge("L",0,38,50,boardSize-76),edge("R",boardSize-50,38,50,boardSize-76),
+  ...Array.from({length:dragCells},(_,i)=>dragCell(i)),
+  when("hint",1,boardX+6,boardY+Math.floor(boardSize/2)-10,boardSize-12,20,[box([.07,.07,.075],0,0,boardSize-12,20,1,.9),label(ns+".drag",0,6,boardSize-12,{scale:.8,layer:2})],15),
   live("note",60,181,210,{color:soft,scale:.85})
 ];
 
