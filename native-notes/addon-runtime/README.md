@@ -121,6 +121,10 @@
 
 [RouteBadge](routebadge.md) 보관함 화면 분기와 같은 번역을 쓰는 다른 키의 구별
 
+## hearthpin
+
+[Hearthpin](hearthpin.md) traces the client bearing test and the dedicated server registration branch. It compares initial visibility with the first received marker and bar crop.
+
 ## join-warning
 
 `%multiplayer.packErrors`는 `15084E0E0`에 있다. `147683B10` 안의 `147683F73–147683F8B`에서 포인터 +150이 있고 `142EDC410`이 참일 때 경고를 구성한다. `147683FDC`의 `realms` 분기와 `147684032`의 표준 메시지는 구분된다. `142EDC430–142EDC447`에서 항목 +78/+80의 범위가 비지 않았거나, 두 번째 목록의 `142EDC4D0–142EDC4DE`에서 범위가 비지 않으면 참일 수 있다. 이 지점만으로 문제가 된 팩 이름을 특정할 수 없다. 팩을 빼고 저장한 대조군에서도 경고를 받았으므로 경고 유무만으로 팩의 활성화나 적용 실패를 판정하지 않았다.

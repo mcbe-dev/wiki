@@ -94,6 +94,10 @@
 
 [RouteBadge](routebadge/README.md) 같은 번역 제목의 보관함에서 원문 키로 안내를 가르는 [호환성 대조](results/routebadge.json)
 
+## hearthpin
+
+[Hearthpin](hearthpin/README.md)으로 좌표 세 곳을 기억한다. [기록](results/hearthpin.json)에서 전용 서버 재접속, 시선과 경험치, 두 팩의 한도와 등록 순서를 대조한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
