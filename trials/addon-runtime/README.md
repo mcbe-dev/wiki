@@ -90,6 +90,10 @@
 
 [Signalbox](signalbox/README.md) 열린 보관함에서 레드스톤 신호로 내용물 교환과 창 닫힘 조건을 대조한 [기록](results/signalbox.json)
 
+## routebadge
+
+[RouteBadge](routebadge/README.md) 같은 번역 제목의 보관함에서 원문 키로 안내를 가르는 [호환성 대조](results/routebadge.json)
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
