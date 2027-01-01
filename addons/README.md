@@ -11,6 +11,7 @@
 | [catalog-lab/](./catalog-lab/) | `docs/design/json-ui-performance/catalog-lab.mdx` |
 | [clockwork-bird/](./clockwork-bird/) | `docs/design/clockwork-bird.mdx` |
 | [collection-view-order/](./collection-view-order/) | `docs/design/json-ui-performance/collection-view-order.mdx` |
+| [combat-overlay/](./combat-overlay/README.md) | `docs/rendering/entity-overlay.mdx` |
 | [container-button-probes/](./container-button-probes/) | `docs/design/invui/container-button-scope.mdx` |
 | [custom-fluid/](./custom-fluid/README.md) | `docs/content/custom-fluids.mdx` · `native-notes/custom-fluid.md` |
 | [entity-2048/](./entity-2048/) | `docs/design/invui/entity-inventory-ui.mdx` |

@@ -1,0 +1,108 @@
+---
+title: Drawing hitboxes, health and distance over entities
+description: How a resource pack alone draws the collision box, health, camera-to-box distance and an FPS number over vanilla mobs and players, with measured values, box sizes per state and the HUD doll
+sidebar_position: 5.82
+sources: [private-research, bedrock-samples]
+---
+
+# Drawing hitboxes, health and distance over entities
+
+Extra geometry and render controllers on a client entity can draw a mob's state in the world without scripts. Every value comes from client Molang queries.
+
+![First person. The zombie on the left is 2.8 blocks away, so its box is green. The baby cow on the right is 3.1 blocks away, so its box is white. The numbers are health, distance and FPS from top to bottom](/img/rendering/entity-overlay/first-person.png)
+
+<AddonDownload id="combat-overlay" />
+
+| Display | Source | Comparison |
+| --- | --- | --- |
+| Hitbox | Collision box size written down per mob, `query.body_y_rotation` | A box drawn with the width and height from `entity.getAABB()` stayed on the world axes whatever way the body faced |
+| Health | `query.health` | Equal to the script value on a cow, a zombie and the local player, also when read after damage |
+| Distance | `query.distance_from_camera`, `query.rotation_to_camera` | In first person, within 0.1 blocks of the eye-to-box distance measured by script (2.82 to 4.07 blocks, 6 readings) |
+| FPS | `query.average_frame_time` | Inside the range PresentMon measured over 4 seconds in all three runs (shown 43, 56, 66; ranges 43 to 48, 53 to 70, 64 to 75) |
+
+`{measured}` Windows release 1.26.71.1, local world, one player, experiments off, 2027-01-01. The health of other players and dedicated servers were not tested. A value the server does not send to the client cannot be drawn.
+
+## Hitbox
+
+The example does not use a query for the collision box size. Take the size from `minecraft:collision_box` in the behavior pack and write it down per mob. The size changes with state, so list each state.
+
+| Target | Width x height |
+| --- | --- |
+| Player | 0.6 x 1.8, sneaking 0.6 x 1.49 |
+| Zombie | 0.6 x 1.9, baby 0.49 x 0.98 |
+| Cow | 0.9 x 1.3, baby 0.45 x 0.65 |
+
+`{measured}` Read with `entity.getAABB()`. Swimming, gliding and sleeping players were not measured.
+
+Make each of the 12 edges a thin cube of its own, and set its position and length in an animation. Stretching a single box also stretches the line width. These lines go into the zombie's `pre_animation`.
+
+```json
+{
+  "pre_animation": [
+    "v.co_bw = q.is_baby ? 0.49 : 0.6; v.co_bh = q.is_baby ? 0.98 : 1.9; v.co_w = v.co_bw / 1.0; v.co_h = v.co_bh / 1.0;",
+    "v.co_yaw = q.body_y_rotation;"
+  ]
+}
+```
+
+`co_root` is the parent of the whole box. The other two are examples of one vertical and one horizontal edge. Each cube is 16 long.
+
+```json
+{
+  "bones": {
+    "co_root": { "rotation": [0, "v.co_yaw", 0] },
+    "co_y00": { "position": ["-8 * v.co_w", 0, "-8 * v.co_w"], "scale": [1, "v.co_h", 1] },
+    "co_x01": { "position": [0, "16.0 * v.co_h", "-8 * v.co_w"], "scale": ["v.co_w", 1, 1] }
+  }
+}
+```
+
+- The model turns with the body and the collision box does not. Turning the root bone back by `query.body_y_rotation` keeps the box on the world axes.
+- With `scripts.scale`, divide the size by it. It is 0.9375 for the player. Baby zombies and baby cows have `scripts.scale` 2 and an entity scale of 0.5, which cancel out, so their divisor was 1.
+- `"ignore_lighting": true` in the render controller keeps the color in the dark.
+
+## Distance and reach color
+
+`query.distance_from_camera` is the distance to the entity's feet. Reach is measured to the box, so rebuild the camera's relative position and take how far it lies outside the box on each axis.
+
+```json
+{
+  "pre_animation": [
+    "t.d = q.distance_from_camera; t.p = q.rotation_to_camera(0); t.y = q.rotation_to_camera(1);",
+    "t.x = math.max(math.abs(t.d * math.sin(t.y) * math.cos(t.p)) - v.co_bw * 0.5, 0.0); t.z = math.max(math.abs(t.d * math.cos(t.y) * math.cos(t.p)) - v.co_bw * 0.5, 0.0);",
+    "t.h = -t.d * math.sin(t.p); t.v = math.max(math.max(t.h - v.co_bh, -t.h), 0.0);",
+    "v.co_reach = math.sqrt(t.x * t.x + t.z * t.z + t.v * t.v);"
+  ]
+}
+```
+
+Picking the texture with `Array.co_state[v.co_reach <= 3.0]` in the render controller changes the box color within 3 blocks. The 3 blocks are this example's own threshold. In third person the distance is from the camera, not the eyes. The number can be off by up to 0.1 blocks, so do not trust it right at the limit.
+
+## Turning numbers toward the camera
+
+Each digit is one plane and one render controller. Put the textures for 0 to 9 in an array and pick by place value, such as `Array.co_digits[math.mod(math.floor(v.co_hp / 10.0), 10.0)]`.
+
+```json
+{
+  "co_tag": {
+    "position": [0, "16.0 * v.co_h + 8.0", 0],
+    "rotation": ["-q.camera_rotation(0)", "q.camera_rotation(1) - q.body_y_rotation + 180.0", 0]
+  }
+}
+```
+
+- Give the plane a UV on the `north` face only. With `south` as well, a mirrored glyph overlaps in the same place and the digit looks broken.
+- With the opposite sign on the X axis, the text slants when you look down.
+- FPS is `math.round(1.0 / math.max(q.average_frame_time(20), 0.001))`.
+
+![Third person. The box and numbers also show on the local player](/img/rendering/entity-overlay/third-person.png)
+
+## Adding it to vanilla entities
+
+- **HUD and inventory dolls**: the player condition is `query.is_on_screen && !variable.is_first_person && !query.is_in_ui`. For the HUD doll at the top left, `query.is_on_screen` was true and `!variable.is_paperdoll` did not hide it. `!query.is_in_ui` did `{measured}`.
+- **When an official sample file does not apply as is**: `zombie.entity.json` from bedrock-samples (`format_version` 1.26.0) in a pack logs `child 'animation_controllers' not valid here` and the whole file is ignored. Deleting `description.animation_controllers` makes it apply. The same controllers are also in `animations` and `scripts.animate`, so the behavior stayed the same `{measured}`.
+- **Conflicts with other packs**: it cannot be combined with a pack that changes the client entity of the same mob. Each mob needs its own overriding file.
+- **Seeing through walls**: this example uses `entity_alphatest`, so lines behind walls and models are hidden. A material that shows through walls is in [showing teammates behind walls as a silhouette](./materials-and-shaders.mdx#showing-teammates-behind-walls-as-a-silhouette).
+- **Server rules**: a server may forbid packs that show opponents' health or reach, so check its rules first.
+
+For armor durability see [reading equipped armor durability](../content/items.mdx#reading-equipped-armor-durability), and for removing fog see [fog and sky](./fog-and-sky.mdx).

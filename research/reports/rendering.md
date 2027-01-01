@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 22쪽 중 본문 21쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 23쪽 중 본문 22쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -22,7 +22,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 220 |
+| 실측 표기 | 224 |
 | 네이티브 참조 | 48 |
 | 두 신호가 같은 행 | 15 |
 | 코드 표기 | 88 |
@@ -31,10 +31,10 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 문서 표기 | 37 |
 | 커뮤니티 언급 | 87 |
 | 추론 표기 | 24 |
-| 실측과 버전 언급 | 77 |
-| 실측과 환경 언급 | 66 |
-| 재현 자료 경로 | 164 |
-| 추가 확인 후보 | 115 |
+| 실측과 버전 언급 | 79 |
+| 실측과 환경 언급 | 67 |
+| 재현 자료 경로 | 165 |
+| 추가 확인 후보 | 117 |
 | 충돌 표시 후보 | 14 |
 
 ## 본문별 대조
@@ -48,6 +48,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | [rendering/block-ghosts](../../docs/rendering/block-ghosts.mdx) | 0 | 23 | 2 | 3 | 1 | 0 |
 | [rendering/block-rendering](../../docs/rendering/block-rendering.mdx) | 1 | 3 | 0 | 3 | 0 | 0 |
 | [rendering/depth-and-stencil](../../docs/rendering/depth-and-stencil.mdx) | 0 | 13 | 10 | 3 | 0 | 1 |
+| [rendering/entity-overlay](../../docs/rendering/entity-overlay.mdx) | 1 | 4 | 0 | 2 | 1 | 1 |
 | [rendering/far-entities](../../docs/rendering/far-entities.mdx) | 0 | 17 | 2 | 6 | 0 | 0 |
 | [rendering/fog-and-sky](../../docs/rendering/fog-and-sky.mdx) | 2 | 4 | 1 | 3 | 0 | 0 |
 | [rendering/item-atlas](../../docs/rendering/item-atlas.mdx) | 0 | 11 | 2 | 2 | 0 | 1 |
@@ -74,6 +75,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - rendering/block-ghosts ([25](../../docs/rendering/block-ghosts.mdx#L25), [71](../../docs/rendering/block-ghosts.mdx#L71), [221](../../docs/rendering/block-ghosts.mdx#L221))
 - rendering/block-rendering ([28](../../docs/rendering/block-rendering.mdx#L28), [48](../../docs/rendering/block-rendering.mdx#L48), [57](../../docs/rendering/block-rendering.mdx#L57))
 - rendering/depth-and-stencil ([25](../../docs/rendering/depth-and-stencil.mdx#L25), [29](../../docs/rendering/depth-and-stencil.mdx#L29), [52](../../docs/rendering/depth-and-stencil.mdx#L52), [93](../../docs/rendering/depth-and-stencil.mdx#L93))
+- rendering/entity-overlay ([23](../../docs/rendering/entity-overlay.mdx#L23), [35](../../docs/rendering/entity-overlay.mdx#L35))
 - rendering/far-entities ([84](../../docs/rendering/far-entities.mdx#L84), [110](../../docs/rendering/far-entities.mdx#L110), [113](../../docs/rendering/far-entities.mdx#L113), [163](../../docs/rendering/far-entities.mdx#L163), [167](../../docs/rendering/far-entities.mdx#L167), [169](../../docs/rendering/far-entities.mdx#L169))
 - rendering/fog-and-sky ([69](../../docs/rendering/fog-and-sky.mdx#L69), [72](../../docs/rendering/fog-and-sky.mdx#L72), [73](../../docs/rendering/fog-and-sky.mdx#L73), [117](../../docs/rendering/fog-and-sky.mdx#L117))
 - rendering/item-atlas ([17](../../docs/rendering/item-atlas.mdx#L17), [19](../../docs/rendering/item-atlas.mdx#L19))
