@@ -275,6 +275,29 @@ test("a swipe that ends on a button moves the tiles once and leaves the button a
   assert.deepEqual(steer({},["R","swipeR"],1),["R"]);
   assert.deepEqual(steer({},["undo"],1),["undo"]);
 });
+test("gamepad buttons reach the controls that show their hints",()=>{
+  const text=JSON.stringify(files.pocket2048);
+  for(const key of ["menu_ok","menu_cancel","menu_tab_right","controller_select","controller_secondary_select"]) assert.ok(text.includes(`"from_button_id":"button.${key}"`),key);
+  for(const icon of ["face_down","face_right","face_left","face_up","right_bumper"]) assert.ok(text.includes(`"#controller_${icon}_icon"`),icon);
+});
+test("the A button takes the ring after the D-pad and the pointed button otherwise",()=>{
+  const session={app:boot(undefined)};
+  press(session.app,"menu",day);
+  assert.deepEqual(steer(session,["ok","mini"],1),["mini"]);
+  assert.deepEqual(steer(session,["D"],2),["D"]);
+  assert.deepEqual(steer(session,["ok","mini"],3),["ok"]);
+  assert.deepEqual(steer(session,["ok"],4),["ok"]);
+});
+test("the A button answers a dialog while the pointer rests on a board button",()=>{
+  const session={app:boot(undefined)};
+  session.app.view="restart";
+  assert.deepEqual(steer(session,["ok","new"],1),["ok"]);
+});
+test("the A button presses a pointed button on the board even after the D-pad",()=>{
+  const session={app:boot(undefined)};
+  steer(session,["L"],1);
+  assert.deepEqual(steer(session,["ok","undo"],2),["undo"]);
+});
 test("a late swipe cannot press a button of a dialog",()=>{
   for(const dir of "UDLR") {
     const index=buttonSlot("swipe"+dir)-buttonBase;

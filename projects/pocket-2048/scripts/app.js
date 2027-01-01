@@ -179,10 +179,19 @@ function choose(app,id,now) {
   return current(app).undos ? back(app,now) : toMenu(app);
 }
 const opposite={U:"D",D:"U",L:"R",R:"L"},returnTicks=5;
+// Enter and the A button of a gamepad send both "ok" and the button under the pointer.
+function aim(session,ids) {
+  const {byKeys}=session;
+  if(ids.length) session.byKeys=ids.some(id=>opposite[id]);
+  if(!ids.includes("ok")) return ids;
+  const panel=items[panelOf(session.app.view)];
+  const pointed=ids.find(id=>id!=="ok" && (!panel || panel[id] || id==="menu"));
+  return [pointed && !(panel && byKeys) ? pointed : "ok"];
+}
 // A finger that lifts over a button after a swipe also presses that button in the same tick.
 export function steer(session,ids,tick) {
   const swiped=ids.find(id=>id.startsWith("swipe"));
-  if(!swiped) return ids;
+  if(!swiped) return aim(session,ids);
   const dir=swiped.at(-1),last=session.swipe;
   if(last && dir===opposite[last.dir] && tick-last.tick<=returnTicks) return [];
   session.swipe={dir,tick};

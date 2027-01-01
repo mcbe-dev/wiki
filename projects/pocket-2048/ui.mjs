@@ -35,12 +35,17 @@ const press=(id,x,y,w,h,face,keys=[],layer=6)=>cell(buttonSlot(id),x,y,w,h,{
   type:"button",...place(0,0,w,h,1),focus_enabled:false,consume_hover_events:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
   sound_name:"random.click",sound_volume:.35,sound_pitch:1.2,
   bindings:[details],
-  button_mappings:[{...send("menu_select","pressed"),consume_event:false},...keys.map(key=>send(key,"global"))],
+  button_mappings:[...["menu_select","menu_ok"].map(from=>({...send(from,"pressed"),consume_event:false})),...keys.map(key=>send(key,"global"))],
   controls:["rest","hover","press"].map(state=>({[state]:panel(0,0,w,h,face(state))}))
 },layer);
 const raised=(kind,w,h,content)=>state=>[plate(kind+"_"+state,0,0,w,h),panel(0,state==="press" ? 2 : 0,w,h-3,content(state),3)];
 const centred=(w,h,iw,ih)=>[Math.floor((w-iw)/2),Math.floor((h-ih)/2)];
 const iconFace=(name,w,h,iw,ih,color)=>()=>[art(name,...centred(w,h-3,iw,ih),iw,ih,1,{color})];
+const gamepadShown="#gamepad_helper_visible",global=(binding_name,binding_name_override)=>({binding_name,binding_name_override,binding_type:"global",binding_condition:"always"});
+const withGamepad=(node,bindings=[])=>({...node,bindings:[...bindings,global(gamepadShown,"#visible")]});
+const hint=(button,x,y,size,layer=3)=>withGamepad({type:"image",...place(x-size/2,y-size/2,size,size,layer)},[global("#controller_"+button+"_icon","#texture")]);
+const faceHint=(side,x,y,layer)=>hint("face_"+side,x,y,26,layer);
+const withoutGamepad=node=>({...node,bindings:[global(gamepadShown,gamepadShown),view("(not "+gamepadShown+")","#visible")]});
 
 const ui={namespace:ns};
 const slideTime=.11;
@@ -191,23 +196,27 @@ const stat=(id,x,y,title,color=white)=>[plate("well",x,y,77,31,2),label(ns+"."+t
 const progress=(x,y,w)=>[box([.1,.1,.105],x,y,w,3,4),cell(fields.bar.slot,x,y,w,3,{type:"image",texture:"textures/ui/White",color:gold,size:[w,3],...corner,
   clip_direction:"left",clip_pixelperfect:false,bindings:part("bar","#clip_ratio",percent=>"(("+percent+" - 0) * .01)")},5)];
 
-const closeKeys=[["menu_select","pressed"],["menu_cancel","global"],["menu_inventory_cancel","global"]].map(([from,mapping_type])=>({from_button_id:"button."+from,to_button_id:"button.menu_exit",mapping_type}));
+const closeKeys=[["menu_select","pressed"],["menu_ok","pressed"],["menu_cancel","global"],["menu_inventory_cancel","global"]]
+  .map(([from,mapping_type])=>({from_button_id:"button."+from,to_button_id:"button.menu_exit",mapping_type}));
 const titleBar=[
   plate("bar",0,0,windowW,21,2),
   {...label("2048",8,4,60,{color:gold,scale:1,align:"left",font:"MinecraftTen"})},
   live("label",80,6,170,{color:soft}),
-  press("menu",windowW-71,2,46,17,raised("dark",46,17,()=>[art("menu",5,3,8,7,1),label(ns+".menu",14,3,30,{scale:.8,layer:1})]),["menu_tab_right"],20),
+  press("menu",windowW-71,2,46,17,raised("dark",46,17,()=>[withoutGamepad(art("menu",5,3,8,7,1)),hint("right_bumper",8,7,14),label(ns+".menu",14,3,30,{scale:.8,layer:1})]),["menu_tab_right"],20),
   {type:"button",...place(windowW-23,2,21,17,20),focus_enabled:false,default_control:"rest",hover_control:"hover",pressed_control:"press",
     button_mappings:closeKeys,controls:["rest","hover","press"].map(state=>({[state]:panel(0,0,21,17,
-      raised(state==="rest" ? "dark" : "red",21,17,iconFace("close",21,17,9,9,white))(state))}))}
+      raised(state==="rest" ? "dark" : "red",21,17,()=>[withoutGamepad(iconFace("close",21,17,9,9,white)()[0]),faceHint("right",10,7)])(state))}))}
 ];
 const play=[
   ...stat("score",6,24,"score"),...stat("best",6,58,"best",gold),gain,
   plate("well",247,24,77,31,2),label(ns+".goal",247,29,38,{color:dim,scale:.75}),live("goal",281,29,40,{color:gold,scale:.9}),...progress(253,45,65),
-  press("undo",247,58,38,31,raised("general",38,31,()=>[art("undo",14,3,11,11,1,{color:ink}),label(ns+".undo",0,17,38,{color:ink,scale:.65,layer:1})]),["mobeffects","menu_tab_left"]),
+  press("undo",247,58,38,31,raised("general",38,31,()=>[art("undo",14,3,11,11,1,{color:ink}),label(ns+".undo",0,17,38,{color:ink,scale:.65,layer:1})]),["mobeffects","menu_tab_left","controller_select"]),
+  faceHint("left",249,61,14),
   plate("well",275,55,12,11,12),live("undos",275,56,12,{scale:.75,layer:14}),
-  press("new",286,58,38,31,raised("green",38,31,()=>[art("new",13,3,11,11,1),label(ns+".new",0,17,38,{scale:.65,layer:1})])),
-  ...pad(6,96,true),...pad(247,96,false),
+  press("new",286,58,38,31,raised("green",38,31,()=>[art("new",13,3,11,11,1),label(ns+".new",0,17,38,{scale:.65,layer:1})]),["controller_secondary_select"]),
+  faceHint("up",321,61,14),
+  ...pad(6,96,true),
+  withGamepad(panel(33,123,23,23,[box(soft,7,0,9,23),box(soft,0,7,23,9),{type:"image",texture:"textures/ui/gamepad_icon_dpad",...place(1,1,21,21,2)}])),...pad(247,96,false),
   press("ok",0,0,1,1,()=>[],["menu_ok"]),
   swap("size","board",Object.fromEntries(themes.flatMap(id=>sizes.map(s=>[id+s,"board_"+id+s]))),boardX,boardY,boardSize,boardSize,3),
   when("view","play",0,0,windowW,windowH,[swipe],1),
@@ -216,7 +225,7 @@ const play=[
 
 const blocker=(x,y,w,h)=>({type:"button",...place(x,y,w,h,1),focus_enabled:false,default_control:"a",hover_control:"a",pressed_control:"a",
   button_mappings:[],controls:[{a:{type:"panel",size:full}}]});
-const ring=(id,[x,y,w,h])=>when("cursor",id,x-1,y-1,w+2,h+2,[plate("ring",0,0,w+2,h+2,1)],12);
+const ring=(id,[x,y,w,h])=>when("cursor",id,x-1,y-1,w+2,h+2,[plate("ring",0,0,w+2,h+2,1),faceHint("down",w-2,4)],12);
 const choice=(id,rect,kind,content,keys)=>[press(id,...rect,raised(kind,rect[2],rect[3],content),keys),ring(id,rect)];
 const arrive=list=>({...panel(0,0,windowW,windowH,list),propagate_alpha:true,alpha:0,disable_anim_fast_forward:true,anims:[ref("rise"),ref("fade")]});
 const middle=(key,w,h,color=white,scale=.9)=>()=>[label(key,0,Math.floor((h-3-8)/2),w,{color,scale,layer:1})];
@@ -301,10 +310,10 @@ Object.assign(ui,virtualCopy());
 
 export const files={
   pocket2048:ui,
-  chest_screen:{namespace:"chest",small_chest_panel:inject("overlay"),"small_chest_panel/root_panel":hide},
-  pocket_containers:{namespace:"pocket_containers",panel:inject("overlay"),header_area:hide,background_panel:hide,half_screen:hide},
-  virtual_container_screen:{namespace:"virtual_container",desktop_panel:inject("v_overlay"),"desktop_panel/root_panel":hide,
-    pocket_panel:inject("v_overlay"),pocket_header_area:hide,pocket_background_panel:hide,pocket_half_screen:hide},
+  chest_screen:{namespace:"chest",small_chest_panel:inject("overlay"),"small_chest_panel/root_panel":hide,"small_chest_panel/container_gamepad_helpers":hide},
+  pocket_containers:{namespace:"pocket_containers",panel:inject("overlay"),"panel/container_gamepad_helpers":hide,header_area:hide,background_panel:hide,half_screen:hide},
+  virtual_container_screen:{namespace:"virtual_container",desktop_panel:inject("v_overlay"),"desktop_panel/root_panel":hide,"desktop_panel/container_gamepad_helpers":hide,
+    pocket_panel:inject("v_overlay"),"pocket_panel/container_gamepad_helpers":hide,pocket_header_area:hide,pocket_background_panel:hide,pocket_half_screen:hide},
   _ui_defs:{ui_defs:["ui/pocket2048.json"]}
 };
 export function writeUI() {
