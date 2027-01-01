@@ -111,6 +111,11 @@ const tests = {
       c.setItem(0, item("stone", "same"));
       await wait(5);
     }
+    log("different start");
+    for (let i = 0; i < 3; i++) {
+      c.setItem(0, item("stone", `n${i}`));
+      await wait(5);
+    }
     log("same end");
   },
   // Dimension change and death, with the container open.
