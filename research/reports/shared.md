@@ -18,7 +18,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 38 |
+| 실측 표기 | 39 |
 | 네이티브 참조 | 509 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 23 |
@@ -37,7 +37,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 원문 | 공식 출처 ID 수 | 실측 행 | 네이티브 참조 행 | 검토 행 | 다운로드 ID 수 | 연계 자료 수 |
 |---|---|---|---|---|---|---|
-| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 26 | 9 | 6 | 1 | 2 |
+| [content/custom-fluids](../../docs/content/custom-fluids.mdx) | 0 | 27 | 9 | 6 | 1 | 2 |
 | [design/addon-technique-ideas](../../docs/design/addon-technique-ideas.mdx) | 0 | 0 | 1 | 8 | 0 | 0 |
 | [design/boundary-condition-measurements](../../docs/design/boundary-condition-measurements.mdx) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [design/content-rendering-claims](../../docs/design/content-rendering-claims.mdx) | 1 | 1 | 0 | 16 | 0 | 1 |

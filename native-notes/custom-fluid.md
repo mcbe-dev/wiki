@@ -11,6 +11,7 @@
 | 엔진 물 그리기 | Windows 1.26.71.1, 로컬 월드와 Dragonfly 서버, 2026-12-26 |
 | 1.2.0의 흐름, 성능, 액체 안의 움직임 | BDS와 Windows 1.26.71.1, Fancy, 플레이어 1명, 2026-12-27 |
 | 1.3.0의 액체 여덟 가지, 청크 경계 | BDS와 Windows 1.26.71.1, Fancy, 플레이어 1명, 2026-12-27 |
+| Android 화면과 흐름 | Galaxy S22, 1.26.71.1, Fancy와 Vibrant Visuals. 값은 `s22-mobile.md` |
 | 헤엄치기 | Windows 1.26.65.01, Dragonfly 서버, 2026-11-28. 1.26.71에서 다시 재지 않음 |
 
 ## 엔진 물 그리기

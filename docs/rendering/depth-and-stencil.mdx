@@ -7,7 +7,7 @@ sources: [private-research]
 
 # 액터의 깊이와 스텐실
 
-엔티티 머티리얼의 깊이와 스텐실 속성 가운데 일부는 JSON에 적어도 무시된다. 이 페이지는 Windows 1.26.71.1에서 게임 화면과 실행 파일로 확인한 결과다. 엔티티 하나를 평면에서 자르는 방법은 [엔티티를 평면에서 자르기](./render-masks.mdx)에 있다.
+엔티티 머티리얼의 깊이와 스텐실 속성 가운데 일부는 JSON에 적어도 무시된다. 이 페이지는 Windows 1.26.71.1에서 게임 화면과 실행 파일로 확인한 결과다. Android 1.26.71.1(Galaxy S22)의 게임 화면도 따로 적은 차이를 빼면 같았다. 엔티티 하나를 평면에서 자르는 방법은 [엔티티를 평면에서 자르기](./render-masks.mdx)에 있다.
 
 ## 속성별 동작
 
@@ -27,6 +27,10 @@ sources: [private-research]
 | 스텐실 op | `Keep`, `Replace`만 안다 | `Replace`는 세 자리에서 모두 동작한다 |
 | `DisableCulling`, `InvertCulling` | 그대로 쓴다 | 동작한다 |
 | `alphaSrc`, `alphaDst` | **무시** | 재지 않았다 |
+
+:::danger[모르는 스텐실 op는 Android에서 게임을 종료시킨다]
+스텐실 op에는 `Keep`과 `Replace`만 쓴다. `Zero`, `Increment`, `IncrementSaturate`, `Decrement`, `Invert`를 하나씩 쓴 머티리얼 5개가 든 팩은 Android 1.26.71.1(Galaxy S22)에서 월드에 들어갈 때 게임을 종료시켰다(3번 중 3번, SIGSEGV). 이 5개를 뺀 같은 팩은 정상으로 들어갔다. Windows에서는 같은 팩이 종료 없이 열린다. 어느 op가 원인인지는 나눠 재지 않았다. `{실측}`
+:::
 
 ![depthFunc와 깊이 쓰기, 바이어스 시험. 노란 판은 시험 판, 회색 판은 기준이다. front와 behind는 기준 앞과 뒤다](/img/design/render-masks/depth-func.png)
 
@@ -96,6 +100,8 @@ sources: [private-research]
 
 기본 컬링에서는 `backFace`만, `InvertCulling`에서는 `frontFace`만 스텐실을 쓴다. `{실측}`
 
+Galaxy S22의 Vibrant Visuals에서는 `DisableCulling`을 넣은 머티리얼도 카메라를 등진 면이 그려지지 않았고 그 면의 `frontFace` 스텐실도 쓰이지 않았다. 같은 팩이 Fancy에서는 스텐실을 썼다. `{실측}` Windows의 Vibrant Visuals에서는 재지 않았다.
+
 ![왼쪽 네 칸은 닫힌 상자에서 어느 면 설정이 스텐실을 쓰는지, 오른쪽 네 칸은 깊이 실패와 통과의 Replace다. fb는 기본 컬링, fi는 InvertCulling이다](/img/design/render-masks/stencil-faces.png)
 
 ## 파티클과 깊이 마스크
@@ -111,6 +117,6 @@ sources: [private-research]
 
 ## 재지 않은 것
 
-메시 파티클, 1인칭 손, 이름표, 레이 트레이싱, Windows 외 플랫폼, `EnableAlphaToCoverage`의 화면 효과, 블렌드 파티클과 반투명 지형의 앞뒤.
+메시 파티클, 1인칭 손, 이름표, 레이 트레이싱, Windows와 Android 외 플랫폼, `EnableAlphaToCoverage`의 화면 효과, 블렌드 파티클과 반투명 지형의 앞뒤.
 
 주소와 함수별 근거는 저장소의 `native-notes/render-masks/findings.md`에 있다.

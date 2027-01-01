@@ -7,7 +7,7 @@ sources: [private-research]
 
 # Actor depth and stencil
 
-Some depth and stencil properties of entity materials are ignored even when they are in the JSON. This page lists what was confirmed in the game and in the executable on Windows 1.26.71.1. To cut one entity at a plane, see [Cutting an entity at a plane](./render-masks.mdx).
+Some depth and stencil properties of entity materials are ignored even when they are in the JSON. This page lists what was confirmed in the game and in the executable on Windows 1.26.71.1. The game on Android 1.26.71.1 (Galaxy S22) looked the same except where noted. To cut one entity at a plane, see [Cutting an entity at a plane](./render-masks.mdx).
 
 ## What each property does
 
@@ -27,6 +27,10 @@ Some depth and stencil properties of entity materials are ignored even when they
 | Stencil ops | Only `Keep` and `Replace` are known | `Replace` works in all three slots |
 | `DisableCulling`, `InvertCulling` | Used as is | Work |
 | `alphaSrc`, `alphaDst` | **Ignored** | Not measured |
+
+:::danger[Unknown stencil ops crash the game on Android]
+Use only `Keep` and `Replace` as stencil ops. A pack with five materials that use `Zero`, `Increment`, `IncrementSaturate`, `Decrement` and `Invert`, one each, crashed Android 1.26.71.1 (Galaxy S22) on entering the world (3 of 3 runs, SIGSEGV). The same pack without those five materials loads. On Windows the same pack opens without a crash. Which of the ops causes it was not separated. `{measured}`
+:::
 
 ![depthFunc, depth write and bias tests. The yellow panel is under test and the gray panel is the reference. front and behind are relative to the reference](/img/design/render-masks/depth-func.png)
 
@@ -96,6 +100,8 @@ When an entity that reads the stencil is on screen, vanilla shadows disappear in
 
 Default culling writes the stencil only through `backFace`, and `InvertCulling` only through `frontFace`. `{measured}`
 
+In Vibrant Visuals on a Galaxy S22, a material with `DisableCulling` did not draw the faces turned away from the camera, and their `frontFace` stencil was not written. The same pack wrote it in Fancy. `{measured}` This was not measured in Vibrant Visuals on Windows.
+
 ![The left four cells show which face setting writes on a closed box. The right four show Replace on depth fail and depth pass. fb is default culling and fi is InvertCulling](/img/design/render-masks/stencil-faces.png)
 
 ## Particles and depth masks
@@ -111,6 +117,6 @@ Particles without `Blending` remain because their color was written before the s
 
 ## Not measured
 
-Mesh particles, the first-person hand, name tags, ray tracing, platforms other than Windows, the visible effect of `EnableAlphaToCoverage`, and the order of blended particles and translucent terrain.
+Mesh particles, the first-person hand, name tags, ray tracing, platforms other than Windows and Android, the visible effect of `EnableAlphaToCoverage`, and the order of blended particles and translucent terrain.
 
 Addresses and evidence per function are in `native-notes/render-masks/findings.md` in the repository.

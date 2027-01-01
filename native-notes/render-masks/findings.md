@@ -182,4 +182,4 @@
 
 ## 8. 재지 않은 것
 
-메시 파티클, 1인칭 손, 이름표, 레이 트레이싱, Windows 외 플랫폼, `EnableAlphaToCoverage`, `stencilRefOverride`의 화면 결과(1.26.70.3 실측은 사이트에 있다), 마스크 수가 많을 때의 메모리와 프레임 시간.
+메시 파티클, 1인칭 손, 이름표, 레이 트레이싱, Windows와 Android 외 플랫폼(Android는 `../s22-mobile.md`), `EnableAlphaToCoverage`, `stencilRefOverride`의 화면 결과(1.26.70.3 실측은 사이트에 있다), 마스크 수가 많을 때의 메모리와 프레임 시간.
