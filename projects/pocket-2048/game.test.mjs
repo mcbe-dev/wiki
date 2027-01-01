@@ -241,7 +241,7 @@ test("the virtual container screen reads only its own collection",()=>{
 test("a swipe area never overlaps an area of another direction",()=>{
   const around=[];
   JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^around\d+$/.test(key)) around.push(value.controls); return value; });
-  assert.equal(around.length,25);
+  assert.equal(around.length,36);
   for(const controls of around) {
     const areas=controls.map(control=>{
       const [[id,{size:[w,h],offset:[x,y]}]]=Object.entries(control);
@@ -251,6 +251,15 @@ test("a swipe area never overlaps an area of another direction",()=>{
     for(const a of areas) for(const b of areas)
       assert.ok(a.dir===b.dir || a.X<=b.x || b.X<=a.x || a.Y<=b.y || b.Y<=a.y);
   }
+});
+test("a swipe starts on the press with a mouse and on the first hover with a finger",()=>{
+  const starts=[];
+  JSON.stringify(files.pocket2048.window,(key,value)=>{ if(/^from\d+$/.test(key) && value.ignored) starts.push(value); return value; });
+  const mouse=starts.filter(toggle=>toggle.ignored==="$touch"),touch=starts.filter(toggle=>toggle.ignored==="(not $touch)");
+  assert.equal(mouse.length,40);
+  assert.equal(touch.length,40);
+  assert.ok(mouse.every(toggle=>!toggle.toggle_on_hover && toggle.button_mappings.length===1));
+  assert.ok(touch.every(toggle=>toggle.toggle_on_hover && !toggle.button_mappings.length && !toggle.always_listen_to_input));
 });
 test("every tile value has its own game block",()=>{
   assert.equal(new Set(blockTextures).size,maxExp);

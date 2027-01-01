@@ -18,7 +18,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 34 |
+| 실측 표기 | 35 |
 | 네이티브 참조 | 509 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 23 |
@@ -27,8 +27,8 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | 문서 표기 | 0 |
 | 커뮤니티 언급 | 4 |
 | 추론 표기 | 3 |
-| 실측과 버전 언급 | 7 |
-| 실측과 환경 언급 | 9 |
+| 실측과 버전 언급 | 8 |
+| 실측과 환경 언급 | 10 |
 | 재현 자료 경로 | 25 |
 | 추가 확인 후보 | 38 |
 | 충돌 표시 후보 | 0 |
@@ -44,7 +44,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | [design/discovered-techniques](../../docs/design/discovered-techniques.mdx) | 0 | 5 | 0 | 1 | 0 | 0 |
 | [design/trail-journal](../../docs/design/trail-journal.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
 | [internals/findings-index](../../docs/internals/findings-index.mdx) | 0 | 0 | 499 | 0 | 0 | 0 |
-| [projects/pocket-2048](../../docs/projects/pocket-2048.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
+| [projects/pocket-2048](../../docs/projects/pocket-2048.mdx) | 0 | 2 | 0 | 1 | 0 | 0 |
 | [projects/starwell](../../docs/projects/starwell.mdx) | 0 | 1 | 0 | 3 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
@@ -57,5 +57,5 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 - design/content-rendering-claims ([13](../../docs/design/content-rendering-claims.mdx#L13), [18](../../docs/design/content-rendering-claims.mdx#L18), [90](../../docs/design/content-rendering-claims.mdx#L90), [173](../../docs/design/content-rendering-claims.mdx#L173), [174](../../docs/design/content-rendering-claims.mdx#L174), [198](../../docs/design/content-rendering-claims.mdx#L198), [201](../../docs/design/content-rendering-claims.mdx#L201), [245](../../docs/design/content-rendering-claims.mdx#L245), [265](../../docs/design/content-rendering-claims.mdx#L265), [355](../../docs/design/content-rendering-claims.mdx#L355), [369](../../docs/design/content-rendering-claims.mdx#L369), [392](../../docs/design/content-rendering-claims.mdx#L392), [394](../../docs/design/content-rendering-claims.mdx#L394), [397](../../docs/design/content-rendering-claims.mdx#L397), [424](../../docs/design/content-rendering-claims.mdx#L424), [449](../../docs/design/content-rendering-claims.mdx#L449))
 - design/discovered-techniques ([107](../../docs/design/discovered-techniques.mdx#L107))
 - design/trail-journal ([41](../../docs/design/trail-journal.mdx#L41))
-- projects/pocket-2048 ([84](../../docs/projects/pocket-2048.mdx#L84))
+- projects/pocket-2048 ([85](../../docs/projects/pocket-2048.mdx#L85))
 - projects/starwell ([70](../../docs/projects/starwell.mdx#L70), [71](../../docs/projects/starwell.mdx#L71), [73](../../docs/projects/starwell.mdx#L73))

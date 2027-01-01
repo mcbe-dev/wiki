@@ -146,7 +146,7 @@ function pad(x,y,keys) {
     return press(dir,x+a*side,y+b*side,side-1,side-1,raised("general",side-1,side-1,iconFace(name,side-1,side-1,w,h,ink)),keys ? [arrowKeys[dir]] : []);
   });
 }
-const startsPerRow=5,startStep=30,reach=[0,10,24,50,400];
+const startsPerRow=6,startStep=25,reach=[0,10,24,50,400];
 const blank={a:{type:"panel",size:full}},idle={focus_enabled:false,consume_hover_events:false,default_control:"a",hover_control:"a",pressed_control:"a"};
 const everywhere=(from,to,extra)=>({from_button_id:"button."+from,to_button_id:"button."+to,mapping_type:"global",consume_event:false,...extra});
 // Wiki rule INP-59: a mouse triggers a global menu_select mapping on the press and its relayed button id on the release.
@@ -171,8 +171,18 @@ const around=([x,y],i)=>({["around"+i]:{type:"panel",...place(0,0,windowW,window
 }).map(([dir,rect],n)=>({["n"+n+ref("area_"+dir)]:rect})),visible:false,bindings:[view("#toggle_state","#visible",{source_control_name:"from"+i})]}});
 const edgeX=boardX+boardSize,edgeY=boardY+boardSize;
 const outside=[[0,0,windowW,boardY],[0,edgeY,windowW,windowH-edgeY],[0,boardY,boardX,boardSize],[edgeX,boardY,windowW-edgeX,boardSize]];
+// Wiki rule INP-61: a finger triggers menu_select only when it lifts, so its first hover marks the start.
+const resting=squares.length+outside.length;
+const starts=change=>[...squares,...outside].map(([x,y,w=startStep,h=startStep],i)=>{
+  const [[id,toggle]]=Object.entries(start(i,x,y,w,h));
+  return {[id]:{...toggle,...change}};
+});
 const swipe={type:"panel",size:windowSize,controls:[
-  ...squares.map(([x,y],i)=>start(i,x,y,startStep,startStep)),...outside.map((rect,i)=>start(squares.length+i,...rect)),
+  ...starts({ignored:"$touch"}),
+  {["from"+resting]:{...Object.values(start(resting,0,0,windowW,windowH))[0],toggle_group_default_selected:resting,property_bag:{"#toggle_state":true},
+    button_mappings:[["(not $touch)","menu_select"],["$touch","pocket2048_release"]].map(([ignored,from])=>({ignored,...everywhere(from,"pocket2048_rest")}))}},
+  ...starts({ignored:"(not $touch)",always_listen_to_input:false,toggle_on_hover:true,button_mappings:[],toggle_group_default_selected:resting,
+    bindings:[view("#toggle_state","#visible",{source_control_name:"from"+resting})]}),
   {relay:{type:"button",ignored:"$touch",size:[1,1],...idle,button_mappings:[relay],controls:[blank]}},
   ...squares.map(around)
 ]};

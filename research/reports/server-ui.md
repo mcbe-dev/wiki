@@ -34,7 +34,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 실측과 버전 언급 | 26 |
 | 실측과 환경 언급 | 33 |
 | 재현 자료 경로 | 254 |
-| 추가 확인 후보 | 112 |
+| 추가 확인 후보 | 111 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -48,7 +48,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [design/invui/ddui/basic-components](../../docs/design/invui/ddui/basic-components.mdx) | 0 | 0 | 0 | 2 | 1 | 1 |
 | [design/invui/ddui/enhanced-components](../../docs/design/invui/ddui/enhanced-components.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
 | [design/invui/ddui/slider](../../docs/design/invui/ddui/slider.mdx) | 0 | 0 | 0 | 6 | 1 | 1 |
-| [design/invui/entity-inventory-ui](../../docs/design/invui/entity-inventory-ui.mdx) | 1 | 3 | 1 | 21 | 5 | 5 |
+| [design/invui/entity-inventory-ui](../../docs/design/invui/entity-inventory-ui.mdx) | 1 | 3 | 1 | 20 | 5 | 5 |
 | [design/invui/hotbar-swap-buttons](../../docs/design/invui/hotbar-swap-buttons.mdx) | 0 | 0 | 0 | 3 | 1 | 1 |
 | [design/invui/input-interception](../../docs/design/invui/input-interception.mdx) | 0 | 0 | 0 | 3 | 2 | 2 |
 | [design/invui/inventory-buttons](../../docs/design/invui/inventory-buttons.mdx) | 1 | 1 | 0 | 3 | 2 | 2 |
@@ -79,7 +79,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - design/invui/ddui/basic-components ([20](../../docs/design/invui/ddui/basic-components.mdx#L20), [22](../../docs/design/invui/ddui/basic-components.mdx#L22))
 - design/invui/ddui/enhanced-components ([34](../../docs/design/invui/ddui/enhanced-components.mdx#L34))
 - design/invui/ddui/slider ([119](../../docs/design/invui/ddui/slider.mdx#L119), [149](../../docs/design/invui/ddui/slider.mdx#L149), [157](../../docs/design/invui/ddui/slider.mdx#L157), [239](../../docs/design/invui/ddui/slider.mdx#L239), [265](../../docs/design/invui/ddui/slider.mdx#L265), [289](../../docs/design/invui/ddui/slider.mdx#L289))
-- design/invui/entity-inventory-ui ([55](../../docs/design/invui/entity-inventory-ui.mdx#L55), [69](../../docs/design/invui/entity-inventory-ui.mdx#L69), [111](../../docs/design/invui/entity-inventory-ui.mdx#L111), [112](../../docs/design/invui/entity-inventory-ui.mdx#L112), [176](../../docs/design/invui/entity-inventory-ui.mdx#L176), [177](../../docs/design/invui/entity-inventory-ui.mdx#L177), [236](../../docs/design/invui/entity-inventory-ui.mdx#L236), [284](../../docs/design/invui/entity-inventory-ui.mdx#L284), [297](../../docs/design/invui/entity-inventory-ui.mdx#L297), [325](../../docs/design/invui/entity-inventory-ui.mdx#L325), [339](../../docs/design/invui/entity-inventory-ui.mdx#L339), [352](../../docs/design/invui/entity-inventory-ui.mdx#L352), [354](../../docs/design/invui/entity-inventory-ui.mdx#L354), [383](../../docs/design/invui/entity-inventory-ui.mdx#L383), [571](../../docs/design/invui/entity-inventory-ui.mdx#L571), [579](../../docs/design/invui/entity-inventory-ui.mdx#L579), [582](../../docs/design/invui/entity-inventory-ui.mdx#L582), [707](../../docs/design/invui/entity-inventory-ui.mdx#L707), [710](../../docs/design/invui/entity-inventory-ui.mdx#L710), [711](../../docs/design/invui/entity-inventory-ui.mdx#L711), [712](../../docs/design/invui/entity-inventory-ui.mdx#L712), [713](../../docs/design/invui/entity-inventory-ui.mdx#L713))
+- design/invui/entity-inventory-ui ([55](../../docs/design/invui/entity-inventory-ui.mdx#L55), [69](../../docs/design/invui/entity-inventory-ui.mdx#L69), [111](../../docs/design/invui/entity-inventory-ui.mdx#L111), [112](../../docs/design/invui/entity-inventory-ui.mdx#L112), [176](../../docs/design/invui/entity-inventory-ui.mdx#L176), [177](../../docs/design/invui/entity-inventory-ui.mdx#L177), [236](../../docs/design/invui/entity-inventory-ui.mdx#L236), [297](../../docs/design/invui/entity-inventory-ui.mdx#L297), [325](../../docs/design/invui/entity-inventory-ui.mdx#L325), [339](../../docs/design/invui/entity-inventory-ui.mdx#L339), [352](../../docs/design/invui/entity-inventory-ui.mdx#L352), [354](../../docs/design/invui/entity-inventory-ui.mdx#L354), [383](../../docs/design/invui/entity-inventory-ui.mdx#L383), [571](../../docs/design/invui/entity-inventory-ui.mdx#L571), [579](../../docs/design/invui/entity-inventory-ui.mdx#L579), [582](../../docs/design/invui/entity-inventory-ui.mdx#L582), [707](../../docs/design/invui/entity-inventory-ui.mdx#L707), [710](../../docs/design/invui/entity-inventory-ui.mdx#L710), [711](../../docs/design/invui/entity-inventory-ui.mdx#L711), [712](../../docs/design/invui/entity-inventory-ui.mdx#L712), [713](../../docs/design/invui/entity-inventory-ui.mdx#L713))
 - design/invui/hotbar-swap-buttons ([109](../../docs/design/invui/hotbar-swap-buttons.mdx#L109), [113](../../docs/design/invui/hotbar-swap-buttons.mdx#L113), [115](../../docs/design/invui/hotbar-swap-buttons.mdx#L115))
 - design/invui/input-interception ([102](../../docs/design/invui/input-interception.mdx#L102), [122](../../docs/design/invui/input-interception.mdx#L122), [126](../../docs/design/invui/input-interception.mdx#L126))
 - design/invui/inventory-buttons ([32](../../docs/design/invui/inventory-buttons.mdx#L32), [38](../../docs/design/invui/inventory-buttons.mdx#L38), [40](../../docs/design/invui/inventory-buttons.mdx#L40))
