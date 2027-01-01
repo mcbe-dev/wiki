@@ -1,28 +1,24 @@
 ---
 title: "편집기, 언어 서버, 디버거"
-description: "VS Code 확장, Blockception, jsonui-lsp, Mojang 디버거, bridge., 모바일 개발 환경"
+description: "VS Code와 Blockception 확장, Mojang 디버거, bridge., 모바일 개발 환경"
 sidebar_position: 1
 sources:
   - private-research
   - ms-learn
   - blockception-schemas
-  - jsonui-lsp
   - minecraft-debugger
   - bridge-editor
-  - repo-tool-analyses
 ---
 
 import DebuggerLaunchExample from '@site/src/examples/DebuggerLaunch.mdx';
 
-이 페이지는 애드온 JSON과 스크립트를 쓰는 편집기, 언어 서버, 디버거를 다룬다. 도구마다 하는 일, 설치와 사용법, 한계, 라이선스를 적는다. 결론부터 말하면 일반 애드온은 VS Code, Blockception 확장, npm 타입 패키지의 조합이 가장 무난하고(출처: 비공개 조사), JSON UI는 jsonui-lsp가 입력 보조를, Mojang 디버거가 스크립트 디버깅을 맡는다.
+이 페이지는 애드온 JSON과 스크립트를 쓰는 편집기, 언어 서버, 디버거를 다룬다. 도구마다 하는 일, 설치와 사용법, 한계, 라이선스를 적는다. 결론부터 말하면 일반 애드온은 VS Code, Blockception 확장, npm 타입 패키지의 조합이 가장 무난하고(출처: 비공개 조사), 스크립트 디버깅은 Mojang 디버거가 맡는다. 그 밖의 편집기와 확장은 [도구 목록](./tool-list.mdx)에 한 줄씩 있다.
 
 | 도구 | 하는 일 | 라이선스 |
 |---|---|---|
 | Blockception 확장 | 애드온 전체 JSON 스키마 검증, 언어 서버, 린트 | 스키마 BSD-3-Clause |
-| jsonui-lsp | JSON UI 자동 완성, 정의 이동, 참조 찾기, 색 표시 | MIT |
 | Minecraft Bedrock Debugger | 스크립트 중단점, 프로파일러, 진단 | MIT |
 | bridge. | 애드온 전용 편집기(웹, 데스크톱) | GPL-3.0 |
-| Lantern, Command Checker 등 | 파일 묶기, mcfunction 검사 | 확장마다 다름 |
 
 ## Blockception VS Code 확장과 스키마
 
@@ -46,21 +42,6 @@ import DebuggerLaunchExample from '@site/src/examples/DebuggerLaunch.mdx';
 Neovim(jsonls), JetBrains, Sublime Text 설정법은 저장소의 `docs/guide/ide_setup.md`에 있고, Neovim은 `lspconfig.jsonls.setup`의 `settings.json.schemas`에 같은 항목(`description`, `fileMatch`, `url`)을 넣는 방식이다(출처: blockception-schemas, `docs/guide/ide_setup.md`).
 
 **한계.** 아래 커뮤니티 노트에 정리한 대로 게임에서는 유효한 문법을 오류로 표시하기도 하므로 최종 판단은 게임 콘텐츠 로그로 한다. 편집기 언어 모드를 `jsonc`로 하면 주석 경고가 사라진다.
-
-## jsonui-lsp: JSON UI 입력 보조
-
-**하는 일.** CoolLoong의 VS Code 확장 `CoolLoong.jsonui-support`(표시 이름 jsonui-lsp)다. VS Code 클라이언트와 Rust 언어 서버(tower-lsp, tree-sitter JSON 파서)로 이루어지고 기능은 컨트롤 타입·속성·바인딩 값 자동 완성, `이름@namespace.base`의 정의로 이동과 참조 찾기, `color` 배열의 색 견본이다. 진단(오류 밑줄), 호버 설명, 미리보기, 식 검사는 없으므로 "검증 도구"가 아니라 "입력 보조 도구"다(출처: repo-tool-analyses, jsonui-lsp 분석).
-
-**설치.** VS Code 마켓플레이스에서 `CoolLoong.jsonui-support`를 설치한다. 확장은 `json` 언어 파일을 열 때 활성화되고(`onLanguage:json`), 엔진 요구는 VS Code 1.66 이상이다. 설정은 `jsonui-support.log.level`과 `jsonui-support.options.auto_append_suffix`(값 뒤 쉼표 자동 추가) 두 가지다. 소스에서 빌드하려면 rust, nodejs, bun이 필요하고 `bun i -D webpack-cli`, `bun i` 후 F5로 디버그한다(출처: jsonui-lsp, `README.md`, `package.json`).
-
-**동작 방식.** 작업 공간의 모든 `.json` 파일을 색인한다(최대 8개씩 병렬). 바닐라 `ui/` 전체에서 "namespace별 최상위 컨트롤과 컨트롤별 타입과 `$변수` 목록(상속 체인 포함)"을 뽑은 사전 `vanillapack_define_<버전>.json`(약 2 MB)을 내장하고, 워크플로가 Mojang `bedrock-samples`의 새 태그를 6시간마다 확인해 갱신한다.
-
-**한계.**
-- 마켓플레이스 판(v0.3.1)은 바닐라 1.21.120.4 사전을 묶었고, main 소스는 1.26.50.4 사전이다. 최신 사전을 쓰려면 main을 직접 빌드한다.
-- 속성 이름·값 사전은 손으로 쓴 것이라 바닐라 속성 277종 중 124종(`button_mappings`, `factory`, `grid_position`, `anims`, `collection_index`, `focus_*` 등)을 제안하지 않는다.
-- namespace 하나에 파일 하나만 대응시켜, 같은 namespace를 쓰는 파일이 둘이면 나중 것만 찾는다.
-
-**라이선스.** MIT. `LICENSE`에는 원 템플릿 저작자 `IWANABETHATGUY`(2022)가 적혀 있다.
 
 ## Mojang Minecraft Bedrock Debugger
 
@@ -100,10 +81,9 @@ VS Code에서 F5로 시작한 뒤 게임에서 `/script debugger connect`를 실
 - **VS Code JSON 검증 오류는 틀릴 수 있다**: 게임 안 content log를 믿어라. Blockception도 문서에는 없지만 게임에서는 유효한 문법을 오류로 표시할 때가 있다. 그럴 때는 그냥 테스트해 본다(tryitands.ee).
 - **Bedrock JSON은 주석을 허용한다**: 편집기 언어 모드를 `jsonc`로 바꾸면 경고 밑줄이 사라진다.
 - **bridge.식 아이템/블록 JSON 자동완성을 그대로 주는 VS Code 확장은 없다**(2026-05-22 기준).
-- **Zed 편집기**: helix 모드와 multibuffer가 있어 VS Code 대체로 거론된다. 확장은 아직 빈약하다. Bedrock JSON 스키마를 쓰려면 Blockception VS Code 플러그인 `package.json`의 스키마 목록을 복사해 `lsp.json-language-server.settings.json.schemas`에 넣고, 예를 들어 `https://raw.githubusercontent.com/Blockception/Minecraft-bedrock-json-schemas/refs/heads/main//behavior/animation_controllers/animation_controller.json`을 가리키게 한다. JSON UI 편집 환경으로도 언급됐다. `{단일 보고}`
+- **Zed에서 Blockception 스키마 쓰기**: Blockception VS Code 플러그인 `package.json`의 스키마 목록을 복사해 `lsp.json-language-server.settings.json.schemas`에 넣고, 예를 들어 `https://raw.githubusercontent.com/Blockception/Minecraft-bedrock-json-schemas/refs/heads/main//behavior/animation_controllers/animation_controller.json`을 가리키게 한다. `{단일 보고}`
 - **VS Code 작업 공간 구성**: RP와 BP를 multi-root workspace 하나에 넣고 Minecraft Bedrock Debugger, Blockception, Snowstorm 확장을 함께 쓰는 구성이 권해진다. 붙여 넣은 코드는 Prettier로 정리하고, 여러 JSON의 문법 오류는 JSON validator로 잡는다.
 - **다른 편집기 의견**: IntelliJ/WebStorm과 Windsurf 확장도 거론된다. 자주 도움을 주는 사람들의 선호 순서는 VS Code, bridge. v2, 텍스트 편집기, 생성기 앱이었다. `{단일 보고}`
-- **Beat The Bedrock (BTB)**: FTB식 퀘스트 책과 현상금 게시판을 바닐라 Bedrock용 팩으로 만드는 웹 편집기다. `https://zanesu154-rgb.github.io/FTB-Bedrock-Inspired/` . 만든 사람에 따르면 휴대폰에서도 편집되고, "Optional per chapter"로 내보내면 필요한 애드온이 없는 챕터만 잠기며, 블록 파괴, 처치, 상호작용 과제에 손에 든 아이템 조건을 걸 수 있다(v1.3.0). v1.4.0에는 검토를 거쳐 퀘스트 책과 템플릿을 나누는 커뮤니티 페이지(`https://zanesu154-rgb.github.io/FTB-Bedrock-Inspired/community/`)가 있다. v1.6.0에서는 선행 퀘스트마다 "Required to unlock"과 "Required to reveal"을 따로 정하고, 보이는 퀘스트가 없는 페이지를 건너뛰게 하며, 퀘스트를 3개까지 고정해 진행도를 액션바에 띄울 수 있다. 콘솔에서는 팩이 든 월드나 Realm에 들어가 쓰고, 컨트롤러 조작은 시험하지 않았다고 한다. `{단일 보고}`
 - **VS Code 팁**: 예전 기본 테마는 "Preferences: Color Theme"에서 Dark Modern을 고르면 돌아온다. 터미널 sticky scroll은 Terminal > Integrated > Sticky Scroll Enabled에서 끈다.
 
 #### Blockception VS Code 확장 (Minecraft Bedrock Development)
@@ -163,51 +143,23 @@ VS Code에서 F5로 시작한 뒤 게임에서 `/script debugger connect`를 실
 
 #### 기타 VS Code 확장
 - **Mojang Minecraft Debugger** (`mojang-studios.minecraft-debugger`): 브레이크포인트, 스크립트 프로파일링, `diagnosis` 명령(라이브 성능 진단), 패킷/전환 정보를 준다. 다시 연결한 뒤에는 브레이크포인트를 다시 켜야 한다. 그러지 않으면 alt-tab할 때 월드가 멈추거나 크래시한다. 1.21.120 직후 브레이크포인트에서 게임이 얼어붙었다는 보고가 있다 `{단일 보고}`. 설정 예: `type: minecraft-js`, `request: attach`, `mode: listen|connect`, `targetModuleUuid`, `localRoot`, `port`. npm을 쓰려면 PowerShell 실행 정책을 고쳐야 할 수 있다. 문서: `https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/developer-tools?view=minecraft-bedrock-stable`
-- **Neovim용 디버거 포크**: `https://github.com/Paperweightt/minecraft-debugger` (임의 코드 브레이크포인트, 성능 진단 없음).
-- **Lantern** (`Hatchibombotar.bedrock-file-grouper`, `https://github.com/Hatchibombotar/lantern` , MIT): 디스크의 파일을 옮기지 않고 사이드바에서 엔티티/아이템/블록별로 묶는다. `BP/entities` 아래 폴더가 그룹이 된다.
-  - v0.3.0: 바닐라 엔티티 가져오기
-  - v0.4.0: 스크립트 링크(`@lantern-links-entities`/`@lantern-links-items` codelens). keyyard PR의 `// @lantern ["custom:goblin"]`와 `// @lantern:region` 문법도 있다. const로 만든 id는 인식하지 못한다.
-  - v0.5.0: 블록과 assets 폴더
-  - v0.6.0: 외부 저장소에서 스니펫 가져오기
-- **명령·구조물 확장**: MCBE Command Checker(`Tomocraft.mcbe-command-checker`, mcfunction 검증), MCStructure Preview(`Tomocraft.mcstructure-preview`, 블록 상태 회전과 커스텀 블록 미지원).
-  - 편집기 없이 명령 문법을 검사하는 웹 도구는 `https://checkcmd.vercel.app`이다(일반 명령과 Education 명령 전환, 링크 공유). 프로그램에서는 `https://checkcmd.tomocraft.com`의 `POST /api/validate`에 JSON으로 `command`(줄바꿈으로 여러 줄)나 `commands`(배열), `locale`(`ja` 또는 `en`)을 보낸다(2026-03).
-- **애니메이션 컨트롤러 그래프 미리보기**: `pixelmancer.controller-view`.
-- **2026-07에 추천된 확장 목록**: Minecraft Bedrock Glyph Viewer(`Nicita3.minecraft-bedrock-glyph-viewer`), `Nobuwu.mc-color`, `JannisX11.snowstorm`, `mojang-studios.minecraft-debugger`, `pixelmancer.controller-view`, Blockception. 픽셀 아트에는 LibreSprite를 쓴다.
-- **Bedrock Emoji Viewer** (`BeyondBedrock.bedrock-emoji-viewer`): 커스텀 글리프를 인라인으로 보여 주고, ctrl+shift+u로 선택기를 연다. bridge.와 호환되지 않는다.
-- **Bedrock Dialogue Node Editor** (`aevarkan.bedrock-dialogue-node-editor`): NPC 대화를 노드 그래프로 편집한다. v0.3.0에서 scene dock이 추가됐다. 2025-12 기준 `rawtext`를 제대로 파싱하지 못한다.
-- **ModularMC 문법 확장**: `pixelmancer.modular-mc-syntax`.
-- **JSONTE 확장**: `MCDevKit.jsonte-vscode`.
-- **featurelab 확장**: `stirante.featurelab`. 자세한 내용은 13절.
-- **Minecraft Bedrock NPM Updater**: 모듈 버전이 1.x에서 2.x로 바뀐 뒤 갱신이 멈췄다. 패치된 `dist/extension.js`가 공유됐다.
-- **npm 패키지 버전 확장**: `https://marketplace.visualstudio.com/items?itemName=idered.npm`
-- **NBT 확장**: VS Code "NBT viewer"(`Misodee.vscode-nbt`, Deepslate 기반)는 3D 미리보기를 Java `.nbt`에서만 지원한다. `.mcstructure`는 NBT 트리만 보여 준다. 구조물이나 `level.dat` 편집에 쓰인다.
-- **Minecraft Bedrock Language Editor** (`Roxter.minecraft-bedrock-language-editor`, `https://github.com/Roxter2494/Minecraft-Language-Editor`): `.lang` 파일을 표로 편집하고, 언어 폴더를 비교하고, `languages.json`을 다룬다.
+- **Snowstorm** (`JannisX11.snowstorm`): 파티클 편집기를 VS Code 안에서 쓴다.
+- 파일 묶기, 명령 검사, 글리프 표시, NBT와 `.lang` 편집 확장은 [도구 목록](./tool-list.mdx)에 있다.
 
 #### 모바일(Android) 개발
 - **파일 접근 제한**
   - Android 11+: SAF 선택기로는 `Android/data` 권한을 줄 수 없다.
   - Android 13: Shizuku 없이는 접근이 막힌다.
   - Android 15/16: 게임 데이터 폴더 편집이 막힌다. ZArchiver+Shizuku 우회는 불안정하다. `com.mojang` 안에 새 폴더를 만들 수 없고, MT Manager나 Shizuku 기반 파일 관리자도 기존 파일 수정과 복사만 된다. 안전한 경로는 .mcpack/.mcaddon import나 USB로 PC에 연결하는 것이다.
+  - Shizuku가 실행 중일 때 터미널 앱에서 `rish -c "<cmd>"`로 Android/data에 접근한다.
   - iOS는 Files 앱으로 `com.mojang`에 직접 접근한다.
-- **LeviLauncher** (`https://github.com/LiteLDev/LeviLaunchroid`): 별도 com.mojang을 써서 `development_*_packs`를 직접 편집할 수 있게 해 준다. 일반 데이터 폴더에서는 import한 팩이 non-development 폴더로 가서 갱신되지 않는다.
-  - 1.5.x부터 저장 위치는 `/storage/emulated/0/Android/media/org.levimc.launcher/minecraft/com.mojang.minecraftpe/internal/games/com.mojang`이다(`_shared/external|internal/...`도 있다).
-  - 버전 격리를 켜면 파일이 안 보일 수 있다.
-  - Acode의 "Add Path"로 연다.
-  - 구조물 export와 네이티브 Ctrl+R 리로드도 지원한다.
-- **Acode** (`https://github.com/Acode-Foundation/Acode`): 내장 LSP를 쓴다.
-  - 팩 폴더에 `npm i @minecraft/server`를 설치하고 `jsconfig.json`(`moduleResolution:node, target:ES2022, checkJs:true, include:["scripts/**/*"]`)을 둔다.
-  - LSP는 vtsls나 STDIO LSP를 쓰고 Web Worker LSP는 끈다.
-  - 일부 버전은 외부 폴더에서 LSP가 망가진다(1.12.6/1.12.9와 nightly는 동작). 2026-06 업데이트로 네이티브 TS 자동완성이 들어오면서 플러그인 대부분이 깨졌다.
-  - JSON 자동완성: `npm i @minecraft/bedrock-schemas`를 설치하고 `"$schema": "../node_modules/@minecraft/bedrock-schemas/schemas/bp/entities/index.schema.json"`을 지정한다.
-  - Minecraft Autocomplete 플러그인도 있다.
-- **Termux**: `pkg i neovim nodejs`, typescript-language-server, LazyVim을 쓴다. Shizuku가 실행 중일 때 `rish -c "<cmd>"`로 Android/data에 접근한다.
-- **기타 편집기**: Acode, QuickEdit(Android/data를 파일 단위로 열 수 있다), SPCK, Rhmsoft Code Editor(Android), Kodex(iOS), Pocket Editor, GitHub Codespaces, MiXplorer와 ZArchiver(파일 관리)가 쓰인다. Acode는 중복 JSON 오류를 많이 표시한다는 보고가 있다. 설정 가이드: `https://wiki.bedrock.dev/guide/project-setup-android`
+- **import한 팩**: development가 아닌 폴더로 가므로 원본을 고쳐도 갱신되지 않는다.
+- **모바일 편집기의 자동 완성**: 설정 가이드는 `https://wiki.bedrock.dev/guide/project-setup-android` 에, 모바일 편집기는 [도구 목록](./tool-list.mdx)에 있다.
+  - 스크립트: 팩 폴더에 `npm i @minecraft/server`를 설치하고 `jsconfig.json`(`moduleResolution:node, target:ES2022, checkJs:true, include:["scripts/**/*"]`)을 둔다.
+  - JSON: `npm i @minecraft/bedrock-schemas`를 설치하고 `"$schema": "../node_modules/@minecraft/bedrock-schemas/schemas/bp/entities/index.schema.json"`을 지정한다.
 - **서드파티 편집기의 부작용**: manifest.json을 비우는 편집기가 있다. 팩은 `development_behavior_packs`에 두어야 자동으로 다시 로드된다.
-- **모바일 애드온 메이커 앱**: Minecraft Addon Maker(MAM), Crafty Craft 등은 광고가 많고, 16이 아닌 텍스처에서 UV가 틀리는 등 결과가 이상하다. manifest에 `generated_with`를 넣어 오류를 일으키기도 한다(지우면 된다). 일반적으로 권하지 않는다(초보자에게 권한 의견도 있다).
-  - MAM 함정: 한 애드온에 편집을 많이 저장하면 파일 생성이 깨지므로 새 애드온으로 다시 시작한다. `min_engine_version`은 최신으로 둔다. 엔티티 JSON이나 `on_use` 아이템 저장 실패, 거대한 lang 파일, 새 기능 지원 지연(spear는 약 한 달)이 보고됐다.
-  - Blockbench 미리보기와 게임 결과가 다르면 geometry와 애니메이션을 하나씩 확인한다(enderman에서 파생한 엔티티는 머리 위치 애니메이션을 지운다). 3D 손 모델은 "High Resolution"과 attachable 설정이 필요하다.
-  - 다음 단계로는 bridge.를 권하고, M.A.P 앱도 권하지 않는다.
-- **Bedrock Tweaks 생성 팩**: Android에서 재설치 전까지 보이지 않았다. 메타데이터에 `product_type`이 있었다.
+- **생성기 앱이 만든 팩**: manifest의 `generated_with`가 오류를 일으키면 지운다. 메타데이터에 `product_type`이 든 생성 팩이 Android에서 재설치 전까지 보이지 않은 사례가 있다.
+- **Blockbench 미리보기와 게임 결과가 다를 때**: geometry와 애니메이션을 하나씩 확인한다(enderman에서 파생한 엔티티는 머리 위치 애니메이션을 지운다). 3D 손 모델은 "High Resolution"과 attachable 설정이 필요하다.
 - **반복 개발**: com.mojang이 읽기 전용이라 변경할 때마다 .mcpack을 다시 import해야 한다. USB 테더링이나 데스크톱 환경을 권한다. 웹소켓 `/connect`로 `reload`/`reload all`을 보내는 Node 컴파일러, 또는 manifest 버전 올리기 + `tsc` + zip을 하는 Python 스크립트로 자동화하기도 한다. [ui/한 보고자]
 - **모바일 친화 웹 도구**: Bridge, Blockbench, Snowstorm. 다만 Blockbench 웹은 모바일 Chrome에서 paint 메뉴를 열면 크래시가 나서 다른 브라우저로는 동작했다. Termux용 Blockbench는 Electron 빌드가 필요하고, 웹 버전은 플러그인을 지원하지 않는다.
 
@@ -216,13 +168,12 @@ VS Code에서 F5로 시작한 뒤 게임에서 `/script debugger connect`를 실
 
 ### TypeScript와 Script API 개발 도구
 
-- **TS는 JS로 컴파일해야 한다**: 게임은 JS만 실행한다. `tsc --watch`나 `npx tsc --watch`로 저장할 때마다 컴파일하고 게임에서 `/reload`한다. 빌드 검사는 `npx tsc --noEmit`. TS 예제는 transform.tools/typescript-to-javascript로 JS로 바꿀 수 있다. 문서: `https://wiki.bedrock.dev/scripting/typescript`
+- **TS는 JS로 컴파일해야 한다**: 게임은 JS만 실행한다. `tsc --watch`나 `npx tsc --watch`로 저장할 때마다 컴파일하고 게임에서 `/reload`한다. 빌드 검사는 `npx tsc --noEmit`. 문서: `https://wiki.bedrock.dev/scripting/typescript`
 - **순수 JS 팩에서 자동완성**: 팩이 있는 폴더에서 `npm install @minecraft/server`를 실행한다.
 - **API 버전 확인**
   - 게임 버전별 사용 가능한 API 버전: `https://www.npmjs.com/package/@minecraft/server?activeTab=versions`
   - 2026-04-19 기준 최신 안정판은 `@minecraft/server` 2.6.0이고 `@minecraft/server-ui` 1.3.0과 함께 쓴다는 보고다. 1.3.0은 1.x 계열의 마지막 판이고, 같은 때 server-ui 2.0.0(1.21.90부터)도 안정판이었다 `{코드}`(npm 배포 기록). 2026-05에는 2.7.0, 2026-07에는 2.8.0 타입이 언급됐다.
   - 1.10.0부터 2.2.0까지의 changelog PDF가 공유됐다(한 보고자, 버전 일부 추정).
-  - JaylyBot이 `npm i @minecraft/server@<ver>`(stable/beta/preview) 명령을 올려 주고, `/docs info <module>`과 코드 디버그 기능도 있다.
 - **커스텀 블록 상태 타입**: `@minecraft/vanilla-data`의 `BlockStateSuperset`은 type alias라서 declaration merging을 쓴다.
   ```ts
   type CustomStateSuperset = BlockStateSuperset & {"ns:state": string};
@@ -232,29 +183,24 @@ VS Code에서 F5로 시작한 뒤 게임에서 `/script debugger connect`를 실
 - **TS 함정**: 객체 리터럴의 속성 타입이 `string`으로 넓어진다. `readonly`, `as const`, `satisfies`를 쓴다.
 - **번들러 선택**: Microsoft starter 템플릿(ESLint+prettier, 내용이 거의 없다), rolldown, esbuild, Bun. 설치는 Bun이 npm/pnpm보다 훨씬 빠르다. `@minecraft/math`(Vector3 연산)는 번들해야 한다. 커스텀 npm 라이브러리도 같은 방식으로 쓴다(MS 문서 "Core build tasks").
 - **`@minecraft/math`의 방향**: 북쪽을 Z+로 다루지만 Bedrock에서는 -Z가 북쪽이다.
-- **코드 숨기기**: minify가 실질적인 유일한 방법이다. 난독화 도구로 shitfuscator.xyz(비공개 VM 방식)와 pack-obfuscator가 있다.
-- **타입 소스**: bedrock-apis/bds-docs(preview 브랜치)에 BDS가 생성한 타입과 JSON 스키마(ddui 포함), `@bedrock-apis/env-types`가 있다. XeroAlpha/caidlist는 gametest 소스에서 id를 수집한다. mrpatches123/patchy-testing-stable의 `update_vanilla_data.mjs`는 vanilla-data enum을 변환한다.
-- **테스트**: Bedrock-OSS/minecraft-server-jest(jest mock). IPC 같은 라이브러리는 게임 안이 아니라 vitest나 큰 데이터로 벤치마크한다(게임에서는 틱 지연이 결과를 지배한다).
+- **코드 숨기기**: minify가 실질적인 유일한 방법이다.
+- **타입 소스**: bedrock-apis/bds-docs(preview 브랜치)에 BDS가 생성한 타입과 JSON 스키마(ddui 포함), `@bedrock-apis/env-types`가 있다.
+- **테스트**: IPC 같은 라이브러리는 게임 안이 아니라 vitest나 큰 데이터로 벤치마크한다(게임에서는 틱 지연이 결과를 지배한다).
 - **AI 코딩 에이전트를 쓸 때의 테스트**: E2E 테스트(Playwright, 시드된 테스트 사용자)와 손으로 쓴 테스트를 권한다. 단위 테스트만으로는 너무 쉽게 통과한다.
 - **다른 언어의 시도**
   - Gleam에서 JS로: 클래스와 연관 함수가 없어 포기했다.
   - Result/Option 패턴: JS 내장이 undefined/null과 예외를 쓰니 TS에서 어색하다.
-  - arexon의 `bedoxi_server` Rust crate: Script API 바인딩을 갖춘 Rust(wasm 유사)를 돌린다.
   - JS 함정: `const y = layer--`는 이전 값을 돌려주고 변수를 바꾼다.
 - **WebSocket(`/connect`)**: PlayerMessage 같은 이벤트를 구독할 수 있다. gist: `https://gist.github.com/jocopa3/5f718f4198f1ea91a37e3a9da468675c` . 자세한 내용은 19.4절.
 - **npm trusted publishing**: 태그를 push하면 GitHub Actions가 토큰 없이 게시한다(npm 쪽에서 한 번 설정 필요). 예시 워크플로: `https://github.com/Aevarkan/command-wrapper/blob/2dcd9101ddc35f7ee181d521844fbd545545e380/.github/workflows/publish.yml`
   - 2026-05 npm 공급망 공격(TanStack postmortem `https://tanstack.com/blog/npm-supply-chain-compromise-postmortem`)에서는 `pull_request_target` 워크플로가 즉시 닫힌 PR로도 실행되어 Actions 캐시를 오염시켰다. 비슷한 사례: `https://github.com/nrwl/nx/security/advisories/GHSA-cxm3-wv7p-598c`
   - 게시 파이프라인에서는 캐시를 쓰는 `pull_request_target`을 피한다. nx는 Trusted Providers 게시를 필수로 바꿨다(`https://docs.npmjs.com/trusted-publishers#supported-cicd-providers`).
-- **로컬 GitHub Actions 테스트**: `nektos/act` (`https://github.com/nektos/act`).
 
 ### 문서와 레퍼런스
 
 - **자주 인용되는 MS Learn 페이지**: latestplatformversion, guidelinesforbuildingcooperativeaddons, Blockbench 문서, 카메라 시스템, entityreference의 componentlist와 filterlist. MS 문서에는 preview와 stable 내용이 섞인다는 지적이 있다.
 - **커뮤니티 자료**
-  - bedrock-tools.dev: Search Samples, geometry 뷰어(암호화 모델은 열 수 없다)
-  - Bedrock Technical Resource Pack 위키: `https://github.com/RavinMaddHatter/Bedrock-Technical-Resource-Pack/wiki`
-  - SmokeyStack parity: `https://github.com/SmokeyStack/parity`
-  - Bedrock Wiki의 useful-links와 software-preparation 페이지, Bedrock-OSS add-on-registry
+  - Bedrock Wiki의 useful-links와 software-preparation 페이지
   - Bedrock Wiki 기여 안내: `https://wiki.bedrock.dev/contribute`
 
 ---

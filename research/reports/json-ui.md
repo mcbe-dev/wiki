@@ -45,12 +45,12 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 2 |
 | 문서 표기 | 14 |
-| 커뮤니티 언급 | 144 |
+| 커뮤니티 언급 | 145 |
 | 추론 표기 | 31 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 210 |
-| 추가 확인 후보 | 147 |
+| 재현 자료 경로 | 209 |
+| 추가 확인 후보 | 145 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -80,8 +80,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/collections-and-factory](../../docs/json-ui/collections-and-factory.mdx) | 2 | 5 | 7 | 5 | 0 | 0 |
 | [json-ui/community-reports-hud-and-expressions](../../docs/json-ui/community-reports-hud-and-expressions.mdx) | 0 | 4 | 1 | 7 | 0 | 0 |
 | [json-ui/community-reports-screens](../../docs/json-ui/community-reports-screens.mdx) | 0 | 5 | 0 | 17 | 0 | 0 |
-| [json-ui/community-reports-versions-and-bugs](../../docs/json-ui/community-reports-versions-and-bugs.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
-| [json-ui/community-reports](../../docs/json-ui/community-reports.mdx) | 0 | 6 | 1 | 5 | 0 | 0 |
+| [json-ui/community-reports-versions-and-bugs](../../docs/json-ui/community-reports-versions-and-bugs.mdx) | 0 | 0 | 0 | 4 | 0 | 0 |
+| [json-ui/community-reports](../../docs/json-ui/community-reports.mdx) | 0 | 6 | 1 | 4 | 0 | 0 |
 | [json-ui/conflicts](../../docs/json-ui/conflicts.mdx) | 2 | 0 | 0 | 1 | 0 | 0 |
 | [json-ui/controls-and-layout](../../docs/json-ui/controls-and-layout.mdx) | 2 | 3 | 3 | 7 | 0 | 0 |
 | [json-ui/debugging-and-versions](../../docs/json-ui/debugging-and-versions.mdx) | 2 | 0 | 1 | 0 | 0 | 0 |
@@ -124,8 +124,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/collections-and-factory ([62](../../docs/json-ui/collections-and-factory.mdx#L62), [343](../../docs/json-ui/collections-and-factory.mdx#L343), [396](../../docs/json-ui/collections-and-factory.mdx#L396), [406](../../docs/json-ui/collections-and-factory.mdx#L406), [454](../../docs/json-ui/collections-and-factory.mdx#L454))
 - json-ui/community-reports-hud-and-expressions ([61](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L61), [81](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L81), [104](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L104), [116](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L116), [179](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L179), [285](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L285), [287](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L287), [308](../../docs/json-ui/community-reports-hud-and-expressions.mdx#L308))
 - json-ui/community-reports-screens ([16](../../docs/json-ui/community-reports-screens.mdx#L16), [33](../../docs/json-ui/community-reports-screens.mdx#L33), [42](../../docs/json-ui/community-reports-screens.mdx#L42), [50](../../docs/json-ui/community-reports-screens.mdx#L50), [63](../../docs/json-ui/community-reports-screens.mdx#L63), [65](../../docs/json-ui/community-reports-screens.mdx#L65), [76](../../docs/json-ui/community-reports-screens.mdx#L76), [78](../../docs/json-ui/community-reports-screens.mdx#L78), [102](../../docs/json-ui/community-reports-screens.mdx#L102), [126](../../docs/json-ui/community-reports-screens.mdx#L126), [147](../../docs/json-ui/community-reports-screens.mdx#L147), [165](../../docs/json-ui/community-reports-screens.mdx#L165), [166](../../docs/json-ui/community-reports-screens.mdx#L166), [173](../../docs/json-ui/community-reports-screens.mdx#L173), [182](../../docs/json-ui/community-reports-screens.mdx#L182), [183](../../docs/json-ui/community-reports-screens.mdx#L183), [196](../../docs/json-ui/community-reports-screens.mdx#L196), [198](../../docs/json-ui/community-reports-screens.mdx#L198))
-- json-ui/community-reports-versions-and-bugs ([29](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L29), [56](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L56), [70](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L70), [74](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L74), [110](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L110))
-- json-ui/community-reports ([25](../../docs/json-ui/community-reports.mdx#L25), [50](../../docs/json-ui/community-reports.mdx#L50), [61](../../docs/json-ui/community-reports.mdx#L61), [67](../../docs/json-ui/community-reports.mdx#L67), [80](../../docs/json-ui/community-reports.mdx#L80))
+- json-ui/community-reports-versions-and-bugs ([26](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L26), [53](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L53), [67](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L67), [71](../../docs/json-ui/community-reports-versions-and-bugs.mdx#L71))
+- json-ui/community-reports ([25](../../docs/json-ui/community-reports.mdx#L25), [50](../../docs/json-ui/community-reports.mdx#L50), [67](../../docs/json-ui/community-reports.mdx#L67), [80](../../docs/json-ui/community-reports.mdx#L80))
 - json-ui/conflicts ([25](../../docs/json-ui/conflicts.mdx#L25), [31](../../docs/json-ui/conflicts.mdx#L31))
 - json-ui/controls-and-layout ([72](../../docs/json-ui/controls-and-layout.mdx#L72), [74](../../docs/json-ui/controls-and-layout.mdx#L74), [127](../../docs/json-ui/controls-and-layout.mdx#L127), [242](../../docs/json-ui/controls-and-layout.mdx#L242), [336](../../docs/json-ui/controls-and-layout.mdx#L336), [341](../../docs/json-ui/controls-and-layout.mdx#L341), [351](../../docs/json-ui/controls-and-layout.mdx#L351))
 - json-ui/expressions ([389](../../docs/json-ui/expressions.mdx#L389), [434](../../docs/json-ui/expressions.mdx#L434))

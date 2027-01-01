@@ -1,24 +1,23 @@
 ---
 title: "빌드 파이프라인: Regolith와 GDK 배포"
-description: "Regolith, jsonte, bedrock-boost, GDK 경로, 필터 생태계, 빌드 프레임워크"
+description: "Regolith, jsonte, GDK 경로와 배포, 다른 OS에서 개발하기, 필터 개발, Java 리소스팩 변환 규칙"
 sidebar_position: 5
 sources:
   - private-research
   - regolith
   - jsonte
-  - bedrock-boost
   - ms-learn
   - java-to-bedrock
 ---
 
-애드온을 BP/RP 소스에서 게임용 팩으로 만드는 빌드 도구와 템플릿 언어, 배포 경로를 다룬다. 작은 애드온은 도구 없이 `development_behavior_packs`에 직접 넣어도 되지만, 필터로 JSON을 생성하거나 TypeScript를 번들하거나 여러 환경에 내보내려면 컴파일러가 필요하다.
+애드온을 BP/RP 소스에서 게임용 팩으로 만드는 빌드 도구와 템플릿 언어, 배포 경로를 다룬다. 작은 애드온은 도구 없이 `development_behavior_packs`에 직접 넣어도 되지만, 필터로 JSON을 생성하거나 TypeScript를 번들하거나 여러 환경에 내보내려면 컴파일러가 필요하다. 그 밖의 빌드 도구, 필터, 라이브러리는 [도구 목록](./tool-list.mdx)에 있다.
 
 | 도구 | 하는 일 | 라이선스 |
 |---|---|---|
 | Regolith | 프로젝트 폴더를 복사하고 필터를 돌려 com.mojang으로 내보내는 애드온 컴파일러(Go) | MIT |
 | jsonte | JSON 템플릿 엔진과 질의 언어(Go, Regolith 필터) | MIT |
-| bedrock-boost | Script API용 유틸리티 라이브러리(npm) | MIT |
 | `@minecraft/core-build-tasks` | Mojang 공식 just-scripts 배포 작업 | Microsoft 패키지 |
+| Minecraft Creator Tools | Mojang의 애드온 웹 편집기, `mct` 명령줄, MCP 서버 | 저장소 참고 |
 
 ## Regolith
 
@@ -89,28 +88,9 @@ go install github.com/MCDevKit/jsonte@latest  # 독립 실행 (Go 1.18 이상)
 
 소스 개발은 `go mod vendor` 후 `scripts` 폴더의 ANTLR 설정과 문법 컴파일 스크립트를 실행하고 `go build`한다. VS Code 확장은 `MCDevKit.jsonte-vscode`다. 한계는 위 Regolith와 같은 성능 문제(Deno만 쓰는 구성이 5000파일을 1초 안에 컴파일하는 데 jsonte를 더하면 약 10초)와 문법 학습 비용이다.
 
-## bedrock-boost
-
-**하는 일.** Script API 개발 보조 라이브러리로 `Vec3` 벡터, 차원 조회와 블록 permutation을 캐시하는 `Cache`(네이티브 호출 감소), 플레이어 폴리필(`applyImpulse`, `clearVelocity`), `console.log`를 채팅으로 보내는 폴리필, 프로파일링 보조(`addIdleDummy`), `Timings`, 레벨·태그·필터가 있는 `Logger`, `ChatColor`, `ColorJSON`, 작업을 틱에 나누는 `PulseScheduler` 계열(`PlayerPulseScheduler` 등), `BlockUtils`, `CommandUtils`, `EntitySaver`, `JobUtils`를 제공한다(출처: bedrock-boost, `README.md`, MIT, Copyright 2023 Bedrock-OSS, 커밋 `1314f85`).
-
-```bash
-npm install @bedrock-oss/bedrock-boost
-```
-
-```typescript
-import { Vec3 } from "@bedrock-oss/bedrock-boost";
-import { world } from "@minecraft/server";
-
-world.beforeEvents.itemUse.subscribe((event) => {
-  event.source.applyImpulse(Vec3.from(event.source.getViewDirection()).setY(0).normalize().multiply(2));
-});
-```
-
-로거는 `Logger.getLogger("main", "tag1")`로 얻고 `scriptevent logging:level <레벨>`로 레벨을 바꾼다. 번들러(esbuild 등)가 필요하고 [Script API 개요](../scripting/overview-and-modules.mdx)의 번들링 규칙을 따른다.
-
 ## 커뮤니티 노트
 
-아래는 커뮤니티 조사로 모은 GDK 경로 이동, Regolith 릴리스와 버그, 필터 생태계, 그 밖의 빌드 도구, TypeScript 개발 도구, 커뮤니티 라이브러리와 Molang 도구다.
+아래는 커뮤니티 조사로 모은 GDK 경로 이동, 다른 OS에서 개발하기, Regolith 릴리스와 버그, 필터 개발, jsonte 노트, Java 리소스팩 변환 규칙, 빌드와 코드 생성 토론이다.
 
 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
 
@@ -120,18 +100,16 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **중복 dev 팩**: 이주 중에 숫자 폴더에 dev 팩이 중복으로 생겨 `/reload all`이 새 파일을 못 보는 것처럼 보인 사례가 있다. 중복 팩(오래된 사본)이 있으면 변경이 반영되지 않는다.
 - **멀티플레이 텍스처 캐시**: GDK 이후에는 `%temp%/Minecraft Bedrock` 아래에 있다. 리소스 팩 캐시가 `%LOCALAPPDATA%\Temp\minecraftpe\packcache\resource`에 있고 `AppData\Roaming\Minecraft Bedrock\premium_cache`에는 스킨 데이터만 있다는 다른 보고도 있다 `{충돌}`. OneDrive가 폴더를 리디렉션할 수도 있다. content log는 `AppData/Roaming/Minecraft Bedrock/logs`에 쌓이는데, 켜 두면 수십 GB까지 커질 수 있다. 바닐라 게임 파일은 `C:\XboxGames` 아래에 있다.
 - **`@minecraft/core-build-tasks` local-deploy**: ^5.5.0(또는 latest)으로 올리고 `.env`의 product를 `MINECRAFT_PRODUCT="BedrockGDK"`로 바꾼 뒤(이전 값은 MinecraftW8P/UMP) `npm run local-deploy -- --watch`를 실행한다. 새 starter 프로젝트를 만드는 방법도 있다.
-- **Junction 스크립트**: LuckedCoronet의 PowerShell `mc-link.ps1` gist로 com.mojang에 junction을 만든다. Linux/macOS는 minecraft-linux.github.io를 참고한다.
-- **GDK 전환 뒤 지원 상태**: MCPE-tool(jeanmajid)이 GDK 경로를 지원한다. bridge. 컴파일 대상 설정은 `https://wiki.bedrock.dev/guide/project-setup#windows` 를 따른다. Haze(월드 파일 이동 도구)는 경로가 바뀐 뒤 동작하지 않는다.
+- **junction과 symlink**: 프로젝트 폴더와 com.mojang을 PowerShell junction이나 symlink로 잇는다. Linux/macOS는 minecraft-linux.github.io를 참고한다.
+- **bridge. 컴파일 대상**: GDK 경로 설정은 `https://wiki.bedrock.dev/guide/project-setup#windows` 를 따른다.
 - **UWP 서버**: UWP는 사라지는 중이지만, 2025-11 당시 많은 서버가 여전히 1.21.94 UWP를 썼다.
 - **플랫폼 간 블록 불일치**: GDK 전환 뒤 플랫폼 사이에 "blocks between client and server do not match"가 날 수 있다. 양쪽 버전을 맞춘다. `{단일 보고}`
 - **loopback 예외**: BDS 문서의 loopback 예외/UPnP loopback은 UWP 제약이었고 GDK에서는 필요 없다. 예전 방식은 `CheckNetIsolation.exe LoopbackExempt -a -p=<SID>`다.
-- **여러 인스턴스 실행**: GDK에서는 설치를 복제해야 한다(복제한 exe는 시작 화면을 건너뛴다).
-  - gdk-version-archiver(`gdkva`, github.com/conmaster2112/gdk-version-archiver, npm, Bun 필요): `gdkva archive --tag=stable`, `gdkva archive *windowsbeta* --tag=preview`, `gdkva list`, `gdkva run --tag=stable`.
+- **여러 인스턴스 실행**: GDK에서는 설치를 복제해야 한다(복제한 exe는 시작 화면을 건너뛴다). 설치본을 보관하고 골라 실행하는 도구는 [도구 목록](./tool-list.mdx)에 있다.
   - 2026-03 프리뷰에서는 다중 인스턴스가 깨졌다. 계정 전환은 Xbox 로그인에 묶여 있다.
   - 같은 계정으로 한 월드를 두 인스턴스에서 열 수는 없다(Blaze 오류).
   - 설치된 GDK 파일은 패키지 컨텍스트 안에서 복사한다. 예: `Invoke-CommandInDesktopPackage -PackageFamilyName "Microsoft.MinecraftUWP_8wekyb3d8bbwe" -App Game -Command "powershell" -Args "-Command Copy-Item 'C:\XboxGames\Minecraft for Windows\Content' -Destination 'C:\MinecraftBedrockInstances' -Recurse"`. Preview는 `Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe`와 `C:\XboxGames\Minecraft Preview for Windows\Content`를 쓴다. 복사한 폴더의 exe로 로그인하려면 GDK 도구 `wdapp`으로 폴더를 등록한다.
-  - MCLauncher(`https://github.com/MCMrARM/mc-w10-version-launcher`)는 PR #359로 GDK 빌드를 지원한다.
-- **버전 보관**: GdkLinks의 `urls.json`(`https://raw.githubusercontent.com/MinecraftBedrockArchiver/GdkLinks/refs/heads/master/urls.json`)이 버전별 다운로드 URL을 모으고, Archiver(`https://github.com/MinecraftBedrockArchiver/Archiver`)가 빌드를 보관한다(Viewer는 메타데이터만 보여 주고 보관본은 약 1TB다). 옛 preview 빌드는 몇 주 뒤 받을 수 없게 된다. Xbox 앱은 assets2.xboxlive.com의 `.msixvc`를 받는다.
+- **버전 보관**: 옛 preview 빌드는 몇 주 뒤 받을 수 없게 된다. Xbox 앱은 assets2.xboxlive.com의 `.msixvc`를 받는다.
 - **사용자 폴더 이름**: `Users\<숫자>` 폴더 이름은 XUID 10진 문자열의 UTF-8 바이트를 FNV-1 64(FNV-1a가 아님)로 해시한 값이다. 게임은 팔레트 블록 정렬에 fnv1_64, 블록 해시에 fnv1a_32를 쓴다는 설명이 있다.
 - **dev 팩 위치**: `development_*_packs`를 `Minecraft.Windows.exe`와 같은 폴더에 두어도 인식된다는 보고가 있다(월드는 com.mojang에 있다). `{단일 보고}`
 - **MCBE 프로토콜 URI**: 2025-10 말 GDK 릴리스에서 Editor를 빼고는 대부분 동작하지 않다가 나중에 복구됐다.
@@ -145,9 +123,8 @@ world.beforeEvents.itemUse.subscribe((event) => {
   - 파일 대화상자 문제로 구조물 export가 실패한다.
   - 새 prefix에서 설정이 초기화되므로 `options.txt`를 백업하거나 읽기 전용으로 둔다.
   - 같은 기기에서 Android 빌드가 AMD에서 약 두 배 빠르다는 보고가 있다. `{단일 보고}`
-- **Linux 런처**: BedrockOnLinux(`https://github.com/Wyze3306/BedrockOnLinux`, 본인 계정으로 Microsoft 미러에서 받아 정식판과 Preview를 설치하고, 테스트용으로 여러 인스턴스를 돌린다), umu/WineGDK GE-Proton 런처, mcpelauncher-linux(`https://github.com/minecraft-linux/mcpelauncher-manifest`), mcarm.
-- **macOS**: macrock(`https://github.com/vincenzopio/macrock`), blockintosh.multision.dev, nyx 래퍼가 있다. Blockintosh(`https://www.blockintosh.org/docs.html`)는 Preview까지 무료로 돌린다는 베타 테스터 보고가 있다 `{단일 보고}`. Apple Silicon의 PlayCover는 iOS판을 돌리지만 로그인할 수 없다. 개발은 Windows VM으로 하는 경우가 많은데, Parallels에서는 Store 설치가 막히고 arm64 빌드가 없다.
-- **Windows와 Android 런처**: Amethyst, LeviLaunchroid(`docs.levimc.org/LeviLaunchroid/`, Android 모드 로더는 없다), Bedrock Launcher(UWP 시절 이전 버전 고정). LeviLauncher(GPL-3.0)는 버전 격리와 .zip/.dll 모드를 지원하고, LeviLamina 통합은 GDK 빌드에서만 된다. Copper Golem Launcher(`https://github.com/copper-lamp/CopperGolemLauncher`)는 Windows, Android, Linux를 목표로 하는 Rust 런처이고 테스트 중이다. Android 빌드는 클로즈드 베타 APK로 릴리스 페이지에서 받으며, 공식 게임 설치 패키지를 직접 가져와야 한다. Veinry(`https://veinry.com`)는 Windows, Linux(Wine 계열 기술), Android용 애드온 허브 겸 런처다. `{단일 보고}`
+- **macOS**: Apple Silicon의 PlayCover는 iOS판을 돌리지만 로그인할 수 없다. 개발은 Windows VM으로 하는 경우가 많은데, Parallels에서는 Store 설치가 막히고 arm64 빌드가 없다.
+- **런처**: Linux, macOS, Android용 비공식 런처는 [도구 목록](./tool-list.mdx)에 있다.
 
 ---
 
@@ -156,7 +133,6 @@ world.beforeEvents.itemUse.subscribe((event) => {
 #### 기본
 - **동작 방식**: `regolith run`/`regolith watch`는 프로젝트를 복사하고 필터를 돌린 뒤 `development_behavior_packs`/`development_resource_packs`로 export한다. 게임에서는 `reload all`(스크립트와 함수만이면 `reload`)로 다시 불러온다. 필터는 프로그램이므로 믿을 수 있는 것만 실행한다. 문서: `https://regolith-docs.readthedocs.io/en/stable/introduction/introduction/`
 - **Python 필터**: `python` 명령을 쓴다(Windows는 `python` 다음 `python3`, Linux는 반대 순서). 외부 모듈이 없으면 기본 인터프리터로 돌기 때문에 `.regolith/cache/venvs`가 비어 있다. 버전을 고르려면 PATH 맨 앞에 둔다.
-  - bump_manifest는 Python 3.9+가 필요하다(1.1.1이 새 manifest를 지원한다).
   - Python 3.15의 install manager는 `Scripts`를 PATH에 넣지 않으므로 `python -m pip`를 쓴다.
   - PATH 항목 끝에 `\`가 있으면 "Python version check failed"가 난다.
 - **설정 위치**: Regolith는 `.env`를 읽지 않는다(1.7.0부터 지원). config.json은 프로젝트 단위 설정이므로 머신별 경로는 환경변수에 둔다.
@@ -209,7 +185,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **필터가 소스를 수정하면 무한 루프**: 같은 내용으로 다시 써도 루프가 돈다. 예를 들어 gametests 필터가 `package.json`의 modules를 고치면 루프가 돌므로 필터 settings로 설정한다. `node_modules`를 지울 때까지 루프가 돈 사례도 있다. `runWith: shell` 필터(예: prettier)로 소스를 포맷해도 루프가 돈다. 소스에 반영하려면 `regolith apply-filter`를 쓴다.
 - **`"when": "initial == true"` 반복 실행(2026-03~04)**: 필터가 pack/data 폴더에 쓰면 중단된 빌드가 `initial`이 true인 채로 다시 시작해 계속 반복된다. 필터는 `initial`을 직접 읽을 수 없다. 제안: `when` 스코프를 JSON 환경변수로 넘기거나 `data`에 `regolith-meta.json`을 쓰는 것.
 - **RP/BP 디렉터리가 없을 때**: `regolith watch`는 "Could not start watching" 오류를 내고, `run`은 경고만 낸다. 빈 문자열 경로는 건너뛴다. BP만 정의해도 `development_resource_packs`에 빈 RP 폴더를 만드는 버그가 있다(`regolith/profile.go`).
-- **재귀 파일 감시**: fsnotify는 공식적으로 Windows만 지원한다. regolith는 arexon의 포크로 Linux에서 강제로 쓴다. 2026-10-30 기준 `regolith watch`는 macOS에서 동작하지 않고, 이를 고치는 PR(`https://github.com/Bedrock-OSS/regolith/pull/349`)은 Windows 버그 때문에 머지되지 않았다. macOS는 FSEvents로 재귀 감시를 지원하고 트리를 직접 훑어야 하는 쪽은 Linux(inotify)라는 설명이 있다. macOS에서는 수동 `regolith run`이나 아래 rgl을 쓴다.
+- **재귀 파일 감시**: fsnotify는 공식적으로 Windows만 지원한다. regolith는 arexon의 포크로 Linux에서 강제로 쓴다. 2026-10-30 기준 `regolith watch`는 macOS에서 동작하지 않고, 이를 고치는 PR(`https://github.com/Bedrock-OSS/regolith/pull/349`)은 Windows 버그 때문에 머지되지 않았다. macOS는 FSEvents로 재귀 감시를 지원하고 트리를 직접 훑어야 하는 쪽은 Linux(inotify)라는 설명이 있다. macOS에서는 수동 `regolith run`이나 Regolith 호환 러너 rgl([도구 목록](./tool-list.mdx))을 쓴다.
 - **빠른 편집 누락**: 아주 빠르게 연속 편집하면 watch가 dev 폴더를 갱신하지 못할 때가 있다(원인 미확인).
 - **병렬 필터의 효과**: 대부분의 필터가 앞 필터의 출력에 의존해서 속도 이득이 드물다. 오류가 나면 필터 하나의 오류만 보고된다.
 
@@ -220,7 +196,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
 
 #### 필터 개발
 - **입력 받기 금지**: Python `input()`은 stdin이 연결돼 있지 않아 EOFError가 난다. 오류를 던지거나 profile settings를 쓴다. 필터가 오류를 던지면 전체 실행이 멈춘다.
-- **`data` 폴더**: `data/<filtername>`은 기본으로 읽기 전용이다. `exportData: true`이면 소스에 다시 쓴다. 바깥에 쓰려면 환경변수 `ROOT_DIR`(프로젝트 루트)을 쓰는 편이 낫다. 필터의 `test` 폴더는 캐시 다운로드에서 빠진다.
+- **`data` 폴더**: `data/<filtername>`은 기본으로 읽기 전용이다. `exportData: true`이면 소스에 다시 쓴다. 바깥에 쓰려면 환경변수 `ROOT_DIR`(프로젝트 루트)을 쓰는 편이 낫다. 필터의 `test` 폴더는 캐시 다운로드에서 빠진다. `data` 아래에 `node_modules`가 중복으로 생겨 `@minecraft/server` 타입이 깨진 사례가 있다(예: `Player.selectedSlotIndex` 누락).
 - **설정 설계**: 필터는 profile/필터 이름으로 의도를 추측하지 말고 profile별 settings를 받는다. 필터 settings에는 JSON 스키마를 붙일 수 없으니 config 전체용 스키마를 직접 만든다. 필터 config에서 PascalCase와 snake_case 키를 섞지 않는다.
 - **배포**: 필터 저장소에 `node_modules`를 커밋하지 않는다(`regolith install`/`install-all`이 설치한다). 버전은 git 태그 `<filter-name>-<semver>`(예: `git tag loot_tabler-1.0.0`)로 붙인다. 문서: `https://regolith-docs.readthedocs.io/en/stable/developing-filters/publishing-filters/#versioning-your-filter`
 - **필터 레지스트리**: Bedrock-OSS/regolith-filter-resolver(`https://github.com/Bedrock-OSS/regolith-filter-resolver`)에 PR로 항목을 추가해야 `regolith install <name>`이 동작한다. 커스텀 resolver를 붙일 수도 있다(예: `regolith config resolvers --append github.com/Alien-Edds/Regolith-Filters/resolver.json`). brarchive 필터처럼 표준 저장소에서 거절된 필터는 자기 저장소에 호스팅한다.
@@ -231,7 +207,9 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **GitHub 릴리스 필터 제안 (2026-11-16, 제안 단계)**: 한 안은 태그 `<filter-name>-<version>`에 대해 릴리스 자산 `<filter-name>-<version>-<os>-<architecture>.zip`을 찾아 `git pull` 대신 받아 풀고, 없거나 `gh`가 설치돼 있지 않으면 git으로 폴백하는 것이다(설정으로 항상 gh / 항상 git / 기본). 대안은 GitHub API를 직접 부르고 토큰을 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 찾고(공개 저장소는 익명), 플랫폼 무관 `<filter>-<version>.zip`도 허용하고, 릴리스를 조회할 수 없으면 경고와 함께 git으로 폴백하고, 필요한 플랫폼이 없으면 있는 플랫폼을 나열하는 오류를 내는 것이다. GitLab이나 자체 호스팅도 어차피 API 경로가 필요하다는 지적이 있었다.
 - **`regolith install --profile`**: 설치한 필터를 그 profile에 추가할 뿐이다.
 - **다른 starter 필터를 쓰는 profile**: `{ "filter": "starter_filter", "settings": {...}}, {"profile": "main_profile"}`로 만든다. go-simple-eval의 `profile` 변수는 중첩된 경우에도 현재 profile을 담는다.
-- **git 버전 얻기**: `ROOT_DIR`에서 `git describe --tags --always --abbrev=0`을 실행한다(태그가 없으면 커밋 id가 나온다).
+- **git 버전 얻기**: `ROOT_DIR`에서 `git describe --tags --always --abbrev=0`을 실행한다(태그가 없으면 커밋 id가 나온다). 스크립트에는 esbuild `define`으로 빌드 상수를 넣을 수 있다.
+- **경로 구분자**: Python은 Windows와 Linux에서 경로를 다르게 정리한다. 설정의 `\`는 `/`로 바꿔 읽는다. Linux나 GitHub Actions에서는 이름에 `\`가 든 파일이 생길 수 있으므로 그런 파일은 오류로 알린다.
+- **지그소 변형**: 지그소는 앞서 배치된 구조물 정보를 넘기지 못하므로 변형마다 pool을 복제해야 한다. `.mcstructure` 안의 지그소 pool, name, target name을 자리표시자(`#1`, `#2`)로 두고 필터가 NBT 문자열을 바꾸면 연결 관계를 코드로 관리할 수 있다.
 
 #### 프로젝트 구조와 다중 팩
 - **BP/RP 한 쌍**: 프로젝트당 BP와 RP가 하나씩이고, tmp 폴더 이름은 반드시 `BP`, `RP`, `data`다(project-config-standard의 일부이고 bridge.도 쓴다).
@@ -239,18 +217,13 @@ world.beforeEvents.itemUse.subscribe((event) => {
   - 제안(Draft PR #363): `filters`에 `{"bpOrder":[0,1],"rpOrder":[1,0]}` 같은 설정 단계를 넣어 tmp의 팩 디렉터리 이름을 바꾸는 방식.
 - **Project Config Standard**: `https://github.com/Bedrock-OSS/project-config-standard/` 의 공유 `config.json`에 `name`, `packs: {behaviorPack, resourcePack}`, `targetVersion`을 두고, 각 도구가 자기 네임스페이스 섹션(예: `"bedrock-cli": {...}`)을 더한다.
 - **대형 프로젝트 불만**: 컴파일이 30초를 넘고, 병렬 profile이 없다(`regolith run profile1 profile2` 제안).
-  - 시간 대부분은 필터 IO에 들고, jsonte가 자주 범인이다. json_cleaner를 Rust로 다시 쓰니 150ms에서 16~20ms가 됐는데, 대부분 단일 패스 알고리즘 덕분이었다. 이 Rust 버전은 json_cleaner v3.0.0으로 배포됐고, 큰 파일에서 5~40배 빠르며(432개 파일 애드온에서 150ms 대 20ms) 파일이 1만 개를 넘는 프로젝트에서 나던 충돌을 고쳤다.
-  - 대안으로 rgl(`https://github.com/ink0rr/rgl`, Rust로 다시 쓴 Regolith 호환 러너)이 있다. 최신 릴리스는 v0.19.0(2026-11-15, 변경 로그 `https://github.com/ink0rr/rgl/releases/tag/v0.19.0`)이고, 메인테이너는 Regolith와의 속도 차이가 더는 크지 않다고 했다.
-    - 호환을 깨는 변경: `user_config.json`과 `global_filters.json`이 OS 설정 폴더(Linux `~/.config/rgl`, macOS `~/Library/Application Support/rgl`, Windows `%AppData%\rgl`)로 옮겨졌고 직접 옮겨야 한다. `RGL_DIR`은 `RGL_CACHE_DIR`과 `RGL_CONFIG_DIR`로 나뉘었고 `mojang_dir`은 없어졌다. `nodejs_runtime`은 `node_runner`, `nodejs_package_manager`는 `npm_runner`, `python_command`는 `python_runner`가 됐다.
-    - 기능: `java`, `dotnet`, `nim` 필터 타입, nodejs 필터를 bun이나 deno로 돌리는 `node_runner_override`(필터별 또는 `*`), 여러 target을 받는 배열 `export`, profile 필터와 중첩 profile과 원격 subfilter의 `disabled`, 뒤따르는 인자용 `extraArguments`(`ignore`, `override`, `append`, 예: `rgl run default -- --foo`), `.env` 로드나 `--env <path>`, `rgl watch --ws=8080`, `rgl update-resolvers`와 `--update-resolvers`, `rgl clean --global-cache`, `rgl completions <shell>`, Linux에서 더 빠른 캐시 실행.
-    - 수정: `rgl get --force`가 필터 설치에 `--force`를 넘기고, 파싱 실패 때 설정을 덮어쓰지 않고, data/watch 경로가 없을 때도 watch 모드가 돈다.
+  - 시간 대부분은 필터 IO에 들고, jsonte가 자주 범인이다. json_cleaner 필터를 Rust로 다시 쓰니 432개 파일 애드온에서 150ms가 16~20ms가 됐는데, 대부분 단일 패스 알고리즘 덕분이었다.
   - Molang 한 줄 제한은 프로젝트 컴파일러로 해결한다.
 
 ---
 
-### Regolith 필터 생태계와 템플릿 언어
+### JSONTE (stirante, `https://github.com/MCDevKit/jsonte`)
 
-#### JSONTE (stirante, `https://github.com/MCDevKit/jsonte`)
 - **설계 원칙**: 템플릿(`.templ`, 모듈 `.modl`)은 그 자체로 유효한 JSON이어야 한다. VS Code에서는 `"files.associations": {"*.templ": "jsonc", "*.modl": "jsonc"}`로 연결한다.
 - **Blockception 스키마와 `.templ`**: 2026-12 기준 Blockception 스키마 검증은 `.templ` 파일에 오류를 표시한다. 내용이 모두 `$template` 아래에 있어 스키마가 검사할 수 없다. 로컬 설정에서 스키마를 덮어써도 해결되지 않았고 해결법은 나오지 않았다. `{단일 보고}`
 - **2.16.0 (2026-05-28)**
@@ -269,175 +242,41 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **`$scope` 함정**: 같은 scope 안의 값끼리는 `{{=floor(x/y)}}`로 서로 참조할 수 없다(앞 항목이 문자열이나 NaN으로 들어온다). JS로 생성하는 것이 권장 우회법이다.
 - **릴리스에서 dev 전용 templ 빼기**: 기본 기능이 없으므로 `dev` 폴더를 지우는 작은 필터나 스크립트를 쓴다.
 - **VS Code 확장**: `MCDevKit.jsonte-vscode`. templ/modl 스키마, 자동완성, .molang/.lang/.mcfunction 안의 injection을 지원한다.
-- **jsonte 작성자의 "fast json" 파서(Go)**: 전체 파싱과 순회가 91.5µs로 표준 라이브러리 146.8µs보다 빠르다. 키 하나만 읽을 때는 가장 느리다.
-
-#### ModularMC (nusiq, System Template 2)
-- **위치**: `https://github.com/Nusiq/regolith-filters` (`modular_mc`), 문서 `https://modular-mc-docs.readthedocs.io` (llms.txt: `https://modular-mc-docs.readthedocs.io/llms.txt`). Deno와 esbuild 기반이다.
-- **`{ts: ... :}` 블록은 실제로는 JS다**(`new Function()`): 타입 주석을 넣으면 "Unexpected token ':'"가 난다. 타입 있는 헬퍼는 `.ts`에 두고 `_map.ts`에서 import해 scope로 넘긴다. `_map.ts`를 `.js`로 바꿀 수는 없다.
-- **scope JSON 주석**: `import x from "./_scope.json" with { type: "json" }`은 주석을 허용하지 않으므로 `_scope.ts`를 쓴다.
-- **기본 `onConflict` 없음**: `terrain_texture.json`, `sounds.json` 등에는 플러그인 함수(예: `defaults([...])`)로 `onConflict: "merge"`를 채운다. `_map.ts`에서 `Deno.writeTextFile(...)`로 파일을 직접 만들 수도 있다.
-- **빌드 전용 npm 패키지**: `deno.json`에 넣는다(게임 스크립트가 import하지 않으면 번들에 들어가지 않는다).
-- **실행 순서**: 컴파일은 알파벳 순서다. `executionOrder` MAP 속성(1.3.0, 2026-09-14)이 `prioritized_systems`를 대체한다.
-- **버전 이력**: 1.1.1(2026-06-05, 병렬 읽기, 약 15% 빠름), 1.2.0(Deno 2.6+에서 `deno.json` 상대 import 수정), 1.3.0(`executionOrder`). config에 `"version": "<commit sha>"`로 고정할 수 있다.
-- **예시**: git 버전을 scope에 넣는 `Deno.Command("git", {args:["describe","--tags","--always","--abbrev=0"], cwd: Deno.env.get("ROOT_DIR")})`. `**/*.lang`을 `RP/texts/`에 `onConflict: "appendEnd"`로 붙인다. `__unpack__`과 `::` 표현식으로 terrain_texture 변형을 만든다. map 화살표 안의 `{i}`는 `({i})`로 쓴다. 설정 스크립트가 든 시작 템플릿: `https://github.com/Kaim-Ru/ModulerMCTemplate`.
-- **System Template와 Lantern 비교**: System Template(지금의 ModularMC)는 필터가 필요한 대신, 하나의 "것"을 무엇으로 구성할지 정의하고, 파일 하나에서 여러 파일을 만들고, `sounds_definitions.json` 같은 파일을 쪼갤 수 있다.
-- **모듈별 출력 지정**: 각 모듈은 `_map.ts` 파일에 출력을 정의하거나, 파일 확장자로 대상을 정하는 `:autoMap` 키를 쓴다. System Template는 Python으로 된 이전 도구이며 스크립트 지원이 약하다.
-
-#### gametests 필터 (stirante)
-- **1.8.0 (2026-06-11)**
-  - `comptime(fn)`: 가상 모듈 `"comptime"`에서 가져온다. 빌드 시점에 Node에서 콜백을 실행하고 직렬화한 결과를 인라인한다. 예: `comptime(() => JSON.parse(fs.readFileSync("data/blocks.json","utf8")))`. 끄려면 `comptime: false`.
-  - `buildOptions.dropLabels: ["LOGGING"]`가 본문 전체가 drop된 함수 호출까지 지운다(`dropLabeledCalls: false`로 끈다).
-  - `modules: "auto"`: `data/gametests/package.json`에서 manifest 의존성을 끌어낸다(`"auto-dev"`는 devDependencies 포함). `@minecraft/math` 같은 런타임 라이브러리는 번들되고, `@minecraft/server` 같은 엔진 모듈은 external이 된다.
-- **문서**: `https://github.com/Bedrock-OSS/regolith-filters/blob/master/gametests/readme.md`
-- **`regolith install gametests` 함정**: `data/gametests` 아래에 `node_modules`가 중복으로 생겨 `@minecraft/server` 타입이 깨졌다(예: `Player.selectedSlotIndex` 누락). 보통은 필요 없다.
-
-#### 그 밖의 필터
-- **패키징**: `packer` `https://github.com/MCDevKit/regolith-library/tree/main/packer` . 예전 Makercamp exporter의 사본은 `https://github.com/Fabrimat/regolith-filters/tree/main/exporter` 에 있다.
-- **Pack Anything (nusiq)**
-  - 1.2.0은 git 명령을 root dir에서 실행한다.
-  - 1.3.0(2026-05-18)은 config의 `\`를 `/`로 취급한다. 이름에 `\`가 든 파일(Linux나 GitHub Actions에서 생길 수 있다)은 `allow_backslash_paths`가 없으면 오류를 낸다. Python이 Windows와 Linux에서 경로를 다르게 정리하기 때문이다.
-- **`git_metadata`** (`https://github.com/MCDevKit/regolith-library/tree/main/git_metadata`): git 태그와 커밋 정보를 JSON으로 쓴다. esbuild `define`으로도 빌드 상수를 넣을 수 있다.
-- **Shapescape NBT Replacer** (`https://github.com/ShapescapeMC/Shapescape-NBT-Replacer`)
-  - NBT/mcstructure 안의 문자열을 regex로 바꾼다.
-  - 지그소 구조물의 `#1`, `#2` 같은 자리표시자를 pool/name/target name으로 바꿔, 연결 관계를 코드로 관리할 수 있다.
-  - 지그소는 앞서 배치된 구조물 정보를 넘기지 못하므로 변형마다 pool을 복제해야 한다.
-  - 2026-04에 일부 mcstructure 로딩 문제를 고쳤다(PR #2).
-- **Replacements (pixelmancer)**: 2026-03-27부터 mcstructure 안의 문자열도 바꾼다. CLI: `regolith run default -- --replace "old" "new"`.
-- **Loot Tabler** (`https://github.com/TaisenSchettler/regolith-loot-tabler`): mcstructure 블록 엔티티(상자, 통, decorated pot, suspicious sand/gravel)에 루트 테이블을 지정한다. 가장 구체적인 경로 규칙이 이긴다. 한 구조물 안의 상자마다 다른 테이블을 줄 수는 없다.
-- **Edds' Regolith Filters** (`https://github.com/Alien-Edds/Regolith-Filters`): Addon Packer, Image Duplicator(`.duplicate.json`), Image Merge(`.merge.json`), Image Tint(`.tint.json`), JSON File Maker(`.files.json`).
-- **Addon Docs** (`https://github.com/thePixelmancer/regolith-filters/tree/main/addon_docs`): JSON과 `/** */` 주석으로 마크다운 문서를 만든다. 실험적인 `bedrock-kit` API를 쓴다.
-- **Jsonify와 multifeatures**: Jsonify는 YAML/TOML/JSONC/JSON5 소스를 쓰게 해 준다. multifeatures는 feature와 feature rule을 한 파일에 쓰게 해 준다.
-- **bedrock-core 필터** (`https://github.com/bedrock-core/regolith-filters/tree/main/item-aux` 외): 13절 참고.
-- **`type_gen` 필터**: 손으로 쓴 enum 파일을 자동 생성 결과로 덮어썼다.
-- **`blockbench_convert`**: 새 Blockbench export에서 `group.origin` undefined로 크래시한다(2026-10, 미해결).
-- **Aggressive Optimizer** (`https://github.com/acoolg/agr_opt`): Rollup, Closure, Terser, Prettier를 연결한다. 실제 애드온 코드에서는 이득이 거의 없었다.
-- **Shapescape Cutscenes**: `/tp` 기반이라 구식이다. 스크립팅과 카메라 명령을 쓴다.
-- **Nusiq 필터**: ModularMC와 System Template. `https://github.com/Nusiq/regolith-filters/tree/master/modular_mc`
-
-#### Nolana (arexon, `https://github.com/arexon/nolana`)
-- **개요**: Molang 상위 언어다. 함수, match 표현식, 정적 배열, 비트/시프트 연산, 추가 대입 연산자, 파이프를 지원한다.
-- **함수 동작**: 함수는 호출 지점에 인라인된다("glorified templating"). 재귀는 의도적으로 오류다. early return은 결과 변수와 분기로 컴파일한다.
-- **계획**: `local.*` 스코프, 상수 접기, 변수명 축소, struct, `$` 자리표시자 파이프, `if` 표현식, `case`, 블록 스코프.
-- **함정**: 호출된 함수에서 인라인된 문장이 삼항식보다 먼저 실행되므로, 조건 안의 함수 호출은 따로 처리해야 한다.
-- **상태**: 별도 브랜치(`feat/functions`)에 있고 미완성이다.
 
 ---
 
-### 기타 빌드 도구와 프레임워크
+### Minecraft Creator Tools
 
-#### Bedrock CLI / bedrock-build (keyyard)
-- **저장소와 시작**: CLI `https://github.com/Keyyard/create-mc-bedrock-cli` , 컴파일러 `https://github.com/Keyyard/bedrock-build` (npm `@keyyard/bedrock-build`), 템플릿 `https://github.com/Keyyard/custom-mc-scripting-templates` , 문서 `https://bedrockcli.keyyard.xyz/docs` . `npx create-mc-bedrock`로 시작하고, 주로 `deploy`, `deploy:watch`, `npm run pack`/`release`를 쓴다. 혼자 관리하며 PR을 받는다.
-- **버전 이력**
-  - v1.5.0(2026-04-14): Regolith 호환 레이아웃 선택
-  - v2.0(2026-05-14): bedrock-build 컴파일러(.mcaddon 출력, 편집 중 핫 업데이트, workspace에서 Minecraft까지 약 0.03s)
-  - v2.1 / bedrock-build 1.1.0: `folders` 명령(정식 폴더명 생성, `entity` vs `entities` 혼동 방지)
-  - bedrock-build 1.2.1 / create-mc-bedrock 2.2.1(2026-06-14): Project Config Standard `config.json`(`bedrock-cli` 네임스페이스) 지원(예전 `bedrock.config.json`도 동작), TS/JS 혼용(`allowJs`), 약 26% 빠른 빌드(병렬 번들+복사, diff 기반 배포), `.vscode/extensions.json`으로 Blockception + Lantern 추천, 생성 시 언어 선택
-  - 3.0(2026-06-21): starter 하나로 통일, `npm run create:weapon|tool|armor|item|entity|block` 생성기(BP+RP JSON, texture atlas, lang 등록, 멱등, `--dry-run`). 커스텀 모델/애니메이션/텍스처는 먼저 import해야 한다.
-  - bedrock-build 3.1.0(2026-10-20): `build`가 `packs/`를 `dist/`로 미러링하고(삭제/이동한 파일 정리), 크기와 mtime 기준으로 증분 빌드한다. `--clean`은 최적화 옵션일 뿐이다. `<out>/packs/BP/scripts/`는 미러링에서 빠진다. `syncTree(src, dst, { skipSource, keepInDest })` 옵션이 추가됐다.
-- **플랫폼 제한**: 배포 경로가 Windows 중심이다. Linux는 커스텀 설정이 필요하고, 커스텀 deploy 경로 요청이 있었다. macOS에는 Bedrock이 없어 지원하지 않는다.
+Mojang이 유지하는 오픈소스 애드온 도구다. 웹 편집기(`https://mctools.dev/`), `mct` 명령줄, MCP 서버로 이루어진다(`https://github.com/Mojang/minecraft-creator-tools`).
 
-#### 프레임워크와 생성기
-- **Anvil** (`https://github.com/StarkTMA/Anvil` , PyPI `mcanvil`, 문서 `https://anvil.starktma.net/`): Python/TypeScript OOP로 팩을 생성한다. .bbmodel과 PBR을 직접 지원하고, CSV를 .lang으로 바꾸고, 스키마를 검증하고, dev 폴더에 자동 배포하고, 패키징한다. 팩을 `.brarchive`로 빌드할 수 있다(1.1.0부터).
-  - 버전: v0.9.92(크로스플랫폼, 2026-09-04), v0.9.96(2026-10-03), 1.0.0(2026-11-05), 1.0.2(2026-11-10), 1.1.0(2026-11-17).
-  - 1.0.0: 모든 애드온 파일의 타입 있는 검증 JSON 모델, 1.26.60 대응, `anvil.api.dimension`, `features.experimental`, 새 `anvilconfig.json`.
-  - 1.0.2: 릴리스 워크플로 수정, Python 3.15 지원, Windows가 아닌 OS는 `output/com.mojang`으로 export, Script API 패키지 버전 경고, `anvil.anvil_version` 기록.
-  - 1.1.0: `anvil build --brarchive` 또는 설정의 `brarchive: true`로 팩을 `.brarchive`로 빌드한다. `anvil brarchive {pack|unpack|list|extract} PATH` 명령이 있다. 프리뷰는 1.26.70-preview.24까지 지원한다.
-  - Android에서는 플랫폼 오류로 실패한다.
-  - kit: `WoodSet("maple", exclude=[WoodBlock.SAPLING]).build()` 한 줄이 JSON 84개를 만든다. 예제 `https://github.com/StarkTMA/anvil_samples/tree/main/wood_set` , 문서 `https://anvil.starktma.net/kit/`
-- **Efficient Boilerplate**: 월드 폴더에서 `npx efficient-boilerplate`를 실행하면 manifest를 만들고 RP/BP를 월드에 연결하고 스크립트 모듈을 고르게 한다.
-- **Go CLI 시도**: 대화형 manifest 생성기와, tsconfig `paths`에 맞춰 `dist/`의 import를 다시 쓰는 Go path resolver가 공유됐다.
-- **bedrock-core** (drav0011, `https://bedrock-core.drav.dev/` , `https://github.com/bedrock-core/ui`)
-  - Regolith가 필요 없다. 자체 빌드를 쓰고, Node용 Regolith 필터와는 일부만 호환된다. Node.js 20+를 갖춘 뒤 `corepack enable`, `npx @bedrock-core/cli`로 템플릿 프로젝트를 만들고 필요 없는 부분을 지우는 방식으로 시작한다.
-  - 필터: `generator`(공식 스키마로 타입 생성), `i18n`(deprecated된 `translation-keys`를 대체, 이전 필요), `guides`(MDX를 게임 내 가이드로), manifest 필터(profile별 manifest)
-  - 서버 패키지: `@bedrock-core/sync`(애드온 간 메시지 버스, peer discovery, typed RPC, 복제 KV), `@bedrock-core/server-runtime`(registry, state, config, features, host election, guides/translations)
-  - bds-runner: CLI에서 gametest를 실행한다.
-- **ingot** (C#, .NET 10, NuGet 1.0.0 안정판 2026-08-13): `https://github.com/pyroboots/ingot` . Regolith식 후처리를 담은 v2 재작성이 계획돼 있다.
-- **woah** (Rust): `https://github.com/NaKeRNarolino/woah` , 위키 `https://github.com/NaKeRNarolino/woah/wiki/Start-developing` (API가 많이 바뀌었다).
-- **rustRock**: `https://github.com/Bissolis/rustRock` , 초기 단계의 Rust 매크로 라이브러리.
-- **변환기**
-  - Modmorpher(Java 모드를 Bedrock으로, AI가 만든 매핑): github.com/indozilla1234/modmorpher
-  - Java-to-Bedrock 변환기(bbmodel, GeckoLib, ItemsAdder, ModelEngine, OptiFine CIT, Geyser 매핑. attachable은 약함): `https://github.com/boredape874/Java-to-bedrock` . 같은 저장소에 한국어 Java 포팅 가이드(`JE_TO_BE_PORTING_GUIDE.md`)가 있다.
-    - 가이드가 정리한 변환 규칙 (출처: java-to-bedrock) `{문서}`: 텍스처 폴더는 `block`이 `blocks`, `item`이 `items`, `particle`이 `particles`, `gui`가 `ui`(또는 JSON UI 전용 경로)로 바뀐다. `pack.mcmeta`에서는 설명만 manifest로 옮기고, 다른 팩을 dependency로 걸 때는 상대 팩의 `header.uuid`를 쓴다(`modules`의 uuid를 쓰면 연결이 깨진다).
-    - 애니메이션 텍스처의 `.mcmeta`는 `flipbook_textures.json` 항목이 된다. `frametime`이 `ticks_per_frame`, `interpolate`가 `blend_frames`이고, `atlas_tile`은 `terrain_texture.json`의 짧은 이름과 같아야 한다. 프레임마다 시간이 다른 Java 애니메이션은 하나의 `ticks_per_frame`로 정확히 옮겨지지 않아 프레임 번호를 반복해 흉내 낸다.
-    - PBR: texture_set에는 `color`가 꼭 있어야 하고, `normal`과 `heightmap`, MER과 MERS는 함께 쓸 수 없으며, 이미지들은 같은 RP에 있어야 하고, 같은 이름의 `.tga`와 `.png`가 있으면 `.tga`가 쓰인다. LabPBR의 `_n`, `_s`는 normal과 MER 후보로, OptiFine 발광 텍스처는 MER의 초록 채널로 옮긴다.
-    - 대응이 없는 것: CustomModelData는 아이템 ID를 따로 만들어 나누고, blockstate의 variant와 multipart는 퍼뮤테이션으로 옮기며, CTM(연결 텍스처)은 직접 대응이 없다. 블록은 16x16x16 큐브까지는 블록 큐브, 30x30x30 안은 커스텀 지오메트리이고, 그보다 크면 엔티티나 구조물로 돌린다. 이름 키는 `block.x.y`가 `tile.x:y.name`, `item.x.y`가 `item.x:y`가 된다.
-    - ModelEngine의 특수 본(`hitbox`, `shadow`, `b_*`, `ob_*`, `mount`, `p_*`, 손 아이템과 이름표 본 등)과 ItemsAdder의 본 종류(`hitbox`, `mount`, `locator`, 손·모자 피벗 등)는 화면용 지오메트리에서 빼고 따로 보존한다. Geyser 대상이면 CustomModelData를 Geyser 커스텀 매핑(v2)에 연결한다.
-- **scriptup** (npm `@nano191225/scriptup`, github.com/Nano191225/scriptup): `scriptup new`, `build --release`, `build --watch --bundle`, `--lib`. npm 패키지는 번들해야 하고, Node 내장 모듈(fs, path, net)은 런타임에 없다. package.json 주변(깊이 3)을 훑어 manifest.json을 찾는다.
-- **mcutil** (npm `@tutinoko2048/mcutil`, `https://github.com/tutinoko2048/mcutil`): `mcutil pkg`가 `@minecraft/*` 패키지와 manifest 의존성을 함께 올리고 주석과 서식은 그대로 둔다. `mcutil pkg --latest stable-beta`는 질문 없이 실행된다. `create`와 `init`은 템플릿으로 팩을 시작하고, `link`는 팩을 개발 폴더에 심볼릭 링크로 잇는다(2026-12).
-- **`bkit` 명령을 쓰는 도구 두 개**: 명령 이름이 같으므로 둘을 함께 전역 설치하지 않는다.
-  - BedrockKit (npm `@bedrockkit/cli`, `https://github.com/kaaariyaaa/BedrockKit`): `init`, `build`, `package`, `sync`, `watch`와 Script API 의존성 관리를 대화형으로 한다. 2026-02-01 판부터 bun이 필요하다. `watch`는 시작한 뒤 파일을 한 번 고쳐야 복사를 시작한다 `{단일 보고}`(2026-01).
-  - bedrock-creator-kit (npm `bedrock-creator-kit`, `https://github.com/pon0807/bedrock-creator-kit`, beta v0.9.0, 2026-10): `bkit new`로 BP, RP, 스킨 팩 템플릿을 만들고 저장할 때 동기화하며 `.mcaddon`과 `.mcpack`으로 묶는다. Education판과 프리뷰, BDS도 대상으로 하고, Education에서 동작하지 않는 Script API 버전이면 경고한다. Windows와 Node.js 20 이상이 필요하다.
-- **ADDON-BASE** (`https://github.com/LeeTrongjNghiax/ADDON-BASE`): Marketplace식 가이드라인에 맞춘 제출 전 파이프라인이다. `your_namespace`를 치환하고, Gemini API 키로 en lang 파일을 다른 언어로 번역하고, 개발용 파일을 빼고, TypeScript를 `index.js` 하나로 번들·minify하고, dev/live 환경으로 복사한다.
-- **Localizator for MCBE (LFMC)** (`https://zanesu154-rgb.github.io/tianji-turn-addon/` , 소스 `https://github.com/zanesu154-rgb/tianji-turn-addon`): 스크립트, 명령, JSON UI, NPC 대화, 월드 데이터에 하드코딩된 플레이어용 문구를 뽑아 lang 키로 바꾸고 `.lang`을 생성하는 무료 오픈소스 브라우저 도구다. 중복 묶기, 바닐라 키 재사용, 이전 번역 가져오기를 지원하고 로컬에서 돈다.
-- **mcaddon-generator** (`https://github.com/AngrySalt/mcaddon-generator`): 터미널에서 .mcaddon을 만들고 패키징한다. Regolith보다 가볍다.
-- **bds-mcbe** (pypi `bds-mcbe`, `https://github.com/PhantomXD-nepal/bds`): `bds init`은 최신 의존성으로 manifest를 만들고, `bds add`는 커뮤니티 스크립트를 추가한다.
-- **mcbe-mods/create**: `https://github.com/mcbe-mods/create` , 스캐폴더.
-- **MCX/mbler** (`https://github.com/RuanhoR/mcx-core` , `https://github.com/RuanhoR/mbler`): .mcx DSL, 자동 manifest, rolldown 빌드, .mcaddon 패키징, 타입 검사. 커뮤니티에서는 과하게 복잡하다는 평이다.
-- **Visual Bedrock** (`https://visualbedrock.com/`): Electron 기반 노드 비주얼 스크립팅 앱이다. JS로 내보내고, 폼 빌더와 DB 관리자를 담고 있다(WIP).
-- **MakeNode** (`https://github.com/Mming-Lab/makenode`): 노드를 이어 WebSocket으로 Minecraft를 조작하는 어린이용 앱이다. 같은 개발자의 VS Code 확장 Flyde용 Minecraft 노드(`https://github.com/Mming-Lab/flyde-minecraft-bedrock-site`)도 있다(2026-07).
-- **hakomc-server 프레임워크**: TSX 폼, 타이머 래퍼, 디버그 헬퍼, fetch.
-- **TriggerScripts**: Bedrock 안에서 도는 스크립팅 언어. `https://github.com/TheoristMC/TriggerScripts`
-- **Minecraft Creator Tools (MCTools)** (2026-12 v0.23.0, 웹 `https://mctools.dev/`, 저장소 `https://github.com/Mojang/minecraft-creator-tools`)
-  - Mojang이 유지하는 오픈소스 애드온 도구 모음이다(커뮤니티 키트가 아니다). 웹 편집기, `mct` 명령줄, MCP 서버로 이루어진다.
-  - 설치와 갱신은 `npm i -g @minecraft/creator-tools@latest`, 설치 없이 실행은 `npx @minecraft/creator-tools`.
-  - `mct upgrade`: 애드온을 새 Minecraft 버전으로 옮긴다. 사본에서 작업하고, engine/format/script 버전을 올리고, 안전한 경우 옛 명령을 고쳐 쓰고, 바뀐 것과 플레이테스트할 것을 적은 보고서를 남긴다.
-  - 0.22.0 기능: 스킨과 스킨 팩 렌더링(`mct render skin`, `mct render skinpack`), 투명 배경, 에이전트가 프로젝트 내용을 미리 보는 MCP 도구, 미리보기와 렌더에서 모델이 좌우 반전되던 문제 수정, 파일과 심각도별로 묶이고 오탐이 줄어든 `mct validate` 출력, 스크립팅, 바닐라 덮어쓰기, 파티클, 미리보기, 업그레이드용 에이전트 스킬.
-  - 0.23.0 기능: TypeScript 프로젝트를 스크립트와 함께 export와 deploy, 백업을 별도 프로젝트로 복원, 서브팩과 스크립트에서 쓰는 텍스처와 팩 아카이브의 검증 오탐 감소와 deprecated 컴포넌트 경고, 프로젝트 버전을 manifest에 기록, 여러 프로젝트의 `--json` 출력을 한 문서로 묶음. `mct serve`의 `/mcp`는 passcode를 요구하고 HTTP MCP 클라이언트는 `mctpc` 헤더로 보낸다. 릴리스 노트: `https://github.com/Mojang/minecraft-creator-tools/releases/tag/v0.23.0`
-  - `rendermodel`, `renderbatch`, `exportaddon` 같은 한 단어 명령은 0.22.0에서 deprecated되고 0.23.0에서 빠졌다. `mct render ...`, `mct export ...`(예: `mct render model`, `mct export addon`)를 쓴다.
-  - Project Inspector가 `world.getEntity().getComponent('scale')` 같은 스크립트 오류를 잡지 못했고, Script API 버전 선택지가 "Latest Stable"과 "Stable 1.x"뿐이며 1.x를 골라도 manifest.json에 `2.7.0`을 쓰고 새 API를 제안했다는 보고가 있다 `{단일 보고}`.
-  - 애드온 메이커, 내장 BDS, 검증 기능이 있다. npm 패키지, Regolith 필터, CI/CD용으로도 쓸 수 있다.
-  - 템플릿, npm 모듈, 엔티티 JSON과 갑옷 예제, script box 애드온(코드 스니펫 실행)을 제공한다.
-  - `.mcstructure` 렌더러는 기본 형태(풀 큐브, 트랩도어)만 처리한다.
-  - 평가: Add 버튼은 템플릿부터 골라야 하고 모바일에 맞지 않아 장기 도구로는 권하지 않는다는 의견이 있다. 2026-10-21 Mojang 웹 "Add-On maker"로 기본 팩을 시험했을 때 export가 망가졌고 두 export 버튼이 같은 동작을 했다. `{단일 보고}`
-- **mccreator.tools**: Waypoint Studios, Sparks, Shapescape 도구.
-- **Workspace Creator and Compiler**: 1.21.120+의 `development_*_packs` 경로용이다. 더 단순한 대안으로 symlink를 권한다.
+- `mct validate`는 애드온을 검사하고, `mct render`는 모델과 스킨을 그림으로 그리고, `mct export`는 애드온을 묶는다.
+- `mct upgrade`는 사본에서 애드온을 새 Minecraft 버전으로 옮기고, 바뀐 것과 플레이테스트할 것을 보고서로 남긴다.
+- `rendermodel`, `exportaddon` 같은 한 단어 명령은 0.23.0부터 없다. `mct render model`, `mct export addon`을 쓴다.
+- `mct serve`의 `/mcp`는 passcode를 요구하며, HTTP MCP 클라이언트는 `mctpc` 헤더로 보낸다.
 
-#### 커뮤니티 기술 토론 (빌드/코드 생성)
-- **feature 생성기 패턴(TS)**: `scatterFeature({identifier, feature: singleBlockFeature({block})})` 같은 헬퍼를 둔다. 자식 id는 `__<n>`으로 이어 붙이고(`__1__1` 식 연쇄는 피한다), 속성명은 snake_case로 하고, 클래스보다 인터페이스를 쓴다. arexon의 `https://github.com/arexon/mcbe-types` (`FeatureRule`, `AggregateFeature`, `ScatterDistribution`; features 브랜치)가 있다. 공개된 feature-rule 생성기로는 MachineBuilder 것만 언급됐다. 정의를 BDS 데이터에서 일부 생성할 수는 있다.
+### Java 리소스팩 변환 규칙
+
+한국어 Java 포팅 가이드(`https://github.com/boredape874/Java-to-bedrock` 의 `JE_TO_BE_PORTING_GUIDE.md`)가 정리한 규칙이다(출처: java-to-bedrock). `{문서}`
+
+- **폴더와 manifest**: 텍스처 폴더는 `block`이 `blocks`, `item`이 `items`, `particle`이 `particles`, `gui`가 `ui`(또는 JSON UI 전용 경로)로 바뀐다. `pack.mcmeta`에서는 설명만 manifest로 옮기고, 다른 팩을 dependency로 걸 때는 상대 팩의 `header.uuid`를 쓴다(`modules`의 uuid를 쓰면 연결이 깨진다).
+- **애니메이션 텍스처**: `.mcmeta`는 `flipbook_textures.json` 항목이 된다. `frametime`이 `ticks_per_frame`, `interpolate`가 `blend_frames`이고, `atlas_tile`은 `terrain_texture.json`의 짧은 이름과 같아야 한다. 프레임마다 시간이 다른 Java 애니메이션은 하나의 `ticks_per_frame`로 정확히 옮겨지지 않아 프레임 번호를 반복해 흉내 낸다.
+- **PBR**: texture_set에는 `color`가 꼭 있어야 하고, `normal`과 `heightmap`, MER과 MERS는 함께 쓸 수 없으며, 이미지들은 같은 RP에 있어야 하고, 같은 이름의 `.tga`와 `.png`가 있으면 `.tga`가 쓰인다. LabPBR의 `_n`, `_s`는 normal과 MER 후보로, OptiFine 발광 텍스처는 MER의 초록 채널로 옮긴다.
+- **대응이 없는 것**: CustomModelData는 아이템 ID를 따로 만들어 나누고, blockstate의 variant와 multipart는 퍼뮤테이션으로 옮기며, CTM(연결 텍스처)은 직접 대응이 없다. 블록은 16x16x16 큐브까지는 블록 큐브, 30x30x30 안은 커스텀 지오메트리이고, 그보다 크면 엔티티나 구조물로 돌린다. 이름 키는 `block.x.y`가 `tile.x:y.name`, `item.x.y`가 `item.x:y`가 된다.
+- **특수 본**: ModelEngine의 특수 본(`hitbox`, `shadow`, `b_*`, `ob_*`, `mount`, `p_*`, 손 아이템과 이름표 본 등)과 ItemsAdder의 본 종류(`hitbox`, `mount`, `locator`, 손·모자 피벗 등)는 화면용 지오메트리에서 빼고 따로 보존한다. Geyser 대상이면 CustomModelData를 Geyser 커스텀 매핑(v2)에 연결한다.
+
+---
+
+### 빌드와 코드 생성 토론
+
+- **feature 생성기 패턴(TS)**: `scatterFeature({identifier, feature: singleBlockFeature({block})})` 같은 헬퍼를 둔다. 자식 id는 `__<n>`으로 이어 붙이고(`__1__1` 식 연쇄는 피한다), 속성명은 snake_case로 하고, 클래스보다 인터페이스를 쓴다. 정의를 BDS 데이터에서 일부 생성할 수는 있다.
 - **자주 바뀌는 포맷의 라이브러리 버전 정책**(예: material.bin): 유지보수 여력에 맞춰 정한다. 프로토콜 프로젝트는 최근 3~4개 버전을 지원한다.
 - **git 기반 의존성 도구 논의**: `destination`은 실제 clone 위치로 정하는 쪽으로 합의됐다.
 - **oxc 툴체인**(oxlint, oxfmt, tsgo, Rolldown): CI의 lint/format/typecheck가 30s에서 10s로 줄었다. VS Code oxc 확장은 불안정하다. IR에서 JS를 내보낼 때는 AST보다 문자열 버퍼 writer를 권한다.
-- **스크립트 번들 가이드**: esbuild는 `https://jaylydev.github.io/posts/bundle-minecraft-scripts-esbuild/#project-setup` 을 따르고, rolldown은 약 10줄 설정으로 충분하다는 추천이 있다.
+- **스크립트 번들 가이드**: esbuild는 `https://jaylydev.github.io/posts/bundle-minecraft-scripts-esbuild/#project-setup` 을 따르고, rolldown은 약 10줄 설정으로 충분하다는 추천이 있다. npm 패키지는 번들해야 하고, Node 내장 모듈(fs, path, net)은 런타임에 없다.
 - **TypeScript 컴파일러의 Go 네이티브화**: typescript-go가 2026-08-20 microsoft/TypeScript 본 저장소로 옮겨졌다.
 - **런타임 소식**: Bun이 2026-05-14에 Rust 포트를 머지했다. Deno PR `https://github.com/denoland/deno/pull/36194` , `https://github.com/littledivy/v8x` .
-- **JS 컴파일 단계 최적화는 효과가 거의 없다**: compilecat(`https://github.com/isaac-mason/compilecat`)을 시험해 보니 병목은 Script API 호출이었다. perlin 계산을 46s에서 1s로 줄여도 `fillBlock` 호출이 전체 시간을 지배했다.
-
----
-
-
-### 커뮤니티 라이브러리와 Molang 도구
-
-- **bedrock-boost (Bedrock-OSS, stirante)**
-  - Vec3는 불변이라 핫 패스에서 느려서 MutVec3를 추가했다. MutVec은 AI가 기존 Vec을 바탕으로 썼다.
-  - 2026-09-15 릴리스: 번들이 작아지고 벡터 수학이 약 35% 빨라졌다.
-  - `src/utils/EntitySaver.ts`: 엔티티를 구조물에 저장해 나중에 복원한다.
-  - `isItem`(testfor), 카메라 흔들기 명령 래퍼.
-  - 릴리스는 로컬에서 `npm publish`(2FA)로 한다. GitHub Action은 불안정했다.
-- **애드온 간 통신(IPC)**: 모두 scriptevent를 전송 수단으로 쓴다.
-  - MCBE-IPC(github.com/OmniacDev/MCBE-IPC, MIT, 단일 파일): 사실상의 표준이다. `IPC.handle/invoke`(invoke는 scriptevent 2회), typed `PROTO` 직렬화. union/Any 타입은 일부러 없다. DirectIPC는 별도 저장소로 옮겼다(v3.0.4가 마지막 번들). 버전 v3.2.1(2026-01), v3.3.x(2026-02), v3.4.0(2026-03). 문서: `https://deepwiki.com/OmniacDev/MCBE-IPC/` . MIT 코드를 복사할 때 저작권 고지를 빼서 DMCA를 받은 fork가 있다.
-  - AddonAPIKit(github.com/ForestOfLight/AddonAPIKit, `AddonAPIServer`/`AddonAPICaller`)
-  - mcbe-mods/runtime(ipc, rpc, discover, bedrock-url)
-  - Bedrock Registry(xXDMOGXx/mcbe-registry-client)
-  - `@bedrock-core/sync`
-  - IPC 표준(`https://github.com/Bedrock-OSS/bedrock-ipc-standard`)은 XP Games 구현(`https://github.com/XPGAMESLLC/ipcs-be`)을 채택할 예정이다.
-  - 팩 사이에 데이터는 공유되지 않는다. 업데이트 뒤에도 dynamic property를 유지하려면 UUID를 바꾸지 않는다. UUID가 다른 애드온 사이로 데이터를 옮기는 방법도 scriptevent만 제시됐다.
-- **물리**: JS 물리 엔진 `crashcat`(cannon-es보다 빠르다는 평)을 20Hz로 돌리고 클라이언트에서 보간하는 방식, Physics-Test(`https://github.com/MajestikButter/Physics-Test/`)가 있다. Jolt 같은 서버 물리는 커스텀 서버가 필요하다.
-- **도움 애드온**: TPS viewer(CurseForge), Jade Bedrockified, Canopy(`https://github.com/ForestOfLight/Canopy`), Effortless Building용 Mirror Modifier(bedrockbuddy.com).
-- **기타 스크립트 라이브러리**
-  - Data Handler(`https://github.com/SilencedPlayz/Data-Handler-MC`), Chunk Loader V1.2.0(`https://github.com/gamezaSRC/ChunkLoader/releases/tag/V1.2.0`)
-  - Script-API-Utilities(runJob), SuperStack(64 초과 스택), QIDB(아이템 DB), script-api-database(`https://github.com/AutoAsteroid/script-api-database`), ShulkerDB(스크립트 쪽 데이터베이스, `https://github.com/Duskaraa/shulkerdb`)
-  - WorldEdit-BE(`https://github.com/SIsilicon/WorldEdit-BE`, CurseForge 판도 있음), Sweep-N-Slash, Detect-Health v2.0.0, Detect-Click, Netbound
-  - Paradox AntiCheat(GPL-3, 아래 참고), 동적 엔티티 히트박스, Dynamic Lighting API(사용 시 크레딧 표기나 API 팩 의존성 연결)
-  - PimpMyConfig API(애드온 공통 설정 메뉴, JS gist `https://gist.github.com/Alien-Edds/0ecc000faaff856eac2f0afbe96c260e` , TS gist `https://gist.github.com/Alien-Edds/afee960b97de3edcf20c8cddc2c8b9f6`)
-  - Novelty API(장신구 호환), Furnace API, Chest UI
-  - 8Crafter AndexDB(스크립트 REPL, docs.api.8crafter.com/andexdb), Canopy(테크 애드온, `/debugentity`에 포화도 표시)
-  - 엔티티 컴포넌트 시각화(`https://zeonplay.github.io/Minecraft-Entity-Component-Visualizer/`)
-  - Persona 이모트 id 목록(`https://github.com/TwistedAsylumMC/Bedrock-Emotes`)
-  - A* 경로 탐색(nox7, scripting-resources 채널)
-  - 에임 어시스트 가이드(elzonim)
-- **Paradox AntiCheat** (`https://github.com/Visual1mpact/Paradox_AntiCheat`, rewrite 브랜치): `data-hive.ts` DB 래퍼가 있다. `npm run update-bds`와 `npm run test`로 BDS와 함께 테스트한다. 스윕 충돌 기반 noclip 감지가 있다. `bin/` 빌드 스크립트에는 loopback 예외가 들어 있다. 과거에 beta 채팅 이벤트로 숨긴 채팅 암호화를 했다가 계정 정지를 불렀다(Microsoft가 채팅을 감시한다).
-- **molang-go (stirante)**: `https://stirante.github.io/molang-go/` . 바닐라 Molang 단위 테스트를 포함하고, Bedrock에 DLL을 주입해 쿼리를 검증했다(`q.noise`는 게임에서 테스트하지 않았지만 1:1 구현이다). 다른 구현자가 부정확한 점 몇 개를 보고했다(내용 미상).
-- **Python Molang 파서 (kiteob)**: Lark 기반이고 EBNF `MolangGrammar.py`가 있다. `reticulator`를 확장 중이다.
-
----
+- **JS 컴파일 단계 최적화는 효과가 거의 없다**: compilecat(`https://github.com/isaac-mason/compilecat`)을 시험해 보니 병목은 Script API 호출이었다. perlin 계산을 46s에서 1s로 줄여도 `fillBlock` 호출이 전체 시간을 지배했다. Rollup, Closure, Terser를 이어 최적화해도 실제 애드온 코드에서는 이득이 거의 없었다.
+- **물리 엔진**: JS 물리 엔진(crashcat, cannon-es)은 20Hz로 돌리고 클라이언트에서 보간한다. Jolt 같은 네이티브 서버 물리는 커스텀 서버가 필요하다.
+- **숨긴 채팅 암호화**: beta 채팅 이벤트로 채팅을 암호화해 숨긴 애드온이 계정 정지를 불렀다(Microsoft가 채팅을 감시한다).
+- **라이선스 고지**: MIT 코드를 복사하면서 저작권 고지를 빼서 DMCA를 받은 fork가 있다.
 

@@ -247,7 +247,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 12. **The `playerInteractWithBlock` before event fires repeatedly while held**. Filter it with `if (!event.isFirstEvent) return;`. The after version fires only on blocks with a real interaction, and canceling the before also cancels block placement.
 13. **Split heavy work with `system.runJob(generator())`** across ticks (pass the generator *object*), and for large areas use per-chunk `fillBlocks` + a temporary ticking area. Accessing unloaded chunks throws an exception.
 14. **The runtime is a Mojang-modified QuickJS without a JIT**: Native getter calls (`entity.location`, `player.name`) are 20~30 times slower than a JS Map lookup, so cache, write event driven code, and reduce allocation in hot loops. There is no `Intl`/`toLocaleString`, `TextEncoder` or WASM.
-15. **server-net / server-admin are BDS only** (`allowed_modules` in `config/default/permissions.json` is needed). No HTTP on Realms and local worlds, though there are many reports that `transferPlayer` also works on Realms. Communication between add-ons uses `system.sendScriptEvent` / `scriptEventReceive` (MCBE-IPC and so on).
+15. **server-net / server-admin are BDS only** (`allowed_modules` in `config/default/permissions.json` is needed). No HTTP on Realms and local worlds, though there are many reports that `transferPlayer` also works on Realms. Communication between add-ons uses `system.sendScriptEvent` / `scriptEventReceive`.
 16. **DDUI (`CustomForm`, `Observable*`)** was stabilized in 1.26.30 with server-ui 2.1.0. From 26.30 use `new CustomForm(player, title)`, and observables are split into `ObservableString/Number/Boolean`. Elements cannot be added after showing (build in advance and toggle `visible`), and opening forms in succession needs a delay of at least 1 tick.
 
 
@@ -264,7 +264,6 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **`script_eval` capability**: `new Function()`/`eval` can be used only with `"capabilities": ["script_eval"]` (otherwise "Function from string is not supported"). It is a security risk with user input and not recommended. From the 27.0 previews the host must also grant it, otherwise the log shows `requests 'script_eval' but the host has not granted 'allow_eval'`. On BDS, set `"allow_eval": true` in `config/<module uuid>/permissions.json` (`config/default/permissions.json` is used only when no module folder exists), or remove `script_eval` from the pack. The same error was reported in single player with no fix found `{single report}`.
 - If **manifest `header.name` contains `+`**, files are not visible in the debugger/diagnostics.
 - A case where an **RP/BP dependency version mismatch** (RP 1.0.1 versus BP requiring 1.0.0) appeared as a stack overflow error on world load. `{single report}`
-- **Manifest generator**: `https://jaylydev.github.io/manifest-generator/` (Jayly himself mentioned that he dropped his own generator as "over-engineered").
 
 
 #### npm types, TypeScript, bundling
@@ -284,7 +283,6 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Paths**: The Windows Store `com.mojang` is `%localappdata%\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang`. For the Preview, `development_behavior_packs` on the "Minecraft Bedrock Preview" side.
 - **Bridge.**: Recommended to beginners for starting scripts, but it does not show script errors, the v2 text editor mode is not recommended for beginners, there is an mcaddon export bug (v3 in development, export manually), and there is a case where it ignored the compile output path until restart.
 - **Blockception VS Code extension**: Ignore bundler project warnings with `.mcignore` (useful for npm paths because of the 80-character file path limit).
-- **Acode (Android)** has a "Minecraft Autocomplete" plugin.
 - **Supply chain warning**: Around 2026-04-03, reports of axios and `plain-crypto-js@4.2.1` compromise were mentioned, so check dependencies. `{single report}`
 
 #### File layout and import
@@ -328,8 +326,8 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - **Behavior**: The engine consumes yields for as long as tick time remains (~3 on a busy tick, ~800 in an empty world). The completion time is not guaranteed and several jobs share the tick budget (not faster but safe). Minimizing the window can pile up jobs. For work that finishes in one tick (a 36-slot inventory loop and so on), synchronous code is better (a job has a 1~2 tick delay). A job cannot be given a name.
 - **runJob also spikes**: Spikes of 120~200 ms were measured in a job that breaks 100 or more blocks, and moving `new ItemStack` out of the loop reduced them. Turning it into an async function does not avoid stalls either. In a job that handles entities, an entity can vanish midway, so try/catch `InvalidEntityError`.
 - **Preventing duplicate periodic jobs**: Starting a job on every interval piles up concurrent jobs, so use a `jobRunning` flag + `yield*` inside try/finally. A recursive flood fill overflows the stack, so use a loop inside the generator.
-- **Priority job module**: creepycreepermw's Jobs.js - `Jobs.queue(function*(){...}, JobPriority.HIGH|MIDDLE|LOW|LOWEST)`. HIGH runs as fast as possible, MIDDLE/LOW share a ratio (MIDDLE more), and LOWEST only when no higher job exists. Finer priority within the same tier is imitated by queueing the same work several times. Example: an anti-x-ray chunk scanner.
-- bedrock-boost's `PlayerPulseScheduler` spreads per-player work across ticks.
+- **Priority jobs**: A job queue of your own can add priorities. Run the high tier as fast as possible, share a ratio between middle tiers, and run the lowest tier only when no higher job exists. Finer priority within the same tier is imitated by queueing the same work several times.
+- **Per-player work**: Spread it across several ticks instead of running it all in one (for example bedrock-boost's `PlayerPulseScheduler`).
 
 #### QuickJS runtime characteristics
 

@@ -8,13 +8,6 @@ sources:
   - ms-learn
   - dragonfly
   - gophertunnel
-  - betterpmmp
-  - pmmp-devtools
-  - better-pm-ac
-  - betteraltay
-  - pocketmine-mp-legacy
-  - bedrockprotocol-cpp
-  - brb-server
   - bedrock-portal
   - geysermc-mappings
   - bedrock-voice-chat
@@ -86,7 +79,6 @@ server-authoritative-block-breaking=false
 
 ### 14.1 설정 파일
 - **xKingDark gist**: `server.properties` https://gist.github.com/xKingDark/0e87c3fb30151e9f3315476d70a45ee2 , `test_config.json` https://gist.github.com/xKingDark/271dbd969345169c45915a19953ff578 , `cdn_config.json` https://gist.github.com/xKingDark/e80569d688e692ee11e161b427f6e49f . 공식 문서: https://learn.microsoft.com/en-us/minecraft/creator/documents/bedrockserver/getting-started?view=minecraft-bedrock-stable (server-properties, scripting 페이지 포함). 속성 목록: https://www.minebbs.com/threads/bedrock-dedicated-server-server-properties.32021/ . BDS 전용 문서나 채널이 없다는 불만이 많았고, BDS 채널은 2026-03-06경 생겼다.
-- **커뮤니티 BDS 위키**: https://wimziicals.github.io/bds-wiki 는 설치, 숨은 설정을 포함한 `server.properties` 전체, Server Identity, NetherNet 포트, `commands.json`, 스크립팅, 백업, `server.properties` 생성기, 콘솔 오류 조회를 다룬다. 작성자는 AI의 도움을 받아 썼고 대부분 BDS 1.26.66.1에서 시험했으며 시험하지 않은 내용은 페이지마다 표시한다고 밝혔다 `{미검증}`.
 - **`config/default/permissions.json` `allowed_modules`**: 기본 목록 밖의 모듈(stable이어도)은 반드시 넣어야 한다. `@minecraft/server-net`은 의도적으로 기본 목록에서 빠져 있다. `@minecraft/debug-utilities`는 나중에 기본 목록에 들어갔다. DDUI에는 `@minecraft/server-ui`를 넣고, BDS 버전을 beta 모듈과 맞추고, 월드의 Beta APIs를 켠다. `config`에 모듈 UUID 폴더를 만들면 그 팩은 `config/default/permissions.json`을 더는 읽지 않는다. 새 폴더에도 `permissions.json`을 복사하지 않으면 `requesting dependency on module [@minecraft/server] but it is not configured to use it.`로 스크립트가 실패한다 `{단일 보고}`(2026-09).
 - **`config/commands.json`(문서화되지 않음, darknavi 설명)**: 명령 권한 수준을 바꾸거나 명령을 끈다.
   ```json
@@ -154,8 +146,7 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network
 ## 호스팅과 배포
 
 - **호스트 의견**: OVH(가장 싸다), Hetzner(새 CPU), Bisect(약 14유로 플랜으로 동시 50명, RAM은 빠듯), Ionos, Bloom.host(비싸지만 지원이 좋다), Google Cloud. 직접 호스팅이 더 싸다는 의견도 있다. 작은 Go 봇은 싼 VPS로 충분하다. 장애는 업체가 고치게 하고 안 되면 환불받고 옮긴다. 싼 전용 서버는 DDoS 방어를 확인한다. Aternos는 커스텀 스크립트 애드온을 지원하지 않는다(Xbox로 Aternos에 접속하면 RP 로드 실패, LAN은 동작한 사례도 있다).
-- **Docker**: Linux 배포에 권한다(Windows Docker는 느리거나 쓸 수 없다). 바닐라 이미지: https://github.com/m0lc14kk/docker-vanilla . Endstone venv와 PM2 조합은 설정이 어려웠다.
-- **설치 도구**: npm `@bedrock-apis/bds-utils`, BDSAddonManager(`https://github.com/DragonTech26/BDSAddonManager`, BDS에 애드온 설치). 이름이 같은 다른 도구로 bds-utils(`https://github.com/tutinoko2048/bds-utils`)가 있다. BDS를 설치하고 업데이트하며, 스크립트 모듈 허용 목록, 월드 설정, 애드온 켜기를 명령줄에서 다룬다. v1.2.0부터 `bds-utils -c ./server update <버전> --yes`, `bds-utils -c ./server permissions --allow @minecraft/server-net`, `bds-utils -c ./server addon --enable <uuid>`처럼 질문 없이 실행할 수 있다(2026-12).
+- **Docker**: Linux 배포에 권한다(Windows Docker는 느리거나 쓸 수 없다). Endstone venv와 PM2 조합은 설정이 어려웠다. BDS 설치와 관리 도구는 [도구 목록](../tools/tool-list.mdx)에 있다.
 - **ARM64**: 공식 ARM64 BDS 빌드는 없다. Endstone Docker를 에뮬레이션으로 돌린다(속도는 하드웨어에 달렸다).
   ```
   docker pull --platform linux/amd64 endstone/endstone
@@ -163,11 +154,10 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network
   ```
   문서: https://endstone.dev/latest/getting-started/installation/#with-docker-latest--macos--with-emulation (PR #387).
 - **Linux 배포판**: BDS Linux는 Ubuntu에서 테스트하지만 Debian 등 glibc 배포판에서 돈다. Android/Termux(bionic)에서는 호환 계층 없이 돌지 않는다.
-- **패널**: Pterodactyl 대안으로 Pelican(beta)과 다중 서버 관리 도구(https://github.com/Zentari-Network/Server-Handler/)가 있다. Pterodactyl 패널 API로 콘솔 명령을 보낼 수 있다.
+- **패널**: Pterodactyl 패널 API로 콘솔 명령을 보낼 수 있다.
 - **월드 올리기**: zip으로 올린다(아니면 BDS가 기본 바닐라 월드를 만든다). BDS 팩은 `world_behavior_packs.json`에 uuid/version을 적어야 한다. 서버에서 스크립트가 안 돌면 팩이 월드의 behavior_packs와 json에 있는지, 모듈마다 진짜 v4 UUID인지, `development_behavior_packs`에만 넣지는 않았는지 확인한다. dev 폴더의 팩은 월드에 복사되지 않고, dev 폴더 밖에 있으면 낡은 스크립트가 남는다.
 - **BDS 다운로드 링크 형식**: https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.52.3.zip . Windows 프리뷰 BDS는 `bin-win-preview` 경로를 쓴다(예: https://www.minecraft.net/bedrockdedicatedserver/bin-win-preview/bedrock-server-1.27.0.22.zip , 2026-12-09). zip 대신 tar 배포 요청에는 답이 없었다.
 - **VPS 사이 사설 연결**: WireGuard를 권한다.
-- **서버 홍보 디렉터리**: BedrockNexus(https://bedrocknexus.com)는 오픈 소스 콘텐츠·서버 디렉터리다. 등록할 때 서버 소유를 확인하고(BDS 서버 확인 지원), Java 크로스플레이 서버는 받지 않는다.
 
 ## Realms와 멀티플레이
 
@@ -202,53 +192,29 @@ Windows BDS `1.26.71.1` 정적 분석(`native-notes/bds-1-26-71-join-and-network
   - shawtymarco 포크(`https://github.com/shawtymarco/Endstone`)는 BDS 훅으로 AABB 충돌, random tick, fire tick, chunkLoad/Unload 처리를 설정에서 끈다.
   - BDS 파일은 Endstone의 `bedrock_server` 폴더에 복사한다.
   - Endweave 플러그인(https://github.com/EndstoneMC/endweave)은 패킷을 번역해 새 클라이언트가 옛 서버에 접속하게 한다. BDS보다 업데이트가 늦고 camera 명령이 불완전하며, dev Endweave와 함께 쓰다 인벤토리 아이템이 무작위로 사라졌다는 보고가 있다.
-  - URL 이미지 폼 플러그인: https://github.com/zelisce/URL-Image-Fix
-  - friend-connect 플러그인: https://github.com/TheNINJALLO/endstone-broadcaster
   - 래그돌 같은 무거운 물리를 Script API에서 Endstone C++ 플러그인으로 옮기자 래그돌 25개가 함께 있을 때 약 8 TPS에서 약 18 TPS가 됐다는 개발자 보고가 있다 `{단일 보고}`(2026-10).
-- **LeviLamina**: BDS 모드 로더이자 API다(클라이언트는 나중에). 헤더를 제공하고, 서버 측에서 높이 제한을 바꾸는 플러그인이 있다. BDS 업데이트보다 늦다. Android 런처가 있는 Fabric 같은 클라이언트 모딩 프레임워크로도 언급되며, 엔진 수준 모드에 권한다. LeviLauncher는 런처이자 인젝터일 뿐이다.
+- **LeviLamina**: BDS 모드 로더이자 API다(클라이언트는 나중에). 헤더를 제공하고, 서버 측에서 높이 제한을 바꾸는 플러그인이 있다. BDS 업데이트보다 늦다. Android 런처가 있는 Fabric 같은 클라이언트 모딩 프레임워크로도 언급되며, 엔진 수준 모드에 권한다.
   - 설치: `lip init`, `lip install github.com/LiteLDev/LeviLamina`(버전 고정은 `@x.y.z`), `.\bedrock_server_mod.exe`로 실행하고 `stop`으로 멈춘다. 모드는 서버 `plugins/`, 클라이언트 `mods/`에 둔다. 버전을 맞추고, 새 폴더에 설치하고, 모드는 하나씩 넣고, 백업하고, BDS 버전을 바꿀 때는 새 환경을 만든다. 문서: lamina.levimc.org, lip.levimc.org(모드 템플릿 저장소도 있다). C++ 모드 개발에는 VS Code, Git, xmake, Visual Studio C++ 도구, LLVM/Clang을 쓴다.
   - 애드온을 지원하고 LegacyScriptEngine(`https://lse.levimc.org/`)으로 JS/Node/Lua/Python 플러그인을 돌린다. 네이티브 Linux 빌드는 없다(Docker + Wine). endweave의 "levistone"이 Endstone Python 플러그인을 불러온다. Glacie는 2025-11에 중단됐다.
-  - 사례: Java 모드 TACZ를 이틀 만에 포팅해 BDS에서 돌렸다는 보고, BarelyEnoughItems(`https://github.com/LiteLDev/BarelyEnoughItems`), 서버 쪽 Voxy/DH식 LOD 실험.
+  - 사례: Java 모드 TACZ를 이틀 만에 포팅해 BDS에서 돌렸다는 보고, 서버 쪽 Voxy/DH식 LOD 실험.
 - **기타**
   - SerenityJS: Node 기반이고(QuickJS 아님) 무거운 계산에 쓰였다.
-  - Rust: bedrock-crustaceans `chorus`(https://github.com/bedrock-crustaceans/chorus), `pyrite` beta 1.7.3 월드젠 플러그인(https://github.com/bedrock-crustaceans/pyrite). 조명 엔진은 아직 없다. axolotl-stack도 Rust 프로젝트로 언급된다. Rusted(https://github.com/RustedMC/Rusted)는 PowerNukkitX를 Rust로 옮긴 개발 중인 서버로, bedrock-rs를 쓰고 바닐라 플레이(오버월드/네더/엔드 생성, 몹 AI, 레드스톤, 플러그인 API)를 목표로 한다. 작성자는 코드 전체를 AI로 생성했다고 밝혔다. PowerNukkitX의 월드 생성은 바닐라와 1:1이 아니고 일부가 Java판을 바탕으로 한다는 지적이 있다. `{단일 보고}`
-  - Perlite(`https://github.com/theperlinproject/perlite`): BDS를 쓰지 않는 독립 C++ Bedrock 서버다. 그래서 Script API가 없고, 자매 클라이언트 재구현 Perlin([JSON UI 커뮤니티 노트](../json-ui/community-reports-versions-and-bugs.mdx))과 함께 쓰는 자체 플러그인 API가 있다. 엔티티 데이터는 실행할 때 바닐라 행동 팩을 내려받아 읽고, 몹 AI와 지형 생성은 다시 구현했다(지형은 바닐라와 약 98% 일치한다고 주장). 멀티스레드이고 Windows, Linux, macOS에서 돌며 안티치트는 없다. 작성자는 AI의 도움을 받아 개발했다고 밝혔다. `{단일 보고}`
-  - Falcon(`https://github.com/Falcon-MC/Falcon`): 오픈 소스 C++ Bedrock 서버다. 작성자는 Script API와 행동 팩 지원, 자체 Plugin API(`https://github.com/Falcon-MC/PluginAPI`), pmmp-compat(`https://github.com/Falcon-MC/pmmp-compat`)를 통한 PocketMine-MP 플러그인 실행을 내세운다. 성능과 지형 일치 수치도 작성자의 주장이다. `{단일 보고}`
+  - PowerNukkitX: 월드 생성이 바닐라와 1:1이 아니고 일부가 Java판을 바탕으로 한다는 지적이 있다. `{단일 보고}`
   - BDSX: 원래 BDSX는 BDS 1.21.3.01에서 멈췄고 2024년에 저장소가 보관(archive)됐다. BDS가 pdb 파일을 더는 함께 배포하지 않은 것이 이유로 거론되며, 커뮤니티는 대부분 LeviLamina와 Endstone으로 옮겼다. 비공식 포트 BDSX-X(`https://github.com/TAKUANf/bdsx-x`, 코어 `https://github.com/TAKUANf/bdsx-x-core`)는 Windows x64 BDS 1.26.70.3을 지원하고(릴리스 `https://github.com/TAKUANf/bdsx-x/releases/latest`), 런타임을 ChakraCore에서 Node.js 22의 V8로 바꿨으며, NetherNet과 새 로그인 흐름을 지원한다. 메모리가 약 1.3 GB에서 340~560 MB로 줄었다는 것은 작성자 주장이다. `{단일 보고}`
-  - Netherrack(`https://github.com/NetherrackOSS/Netherrack`): 처음부터 새로 쓴 Nukkit 계열 Java Bedrock 서버다(GPLv3). 1.26.60(프로토콜 `Bedrock_v2225`)을 겨냥하고 NetherNet만 지원하며 다중 버전은 지원하지 않는다. `{단일 보고}`
-  - Basalt(`https://gitlab.com/basalt-software/basalt-bds-software`, `https://basalt-bds.com/`): Linux와 Windows용 커스텀 서버로, 1.26.70(작성자 발표 기준 프로토콜 2259)에서 BDS와 1:1 동작을 목표로 한다. 기존 BDS 월드와 BDS 방식으로 설치한 행동 팩과 리소스 팩을 그대로 돌리고, Script API에 서브커맨드 같은 추가 기능, NetherNet 네트워킹, 패킷 제어를 더했다고 한다. 모두 작성자 주장이다. `{단일 보고}`
-  - KDS(`https://github.com/karonyt/KDS`): BDS를 대신하려고 Rust로 새로 쓰는 개발 중인 서버다(2026-12). 작성자는 기존 애드온을 그대로 돌리고, Java 클라이언트를 프록시 없이 받고, LevelDB 대신 자체 월드 형식을 쓴다고 한다. 빠진 기능과 버그가 많고, AI로 작성했다고 밝혔다. `{단일 보고}`
-  - PocketMine: 애드온과 attachable을 지원하지 않고 RP만 된다. JSON UI는 RP로 동작하고 폼은 FormAPI 플러그인이 필요하다(제목 텍스트 바인딩으로 표시 위치를 제한한다). 커스텀 아이템은 Customies 플러그인.
-  - PocketMine 계열 공개 저장소:
-    - BetterPMMP(`https://github.com/jv2w/BetterPMMP`): README에 따르면 원본 PocketMine-MP가 2026-07-09에 아카이브된 뒤 그 코드베이스를 이어 가는 파생 프로젝트다 `{문서}`.
-      - 저장소 기준 내용 `{코드}`: PocketMine-MP 5.44.3을 바탕으로 하고 소스(`source/src/PocketMine.php`)에서 바로 실행하며, `/restart`와 재시작 루프, 기본 꺼진 텔레메트리를 더했다. 프로토콜 2168(1.26.40)을 Mojang 스키마로 구현하고 캡처와 다른 곳을 고쳤다([스키마와 실제 바이트가 다른 곳](protocol-basics.mdx#where-the-schema-and-the-actual-bytes-differ)). (출처: betterpmmp)
-      - 성능 기능 `{문서}`: 플레이어가 누른 블록이 그대로면 그 블록은 다시 보내지 않고, 클라이언트 예측을 덮어써야 하는 이웃 블록만 보낸다. 빛을 고정한 월드는 `LightPopulationTask`를 건너뛴다. 월드마다 시야 거리와 청크 틱 반경, 서브청크당 틱 블록 수를 정하고 0이면 무작위 틱을 끈다. 압축은 Snappy(PHP snappy 확장 필요)를 고를 수 있고, `network.compression-level` 기본값을 6에서 1로 내려 CPU를 아끼는 대신 페이로드가 10~15% 커진다. `better-pmmp:` 설정 아래에 빈 월드 얼리기(`world.freeze-empty-worlds`, 100틱에 1틱만 진행), 상호작용 스팸 창(`network.interaction-spam-window`, 원본 100ms 대신 20ms), 이동 이벤트와 이동 방송 주기, 경험치 구슬, 철문 손 상호작용 같은 키가 있다. 효과 수치는 작성자 주장이다. (출처: betterpmmp)
-    - pmmp DevTools(`https://github.com/pmmp/DevTools`): PocketMine 플러그인 개발 도구다.
-      - DevTools가 주는 것 `{코드}`: `/genplugin`(플러그인 뼈대 생성), `/makeplugin`(폴더 플러그인을 phar로, `*`는 전부), `/extractplugin`(phar 풀기), `/checkperm`, `/listperms`, `/handlers`, `/handlersbyplugin`(이벤트 핸들러 목록)과 phar로 묶지 않은 폴더 플러그인을 읽는 로더다. 서버 없이 phar를 만들 때는 `ConsoleScript.php`를 `phar.readonly=0`으로 실행하고 `--make`, `--relative`, `--stub`, `--out`을 준다. API 5.0.0용이다. (출처: pmmp-devtools)
-    - Better-pm-AC(`https://github.com/boredape874/Better-pm-AC`): Go와 gophertunnel로 만들어 서버 앞에 두는 안티치트 MiTM 프록시다.
-      - 구조와 검사 목록, 물리 상수는 [보안, 크래셔, 안티치트, 프록시](protocol-basics.mdx#security-crashers-anti-cheat-proxies)에 있다. (출처: better-pm-ac)
-    - 지원이 끝난 PocketMine 3·4 계열을 아직 고치는 포크가 있다(`https://github.com/Benedikt05/BetterAltay`, `https://github.com/Benedikt05/PocketMine-MP/tree/1.26.40`).
-      - BetterAltay `{코드}`: PocketMine-MP 3.28.0/Altay(API 3) 포크로 1.26.70(`CURRENT_PROTOCOL` 2259, README 배지는 2250)을 지원한다. PHP로 서버 데이터 기반 UI(DDUI) 폼을 만드는 `pocketmine\ddui` API(값을 관찰하는 Observable, 라벨·헤더·버튼·토글·텍스트 필드·슬라이더·드롭다운, 보이기·비활성)를 넣었다. 서버 쪽 검사는 [DDUI 폼의 서버 쪽 검사](camera-and-input.mdx#server-side-checks-for-ddui-forms)에 있다. (출처: betteraltay)
-      - Benedikt05/PocketMine-MP의 `pm4` 브랜치는 "PocketMine-MP Legacy" 4.40.0으로 PM4 계열을 이어 간다 `{코드}`. (출처: pocketmine-mp-legacy)
-    - C++ 프로토콜 라이브러리 BedrockProtocol-Cpp(`https://github.com/jv2w/BedrockProtocol-Cpp`)가 있다.
-      - PHP BedrockProtocol을 C++20으로 옮긴 것이다(LGPL-3.0). 원본이 1.26.30에서 멈춘 뒤 새 형식은 gophertunnel에서 가져왔고, 패킷 229개, 1.26.45(2169)를 겨냥한다. Endstone 플러그인용 다리가 있어 보내고 받는 패킷을 보기, 고치기, 취소하기, 직접 보내기를 할 수 있다. 2168의 두 레이아웃과 스키마 결함 정리는 [다중 버전 번역 계층](protocol-basics.mdx#multi-version-translation-layer)에 있다 `{코드}`. (출처: bedrockprotocol-cpp)
-  - Dragonfly: 커스텀 검 공격 데미지 표시를 upstream PR로 고쳤다. 한 프로세스에서 여러 월드를 돌리고, 월 5,000원 호스트에서 70명을 받았다는 보고와 BDS식 넉백을 구현한 사례가 있다. 기본 명령과 게임모드가 없고 "돌아가지만 정확하지 않다"는 평이다. Cobblemon풍 dragonfly 서버가 100명을 받았는데(커스텀 모델과 RP), 팩을 받지 못한 클라이언트는 캐시를 지워 해결했고, Cobblemon 에셋을 Python으로 변환한 뒤 모델 약 300개를 손으로 고쳤다. 서버 코어 라이브러리 BRB: `https://github.com/shawtymarco/BRB` `{단일 보고}`
-    - BRB 저장소 내용 `{코드}`: 라이브러리라기보다 Dragonfly로 만든 BedWars·BuildFFA 서버 전체다. TypeScript 봇, MongoDB, Tebex 연동을 docker-compose로 함께 띄우고, 다중 버전은 legacy-version 리스너로 받으며([다중 버전 번역 계층](protocol-basics.mdx#multi-version-translation-layer)), 패킷 훅은 리스너를 감싸는 intercept 라이브러리로 건다. 계정 연동은 게임 안 `/link`가 만든 코드를 봇이 JWT로 보호된 HTTP API(`POST /api/verify`)로 확인하는 방식이다. 타격음을 없애는 리소스 팩도 들어 있다. 라이선스가 없는 저장소다. (출처: brb-server)
-  - Quark(`https://github.com/Bedrock-Phanatics/Quark`): PMMP API5 호환을 내세운 고성능 PHP 서버다. PocketMine-MP에서 Axolotl을 거쳐 나온 포크이고 PocketMine 중단 뒤 공개됐다. 유지보수자는 PocketMine 최적화, 레드스톤과 호퍼 지원, 더 새로운 API, 일부를 Zig 확장으로 옮긴 것, 선택적인 더 빠른 월드 포맷을 내세운다(유지보수자 본인 주장). PocketMine과의 차이: `https://github.com/Bedrock-Phanatics/Quark/blob/main/docs/MIGRATING-FROM-POCKETMINE-5.md`
-  - Sculith(`https://github.com/SKYRPG8957/Sculith/`): Java와 Bedrock 클라이언트가 함께 들어오는 것을 목표로 개발 중인 서버다. 같은 맥락에서 PumpkinMC는 업데이트가 느리다는 평이 있다 `{단일 보고}`.
+  - PocketMine: 애드온과 attachable을 지원하지 않고 RP만 된다. JSON UI는 RP로 동작하고 폼은 FormAPI 플러그인이 필요하다(제목 텍스트 바인딩으로 표시 위치를 제한한다). 커스텀 아이템은 Customies 플러그인. 원본 저장소는 2026-07-09에 아카이브됐고 여러 포크가 새 버전을 지원한다 `{문서}`.
+  - Dragonfly: 커스텀 검 공격 데미지 표시를 upstream PR로 고쳤다. 한 프로세스에서 여러 월드를 돌리고, 월 5,000원 호스트에서 70명을 받았다는 보고와 BDS식 넉백을 구현한 사례가 있다. 기본 명령과 게임모드가 없고 "돌아가지만 정확하지 않다"는 평이다. Cobblemon풍 dragonfly 서버가 100명을 받았는데(커스텀 모델과 RP), 팩을 받지 못한 클라이언트는 캐시를 지워 해결했고, Cobblemon 에셋을 Python으로 변환한 뒤 모델 약 300개를 손으로 고쳤다. `{단일 보고}`
+  - 그 밖의 서버 소프트웨어, 포크, 플러그인, 프로토콜 라이브러리는 [도구 목록](../tools/tool-list.mdx)에 있다.
   - featured 서버 구성 `{미검증}`: Lifeboat는 PocketMine 포크, CubeCraft는 Java 기반이라는 말이 있고, "그 밖은 모두 BDS"라는 주장과 새 공식 서버가 BDS 기반이라는 말은 확인되지 않았다.
 - **BDS 자체**: 플러그인 시스템이 없고 애드온만 돈다. BDS 래퍼(Node나 Python)는 콘솔 출력을 읽고 scriptevent를 넣어 줄 수 있다. 그 밖에 BDS에서 외부로 명령을 보내려면 server-net HTTP나 로그 tailing 헬퍼를 쓴다.
-  - bds-enhancer(`https://github.com/SKYNETWORK-MCBE/bds-enhancer`)는 이런 래퍼다. 접속한 플레이어의 XUID를 스크립트 이벤트로 넘기고, 스크립트가 `stop`, `reload` 같은 콘솔 전용 명령을 실행하게 한다. 스크립트 라이브러리가 `console` 출력으로 동작을 보내므로 `server.properties`에 `content-log-console-output-enabled=true`와 `content-log-level=warn`이 있어야 동작한다 `{단일 보고}`(2026-01).
-- **웹 지도**: Bedrock-WorldWebMap(`https://github.com/TAKUANf/Bedrock-WorldWebMap`)은 월드를 실시간으로 갱신되는 Dynmap식 웹 지도로 보여 준다(2026-01).
-- **Friend connect**: MCXboxBroadcast(https://github.com/MCXboxBroadcast/Broadcaster, 독립 jar 또는 Geyser 확장)는 Xbox로 방송하고 플레이어를 실제 서버로 전송한다. `bedrock-portal`과 `bedrock-protocol` npm으로 직접 만들 수도 있다. 콘솔 플레이어에게는 friend connect가 가장 좋은 방법이다(2026-05).
+  - 래퍼는 접속한 플레이어의 XUID를 스크립트 이벤트로 넘기고, 스크립트가 `stop`, `reload` 같은 콘솔 전용 명령을 실행하게 할 수 있다. 스크립트가 `console` 출력으로 동작을 보내는 방식이면 `server.properties`에 `content-log-console-output-enabled=true`와 `content-log-level=warn`이 있어야 한다 `{단일 보고}`(2026-01).
+- **Friend connect**: 서버를 Xbox로 방송하고 들어온 플레이어를 실제 서버로 전송한다. 콘솔 플레이어에게는 가장 좋은 방법이다(2026-05). 방송 도구와 만들 때 쓰는 라이브러리는 [도구 목록](../tools/tool-list.mdx)에 있다.
 - **바로 접속 링크 `{단일 보고}`**: `minecraft://` 바로가기로 서버에 접속하면 새 서버 추가 화면을 거치지 않고 빠르게 들어갈 수 있다.
-  - bedrock-portal의 동작 `{코드}`: Xbox 멀티플레이어 세션 디렉터리(MPSD)에 Minecraft 서비스 구성 ID와 `MinecraftLobby` 템플릿으로 세션을 만들고, 세션 속성에 NetherNet 접속 정보(`SupportedConnections`의 연결 종류 7과 NetherNet ID, 전송 계층 2), 참여 가능 범위, 방송 설정을 넣는다. 세션 멤버마다 nonce를 두고 들어오는 클라이언트 데이터의 `Nonce`와 맞춘다. 친구가 세션으로 들어오면 자체 NetherNet 서버가 빈 리소스팩 정보와 스택, StartGame을 보낸 뒤 청크 반경 요청이 오면 `Transfer`로 실제 서버 주소를 보낸다. 폼에서 고른 서버로 보내는 모듈과 친구 자동 추가 모듈이 있고, 실시간 알림은 Xbox RTA로 받는다. 조사 시점에 프로토콜 2259를 쓴다. (출처: bedrock-portal)
-- **Geyser**: 2026-09-25 기준 Bedrock 26.30~26.51과 Java 26.2를 지원한다. Spigot에서는 `plugins/`에 넣고 `plugins/Geyser-Spigot/config.yml`을 고친다. UDP 19132를 연다. Standalone은 Java 21 이상이 필요하고 `bedrock.port`, `java.address`, `java.port`를 설정한다. Floodgate를 쓰면 Java 계정 없이 들어온다. Geyser가 낡으면 "Outdated client"가 뜬다. 이동과 블록 끼임은 GeyserMovementFix 플러그인으로 고친다. Geyser와 Hydraulic식 번역 계층으로 Java 모드를 Bedrock에서 돌리는 실험이 있다(2026-11).
+  - bedrock-portal의 동작 `{코드}`: Xbox 멀티플레이어 세션 디렉터리(MPSD)에 Minecraft 서비스 구성 ID와 `MinecraftLobby` 템플릿으로 세션을 만들고, 세션 속성에 NetherNet 접속 정보(`SupportedConnections`의 연결 종류 7과 NetherNet ID, 전송 계층 2), 참여 가능 범위, 방송 설정을 넣는다. 세션 멤버마다 nonce를 두고 들어오는 클라이언트 데이터의 `Nonce`와 맞춘다. 친구가 세션으로 들어오면 자체 NetherNet 서버가 빈 리소스팩 정보와 스택, StartGame을 보낸 뒤 청크 반경 요청이 오면 `Transfer`로 실제 서버 주소를 보낸다. 실시간 알림은 Xbox RTA로 받는다. (출처: bedrock-portal)
+- **Geyser**: 2026-09-25 기준 Bedrock 26.30~26.51과 Java 26.2를 지원한다. Spigot에서는 `plugins/`에 넣고 `plugins/Geyser-Spigot/config.yml`을 고친다. UDP 19132를 연다. Standalone은 Java 21 이상이 필요하고 `bedrock.port`, `java.address`, `java.port`를 설정한다. Floodgate를 쓰면 Java 계정 없이 들어온다. Geyser가 낡으면 "Outdated client"가 뜬다. Geyser와 Hydraulic식 번역 계층으로 Java 모드를 Bedrock에서 돌리는 실험이 있다(2026-11).
   - GeyserMC/mappings `{코드}`: Java 26.3과 Bedrock 1.26.70 사이 대응표를 생성해 둔 저장소다(MIT). `items.json`은 아이템마다 Bedrock 식별자, 블록 아이템의 블록 런타임 ID 범위, `bedrock_data`, 블록 여부, 엔티티 설치 여부를 담고(1658개), `biomes.json`은 Bedrock 숫자 바이옴 ID, 파티클은 Bedrock 이름이나 Geyser 전용 처리, `sounds.json`은 Java 소리 이름의 Bedrock 대응, 효과는 소리 이벤트와 레벨, 지도 장식은 ID와 색을 담는다. `util.json`에는 위험한 블록 엔티티와 운영자 전용 블록, `interactions.json`에는 항상 아이템을 쓰는 상호작용과 건축 권한이 필요한 상호작용 목록이 있고, 블록 상태와 충돌 상자는 NBT 파일이다. 직접 번역 계층을 만들 때 참고할 수 있는 표다. (출처: geysermc-mappings)
-- **투표**: 서버 리스트 사이트의 API를 쓴다(예: https://github.com/ItzCandra23/BedrockVote).
-- **VoiceCraft 근접 음성 채팅** (github.com/AvionBlock/VoiceCraft): v1.1.0(2025-12-18), v1.3.0(2026-01-04). 전면 재작성됐고 API 시스템이 있다. 30명 이상을 쉽게 처리하며 TPS가 떨어지기 전까지 500명 이상을 주장한다. 모바일 호스팅도 된다.
-- **Bedrock Voice Chat의 구조** `{코드}`: 세 부분으로 나뉜다. BDS 행동 팩이 `@minecraft/server-net`과 `@minecraft/server-admin`을 써서 `config/default/variables.json`의 접근 토큰, 서버 주소, 최소 인원을 읽고(`permissions.json`에서 두 모듈을 허용해야 한다), 주기적으로 플레이어 위치를 음성 서버의 `/api/position`에 `X-MC-Access-Token` 헤더와 함께 POST한다. 나간 플레이어는 연결 끊김 표시로 한 번 더 보낸다. Rust 음성 서버가 위치로 거리를 계산하고, 플레이어마다 데스크톱 앱이 Opus 음성을 QUIC과 mTLS로 주고받는다. server-net이 없는 Realms용 모드에서는 앱이 로컬 Bedrock 프록시가 되어 명령과 채팅으로 오가는 메시지를 읽고, 서버로 가는 제어 채팅은 `chatSend` 취소로 숨긴다. 서버는 Prometheus `/metrics`와 statsd(8125)를 내보낸다. 소스 공개형 제한 라이선스다. (출처: bedrock-voice-chat)
-- **채팅 브리지**: BedrockBridge(MCPEDL). 같은 Node 앱으로 BDS와 외부 채팅 서비스를 잇기도 한다. discord-mcbe v4(`https://github.com/tutinoko2048/discord-mcbe`, 문서 `https://discord-mcbe.retomc.dev/`)는 일반 월드와 BDS를 Discord와 양방향으로 잇는다. 월드 여러 개를 함께 다루고, 접속과 사망 메시지, Discord에서 명령 실행, JavaScript/TypeScript 확장을 지원한다(2026-09).
+- **투표**: 서버 리스트 사이트의 API를 쓴다.
+- **근접 음성 채팅을 만드는 법(Bedrock Voice Chat의 구조)** `{코드}`: 세 부분으로 나뉜다. BDS 행동 팩이 `@minecraft/server-net`과 `@minecraft/server-admin`을 써서 `config/default/variables.json`의 접근 토큰, 서버 주소, 최소 인원을 읽고(`permissions.json`에서 두 모듈을 허용해야 한다), 주기적으로 플레이어 위치를 음성 서버의 `/api/position`에 `X-MC-Access-Token` 헤더와 함께 POST한다. 나간 플레이어는 연결 끊김 표시로 한 번 더 보낸다. Rust 음성 서버가 위치로 거리를 계산하고, 플레이어마다 데스크톱 앱이 Opus 음성을 QUIC과 mTLS로 주고받는다. server-net이 없는 Realms용 모드에서는 앱이 로컬 Bedrock 프록시가 되어 명령과 채팅으로 오가는 메시지를 읽고, 서버로 가는 제어 채팅은 `chatSend` 취소로 숨긴다. (출처: bedrock-voice-chat)
+- **채팅 브리지**: 같은 Node 앱으로 BDS와 외부 채팅 서비스를 잇는다.
 
 ## 한국 서버 커뮤니티
 

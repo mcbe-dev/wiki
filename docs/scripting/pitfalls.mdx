@@ -120,7 +120,7 @@ import FerryPermissions from '@site/src/examples/FerryPermissions.mdx';
 - **포털/차원 차단**: 포털은 비활성할 수 없으니 플레이어 근처(~0.3블록) `minecraft:portal` 블록 제거 + `playerDimensionChange`에서 되돌리기(크리에이티브는 이벤트 전에 이동), player.json `minecraft:dimension_bound`(다른 애드온과 충돌, 양쪽 차원 잠금). 커스텀 포털 연결은 월드 DP(충돌 없는 포털 블록 + 20틱 AABB 검사), 포털 프레임 BFS flood fill.
 - **엔티티 모방/분신**: 플레이어 장비를 미러링하는 몹(장비 읽기 + 엔티티 equippable, 몹에선 실패 사례), 블록 위 아이템 표시는 주손에 아이템을 든 더미 엔티티(`/replaceitem`, 엔티티 스케일이 아이템도 키움), 시체는 플레이어 스킨 더미 엔티티, 앵무새 계열 투명 엔티티를 어깨에 태워 player.json 수정 없이 파티클/모델 추가(서버에서 지연), 매 틱 텔레포트하는 엔티티로 커스텀 장비 슬롯 흉내.
 - **떠 있는 텍스트**: TextPrimitive(권장) 또는 엔티티(한 틱에 많이 스폰 금지, 한 번 스폰 후 텔레포트, 충돌 문제).
-- **블록 부수기(비플레이어)**: 블록 경도로 파괴 시간을 계산하고 "block break progress entity"로 금 가는 모습 표시(지연/로드 청크 전환 시 남는 버그, `/reload`로 정리). 나무 벌목·광맥 채굴은 큐 + 방문 Set(`x;y;z` 문자열 키) BFS. 바닐라 같은 벌목(내구도 포함) chop-chop. 3x3 도구 템플릿(before 이벤트, 2.6/2.7 stable).
+- **블록 부수기(비플레이어)**: 블록 경도로 파괴 시간을 계산하고 "block break progress entity"로 금 가는 모습 표시(지연/로드 청크 전환 시 남는 버그, `/reload`로 정리). 나무 벌목·광맥 채굴은 큐 + 방문 Set(`x;y;z` 문자열 키) BFS.
 - **팬덤 패턴**: 주사위(엔티티 속성 + `playAnimation(id, {nextState})`), 대시 공격(타이머 + 속도/데미지/블록 제거 + 애니메이션 하나), 무기 재밍(창 안의 발사 열, 임계치 이후 확률, 아이템별 `jamUntil`), 자바식 무기 쿨다운(스크립트 추적 + JSON UI), 커스텀 마체(`playerSwingStart` + `applyImpulse` 낙하/윈드버스트), 근접 넉백(`entityHitEntity` + 주손 typeId + `applyKnockback`), 몹 끌어당기기(몹에서 플레이어로 향하는 정규화 벡터 * 힘), [이중 점프](./events.mdx#add-a-second-jump-or-an-air-dash)(`Pressed` 두 번과 착지 추적), 괭이 없이 경작(`minecraft:is_hoe` 태그면 farmland로 바꾸고 소리), 농지 짓밟기 방지(농지 위 플레이어에 1틱 느린 낙하; 몹은 못 막음), 주민 거래 교체(거래표별 컴포넌트 그룹 + 이벤트, `become_unskilled` 후 `become_*`로 리롤), 떠돌이 상인 라마 제거(`entitySpawn`에서 `minecraft:trader_llama` 제거), 몹 진화 체인(`entitySpawn`에서 태그를 달고 차원별 `getEntities({tags})`로 찾음; JSON `timer`가 더 낫다는 의견), 구조물 패턴 소환 감지(레이어가 정확히 일치해야 함).
 - **상호작용 아이템 포획**: `world.beforeEvents.playerInteractWithEntity`에서 빈 그물 + 대구면 슬롯을 `new ItemStack("my:fish_net")`으로 교체하고 대상 `remove()`(쓰기는 `system.run`). 열대어는 `minecraft:tropicalfish`, `color`/`color2`/`variant`/`mark_variant` 조합(3072), 값은 `system.run` 전에 읽기, 버킷 이벤트 없음.
 - **커스텀 음악 디스크**: 커스텀 음악은 스크립트 필요(바닐라 음악이면 불필요). 새 포맷의 `minecraft:food`에서 음식 효과가 빠졌으므로 `onConsume`/`itemCompleteUse`로 효과 부여. 화면 오버레이(가루눈 얼음 효과)는 스크립트로 불가, 물속 이동 속도 API 없음(속도 효과/물갈퀴).
@@ -148,17 +148,17 @@ import FerryPermissions from '@site/src/examples/FerryPermissions.mdx';
 | 제작·거래·낚시·점프·수면·갑옷 착용 이벤트 없음 | 인벤토리 diff, 폴링, 엔티티 JSON에서 scriptevent 보내기 | |
 | 블록 DP 없음(26.30 이전), beta(26.30~26.40), 안정판(26.50~, 팩마다 ~1 KB) | `dimension:x:y:z` 키 월드 DP | |
 | DP 문자열 32,767 바이트 | 여러 키로 분할, 압축, 레코드당 키 | |
-| ItemStack을 DP에 저장 불가(NBT 손실) | 엔티티 인벤토리 + 구조물(QIDB 등) | |
+| ItemStack을 DP에 저장 불가(NBT 손실) | 엔티티 인벤토리 + 구조물 | |
 | 셜커 상자 아이템 내용물 접근 불가 | 블록으로 설치해 읽기, 디스펜서, 숨은 차원 | |
-| 컨테이너 UI 강제 열기 불가 | 인벤토리 엔티티/상자 마인카트/Chest-UI 폼 | |
-| 언로드 청크 블록 접근 불가 | 임시 ticking area(팩당 ~255 청크), UnloadedUtils | |
+| 컨테이너 UI 강제 열기 불가 | 인벤토리 엔티티/상자 마인카트/상자형 폼 | |
+| 언로드 청크 블록 접근 불가 | 임시 ticking area(팩당 ~255 청크), 구조물로 읽고 쓰기 | |
 | 화염 부여 피해·몹 어그로 취소 불가 | `extinguishFire` + 체력 복원, 공격 비활성 이벤트 | |
 | 클라이언트 로드 완료 이벤트 없음 | 지연 + `isValid`, 이동 감지, `UserBusy` 재시도 | |
 | 우클릭 허공(빈손), 커스텀 키 입력 없음 | 스윙 + 임시 아이템, `/scriptevent` 키 단축키, HUD 버튼 | |
 | `faceLocation`이 일부 면에서 틀림 | EPSILON 보정 코드, `1 - face` 보정 | |
 | 클라이언트 설정(FOV, 언어, 카메라 시점) 읽기 불가 | `locale`(취약), Molang 애니메이션 태그 | |
-| server-net이 BDS 전용, Realms HTTP 불가 | 웹소켓 `/connect`, 디버거 채널(Hive Mind API) | |
-| 애드온 간 스크립트 공유 불가 | scriptevent IPC(MCBE-IPC) | |
+| server-net이 BDS 전용, Realms HTTP 불가 | 웹소켓 `/connect`, 디버거 채널 | |
+| 애드온 간 스크립트 공유 불가 | scriptevent IPC | |
 | 같은 틱 여러 `setTitle` 소실 | 틱당 하나 큐 | |
 | DDUI 표시 후 요소 추가 불가, 폼 연속 열기 실패 | 미리 만들고 `visible` 토글, ≥1틱 지연 | |
 | QuickJS 성능(JIT 없음) | 캐시, `runJob`, 이벤트 기반, 할당 최소화 | |

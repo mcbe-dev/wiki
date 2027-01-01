@@ -48,7 +48,7 @@ sources:
 - **밟기 판정**: 충돌 높이가 약 3.2px(0.2블록) 이하면 "얇은" 블록이라 서 있을 수 없고(아래 블록의 발소리와 파티클이 남) `onStepOn`/`onEntityFallOn`이 발생하지 않는다(측정 약 3.25px, 실무 4px 권장). 약 0.4블록 이상이어야 한다는 보고도 있다 `{충돌}`. 가시 블록은 4px 바닥 큐브 위에 가시를 올리거나, `onEntityFallOn`(낙하 거리 제공, 걷기에는 발생 안 함)이나 스크립트를 쓴다. `GetBlocksStandingOnOptions` 참고.
 - **스폰**: 엔티티는 꽉 찬 충돌 블록 위에서 스폰된다.
 - **충돌 확인 API 없음**: 충돌 박스가 꽉 찼는지 일부인지 알려주는 API가 없다. 엔티티를 소환해 밀려나는지 보거나 레이캐스트하는 핵이 있다.
-- **도구**: Kaioga의 Collision Box Editor https://kaioga5.github.io/block-collision-viewer/ (소스 https://github.com/kaioga5/block-collision-viewer/), Blockbench 플러그인 https://www.blockbench.net/plugins/block_multi_collisions(자동 생성, 큐브 회전 무시, 뼈를 옮긴 뒤 자동 생성하면 옛 origin을 쓰는 버그). 미리보기와 게임에서 east/west가 뒤집혀 보인다는 보고가 있다(재현 안 됨).
+- **도구**: 충돌 박스를 만들고 미리 보는 도구는 [도구 목록](../tools/tool-list.mdx)에 있다. 미리보기와 게임에서 east/west가 뒤집혀 보인다는 보고가 있다(재현 안 됨).
 
 #### transformation
 
@@ -118,7 +118,7 @@ sources:
 
 - **blocks.json `sound`**: 여전히 유효하다. `default`는 음높이만 다른 돌 소리다(https://wiki.bedrock.dev/blocks/block-sounds). blocks.json 사운드는 그 이름의 블록 모두를 바꾸고, 전역으로 바꾸려면 같은 이름의 오디오 파일을 교체한다. 엔드 이끼 소리는 `moss_block`, `moss_carpet`, 나무 설치 소리는 `use.wood`다. 금 블록은 돌과 같은 "metal" 소리를 쓰고 철/구리는 자기 ID가 있다. 물속에 놓을 때 설치 소리가 나지 않는다(바닐라도 같은 버그). 1.26.30에 instrument sound 컴포넌트가 추가됐다.
 - **커스텀 블록 소리 등록**: RP `sounds.json`의 `block_sounds`에 `sand` 항목을 복사해 `namespace:block`으로 등록할 수 있다. 체인지로그의 `minecraft:sound` 블록 컴포넌트는 문서에 없으니 체인지로그와 스키마를 본다. 주변 소리를 내는 블록 컴포넌트는 없다.
-- **RP `blocks.json` 없이 만드는 커스텀 블록**: 텍스처는 BP 블록 파일의 `minecraft:material_instances`(`isotropic` 포함), 소리는 같은 파일의 `minecraft:sound` 컴포넌트가 맡으므로 커스텀 블록에는 `blocks.json`이 필요 없다. `minecraft:sound`는 블록 `format_version` 1.26.20 이상이 필요하고 Blockbench Block Wizard는 아직 이 컴포넌트를 내보내지 않는다 `{단일 보고}` (2026-11-22).
+- **RP `blocks.json` 없이 만드는 커스텀 블록**: 텍스처는 BP 블록 파일의 `minecraft:material_instances`(`isotropic` 포함), 소리는 같은 파일의 `minecraft:sound` 컴포넌트가 맡으므로 커스텀 블록에는 `blocks.json`이 필요 없다. `minecraft:sound`는 블록 `format_version` 1.26.20 이상이 필요하다 `{단일 보고}` (2026-11-22).
 
 #### 채굴 속도
 
@@ -259,7 +259,7 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 블록 형식 1.26
 - **블록에서 엔티티 소환**: `complete` 불리언 상태를 두고 complete=false 퍼뮤테이션의 tick이 엔티티를 소환한 뒤 complete를 true로 바꾼다. 구조물 속 엔티티도 같은 "틱하는 블록이 소환하고 자신을 지움" 방식을 쓴다.
 - **동적 조명**: 동적 조명 애드온은 모두 플레이어 위치에 `light_block`을 놓거나 옮긴다.
 - **다중 블록 구조물 갱신**: BFS 큐와 `x,y,z` 키 visited Set으로 이웃을 훑으며 typeId와 `minecraft:cardinal_direction`을 비교한다(visited 없는 재귀는 무한 루프). setblock air 대신 `block.permutation`을 `setPermutation`으로 넘긴다. `Block` 객체는 접근할 때마다 새로 만들어지므로 위치 + 퍼뮤테이션을 쓰는 편이 빠를 수 있다. 스크립트에서 블록을 부수려면 runCommand로 `/setblock ... destroy`를 쓴다.
-- **템플릿 모음**: Kaioga's Block Templates(https://github.com/Kaioga5/Kaioga-s-Block-Templates)는 바닐라 블록 재현 71개로 시작해 약 80개다. 각각 BP+RP 쌍과 더블클릭용 .mcaddon이며 주석이 달렸고 실험 토글이 없다. 1.26.40 안정판을 대상으로 했다가 2026-09-16에 1.26.50으로 갱신됐다(안정판에서만 배포). 선인장, 케이크, 덩굴(랜덤 틱 번식, 가위 전용), 사다리, 벽, 눈 레이어, 광석, 문(교육용으로 커스텀 컴포넌트 4개로 나눔), 슬라임 블록을 포함한다. 1.26.50에서 반블록/울타리/뚜껑문 아이콘이 바뀌었다. 바닐라 지오메트리는 대부분 자바 바닐라 팩에서 가져왔고 PR은 받지 않으며 이슈는 환영한다.
+- **템플릿 모음**: 바닐라 블록을 재현한 블록 템플릿은 [도구 목록](../tools/tool-list.mdx)에 있다.
 
 ### 블록으로 불가능한 것과 엔티티 대안
 

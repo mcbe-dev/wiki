@@ -29,7 +29,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 | 바닐라 표기 | 5 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 37 |
-| 커뮤니티 언급 | 87 |
+| 커뮤니티 언급 | 85 |
 | 추론 표기 | 24 |
 | 실측과 버전 언급 | 79 |
 | 실측과 환경 언급 | 67 |
@@ -79,7 +79,7 @@ R168과 R187 B는 초기 정적 판독과 관찰이 모두 부족하다. R171 �
 - rendering/far-entities ([84](../../docs/rendering/far-entities.mdx#L84), [110](../../docs/rendering/far-entities.mdx#L110), [113](../../docs/rendering/far-entities.mdx#L113), [163](../../docs/rendering/far-entities.mdx#L163), [167](../../docs/rendering/far-entities.mdx#L167), [169](../../docs/rendering/far-entities.mdx#L169))
 - rendering/fog-and-sky ([69](../../docs/rendering/fog-and-sky.mdx#L69), [72](../../docs/rendering/fog-and-sky.mdx#L72), [73](../../docs/rendering/fog-and-sky.mdx#L73), [117](../../docs/rendering/fog-and-sky.mdx#L117))
 - rendering/item-atlas ([17](../../docs/rendering/item-atlas.mdx#L17), [19](../../docs/rendering/item-atlas.mdx#L19))
-- rendering/known-limits-and-history ([42](../../docs/rendering/known-limits-and-history.mdx#L42), [82](../../docs/rendering/known-limits-and-history.mdx#L82), [200](../../docs/rendering/known-limits-and-history.mdx#L200))
+- rendering/known-limits-and-history ([42](../../docs/rendering/known-limits-and-history.mdx#L42), [82](../../docs/rendering/known-limits-and-history.mdx#L82), [174](../../docs/rendering/known-limits-and-history.mdx#L174))
 - rendering/local-lighting ([36](../../docs/rendering/local-lighting.mdx#L36))
 - rendering/materials-and-shaders ([157](../../docs/rendering/materials-and-shaders.mdx#L157), [179](../../docs/rendering/materials-and-shaders.mdx#L179), [185](../../docs/rendering/materials-and-shaders.mdx#L185), [190](../../docs/rendering/materials-and-shaders.mdx#L190), [211](../../docs/rendering/materials-and-shaders.mdx#L211), [217](../../docs/rendering/materials-and-shaders.mdx#L217), [224](../../docs/rendering/materials-and-shaders.mdx#L224), [227](../../docs/rendering/materials-and-shaders.mdx#L227), [267](../../docs/rendering/materials-and-shaders.mdx#L267), [289](../../docs/rendering/materials-and-shaders.mdx#L289), [352](../../docs/rendering/materials-and-shaders.mdx#L352), [362](../../docs/rendering/materials-and-shaders.mdx#L362), [365](../../docs/rendering/materials-and-shaders.mdx#L365), [366](../../docs/rendering/materials-and-shaders.mdx#L366), [369](../../docs/rendering/materials-and-shaders.mdx#L369), [371](../../docs/rendering/materials-and-shaders.mdx#L371), [391](../../docs/rendering/materials-and-shaders.mdx#L391))
 - rendering/models-and-geometry ([66](../../docs/rendering/models-and-geometry.mdx#L66), [82](../../docs/rendering/models-and-geometry.mdx#L82), [183](../../docs/rendering/models-and-geometry.mdx#L183), [205](../../docs/rendering/models-and-geometry.mdx#L205), [211](../../docs/rendering/models-and-geometry.mdx#L211), [212](../../docs/rendering/models-and-geometry.mdx#L212), [288](../../docs/rendering/models-and-geometry.mdx#L288))

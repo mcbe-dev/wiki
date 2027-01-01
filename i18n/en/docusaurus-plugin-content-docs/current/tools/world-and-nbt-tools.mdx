@@ -1,31 +1,21 @@
 ---
 title: "World, structure and NBT tools"
-description: "NBT editors and libraries, structure export, world conversion, Editor mode"
+description: "NBT and LevelDB formats, structure export, Amulet and Chunker, .brarchive, Editor mode"
 sidebar_position: 7
 sources:
   - private-research
-  - tryashtar-nbt-studio
   - tryashtar-image-map
-  - mcview
   - brarchive-rs
   - amuletmc-site
-  - worldpainter-site
 ---
 
 This page covers tools that read and edit world files, structures and NBT, and Editor mode. One key fact first. All Bedrock data (including `.mcstructure`) is **little-endian NBT**, and the header of `level.dat` is two 4-byte numbers (the storage version, and the NBT size without the 8-byte header) (Source: private research).
 
-## NBT editors and libraries
+## Reading and editing NBT
 
-| Tool | Use | Notes |
-|---|---|---|
-| NBTExplorer | Checking a world's dynamic properties | Universal Minecraft Editor did not show dynamic properties |
-| NBT Studio | Desktop NBT editing | |
-| Bedrock-World-Editor (8Crafter) | Entity NBT, LevelDB, dynamic properties | Supports Linux |
-| MCBE Essentials structure editor | trial spawner, vault, suspicious sand NBT and loot tables | Web |
-| VS Code NBT viewer (`Misodee.vscode-nbt`) | Deepslate-based. 3D preview only for Java `.nbt` | `.mcstructure` shows only the NBT tree |
-| NBTify (JS), nbtx (Python), Dragonfly LevelDB (Go), Amulet API (Python) | Libraries | nbtx has no dependencies and has a CLI |
+Amulet is the main tool for editing worlds and Chunker for converting worlds between Java and Bedrock. NBT editors and NBT and LevelDB libraries are in the [tool list](./tool-list.mdx).
 
-A simple read goes like this. When reading a `.mcstructure` with NBTify in JS, turn on the little-endian option (the library's `read` option). The exact call form differs by library version, so check its documentation.
+When reading a `.mcstructure` in code, turn on the little-endian option of the NBT library. The exact call form differs by library version, so check its documentation.
 
 ## Structures and worlds
 
@@ -43,109 +33,54 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 ### World, structure and NBT tools
 
-#### NBT format and editors
+#### NBT format and Amulet
 - **Format**: all Bedrock data (including mcstructure) is little-endian NBT. The `level.dat` header is two 4-byte numbers. The first is the storage version (8. 10 in 1.26.50.27, that is `0A 00 00 00`), and the second is the NBT size without the 8-byte header.
-- **Desktop and web editors**
-  - NBTExplorer (`https://github.com/jaquadro/NBTExplorer`, checking dynamic properties. Universal Minecraft Editor did not show them)
-  - NBT Studio (`https://github.com/tryashtar/nbt-studio/releases`)
-    - When it opens a file it tries SNBT, big-endian (Java) NBT, little-endian NBT, then little-endian NBT with the 8-byte `level.dat` header, in that order. When it saves with the header it always writes 8 in the storage version field and only recomputes the size. So saving a recent `level.dat` whose storage version is 10 with this tool drops the number to 8 (checked in the code; how the game takes this is untested). It opens single files only, not the LevelDB `db` folder (source: tryashtar-nbt-studio) `{docs}`.
-  - Bedrock-World-Editor (8Crafter, `https://github.com/8Crafter-Studios/Bedrock-World-Editor`, including Linux, entity NBT and LevelDB, dynamic properties)
-  - Bedrock Tool Chest (bedrocktoolchest.com)
-  - KaisNBTEditor (`https://kaim-ru.github.io/kaisnbteditor/`, enchantments beyond the limit)
-  - MCBE Essentials structure editor (`https://mcbe-essentials.github.io/structure-editor/`, trial spawner/vault/suspicious sand NBT, loot tables)
-  - The .andexter NBT editor (beta). Universal Minecraft Tool is subscription-based. Amulet became paid.
-  - The official Amulet site says it opens every version since Java 1.12 and Bedrock 1.7, and its built-in converter turns any format it can open into any other (through an internal superset format). Its own Construction format stores Java and Bedrock chunks per sub-chunk and holds multiple selection boxes. Custom operations can be written in Python 3 `{docs}` (source: amuletmc-site).
-  - The mobile Toolbox and MCC Tool Chest PE are outdated.
-  - The VS Code NBT viewer opens mcstructure and world settings tabs. NBT Studio fails on a trial spawner. The level.dat display of bedrocktoolchest.com is limited. Dovetail is also mentioned.
-  - For moving an area to another world while keeping block states, Bedrock Tool Chest appeared to copy only items and player data, not chunks, and BedrockMap (`https://github.com/bedrock-dev/BedrockMap`) came up as an option `{single report}`.
-  - mcview (kbinani, `https://github.com/kbinani/mcview`) is a read-only viewer that shows a world as a top-down 2D map, on the Microsoft Store and the App Store. It reads Bedrock worlds since 4.0.0, and 4.3.0 targets 1.21.10. It reads LevelDB in 512x512-block tiles (32x32 chunks, the size of a Java region), converts Bedrock blocks to Java block IDs and reuses the Java colour table. It scans each column from the top and paints the colour of the first opaque block, and caches the result keyed by the world's last-played time (source: mcview) `{docs}`.
-  - Bedrock-World-Editor is extending support to PE v0.1.0 Alpha worlds. Wiki: `https://wiki.8crafter.com/bwe/`
-  - Bedrock-World-Editor runs on Windows, Linux and macOS, and exports structures in a folder layout that keeps the original namespaced ID when dropped as is into a behavior pack `structures` folder.
-  - Bedrock-World-Editor v1.0.0-beta.45 (2026-12-12) opens `level.dat`, `level.dat_new` and `level.dat_old` in a World Settings view and edits the file that is open. It also supports the SubChunkPrefix v10 format and the `NBTRegistry` and `NBTRegistryBackup` entries of Preview 27.0.22. Changelog: `https://github.com/8Crafter-Studios/Bedrock-World-Editor/releases/tag/v1.0.0-beta.45`
-- **Check compression for `format_version` 2** in the file itself. In the [city trial](../content/worldgen-and-features.mdx#city-tiles), all 20 values saved to the world on stable 1.26.71.1 had `compression` set to 0 and a directly readable `structure.block_indices`. Compressed files reportedly show up as a byte array in NBT Studio. Bedrock-World-Editor (2026-11) and MCBE Essentials support this format. The latter's visual editor omits entities.
-  - Guide: `https://rentry.co/mcbenbteditingtutorial`
+- **Amulet**: the official site says it opens every version since Java 1.12 and Bedrock 1.7, and its built-in converter turns any format it can open into any other (through an internal superset format). Its own Construction format stores Java and Bedrock chunks per sub-chunk and holds multiple selection boxes. Custom operations can be written in Python 3 `{docs}` (source: amuletmc-site). The editor became paid. The Amulet API (Python) edits worlds offline.
+- **Check compression for `format_version` 2** in the file itself. In the [city trial](../content/worldgen-and-features.mdx#city-tiles), all 20 values saved to the world on stable 1.26.71.1 had `compression` set to 0 and a directly readable `structure.block_indices`. Compressed files reportedly show up as a byte array in an NBT editor.
   - When testing an edited structure in the same world, load it under a new name. The old name keeps the data from before the edit `{single report}` (2026-01).
 - **Where `level.dat` values apply** `{single report}` (2026-05): Edit the file with the world closed and reopen the world; the game does not need a restart. A changed seed affects only chunks that are not generated yet. Values under `abilities` (such as `flySpeed`) apply only to players who join that world for the first time, so for existing players export the world without player data and import it again.
-- **Libraries**
-  - JS: NBTify (`https://github.com/Offroaders123/NBTify`, SNBT), a readonly fork. prismarine-nbt gives a direct-eval warning in rolldown. A Rust napi binding was slower than pure JS because of the cost of passing objects.
-  - Python: PyNBT, nbtx (`https://github.com/phoenixr-codes/nbtx`, no dependencies, includes a CLI, may not support the server protocol NBT variant)
-  - Go: Dragonfly's LevelDB library
-  - Amulet API (Python, offline world editing)
 
 #### LevelDB and old world formats
 - **Structure**: a world's `db` is a key-value store split into `.ldb` files and has keys such as `~local_player` and `player_<id>`. `level.dat` is separate. The write-ahead log (WAL) uses CRC32, SSTs are replaced by atomic rename, and MANIFEST is appended to. Corruption mostly arises during compaction, and there is a case where deleting one `.ldb` saved a 70GB world. `.mcworld` is a zip. The claim that closing the window corrupts the world was not settled. `{single report}`
-- **It cannot be opened with vanilla LevelDB**: Bedrock uses a different compression, so it cannot be opened with the vanilla LevelDB library. The game's `.ldb` blocks start with `0x78 0x9C 0xED`. JS libraries: `@8crafter/leveldb-zlib`, npm `mcbe-leveldb`. Bedrock does not leave crash logs.
+- **It cannot be opened with vanilla LevelDB**: Bedrock uses a different compression, so it cannot be opened with the vanilla LevelDB library. The game's `.ldb` blocks start with `0x78 0x9C 0xED`. Bedrock does not leave crash logs.
+- **Worlds of Preview 27.0.22** have the SubChunkPrefix v10 format and the `NBTRegistry` and `NBTRegistryBackup` entries.
 - **Structure storage**: structures saved in a world go in as LevelDB keys.
   - In the v1 example used by tryashtar-image-map the key is `structuretemplate_` followed by the structure name, and the value is uncompressed little-endian NBT shaped like `.mcstructure` (`format_version` 1, `size`, `block_indices`, `entities` and `palette` inside `structure`, and `structure_world_origin`). So an external tool can write this key and hand out a structure block item with the same name in `structureName`, and the structure loads in game (source: tryashtar-image-map) `{docs}`.
 - **Old world formats**: the village data keys are `villages` in v0.12.0.1, `mVillages` in v0.15.0, and now `VILLAGE_<dimension>_<uuid>_<type>` (`_PLAYERS` is reputation). v0.12.0.1 crashes if `SizeOnDisk` is missing. From PE 0.9.0 alpha to beta 1.2.0.11 there was a "fragile LevelDB" bug. Map data cannot be erased without third-party tools.
 
 #### Structure export (especially on mobile)
 - **Size and content limits**: one structure block goes up to 64x64x64. Amulet cannot export structures that contain entities. Marketplace and template worlds are protected, so structure import/export does not work, and editing the NBT breaks the world.
-- **Removal of mobile export**: on Android there is no structure block export ("Export operation not supported on this platform"). iOS never supported it. The RP trick that revived the export button was blocked in 1.21.130 (beta) (there is also the phrasing "after 1.21.124"). The Export Structures pack (`https://mcpedl.com/export-structures-add-on-1-21/`) works only up to 1.21.120. `{community confirmed}`
+- **Removal of mobile export**: on Android there is no structure block export ("Export operation not supported on this platform"). iOS never supported it. The RP trick that revived the export button was blocked in 1.21.130 (beta) (there is also the phrasing "after 1.21.124"). Such packs work only up to 1.21.120. `{community confirmed}`
 - **Workarounds**
-  - HoloPrint (`https://holoprint-mc.github.io/`): upload a world and it extracts structures from LevelDB. The result may lack `format_version`, which gave "format_version field is missing" in LeviLauncher.
-  - The world export re-enabling RP (`https://mcpedl.com/vitallis-word-exporter`, JSON UI based) or the Android export button of Ore UI Customizer
-  - The LeviLauncher menu
-  - extract-mcstructure (`https://github.com/destruc7i0n/extract-mcstructure`, needs amulet-nbt 2.x and leveldb-mcpe)
-  - Bloxelizer (`https://bloxelizer.com/converter`, one report of broken results)
-  - ModelExtractor (`https://structuralab.com/ModelExtractor.html`, needs a login and uploaded files are deleted after 24 hours. It uses a copy of amulet core. No whole-world export option)
-  - PC tools: `.mcstructure` export of Amulet Editor (Amulet became paid in 2026-01. You can build it from source but commercial use needs a license), VS Code `jeanmajid.mcstructure-editor`, mcstructure-converter.vercel.app, Amulet-Core
+  - Export the world and take the structure out of its LevelDB with a tool ([tool list](./tool-list.mdx)). If the extracted file lacks `format_version`, loading it gives "format_version field is missing".
+  - On devices where the world export button is blocked, an RP that edits the UI brings the button back.
+  - On a PC, use the `.mcstructure` export of Amulet Editor (Amulet became paid in 2026-01. You can build it from source but commercial use needs a license).
   - Keep an old version installed, or use a PC or Realms
   - On some devices you can copy worlds directly from `android/data/com.mojang.minecraftpe/files/games/com.mojang/minecraftWorlds`.
-- **Conversion**
-  - A Python tool that converts Java .nbt to mcstructure (`python .`, `--namespace`, `MC_VERSION` constant), JaylyDev nbt-to-mcstructure (`https://github.com/JaylyDev/nbt-to-mcstructure` ; from 0.7.0 it writes mcstructure v2 and covers vanilla blocks up to 26.30. Its block mapping comes from PrismarineJS data, so new versions arrive late, and the compressed v2 form is not supported yet), Bloxelizer (no bulk processing)
-  - A zip of all 1.21.131 vanilla structures converted to mcstructure (no jigsaw files)
-  - Vanilla feature samples: `https://github.com/llgava/mcbedrock-features`
+- **Conversion**: turn Java `.nbt` into `.mcstructure` with a converter ([tool list](./tool-list.mdx)). Some converters get the blocks of new versions late, so check the result.
 - **Large structures**: beyond 64, split into jigsaw pieces. Turn air into structure void with `/fill ~~~ ~~~ structure_void replace air`. To load while keeping the void you must edit the NBT. A large `.mcstructure` is loaded with a structure block made outside the game. If you fix the structure size in NBT and import in 1.21.120, it reverts to the original size.
-- **structure-to-function** (`https://jeanmajid.github.io/commands/structure-to-function/`): turns command block builds into `.mcfunction`. Conditional and impulse blocks are ported by hand (tick.json, `/execute`).
-- **Bedrock Voxel Builder** (`https://jomvlmrs.github.io/Bedrock-Voxel-Builder/`): builds structures in 3D in the browser and imports/exports `.mcstructure` and `.mcfunction`. Large structure upload is optimized; structure_void is reported to show. For structures with custom blocks, import the custom blocks first and then the structure file, or the blocks do not show. The 2026-11 version drops the earlier limits and has optimized rendering, and its GitHub repository holds the same version. Blockbench's built-in voxel-style modeling was named as a free alternative. `{single report}`
-- **Block geometry databases**: Structura, HoloPrint, Bedrock ASI and Scaffold each keep block shapes by hand. There was a proposal for a shared DB (BedrockBlockBuster) and a test of `glb2bedrock.py`, which breaks a GLB export into cubes. Structura is outdated and Structura Lab gets about 200 thousand views a month.
-- **mcstructure preview**
-  - Structures Studio (`https://olivaresstudios.eu/studio`, `.mcstructure`/`.schem`/`.litematic` 3D, Java/Bedrock collision check, hologram .mcpack, support above 64, local only)
-  - mcstructure-preview (`https://github.com/tomocraft/mcstructure-preview`)
-  - Duskaraa structure-viewer (`https://duskaraa.github.io/structure-viewer/`, cannot draw custom blocks)
-  - Format notes: `https://github.com/UohMyGod/mcstructureFileFormat`
-  - The MCBE Essentials viewer shows entities inside an mcstructure.
 
 #### World conversion and generation
 - **World conversion**: Chunker (`https://github.com/HiveGamesOSS/Chunker`, Chunker.app) converts between Java and Bedrock and puts a pre-made world into leveldb. There are reports of crashes and Editor brush corruption, and pending ticks are lost during conversion. New features, jigsaw and biomes are not applied to existing chunks. To regenerate, use Editor Chunk Management or a script.
   - The web version is `https://www.chunker.app/` and it also converts the new dimension format. Entities, villages and inventories may not be converted.
   - With the Chunker CLI you can build a `java -> chunker cli -> bedrock -> deploy` pipeline.
-  - mcconv (`https://github.com/FacedFour1207/mcconv`) also converts worlds between Java and Bedrock. It uses all CPU cores, and its author reports about 30 seconds for a 6 GB world. It reads worlds from 1.18 on for both editions. It has block replacement including custom blocks, direct `.mcworld` and `.zip` input and output, and Linux and Windows ARM64 builds (v1.7.0, 2026-12). A world upgraded from Java 1.12.2 to 26.3 reportedly did not convert well `{single report}`.
-  - 3DS-Chunker-Ultimate-GUI (`https://github.com/MariallenaHax/3DS-Chunker-Ultimate-GUI`) converts between New 3DS Edition, old PE and Java worlds. Java to New 3DS works only from a 1.13.2 world, and converting to New 3DS needs an existing world that gets overwritten (2026-11).
-  - WorldPainter has no Bedrock export, so build in Java and convert with Chunker. WorldPainter is GPL-3.0 open source and needs Java 17 or newer (2.27.1 as of 2026-12, Windows, macOS, Linux) `{docs}` (source: worldpainter-site).
+  - Terrain tools without Bedrock export, such as WorldPainter, export a Java world that Chunker then converts.
   - A world opened in the preview (27.0) is recorded as version 1.27 and does not open in 26.70 stable. Editing the version fields with a web level.dat editor did not make it open, and converting it with Chunker was suggested `{single report}`.
-- **Biome modification**: there is no Script API that changes biomes, so WorldEdit-BE and Bedrock World Editor work together (2026-04).
-- **Models to builds**: ObjToSchematic (`https://objtoschematic.com/editor`) turns `.obj` models into blocks and exports a function or a schematic. In the other direction, Mineways (`https://www.realtimerendering.com/erich/minecraft/public/mineways/`) exports a Java world to `.obj`, and the drububu voxelizer (`https://drububu.com/miscellaneous/voxelizer/?out=min`) turns a model into a block model.
-- **Images as map items**: `ImageMap.exe` from tryashtar/image-map (`https://github.com/tryashtar/image-map`) puts an image into a world as maps. It needs the .NET desktop runtime, and on first run you link the `minecraftWorlds` folder with Bedrock Worlds. The GDK build's worlds folder location is in the path table of [Version scheme](../basics/versions.mdx).
-  - CustomMapImage (`https://github.com/ikakusa/CustomMapImage`) also puts an image on a map item without an add-on. Its author says that on 26.x the map is locked correctly, so the image stays after rejoining `{single report}` (2026-10).
+- **Biome modification**: there is no Script API that changes biomes, so it takes an editor that changes the world files (2026-04).
+- **Images as map items**: maps can be written into the world files without an add-on. [tryashtar/image-map](https://github.com/tryashtar/image-map) is an example. The GDK build's worlds folder location is in the path table of [Version scheme](../basics/versions.mdx).
   - How maps are stored (read from the code): each map is a LevelDB entry whose key is `map_` followed by the map ID, and the value is uncompressed little-endian NBT. `colors` is an RGBA byte array of 128x128 pixels (65,536 bytes), so unlike Java it is not reduced to a fixed palette and holds any colour. The other fields are `mapId`, `parentMapId` -1, `scale` 4, `dimension` 0, `fullyExplored` 1, `unlimitedTracking` 0, `xCenter`/`zCenter` 2147483647 (so it overlaps nowhere in the world), `height`/`width` 128, and from 1.13 `mapLocked` 1 to lock it.
   - A map item holds the map ID in the tag `map_uuid`. The item name is `minecraft:filled_map` from 1.16.100 and was `minecraft:map` before. The tool puts maps in the player inventory (the `~local_player` or `player_server_` key), 27 per chest item when there are several. For a large picture it builds a wall of frames as a structure (`minecraft:frame`, or `minecraft:glow_frame` from 1.16.210, states `facing_direction` 4 and `item_frame_map_bit` 1, block entity `ItemFrame`/`GlowItemFrame` holding the map item), writes it under the `structuretemplate_` key above and gives a structure block item. Invisible frames are not supported on Bedrock (source: tryashtar-image-map) `{docs}`.
-- **featurelab (stirante)**: an engine that reproduces Bedrock feature generation (the goal is byte-for-byte equality).
-  - Repository `https://github.com/stirante/featurelab` , docs `https://stirante.github.io/featurelab/` , playground `https://stirante.github.io/featurelab/playground` (2026-09-26)
-  - Node editor: "node" or `Open Feature Graph` in the command palette.
-  - v0.3.0 allowed recursion that goes from A to B and back to A.
-  - 2026-10-10: renames the file when you change the identifier (Minecraft requires the identifier and file name to match), and reads the new mcstructure version. Compatible with the Regolith structure.
-  - There are also stirante's Go feature simulator VS Code extension (Molang, profiler, failure reasons) and kiteob's Python feature-rule evaluator (UML output).
-- **Worldgen reference**: Mojang does not put features/feature_rules in bedrock-samples. Worldgen files are in the BDS experimental folder.
-- **structure manager**: bigcitrusfruit is building it with Dragonfly's Go LevelDB library.
-- **Marketplace catalog collection**: tryashtar/marketplace-catalog (`https://github.com/tryashtar/marketplace-catalog`) fetches through PlayFab. Search results are capped at 10,000, so split queries by creator filter or creation date range. Reference script: `https://github.com/TwistedAsylumMC/Bedrock-Emotes/blob/main/update.sh#L32-L65`
+- **Worldgen reference**: Mojang does not put features/feature_rules in bedrock-samples. Worldgen files are in the BDS experimental folder. The identifier and the file name of a feature file must match.
+- **Marketplace catalog collection**: the catalog is fetched through PlayFab. Search results are capped at 10,000, so split queries by creator filter or creation date range. Reference script: `https://github.com/TwistedAsylumMC/Bedrock-Emotes/blob/main/update.sh#L32-L65`
 
 #### MCB binaries and `.brarchive`
 - **MCB migration**: Mojang is converting data-driven formats (particles, cameras, the crafting item catalog, etc.) into a cereal-based binary "MCB" and putting them in `.brarchive`. Entities switch when format_version drops "dynamic value". Mojang's internal serialization library is also named cereal (EnTT-based, `Bedrock::*` types), but it is unrelated to the public cereal library.
-- **Tools**
-  - Format gist: `https://gist.github.com/theaddonn/e98f5e10a6f9e1c43b14b586fb670b5f` , brarchive format `https://gist.github.com/tryashtar/4e62280c1611d744b6aa5d752ab69c15`
-  - Decoder `https://github.com/LPaicen/brarchive-extractor` (since 1.26.50.22 the only file it cannot unpack is `minecraft:camera_entity`, which needs the `server/camera/1.21.100` schema)
-  - Client schema exporter (a LeviLamina mod, restored all 501 mcb files of the 1.26.20.04 client): `https://github.com/LPaicen/ll-client-schema-exporter`
-  - Rust library `https://github.com/bedrock-crustaceans/brarchive-rs` , compiler `https://github.com/iamorimm/brarchive-compiler`
-    - The same repository has the CLI `brarchive` (crate `brarchive-cli`) and a WASM-built JSR package `@bedrock-crustaceans/brarchive`. The commands are encode, decode and list. With `--recursive`, which handles a whole folder tree, it makes one archive per subfolder (for example `__brarchive/textures/ui.brarchive`), and files at the pack root go to `__brarchive/__root__.brarchive` (`--skip-root` leaves them out). It skips the `font`, `loot_tables`, `materials`, `scripts`, `sounds`, `subpacks`, `texts` and `textures` folders. `--dedup` makes files with the same content point to the same data, and `--pretty` writes decoded JSON with 2-space indentation (MCB entries are left as they are). Decode merges into existing folders, but if any target file already exists it stops before writing anything (`--overwrite` overwrites). `--delete-source` deletes the originals (source: brarchive-rs) `{docs}`.
-  - JSONTE also supports `brarchive`.
-  - brax (LPaicen): the brarchive extractor above, a tool for the MCB binary format (compiled JSON). It is published on npm (`npm i brarchive-extractor`, `https://www.npmjs.com/package/brarchive-extractor`). `schema-config.json` defines independent schema domains, which avoids duplicate ID errors.
-  - Fixed-length arrays in MCB (for example the particle bezier curve `nodes`) still store a length prefix, and the schema alone cannot tell which arrays do. brax lists the arrays whose length prefix must be read in a `schema-config.json` option `{single report}`.
+- **Specification and decoding**: tools that unpack and create these files are in the [tool list](./tool-list.mdx). JSONTE also supports `brarchive`.
+  - `.brarchive`, `.brpak` and `MCB` specification: `https://github.com/bedrock-crustaceans/brarchive/blob/main/FORMAT.md` . Format gist: `https://gist.github.com/theaddonn/e98f5e10a6f9e1c43b14b586fb670b5f` , brarchive format `https://gist.github.com/tryashtar/4e62280c1611d744b6aa5d752ab69c15` . The purpose and performance benefit of `.brpak` have no answer.
+  - Turning MCB back into JSON needs the schema of each format. For example, `minecraft:camera_entity` needs the `server/camera/1.21.100` schema (since 1.26.50.22).
+  - Fixed-length arrays in MCB (for example the particle bezier curve `nodes`) still store a length prefix, and the schema alone cannot tell which arrays do `{single report}`.
   - In Preview 27.0.20 a community MCB decoder fails on the curve node of vanilla `particles/ominous_spawning_particle.json` with "no branch for oneOf tag 4", unresolved. `{single report}`
-  - `.brarchive`, `.brpak` and `MCB` specification: `https://github.com/bedrock-crustaceans/brarchive/blob/main/FORMAT.md` . The same group plans a Rust parser that diagnoses brpak, MCB and whole add-ons. The purpose and performance benefit of `.brpak` have no answer.
-- **`.brarchive` unpacking web app**: upload a BP/RP `.brarchive` to `https://sitmpy-tqhpvfvsmrk2shfixvdxohcus-brarchive-decoder.streamlit.app/` to get the original files back.
-- **Vanilla resources in Preview**: they sit in the Minecraft appdata folder as `.brarchive` files and can be read with the brarchive extractor above.
+- **Vanilla resources in Preview**: they sit in the Minecraft appdata folder as `.brarchive` files.
 - **Vanilla packs in the BDS zip**: the BDS zip contains vanilla BP/RP including loot tables, and `.brarchive`.
 - **BDS pack optimization mode (Preview 26.40.27)**: CLI flags minify JSON and create `.brarchive`. Flag summary: `https://gist.github.com/xKingDark/2c53dc924111428bfe854dc4e66a04e4`
   - Works only on Windows BDS (wine on Linux).
@@ -162,6 +97,7 @@ This is the version 1 layout from brarchive-rs's FORMAT.md and code. Parsing sev
 - **Entry table (256 bytes per entry)**: u8 name length (0 to 247), 247 bytes of UTF-8 name (zero-padded), a u32 content offset at byte 248, and a u32 content length at byte 252.
 - **Content area**: offsets count from the end of the entry table (16 + entry count x 256). Two entries may point to the same offset and length (dedup), and length 0 is valid. No rule says names must be unique.
 - **Entry names and content**: a name is a file name inside the folder the archive stands for (subfolders get their own archive). The content is the original JSON text or MCB binary starting with `7F 4D 43 42` (`\x7FMCB`). According to the repository, the game uses an archive in a folder first if there is one, and reads the folder's files otherwise.
+- **Layout inside a pack**: the brarchive-rs CLI makes one archive per subfolder (for example `__brarchive/textures/ui.brarchive`) and puts files at the pack root in `__brarchive/__root__.brarchive`. It skips the `font`, `loot_tables`, `materials`, `scripts`, `sounds`, `subpacks`, `texts` and `textures` folders.
 
 ---
 
@@ -205,7 +141,6 @@ This is the version 1 layout from brarchive-rs's FORMAT.md and code. Parsing sev
 - **Features not yet available**: Y-axis mirror, manual waterlogging, multi-selection of block manifests, copy/paste between worlds. The terrain smoothing tool is said to be weak (2026-01), and is useful for large structure work. Copying structure void may also be broken. The guide plane has only an API and no UI. Cinematics exports script code, not a camera spline. Test worlds are singleplayer only. Editor avoids leveldb writes because they are dangerous.
 - **Dimensions**: stored in the world file and cannot be copied to another world. One way is to turn a world into an Editor project, add the dimension and export again. Portals need a script. Biome data assignment for custom dimensions is done in Editor mode (preview).
 - **Editor UI pane**: the `direction` property is the flex direction of its children, and "horizontal" places them side by side.
-- **Related tools**: Nudge (`https://github.com/ForestOfLight/Nudge`).
 
 #### Editor on BDS
 - **How to start**: starting with `Editor=true` without a world creates an Editor project world. Existing Editor worlds are detected automatically, and server.properties has a setting that converts a vanilla world. Linux is supported from the download that includes the BP. Start a big existing world with `Editor=true` and, if needed, turn on the editor property in `level.dat`. Connected clients enter Editor mode.

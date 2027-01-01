@@ -26,11 +26,11 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 | 작동팩 표기 | 0 |
 | 문서 표기 | 3 |
 | 커뮤니티 언급 | 13 |
-| 추론 표기 | 20 |
+| 추론 표기 | 19 |
 | 실측과 버전 언급 | 9 |
 | 실측과 환경 언급 | 2 |
 | 재현 자료 경로 | 4 |
-| 추가 확인 후보 | 28 |
+| 추가 확인 후보 | 26 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
@@ -39,7 +39,7 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 |---|---|---|---|---|---|---|
 | [guides/ore-ui-ddui](../../docs/guides/ore-ui-ddui.mdx) | 3 | 7 | 2 | 2 | 0 | 0 |
 | [internals/ore-ui-engine-findings](../../docs/internals/ore-ui-engine-findings.mdx) | 0 | 0 | 9 | 1 | 0 | 1 |
-| [ore-ui/customizer-tool](../../docs/ore-ui/customizer-tool.mdx) | 0 | 0 | 0 | 5 | 0 | 0 |
+| [ore-ui/customizer-tool](../../docs/ore-ui/customizer-tool.mdx) | 0 | 0 | 0 | 3 | 0 | 0 |
 | [ore-ui/ddui-server-guide](../../docs/ore-ui/ddui-server-guide.mdx) | 1 | 10 | 0 | 4 | 0 | 1 |
 | [ore-ui/geo-item-and-containers](../../docs/ore-ui/geo-item-and-containers.mdx) | 0 | 0 | 1 | 0 | 0 | 1 |
 | [ore-ui/loading-paths](../../docs/ore-ui/loading-paths.mdx) | 0 | 2 | 0 | 0 | 0 | 1 |
@@ -56,7 +56,7 @@ R108·121·122·123은 두 참가자가 필요한 시험이며 초기 정적 판
 
 - guides/ore-ui-ddui ([136](../../docs/guides/ore-ui-ddui.mdx#L136), [204](../../docs/guides/ore-ui-ddui.mdx#L204))
 - internals/ore-ui-engine-findings ([77](../../docs/internals/ore-ui-engine-findings.mdx#L77))
-- ore-ui/customizer-tool ([14](../../docs/ore-ui/customizer-tool.mdx#L14), [157](../../docs/ore-ui/customizer-tool.mdx#L157), [164](../../docs/ore-ui/customizer-tool.mdx#L164), [166](../../docs/ore-ui/customizer-tool.mdx#L166), [186](../../docs/ore-ui/customizer-tool.mdx#L186))
+- ore-ui/customizer-tool ([14](../../docs/ore-ui/customizer-tool.mdx#L14), [61](../../docs/ore-ui/customizer-tool.mdx#L61), [63](../../docs/ore-ui/customizer-tool.mdx#L63))
 - ore-ui/ddui-server-guide ([110](../../docs/ore-ui/ddui-server-guide.mdx#L110), [154](../../docs/ore-ui/ddui-server-guide.mdx#L154), [185](../../docs/ore-ui/ddui-server-guide.mdx#L185), [370](../../docs/ore-ui/ddui-server-guide.mdx#L370))
 - ore-ui/modifying-pages ([129](../../docs/ore-ui/modifying-pages.mdx#L129))
 - ore-ui/overview ([19](../../docs/ore-ui/overview.mdx#L19), [45](../../docs/ore-ui/overview.mdx#L45), [49](../../docs/ore-ui/overview.mdx#L49), [131](../../docs/ore-ui/overview.mdx#L131), [132](../../docs/ore-ui/overview.mdx#L132), [133](../../docs/ore-ui/overview.mdx#L133), [135](../../docs/ore-ui/overview.mdx#L135))

@@ -28,7 +28,7 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | 코드 표기 | 35 |
 | 바닐라 표기 | 3 |
 | 작동팩 표기 | 1 |
-| 문서 표기 | 7 |
+| 문서 표기 | 8 |
 | 커뮤니티 언급 | 14 |
 | 추론 표기 | 29 |
 | 실측과 버전 언급 | 27 |
@@ -96,4 +96,4 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - server-ui/inventory-menus ([134](../../docs/server-ui/inventory-menus.mdx#L134), [241](../../docs/server-ui/inventory-menus.mdx#L241), [243](../../docs/server-ui/inventory-menus.mdx#L243), [333](../../docs/server-ui/inventory-menus.mdx#L333), [353](../../docs/server-ui/inventory-menus.mdx#L353), [382](../../docs/server-ui/inventory-menus.mdx#L382), [435](../../docs/server-ui/inventory-menus.mdx#L435), [478](../../docs/server-ui/inventory-menus.mdx#L478))
 - server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115), [174](../../docs/server-ui/modal-forms.mdx#L174), [176](../../docs/server-ui/modal-forms.mdx#L176), [282](../../docs/server-ui/modal-forms.mdx#L282))
 - server-ui/multiselect ([75](../../docs/server-ui/multiselect.mdx#L75), [140](../../docs/server-ui/multiselect.mdx#L140), [147](../../docs/server-ui/multiselect.mdx#L147), [148](../../docs/server-ui/multiselect.mdx#L148))
-- server-ui/reskinning-server-forms ([135](../../docs/server-ui/reskinning-server-forms.mdx#L135), [165](../../docs/server-ui/reskinning-server-forms.mdx#L165), [226](../../docs/server-ui/reskinning-server-forms.mdx#L226), [264](../../docs/server-ui/reskinning-server-forms.mdx#L264), [313](../../docs/server-ui/reskinning-server-forms.mdx#L313), [416](../../docs/server-ui/reskinning-server-forms.mdx#L416), [480](../../docs/server-ui/reskinning-server-forms.mdx#L480), [515](../../docs/server-ui/reskinning-server-forms.mdx#L515), [544](../../docs/server-ui/reskinning-server-forms.mdx#L544), [594](../../docs/server-ui/reskinning-server-forms.mdx#L594), [663](../../docs/server-ui/reskinning-server-forms.mdx#L663))
+- server-ui/reskinning-server-forms ([135](../../docs/server-ui/reskinning-server-forms.mdx#L135), [165](../../docs/server-ui/reskinning-server-forms.mdx#L165), [226](../../docs/server-ui/reskinning-server-forms.mdx#L226), [265](../../docs/server-ui/reskinning-server-forms.mdx#L265), [314](../../docs/server-ui/reskinning-server-forms.mdx#L314), [417](../../docs/server-ui/reskinning-server-forms.mdx#L417), [481](../../docs/server-ui/reskinning-server-forms.mdx#L481), [516](../../docs/server-ui/reskinning-server-forms.mdx#L516), [545](../../docs/server-ui/reskinning-server-forms.mdx#L545), [595](../../docs/server-ui/reskinning-server-forms.mdx#L595), [664](../../docs/server-ui/reskinning-server-forms.mdx#L664))

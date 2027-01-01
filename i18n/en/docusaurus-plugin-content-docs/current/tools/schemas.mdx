@@ -1,6 +1,6 @@
 ---
 title: "JSON schemas"
-description: "Installation, defects and vanilla validation results of the four JSON UI schemas and the Blockception schemas"
+description: "Installation, defects and vanilla validation results of the KalmeMarq JSON UI schemas and the Blockception schemas"
 sidebar_position: 2
 sources:
   - private-research
@@ -11,15 +11,15 @@ sources:
   - ms-learn
 ---
 
-A JSON schema is the most common "validation tool", giving autocomplete and error underlines in editors such as VS Code. This page sorts out how to install the four public JSON UI schemas and the Blockception schemas that cover whole add-ons, and how far they can be trusted. The survey method was to validate the 205 UI files of vanilla 1.26.50.4 (excluding `_ui_defs.json` and `_global_variables.json`) as they are with the four schemas. Vanilla is what the game really reads, so most errors on vanilla are false positives of the schema (Source: repo-tool-analyses, blockception-schemas, bugrock-schemas analysis).
+A JSON schema is the most common "validation tool", giving autocomplete and error underlines in editors such as VS Code. This page sorts out how to install the KalmeMarq schemas for JSON UI and the Blockception schemas that cover whole add-ons, and how far they can be trusted. The survey method was to validate the 205 UI files of vanilla 1.26.50.4 (excluding `_ui_defs.json` and `_global_variables.json`) as they are with each schema. Vanilla is what the game really reads, so most errors on vanilla are false positives of the schema (Source: repo-tool-analyses, blockception-schemas, bugrock-schemas analysis).
 
 | Schema | Repository | License | Files with errors out of 205 vanilla | Error count |
 |---|---|---|---|---|
 | KalmeMarq Bugrock-JSON-UI-Schemas | `KalmeMarq/Bugrock-JSON-UI-Schemas` `de118a3` | No license file | 186 | 2,224 |
-| DJStompZone MCBE-JSON-UI-Schemas | KalmeMarq's 2025-02 fork `398d49b` | No license file | 186 | 2,241 |
 | Blockception latest source | `Blockception/Minecraft-bedrock-json-schemas` | BSD-3-Clause | 43 | 116 |
 | Blockception version bundled in the extension (v8.0.46) | The same company's VS Code extension | BSD-3-Clause | 193 | 2,251 |
-| zelisce JSON-UI-Schemas | `zelisce/JSON-UI-Schemas` `1f7bbec` | MIT | Not measurable | `$ref` points to a string so the schema itself does not load |
+
+Other JSON UI schemas are in the [tool list](./tool-list.mdx).
 
 ## Installing the KalmeMarq schemas
 
@@ -51,15 +51,14 @@ It is BSD-3-Clause, so copying the settings fragment is fine. Copy the repositor
 
 ## Defect summary
 
-- KalmeMarq and DJ: the size expression regular expression allows only one term, so it rejects `"100% - 4px"`, and the texture regular expression rejects `/`. 4 property names that vanilla has (18 for DJ) are missing from the schema.
+- KalmeMarq: the size expression regular expression allows only one term, so it rejects `"100% - 4px"`, and the texture regular expression rejects `/`. 4 property names that vanilla has are missing from the schema.
 - Blockception latest: `additionalProperties: false` makes every unknown property an error, enums are neutralized by an alternative that allows "any identifier", and 50 vanilla property names are missing. The version bundled in the extension rejects `100%c`, negative numbers and expressions in sizes.
-- zelisce: the size regular expression rejects decimals and negative numbers and allows `*` and `/`.
 
 ## Engine facts the schemas revealed
 
 1. `grid_position` is `[column, row]` (x, y). In 20 vanilla grids, `grid_dimensions` is `[column count, row count]` and the first value of a child is the column (for example `[3, 0]` in the `[4, 1]` grid of `trade_screen.json`, LAY-29).
 2. Only `+` and `-` are used in size and position expressions. Of the 551 kinds of vanilla size strings (12,806 uses), 0 contain `*` or `/`, while decimal coefficients (`56.25%x`) and negative numbers (`-50% + 10px`) are used (LAY-44).
-3. Passing a schema does not mean the game allows it, and a schema error does not mean a game error. All four schemas either produce false positives on vanilla or let through values that vanilla does not have (`clip_direction: "dwn"`, `anchor_from: "left"`, NetEase-only properties) (DBG-23~25).
+3. Passing a schema does not mean the game allows it, and a schema error does not mean a game error. All the public schemas examined either produce false positives on vanilla or let through values that vanilla does not have (`clip_direction: "dwn"`, `anchor_from: "left"`, NetEase-only properties) (DBG-23~25).
 4. Vanilla also has broken values: `"size": [ "fill%", "100%" ]` (sidebar_navigation.json), a one-element `"size": [ "100%, 100%" ]`, an `"ignored"` expression with unclosed parentheses, and an empty `"max_size": []`. So "it appears once in vanilla" is not evidence that the value is valid.
 
 ## How to use them
@@ -99,9 +98,9 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
   - Reported 2026-09-20: in many schemas, `$id` sends `$ref` to the wrong place so they effectively do not work. There are no manifest v3 and `aggregate_feature` schemas. An example of a wrong description: `metadata/json_schemas/server/entity/1.26.50/CatchFireSubcomponentDefinition.json`.
   - Schemas polished for the docs are edited at `https://github.com/MicrosoftDocs/minecraft-creator/tree/main/content/forms` . Many fields accept `true`, strings and objects alike, so the schema has to be kept loose.
 - **Molang query mapping**: `https://github.com/bedrock-apis/bds-docs/blob/preview/metadata/molang_modules/mojang-molang-queries.json` (for editor extensions).
-- **Vanilla tags**: Mojang does not publish them. There is a community action `https://github.com/bedrock-dot-dev/vanilla-tags` (for example `stable/items.json`, v1.26.3.1). Block tags and most item tags are not data-driven, so they have to be dumped with an in-game script. The values of the wiki tables (`https://wiki.bedrock.dev/assets/tables/blocks/vanilla-block-tags/tags.json`, `tags_per_block.json`, `items/vanilla-item-tags/tags.json`, `tags_per_item.json`) contain backtick markdown. `Bedrock-OSS/bedrock-wiki-content-generator` scrapes only the vanilla packs.
+- **Vanilla tags**: Mojang does not publish them. Block tags and most item tags are not data-driven, so they have to be dumped with an in-game script. The values of the wiki tables (`https://wiki.bedrock.dev/assets/tables/blocks/vanilla-block-tags/tags.json`, `tags_per_block.json`, `items/vanilla-item-tags/tags.json`, `tags_per_item.json`) contain backtick markdown.
 - **Item ID lists**: `https://learn.microsoft.com/en-us/minecraft/creator/reference/content/vanillalistingsreference/items?view=minecraft-bedrock-stable` , `https://wiki.bedrock.dev/items/item-catalog`
-- **Default vanilla packs**: `https://bedrock.dev/packs` . There is also a mirror at `https://github.com/ZtechNetwork/MCBVanillaResourcePack` .
+- **Default vanilla packs**: `https://bedrock.dev/packs` .
 - **Editor changelog**: `https://github.com/Mojang/minecraft-editor/discussions` (triaged daily).
 
 #### Errors and gaps in the docs themselves (the 2026-08 docs feedback thread)
@@ -122,18 +121,13 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
   - Translations that had not been updated for over 4 years were removed.
   - The dark mode CSS problem when switching versions was fixed on 2026-02-27.
   - The entity docs on beta.bedrock.dev are built from the doc modules in the Mojang samples repository (2026-12-30, according to the maintainer). The design stays close to the existing site, with dropdowns that expand nested definitions such as `on_hit` and with fuller item and block pages.
-- **BDS-Versions** (github.com/Bedrock-OSS/BDS-Versions): managed by a bot. If you fix the README with a PR it is reverted, so fix the README template (it takes effect after about 15 minutes).
-  - It is updated only after a binary is actually released. A maintainer agreed to put `cdn_root` (`https://www.minecraft.net/bedrockdedicatedserver`) in versions.json.
-  - After the original maintainer (Mojang) left in 2026-07, there was no 1.26.40 tag, so bedrock.dev stayed at 1.26.30.5. On 2026-08-07 this was fixed to clone the repository directly instead of using releases or tags.
-  - The docs update ping bot in #bedrock-dev-docs-updates runs on pushes/releases of BDS-Versions.
-  - Even for the same release, build numbers can differ by platform (for example Linux BDS 1.26.40.8 versus 1.26.40.5 on the site).
+- **BDS build numbers**: even for the same release, build numbers can differ by platform (for example Linux BDS 1.26.40.8 versus 1.26.40.5 on the site).
 - **Script API docs mirrors**
   - stirante: `https://stirante.com/script/` . Has typedoc per module/version and a diff tool (for example `/script/server/2.10.0/classes/BlockPermutation.html`, `/server/2.6.0-beta.1.26.0-preview.26/`, debug-utilities, server-ui preview). It downloads BDS, builds script module JSON, converts to .d.ts and feeds typedoc. Automated with a GitHub Action since 2026-02. Sometimes down.
-  - jaylydev: `https://jaylydev.github.io/scriptapi-docs/latest/` . Provides search, archived old versions, npm commands, editor-private-bindings, per-class TS source, an LLM prompt page (`https://jaylydev.github.io/scriptapi-docs/meta/llms.html`) and a manifest generator (`https://jaylydev.github.io/manifest-generator/`).
-- **Other docs**: the-bedrock-notebook.dev (material docs). Dingsel's JSON UI YouTube (`https://www.youtube.com/@Dingsel`). Video series `https://www.youtube.com/watch?v=QhJkCDIZ-NU` (code `https://skyls.de/`). Easing reference `https://easings.net/` .
+  - jaylydev: `https://jaylydev.github.io/scriptapi-docs/latest/` . Provides search, archived old versions, npm commands, editor-private-bindings, per-class TS source and an LLM prompt page (`https://jaylydev.github.io/scriptapi-docs/meta/llms.html`).
 - **Bedrock Commands Community (BCC)**: `https://bedrockcommands.org/join` . The owner Zhea manages the bedrock.dev commands side, and there is a binary-in-commands doc. Other help communities are the "Break the Bedrock" server and MCPEDL.
-- **Changelog search**: SearchLog `https://searchlog.beyondbedrock.org` , the changelog reader `https://minecrews.com` , preview file change tracking `https://github.com/SmokeyStack/brarchaeology` .
-- **BDS schema dump (Preview 27.0.20)**: the new `editor_studio_bridge` schema shares an id with a `protocol` schema, which breaks schema tools such as brarchaeology. Delete the `json_schemas/editor_studio_bridge/` folder after dumping.
+- **Other videos, templates and changelog search sites**: see the [tool list](./tool-list.mdx).
+- **BDS schema dump (Preview 27.0.20)**: the new `editor_studio_bridge` schema shares an id with a `protocol` schema, which breaks schema tools that read this dump. Delete the `json_schemas/editor_studio_bridge/` folder after dumping.
 
 #### How to contribute to the Bedrock Wiki
 - **Images**: put them in `docs/public/assets/images/<page path>/`, and in `<WikiImage>` drop the `/public/...` prefix (the file name alone is enough).
@@ -152,7 +146,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 
 #### Using AI
 - **Reliability**: AI answers are hard to trust for Bedrock commands and the Script API (invented fog transitions, claims such as "holiday creator features were removed", deprecated APIs like `runCommandAsync`). Prefer the official documentation.
-- **Real use cases**: there are cases of building a Regolith filter, a Molang engine and a memory checker with Claude. AI-written JSON UI was also seen in bedrock-samples commits. Mcblend does not need a dedicated MCP, and the Blender MCP (`https://www.blender.org/lab/mcp-server/`) plus a SKILL.md/AGENTS.md describing Mcblend constraints is enough. A particle AI skill (Particle Jester): `https://github.com/lia2rich/particle-jester` . A skill for `@minecraft/server` (`https://github.com/kaaariyaaa/scriptAPIServerSkill`) lists where to look things up and what models often get wrong. The jaylydev docs, the wiki and ModularMC provide llms pages.
+- **Real use cases**: there are cases of building a Regolith filter, a Molang engine and a memory checker with Claude. AI-written JSON UI was also seen in bedrock-samples commits. Mcblend does not need a dedicated MCP, and the Blender MCP (`https://www.blender.org/lab/mcp-server/`) plus a SKILL.md/AGENTS.md describing Mcblend constraints is enough. The jaylydev docs and the wiki provide llms pages.
 - **Reports of use in modeling**: making about 5 cube models with Claude used about 15% of the usage window and the quality was low. There is also a case of making a weapon with a model and animations using GPT and MCP. AI is weak at tuning features and invents APIs that do not exist. `{single report}`
 
 ---

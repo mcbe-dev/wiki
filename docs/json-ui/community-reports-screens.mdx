@@ -6,7 +6,7 @@ sources:
   - private-research
 ---
 
-커뮤니티(Bedrock OSS·Add-Ons와 한국어, 일본어 커뮤니티, 2025-10-22 ~ 2026-12-31) 대화 중 화면 종류별 노트다. 서버 폼과 상자 화면의 JSON UI 꾸미기, 바닐라 화면별 팁, Script API 폼과 DDUI, Ore UI 수정, 렌더러를 다룬다.
+커뮤니티 조사(2025-10-22 ~ 2026-12-31) 중 화면 종류별 노트다. 서버 폼과 상자 화면의 JSON UI 꾸미기, 바닐라 화면별 팁, Script API 폼과 DDUI, Ore UI 수정, 렌더러를 다룬다.
 
 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#verification-level-marks)를 따른다.
 
@@ -38,7 +38,7 @@ sources:
 - **컨트롤러 포커스**: 버튼에 `focus_enabled: true`가 필요하다(기본 false). 처음 포커스를 없애려면 포커스를 끈다. `default_focus_precedence`를 쓴다. 실측(Windows 1.26.65.1, 2026-11-19): 처음 포커스는 `default_focus_precedence`가 가장 큰 컨트롤이 받았다. 보이지 않는 2x2 버튼에 100을 주자 서버 폼과 상자 화면 모두 처음 호버가 사라지고 방향키 이동은 남았다. 버튼 셋에 모두 -20을 주면 서버 폼에서 방향키 이동이 막혔다([InvUI에서 사용자 입력 가로채기](../design/invui/input-interception.mdx#6-focus-when-the-window-opens)). 키보드 포커스 테두리만 보이게 하려면 버튼 두 개를 겹친다(위는 포커스 끔, 아래는 켬). 텍스트만 있는 패널은 포커스할 요소가 없어 컨트롤러 스크롤이 안 되므로 포커스 가능한 커스텀 버튼으로 감싼다. 콘솔 L1은 `button.menu_tab_left`, R3는 `button.controller_secondary_select_right`이고 R2는 없다. `third_party_server_screen`에 `"gamepad_cursor": true`를 주면 커서가 보인다.
 - **버튼 아이콘**: hover하면 아이콘이 사라지는 문제는 이미지 `layer`를 올리고 라벨 layer를 그보다 높게 해서 고친다. `§r`은 `(not ((#form_button_text - '§r') = #form_button_text))`로 떼어낸다.
 - **원형 메뉴**: 원형 히트박스는 없지만 emote 화면의 `selection_wheel`로 6칸 넘는 휠 UI를 만들 수 있다. radial 메뉴는 버튼마다 collection_index를 준 collection_panel로 만든다(안 그러면 모두 같은 동작).
-- **URL 이미지**: Script API 폼 버튼은 경로만 받는다. Endstone 플러그인 https://github.com/zelisce/URL-Image-Fix(https://github.com/EndstoneMC/endweave 경유)를 쓰면 `form.button("Test","https://cdn.example.com/x.png")`처럼 URL 이미지를 쓸 수 있다. 플러그인 없이 RP만으로도 된다: 버튼 이미지 옆에 `profile_image_renderer` 컨트롤을 두고 `('{"type":7,"url":"' + #texture + '"}')`를 `#profile_image_options`로 바인딩한다(`source_control_name: image`, `resolve_sibling_scope`). 예제: https://github.com/zelisce/SAPI-with-URL-Images. JPEG와 PNG는 그려지고 GIF는 움직이지 않는다(정지 그림으로 그려진다, ANI-45). MP4는 안 된다. 이 페이지 아래 렌더러 절에 `profile_image_renderer`가 있다.
+- **URL 이미지**: Script API 폼 버튼은 경로만 받는다. RP를 고치면 `form.button("Test","https://cdn.example.com/x.png")`처럼 URL 이미지를 쓸 수 있다: 버튼 이미지 옆에 `profile_image_renderer` 컨트롤을 두고 `('{"type":7,"url":"' + #texture + '"}')`를 `#profile_image_options`로 바인딩한다(`source_control_name: image`, `resolve_sibling_scope`). 예제: https://github.com/zelisce/SAPI-with-URL-Images. JPEG와 PNG는 그려지고 GIF는 움직이지 않는다(정지 그림으로 그려진다, ANI-45). MP4는 안 된다. 이 페이지 아래 렌더러 절에 `profile_image_renderer`가 있다.
 - **크래시 보고**: 커스텀 버튼의 리터럴 "Info" 문자열이 서버 폼을 죽였다는 보고(미확인), 1.26.52.3에서 `$pressed_button_name: "button.sub_command"` + `#sub_command` 채팅 버튼이 서드파티 서버에서 0xc0000005로 죽었다는 보고가 있다.
 
 ### Grid, factory, 성능
@@ -56,7 +56,7 @@ sources:
 ### Dropdown 페이지네이션 (탭/페이지)
 - **방식**: 폼 하나에 모든 탭/페이지를 담는다. 폼 index 0에 숨긴 dropdown을 두고 그 옵션으로 현재 뷰를 정한다. 옵션은 `dropdown.radio_selected`를 써서 탭과 화살표로 렌더한다. `custom_form` index 0에서 `#dropdown_option_text`를 읽고, 각 요소에 뷰 id를 붙여 선택된 뷰와 비교하는 바인딩으로 표시를 정한다. 태그 없는 요소는 모든 페이지에 보인다. toggle이 아니라 radio 그룹이고, modal form 안에 actionform 스타일 버튼이 필요하다.
 - **페이지 게이트 구현 예**: 요소 텍스트에 `[view:shop_1]`처럼 페이지 id를 붙이고, index 0 dropdown(`"text": "__page_state__"`)을 state reader 컨트롤이 읽는다. 템플릿에 `$view_id|default: ""`를 두고 `source_control_name: page_state_reader`에서 `#current_view`를 복사한 뒤 `(($view_id = '') or ($view_id = #current_view))`를 `#visible`에 바인딩한다. 페이지는 `name@namespace.page_gate`로 만든다. 숨긴 페이지도 상태를 계속 관찰해야 다시 나타난다. `[target:..][x:..][y:..]` 같은 태그는 JSON UI가 직접 파싱하는 규약이다. 다른 구현(`nperma:pagination`)은 toggle 값을 `#x`/`#z`에 누적하고 `($pan_cuy = ((#x/19) - (#z/19)))`로 페이지를 보인다.
-- **멀티 탭 서버 폼(Chest-UI `server_form.json`)**: 커스텀 화면에 `"force_render_below": true`, `render_game_behind`, exit 애니메이션 `screen.exit_pop`/`screen.exit_end`를 준다. 탭 생성기: https://g07hn-1.github.io/tabgenerator/.
+- **멀티 탭 서버 폼(Chest-UI `server_form.json`)**: 커스텀 화면에 `"force_render_below": true`, `render_game_behind`, exit 애니메이션 `screen.exit_pop`/`screen.exit_end`를 준다.
 - **ActionForm 카테고리 탭**: 탭은 같은 `toggle_name`의 라디오 토글(`radio_toggle_group: true`, `toggle_group_default_selected: 0`, 인스턴스마다 `toggle_group_forced_index` 0, 1, 2)이고 `button.menu_select`, `button.menu_ok`를 `button.toggle`에 매핑해 폼을 닫지 않는다. 카테고리마다 `collection_name: "form_buttons"`와 `"factory": { "name": "buttons", "control_name": "$item" }`(`#form_button_length`를 `#collection_length`로)를 가진 `stack_panel`을 두고, view 바인딩(`source_control_name: "$tab"`, `resolve_sibling_scope: true`, `#toggle_state`를 `#visible`로)으로 자기 탭이 켜졌을 때만 보인다. 버튼은 글 머리의 태그로 나눈다: 스크립트가 `form.button("§1§rSword")`처럼 보내고, 항목 템플릿 변형(`"$tag": "§1§r"`)이 `(not ((#form_button_text - $tag) = #form_button_text))`를 `#visible`에 건다. 폼을 열 때 모든 카테고리가 만들어지므로 카테고리와 버튼이 많으면 렉이 생긴다. `{단일 보고}`
 
 ### Modal form 컨트롤
@@ -104,12 +104,12 @@ sources:
 - **저장 단말 패턴**: 큰 저장 시스템은 숨긴 엔티티 인벤토리를 실제 컨테이너로 두고, 커스텀 JSON UI가 그 인벤토리를 단말 화면으로 보인다. 단말 grid의 아이템은 보이기용 사본이고 실제 개수는 저장 디스크 아이템에 데이터로 둔다. `{단일 보고}`
 - **가상 컨테이너와 폼(26.70 프리뷰)**: 가상 컨테이너는 모달 폼 안에 넣을 수 없다. 가상 컨테이너 화면에 입력을 둘 때는 text field 대신 toggle이나 dropdown을 쓰라는 답이 있었다. 칸에 묶은 toggle이 컨테이너에서 아이템을 옮길 때 깜빡이고 요소가 옆으로 누워 그려졌다는 보고가 있다. `{단일 보고}` 26.70 프리뷰 프로토콜에 `VirtualContainerOpenPacket`과 `VirtualContainerClosePacket`이 있고, 입력 요소가 54개를 넘으면 `too many input elements, expected no more than 54` 오류가 난다.
 
-### Herobrine643928 Chest-UI와 대안
-- **Chest-UI**: https://github.com/Herobrine643928/Chest-UI는 ActionFormData + JSON UI로 상자 모양 폼을 만드는 표준 라이브러리다. 라이선스는 CC BY 4.0이라 출처를 표시하면 상업적 사용, 수정, 재배포가 된다(저장소 LICENSE 확인). 스크롤이 안 되고, 잘못 쓰면 다른 UI를 깨뜨린다는 보고가 있다. `ui/_global_variables.json`에서 쓰는 레이아웃을 켜야 한다(`$disable_9_slots_layout` 등. true = 끔). 오래된 사본은 플래그가 꺼져 "dur#00" 잔상이 생긴다. generic_9..54 텍스처는 bedrock-samples에서 가져온다. 아이템 금고를 만들려면 아이템을 dynamic property나 structure에 직접 저장해야 한다. 1:1 상자 UI는 아니다.
-- **typeIds 문제**: 바닐라 아이템을 aux/type id로 매핑하는 `typeIds.js`/`typeids.ts`/`constants.js`에 의존한다. 아무 BP에서나 커스텀 아이템을 추가하면 바닐라 id가 밀리고, 새 릴리스마다 낡는다. upstream은 2025-11-18쯤 갱신했다(issue #27). 1.26.13에서도 뒤처졌다. 해결: https://github.com/Mojang/bedrock-samples/blob/main/metadata/vanilladata_modules/mojang-items.json에서 다시 만들거나, `ItemTypes.getAll()`로 런타임에 생성하거나, aux id 대신 실제 텍스처 경로를 쓴다. 잘못된 텍스처는 대개 typeId 오류다.
-- **1.21.130 텍스처 깨짐 수정**: chest-server_form.json의 `aux_id` 바인딩 `(#form_button_texture * 1)`을 `((#form_button_texture - (#form_button_texture % 65536)) / 65536)`를 `#item_id_aux`에 넣는 바인딩으로 바꾼다(https://github.com/stievenw/Chest-UI/blob/main/RP/ui/furnace_server_form.json, forks https://github.com/Herobrine643928/Chest-UI/forks). `{커뮤니티 확인}`
-- **대안과 포크**: Sprixvy Chest-Form(TypeScript): https://github.com/Sprixvy/Chest-Form/tree/typescript. `form.button(slot, name, typeId, { amount, description: [...], durability, enchanted })`, 결과에 `type` 'container'|'inventory'와 `slotIndex`가 있다. 미공개 포크들은 동적 슬롯 수, 클릭 안 되는 빈 슬롯, `ui.glassBorder()`, 내구도 바를 지원한다. syylaxx는 동적 슬롯 대체판을, bakedpotato4173은 `.body('10:10')` 스타일 동적 grid를 만들고 있었다. 큰 서버의 DDUI처럼 보이는 상자 메뉴(CubeCraft)는 패킷 트릭을 쓴 JSON UI chest form이다(팩 캐시를 지우고 다시 접속하면 확인됨).
-- **Chest UI Editor (minato4743)**: https://minato.beyondbedrock.org/web-apps/chest-ui-editor/ (beta: `/chest-ui-editor-beta/`, 다른 주소 https://minato-mba.github.io/web-apps/chest-ui-editor/). 슬롯, 이미지, 텍스트, 버튼, 0-9 진행바, ON/OFF 표시, 탭, 스크롤 슬롯 목록을 배치하고 ZIP으로 내보내고 다시 불러온다. 블록 컨테이너 지원은 블록 컨테이너와 title이 stable이 된 뒤로 예정돼 있다. v2(2026-05-16)는 여러 화면, 동적 grid, 스크롤을, v3(2026-09-21)는 `anchor_from`/`anchor_to`/`offset`과 v2에서 v3로 옮기는 마이그레이션을 추가했다. 앞으로 Ore UI chest 화면이 RP chest UI를 덮어쓸 것으로 예상된다.
+### 상자 모양 서버 폼(Chest-UI)
+- **상자 모양 폼**: [Chest-UI](https://github.com/Herobrine643928/Chest-UI)는 ActionFormData와 JSON UI로 상자 모양 폼을 그린다. 구조는 [상자 UI](../server-ui/chest-ui.mdx)에 있다. 서버 폼이라 스크롤이 안 되고 실제 상자가 아니다. 아이템 금고를 만들려면 아이템을 dynamic property나 structure에 직접 저장해야 한다.
+- **typeIds 문제**: 이런 폼은 바닐라 아이템을 aux/type id로 매핑하는 `typeIds.js`/`typeids.ts`/`constants.js`에 의존한다. 아무 BP에서나 커스텀 아이템을 추가하면 바닐라 id가 밀리고, 새 릴리스마다 낡는다. 해결: https://github.com/Mojang/bedrock-samples/blob/main/metadata/vanilladata_modules/mojang-items.json에서 다시 만들거나, `ItemTypes.getAll()`로 런타임에 생성하거나, aux id 대신 실제 텍스처 경로를 쓴다. 잘못된 텍스처는 대개 typeId 오류다.
+- **1.21.130 텍스처 깨짐 수정**: chest-server_form.json의 `aux_id` 바인딩 `(#form_button_texture * 1)`을 `((#form_button_texture - (#form_button_texture % 65536)) / 65536)`를 `#item_id_aux`에 넣는 바인딩으로 바꾼다(예: https://github.com/stievenw/Chest-UI/blob/main/RP/ui/furnace_server_form.json). `{커뮤니티 확인}`
+- **큰 서버의 상자 메뉴**: DDUI처럼 보이는 상자 메뉴(CubeCraft)는 패킷 트릭을 쓴 JSON UI chest form이다(팩 캐시를 지우고 다시 접속하면 확인됨).
+- **다른 라이브러리와 편집기**: [도구 목록](../tools/tool-list.mdx)에 있다. 앞으로 Ore UI chest 화면이 RP chest UI를 덮어쓸 것으로 예상된다.
 
 ### 컨테이너 테마 (Colourful 스타일 팩)
 - **변수 테마**: 화면(`small_chest_screen`, `large_chest_screen`, barrel, ender)에 `$cell_texture`, `$background_texture`, `$title_background_texture`, `$container_scroll_box_texture`, `$chest_label_primary_colour`, `$shadow_colour`를 정의한다. 그리고 `variables`에 `requires: "($container_title_custom = 'container.chestCopper')"`(large는 `container.chestDoubleCopper`)를 두어 컨테이너를 감지한다.

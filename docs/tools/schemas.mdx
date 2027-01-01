@@ -1,6 +1,6 @@
 ---
 title: "JSON 스키마"
-description: "JSON UI 스키마 4종과 Blockception 스키마의 설치법, 결함, 바닐라 검증 결과"
+description: "KalmeMarq JSON UI 스키마와 Blockception 스키마의 설치법, 결함, 바닐라 검증 결과"
 sidebar_position: 2
 sources:
   - private-research
@@ -11,15 +11,15 @@ sources:
   - ms-learn
 ---
 
-JSON 스키마는 VS Code 같은 편집기에서 자동 완성과 오류 밑줄을 주는 가장 흔한 "검증 도구"다. 이 페이지는 공개된 JSON UI 스키마 네 종류와, 애드온 전체를 다루는 Blockception 스키마를 어떻게 설치하고 어디까지 믿을 수 있는지 정리한다. 조사 방법은 스키마 네 종류로 바닐라 1.26.50.4의 UI 파일 205개(`_ui_defs.json`, `_global_variables.json` 제외)를 그대로 검증하는 것이었다. 바닐라는 게임이 실제로 읽는 파일이므로 바닐라에서 나는 오류는 대부분 스키마의 오탐이다(출처: repo-tool-analyses, blockception-schemas, bugrock-schemas 분석).
+JSON 스키마는 VS Code 같은 편집기에서 자동 완성과 오류 밑줄을 주는 가장 흔한 "검증 도구"다. 이 페이지는 JSON UI용 KalmeMarq 스키마와, 애드온 전체를 다루는 Blockception 스키마를 어떻게 설치하고 어디까지 믿을 수 있는지 정리한다. 조사 방법은 각 스키마로 바닐라 1.26.50.4의 UI 파일 205개(`_ui_defs.json`, `_global_variables.json` 제외)를 그대로 검증하는 것이었다. 바닐라는 게임이 실제로 읽는 파일이므로 바닐라에서 나는 오류는 대부분 스키마의 오탐이다(출처: repo-tool-analyses, blockception-schemas, bugrock-schemas 분석).
 
 | 스키마 | 저장소 | 라이선스 | 바닐라 205개 중 오류 난 파일 | 오류 수 |
 |---|---|---|---|---|
 | KalmeMarq Bugrock-JSON-UI-Schemas | `KalmeMarq/Bugrock-JSON-UI-Schemas` `de118a3` | 라이선스 파일 없음 | 186 | 2,224 |
-| DJStompZone MCBE-JSON-UI-Schemas | KalmeMarq의 2025-02 포크 `398d49b` | 라이선스 파일 없음 | 186 | 2,241 |
 | Blockception 최신 소스 | `Blockception/Minecraft-bedrock-json-schemas` | BSD-3-Clause | 43 | 116 |
 | Blockception 확장에 묶인 판(v8.0.46) | 같은 회사의 VS Code 확장 | BSD-3-Clause | 193 | 2,251 |
-| zelisce JSON-UI-Schemas | `zelisce/JSON-UI-Schemas` `1f7bbec` | MIT | 측정 불가 | `$ref`가 문자열을 가리켜 스키마 자체가 로드되지 않음 |
+
+다른 JSON UI 스키마는 [도구 목록](./tool-list.mdx)에 있다.
 
 ## KalmeMarq 스키마 설치
 
@@ -51,15 +51,14 @@ BSD-3-Clause이므로 설정 조각을 옮겨도 된다. 저장소 `vscode-setti
 
 ## 결함 요약
 
-- KalmeMarq와 DJ: 크기 식 정규식이 항 하나만 허용해 `"100% - 4px"`를 거부하고, 텍스처 정규식이 `/`를 거부한다. 바닐라에 있는 속성 이름 4개(DJ는 18개)가 스키마에 없다.
+- KalmeMarq: 크기 식 정규식이 항 하나만 허용해 `"100% - 4px"`를 거부하고, 텍스처 정규식이 `/`를 거부한다. 바닐라에 있는 속성 이름 4개가 스키마에 없다.
 - Blockception 최신: `additionalProperties: false`라 모르는 속성은 전부 오류이고, enum은 "아무 식별자"를 허용하는 대안 때문에 무력하며, 바닐라 속성 이름 50개가 없다. 확장에 묶인 판은 크기에 `100%c`, 음수, 식을 거부한다.
-- zelisce: 크기 정규식이 소수와 음수를 거부하고 `*`, `/`를 허용한다.
 
 ## 스키마가 알려 준 엔진 사실
 
 1. `grid_position`은 `[열, 행]`(x, y)이다. 바닐라 그리드 20곳에서 `grid_dimensions`가 `[열 수, 행 수]`이고 자식의 첫 값이 열이다(예: `trade_screen.json`의 `[4, 1]` 그리드에 `[3, 0]`, LAY-29).
 2. 크기와 위치 식에는 `+`, `-`만 쓴다. 바닐라의 크기 문자열 551종(12,806회) 가운데 `*`나 `/`가 든 것은 0개이고, 소수 계수(`56.25%x`)와 음수(`-50% + 10px`)는 쓴다(LAY-44).
-3. 스키마 통과가 게임 허용을 뜻하지 않고, 스키마 오류가 게임 오류를 뜻하지도 않는다. 네 스키마 모두 바닐라에 오탐을 내거나 바닐라에 없는 값(`clip_direction: "dwn"`, `anchor_from: "left"`, NetEase 전용 속성)을 통과시킨다(DBG-23~25).
+3. 스키마 통과가 게임 허용을 뜻하지 않고, 스키마 오류가 게임 오류를 뜻하지도 않는다. 조사한 공개 스키마는 모두 바닐라에 오탐을 내거나 바닐라에 없는 값(`clip_direction: "dwn"`, `anchor_from: "left"`, NetEase 전용 속성)을 통과시킨다(DBG-23~25).
 4. 바닐라에도 깨진 값이 있다: `"size": [ "fill%", "100%" ]`(sidebar_navigation.json), 원소가 하나뿐인 `"size": [ "100%, 100%" ]`, 괄호가 닫히지 않은 `"ignored"` 식, 빈 `"max_size": []`. 따라서 "바닐라에 한 번 나온다"는 그 값이 유효하다는 증거가 아니다.
 
 ## 쓰는 요령
@@ -99,9 +98,9 @@ BSD-3-Clause이므로 설정 조각을 옮겨도 된다. 저장소 `vscode-setti
   - 2026-09-20 보고: 많은 스키마의 `$id`가 `$ref`를 잘못된 위치로 보내 사실상 동작하지 않는다. manifest v3와 `aggregate_feature` 스키마가 없다. 잘못된 설명 예: `metadata/json_schemas/server/entity/1.26.50/CatchFireSubcomponentDefinition.json`.
   - 문서용으로 다듬은 스키마는 `https://github.com/MicrosoftDocs/minecraft-creator/tree/main/content/forms` 에서 편집한다. 많은 필드가 `true`, 문자열, 객체를 모두 받아서 스키마를 느슨하게 둘 수밖에 없다.
 - **Molang 쿼리 매핑**: `https://github.com/bedrock-apis/bds-docs/blob/preview/metadata/molang_modules/mojang-molang-queries.json` (편집기 확장용).
-- **바닐라 태그**: Mojang은 공개하지 않는다. 커뮤니티 action `https://github.com/bedrock-dot-dev/vanilla-tags` (예: `stable/items.json`, v1.26.3.1)가 있다. 블록과 대부분의 아이템 태그는 데이터 기반이 아니라서 게임 안 스크립트로 덤프해야 한다. 위키 테이블(`https://wiki.bedrock.dev/assets/tables/blocks/vanilla-block-tags/tags.json`, `tags_per_block.json`, `items/vanilla-item-tags/tags.json`, `tags_per_item.json`)의 값에는 backtick 마크다운이 들어 있다. `Bedrock-OSS/bedrock-wiki-content-generator`는 바닐라 팩만 긁는다.
+- **바닐라 태그**: Mojang은 공개하지 않는다. 블록과 대부분의 아이템 태그는 데이터 기반이 아니라서 게임 안 스크립트로 덤프해야 한다. 위키 테이블(`https://wiki.bedrock.dev/assets/tables/blocks/vanilla-block-tags/tags.json`, `tags_per_block.json`, `items/vanilla-item-tags/tags.json`, `tags_per_item.json`)의 값에는 backtick 마크다운이 들어 있다.
 - **아이템 ID 목록**: `https://learn.microsoft.com/en-us/minecraft/creator/reference/content/vanillalistingsreference/items?view=minecraft-bedrock-stable` , `https://wiki.bedrock.dev/items/item-catalog`
-- **기본 바닐라 팩**: `https://bedrock.dev/packs` . 미러로 `https://github.com/ZtechNetwork/MCBVanillaResourcePack` 도 있다.
+- **기본 바닐라 팩**: `https://bedrock.dev/packs` .
 - **Editor changelog**: `https://github.com/Mojang/minecraft-editor/discussions` (매일 triage된다).
 
 #### 문서 자체의 오류와 공백 (2026-08 docs feedback 스레드)
@@ -122,18 +121,13 @@ BSD-3-Clause이므로 설정 조각을 옮겨도 된다. 저장소 `vscode-setti
   - 4년 넘게 갱신되지 않은 번역은 제거됐다.
   - 버전 전환 시 다크모드 CSS 문제는 2026-02-27에 고쳐졌다.
   - beta.bedrock.dev의 엔티티 문서는 Mojang 샘플 저장소의 문서 모듈로 만든다(2026-12-30, 관리자 설명). 디자인은 기존 사이트에 가깝고, `on_hit` 같은 중첩 정의를 펼치는 드롭다운과 아이템·블록 페이지가 더 있다.
-- **BDS-Versions** (github.com/Bedrock-OSS/BDS-Versions): 봇이 관리한다. README를 PR로 고치면 되돌려지니 README 템플릿을 고친다(약 15분 뒤 반영).
-  - 바이너리가 실제로 릴리스된 뒤에만 갱신된다. versions.json에 `cdn_root`(`https://www.minecraft.net/bedrockdedicatedserver`)를 넣는 데 메인테이너가 동의했다.
-  - 2026-07 원래 메인테이너(Mojang)가 떠난 뒤 1.26.40 태그가 없어 bedrock.dev가 1.26.30.5에 머물렀다. 2026-08-07에 릴리스나 태그 대신 저장소를 직접 clone하도록 고쳤다.
-  - #bedrock-dev-docs-updates의 문서 갱신 핑 봇은 BDS-Versions의 push/릴리스로 동작한다.
-  - 같은 릴리스라도 플랫폼별 빌드 번호가 다를 수 있다(예: Linux BDS 1.26.40.8과 사이트의 1.26.40.5).
+- **BDS 빌드 번호**: 같은 릴리스라도 플랫폼별 빌드 번호가 다를 수 있다(예: Linux BDS 1.26.40.8과 사이트의 1.26.40.5).
 - **Script API 문서 미러**
   - stirante: `https://stirante.com/script/` . 모듈/버전별 typedoc과 diff 도구가 있다(예: `/script/server/2.10.0/classes/BlockPermutation.html`, `/server/2.6.0-beta.1.26.0-preview.26/`, debug-utilities, server-ui preview). BDS를 받아 스크립트 모듈 JSON을 만들고, .d.ts로 바꾼 뒤 typedoc에 넣는다. 2026-02부터 GitHub Action으로 자동화됐다. 가끔 다운된다.
-  - jaylydev: `https://jaylydev.github.io/scriptapi-docs/latest/` . 검색, 이전 버전 보관, npm 명령, editor-private-bindings, 클래스별 TS 소스, LLM 프롬프트 페이지(`https://jaylydev.github.io/scriptapi-docs/meta/llms.html`), manifest 생성기(`https://jaylydev.github.io/manifest-generator/`)를 제공한다.
-- **기타 문서**: the-bedrock-notebook.dev(머티리얼 문서). Dingsel의 JSON UI 유튜브(`https://www.youtube.com/@Dingsel`). 영상 시리즈 `https://www.youtube.com/watch?v=QhJkCDIZ-NU` (코드 `https://skyls.de/`). 이징 레퍼런스 `https://easings.net/` .
+  - jaylydev: `https://jaylydev.github.io/scriptapi-docs/latest/` . 검색, 이전 버전 보관, npm 명령, editor-private-bindings, 클래스별 TS 소스, LLM 프롬프트 페이지(`https://jaylydev.github.io/scriptapi-docs/meta/llms.html`)를 제공한다.
 - **Bedrock Commands Community(BCC)**: `https://bedrockcommands.org/join` . 소유자 Zhea가 bedrock.dev 명령 쪽을 관리하고, binary-in-commands 문서가 있다. 다른 도움 커뮤니티로 "Break the Bedrock" 서버와 MCPEDL이 있다.
-- **changelog 검색**: SearchLog `https://searchlog.beyondbedrock.org` , changelog 리더 `https://minecrews.com` , preview 파일 변경 추적 `https://github.com/SmokeyStack/brarchaeology` .
-- **BDS 스키마 덤프(Preview 27.0.20)**: 새 `editor_studio_bridge` 스키마가 `protocol` 스키마와 같은 id를 써서 brarchaeology 같은 스키마 도구가 깨진다. 덤프한 뒤 `json_schemas/editor_studio_bridge/` 폴더를 지우면 된다.
+- **그 밖의 영상, 템플릿, changelog 검색 사이트**: [도구 목록](./tool-list.mdx)에 있다.
+- **BDS 스키마 덤프(Preview 27.0.20)**: 새 `editor_studio_bridge` 스키마가 `protocol` 스키마와 같은 id를 써서 이 덤프를 읽는 스키마 도구가 깨진다. 덤프한 뒤 `json_schemas/editor_studio_bridge/` 폴더를 지우면 된다.
 
 #### Bedrock Wiki 기여 방법
 - **이미지**: `docs/public/assets/images/<page path>/`에 두고, `<WikiImage>`에서는 `/public/...` 접두사를 뺀다(파일명만 써도 된다).
@@ -152,7 +146,7 @@ BSD-3-Clause이므로 설정 조각을 옮겨도 된다. 저장소 `vscode-setti
 
 #### AI 사용
 - **신뢰도**: AI 답변은 Bedrock 명령과 Script API에서 믿기 어렵다(지어낸 fog transition, "holiday creator features가 제거됐다" 같은 주장, `runCommandAsync` 같은 deprecated API). 공식 문서를 우선한다.
-- **실제 활용 사례**: Regolith 필터, Molang 엔진, 메모리 검사기를 Claude로 만든 사례가 있다. bedrock-samples 커밋에서도 AI가 쓴 JSON UI가 보였다. Mcblend에는 전용 MCP가 필요 없고 Blender MCP(`https://www.blender.org/lab/mcp-server/`)와 Mcblend 제약을 적은 SKILL.md/AGENTS.md로 충분하다. 파티클 AI skill(Particle Jester): `https://github.com/lia2rich/particle-jester` . `@minecraft/server`용 skill(`https://github.com/kaaariyaaa/scriptAPIServerSkill`)은 찾아볼 곳과 모델이 자주 틀리는 부분을 정리해 둔다. jaylydev 문서와 위키, ModularMC는 llms 페이지를 제공한다.
+- **실제 활용 사례**: Regolith 필터, Molang 엔진, 메모리 검사기를 Claude로 만든 사례가 있다. bedrock-samples 커밋에서도 AI가 쓴 JSON UI가 보였다. Mcblend에는 전용 MCP가 필요 없고 Blender MCP(`https://www.blender.org/lab/mcp-server/`)와 Mcblend 제약을 적은 SKILL.md/AGENTS.md로 충분하다. jaylydev 문서와 위키는 llms 페이지를 제공한다.
 - **모델링에 쓴 보고**: Claude로 큐브 모델 약 5개를 만드는 데 사용량 창의 약 15%를 썼고 품질은 낮았다. GPT와 MCP로 모델과 애니메이션이 있는 무기를 만든 사례도 있다. AI는 feature 조정에 약하고 없는 API를 지어낸다. `{단일 보고}`
 
 ---

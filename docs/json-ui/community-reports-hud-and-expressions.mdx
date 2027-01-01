@@ -13,17 +13,17 @@ sources:
 
 ## 개발 워크플로와 디버깅
 
-- **리로드**: `/reload all`은 월드를 나가지 않고 JSON UI와 dev 팩의 BP/RP를 다시 읽는다. `/reload`는 스크립트만 다시 읽는다. 팩이 `development_resource_packs`에 있어야 확실히 동작한다(`resource_packs`의 사본은 월드에 스냅숏된다).
+- **리로드**: `/reload all`은 월드를 나가지 않고 JSON UI와 dev 팩의 BP/RP를 다시 읽는다. `/reload`는 스크립트만 다시 읽는다. 팩이 `development_resource_packs`에 있어야 확실히 동작한다(`resource_packs`의 사본은 월드에 스냅숏된다). 설정에서 단축키(alt+key)로 지정할 수 있다.
 - **1.21.130 이후 리로드 버그**: `/reload all`이 UI, 텍스처, 스크립트를 자주 다시 읽지 못했다(Preview에서는 됨). 전역 리소스(global resources)의 UI 리로드도 고장 났다. 우회법은 게임 재시작, 더미 팩 토글/순서 변경, 월드 다시 열기, dev UI 팩을 월드에 직접 넣기다.
-- **핫 리로드 클라이언트**: Conduit 클라이언트 DLL(github.com/conduit-be/client)은 Ctrl+R로 JSON UI를 핫 리로드한다. v0.4.4에서 해시 검사가 고쳐졌고 v0.5.0-beta는 SHA 검사를 없애고 .62/.63을 지원한다. 로그는 `%LOCALAPPDATA%/ConduitClient/logs/standalone.log`에 남는다. LeviLauncher로는 새 파일을 읽지 못한다는 답이 있었다. `/reload all`을 Ctrl+C에 묶어 쓰는 사람도 있지만 chest_screen이 그렇게 다시 읽히는지는 의심스럽다는 말이 있다.
+- **핫 리로드**: `/reload all`을 Ctrl+C에 묶어 쓰는 사람도 있지만 chest_screen이 그렇게 다시 읽히는지는 의심스럽다는 말이 있다.
 - **학습 방법**: 공식 문서가 없으니 바닐라 ui json(bedrock-samples)을 RP `ui/`에 복사해서 값을 바꿔 보며 배운다. 파일의 진입점(`$screen_content`)부터 트리를 따라 내려가고, 참조는 namespace와 점을 뺀 이름(`main_button`)으로 검색한다. 화면을 파일에 매핑해 주는 도구는 없으니 `"ignored": true`로 하나씩 숨겨 보며 요소를 찾는다.
 - **Debug 색상**: 요소에 `"debug": "red"` 등을 주면 경계 사각형이 그려진다. 레이아웃 확인용이지만 성능 비용이 크다(2026-06-01 보고). 내용도 debug 색도 없는 패널은 화면에 보이지 않는다.
 - **오류 확인**: Content Log GUI(Creator 설정)를 켠다. 설정 > 전역 리소스 > 팩에 빨간 표시가 있으면 파일에 오류가 있는 것이다. 오류가 있는 파일은 통째로 무시된다. UI 파싱 오류는 파일과 위치를 함께 보여 준다(예: `ui/hud_screen.json: Unable to parse ... Missing ',' or ']'`). 파일 이름이 틀려도 같은 증상이 나는데, 예를 들어 `smithing_table_2_screen.json`이 맞고 `smithing_table_screen_2.json`은 틀리다.
 - **오류 로깅 개선**: 2026-09-22 preview부터 잘못된 바인딩 표현식과 view binding 루프가 content log에 더 많이 찍힌다. 크래시는 여전히 기록되지 않는다. 2026-10-13 업데이트에서 오류 타입이 또 바뀌었다. 2026-10-06 preview에서도 오류 로깅이 개선됐다는 언급이 있다. 잘못된 것 대부분은 여전히 조용히 건너뛴다. 2026-10-29에는 정식판 모바일 화면에 `[UI][error]-JSON UI parse failure: Invalid expression.`이 직접 떴다는 보고가 있다(바인딩 결과가 `/`로 시작한 경우. 버전 미상). `{단일 보고}` 26.70에서는 바인딩 루프가 content log 오류로 찍히는데, 루프를 이룬 바인딩 이름만 나오고 그 바인딩이 속한 요소는 나오지 않으며 바인딩마다 한 번만 찍힌다. 바인딩 루프는 매 프레임 돌아서 게임을 죽이거나 문자열 메모리를 새게 할 수 있다. 상태 속성(`default_control`, `hover_control`, `pressed_control`)이 가리키는 자식 컨트롤이 없는 버튼에는 "unknown button control types" 오류가 찍힌다. `{단일 보고}`
-- **에디터 자동완성**: UI 파일에 `"$schema": "https://kalmemarq.github.io/Bugrock-JSON-UI-Schemas/ui.schema.json"`을 넣는다(바인딩 목록은 26.x를 반영하지 않음). VS Code 확장 Sugger.json-ui-autocomplete도 있다.
+- **에디터 자동완성**: UI 파일에 `"$schema": "https://kalmemarq.github.io/Bugrock-JSON-UI-Schemas/ui.schema.json"`을 넣는다(바인딩 목록은 26.x를 반영하지 않음).
 - **Android**: 최신 Android에서는 com.mojang이 읽기 전용이라 수정할 때마다 .mcpack을 다시 import해야 한다. LeviLauncher나 USB 테더링/데스크톱 환경이 권장된다. 파일을 ISO-8859-1로 저장하면 Android에서 `§`가 깨지므로 UTF-8로 저장한다.
 - **텍스처 문제**: preview에서 UI 텍스처가 팩 리로드나 PC 재시작 전까지 안 뜨는 경우가 있었다. 게임이 오래된 폼 레이아웃을 들고 있으면 캐시를 지운다.
-- **AI 도구**: AI는 존재하지 않는 JSON UI 속성을 자주 지어낸다(learn.microsoft.com 레퍼런스에도 "undefined" 항목이 많다). 사용 팁은 [한계·버전·도구 노트](./community-reports-versions-and-bugs.mdx)의 도구와 자료 절에 AI 항목이 있다.
+- **AI 도구**: AI는 존재하지 않는 JSON UI 속성을 자주 지어낸다(learn.microsoft.com 레퍼런스에도 "undefined" 항목이 많다). 목표의 픽셀 크기를 정확히 주고, 텍스처는 직접 준비하고, 참고 이미지로 반복하면 낫다. 버튼 글 배치, 복잡한 로직, 애니메이션, 라벨 크기는 손으로 고치는 편이 좋다.
 
 ## JSON UI 파일 구조, namespace, modifications, variables
 
@@ -290,9 +290,9 @@ sources:
 - **`label_cycler`·`image_cycler` 쓰기**: 예제는 `common.common_cycler`를 바탕으로 `type`을 `label_cycler`(`text_labels` 문자열 배열) 또는 `image_cycler`(`images` 배열, 원소마다 `texture_path`)로 바꿔 쓴다. 키보드 `[`·`]` 또는 버튼 ID `button.cast_subpage_left`·`button.cast_subpage_right`로 다음·이전 항목으로 넘기고, `target_cycler_to_compare`에 다른 cycler 이름을 주면 둘이 함께 넘어간다. 1.19 스킨 화면 개편 때 생긴 타입이라는 설명이다(출처: mcbe-json-ui-resource, `Image Label Cyclers`). 속성 형식은 [INP-54](./input-buttons-toggles.mdx)와 [TXT-39](./text-and-localization.mdx)를 본다. `{문서}`
 
 ### 텍스트, 폰트, 번역
-- **폰트**: 폰트 메타데이터에 있는 폰트만 쓸 수 있다. TTF는 `font/font_metadata.json`으로 등록하고(바닐라 항목 유지) 전역 리소스 팩에서만 되며 재시작이 필요하다(png가 캐시됨). TTF는 MinecraftTen을 포함해 가장자리 선이 생기는데 가릴 수만 있고 고칠 수는 없다. Noto Sans 폰트 타입은 `smooth`다. 바인딩 `#font_type`이 있다. 게임 언어와 상관없이 라벨을 도트 글꼴로 그리는 예제는 https://github.com/MC-Addon-JP-Community/code-samples/blob/main/json-ui/dot-font-label.md 에 있다. 서버 폼 글에도 되지만 폼 종류마다 그 파일을 고쳐야 한다. `"font_type": "unicode"`로도 되고, 작은 글자가 깨지던 문제는 2026-09에는 없었다고 한다. `{단일 보고}`
+- **폰트**: 폰트 메타데이터에 있는 폰트만 쓸 수 있다. TTF는 `font/font_metadata.json`으로 등록하고(바닐라 항목 유지) 전역 리소스 팩에서만 되며 재시작이 필요하다(png가 캐시됨). TTF는 MinecraftTen을 포함해 가장자리 선이 생기는데 가릴 수만 있고 고칠 수는 없다. Noto Sans 폰트 타입은 `smooth`다. 바인딩 `#font_type`이 있다. 라벨에 `"font_type": "unicode"`를 주면 게임 언어와 상관없이 도트 글꼴로 그려진다. 작은 글자가 깨지던 문제는 2026-09에는 없었다고 한다. `{단일 보고}`
 - **폰트 크기**: `font_scale_factor`(extra_large는 약 4배)를 쓴다. `font_size`와 `font_scale_factor` 중 하나만 쓰는데, factor 쪽을 권한다(1 = 보통). 0.5~0.8은 일부 해상도에서 이상하게 보인다. glyph 크기는 glyph 시트에 하드코딩돼 있다. 큰 glyph는 Switch에서 깨진다. MinecraftTen 줄 높이는 첫 줄 약 10px, 이후 11~12px이고, 작은 값의 텍스트 offset은 불안정하다. `font_scale_factor`는 애니메이션하거나 벡터로 줄 수 없다. 얇은 폰트에 빠진 문자는 `glyph_00.png`를 일반 폰트로 바꿔 채운다.
-- **Glyph 색**: 색 코드는 glyph_E0 미만 파일에 적용된다(E0+는 이모지라 색이 안 됨). 예: glyph_1A(빈 칸), default8. 스크립트로 다시 색칠한 glyph 사본 + character_map을 만들 수 있다. 다중 폰트(MinecraftTen/Five 스타일) glyph는 `§` 색을 받지 않지만 glyph 자체에 색을 넣을 수 있다. 콘솔에서 커스텀 glyph가 다른 이모지로 렌더되는 버그가 있다. glyph png: github.com/Cermada/missing-bedrock-rp-files. "Input keys" glyph는 채팅에서는 되지만 JSON UI 라벨에서는 렌더되지 않았다. 번역 문자열 안의 버튼 glyph는 `:_input_key.xxx:` 형식으로 쓴다(https://wiki.bedrock.dev/text/input-keys).
+- **Glyph 색**: 색 코드는 glyph_E0 미만 파일에 적용된다(E0+는 이모지라 색이 안 됨). 예: glyph_1A(빈 칸), default8. 스크립트로 다시 색칠한 glyph 사본 + character_map을 만들 수 있다. 다중 폰트(MinecraftTen/Five 스타일) glyph는 `§` 색을 받지 않지만 glyph 자체에 색을 넣을 수 있다. 콘솔에서 커스텀 glyph가 다른 이모지로 렌더되는 버그가 있다. "Input keys" glyph는 채팅에서는 되지만 JSON UI 라벨에서는 렌더되지 않았다. 번역 문자열 안의 버튼 glyph는 `:_input_key.xxx:` 형식으로 쓴다(https://wiki.bedrock.dev/text/input-keys).
 - **Glyph 해상도**: glyph 시트는 256x256에 16x16 glyph가 기본이고, 512x512 시트를 쓰면 32x32 glyph로 더 크게 렌더된다(압축되지 않음).
 - **그림자**: 라벨 그림자는 `"shadow": true`로 켠다. 그림자 색은 바꿀 수 없으니 1px offset한 어두운 라벨을 layer -1로 겹친다.
 - **색 코드**: `§z` 같은 새 색 코드는 만들 수 없다(하드코딩). 바닐라 색은 `_global_variables.json`에 있다. `§` 문자를 그대로 쓰려면 `§§`. 겹친 색은 늘릴 수 없다. `/title` 하나로 화면 전체 텍스트 색을 바꾸는 것은 서식 코드나 조건부 요소로만 된다.

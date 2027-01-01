@@ -299,7 +299,7 @@ import Morsel from '@site/src/examples/Morsel.mdx';
 
 ### 내구도
 
-- digger로 채굴해도 내구도가 줄지 않는다(2025-11-05 관찰, 검은 정상적으로 줄어듦). BDS 1.26.70.3에서 `max_durability` 3인 커스텀 곡괭이로 돌을 5번 캐도 `damage`가 0으로 남았고, 바닐라 나무 곡괭이는 한 번에 1씩 줄었다 `{실측}`(시뮬레이션 플레이어, 2026-12-10). 스크립트로 처리하되 블록 경도를 읽을 수 없어 정확한 재현은 불가능하다. 엔티티를 때리면 기본으로 줄어든다(타격당 2). `shooter`는 발사 때 내구도를 줄인다. 커스텀 컴포넌트 내구도 훅으로 제어할 수 있다. 커뮤니티 라이브러리 "Equipments Durability"(CurseForge, `DurabilityManager.js`)는 정식 API로 아이템 format 1.21.110 이상이 필요하다. 사용할 때 줄이기는 커스텀 `onUse` + durability 컴포넌트를 설정해 되돌린다. `{커뮤니티 확인}`
+- digger로 채굴해도 내구도가 줄지 않는다(2025-11-05 관찰, 검은 정상적으로 줄어듦). BDS 1.26.70.3에서 `max_durability` 3인 커스텀 곡괭이로 돌을 5번 캐도 `damage`가 0으로 남았고, 바닐라 나무 곡괭이는 한 번에 1씩 줄었다 `{실측}`(시뮬레이션 플레이어, 2026-12-10). 스크립트로 처리하되 블록 경도를 읽을 수 없어 정확한 재현은 불가능하다. 엔티티를 때리면 기본으로 줄어든다(타격당 2). `shooter`는 발사 때 내구도를 줄인다. 커스텀 컴포넌트 내구도 훅으로 제어할 수 있다. 사용할 때 줄이기는 커스텀 `onUse` + durability 컴포넌트를 설정해 되돌린다. `{커뮤니티 확인}`
 - 엘리트라처럼 부서진 아이템 메커니즘은 부서지기 전에 스크립트가 도구를 교체한다. 어태처블 내구도 쿼리에 관한 상반된 보고는 [방어구 실측](#reading-equipped-armor-durability)에서 구분한다.
 - 파괴되지 않게 하기: `minecraft:durability`가 없는 digger 도구로 돌을 4번 캐도 도구는 손에 그대로 남았다 `{실측}`(BDS 1.26.70.3 Linux, 시뮬레이션 플레이어, 2026-12-10). "도구에서 durability를 빼니 도구가 게임에서 사라졌다"는 보고는 이 조건에서 재현되지 않았다. 방어구도 `minecraft:durability`가 없으면 부서지지 않는다는 보고가 있다. `unbreakable`은 JSON 옵션이 아니라 스크립트 `ItemDurabilityComponent.unbreakable`이고, 안정 API에서 `true`로 둔 곡괭이는 돌을 캐도 `damage`가 0으로 남았다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). `damage_chance`는 백분율이며 내구 인챈트를 따르는 바닐라식 값은 `{"min":0,"max":100}`이다. 무한 내구도 곡괭이는 스크립트가 필요했고 2026-11에도 Equipment Durability 애드온이 동작한다. 크리에이티브에서 내구도를 깎지 않으려면 `player.getGameMode()`를 확인한다.
 - 파괴되지 않는 커스텀 방어구는 durability 컴포넌트를 제거한다. 제작으로 A를 B로 바꿀 때 내구도를 유지하려면 내구도 값마다 레시피를 하나씩 두는 방법뿐이다.
@@ -340,7 +340,7 @@ import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
 - `"minecraft:enchantable": {"slot":"axe","value":10}`에서 slot이 인챈트 종류를, value가 인챈트 수치를 정한다(금 22, 다이아 10). 이것이 있어야 `/enchant`가 동작한다(format 1.21.120). 기본 인챈트는 없으니 전리품 `enchant_with_levels`를 쓴다. 아이템을 인챈트 불가로 잘못 둔 것이 커스텀 방어구가 이상해진 원인이었던 사례가 있다.
 - 슬롯 이름: 철퇴 전용 슬롯은 없다(커스텀 철퇴는 `slot: "all"`과 스크립트 화이트리스트). `spear` 슬롯은 삼지창이고 커스텀 창(돌진)에는 `melee_spear`를 쓴다. 2026-01-11에는 철퇴/창 종류의 slot 값이 없으니 효율이 붙지 않게 `sword`를 쓰라는 답도 있었다. `{충돌}`
 - 바닐라 인챈트 상한, 금 등급 내구도, 바닐라 전리품은 바꿀 수 없으니 스크립트를 쓴다. 주민 거래는 바닐라 인챈트 레벨을 넘을 수 없어 가짜 인챈트를 스크립트로 만든다.
-- 최대 레벨은 하드코딩이고 `/loot`는 호환되지 않는 조합(보호 여러 개)을 적용하지 않는다. 비정상 레벨(보호 70)은 아이템 NBT를 편집해야 하며, 구조물 파일 NBT를 고쳐 인챈트 아이템을 만드는 NBTEnchant 스크립트가 있다. 더 높은 레벨 표시는 번역 키 rawtext로 흉내 낸다. 커스텀 인챈트는 진짜 인챈트가 될 수 없어 오프핸드의 책 같은 아이템과 스크립트로 우회하고, 인챈트 없이 반짝임만 주려면 `"minecraft:glint": true`를 쓴다.
+- 최대 레벨은 하드코딩이고 `/loot`는 호환되지 않는 조합(보호 여러 개)을 적용하지 않는다. 비정상 레벨(보호 70)은 아이템 NBT를 편집해야 하며, 구조물 파일의 NBT를 고쳐 인챈트 아이템을 만들 수 있다. 더 높은 레벨 표시는 번역 키 rawtext로 흉내 낸다. 커스텀 인챈트는 진짜 인챈트가 될 수 없어 오프핸드의 책 같은 아이템과 스크립트로 우회하고, 인챈트 없이 반짝임만 주려면 `"minecraft:glint": true`를 쓴다.
 
 ## 8. 방어구, 트림, 염색
 
@@ -430,7 +430,7 @@ import ArmorMeter from '@site/src/examples/ArmorMeter.mdx';
 
 ### 개념과 기본 구조
 
-어태처블은 "아이템용 클라이언트 엔티티"다. 커스텀 3D 아이템은 아이템 JSON + `RP/attachables/<name>.json`(format_version 1.10.0)으로 이뤄진다. 식별자는 아이템 식별자와 같고 materials, textures, geometry, animations, `scripts.animate`, `render_controllers`를 가진다. 폴더는 `attachables`(`attachments` 아님)이며 RP에만 있다. 아이템이나 어태처블에는 BP 애니메이션 컨트롤러가 없다. 자기에게 없는 뼈는 움직일 수 없다. Blockbench "Minecraft Item Wizard" 플러그인으로 만들고 손과 3인칭을 미리 볼 수 있다.
+어태처블은 "아이템용 클라이언트 엔티티"다. 커스텀 3D 아이템은 아이템 JSON + `RP/attachables/<name>.json`(format_version 1.10.0)으로 이뤄진다. 식별자는 아이템 식별자와 같고 materials, textures, geometry, animations, `scripts.animate`, `render_controllers`를 가진다. 폴더는 `attachables`(`attachments` 아님)이며 RP에만 있다. 아이템이나 어태처블에는 BP 애니메이션 컨트롤러가 없다. 자기에게 없는 뼈는 움직일 수 없다. Blockbench로 만들고 손과 3인칭을 미리 볼 수 있다.
 
 ```json
 {

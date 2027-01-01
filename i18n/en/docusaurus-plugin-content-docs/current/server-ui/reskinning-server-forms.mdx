@@ -2,7 +2,7 @@
 title: Reskinning server forms
 description: How to redraw one server-sent action form as many screens with a resource pack. Title markers, wrapping-style factory replacement, fixed-width records, and measurements and rules for layout, performance and factory gates
 sidebar_position: 4
-sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki, npm-bedrock-core-ui, shawtymarco-mcbe-ui, repo-guide, dont-stop-serverform]
+sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki, npm-bedrock-core-ui, shawtymarco-mcbe-ui, repo-guide, dont-stop-serverform, mcbe-json-ui-wiki]
 ---
 
 import FormRouterExample from '@site/src/examples/FormRouter.mdx';
@@ -260,6 +260,7 @@ A layout technique from the public repository dont-stop-please-serverform- (note
 
 - **A factory per row is slow**: When a grid + detail screen (48-slot grid + ingredient and reward rows) was built with stacks that walk all the buttons for every row, opening took 4~5 seconds. Switching to a fixed layout where each slot reads only one button through `collection_index` brought it to about 1 second.
 - **Where `collection_index` goes**: It takes effect only on the direct children of a `stack_panel` that has `collection_name`. Putting the page arrow row in a `panel` printed `Unknown property [collection_index]` and `[collection_name]` in the content log and it was empty. The chest screen is the same, so give `"collection_name": "container_items"` to the `stack_panel` itself.
+- **Locked items and search bars**: Keep locked items in the collection and only draw a lock over them, so button indexes stay the same. Put a search bar in a header outside the scroll area `{docs}` (Source: mcbe-json-ui-wiki).
 - **Buttons that cannot be pressed**: Server form buttons can be turned off. On Windows 1.26.65.1, a `common.button` in an action form custom screen was given `locked_control: "locked"` and a view binding to `#enabled`, with one button set to false. That button drew its locked control and pressing it twice did nothing. Pressing the enabled button closed the form with selection 1 ([measurement log](../design/json-ui-claims.mdx#6-additional-items)). Setting `$pressed_button_name` to a name the engine does not know (`button.noop`) also kept a press from answering the form, and in that case the hover tooltip still showed. Put only one button per slot. Putting both a pressable and a non-pressable button doubled the controls, and opening the screen took a few seconds.
 - **The `%` operator**: The item icon expression `(#t - (#t % 65536))` was in for a long time, and the icon was drawn with no `Invalid expression` in the content log. A user reported that the form became noticeably faster after changing to `(#t - 0)` (not measured).
 - BedrockAdvancements creates hundreds of controls per node, and "sending the nodes of every tab took a few seconds to open". So it sends only the nodes of the selected tab, and when a tab is pressed it submits the form and then reopens on that tab (Source: private research).

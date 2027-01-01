@@ -12,7 +12,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 **완료 기준**  깨끗한 캐시와 재접속, 플래그 on/off를 교차한다. 동의 창 캡처·거절 결과·글로벌 전용 텍스처·겹치는 텍스처를 같은 버전 쌍으로 기록한다.
 
-[server-software.mdx L71](../../docs/server/server-software.mdx#L71) · [addon-technique-ideas.mdx L153](../../docs/design/addon-technique-ideas.mdx#L153) · [pack-delivery-and-encryption.mdx L36](../../docs/basics/pack-delivery-and-encryption.mdx#L36)
+[server-software.mdx L64](../../docs/server/server-software.mdx#L64) · [addon-technique-ideas.mdx L153](../../docs/design/addon-technique-ideas.mdx#L153) · [pack-delivery-and-encryption.mdx L36](../../docs/basics/pack-delivery-and-encryption.mdx#L36)
 
 ### C · 팩 용량과 접속 지연의 관계
 
@@ -36,16 +36,16 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | 실측 표기 | 157 |
 | 네이티브 참조 | 80 |
 | 두 신호가 같은 행 | 10 |
-| 코드 표기 | 469 |
+| 코드 표기 | 462 |
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
-| 문서 표기 | 8 |
-| 커뮤니티 언급 | 38 |
+| 문서 표기 | 7 |
+| 커뮤니티 언급 | 30 |
 | 추론 표기 | 67 |
 | 실측과 버전 언급 | 43 |
 | 실측과 환경 언급 | 54 |
 | 재현 자료 경로 | 44 |
-| 추가 확인 후보 | 71 |
+| 추가 확인 후보 | 69 |
 | 충돌 표시 후보 | 1 |
 
 ## 본문별 대조
@@ -64,9 +64,9 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [server/movement-and-fluid-physics](../../docs/server/movement-and-fluid-physics.mdx) | 0 | 0 | 8 | 14 | 0 | 5 |
 | [server/packet-lifecycle-and-limits](../../docs/server/packet-lifecycle-and-limits.mdx) | 0 | 7 | 7 | 15 | 0 | 4 |
 | [server/performance](../../docs/server/performance.mdx) | 1 | 11 | 2 | 5 | 0 | 4 |
-| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 9 | 6 | 8 | 0 | 5 |
+| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 9 | 6 | 7 | 0 | 5 |
 | [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 7 | 6 | 4 | 0 | 6 |
-| [server/server-software](../../docs/server/server-software.mdx) | 2 | 8 | 1 | 7 | 0 | 3 |
+| [server/server-software](../../docs/server/server-software.mdx) | 2 | 8 | 1 | 6 | 0 | 3 |
 
 ## 원문에서 다시 읽을 위치
 
@@ -81,6 +81,6 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 - server/movement-and-fluid-physics ([9](../../docs/server/movement-and-fluid-physics.mdx#L9), [21](../../docs/server/movement-and-fluid-physics.mdx#L21), [83](../../docs/server/movement-and-fluid-physics.mdx#L83), [103](../../docs/server/movement-and-fluid-physics.mdx#L103), [252](../../docs/server/movement-and-fluid-physics.mdx#L252), [314](../../docs/server/movement-and-fluid-physics.mdx#L314), [349](../../docs/server/movement-and-fluid-physics.mdx#L349), [425](../../docs/server/movement-and-fluid-physics.mdx#L425), [449](../../docs/server/movement-and-fluid-physics.mdx#L449), [450](../../docs/server/movement-and-fluid-physics.mdx#L450), [524](../../docs/server/movement-and-fluid-physics.mdx#L524), [526](../../docs/server/movement-and-fluid-physics.mdx#L526), [527](../../docs/server/movement-and-fluid-physics.mdx#L527), [528](../../docs/server/movement-and-fluid-physics.mdx#L528))
 - server/packet-lifecycle-and-limits ([14](../../docs/server/packet-lifecycle-and-limits.mdx#L14), [73](../../docs/server/packet-lifecycle-and-limits.mdx#L73), [297](../../docs/server/packet-lifecycle-and-limits.mdx#L297), [369](../../docs/server/packet-lifecycle-and-limits.mdx#L369), [529](../../docs/server/packet-lifecycle-and-limits.mdx#L529), [573](../../docs/server/packet-lifecycle-and-limits.mdx#L573), [622](../../docs/server/packet-lifecycle-and-limits.mdx#L622), [637](../../docs/server/packet-lifecycle-and-limits.mdx#L637), [638](../../docs/server/packet-lifecycle-and-limits.mdx#L638), [639](../../docs/server/packet-lifecycle-and-limits.mdx#L639), [650](../../docs/server/packet-lifecycle-and-limits.mdx#L650), [651](../../docs/server/packet-lifecycle-and-limits.mdx#L651), [652](../../docs/server/packet-lifecycle-and-limits.mdx#L652), [653](../../docs/server/packet-lifecycle-and-limits.mdx#L653), [654](../../docs/server/packet-lifecycle-and-limits.mdx#L654))
 - server/performance ([31](../../docs/server/performance.mdx#L31), [32](../../docs/server/performance.mdx#L32), [51](../../docs/server/performance.mdx#L51), [93](../../docs/server/performance.mdx#L93), [131](../../docs/server/performance.mdx#L131))
-- server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [101](../../docs/server/protocol-basics.mdx#L101), [198](../../docs/server/protocol-basics.mdx#L198), [238](../../docs/server/protocol-basics.mdx#L238), [330](../../docs/server/protocol-basics.mdx#L330), [371](../../docs/server/protocol-basics.mdx#L371), [383](../../docs/server/protocol-basics.mdx#L383), [420](../../docs/server/protocol-basics.mdx#L420))
+- server/protocol-basics ([41](../../docs/server/protocol-basics.mdx#L41), [100](../../docs/server/protocol-basics.mdx#L100), [197](../../docs/server/protocol-basics.mdx#L197), [237](../../docs/server/protocol-basics.mdx#L237), [329](../../docs/server/protocol-basics.mdx#L329), [370](../../docs/server/protocol-basics.mdx#L370), [419](../../docs/server/protocol-basics.mdx#L419))
 - server/resource-pack-delivery ([19](../../docs/server/resource-pack-delivery.mdx#L19), [26](../../docs/server/resource-pack-delivery.mdx#L26), [197](../../docs/server/resource-pack-delivery.mdx#L197), [227](../../docs/server/resource-pack-delivery.mdx#L227))
-- server/server-software ([71](../../docs/server/server-software.mdx#L71), [89](../../docs/server/server-software.mdx#L89), [134](../../docs/server/server-software.mdx#L134), [183](../../docs/server/server-software.mdx#L183), [199](../../docs/server/server-software.mdx#L199), [239](../../docs/server/server-software.mdx#L239), [256](../../docs/server/server-software.mdx#L256))
+- server/server-software ([64](../../docs/server/server-software.mdx#L64), [126](../../docs/server/server-software.mdx#L126), [173](../../docs/server/server-software.mdx#L173), [189](../../docs/server/server-software.mdx#L189), [207](../../docs/server/server-software.mdx#L207), [222](../../docs/server/server-software.mdx#L222))
