@@ -39,7 +39,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 항목 | 해당 행 |
 |---|---|
 | 실측 표기 | 92 |
-| 네이티브 참조 | 113 |
+| 네이티브 참조 | 114 |
 | 두 신호가 같은 행 | 6 |
 | 코드 표기 | 59 |
 | 바닐라 표기 | 2 |
@@ -49,8 +49,8 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | 추론 표기 | 30 |
 | 실측과 버전 언급 | 60 |
 | 실측과 환경 언급 | 60 |
-| 재현 자료 경로 | 194 |
-| 추가 확인 후보 | 142 |
+| 재현 자료 경로 | 196 |
+| 추가 확인 후보 | 143 |
 | 충돌 표시 후보 | 3 |
 
 ## 본문별 대조
@@ -95,7 +95,7 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 | [json-ui/renderers/item](../../docs/json-ui/renderers/item.mdx) | 1 | 1 | 3 | 4 | 0 | 0 |
 | [json-ui/renderers/other](../../docs/json-ui/renderers/other.mdx) | 2 | 3 | 3 | 8 | 0 | 1 |
 | [json-ui/renderers/player-and-entity](../../docs/json-ui/renderers/player-and-entity.mdx) | 1 | 1 | 2 | 4 | 0 | 0 |
-| [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 1 | 2 | 1 | 3 | 0 | 0 |
+| [json-ui/screen-hosts-and-data](../../docs/json-ui/screen-hosts-and-data.mdx) | 2 | 2 | 2 | 4 | 0 | 0 |
 | [json-ui/text-and-localization](../../docs/json-ui/text-and-localization.mdx) | 1 | 3 | 3 | 1 | 0 | 0 |
 | [json-ui/value-dictionary](../../docs/json-ui/value-dictionary.mdx) | 1 | 0 | 4 | 0 | 0 | 0 |
 
@@ -136,5 +136,5 @@ HOST-54는 규칙 전체에 measured 표시가 없지만 출처에는 일부 측
 - json-ui/renderers/item ([51](../../docs/json-ui/renderers/item.mdx#L51), [71](../../docs/json-ui/renderers/item.mdx#L71), [87](../../docs/json-ui/renderers/item.mdx#L87), [95](../../docs/json-ui/renderers/item.mdx#L95))
 - json-ui/renderers/other ([25](../../docs/json-ui/renderers/other.mdx#L25), [72](../../docs/json-ui/renderers/other.mdx#L72), [78](../../docs/json-ui/renderers/other.mdx#L78), [131](../../docs/json-ui/renderers/other.mdx#L131), [132](../../docs/json-ui/renderers/other.mdx#L132), [140](../../docs/json-ui/renderers/other.mdx#L140), [156](../../docs/json-ui/renderers/other.mdx#L156), [253](../../docs/json-ui/renderers/other.mdx#L253))
 - json-ui/renderers/player-and-entity ([149](../../docs/json-ui/renderers/player-and-entity.mdx#L149), [160](../../docs/json-ui/renderers/player-and-entity.mdx#L160), [164](../../docs/json-ui/renderers/player-and-entity.mdx#L164), [220](../../docs/json-ui/renderers/player-and-entity.mdx#L220))
-- json-ui/screen-hosts-and-data ([144](../../docs/json-ui/screen-hosts-and-data.mdx#L144), [200](../../docs/json-ui/screen-hosts-and-data.mdx#L200), [333](../../docs/json-ui/screen-hosts-and-data.mdx#L333))
+- json-ui/screen-hosts-and-data ([145](../../docs/json-ui/screen-hosts-and-data.mdx#L145), [208](../../docs/json-ui/screen-hosts-and-data.mdx#L208), [245](../../docs/json-ui/screen-hosts-and-data.mdx#L245), [378](../../docs/json-ui/screen-hosts-and-data.mdx#L378))
 - json-ui/text-and-localization ([98](../../docs/json-ui/text-and-localization.mdx#L98))

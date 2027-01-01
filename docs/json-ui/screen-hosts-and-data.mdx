@@ -11,6 +11,7 @@ sources:
   - mcbejsonuimasterai
   - repo-testpack
   - bedrock-samples
+  - ms-learn
   - repo-multiselect
   - netease-mcdocs
   - bedrock-wiki
@@ -161,6 +162,50 @@ BND-18의 방법으로 **비어 있지 않은 새 값**만 칸별로 보관한�
 - **[HOST-29]** 채팅 채널: 바닐라 HUD 채팅과 같은 이름의 `chat_item_factory`를 내 레이어에 하나 더 두면 같은 채팅 데이터로 두 번째 목록이 생긴다. 내 메시지는 **두 곳**에서 숨긴다: 채팅 화면 `chat_screen.json`의 `messages_text`, HUD의 `chat_grid_item`(화면 위 채팅 줄). `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): NB-762 (Windows 1.26.70.3), NB-841 (Windows 1.26.70.3), 실측: jui70-kc-5 (Windows 1.26.70.3, 2026-12-12))
 - **[HOST-30]** HUD 액션바 컨트롤은 `hud_actionbar_text_factory`가 만들고 `$actionbar_text` 변수로 텍스트를 받는다. `root_panel`에 `hud_actionbar_text_factory` 이름의 두 번째 팩토리(`"control_ids": { "hud_actionbar_text": "hud_actionbar_text@내ns.정의" }`)를 넣으면 액션바를 보낼 때 바닐라 액션바와 함께 내 컨트롤도 만들어지고, 그 안의 라벨이 `$actionbar_text`를 그대로 받는다. `{바닐라, 실측, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): VN hud_screen.json:2143-2160·3406, TP, NB-850 (Windows 1.26.70.3), NB-762 (Windows 1.26.70.3))
 - **[HOST-31]** 1.26.50에서 HUD 자막은 `subtitle_container_factory`로 바뀌었다. 자막 위치에 의존하던 HUD 수정은 다시 확인한다. Windows 1.26.70.3의 HUD 컨트롤러는 `subtitle_container_factory`에 `control_id: subtitle_container`와 `$subtitle_anchor`, `$subtitle_offset`, `$subtitle_panel_anchor`를 요청하고(설정 값에 따라 `top_right`와 50 또는 `bottom_right`와 -50), 자막 줄은 `subtitle_item_factory`에 `control_id: subtitle_item`으로 요청한다. 자막을 켜지 않은 Windows 1.26.70.3 실측에서 이 요청은 HUD를 열 때 이미 와 있었고, 같은 이름의 내 팩토리도 `subtitle_container` 이름의 자식을 받아 `top_right`, `top_right`, offset y 50을 읽었다. `{바닐라, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): VN hud_screen.json:3340, NB-419, NB-761, NB-762 (Windows 1.26.70.3), 실측: jui70-kc3-3 (Windows 1.26.70.3, 2026-12-12))
+
+### Veil
+
+좌표 숫자를 가릴 때는 [HUD의 세로 스택](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3491-L3547)에서 좌표 행을 직접 수정한다. [Veil의 소스와 제작 순서](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/veil)에서 한 가지 RP를 선택한다. 두 판 모두 BP와 스크립트 없이 동작한다.
+
+| 좌표 행을 빼는 `Veil.mcpack` | 같은 행에 안내를 넣는 `VeilBadge.mcpack` |
+| --- | --- |
+| ![플레이 일수가 첫 행으로 올라왔다](/img/rendering/veil/quiet.png) | ![좌표 숨김 표시와 그 아래의 플레이 일수](/img/rendering/veil/badge.png) |
+
+첫 판은 `root_panel/chat_stack/player_position`을 생략한다. 플레이 일수와 채팅이 빈자리만큼 올라간다. 둘째 판은 [원래 좌표 컨트롤](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L873-L912)의 자식 배열을 고정 문구로 교체한다. 숫자를 읽는 라벨이 없어지고 바깥쪽의 `#player_position_visible` 조건은 유지된다. [월드 규칙](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable) `showcoordinates`를 끄면 문구도 사라졌다.
+
+import Veil from '@site/src/examples/Veil.mdx';
+
+<Veil />
+
+팩의 `texts/ko_KR.lang`에 `veil.hidden=좌표 숨김`, `texts/en_US.lang`에 `veil.hidden=Coordinates hidden`을 넣는다. 채팅 헤더에서도 같은 번역을 쓴다. 한국어로 같은 월드를 다시 열어 [HUD 문구](/img/rendering/veil/badge-ko.png)와 [채팅 문구](/img/rendering/veil/chat-ko.png)를 확인했다. 안내 팩을 끄고 다시 열자 두 숫자 라벨이 모두 돌아왔다.
+
+#### 종이 인형이 사라지면 행도 움직일까
+
+Windows 정식판 1.26.71.1, 로컬 생존, 실험 끔, 키보드와 마우스에서 확인했다. 클라이언트 1930×1094, GUI 480×266이다. 표의 Y는 채팅 스택 안에 있는 각 배경의 맨 위를 클라이언트 픽셀로 잰 값이다.
+
+| Windows UI | 종이 인형 설정 | 원래 좌표 행과 안내 행 Y | 행을 뺀 뒤의 플레이 일수 Y |
+| --- | --- | --- | --- |
+| 클래식 | 끔 | 0 | 0 |
+| 클래식 | 켬 | 206 | 206 |
+| 포켓 | 끔 | 132 | 132 |
+| 포켓 | 켬 | 337 | 337 |
+
+| 인형 설정 끔 | 웅크리는 중 | 키를 놓고 그림이 사라진 뒤 |
+| --- | --- | --- |
+| ![클래식에서 위로 올라간 안내](/img/rendering/veil/classic-off.png) | ![클래식에서 보이는 종이 인형](/img/rendering/veil/classic-active.png) | ![클래식에서 인형 자리만 비었다](/img/rendering/veil/classic-idle.png) |
+| ![포켓에서는 체력 아래부터 시작한다](/img/rendering/veil/pocket-off.png) | ![포켓에서 보이는 종이 인형](/img/rendering/veil/pocket-active.png) | ![포켓에서도 인형 자리만 비었다](/img/rendering/veil/pocket-idle.png) |
+
+**종이 인형 그림이 사라진 뒤에도 여백은 남았다.** 인형 설정을 끄거나 [`/hud @s hide paperdoll`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable)로 숨기면 여백이 사라졌다. 클래식에서 `/hud @s reset paperdoll`로 복원하자 안내 행도 다시 Y=206으로 내려갔다.
+
+팩 없이 짧은 좌표, 음수, 일곱 자리 좌표로 바꿀 때 배경 폭은 370, 418, 684픽셀이었다. 영어 안내 행은 세 조건에서 모두 410픽셀이었다. `map.position`의 앞부분을 `W` 60자로 늘리고 일곱 자리 좌표를 쓰면 원래 행의 폭은 1970픽셀로 화면보다 넓어졌다. 같은 번역을 넣은 안내 판의 폭은 계속 410픽셀이었다.
+
+#### 채팅 헤더도 따로 확인하기
+
+![채팅 좌표 영역에 들어간 고정 문구](/img/rendering/veil/chat.png)
+
+좌표 복사 UI를 켜면 `showcoordinates`를 꺼도 [채팅 헤더](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chat_screen.json#L899-L970)에 숫자 라벨이 남았다. HUD는 `#player_position_text`, 채팅은 `#coordinates_text`를 사용한다. 위의 마지막 파일은 좌표 드롭다운과 복사·붙여넣기 버튼을 유지하면서 채팅 숫자 라벨도 교체한다.
+
+**표시만 가린다.** 명령 응답, 메시지 본문, 다른 팩과 클립보드를 통한 좌표 노출을 막지 않는다. 모바일 기기, 터치, 게임패드, 원격 서버, 교육용 에이전트와 다른 HUD 팩을 함께 쓰는 조건은 미확인이다. [실측표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/veil.json) · [표시 조건과 문자열 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/veil.md)
 
 ## HUD 래퍼와 폼 제목 제외
 

@@ -5,7 +5,7 @@ import {inflateSync} from 'node:zlib';
 import {pixel} from './flame.mjs';
 
 // Same PNG prediction rules as the Facets crop reader, for rectangular regions.
-function decode(path) {
+export function decode(path) {
   const png=readFileSync(path);
   if(png.toString('hex',0,8)!=='89504e470d0a1a0a'||png.toString('hex',24,29)!=='0806000000')
     throw Error('Expected a non-interlaced 8-bit RGBA PNG');

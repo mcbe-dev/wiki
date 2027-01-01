@@ -11,6 +11,7 @@ sources:
   - mcbejsonuimasterai
   - repo-testpack
   - bedrock-samples
+  - ms-learn
   - repo-multiselect
   - netease-mcdocs
   - bedrock-wiki
@@ -161,6 +162,50 @@ This technique controls a pack's label. It does not force the vanilla tooltip to
 - **[HOST-29]** Chat channel: if you place one more `chat_item_factory` with the same name as the vanilla HUD chat in my layer, a second list is created from the same chat data. Hide my messages in **two places**: `messages_text` of the chat screen `chat_screen.json`, and the HUD's `chat_grid_item` (the chat lines over the screen). `{working pack, code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): NB-762 (Windows 1.26.70.3), NB-841 (Windows 1.26.70.3), measured: jui70-kc-5 (Windows 1.26.70.3, 2026-12-12))
 - **[HOST-30]** The HUD actionbar control is created by `hud_actionbar_text_factory` and receives its text through the variable `$actionbar_text`. If you put in `root_panel` a second factory named `hud_actionbar_text_factory` (`"control_ids": { "hud_actionbar_text": "hud_actionbar_text@myns.definition" }`), when an actionbar is sent my control is created along with the vanilla actionbar, and the label inside receives `$actionbar_text` as is. `{vanilla, measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): VN hud_screen.json:2143-2160 and 3406, TP, NB-850 (Windows 1.26.70.3), NB-762 (Windows 1.26.70.3))
 - **[HOST-31]** In 1.26.50 the HUD subtitle changed to `subtitle_container_factory`. Recheck HUD modifications that depended on the subtitle position. The Windows 1.26.70.3 HUD controller requests `subtitle_container_factory` with `control_id: subtitle_container` and `$subtitle_anchor`, `$subtitle_offset`, `$subtitle_panel_anchor` (`top_right` and 50 or `bottom_right` and -50 depending on a setting value), and requests subtitle lines from `subtitle_item_factory` with `control_id: subtitle_item`. In a Windows 1.26.70.3 measurement with subtitles not turned on, this request had already arrived when the HUD opened, and my same-named factory also received a child named `subtitle_container` that read `top_right`, `top_right` and offset y 50. `{vanilla, code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): VN hud_screen.json:3340, NB-419, NB-761, NB-762 (Windows 1.26.70.3), measured: jui70-kc3-3 (Windows 1.26.70.3, 2026-12-12))
+
+### Veil
+
+To hide the coordinates, change the coordinate row in the [vertical HUD stack](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L3491-L3547). Choose one RP from the [Veil sources and build instructions](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/veil). Both versions work without a behavior pack or scripts.
+
+| Remove the row with `Veil.mcpack` | Replace its contents with `VeilBadge.mcpack` |
+| --- | --- |
+| ![Days played moves into the first row](/img/rendering/veil/quiet.png) | ![A fixed message occupies the row above Days played](/img/rendering/veil/badge.png) |
+
+The first version omits `root_panel/chat_stack/player_position`. Days played and chat move up to fill the gap. The second version replaces the child array of the [original position control](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/hud_screen.json#L873-L912). It drops the label reading the numbers and retains the parent's `#player_position_visible` condition. Turning off the [world rule](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable) `showcoordinates` also hid the message.
+
+import Veil from '@site/src/examples/Veil.mdx';
+
+<Veil />
+
+Add `veil.hidden=Coordinates hidden` to `texts/en_US.lang` and `veil.hidden=좌표 숨김` to `texts/ko_KR.lang`. The chat header uses the same translations. Reopening the same world in Korean showed the localized [HUD message](/img/rendering/veil/badge-ko.png) and [chat message](/img/rendering/veil/chat-ko.png). Reopening it with the badge pack disabled brought both number labels back.
+
+#### Does the row move after the paper doll fades?
+
+These measurements used Windows retail 1.26.71.1, a local Survival world, experiments off, keyboard and mouse. The client was 1930×1094 with a 480×266 GUI. Each Y value is the top of a row background in client pixels.
+
+| Windows UI | Paper doll setting | Original position and replacement row Y | Days played Y after removing the row |
+| --- | --- | --- | --- |
+| Classic | Off | 0 | 0 |
+| Classic | On | 206 | 206 |
+| Pocket | Off | 132 | 132 |
+| Pocket | On | 337 | 337 |
+
+| Disabled in settings | Sneaking | After letting go and waiting for the figure to disappear |
+| --- | --- | --- |
+| ![The row moves up in Classic](/img/rendering/veil/classic-off.png) | ![Visible paper doll in Classic](/img/rendering/veil/classic-active.png) | ![An empty space remains in Classic](/img/rendering/veil/classic-idle.png) |
+| ![The row starts below health in Pocket](/img/rendering/veil/pocket-off.png) | ![Visible paper doll in Pocket](/img/rendering/veil/pocket-active.png) | ![An empty space remains in Pocket](/img/rendering/veil/pocket-idle.png) |
+
+**The padding remained after the figure faded.** Disabling the paper doll in settings or running [`/hud @s hide paperdoll`](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/hud?view=minecraft-bedrock-stable) removed the padding. In Classic, `/hud @s reset paperdoll` returned the badge to Y=206.
+
+With no pack, the background was 370, 418 and 684 pixels wide for short, negative and seven-digit coordinates. The English badge stayed at 410 pixels in all three cases. With a 60-character `W` prefix in `map.position` and seven-digit coordinates, the stock row reached 1970 pixels and exceeded the screen width. Under the same translation override the badge stayed at 410 pixels.
+
+#### Check the chat header separately
+
+![Fixed message in the chat coordinate field](/img/rendering/veil/chat.png)
+
+With coordinate copying enabled, the [chat header](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chat_screen.json#L899-L970) retained the number label even with `showcoordinates` off. The HUD reads `#player_position_text`. Chat reads `#coordinates_text`. The last file above replaces that separate label and leaves the dropdown, copy and paste controls in place.
+
+**This only changes what is drawn.** It does not prevent exposure through command output, chat messages, other packs or the clipboard. Mobile devices, touch, controllers, remote servers, Education agents and other HUD overrides remain untested. [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/veil.json) · [Visibility checks and text paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/veil.md)
 
 ## HUD wrapper and form title exclusion
 
