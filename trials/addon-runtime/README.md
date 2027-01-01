@@ -50,6 +50,10 @@
 
 [Windspire](windspire/README.md)에서 카메라를 기준으로 풍차를 네 단계로 표시하고 경계 양쪽을 왕복했다. [거리별 스크린샷 판독](results/windspire.json).
 
+## keyring
+
+[Keyring](keyring/README.md)으로 아이템 태그 해금과 제한 제작 규칙에서 증표로 여는 제작법을 대조했다. [월드별 기록](results/keyring.json).
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.

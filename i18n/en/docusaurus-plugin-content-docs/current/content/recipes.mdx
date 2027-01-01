@@ -68,16 +68,62 @@ The vanilla bread recipe (bedrock-samples, format 1.20.10) consists of `pattern:
 
 ### Recipe unlocking
 
-Since 1.20.10 the player unlocks recipes. The manifest `min_engine_version` must be 1.20.11 or higher (1.20.30 recommended). If a recipe is not visible, add `"unlock": { "context": "AlwaysUnlocked" }`. A format 1.20.10 or 1.26.70 recipe without `unlock` logs `1.20+ Recipes require unlock data` and is not registered (no crash) `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). Format 1.12 and 1.20.0 files load without `unlock`. There is a report that unlocking by tag was dropped (2026-10). The `unlock` array uses `{ "item": ..., "data": ...}` (unlocks when the inventory has that item) and `{ "context": ... }` (`AlwaysUnlocked`, `PlayerInWater`: when first entering water, `PlayerHasManyItems`: more than 10 items in the inventory). A crafting table uses `"unlock": {"context": "AlwaysUnlocked"}`.
+Since 1.20.10 the player unlocks recipes. The manifest `min_engine_version` must be 1.20.11 or higher (1.20.30 recommended). To make the recipe available from the start, add `"unlock": { "context": "AlwaysUnlocked" }`. A format 1.20.10 or 1.26.70 recipe without `unlock` logs `1.20+ Recipes require unlock data` and is not registered (no crash) `{measured}`(BDS 1.26.70.3 Linux, 2026-12-13). Format 1.12 and 1.20.0 files load without `unlock`.
 
-When the game rule `recipesunlock` is false, unlocking is not needed and the recipe book shows every recipe. To give and take recipes only with commands, keep `recipesunlock` true and use `dolimitedcrafting`. Automatic unlocking is said to be controlled by `dolimitedcrafting`, not `recipesunlock`. With this arrangement players cannot both unlock recipes by themselves and be limited to the recipes they unlocked. The related bug MCPE-186699 is reported as fixed (2026-12-24). `{single report}`
+The [recipe introduction](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking) distinguishes an array of item discoveries from an object describing a context. An item can include `data` to identify a variant. Contexts include `AlwaysUnlocked`, `PlayerInWater` for the first time in water, and `PlayerHasManyItems` for more than ten items. The crafting table example uses `"unlock": {"context": "AlwaysUnlocked"}`.
+
+A report says that disabling `recipesunlock` shows all recipes in the book and that MCPE-186699 was fixed (2026-12-24). `{single report}` The tests below track individual grants and actual crafting separately from the complete contents of the book.
+
+import Keyring from '@site/src/examples/Keyring.mdx';
+import KeyringIds from '@site/src/examples/KeyringIds.mdx';
+
+### Keyring
+
+**Let any one of several items teach the same recipe.** Give each item `"minecraft:tags": {"tags": ["keyring:trail"]}` in its `components`, then name that tag once in the recipe's `unlock` array. Here a trail token teaches a player how to bind paper and leather into a book. The player keeps the token. See the [item tag definition](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_tags?view=minecraft-bedrock-stable).
+
+<Keyring />
+
+A report from October 2026 said tag unlocks had been dropped. They worked in local Survival on Windows release 1.26.71.1. Two separate test recipes used the same unlock tag with file formats 1.20.10 and 1.26.70. Both ran in a pack requiring engine 1.26.70.
+
+| Item acquired | Tag check | Result |
+| --- | --- | --- |
+| Either trail token | The item has `keyring:trail`. | Both formats unlocked. |
+| The shelf as an inventory item | Only the default block permutation has `keyring:trail`. | Both stayed locked. Explicit item IDs worked. |
+| Oak planks | The stack has `minecraft:planks`. | Both the planks tag and the oak item ID unlocked recipes. |
+
+**To include blocks in one group**, run [the converter](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/expand.mjs) at build time. `node trials/addon-runtime/keyring/expand.mjs PATH_TO_BP keyring:trail` reads top-level tags in that pack's item and block definitions. Copy its `unlock` field into the recipe and regenerate it when group membership changes. Any one of these three IDs suffices. The converter skips tags defined only in permutations and does not read other packs.
+
+<KeyringIds />
+
+#### Learning a recipe and allowing a craft
+
+With `doLimitedCrafting` off, manually placing paper and a stick let the player make a cookie before learning the test recipe. Taking the cookie unlocked it. To require prior learning, enable both [game rules](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/gamerules?view=minecraft-bedrock-stable) and arrange grants per player.
+
+| `recipesUnlock` | `doLimitedCrafting` | Conditional recipes learned upon receiving the amber token |
+| --- | --- | --- |
+| On or off | Off | Four in each run |
+| On or off | On | Zero in each run |
+
+These counts use player unlock updates and the success counts of `recipe take`. The tests did not count every entry shown in the book. With limited crafting on, laying out the ingredients left the result slot empty. The [command](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/recipe?view=minecraft-bedrock-stable) `recipe give @s keyring:tag` succeeded while the grid was open. The slot stayed empty until the player **moved the stick to another cell**. The cookie then appeared and could be taken.
+
+![No result for the locked recipe with limited crafting on](/img/design/addon-runtime/keyring/fixedLocked.png)
+![Moving the stick after a grant reveals the cookie](/img/design/addon-runtime/keyring/movedGrant.png)
+
+#### Try the two modes
+
+- **Ordinary world.** Use the script-free `Keyring` pack. Craft a shelf from a stick and a brick to learn the name tag recipe (paper and string). Combine a stick with a gold nugget or lapis lazuli for a trail token to learn the book recipe (paper and leather) as well. Each recipe takes one of each ingredient in the 2×2 grid.
+- **Both rules enabled.** Use `KeyringLimited` on its own. Lapis unlocked the blue token recipe. Moving the crafted token into the inventory taught the book and name tag. Revoking the book and rejoining with the token restored the recipe. The [grant script](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/grant.js) covers only five recipes. If you limit crafting across a world, players will need another way to learn vanilla recipes too.
+
+![The book and name tag recipes after taking the token](/img/design/addon-runtime/keyring/tokenTaken.png)
+
+Classic UI, keyboard and mouse, commands enabled, experiments off and one behavior pack per world. The limited and lab variants used stable `@minecraft/server` 2.12.0. Mobile, multiplayer, worlds with commands off and combinations with other packs remain untested. [Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/keyring) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/keyring.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/keyring.md)
 
 ## 3. Rules and limits (community reports)
 
 - Only shaped recipes can give back container items. A shapeless recipe cannot give several results. Stonecutter recipes are shapeless, so they cannot give leftover items or several results. There is no ingredient `count`. A creative-only recipe is impossible. Several recipes can output the same item. Potions are specified by data value. For crafting by wood type, use the item tag (`minecraft:logs`) rather than scripts. There is a web recipe generator tool (set to Bedrock 1.21).
 - Vanilla item IDs that cause problems (matched down to variants when in the ingredient position): anvil, bucket (milk, lava, powder snow, fish, water buckets), coal (charcoal), cobblestone_wall (all walls), dirt (coarse dirt), prismarine, purpur_block, quartz_block, red_sandstone, sand (red sand), sandstone, sponge (wet sponge), stone (granite/diorite/andesite and polished ones), tnt (underwater TNT). Append `:0` as in `"minecraft:stone:0"`. A regex for checking is `"(?:minecraft:)?(?:anvil|bucket|coal|cobblestone_wall|dirt|prismarine|purpur_block|quartz_block|red_sandstone|sand|sandstone|sponge|stone|tnt)(?!:0)"`.
 - Overriding a vanilla recipe needs the same `description.identifier` (for example `minecraft:bread`) and valid content, and an empty file does nothing. There was a suggestion to set the result to `minecraft:air` with count 0. One user could override bread only in another add-on (cache suspected: raise the manifest version or use a new world). The root cause was not found.
-- No way was found to hide a recipe from the recipe book while keeping it craftable (ideas are an unlock item or a custom crafting table tag). Using several crafting tags on a custom crafting block can make recipes invisible (MCPE-240719).
+- Keeping a recipe hidden permanently while allowing manual crafting remains unconfirmed. [Keyring](#keyring) unlocked the recipe after the first manual craft. Using several crafting tags on a custom crafting block can make recipes invisible (MCPE-240719).
 - For a custom crafting table, match the block's `"minecraft:crafting_table": {"crafting_tags": ["ns:tag"], "table_name": "..."}` with the recipe's `"tags": ["ns:tag"]`. A recipe that looks locked is fixed with the `AlwaysUnlocked` unlock context, and this component is a stable release feature as of 2026-08.
 - Vanilla recipes are overridden with the same file name (for example `torch.json`) and the same identifier. There is a report that when the same recipe is duplicated, vanilla registers first and wins.
 - A prefilled book cannot be a recipe result, so hand it out with a loot table. There is no generic tag that groups all slabs. The unlocking rules are in the [MS Learn recipe introduction](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking).

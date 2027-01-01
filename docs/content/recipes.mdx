@@ -68,16 +68,62 @@ import ToolWear from '@site/src/examples/ToolWear.mdx';
 
 ### 레시피 해금
 
-1.20.10 이후 플레이어가 레시피를 해금한다. manifest의 `min_engine_version`이 1.20.11 이상(1.20.30 권장)이어야 한다. 레시피가 보이지 않으면 `"unlock": { "context": "AlwaysUnlocked" }`를 넣는다. format 1.20.10과 1.26.70 레시피에서 `unlock`을 빼면 `1.20+ Recipes require unlock data`가 로그에 남고 레시피가 등록되지 않는다(크래시는 없었다) `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13). format 1.12와 1.20.0 파일은 `unlock` 없이도 로드된다. 태그로 해금하는 기능은 폐기됐다는 보고가 있다(2026-10). `unlock` 배열은 `{ "item": ..., "data": ...}`(인벤토리에 그 아이템이 있으면 해금)와 `{ "context": ... }`(`AlwaysUnlocked`, `PlayerInWater`: 처음 물에 들어갈 때, `PlayerHasManyItems`: 인벤토리에 10개 넘는 아이템)를 쓴다. 제작대는 `"unlock": {"context": "AlwaysUnlocked"}`다.
+1.20.10 이후 플레이어가 레시피를 해금한다. manifest의 `min_engine_version`이 1.20.11 이상(1.20.30 권장)이어야 한다. 처음부터 해금하려면 `"unlock": { "context": "AlwaysUnlocked" }`를 넣는다. format 1.20.10과 1.26.70 레시피에서 `unlock`을 빼면 `1.20+ Recipes require unlock data`가 로그에 남고 레시피가 등록되지 않는다(크래시는 없었다) `{실측}`(BDS 1.26.70.3 Linux, 2026-12-13). format 1.12와 1.20.0 파일은 `unlock` 없이도 로드된다.
 
-게임규칙 `recipesunlock`이 false이면 해금이 필요 없어져 레시피 책에 모든 레시피가 나온다. 명령으로만 레시피를 주고 빼려면 `recipesunlock`을 true로 두고 `dolimitedcrafting`을 쓴다. 자동 해금은 `recipesunlock`이 아니라 `dolimitedcrafting`이 정한다고 한다. 이 구성으로는 플레이어가 스스로 해금하면서 해금한 레시피만 제작하게 할 수 없다. 관련 버그 MCPE-186699는 고쳐졌다는 보고가 있다(2026-12-24). `{단일 보고}`
+[레시피 소개](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking)는 아이템을 얻었을 때 쓰는 배열과 상황을 지정하는 객체를 구분한다. 아이템에 `data`로 종류를 지정할 수 있다. 상황에는 항상 해금하는 `AlwaysUnlocked`, 처음 물에 들어갈 때의 `PlayerInWater`, 아이템을 10개 넘게 가진 때의 `PlayerHasManyItems`가 있다. 제작대 예제는 `"unlock": {"context": "AlwaysUnlocked"}`다.
+
+`recipesunlock`을 끄면 책에 모든 레시피가 보이고 MCPE-186699가 수정됐다는 보고가 있다(2026-12-24). `{단일 보고}` 아래에서는 책의 전체 목록과 별개로 개별 조합의 지급과 실제 제작을 비교했다.
+
+import Keyring from '@site/src/examples/Keyring.mdx';
+import KeyringIds from '@site/src/examples/KeyringIds.mdx';
+
+### Keyring
+
+**여러 아이템 중 하나를 얻었을 때 같은 레시피를 열려면** 각 아이템의 `components`에 `"minecraft:tags": {"tags": ["keyring:trail"]}`를 넣고 레시피의 `unlock` 배열에 그 태그를 한 번만 적는다. 예를 들어 여행 증표를 얻으면 종이와 가죽으로 책을 만드는 조합을 배운다. 증표는 재료로 쓰지 않는다. [아이템 태그 정의](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_tags?view=minecraft-bedrock-stable)
+
+<Keyring />
+
+2026년 10월에는 태그 해금이 폐기됐다는 보고가 있었다. Windows 정식판 1.26.71.1 로컬 서바이벌에서는 아이템 태그로 해금됐다. 해금 태그가 같은 시험 조합 두 개의 `format_version`은 각각 1.20.10과 1.26.70이다. 행동 팩의 최소 엔진은 두 경우 모두 1.26.70이다.
+
+| 획득한 물건 | 인벤토리에서 검사한 태그 | 태그 해금 결과 |
+| --- | --- | --- |
+| 증표 두 종 중 하나 | `keyring:trail` 있음 | 두 형식 모두 해금 |
+| 진열대 블록 아이템 | 기본 블록에는 `keyring:trail`이 있지만 아이템에는 없음 | 두 형식 모두 잠김. `item`으로 지정한 조합은 해금 |
+| 참나무 판자 | 아이템에 `minecraft:planks` 있음 | `minecraft:planks` 조건과 판자 ID 조건 모두 해금 |
+
+**블록까지 한 그룹으로 관리하려면** [변환기](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/expand.mjs)를 빌드할 때 실행한다. `node trials/addon-runtime/keyring/expand.mjs PATH_TO_BP keyring:trail`은 해당 팩의 아이템과 블록 정의에서 최상위 태그를 읽어 다음과 같이 출력한다. 레시피에 `unlock`을 넣고 태그 구성이 바뀔 때 다시 생성한다. 아래 세 ID 중 하나만 얻어도 된다. 순열에만 있는 태그와 다른 팩의 정의는 읽지 않는다.
+
+<KeyringIds />
+
+#### 해금과 제작 허용
+
+`doLimitedCrafting`을 끄면 종이와 막대기를 직접 배치해 배운 적 없는 쿠키 조합도 제작할 수 있었다. 결과를 가져간 뒤 조합이 해금됐다. 배워야만 만들 수 있게 설정하려면 두 [게임 규칙](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/gamerules?view=minecraft-bedrock-stable)을 모두 켜고 플레이어별 지급 경로를 준비한다.
+
+| `recipesUnlock` | `doLimitedCrafting` | 증표 획득 직후 해금된 조건부 조합 수 |
+| --- | --- | --- |
+| 켬 또는 끔 | 끔 | 각각 4개 |
+| 켬 또는 끔 | 켬 | 각각 0개 |
+
+이 수치는 플레이어에게 등록된 상태를 `recipe take`의 성공 수와 수신한 변경 목록으로 확인한 값이다. 레시피 책에 보이는 개수를 세지 않았다. 제한을 켜고 제작 칸에 재료를 넣으면 결과가 비었다. 이 상태에서 [명령](https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/recipe?view=minecraft-bedrock-stable) `recipe give @s keyring:tag`가 성공해도 바로 바뀌지 않았다. **막대기를 다른 칸으로 옮기니** 쿠키가 나타나 가져올 수 있었다.
+
+![제작을 제한하고 아직 권한이 없는 상태](/img/design/addon-runtime/keyring/fixedLocked.png)
+![지급 후 막대기를 옮겨 나타난 쿠키](/img/design/addon-runtime/keyring/movedGrant.png)
+
+#### 직접 써 보기
+
+- **일반 월드**에서는 스크립트가 없는 `Keyring`을 쓴다. 막대기와 벽돌로 만든 진열대를 얻으면 이름표 조합(종이와 실)을 배운다. 막대기와 금 조각 또는 청금석으로 증표를 만들면 책 조합(종이와 가죽)도 배운다. 모두 재료 하나씩을 2×2 칸에 놓으면 된다.
+- **두 규칙을 켠 월드**에서는 `KeyringLimited` 한 팩을 쓴다. 청금석으로 증표 조합을 열고, 만든 증표를 인벤토리에 넣으니 책과 이름표를 배웠다. 증표를 보유한 채 책 조합을 회수하고 다시 입장하자 책 조합이 재지급됐다. [지급 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/keyring/grant.js)는 이 팩의 조합 다섯 개만 다룬다. 월드 전체에 제한을 걸면 바닐라 조합을 배우는 방법도 따로 마련해야 한다.
+
+![증표를 가져간 뒤 나타난 책과 이름표 조합](/img/design/addon-runtime/keyring/tokenTaken.png)
+
+클래식 UI, 키보드와 마우스, 명령 허용, 실험 기능 끔, 월드마다 행동 팩 하나. 제한판과 실험판은 안정판 `@minecraft/server` 2.12.0을 썼다. 모바일, 멀티플레이, 명령을 끈 월드, 다른 팩과의 조합은 확인하지 않았다. [빌드와 재현](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/keyring) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/keyring.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/keyring.md)
 
 ## 3. 규칙과 제한 (커뮤니티 보고)
 
 - 컨테이너 아이템을 돌려주는 것은 shaped 레시피만 된다. shapeless는 결과 여러 개를 줄 수 없다. 석재 절단기 레시피는 shapeless이므로 남는 아이템이나 결과 여러 개를 줄 수 없다. 재료 `count`는 없다. 크리에이티브 전용 레시피는 불가능하다. 여러 레시피가 같은 아이템을 출력할 수 있다. 물약은 데이터 값으로 지정한다. 나무 종류별 제작에는 스크립트가 아니라 아이템 태그(`minecraft:logs`)를 쓴다. 웹 도구로 레시피 생성기(Bedrock 1.21로 설정)가 있다.
 - 문제가 되는 바닐라 아이템 ID(재료 위치에서 변형까지 매칭됨): anvil, bucket(우유, 용암, 가루눈, 물고기, 물 양동이), coal(목탄), cobblestone_wall(모든 벽), dirt(거친 흙), prismarine, purpur_block, quartz_block, red_sandstone, sand(붉은 모래), sandstone, sponge(젖은 스펀지), stone(화강암/섬록암/안산암과 매끄러운 것), tnt(수중 TNT). `"minecraft:stone:0"`처럼 `:0`을 붙인다. 점검용 정규식은 `"(?:minecraft:)?(?:anvil|bucket|coal|cobblestone_wall|dirt|prismarine|purpur_block|quartz_block|red_sandstone|sand|sandstone|sponge|stone|tnt)(?!:0)"`다.
 - 바닐라 레시피 덮어쓰기는 같은 `description.identifier`(예 `minecraft:bread`)와 유효한 내용이 필요하고 빈 파일은 아무 일도 하지 않는다. 결과를 `minecraft:air` count 0으로 두라는 제안이 있었다. 한 사용자는 다른 애드온에서만 빵을 덮어쓸 수 있었다(캐시 의심, manifest 버전을 올리거나 새 월드). 근본 원인은 밝혀지지 않았다.
-- 레시피 책에서 숨기되 제작은 가능하게 하는 방법은 찾지 못했다(아이디어는 해금 아이템이나 커스텀 제작대 태그). 커스텀 제작 블록에서 제작 태그 여러 개를 쓰면 레시피가 보이지 않을 수 있다(MCPE-240719).
+- 레시피를 책에서 계속 숨기고 직접 제작만 허용하는 방법은 미확인이다. [Keyring](#keyring)에서는 잠긴 채로 처음 만든 직후 조합을 배웠다. 커스텀 제작 블록에서 제작 태그 여러 개를 쓰면 레시피가 보이지 않을 수 있다(MCPE-240719).
 - 커스텀 제작대는 블록의 `"minecraft:crafting_table": {"crafting_tags": ["ns:tag"], "table_name": "..."}`와 레시피의 `"tags": ["ns:tag"]`를 맞춘다. 잠겨 보이는 레시피는 `AlwaysUnlocked` unlock context로 해결하며 이 컴포넌트는 2026-08 기준 안정판이다.
 - 바닐라 레시피는 같은 파일 이름(예: `torch.json`)과 같은 식별자로 덮어쓴다. 같은 레시피가 중복되면 바닐라가 먼저 등록되어 이긴다는 보고가 있다.
 - 미리 채운 책은 레시피 결과가 될 수 없어 루트 테이블로 지급한다. 모든 슬랩을 묶는 범용 태그는 없다. 해금 규칙은 [MS Learn 레시피 소개](https://learn.microsoft.com/en-us/minecraft/creator/documents/recipeintroduction?view=minecraft-bedrock-stable#recipe-unlocking)에 있다.
