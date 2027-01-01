@@ -44,6 +44,16 @@ Windows 1.26.70.3에서 마법이 부여되지 않은 `handpositive:cyan_grip` 1
 - 어태처블이나 1인칭 모델에 플레이어 팔을 넣으려면 팔 지오메트리에 기본 텍스처 `textures/entity/steve`를 준다. 실행 중에 플레이어 스킨으로 바뀌므로 팔 지오메트리의 UV가 스킨 배치와 맞아야 한다.
 - 들고 있는 모델(32x32 돌출 창)이 팔을 따라 움직이지 않고 1인칭에서 보이지 않을 때, item slot 대신 `rightItem`에 바인딩하라는 답이 있다 `{단일 보고}`.
 
+### 3D 아이템을 든 1인칭 팔 보이기
+
+어태처블 아이템을 들면 1인칭에서 팔이 사라진다. 플레이어의 1인칭 렌더 컨트롤러(`controller.render.player.first_person`)에서 팔의 `part_visibility` 조건에 아이템 조건을 더하면 팔이 보인다 `{커뮤니티 확인}`(2026-08).
+
+- 아이템에 `minecraft:tags`로 태그를 달고 `rightArm`, `rightSleeve`, `leftArm`, `leftSleeve`의 기존 조건 뒤에 `|| query.equipped_item_any_tag('slot.weapon.mainhand', 'ns:show_arms')`를 붙인다. 소매를 빼면 스킨의 겉옷 층이 보이지 않는다. 태그를 쓰면 아이템이 늘어도 컨트롤러를 다시 고치지 않는다.
+- 팔 자세는 `variable.is_first_person`과 같은 태그 조건에서만 도는 플레이어 애니메이션으로 맞춘다. 한 예는 `rightarm`에 회전 `[0, 50, 70]`, 위치 `[2, 6.5, -3.5]`를 썼다. 공격 애니메이션을 따로 만들지 않으면 휘두름이 어색하다 `{단일 보고}`(2026-08).
+- 들고 있는 모델이 숨 쉬듯 흔들리는 것은 플레이어 루트 애니메이션 컨트롤러의 `first_person_breathing_bob` 때문이다. 그 항목을 `{ "first_person_breathing_bob": "!query.equipped_item_all_tags('slot.weapon.mainhand', 'ns:show_arms')" }`로 바꾸면 해당 아이템에서만 멈춘다 `{커뮤니티 확인}`(2026-08).
+
+플레이어 파일을 덮어쓰므로 [스킨을 유지하면서 플레이어 고치기](./models-and-geometry.mdx#editing-the-player-while-keeping-skins)의 조건을 함께 지킨다.
+
 ## 큐브 수와 texture mesh
 
 - 큐브가 수백 개면 렉이 걸리거나 손을 따라가지 않는다. `texture_meshes` 본(`texture`는 `default`, `position`, `rotation`, `local_pivot`, `scale`, 포맷 1.16.0)으로 바꾼다.
@@ -420,6 +430,14 @@ Windows 정식판 1.26.71.1 로컬 크리에이티브에서 실험 기능을 끄
 
 - `controller.render.armor`는 옛것이다. `controller.render.armor.v2`(인간형 몹)와 `controller.render.armor.player`(플레이어, 별도 파일 필요)를 쓴다.
 - 갑옷 지오메트리는 `models/entity/`에 두고 렌더 컨트롤러 part visibility가 각 본을 켜야 한다. 애니메이션 갑옷은 `.player` 식별자를 가진 어태처블에 애니메이션을 추가한다.
+- 염색되는 커스텀 갑옷은 어태처블에 `armor_leather`와 `armor_leather_enchanted` 머티리얼, `controller.render.armor`를 쓰고 `parent_setup`에서 `q.armor_color_slot(칸, 채널)`을 `v.color`에 넣는다. 아래는 투구(칸 0)의 `scripts`다 `{단일 보고}`(2026-06).
+
+```json
+"scripts": {
+  "parent_setup": "variable.helmet_layer_visible = 0.0; v.color.r = q.armor_color_slot(0, 0); v.color.g = q.armor_color_slot(0, 1); v.color.b = q.armor_color_slot(0, 2); v.color.a = 1;"
+}
+```
+
 - 갑옷 어태처블(포맷 1.21.130)의 빈 `pre_animation: []`이 오류를 내서 지우자 해결됐다.
 - 일부 스킨에서 커스텀 갑옷 팔 본이 따라오지 않는 문제에 폴더 이름 변경이 제안됐다 `{미검증}`.
 - 몹에 갑옷·아이템을 렌더링하려면 클라이언트 엔티티에 정확히 `"enable_attachables": true`가 있어야 한다. 철자가 틀리면 엔티티가 투명해진다. 손에 든 것과 입은 것 두 지오메트리가 겹치면 렌더 컨트롤러 조건과 쿼리로 고친다.

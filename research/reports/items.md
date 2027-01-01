@@ -25,7 +25,7 @@ Windows 1.26.71.1의 추가 8개 월드에서 경로가 같아도 이름이 다�
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 1 |
-| 커뮤니티 언급 | 35 |
+| 커뮤니티 언급 | 40 |
 | 추론 표기 | 1 |
 | 실측과 버전 언급 | 52 |
 | 실측과 환경 언급 | 44 |
@@ -47,8 +47,8 @@ Windows 1.26.71.1의 추가 8개 월드에서 경로가 같아도 이름이 다�
 
 괄호 안은 해당 본문 행 번호다. 이미 해소된 과거 보고나 범위 제한도 포함한다.
 
-- content/items ([263](../../docs/content/items.mdx#L263), [271](../../docs/content/items.mdx#L271), [330](../../docs/content/items.mdx#L330), [340](../../docs/content/items.mdx#L340), [458](../../docs/content/items.mdx#L458), [483](../../docs/content/items.mdx#L483), [506](../../docs/content/items.mdx#L506), [512](../../docs/content/items.mdx#L512), [520](../../docs/content/items.mdx#L520), [538](../../docs/content/items.mdx#L538), [551](../../docs/content/items.mdx#L551), [552](../../docs/content/items.mdx#L552), [593](../../docs/content/items.mdx#L593), [634](../../docs/content/items.mdx#L634), [640](../../docs/content/items.mdx#L640), [650](../../docs/content/items.mdx#L650), [660](../../docs/content/items.mdx#L660), [706](../../docs/content/items.mdx#L706), [739](../../docs/content/items.mdx#L739), [806](../../docs/content/items.mdx#L806), [816](../../docs/content/items.mdx#L816), [839](../../docs/content/items.mdx#L839))
-- content/loot-and-trading ([229](../../docs/content/loot-and-trading.mdx#L229), [243](../../docs/content/loot-and-trading.mdx#L243), [259](../../docs/content/loot-and-trading.mdx#L259), [273](../../docs/content/loot-and-trading.mdx#L273), [290](../../docs/content/loot-and-trading.mdx#L290), [295](../../docs/content/loot-and-trading.mdx#L295), [298](../../docs/content/loot-and-trading.mdx#L298), [309](../../docs/content/loot-and-trading.mdx#L309), [311](../../docs/content/loot-and-trading.mdx#L311))
+- content/items ([263](../../docs/content/items.mdx#L263), [272](../../docs/content/items.mdx#L272), [331](../../docs/content/items.mdx#L331), [341](../../docs/content/items.mdx#L341), [460](../../docs/content/items.mdx#L460), [485](../../docs/content/items.mdx#L485), [508](../../docs/content/items.mdx#L508), [514](../../docs/content/items.mdx#L514), [522](../../docs/content/items.mdx#L522), [540](../../docs/content/items.mdx#L540), [553](../../docs/content/items.mdx#L553), [554](../../docs/content/items.mdx#L554), [595](../../docs/content/items.mdx#L595), [636](../../docs/content/items.mdx#L636), [642](../../docs/content/items.mdx#L642), [652](../../docs/content/items.mdx#L652), [662](../../docs/content/items.mdx#L662), [708](../../docs/content/items.mdx#L708), [743](../../docs/content/items.mdx#L743), [810](../../docs/content/items.mdx#L810), [820](../../docs/content/items.mdx#L820), [843](../../docs/content/items.mdx#L843))
+- content/loot-and-trading ([230](../../docs/content/loot-and-trading.mdx#L230), [244](../../docs/content/loot-and-trading.mdx#L244), [260](../../docs/content/loot-and-trading.mdx#L260), [274](../../docs/content/loot-and-trading.mdx#L274), [291](../../docs/content/loot-and-trading.mdx#L291), [296](../../docs/content/loot-and-trading.mdx#L296), [299](../../docs/content/loot-and-trading.mdx#L299), [310](../../docs/content/loot-and-trading.mdx#L310), [312](../../docs/content/loot-and-trading.mdx#L312))
 - content/recipes ([66](../../docs/content/recipes.mdx#L66), [119](../../docs/content/recipes.mdx#L119), [126](../../docs/content/recipes.mdx#L126), [163](../../docs/content/recipes.mdx#L163), [184](../../docs/content/recipes.mdx#L184), [223](../../docs/content/recipes.mdx#L223), [243](../../docs/content/recipes.mdx#L243), [258](../../docs/content/recipes.mdx#L258), [292](../../docs/content/recipes.mdx#L292))
 - design/item-aux-id ([109](../../docs/design/item-aux-id.mdx#L109), [147](../../docs/design/item-aux-id.mdx#L147), [238](../../docs/design/item-aux-id.mdx#L238))
 - guides/custom-items-3d ([32](../../docs/guides/custom-items-3d.mdx#L32), [310](../../docs/guides/custom-items-3d.mdx#L310), [329](../../docs/guides/custom-items-3d.mdx#L329))

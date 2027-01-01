@@ -279,7 +279,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **빌드 전용 npm 패키지**: `deno.json`에 넣는다(게임 스크립트가 import하지 않으면 번들에 들어가지 않는다).
 - **실행 순서**: 컴파일은 알파벳 순서다. `executionOrder` MAP 속성(1.3.0, 2026-09-14)이 `prioritized_systems`를 대체한다.
 - **버전 이력**: 1.1.1(2026-06-05, 병렬 읽기, 약 15% 빠름), 1.2.0(Deno 2.6+에서 `deno.json` 상대 import 수정), 1.3.0(`executionOrder`). config에 `"version": "<commit sha>"`로 고정할 수 있다.
-- **예시**: git 버전을 scope에 넣는 `Deno.Command("git", {args:["describe","--tags","--always","--abbrev=0"], cwd: Deno.env.get("ROOT_DIR")})`. `**/*.lang`을 `RP/texts/`에 `onConflict: "appendEnd"`로 붙인다. `__unpack__`과 `::` 표현식으로 terrain_texture 변형을 만든다. map 화살표 안의 `{i}`는 `({i})`로 쓴다.
+- **예시**: git 버전을 scope에 넣는 `Deno.Command("git", {args:["describe","--tags","--always","--abbrev=0"], cwd: Deno.env.get("ROOT_DIR")})`. `**/*.lang`을 `RP/texts/`에 `onConflict: "appendEnd"`로 붙인다. `__unpack__`과 `::` 표현식으로 terrain_texture 변형을 만든다. map 화살표 안의 `{i}`는 `({i})`로 쓴다. 설정 스크립트가 든 시작 템플릿: `https://github.com/Kaim-Ru/ModulerMCTemplate`.
 - **System Template와 Lantern 비교**: System Template(지금의 ModularMC)는 필터가 필요한 대신, 하나의 "것"을 무엇으로 구성할지 정의하고, 파일 하나에서 여러 파일을 만들고, `sounds_definitions.json` 같은 파일을 쪼갤 수 있다.
 - **모듈별 출력 지정**: 각 모듈은 `_map.ts` 파일에 출력을 정의하거나, 파일 확장자로 대상을 정하는 `:autoMap` 키를 쓴다. System Template는 Python으로 된 이전 도구이며 스크립트 지원이 약하다.
 
@@ -363,6 +363,10 @@ world.beforeEvents.itemUse.subscribe((event) => {
     - 대응이 없는 것: CustomModelData는 아이템 ID를 따로 만들어 나누고, blockstate의 variant와 multipart는 퍼뮤테이션으로 옮기며, CTM(연결 텍스처)은 직접 대응이 없다. 블록은 16x16x16 큐브까지는 블록 큐브, 30x30x30 안은 커스텀 지오메트리이고, 그보다 크면 엔티티나 구조물로 돌린다. 이름 키는 `block.x.y`가 `tile.x:y.name`, `item.x.y`가 `item.x:y`가 된다.
     - ModelEngine의 특수 본(`hitbox`, `shadow`, `b_*`, `ob_*`, `mount`, `p_*`, 손 아이템과 이름표 본 등)과 ItemsAdder의 본 종류(`hitbox`, `mount`, `locator`, 손·모자 피벗 등)는 화면용 지오메트리에서 빼고 따로 보존한다. Geyser 대상이면 CustomModelData를 Geyser 커스텀 매핑(v2)에 연결한다.
 - **scriptup** (npm `@nano191225/scriptup`, github.com/Nano191225/scriptup): `scriptup new`, `build --release`, `build --watch --bundle`, `--lib`. npm 패키지는 번들해야 하고, Node 내장 모듈(fs, path, net)은 런타임에 없다. package.json 주변(깊이 3)을 훑어 manifest.json을 찾는다.
+- **mcutil** (npm `@tutinoko2048/mcutil`, `https://github.com/tutinoko2048/mcutil`): `mcutil pkg`가 `@minecraft/*` 패키지와 manifest 의존성을 함께 올리고 주석과 서식은 그대로 둔다. `mcutil pkg --latest stable-beta`는 질문 없이 실행된다. `create`와 `init`은 템플릿으로 팩을 시작하고, `link`는 팩을 개발 폴더에 심볼릭 링크로 잇는다(2026-12).
+- **`bkit` 명령을 쓰는 도구 두 개**: 명령 이름이 같으므로 둘을 함께 전역 설치하지 않는다.
+  - BedrockKit (npm `@bedrockkit/cli`, `https://github.com/kaaariyaaa/BedrockKit`): `init`, `build`, `package`, `sync`, `watch`와 Script API 의존성 관리를 대화형으로 한다. 2026-02-01 판부터 bun이 필요하다. `watch`는 시작한 뒤 파일을 한 번 고쳐야 복사를 시작한다 `{단일 보고}`(2026-01).
+  - bedrock-creator-kit (npm `bedrock-creator-kit`, `https://github.com/pon0807/bedrock-creator-kit`, beta v0.9.0, 2026-10): `bkit new`로 BP, RP, 스킨 팩 템플릿을 만들고 저장할 때 동기화하며 `.mcaddon`과 `.mcpack`으로 묶는다. Education판과 프리뷰, BDS도 대상으로 하고, Education에서 동작하지 않는 Script API 버전이면 경고한다. Windows와 Node.js 20 이상이 필요하다.
 - **ADDON-BASE** (`https://github.com/LeeTrongjNghiax/ADDON-BASE`): Marketplace식 가이드라인에 맞춘 제출 전 파이프라인이다. `your_namespace`를 치환하고, Gemini API 키로 en lang 파일을 다른 언어로 번역하고, 개발용 파일을 빼고, TypeScript를 `index.js` 하나로 번들·minify하고, dev/live 환경으로 복사한다.
 - **Localizator for MCBE (LFMC)** (`https://zanesu154-rgb.github.io/tianji-turn-addon/` , 소스 `https://github.com/zanesu154-rgb/tianji-turn-addon`): 스크립트, 명령, JSON UI, NPC 대화, 월드 데이터에 하드코딩된 플레이어용 문구를 뽑아 lang 키로 바꾸고 `.lang`을 생성하는 무료 오픈소스 브라우저 도구다. 중복 묶기, 바닐라 키 재사용, 이전 번역 가져오기를 지원하고 로컬에서 돈다.
 - **mcaddon-generator** (`https://github.com/AngrySalt/mcaddon-generator`): 터미널에서 .mcaddon을 만들고 패키징한다. Regolith보다 가볍다.
@@ -370,6 +374,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
 - **mcbe-mods/create**: `https://github.com/mcbe-mods/create` , 스캐폴더.
 - **MCX/mbler** (`https://github.com/RuanhoR/mcx-core` , `https://github.com/RuanhoR/mbler`): .mcx DSL, 자동 manifest, rolldown 빌드, .mcaddon 패키징, 타입 검사. 커뮤니티에서는 과하게 복잡하다는 평이다.
 - **Visual Bedrock** (`https://visualbedrock.com/`): Electron 기반 노드 비주얼 스크립팅 앱이다. JS로 내보내고, 폼 빌더와 DB 관리자를 담고 있다(WIP).
+- **MakeNode** (`https://github.com/Mming-Lab/makenode`): 노드를 이어 WebSocket으로 Minecraft를 조작하는 어린이용 앱이다. 같은 개발자의 VS Code 확장 Flyde용 Minecraft 노드(`https://github.com/Mming-Lab/flyde-minecraft-bedrock-site`)도 있다(2026-07).
 - **hakomc-server 프레임워크**: TSX 폼, 타이머 래퍼, 디버그 헬퍼, fetch.
 - **TriggerScripts**: Bedrock 안에서 도는 스크립팅 언어. `https://github.com/TheoristMC/TriggerScripts`
 - **Minecraft Creator Tools (MCTools)** (2026-12 v0.23.0, 웹 `https://mctools.dev/`, 저장소 `https://github.com/Mojang/minecraft-creator-tools`)

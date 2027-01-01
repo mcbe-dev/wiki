@@ -64,6 +64,8 @@ Editor 모드는 Mojang의 월드 편집 환경으로, `@minecraft/server-editor
   - Bedrock-World-Editor v1.0.0-beta.45(2026-12-12)는 `level.dat`, `level.dat_new`, `level.dat_old`를 World Settings 화면으로 열어 연 파일을 그대로 고친다. 프리뷰 27.0.22의 SubChunkPrefix v10과 `NBTRegistry`, `NBTRegistryBackup` 항목도 지원한다. 변경 로그: `https://github.com/8Crafter-Studios/Bedrock-World-Editor/releases/tag/v1.0.0-beta.45`
 - **`format_version` 2의 압축 여부**는 내부 태그를 확인한다. [도시 분할 실험](../content/worldgen-and-features.mdx#city-tiles)에서 정식판 1.26.71.1이 월드에 저장한 20개 값은 모두 `compression`이 0이고 `structure.block_indices`를 바로 읽을 수 있었다. 압축된 파일은 NBT Studio에서 바이트 배열로 보인다는 보고가 있다. Bedrock-World-Editor(2026-11)와 MCBE Essentials 구조물 편집기가 지원하며, 후자의 시각 편집기는 엔티티를 다루지 않는다.
   - 가이드: `https://rentry.co/mcbenbteditingtutorial`
+  - 고친 구조물을 같은 월드에서 시험할 때는 이름을 바꿔 불러온다. 옛 이름에는 고치기 전 데이터가 남아 있다 `{단일 보고}`(2026-01).
+- **`level.dat` 값이 적용되는 범위** `{단일 보고}`(2026-05): 월드를 닫고 고친 뒤 다시 열면 되고 게임을 재시작할 필요는 없다. 시드를 바꾸면 아직 생성되지 않은 청크에만 적용된다. `abilities`의 값(`flySpeed` 등)은 그 월드에 처음 들어오는 플레이어에게만 적용되므로, 기존 플레이어에게는 플레이어 데이터를 빼고 월드를 내보낸 뒤 다시 가져온다.
 - **라이브러리**
   - JS: NBTify(`https://github.com/Offroaders123/NBTify`, SNBT), readonly fork. prismarine-nbt는 rolldown에서 direct-eval 경고를 낸다. Rust napi 바인딩은 객체 전달 비용 때문에 순수 JS보다 느렸다.
   - Python: PyNBT, nbtx(`https://github.com/phoenixr-codes/nbtx`, 의존성 없음, CLI 포함, 서버 프로토콜 NBT 변형은 미지원일 수 있음)
@@ -109,11 +111,14 @@ Editor 모드는 Mojang의 월드 편집 환경으로, `@minecraft/server-editor
 - **월드 변환**: Chunker(`https://github.com/HiveGamesOSS/Chunker`, Chunker.app)로 Java와 Bedrock 사이를 변환하고, 미리 만든 월드를 leveldb에 넣는다. 크래시와 Editor 브러시 손상 보고가 있고, 변환 중 pending tick을 잃는다. 기존 청크에는 새 feature/지그소/바이옴이 적용되지 않는다. 다시 생성하려면 Editor Chunk Management나 스크립트를 쓴다.
   - 웹판은 `https://www.chunker.app/` 이고, 새 차원 포맷도 변환한다. 엔티티, 마을, 인벤토리는 변환되지 않을 수 있다.
   - Chunker CLI로 `java -> chunker cli -> bedrock -> deploy` 파이프라인을 만들 수 있다.
+  - mcconv(`https://github.com/FacedFour1207/mcconv`)도 Java와 Bedrock 월드를 서로 변환한다. CPU 코어를 모두 쓰고, 작성자는 6 GB 월드에 약 30초가 걸렸다고 한다. 양쪽 모두 1.18 이후 월드를 읽는다. 커스텀 블록을 포함한 블록 바꾸기, `.mcworld`와 `.zip` 직접 입출력, Linux와 Windows ARM64 빌드가 있다(2026-12 v1.7.0). Java 1.12.2에서 26.3으로 올린 월드는 잘 변환되지 않았다는 보고가 있다 `{단일 보고}`.
+  - 3DS-Chunker-Ultimate-GUI(`https://github.com/MariallenaHax/3DS-Chunker-Ultimate-GUI`)는 New 3DS판, 옛 PE, Java 월드를 서로 바꾼다. Java에서 New 3DS로는 1.13.2 월드만 되고, New 3DS로 바꿀 때는 덮어쓸 기존 월드가 필요하다(2026-11).
   - WorldPainter에는 Bedrock export가 없으므로 Java로 짓고 Chunker로 변환한다. WorldPainter는 GPL-3.0 오픈소스이고 Java 17 이상이 필요하다(2026-12 기준 2.27.1, Windows·macOS·Linux) `{문서}`(출처: worldpainter-site).
   - 프리뷰(27.0)에서 연 월드는 버전 1.27로 기록되어 26.70 정식판에서 열리지 않는다. 웹 level.dat 편집기로 버전 필드를 고쳐도 열리지 않았고, Chunker로 변환하라는 제안이 있었다 `{단일 보고}`.
 - **바이옴 수정**: 바이옴을 바꾸는 Script API가 없어 WorldEdit-BE와 Bedrock World Editor가 함께 작업한다(2026-04).
 - **모델을 건축물로**: ObjToSchematic(`https://objtoschematic.com/editor`)은 `.obj` 모델을 블록으로 바꿔 함수나 schematic으로 내보낸다. 반대 방향으로 Mineways(`https://www.realtimerendering.com/erich/minecraft/public/mineways/`)는 Java 월드를 `.obj`로 뽑고, drububu voxelizer(`https://drububu.com/miscellaneous/voxelizer/?out=min`)는 모델을 블록 모델로 바꾼다.
 - **이미지를 지도 아이템으로**: tryashtar/image-map(`https://github.com/tryashtar/image-map`)의 `ImageMap.exe`가 이미지를 월드 안 지도로 넣는다. .NET 데스크톱 런타임이 필요하고, 처음에 Bedrock Worlds로 `minecraftWorlds` 폴더를 연결한다. GDK 판의 월드 폴더 위치는 [버전 체계](../basics/versions.mdx)의 경로 표에 있다.
+  - CustomMapImage(`https://github.com/ikakusa/CustomMapImage`)도 애드온 없이 지도 아이템에 이미지를 넣는다. 작성자는 26.x에서 지도가 제대로 잠겨 다시 접속해도 그림이 남는다고 한다 `{단일 보고}`(2026-10).
   - 지도 저장 방식(코드에서 읽은 것): 지도 하나는 LevelDB 키 `map_` 뒤에 지도 ID를 붙인 항목이고, 값은 압축하지 않은 리틀 엔디언 NBT다. `colors`는 128x128 픽셀의 RGBA 바이트 배열(65,536바이트)이라 Java처럼 정해진 색표로 줄이지 않고 아무 색이나 담는다. 나머지 칸은 `mapId`, `parentMapId` -1, `scale` 4, `dimension` 0, `fullyExplored` 1, `unlimitedTracking` 0, `xCenter`/`zCenter` 2147483647(월드 어디와도 겹치지 않게), `height`/`width` 128이고, 1.13부터는 `mapLocked` 1로 잠근다.
   - 지도 아이템은 태그 `map_uuid`에 지도 ID를 담는다. 아이템 이름은 1.16.100부터 `minecraft:filled_map`이고 그 전에는 `minecraft:map`이었다. 이 도구는 지도를 플레이어 인벤토리(`~local_player` 또는 `player_server_` 키)에 넣고, 여러 장이면 27장씩 상자 아이템에 담는다. 큰 그림은 액자 벽을 구조물(`minecraft:frame`, 1.16.210부터는 `minecraft:glow_frame`, 상태 `facing_direction` 4와 `item_frame_map_bit` 1, 블록 엔티티 `ItemFrame`/`GlowItemFrame`에 지도 아이템)로 만들어 위의 `structuretemplate_` 키로 넣고 구조물 블록 아이템을 준다. 투명 액자는 Bedrock에서 지원하지 않는다 (출처: tryashtar-image-map) `{문서}`.
 - **featurelab (stirante)**: Bedrock feature 생성을 재현하는 엔진이다(바이트 단위 일치가 목표).
@@ -184,6 +189,7 @@ brarchive-rs의 FORMAT.md와 코드에 적힌 버전 1 구조다. 저장소의 �
 #### 도구별 동작과 함정
 - **Flood**: 위젯 블록에서 아래로 탐색하므로 위젯을 지면보다 한 칸 위에 둔다. BFS 상한은 12만 블록이다. "apply flood"가 필요하고, 액체 원천은 필요 없다.
 - **Chunk Management**: 청크의 모든 데이터를 지워 월드젠을 다시 돌린다. leveldb를 훑어 최소 청크 집합을 찾는다. 남길 영역 주변에 "exclude this area"를 두고 compaction하면 수 GB 월드가 수 MB가 된다. `/reload all`로 클라이언트 캐시를 새로 고친다. 차원마다 좌표를 다시 입력해야 한다. 플레이어가 놓은 블록과 옛 월드젠 블록을 구분할 수 없어 재생성 때 병합하지 못한다. 26.30.28에서 재생성 뒤 메인 메뉴로 export하니 인벤토리가 지워졌다(티켓 제출됨).
+- **Cinematics** `{단일 보고}`(2026-05): 제어점마다 위치, 회전, 이징, 시각(초)을 두고, 전체 길이는 가장 큰 시각이다. 제어점 사이는 0.05초 이상 띄운다. 미리보기에는 linear 스플라인이면 제어점이 3개, Catmull-Rom이면 4개 이상 필요하다. 결과는 TypeScript 코드나 JSON으로 복사한다.
 - **Vibrant Visuals 도구**
   - 기본은 꺼져 있고, 켜면 그 설정이 유지된다.
   - 그래프 컨트롤의 `+`/`-`는 숫자패드에서만 동작했다(버그).

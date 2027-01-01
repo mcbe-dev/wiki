@@ -29,7 +29,7 @@ DBG-22는 테스터 소스와 식 비교가 있지만 클라이언트 분석과 
 | 바닐라 표기 | 0 |
 | 작동팩 표기 | 0 |
 | 문서 표기 | 24 |
-| 커뮤니티 언급 | 47 |
+| 커뮤니티 언급 | 55 |
 | 추론 표기 | 2 |
 | 실측과 버전 언급 | 3 |
 | 실측과 환경 언급 | 3 |
@@ -61,5 +61,5 @@ DBG-22는 테스터 소스와 식 비교가 있지만 클라이언트 분석과 
 - tools/editors-and-lsp ([106](../../docs/tools/editors-and-lsp.mdx#L106), [120](../../docs/tools/editors-and-lsp.mdx#L120), [126](../../docs/tools/editors-and-lsp.mdx#L126), [149](../../docs/tools/editors-and-lsp.mdx#L149))
 - tools/json-ui-builders ([49](../../docs/tools/json-ui-builders.mdx#L49), [156](../../docs/tools/json-ui-builders.mdx#L156), [157](../../docs/tools/json-ui-builders.mdx#L157), [173](../../docs/tools/json-ui-builders.mdx#L173))
 - tools/jsonui-tester ([83](../../docs/tools/jsonui-tester.mdx#L83))
-- tools/modeling ([125](../../docs/tools/modeling.mdx#L125), [193](../../docs/tools/modeling.mdx#L193))
+- tools/modeling ([127](../../docs/tools/modeling.mdx#L127), [196](../../docs/tools/modeling.mdx#L196))
 - tools/world-and-nbt-tools ([51](../../docs/tools/world-and-nbt-tools.mdx#L51))

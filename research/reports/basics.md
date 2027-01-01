@@ -29,7 +29,7 @@
 | 바닐라 표기 | 2 |
 | 작동팩 표기 | 1 |
 | 문서 표기 | 18 |
-| 커뮤니티 언급 | 48 |
+| 커뮤니티 언급 | 51 |
 | 추론 표기 | 20 |
 | 실측과 버전 언급 | 38 |
 | 실측과 환경 언급 | 36 |
@@ -63,10 +63,10 @@
 
 - basics/file-formats ([101](../../docs/basics/file-formats.mdx#L101), [105](../../docs/basics/file-formats.mdx#L105), [120](../../docs/basics/file-formats.mdx#L120), [124](../../docs/basics/file-formats.mdx#L124), [130](../../docs/basics/file-formats.mdx#L130), [131](../../docs/basics/file-formats.mdx#L131), [141](../../docs/basics/file-formats.mdx#L141), [148](../../docs/basics/file-formats.mdx#L148), [152](../../docs/basics/file-formats.mdx#L152), [157](../../docs/basics/file-formats.mdx#L157), [159](../../docs/basics/file-formats.mdx#L159), [165](../../docs/basics/file-formats.mdx#L165))
 - basics/glossary ([19](../../docs/basics/glossary.mdx#L19))
-- basics/loading-and-debugging ([41](../../docs/basics/loading-and-debugging.mdx#L41), [67](../../docs/basics/loading-and-debugging.mdx#L67))
+- basics/loading-and-debugging ([42](../../docs/basics/loading-and-debugging.mdx#L42), [68](../../docs/basics/loading-and-debugging.mdx#L68))
 - basics/manifest ([36](../../docs/basics/manifest.mdx#L36), [167](../../docs/basics/manifest.mdx#L167), [172](../../docs/basics/manifest.mdx#L172), [223](../../docs/basics/manifest.mdx#L223))
 - basics/pack-delivery-and-encryption ([36](../../docs/basics/pack-delivery-and-encryption.mdx#L36), [47](../../docs/basics/pack-delivery-and-encryption.mdx#L47), [50](../../docs/basics/pack-delivery-and-encryption.mdx#L50), [101](../../docs/basics/pack-delivery-and-encryption.mdx#L101), [104](../../docs/basics/pack-delivery-and-encryption.mdx#L104), [129](../../docs/basics/pack-delivery-and-encryption.mdx#L129), [189](../../docs/basics/pack-delivery-and-encryption.mdx#L189), [207](../../docs/basics/pack-delivery-and-encryption.mdx#L207), [209](../../docs/basics/pack-delivery-and-encryption.mdx#L209), [212](../../docs/basics/pack-delivery-and-encryption.mdx#L212), [217](../../docs/basics/pack-delivery-and-encryption.mdx#L217))
-- basics/pack-structure ([92](../../docs/basics/pack-structure.mdx#L92), [139](../../docs/basics/pack-structure.mdx#L139))
+- basics/pack-structure ([93](../../docs/basics/pack-structure.mdx#L93), [140](../../docs/basics/pack-structure.mdx#L140))
 - basics/preview-26-70 ([87](../../docs/basics/preview-26-70.mdx#L87))
 - basics/release-26-70 ([16](../../docs/basics/release-26-70.mdx#L16), [129](../../docs/basics/release-26-70.mdx#L129), [142](../../docs/basics/release-26-70.mdx#L142))
 - basics/subpacks-and-capabilities ([67](../../docs/basics/subpacks-and-capabilities.mdx#L67), [73](../../docs/basics/subpacks-and-capabilities.mdx#L73), [74](../../docs/basics/subpacks-and-capabilities.mdx#L74), [143](../../docs/basics/subpacks-and-capabilities.mdx#L143), [171](../../docs/basics/subpacks-and-capabilities.mdx#L171), [178](../../docs/basics/subpacks-and-capabilities.mdx#L178), [181](../../docs/basics/subpacks-and-capabilities.mdx#L181), [206](../../docs/basics/subpacks-and-capabilities.mdx#L206))

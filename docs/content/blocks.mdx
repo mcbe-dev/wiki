@@ -557,6 +557,7 @@ Windows 1.26.71.1 정식판, 한국어 클래식 UI, 로컬 평지, 명령 허�
 - 크기 한도는 회전을 포함해 약 30x30x30px다(축당 "1 + 14/16ths", 16 큐브 밖으로 14px). 오류는 `Total length of parts for schematic ... greater than 1 + 14/16ths`다. 약 30px보다 높은 모델은 게임에서 사라진다. 큐브만 허용되며 poly_mesh와 locator는 `is not included within the unit cube` 오류를 낸다. 더 큰 모양은 여러 블록, 멀티블록, 엔티티로 만든다. 크기는 transformation 적용 전에 검사된다(MCPE-236317).
 - 잘못된 지오메트리의 파급: 서브청크 하나에 잘못된 지오메트리 블록이 있으면 그 서브청크의 지오메트리 기반 블록 전부(거미줄 포함)가 렌더링되지 않는다(`A block must have baked material data in order to tessellate`). 원인은 너무 큰 모델, 16x16이 아닌 텍스처 등이다.
 - 소수점: 좌표는 소수 첫째 자리로 반올림된다. z-fighting은 7.9나 `inflate`로 고친다. 둘째 자리를 쓰면 틈과 렌더 오류가 생긴다.
+- 거의 같은 평면에 있는 두 큐브는 어떤 월드 좌표에서는 깜빡이고 다른 좌표에서는 멀쩡할 수 있으니 여러 위치에서 확인한다. 0.1px보다 좁은 간격은 믿을 수 없었고, 큐브를 0.0001도 돌려도 소용없었다. 0.5px 띄우자 사라졌다(2026-03) `{단일 보고}`.
 - UV: Bedrock은 명시적 UV가 없는 면을 버린다. Blockbench에서는 멀쩡한데 게임에서 구멍이 나면 박스 UV 대신 면별 UV(`north/south/east/west/up/down`에 `uv`, `uv_size`)를 쓴다. 안 보일 면은 끈다. 두께 0인 평면도 지원된다. 한 모델에 PNG 여러 장을 쓰면 실패했다.
 
 ### 바닐라 지오메트리
@@ -667,6 +668,12 @@ import ThinFloor from '@site/src/examples/ThinFloor.mdx';
 - `terrain_texture.json`의 짧은 이름은 다른 리소스 팩과 겹치지 않도록 네임스페이스를 붙인다(`"scorched_netherrack"` 대신 `"namespace:scorched_netherrack"`).
 - 한 블록의 인스턴스끼리 `render_method`를 섞을 수 없다(`MaterialInstances can't mix and match`). 불투명과 반투명이 섞인 블록은 불가능하다고 여겨지며 비콘식은 둘 다 blend로 둔다. 어떤 조합이 되는지는 보고가 엇갈린다: `opaque`를 다른 방식과 섞으면 늘 오류라는 보고, `blend`와 `opaque`는 지금 되고 `blend`와 `alpha_test`가 깨진 조합이라는 보고, 불투명 부분은 `alpha_test`, 반투명 부분은 `blend`로 두고 `blend` 인스턴스를 먼저, `alpha_test` 인스턴스를 나중에 적으면 된다는 보고가 있다 `{충돌}`.
 - render method 선택: `alpha_test_to_opaque`는 멀리서 사라지는 문제를 고치며 잎에 쓴다. `alpha_test`는 컷아웃용이다. `blend`는 순서 문제가 있어 반투명 큐브를 마지막에 두거나 `alpha_test_single_sided`/`double_sided`를 쓴다. 복잡한 지오메트리에서 blend는 앞 블록 위에 그려진다. `double_sided` 블록은 렌더 거리 절반에서 사라진다. 투명 픽셀이 있는 opaque는 검게 보인다. 거미줄/외곽선 스타일은 `alpha_test_single_sided`다. 애드온 메이커 앱은 `blend`/`alpha_test`를 무시하므로 JSON을 손으로 쓴다. `render_method`는 blocks.json이 아니라 material instance 필드다.
+- 방식별 차이를 한 사람이 비교한 결과(2026-06) `{단일 보고}`:
+  - `opaque`와 `blend`를 뺀 방식은 렌더 거리 절반까지만 그려진다. 이름이 `_to_opaque`로 끝나는 방식은 멀어지면 `opaque`로 바뀌어 계속 보인다. 이때 투명 픽셀의 RGB가 드러나므로 검정 대신 어울리는 색을 알파 0 밑에 저장해 둔다.
+  - `blend`는 늘 뒷면을 그리지 않으므로 반투명하면서 뒷면도 보이는 블록 방식은 없다. 겹친 `blend` 블록이 이상하면 큐브 하나 대신 면마다 얇은 큐브로 나누자 대부분 나아졌다.
+  - `alpha_test`는 뒷면도 그려 두께 0인 평면의 앞뒤가 겹친다. 앞뒤 그림을 다르게 하려면 `alpha_test_single_sided`를 쓴다.
+  - `*`는 `alpha_test`, `down`은 `blend`로 섞으면 콘텐츠 로그에 경고가 나지만 면마다 지정한 대로 그려졌다.
+- 엔티티가 겹친 커스텀 블록이나 일부가 투명한 블록이 `opaque`에서 검게 그려지던 문제는 `alpha_test_to_opaque`로 바꿔 고쳤다(format 1.26.20, 2026-11) `{단일 보고}`.
 - material_instances 항목에는 `emissive` 키가 없다. 면 방향 어둡게 하기는 `face_dimming`, 그늘은 `ambient_occlusion`이 정한다(바닐라 JSON 스키마 `Material Instance`, format 1.26.20) `{바닐라}`. 진짜 발광은 Vibrant Visuals에서만 되고 VV/RTX 없이 빛나는 텍스처는 불가능하므로 플립북으로 착시를 만든다.
 - 틴트: `tint_method: grass`는 알파가 아닌 모든 픽셀을 물들인다(바닐라 grass_side를 쓰면 흙 부분까지). `alpha_masked_tint`는 1.21.120 이상과 토글이 필요하며 26.0 전까지 투명 픽셀을 물들이는 문제가 있었다. 투명 블록에는 `overlay_color`가 아니라 `tint_color`를 쓴다. `overlay_color`는 투명한 픽셀을 불투명하게 채운다 `{실측}`([비교 화면](../rendering/block-ghosts.mdx#custom-block)).
 - 텍스처 크기: 16x16이 아니어도 되지만 일반 큐브 UV는 16을 가정하므로 다른 크기는 커스텀 지오메트리가 필요하다. 텍스처는 정사각이어야 한다. 8x8은 16x16으로 늘어난다. 64x64 전체 모델 아틀라스는 거대한 균열과 파괴 파티클을 만드니 면별 16x16 텍스처 여러 장을 쓴다. RP 편집 후 8x8로 줄어드는 현상은 RP를 복사해 사본을 수정한 뒤 원본을 덮어쓰는 우회법이 있고 `contents.json`은 두지 않는다.
@@ -690,6 +697,7 @@ import ThinFloor from '@site/src/examples/ThinFloor.mdx';
 - 플립북은 `flipbook_textures.json` 항목(`flipbook_texture`, `atlas_tile`, `ticks_per_frame`)을 쓰고 atlas_tile을 terrain_texture에도 등록한다. 밉매핑 때문에 멀리서 terrain_texture의 텍스처로 돌아가므로 거기에 정의하지 않으면 검정/보라 텍스처가 된다. 얇은 줄무늬도 밉매핑으로 흐려지니 얇은 별도 블록을 쓴다.
 - `minecraft:destruction_particles {texture}`(format 1.21.90 이상)로 부술 때 텍스처를 정한다. 파괴 파티클은 terrain_texture의 `variations`로 무작위 텍스처를 고른 블록에서도 한 텍스처만 쓴다(바닐라 코코아도 단계와 상관없이 초록 파티클이다). 변형마다 파티클을 다르게 하려면 스크립트로 변형별 블록 상태를 정하고 permutation마다 텍스처와 `minecraft:destruction_particles`를 지정하거나 블록을 나눈다. `{단일 보고}`
 - blocks.json은 데이터 드리븐 테셀레이션을 쓰는 블록에서 `sound`만 유효하다. 지오메트리 블록에 `textures`를 두면 `trying to override the Geometry component with blocks.json settings` 오류가 난다. blocks.json은 바닐라 블록을 terrain 이름에 매핑한다.
+- 바닐라 액자를 보이지 않게 하려면 `blocks.json`의 액자 항목에 `"blockshape": "invisible"`을 준다(2026-03) `{단일 보고}`. `blockshape`는 커스텀 블록에는 쓸 수 없다.
 - 하드코딩된 바닐라 렌더링: 상자, 침대, 깃발은 블록 엔티티로 렌더링된다. 구리 골렘 석상 텍스처는 하드코딩이다. 침대에는 색 상태가 없다(블록 엔티티에 저장, 모두 `minecraft:bed`).
 
 ## 같은 상태끼리만 잇는 연결 유리
@@ -938,6 +946,7 @@ import TorchInput from '@site/src/examples/TorchInput.mdx';
 - `minecraft:flower_pottable` + `minecraft:embedded_visual`은 format 1.21.124 이상이 필요하다. 모든 퍼뮤테이션에 지오메트리 + material_instances가 있어도 root에 따로 있어야 하고(MCPE-237910) 1.26.20부터 퍼뮤테이션에서는 금지된다.
 - `minecraft:chest_obstruction`은 상자, 엔더, 덫, 구리 상자에 적용되고 셜커에는 아니다. `"shape"` 모드는 충돌 박스를 쓰며 origin [-7,0,-7] size [14,8,14]와 겹치면 실패한다.
 - 태그: format 1.26.20 미만은 블록 태그를 `"tag:ns:name": {}` 컴포넌트로 쓰고, format 1.26.20부터는 `"minecraft:tags": ["ns:tag"]` 배열을 쓴다(`tag:` 키는 스키마 오류). 1.26.65에서 format 1.26.50 블록은 배열만, format 1.21.90 블록은 `tag:` 컴포넌트만 로드됐고, 맞지 않는 쪽은 블록 등록 자체가 실패했다 `{실측}`([기록](../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). `query.block_neighbor_has_any_tag`/`block_has_any_tag`는 더 쓸 수 없다.
+- 동작이 붙은 바닐라 태그 `{단일 보고}`: `rail`은 광산 수레를 놓을 수 있게 하고, `minecraft:rail_movement` 엔티티가 블록을 따라 남북으로 움직이게 한다(충돌 박스가 없어야 한다). `trapdoors`는 브리즈가 길찾기에서 피해 간다. `minecraft:crop`은 벌이 수분할 수 있지만 커스텀 블록에는 바닐라 `growth` 상태가 없어 파티클과 소리만 난다.
 - 몹 스폰: 오래된 형식의 커스텀 풀블록 위에는 몹이 스폰되지 않았지만 format 1.21.90 이상에서 고쳐졌다(한 사용자는 1.26.0 필요). 블록이 고체/불투명이어야 한다. 커스텀 블록을 바이옴 `top_material`로 쓰면 엔티티가 스폰되지 않는다는 보고가 있다.
 - trial spawner는 자연 몹 스폰 규칙이 켜져 있어야 스폰한다. 우회법은 BP spawn_rules로 자연 적대 몹 스폰을 막는 것이다(format 1.8.0 `minecraft:spawns_on_block_filter: ["minecraft:deny"]` 또는 weight 0).
 - 컴포넌트 정리 순서(ciosciaa 제안): METADATA(display name, loot, transformation, random offset, tags), PRESENTATION(geometry, material instances, item visuals, embedded visuals, destruction particles, map color), PHYSICS(selection/collision box, friction, light dampening/emission, precipitation, destructible by mining/explosion, liquid detection, flammable, movable), RELATIONS(placement filter, replaceable, support, connection rule), FEATURES(redstone, crafting table, leashable, flower pottable), EVENTS(tick, fall-on) 순.

@@ -44,6 +44,16 @@ To turn a vanilla item into a 3D model, use the vanilla attachable identifier (f
 - To put the player's arm in an attachable or first-person model, give the arm geometry the default texture `textures/entity/steve`. It is replaced by the player's skin at runtime, so the arm geometry UV must match the skin layout.
 - When a held model (a 32x32 extruded spear) did not move with the arm and was missing in first person, the answer was to bind to `rightItem` instead of the item slot `{single report}`.
 
+### Showing the first-person arms with a 3D item
+
+Holding an attachable item hides the arms in first person. Adding an item condition to the arm `part_visibility` entries of the player's first-person render controller (`controller.render.player.first_person`) shows them `{community confirmed}` (2026-08).
+
+- Give the item a tag with `minecraft:tags`, and append `|| query.equipped_item_any_tag('slot.weapon.mainhand', 'ns:show_arms')` to the existing conditions of `rightArm`, `rightSleeve`, `leftArm` and `leftSleeve`. Without the sleeves, the outer layer of the skin is missing. With a tag, the controller needs no further edit when you add items.
+- Set the arm pose with a player animation that runs only under `variable.is_first_person` and the same tag condition. One example used rotation `[0, 50, 70]` and position `[2, 6.5, -3.5]` on `rightarm`. The swing looks wrong without its own attack animation `{single report}` (2026-08).
+- The breathing sway of a held model comes from `first_person_breathing_bob` in the player's root animation controller. Changing that entry to `{ "first_person_breathing_bob": "!query.equipped_item_all_tags('slot.weapon.mainhand', 'ns:show_arms')" }` stops it only for those items `{community confirmed}` (2026-08).
+
+This overrides player files, so also follow the conditions in [Editing the player while keeping skins](./models-and-geometry.mdx#editing-the-player-while-keeping-skins).
+
 ## Cube count and texture mesh
 
 - With hundreds of cubes it lags or does not follow the hand. Switch to a `texture_meshes` bone (`texture` is `default`, `position`, `rotation`, `local_pivot`, `scale`, format 1.16.0).
@@ -420,6 +430,14 @@ Use `entity_emissive_alpha` for glowing parts and `breeze_wind_charge` for unsha
 
 - `controller.render.armor` is old. Use `controller.render.armor.v2` (humanoid mobs) and `controller.render.armor.player` (players, a separate file is needed).
 - Put the armor geometry in `models/entity/`, and the render controller part visibility must turn on each bone. For animated armor, add animation to an attachable with a `.player` identifier.
+- For custom armor that can be dyed, use the `armor_leather` and `armor_leather_enchanted` materials and `controller.render.armor` in the attachable, and copy `q.armor_color_slot(slot, channel)` into `v.color` in `parent_setup`. The `scripts` below are for a helmet (slot 0) `{single report}` (2026-06).
+
+```json
+"scripts": {
+  "parent_setup": "variable.helmet_layer_visible = 0.0; v.color.r = q.armor_color_slot(0, 0); v.color.g = q.armor_color_slot(0, 1); v.color.b = q.armor_color_slot(0, 2); v.color.a = 1;"
+}
+```
+
 - An empty `pre_animation: []` in an armor attachable (format 1.21.130) gave an error and removing it fixed it.
 - For the problem of custom armor arm bones not following on some skins, renaming the folder was suggested `{unverified}`.
 - To render armor and items on a mob, the client entity must have exactly `"enable_attachables": true`. If misspelled, the entity becomes transparent. If the held and worn geometries overlap, fix it with render controller conditions and queries.

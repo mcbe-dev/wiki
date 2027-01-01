@@ -93,11 +93,13 @@ Windows 1.26.65에서 확인했다. [시험 기록](../design/discovered-techniq
 - `/gamerule domobspawning false`로 자연 스폰을 끄고 커스텀 몹을 명령/스크립트로 스폰할 수 있다.
 - 피처 배치: `/place feature`, `/place featurerule`, `/place jigsaw <pool> <target> <depth> ~~~ true`는 명령 블록이나 함수에서 실행할 수 없다. 구조물은 `/structure load ns:name`, 삭제는 `/structure delete <name>`이다.
 - 시야를 확인하는 명령 조건 예: `if block ^ ^ ^0.25 air`로 장애물을 확인하며 facing 텔레포트로 조종할 수 있다.
+- 명령만으로 플레이어가 대상을 보고 있는지 검사하기: 눈 위치에서 대상을 향해(`facing entity`) `^-1 ^ ^`로 옮긴 다음 `rotated as @s`로 플레이어의 회전으로 바꿔 `^1 ^ ^`로 되돌린다. 대상을 보고 있을 때만 두 이동이 상쇄되므로 `if entity @s[r=0.8]`로 확인한다. 위아래는 `^ ^-1 ^`, `^ ^1 ^`, `r=0.7`로 한 번 더 검사한다 `{단일 보고}`(2026-05).
+- 명령만으로 두 지점 사이의 벽을 검사하기: 한쪽에 갑옷 거치대, 플레이어 위치에 경험치 구슬을 소환하고 구슬을 거치대로 `tp`하면서 블록 검사 인자를 `true`로 준다. 벽이 있으면 구슬이 도착하지 않는다 `{단일 보고}`(2026-05).
 - 명령 블록에서의 `/event entity` 여러 개는 각각 이벤트를 발동한다.
 - 블록 중앙 정렬은 `execute align xz positioned ~0.5 ~0.5 ~0.5 run ...`, 디멘션 이동은 `/execute in nether run tp <target> ~ ~ ~`다. `/tp @e ^^^+3 true`의 마지막 `true`는 이동 경로의 블록을 검사한다.
 - `/fill`이 "world not loaded"로 실패하면 시뮬레이션 거리가 낮아 fill 영역 전체가 틱킹 영역 안에 들어오지 않은 것이다.
 - `/camera @s fade ...`로 화면을 단색으로 덮을 수 있다. 매 틱 `/camera`를 갱신하면 호스트가 아닌 플레이어에게 끊겨 보이고, 곡선 이동은 spline 모드뿐이다. `camera ... facing @s`를 `execute at @s`와 함께 쓰면 화면이 깜빡인 사례가 있다(미해결).
-- 게임룰 사실: `dofiretick`을 끄면 번개가 만드는 불도 막고, `showtags`를 끄면 잠긴 아이템 표시가 숨겨진다. 하루는 24000틱이다.
+- 게임룰 사실: `dofiretick`을 끄면 번개가 만드는 불도 막고, `showtags`를 끄면 잠긴 아이템 표시가 숨겨진다. `sendcommandfeedback`을 끄면 `/give`의 지급 알림은 사라지지만 `/tell`의 귓속말 표시는 남으므로 조용한 안내에는 `tellraw`를 쓴다 `{단일 보고}`(2026-01). 하루는 24000틱이다.
 - `/spreadplayers`로 안전한 무작위 텔레포트를 만든다. `/place feature minecraft:coal_ore_feature`로 놓은 결과는 월드를 다시 열기 전까지 보이지 않는 경우가 있다. 명령만으로는 플레이어별로 다르게 보이는 파티클을 만들 수 없다.
 
 - 베드락에서 `c=-1`은 명령 실행 위치에서 가장 먼 일치 대상 하나를 고른다. 먼저 `type`이나 `tag`로 후보를 좁힌다. [1.21.111 변경 내역](https://www.minecraft.net/en-us/article/the-copper-age---minecraft--bedrock-edition-1-21-111-changelog)에서 가장 먼 대상을 고르지 않던 문제를 수정했다. Windows BDS 1.26.70.3 실측에서 같은 태그를 가진 갑옷 거치대 두 개를 명령 실행 위치에서 각각 3블록과 10블록에 뒀다. `/testfor`의 성공 수는 `c=1`, `c=-1` 모두 1이었으며, 같은 선택자를 사용한 태그 명령으로 각각 가까운 개체와 먼 개체의 ID를 확인했다.
@@ -136,10 +138,13 @@ attacker.spawnParticle("pdi:damage_glyph", pos, vars);
 - `tick.json`은 `functions/`에 두고 매 틱 실행할 함수를 나열한다. 여러 애드온의 tick.json 함수는 동시에 실행된다. 점수 보유자 플래그로 다른 함수를 조건부 호출하는 `main.mcfunction` 하나를 두는 구성이 권장된다(`execute if score map_1 wiki:q.is_active matches 1 run function maps/map_1/on`). tick.json 대 엔티티 `environment_sensor` 러너의 성능은 보고가 엇갈린다. tick.json 폴링은 이벤트 기반 스크립트보다 느리다.
 - 조건부 체인은 없으니 `execute if/unless`나 스코어보드로 대신한다. `/schedule`은 함수 안에서 쓸 수 있고 `/schedule on_area_loaded`는 청크 로드를 기다린다. 다만 tick 함수에서 부른 mcfunction 안의 `/schedule delay add <function> 60`이 실행되지 않고 같은 명령이 커맨드 블록에서는 동작한 사례가 있다(원인 미확인, 2026-11). `/schedule delay add`로 예약한 함수는 실행자 컨텍스트를 잃어 `@s`가 아무도 가리키지 않는다. 예약 전에 플레이어에게 태그를 붙이고 함수 안에서 `@a[tag=book]`처럼 태그로 대상을 고른다.
 - 스크립트에서 함수 호출은 `player.runCommand('function name')`이다. 스크립트에서 허용되지 않는 명령(`/place`)을 담은 함수는 스크립트로 실행해도 돌지 않는다. `/op`, `/connect`는 스크립트 엔진에서 실패한다.
+- 자바 건축을 `setblock` 함수로 옮길 때 이름이 다른 블록: `snow_block`은 `snow`, `terracotta`는 `hardened_clay`, `bricks`는 `brick_block`, `nether_bricks`는 `nether_brick`, `note_block`은 `noteblock`, `nether_quartz_ore`는 `quartz_ore`, `rooted_dirt`는 `dirt_with_roots`다. 모래, 자갈, 콘크리트 가루는 놓자마자 떨어질 수 있다 `{단일 보고}`(2026-01).
 - NPC/대화 JSON의 명령 문자열은 내부 따옴표를 이스케이프한다: `"on_open_commands": ["/tellraw @a {\"rawtext\":[{\"text\":\"hi\"}]}"]`. 2026-01에 NPC 대화 텍스트의 `selector` `@initiator`/`score` rawtext가 동작하지 않는다는 보고가 있다. 아이템 사용 트리거 함수가 조용히 실패한 원인은 잘못된 `execute` 문법이었다.
 - 권한 수준: 함수는 권한 레벨 1로 파싱되고 `/place`는 레벨 2라서 명령 블록·함수·tick.json에서 `/place`(jigsaw, feature)를 실행할 수 없다. 스크립트의 `runCommand`로 우회한다. `/reload`도 명령 블록/함수/NPC에서 불가하다. NPC는 `/dialogue`로 열 수 있고 높은 권한으로 명령을 실행한다는 언급이 있다. `{단일 보고}`
 - 함수는 호출자의 실행 컨텍스트를 상속한다. 채팅에서 부르면 플레이어 위치/회전/실행자, 명령 블록에서는 블록 위치에 실행자 없음(`execute as` 전까지 `@s` 정의 안 됨), tick.json에서는 0,0,0에서 실행되어 위치 셀렉터(`y=0,dy=-600`)가 0,0,0 기준으로 조용히 검사된다. 해결 예: `execute in the_end as @a[rm=0] at @s if entity @s[tag=eternal,y=0,dy=-600] run function eternal_void`(`in`은 뒤따르는 하위 명령의 디멘션만 바꾸므로 `as @a[rm=0]` 또는 `r=999999999`로 디멘션별 필터). `{커뮤니티 확인}`
 - 셀렉터: `r`/`rm`은 엔티티 발 위치 기준이고 볼륨 `x,y,z,dx,dy,dz`는 히트박스 접촉 검사다(웅크리면 히트박스가 작아져 웅크림 감지 가능). 볼륨 셀렉터는 `~` 상대 좌표를 받고 최소 1x1x1이다. 링 검사: `execute as @a at @s if entity @e[type=!player,r=6,rm=5]`, `rm=0.001`(또는 0.01)로 자신을 제외한다. 높이와 상관없이 x=0, z=0 주변 반경 안의 플레이어를 고르려면 실행 위치의 Y를 각 플레이어의 Y로 맞춘다: `execute as @a positioned as @s positioned 0 ~ 0 run effect @s[r=20] regeneration 10 0 true`. 상자 영역은 `x,z,dx,dz`로 고른다.
+- 엔티티 속성 셀렉터 `has_property`는 불리언, 정수 범위(`1..5`), `!` 부정을 받고 여러 조건은 모두 만족해야 한다(예: `@e[type=ns:mob,has_property={ns:stage=1..3}]`). 부정 조건은 그 속성을 정의하지 않은 엔티티에도 맞으므로 `type`을 함께 쓴다 `{단일 보고}`(2026-01).
+- `/execute` 하나에 `as`를 여러 번 쓰면 조합 수만큼 곱해져 실행된다. `positioned as`는 위치만 바꾸고 `at`은 위치, 회전, 디멘션을 함께 바꾼다. 어떤 목표에 점수가 아직 없는 대상은 `execute unless score <대상> <목표> matches -2147483648..2147483647`로 찾는다 `{단일 보고}`(2026-06).
 - 체커보드 격자: 2블록 간격, 2x2 오프셋으로 실행을 포크하는 명령 네 개(둘은 검정, 둘은 흰색 fill)로 칠한 뒤 가장자리를 덮어쓴다.
 - 타이머는 체인 지연이나 레드스톤보다 스코어보드 타이머를 권장한다. `tp`의 `^^^`는 실행 위치 기준이므로 각 대상을 옮기려면 `execute as <targets> at @s run tp @s ^..`를 쓴다. `/execute facing`은 텔레포트 전, `tp ... facing`은 후 회전한다. 뒤로 10블록은 `execute as @a at @s rotated ~ 0 run tp @s ^^^-10`이다. 블록 비교는 `execute if blocks <ref> <ref> <target> all|masked`(`all`은 공기 포함, `masked`는 무시)이며 오프셋은 목적지 모서리 기준이고 서명된 책·이름까지 비교해 불안정할 수 있다. 물 잠김은 블록 상태로 검사할 수 없다.
 - 커스텀 명령(`namespace:name`, 이름이 유일하면 네임스페이스 없이 호출 가능)을 선호하는 합의가 있다. `/scriptevent`는 명령 이름을 소비하지 않고 사용자에게 숨겨지며 재로드 없이 바뀌어 팩 내부/팩 간 호출에 적합하지만 사용자가 실행할 수 있으니 deop이나 권한 제한이 필요하다. 커스텀 명령은 Realms에서 동작하고(beta `chatSend`보다 이식성 높음) `runCommand`로 실행할 수 있으나 결과 텍스트는 반환되지 않는다. 커스텀 명령 실행은 채팅창을 닫으므로 그 직후 폼을 띄우기 좋다.
