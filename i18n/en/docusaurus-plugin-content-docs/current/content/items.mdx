@@ -368,6 +368,8 @@ This experiment did not cover slot 4, other mobs, update timing on mobile or rem
 
 ### Dyeing
 
+The [Solwing test](#solwing) compares PNG alpha bytes 0, 1 and 255 for a held item.
+
 - With `minecraft:dyeable`, the parts of the texture with alpha 1 are not dyed (alpha-based, see dog armor). Players cannot be stopped from dyeing it. Draw dyeable armor textures in grayscale. There is a report that a .tga with an alpha channel was needed and .png did not work. `{single report}` If the dye color does not show and the Content Log has no error, set the attachable `materials` to `"default": "entity_alphatest_change_color"` and `"enchanted": "entity_alphatest_change_color_glint"`, and make the texture a TGA with an alpha mask. A separate `dyed` entry in `textures` is said to be unnecessary. The person who got this advice later reported that dyeing works. `{single report}`
 - For the dyeable of a block item weapon, only the held look is dyed and the inventory icon is not (a bug). Crafting table dyeing is a Java feature, and one answer says Bedrock `minecraft:dyeable` items are dyed in a cauldron. Items with fixed color variants, like bundles, need one recipe per color (about 32).
 - There is no loot function that sets leather armor color, and `random_dye` is the best (`set_data` does not give black). Wolf armor does not accept `random_dye` (seen as a bug). A mob spawner cannot hold an equipment loot table in NBT, so a zombie in dyed armor is brought in with a structure. As of 2026-03 a dyed leather armor could not be made with ItemStack + ItemDyeableComponent.
@@ -458,6 +460,28 @@ Put `"binding": "q.item_slot_to_bone_name(c.item_slot)"` on the geometry root bo
 - `item_display_transforms` (the Blockbench Display panel) has no effect on attachables. Attachable bones are relative to the player bones, so only rotation shows, and position and scale are given by first-person/third-person animations. Block-style `display` transforms apply only to block items. To make the first-person and third-person models different you need an attachable.
 - To make it bigger, use an animation that scales the bone. If the attachable is transparent with no error, check the default material (`entity_alphatest`), and the `texture` field of the geo must point to a texture key defined in the attachable (for example `"default"`).
 
+### Solwing
+
+import Solwing from '@site/src/examples/Solwing.mdx';
+
+**Store a color on each stack and use its enchantment state to switch parts of the attachable.** Both lanterns used `aw:solwing`. They needed no player file edits, scoreboard or second item identifier.
+
+![Teal offhand lantern and an orange main-hand lantern with open wings](/img/rendering/solwing/demo.png)
+
+1. The BP item used `minecraft:dyeable`, `minecraft:allow_off_hand`, `minecraft:enchantable` and a stack size of one. Skip the enchantment step if you only need color.
+2. Give the RP a 16×16 icon and a separate held model. Both `default` and `dyed` in `minecraft:icon.textures` mapped to one PNG. The attachable used `entity_alphatest_change_color` for `materials.default` and registered `default` and `hot` in `textures`.
+3. In the example, run `/give @s aw:solwing 2` and move one lantern to the offhand. Right-click air to cycle the main-hand color. Sneak and right-click to add or remove Unbreaking I and unfold or fold the wings. This changes the [tooltip and glint](/img/rendering/solwing/tooltip.png) too. The demo leaves outside enchantments alone.
+
+Set `color` on the stack copy to an RGB value in the 0–1 range and equip it again. Try `recolor(player, { red: 1, green: 0.1, blue: 0.1 })`. The render controller below needs a bone named `wings`.
+
+<Solwing />
+
+**The PNG alpha byte controlled tint strength.** For a red dye over white, the [12-sample test](/img/rendering/solwing/alpha.png) showed the background at 0, white at 1, RGB (237, 118, 118) at 128 and (237, 0, 0) at 255. Here 1 means 1/255. The lantern used 8 for the metalwork and 255 on the dyed faces of the crystal. This material and PNG worked without TGA or `v.is_dyed`.
+
+**Five colors with wings either folded or open** gave ten states while the offhand stayed unchanged. Color and enchantments followed [both stacks](/img/rendering/solwing/dual.png) through [a swap](/img/rendering/solwing/swap.png) and [a full client restart](/img/rendering/solwing/restart.png). Compare the survival inventory [before](/img/rendering/solwing/inventory.png) and [after](/img/rendering/solwing/inventory2.png) a manual swap. The [red glint-only control](/img/rendering/solwing/glint.png) used `minecraft:glint`. Its icon glinted but its wings stayed folded.
+
+Tested on Windows release 1.26.71.1 in local flat worlds with experiments off, one BP/RP pair, item format 1.26.70, stable `@minecraft/server` 2.12.0 and keyboard and mouse. The ten-state run used creative mode and the demo controls were tested in survival. Selecting by name or potion attributes in the RP alone, mobile and remote multiplayer remain unverified. [Glasswork](#glasswork) shows how a script reads the selected potion.
+
 ### Holding the same attachable in both hands
 
 import Windrose from '@site/src/examples/Windrose.mdx';
@@ -536,7 +560,78 @@ Tested on Windows release 1.26.71.1 in local Survival with experiments off, Clas
 - Hand and slot textures can be split (a 2D icon in the hotbar, a 3D model in the hand). Only the held look drawn by the attachable can change with a Molang condition; the hotbar and inventory icon cannot be switched with Molang `{single report}`. The item shows a 16x16 icon and the attachable uses a 32x32 texture. The higher-resolution hand model breaks the vanilla holding animation, so rebuild that animation inside the attachable. To use a block as an attachable, make a `block_placer` item and give that item the attachable.
 - To hide the held item for a 2D item, copy a sample attachable, change the identifier and use an empty geometry or a transparent texture. To hide the hand item together with a wearable, scale the `rightItem` bone to 0 (there is a report that it was still visible in first person).
 - For an animated texture in an attachable, use `array.frames[Math.mod(math.floor(query.anim_time * 5), 9)]` in the render controller. A sprite sheet totem animation uses an attachable with many textures and the render controller `controller.render.item_animation_totem`.
-- There is no query for per-item dynamic textures (potion kind/level/duration, item name). Send a variable from the BP through a player property. Potion textures cannot change by level or duration without a UI overlay.
+- For potion variants and custom names, see [Glasswork](#glasswork) for the distinction between held models and icons.
+
+### Glasswork
+
+import Glasswork from '@site/src/examples/Glasswork.mdx';
+
+**To keep a vanilla icon and change the model in the hand, match the attachable identifier to the item.** A single RP replaced the held `minecraft:iron_axe` without editing any icon or item definition. The [survival inventory](/img/rendering/glasswork/axeInv.png) kept the vanilla icon and tooltip. The [plain axe has a teal crystal](/img/rendering/glasswork/axe.png). With Unbreaking I, `v.is_enchanted` switches on [a scarlet gem and edge](/img/rendering/glasswork/axeEnchanted.png). Right-clicking [an oak log](/img/rendering/glasswork/axeLog.png) still [stripped the bark](/img/rendering/glasswork/axeStripped.png).
+
+**A script reading the selected stack can distinguish effects, stronger and longer variants, and custom names on the single ID `minecraft:potion`.** The example changes the bottle in the hand. The hotbar keeps the vanilla icons.
+
+![The held Healing II bottle is red with gold horns. Its vanilla potion icon remains in the hotbar.](/img/rendering/glasswork/k4s6.png)
+
+| Potion | Effect ID and ticks read by the script | Held result |
+| --- | --- | --- |
+| [Water](/img/rendering/glasswork/k0s2.png) | `water` 0 | Blue |
+| Fire resistance [regular](/img/rendering/glasswork/k1s3.png) and [extended](/img/rendering/glasswork/k2s4.png) | `fire_resistance` 3,600 / `long_fire_resistance` 9,600 | Orange, two gold bands on extended |
+| Healing [I](/img/rendering/glasswork/k3s5.png) and [II](/img/rendering/glasswork/k4s6.png) | `healing` 1 / `strong_healing` 1 | Both last one tick. Only II gains horns, selected by ID. |
+| Poison [regular](/img/rendering/glasswork/k5s7.png), [extended](/img/rendering/glasswork/k6s8.png) and [strong](/img/rendering/glasswork/k7s9.png) | `poison` 900 / `long_poison` 2,400 / `strong_poison` 450 | Green, bands on extended, horns on strong |
+| Healing II `nameTag` | `Moon tonic` → `Tonic` → `Moon tonic` | Same slot, diamond [on](/img/rendering/glasswork/jname0.png), [off](/img/rendering/glasswork/jname1.png), [on again](/img/rendering/glasswork/jname2.png) |
+
+1. Read the selected stack on `playerHotbarSelectedSlotChange` and on `playerInventoryItemChange` for that slot. The function below shows four potion families. Start with a color from 0 to 15, then add 16 for longer duration, 32 for stronger effects and 64 for the name badge. Pass only the resulting number in the expression. Keep the actual name out of it.
+2. In the RP, define `animation.aw_glasswork.signal` with a length of 0.15 seconds and no bone tracks. Place the first JSON in the attachable's `description.scripts` to read the player variable into a local one. The second JSON belongs in the render controller. Register 16 textures in color order in `Array.aw_tones` and define the `long`, `strong` and `moon` bones on the model.
+3. **Sending different expressions under the same controller name left an old color on screen.** One fixed name per code and `return 1.0` matched all ten selections, including revisits. Reuse these names across events. Sending just once at tick 20 after spawn left [a gray bottle on a restart](/img/rendering/glasswork/jreloaded.png), so the example reads the current slot at ticks 20, 60 and 140.
+
+<Glasswork />
+
+In the demo, renaming the bottle to `달빛 약병` in a survival [anvil](/img/rendering/glasswork/anv2.png) added the [diamond](/img/rendering/glasswork/kmoon.png). After two full client restarts the [ordinary Healing II](/img/rendering/glasswork/kstart.png) and [renamed Healing II](/img/rendering/glasswork/krejoin.png) each regained their appearance. The badge also appeared in [third person](/img/rendering/glasswork/kcam1.png). [Drinking](/img/rendering/glasswork/ksip.png) extended Fire Resistance left [an empty bottle and the effect](/img/rendering/glasswork/kdrank.png).
+
+In the [RP-only control](/img/rendering/glasswork/glass3.png) with `entity_alphatest_change_color`, all six tested drinkable bottles had white bodies. Static inspection also found a potion color path returning constant white. The tested splash and lingering definitions left those two items looking unchanged.
+
+Tested each pack separately on Windows release 1.26.71.1, local flat survival worlds with experiments off and keyboard and mouse. The potion demo needs stable `@minecraft/server` 2.12.0 and its RP. It leaves player definitions, scoreboards and UI files untouched. The signal represents the current player's main hand. For two simultaneous stacks of one item ID see [Solwing](#solwing). Other devices, remote players, pack combinations and the lifetime of temporaries across versions remain unverified.
+
+### Trilock
+
+import Trilock from '@site/src/examples/Trilock.mdx';
+
+**Three lights on a single item icon can switch independently.** The Trilock meter (`aw:trilock`) records whether you carry redstone dust, an emerald and lapis lazuli when you use it. Eight stacks of one ID showed [different combinations](/img/rendering/trilock/trinv.png) at the same time. The meter uses a single item definition and leaves the UI files alone.
+
+![Blue and red on the offhand meter and green on the main hand. The hotbar contains eight combinations and a white control.](/img/rendering/trilock/tr2.png)
+
+- Like [Solwing](#solwing), the item has `minecraft:dyeable` and a maximum stack size of one. Paint pure red, green and blue areas at alpha 255 in both the 16×16 icon and the held model's PNG. The frame uses alpha 8. Both `default` and `dyed` use the same icon. The attachable uses `entity_alphatest_change_color`.
+- Write 0 for off and 254/255 for on in each channel. Green and blue left the red pixels alone, so the three lights worked independently. The offhand stayed red and blue in all nine captures. The opposite orientation in that hand reverses the order of the lights.
+- In the demo run `/give @s aw:trilock 2`. Right-click air to record your current inventory on the main-hand meter. After recording [two materials](/img/rendering/trilock/demoTwo.png), picking up lapis leaves the old reading intact. Use the other meter to record [all three](/img/rendering/trilock/demoThree.png). Sneak and right-click to step through all eight combinations one light at a time. Dyeing the stack elsewhere changes the reading.
+
+#### Reading the channels in JSON UI
+
+**In the separate lab, HUD bindings recovered three integers from a color written by a script.** Reserve a real item or slot for this. Give a stack panel the `collection_name` value `hotbar_items`, add a child panel with `collection_index` 0 and place this label inside it. It reads green from the first slot. Calling `writeBytes(container, 0, 18, 52, 86)` displays `G52`.
+
+<Trilock />
+
+`#item_custom_color` is [signed ARGB](../json-ui/expressions.mdx). The [sample values](/img/rendering/trilock/tp4.png) included −15584170 for `#123456` and −2 for `#FFFFFE`. **Writing pure white to the stack gave 2147483647.** In this build one color path sets the fourth component to 0.5 when all RGB bytes equal 255. This gives a high byte of 127. Hide the −1 returned for a plain stick separately. The expressions above normalize the signed remainder and leave the low 24 bits in `#packed`.
+
+| Channel | Integer expression for `#cell` |
+| --- | --- |
+| Red | `(#packed / 65536)` |
+| Green | `((#packed / 256) - ((#packed / 65536) * 256))` |
+| Blue | `(#packed - ((#packed / 256) * 256))` |
+
+**A separate HUD icon can also follow this data.** The nine real meters all reported `#item_id_aux` 55967744. Changing only the payload displayed [nine icons](/img/rendering/trilock/tp0.png), [reversed them](/img/rendering/trilock/tp1.png) and [restored the original order](/img/rendering/trilock/tp2.png). The numeric IDs came from first placing the [real items in those slots](/img/rendering/trilock/tIds.png).
+
+1. Pass `7`, `(id >> 8) + (aux << 2)` and `id & 255` as the three bytes. This example allocates ten bits to the numeric ID and six to the data value. The first channel uses 7 as a marker.
+2. Replace the label with an `inventory_item_renderer` custom control, setting the initial `#item_id_aux` to 0 in its `property_bag`. Keep just the bindings through `#packed` and add these view bindings in order.
+3. The [drinkable, splash and lingering potion icons](/img/rendering/trilock/tpPotions.png) matched the [original item families](/img/rendering/trilock/toPotions.png). Regular and extended variants may still have identical icons.
+
+| Target | `source_property_name` |
+| --- | --- |
+| `#visible` | `((#packed / 65536) = 7)` |
+| `#numeric` | `(#packed - ((#packed / 1024) * 1024))` |
+| `#variant` | `((#packed / 1024) - ((#packed / 65536) * 64))` |
+| `#item_id_aux` | `((#numeric * 65536) + #variant)` |
+
+Tested on Windows release 1.26.71.1, local flat survival worlds with experiments off, one BP/RP pair and stable `@minecraft/server` 2.12.0. Check numeric IDs again on the [target build and pack stack](../json-ui/renderers/item.mdx). Never rely on a color marker to identify an item. Arbitrary properties of other renderers, mobile and remote multiplayer remain untested.
 
 ## 11. Block items, 3D icons, animated items
 

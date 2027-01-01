@@ -22,6 +22,7 @@
 
 | 파일 | 짝이 되는 사이트 페이지 |
 | --- | --- |
+| [play-menu-1-26-71.md](./play-menu-1-26-71.md) | `docs/ore-ui/play-menu.mdx` |
 | [ore-ui-engine.md](./ore-ui-engine.md) | `docs/internals/ore-ui-engine-findings.mdx` |
 | [ore-ui-overview.md](./ore-ui-overview.md) | `docs/ore-ui/overview.mdx` |
 | [ore-ui-loading-paths.md](./ore-ui-loading-paths.md) | `docs/ore-ui/loading-paths.mdx` |

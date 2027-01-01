@@ -1,0 +1,26 @@
+```js
+import {ModalFormData} from '@minecraft/server-ui';
+
+const marker='§r§r';
+const initial={lantern:true,watch:false,map:false,meals:true,count:2};
+
+export function editor(state,mode) {
+  const box=mode==='plain'?'':marker;
+  return new ModalFormData()
+    .title(mode==='other'?'Field Notes':'Camp List')
+    .header('Trail supplies')
+    .toggle(box+'Lantern',{defaultValue:state.lantern,tooltip:'Pack a light for the cave.'})
+    .toggle('Night watch',{defaultValue:state.watch,tooltip:'Wake me before dusk.'})
+    .toggle(box+'Map',{defaultValue:state.map,tooltip:'Take the ridge map.'})
+    .toggle(box+'Meals',{defaultValue:state.meals})
+    .slider('Tents',1,5,{defaultValue:state.count,valueStep:1,tooltip:'Choose how many tents.'})
+    .submitButton('Apply');
+}
+
+export async function preview(player){
+  const result=await editor(initial,'open').show(player);
+  if(result.canceled||!result.formValues)return;
+  const [,lantern,watch,map,meals,count]=result.formValues;
+  player.sendMessage(JSON.stringify({lantern,watch,map,meals,count}));
+}
+```

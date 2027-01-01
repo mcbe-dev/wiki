@@ -9,6 +9,7 @@ sources:
 ---
 
 import Loupe from '@site/src/examples/Loupe.mdx';
+import Slotmark from '@site/src/examples/Slotmark.mdx';
 
 `inventory_item_renderer` draws an item from one number, `#item_id_aux`. The value is `item number x 65536 + data value`, and the enchantment glint adds 32768 (ANI-23). Unlike drawing from a texture path, blocks show in 3D and the glint shows.
 
@@ -48,6 +49,26 @@ A name given by a variable (`"$n"`) or a binding, and a number bound at run time
 ## Other keys the code reads
 
 These are keys `inventory_item_renderer` reads besides `#item_id_aux` `{code (binary)}` (Windows 1.26.65, 1.26.70.3): `#fade_in_icon_time_seconds`, `#item_lodestone_tracking_handle`, `#banner_patterns`, `#banner_colors`, `#shield_base_color`, `#shield_is_active`, `#decorated_pot_sherds`, `#serialized_actor_pose`, `#armor_trim_material`. This list is separate from the keys in ANI-61 above. The on-screen effect of each key was not verified.
+
+## Badges in Creative search and inventory
+
+**Add an image to each slot and drive its visibility from that row's item number.** A [fresh diamond sword](/img/design/addon-runtime/slotmark/hud-search.png) gets a badge even with the durability bar hidden. Click the search result and [put it in hotbar slot nine](/img/design/addon-runtime/slotmark/hud-picked.png). Both copies show a pink diamond. `{measured}`
+
+| RP file | Control to modify | Row collection |
+| --- | --- | --- |
+| `ui/ui_common.json` | `common.container_item` | `$item_collection_name` |
+| `ui/inventory_screen.json` | `crafting.inventory_container_item` | `$item_collection_name` |
+| `ui/hud_screen.json` | `hud.gui_hotbar_grid_item` | `$hotbar_collection_name` |
+
+[With the first patch alone](/img/design/addon-runtime/slotmark/common-search.png), only the hotbar showed numbers and badges in Creative search. An intermediate template replaces `controls` and the result cell disables durability. [Adding the second patch](/img/design/addon-runtime/slotmark/lab-search.png) gave the result its badge and `n318`. [Stone](/img/design/addon-runtime/slotmark/guide-stone.png) had a mint square. The [iron sword](/img/design/addon-runtime/slotmark/guide-iron.png) remained unmarked.
+
+<Slotmark />
+
+Supply `textures/slotmark/sword.png`. Repeat the patch for the remaining files with their own namespace and control key. For the [HUD](/img/design/addon-runtime/slotmark/hud-survival.png), also change the collection variable and set the top left offset to `[2, 3]`. The sword's 318 and stone's 1 were runtime IDs in these worlds. Check the numbers on the diagnostic pack against the items in your own setup.
+
+In [Survival](/img/design/addon-runtime/slotmark/hud-bag.png), both fresh and damaged swords carried the pink mark. To add a gold cross at the top right for the enchanted sword, this example uses `((#item_id_aux / 32768) = 637)`. The quotient is twice 318 plus the enchantment bit. The direct comparison `#item_id_aux > 20873215` missed the same sword. Pressing 7 over stone [swapped it with the enchanted sword](/img/design/addon-runtime/slotmark/hud-bag-swap.png) and moved both marks. A [small chest](/img/design/addon-runtime/slotmark/guide-chest.png) also showed badges.
+
+Windows release 1.26.71.1, Korean Classic UI, local flat worlds, experiments off, mouse and keyboard, one RP per world. A [tooltip](/img/design/addon-runtime/slotmark/guide-bag.png) can obscure another slot's badge. Negative IDs, matching arbitrary names or lore within one type, Pocket UI, overlapping UI packs and remote servers remain untested. [Build](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#slotmark) · [Results](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/slotmark.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/slotmark.md)
 
 ## Drawing an icon beyond its slot
 

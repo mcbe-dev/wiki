@@ -9,6 +9,7 @@ import SkinBehaviorExample from '@site/src/examples/SkinBehavior.mdx';
 import SkinClientExample from '@site/src/examples/SkinClient.mdx';
 import SkinControllerExample from '@site/src/examples/SkinController.mdx';
 import Carrack from '@site/src/examples/Carrack.mdx';
+import Windspire from '@site/src/examples/Windspire.mdx';
 
 # Render controllers
 
@@ -333,6 +334,31 @@ So "a simple model from far away", "a marker only you can see", and "display by 
 ## Per-team player visibility
 
 In `player.json` and the client animation, use `variable.invisible = temp.self_team != query.property('visible:team') && query.property('visible:invisible')==1;` and a client_sync property, and switch to a transparent material in the render controller. `temp` is per player. This method cannot be used for mobs, so use script `playAnimation` limited to specific players. There is also `setPropertyOverrideForEntity` (the server module 2.6.0 `Player` class), which plays an entity client animation by per-player visibility.
+
+## Windspire
+
+**Three distance thresholds select four models.** Keep the windmill turning at a distance while removing the sail patterns, hub ornaments and mast braces in stages. Define all four names in the client entity's `geometry` map and list the short names in a [render controller geometry array](https://learn.microsoft.com/en-us/minecraft/creator/documents/animations/animationrendercontroller). Reuse the pivot and the `rotor` bone name in each model so one animation can turn them all.
+
+<Windspire />
+
+| Distance from camera to entity root in blocks | Index | Model | Cubes | In game |
+| --- | --- | --- | ---: | --- |
+| Up to 10 | 0 | `near` | 157 | [10](/img/rendering/windspire/prod10.png) |
+| Above 10 through 20 | 1 | `middle` | 68 | [10.01](/img/rendering/windspire/prod1001.png), [20](/img/rendering/windspire/prod20.png) |
+| Above 20 through 30 | 2 | `far` | 29 | [20.01](/img/rendering/windspire/prod2001.png), [30](/img/rendering/windspire/prod30.png) |
+| Above 30 while visible | 3 | `outline` | 14 | [30.01](/img/rendering/windspire/prod3001.png) |
+
+![At a camera distance of ten blocks the windmill retains its center diamond and teal mast inlay](/img/rendering/windspire/prod10.png)
+
+`{measured}` Windows release 1.26.71.1, local flat world, experiments off. The sample BP adds the actor. The RP selects the geometry. Run `/summon aw:windspire ~ ~4 ~10` with no script. The entity root is at the hub, four blocks above the foot of the mast. **With the camera fixed eight blocks from the hub**, moving [only the player](/img/rendering/windspire/prod8.png) to a point [25 blocks to the side](/img/rendering/windspire/prodMove.png) kept the near model. Moving the camera to [33 blocks](/img/rendering/windspire/prod33.png) then selected the last model.
+
+In a separate instrumented pack, `q.lod_index(10,20,30)` matched `<=` tests of [`q.distance_from_camera`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_distance_from_camera) in all 42 frames with a visible model, including both directions of travel and oblique views. At a horizontal offset of eight and a [vertical offset of six](/img/rendering/windspire/ls1.png), the distance was ten and the index was zero. Raising the camera to [6.02](/img/rendering/windspire/ls2.png) switched it to one.
+
+**Use strictly increasing thresholds.** [At 10.01 blocks](/img/rendering/windspire/lo3.png) the left gauge for `(10,10,30)` showed 2, the center for `(20,10,30)` showed 0 and the distance comparison on the right showed 1. `{code}` The scan follows argument order and stops at the first threshold greater than or equal to the distance. Equality leaves the index unchanged.
+
+The last model remained visible at [72 blocks](/img/rendering/windspire/lrange4.png). The windmill disappeared at [80](/img/rendering/windspire/lrange5.png) and [92](/img/rendering/windspire/lrange6.png), then [returned at 40](/img/rendering/windspire/lrange7.png). These samples establish no universal culling distance. Frame time, mobile and remote multiplayer remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/windspire/README.md) · [Camera positions and readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/windspire.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/windspire.md)
 
 ## Performance
 

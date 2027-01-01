@@ -286,6 +286,63 @@ There are 61. Trigonometric functions use degrees. All 30 `ease_*` functions tak
 | `math.sqrt(value)` | square root |
 | `math.trunc(value)` | round toward zero |
 
+## Tachplate
+
+**If a jump in place triggers wheel motion or a running effect**, remove the vertical component from [`q.ground_speed`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_ground_speed?view=minecraft-bedrock-stable). On the entity path in Windows release 1.26.71.1, this query included Y velocity. Read [`q.vertical_speed`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_vertical_speed?view=minecraft-bedrock-stable) in the same `pre_animation` pass.
+
+import Tachplate from '@site/src/examples/Tachplate.mdx';
+
+<Tachplate />
+
+`v.cg_h` is horizontal speed. Subtract the squares before rounding and clamp the difference to zero in case floating-point error makes it slightly negative. Squaring removes the sign of vertical velocity. Sideways motion also contributes, so calculate [forward and reverse rotation](#turn-wheels-forward-and-backward) separately.
+
+| Motion of the gravity-free board | Top amber `ground_speed` | Middle red `vertical_speed` | Bottom teal `v.cg_h` |
+| --- | ---: | ---: | ---: |
+| [At rest](/img/rendering/crossgear/tach0.png) | 0 | 0 | 0 |
+| [Horizontal](/img/rendering/crossgear/tachX.png) | 3 | 0 | 3 |
+| [Rising](/img/rendering/crossgear/tachAgain0.png) | 4 | 4 | 0 |
+| [Falling](/img/rendering/crossgear/tachMinus.png) | 4 | −4 | 0 |
+| [Horizontal and rising](/img/rendering/crossgear/tachDiag.png) | 5 | 4 | 3 |
+
+An `@minecraft/server` 2.12.0 script cleared velocity and applied a fixed impulse each tick in a local flat world with experiments off. The table shows examples in m/s from 16 complete frames. [Another upward frame](/img/rendering/crossgear/tachY.png) showed 4.3, 4.3, 0. In a [faster diagonal trial](/img/rendering/crossgear/tachS.png), the board showed 6.0, 5.3, 2.7 during a run where the script read (0.2, 0.4, 0) per tick. The rendered frames and script samples had separate clocks. A [frame missing two rows](/img/rendering/crossgear/tachOblique3.png) near the 15-block position reset was excluded.
+
+Use this expression to suppress RP effects during vertical travel. For gameplay decisions such as [gear changes](../content/entities.mdx#crossgear), measure XZ displacement separately in script. Other entity types, mobile and remote servers remain untested.
+
+[Board setup](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/crossgear/README.md#tachplate) · [Inputs and displayed readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/tachplate.json) · [Vector calculation in the two queries](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/crossgear.md#a-three-component-magnitude)
+
+## Railglass
+
+**Add a speedometer and trip meter to an ordinary minecart with a single resource pack.** Install the default AB build of the [trial pack](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/README.md) and set off on a straight, level rail. This version needs no behavior pack or scripts. Cyan shows horizontal speed in m/s. Amber counts travel in either direction, treating one block as one meter.
+
+![First-person view showing speed 7.8 and trip 18.6](/img/rendering/railglass/bEastCab.png)
+
+Compute [horizontal speed](#tachplate) separately from the trip. Subtract the previous X and Z from [`q.position`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_position?view=minecraft-bedrock-stable), take the length of that displacement and add it to the running total. Use the current position on the first frame. These calculations belong in the client entity's `description`. Append the expressions if it already has a `pre_animation` array.
+
+import Railglass from '@site/src/examples/Railglass.mdx';
+
+<Railglass />
+
+The readouts stop at 99.9 for speed and 999.9 for distance. A step over 1.5 blocks updates the reference position without adding to the trip. Short teleports can still count and a long gap between updates can discard real movement.
+
+Render a second model alongside the original cart. The [render controller](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/display.mjs) switches 49 segments according to the digit in each position. The panel appears after more than 0.01 blocks of travel when the camera is within 12 blocks. With a rider and a camera closer than 1.75 blocks, it follows camera yaw. Otherwise it faces the camera from the cart. Packs that override the `minecraft:minecart` client definition can conflict.
+
+| Windows release 1.26.71.1, local world, experiments off | AB observation |
+| --- | --- |
+| 33-block X line | [Stopped at 33.0](/img/rendering/railglass/bEastEnd.png) → [reversing at 52.2](/img/rendering/railglass/bWestFront.png) → [returned at 66.0](/img/rendering/railglass/bWestCab.png) |
+| 39-block Z line | [Unoccupied arrival at 39.0](/img/rendering/railglass/bEmptyEnd.png) → [riding back at 60.5](/img/rendering/railglass/bBackRear.png) → [stopped at 78.0](/img/rendering/railglass/bBackStop.png) |
+| Dismount and camera distance | [Off the cart at 78.0](/img/rendering/railglass/bOff.png) → [outside display range](/img/rendering/railglass/bFar.png) → [back in range at 78.0](/img/rendering/railglass/bNear.png) |
+| Raised in place by 3.5 blocks and dropped | 0.0 and 78.0 both [in the air](/img/rendering/railglass/bAir.png) and [on landing](/img/rendering/railglass/bGround.png) |
+
+![Two simultaneous trip readings of 66.0 and 78.0](/img/rendering/railglass/bBoth.png)
+
+Each cart kept a separate total. The earlier Z variant used the same accumulator. Leaving and reopening that world changed [78.0](/img/rendering/railglass/zBeforeClose.png) to [0.0](/img/rendering/railglass/zReopen.png). Re-entry with AB is unverified. The pack has no save mechanism. Store persistent totals or fares separately.
+
+AB showed positive speeds in reverse, including a frame at 10.6. Separate instrumented builds X and Y recorded positions with a behavior pack and `@minecraft/server` 2.12.0. Four straight 60-tick intervals gave signed Z changes of +8 or −8 blocks per 20 ticks. The [diagnostic frame](/img/rendering/railglass/yGo2.png) shows speed 8.0, trip 15.5, displacement over elapsed time 4.0 and [`q.modified_distance_moved`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_modified_distance_moved?view=minecraft-bedrock-stable) 0.0 from top to bottom. The last row still read 0.0 [after 35.4 blocks](/img/rendering/railglass/yGo4.png). Render frames and tick samples were unsynchronized. Avoid enforcing a speed limit from these instantaneous readings.
+
+On straight track, the most recent travel axis sets the panel's yaw correction to 180° on X and 90° on Z. Curves, slopes, chunk unloading, other vehicles, remote multiplayer, mobile and Preview are untested.
+
+[Build and track layout](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/railglass/README.md) · [Tick rows and readings](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/railglass.json) · [Native position and rotation paths](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/railglass.md)
+
 ## Turn wheels forward and backward
 
 **Keep the last position and project the displacement onto the vehicle's forward axis.** `query.ground_speed` gives the same result for equal speeds in opposite directions. If you already use a controller with separate states, check the transition out of reverse. A transition back to the same state will never return to forward.
@@ -413,7 +470,7 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.get_pack_setting` | value of a pack setting slider (argument is its name) | resource pack only |
 | `query.get_root_locator_offset` | one axis of a locator offset on the root model |  |
 | `query.graphics_mode_is_any` | 1 if the client graphics mode is any argument ('simple', 'fancy', 'deferred', 'raytraced') | resource pack only |
-| `query.ground_speed` | ground speed in m/s | [Distinguish forward and reverse](#turn-wheels-forward-and-backward) |
+| `query.ground_speed` | speed in m/s, includes Y in the tested entity path | [Horizontal speed](#tachplate) · [Distinguish forward and reverse](#turn-wheels-forward-and-backward) |
 | `query.had_component_group` | for entity property defaults only; 1 if the data was saved with that component group | behavior pack only |
 | `query.has_all_biome_tags` | whether the biome at the placement position has all given tags |  |
 | `query.has_any_biome_tags` | whether the biome at the placement position has any given tag |  |
@@ -568,7 +625,7 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.lie_amount` | lie-down amount |  |
 | `query.life_span` | limited life span, 0 if permanent |  |
 | `query.life_time` | seconds since the current animation started (same text as anim_time) |  |
-| `query.lod_index` | takes distances and returns the 0-based range index by camera distance; (10, 20, 30) gives 0 to 3 |  |
+| `query.lod_index` | Index of the first threshold at least as large as the camera-to-root distance, or the argument count if all thresholds are lower. `(10,20,30)` gives 0 at 10 and 1 at 10.01 | [Windspire measurements](./render-controllers.mdx#windspire) |
 | `query.log` | writes a value to the content log |  |
 | `query.main_hand_item_max_duration` | max use time of the main-hand item, 0 if not applicable |  |
 | `query.main_hand_item_use_duration` | use time of the main-hand item |  |
@@ -579,7 +636,7 @@ All 320 (319 regular and 1 experimental) are listed alphabetically. The descript
 | `query.maximum_frame_time` | longest frame time in seconds over the last n frames; the argument works as in last_frame_time |  |
 | `query.minimum_frame_time` | shortest frame time in seconds over the last n frames; the argument works as in last_frame_time |  |
 | `query.model_scale` | scale of the current entity |  |
-| `query.modified_distance_moved` | total horizontal distance moved in meters since last load, adjusted by status flags such as is_baby or on_fire |  |
+| `query.modified_distance_moved` | total horizontal distance moved in meters since last load, adjusted by status flags such as is_baby or on_fire | [Observed 0.0 on an ordinary minecart](#railglass) |
 | `query.modified_move_speed` | walk speed adjusted by status flags such as is_baby or on_fire |  |
 | `query.modified_swing_duration` | swing duration set by the item with effects applied |  |
 | `query.moon_brightness` | moon brightness (FULL_MOON 1, WANING_GIBBOUS 0.75, FIRST_QUARTER 0.5, WANING_CRESCENT 0.25, NEW_MOON 0, WAXING_CRESCENT 0.25, LAST_QUARTER 0.5, WAXING_GIBBOUS 0.75) |  |

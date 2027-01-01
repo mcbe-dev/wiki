@@ -2,6 +2,118 @@
 
 2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
 
+## sift
+
+[Sift](sift/README.md) · `/sift:filter`로 습득 종류를 정하고 일부만 들어가는 칸과 가득 찬 칸, 블록 드롭과 직접 버린 물건을 비교했다. [수량](results/sift.json) · [필드](../../native-notes/addon-runtime/sift.md)
+
+## solwing
+
+[Solwing](solwing/README.md) · 동일한 아이템의 두 스택을 양손에 들고 서로 다른 색과 날개 모양을 전환했다. [필드](../../native-notes/addon-runtime/solwing.md)
+
+## tideboard
+
+[회전판 위의 세 버튼](tideboard/README.md) · [실측 130행](results/tideboard.json) · [네이티브 판독](../../native-notes/addon-runtime/tideboard.md). 두 번째 순회에서 45회와 빈칸 10회를 맞췄다. 첫 순회에서 이벤트 한 건이 기록되지 않았다.
+
+## press
+
+[Crumb](press/README.md)으로 제작대에서 그릇 개수와 연속 제작을 비교하고 자동 제작기의 수거 통을 비우거나 채워 본다.
+
+## quarry
+
+[채굴 일지](quarry/README.md)에서 한 칸에 담은 20자리 수량 아홉 개를 실시간으로 읽고 채굴 후 재입장한다. [표시값과 대조](results/quarry.json).
+
+## glasswork
+
+[Glasswork](glasswork/README.md)에서 철 도끼의 마법과 물약의 효과·이름에 맞춰 손에 든 모델을 교체한다. [실측 기록](results/glasswork.json).
+
+## shaftline
+
+[원목을 조준해 갱도 건너기](shaftline/README.md) · [도착 8회, 사전 거절 7회, 중단 5회](results/shaftline.json). 공중에서 견인을 중단할 때 발판을 확인한 뒤 느린 낙하를 적용했다.
+
+## pantry
+
+[Pantry](pantry/README.md)로 자동 제작기의 다음 결과를 읽는다. 같은 재료의 좌우 배치와 우선순위를 바꿔 [실제 제작과 비교](results/pantry.json)했다.
+
+## trilock
+
+[Trilock](trilock/README.md)의 세 표시등에 자재 보유 상태를 저장했다. [별도 HUD 실험](results/trilock.json)에서는 같은 종류의 아이템에서 RGB 세 값을 읽어 다른 아이콘을 표시했다.
+
+## stepcast
+
+[Stepcast](stepcast/README.md)로 직선 계단 세 단을 네 방향에서 오르내렸다. [이동 좌표와 판정](results/stepcast.json)에서는 중심 레이 하나로 실제 발 높이를 결정하기 어려운 지점을 구분했다.
+
+## slipway
+
+[Slipway](slipway/README.md)에서 일반 상자와 27칸 엔티티의 소지품을 실제로 옮기고 개명한 아이템으로 위치를 바꾼다. [픽셀 좌표와 여백 클릭](results/slipway.json).
+
+## windspire
+
+[Windspire](windspire/README.md)에서 카메라를 기준으로 풍차를 네 단계로 표시하고 경계 양쪽을 왕복했다. [거리별 스크린샷 판독](results/windspire.json).
+
+## keyring
+
+[Keyring](keyring/README.md)으로 아이템 태그 해금과 제한 제작 규칙에서 증표로 여는 제작법을 대조했다. [월드별 기록](results/keyring.json).
+
+## gradeleaf
+
+[Gradeleaf](gradeleaf/README.md)에서 제목 색 또는 설명 표식에 따라 커서를 따라다니는 툴팁 카드를 바꾼다. [소지품과 상자 화면](results/gradeleaf.json).
+
+## crossgear
+
+[Crossgear](crossgear/README.md) 카트에서 직접 변속하고 벽에 막히거나 감속했을 때 자동으로 낮아지는 단수를 확인한다. [주행 기록](results/crossgear.json)과 [Tachplate 수평 속력 측정](results/tachplate.json)을 구분한다.
+
+## emberclock
+
+[경험치 막대 위에 불꽃 표시하기](emberclock/README.md) · [플립북 8조건과 두 판의 캡처](results/emberclock.json) · [네이티브 판독](../../native-notes/addon-runtime/emberclock.md). Windows 정식판 1.26.71.1 로컬 생존에서 실험 기능을 끄고 RP만 사용했다. 왼쪽 판은 레벨이 0에서 123으로 바뀌어도 같은 X에 남았다.
+
+## bellhop
+
+[Bellhop](bellhop/README.md)에서 손에 든 블록의 크기와 기준점을 맞춘다. 일반판의 위장 발판 2층과 실험판 3층 이동, 막힘과 재접속을 [측정 기록](results/bellhop.json)에서 구분한다.
+
+## northmark
+
+[Northmark](northmark/README.md)에서 실행 중 좌표를 정하고 두 스택의 여백을 바꿔 표식 하나를 옮긴다. [29개 상태](results/northmark.json), 재입장과 아이템 교환, 같은 색을 가진 다른 아이템을 대조했다.
+
+## veil
+
+[HUD 좌표 행과 채팅 헤더 가리기](veil/README.md) · [UI 프로필·종이 인형·팩 활성 대조](results/veil.json). 좌표 행을 빼거나 안내 문구로 교체하고 채팅에 따로 보이는 숫자도 가린다. 복사 기능은 남는다.
+
+## flume
+
+[Flume](flume/README.md)는 위아래·옆면에서 호퍼를 연결한 커스텀 상자다. [전력 잠금, 포화, 메타데이터 보존 기록](results/flume.json)을 기본 통과 대조한다.
+
+## railglass
+
+[Railglass](railglass/README.md)는 기본 광산 수레에 주행 속력과 수레별 누적 거리를 표시한다. [두 수레 동시 표시와 판별 기록](results/railglass.json)에서 일반 RP와 실험용 계측 결과를 구분했다.
+
+## signalbox
+
+[Signalbox](signalbox/README.md) 열린 보관함에서 레드스톤 신호로 내용물 교환과 창 닫힘 조건을 대조한 [기록](results/signalbox.json)
+
+## routebadge
+
+[RouteBadge](routebadge/README.md) 같은 번역 제목의 보관함에서 원문 키로 안내를 가르는 [호환성 대조](results/routebadge.json)
+
+## hearthpin
+
+[Hearthpin](hearthpin/README.md)으로 좌표 세 곳을 기억한다. [기록](results/hearthpin.json)에서 전용 서버 재접속, 시선과 경험치, 두 팩의 한도와 등록 순서를 대조한다.
+
+## twin
+
+[Twin](twin/README.md)은 점수 두 개를 한 번에 보내고 별도 안내만 사라지게 한다. [기록](results/twin.json)에서 전송 전후와 입력 범위를 대조한다.
+
+## trailbell
+
+[Trailbell](trailbell/README.md)에서 종 두 개로 길잡이를 각자의 깃발에 보낸다. [기록](results/trailbell.json)에는 벽 우회, 목적지 변경과 막힌 곳 대조가 있다.
+
+## camp-list
+
+[Camp List](camp-list/README.md)는 한 폼의 일부 토글을 체크박스로 그린다. [기록](results/camp-list.json)에서 기본 폼의 응답과 대조한다.
+
+## finial
+
+[Finial](finial/README.md)은 부엉이를 바닥 중앙에 네 방향으로 배치하고 회수한다. [기록](results/finial.json)에서 엔티티 형식 다섯 개와 회전 경계를 비교한다.
+
 ## 준비
 
 - Node.js 22 이상. 저장소 루트에서 `npm ci --omit=dev`로 검사·압축 의존성을 설치할 수 있다. 이미 전체 사이트 의존성이 설치되어 있으면 그대로 쓴다.
@@ -3031,3 +3143,195 @@ Windows retail 1.26.71.1, new local flat Creative worlds, cheats on, experiments
 
 - `node trials/addon-runtime/joint/build.mjs guide joint-demo`의 BP·RP를 켠다. `/give @s joint:north`로 받은 블록을 놓고 울타리와 돌을 붙인다. 8칸 이내에서 겨냥해 `/scriptevent joint:read look`을 실행한다. 판독기는 복사한 허용 규칙과 현재 북·동·남·서 상태를 본인에게만 알린다.
 - Windows 정식판 1.26.71.1의 로컬 평지에서 7개 중앙 블록과 10가지 이웃을 두 순서로 배치하고 4시점에 읽었다. `survey`는 폐기 세계 전용이다. `node --test scripts/joint.test.mjs`로 스크립트와 원본 화면 14장을 대조한다.
+
+## fortitude
+
+[한 방 사망과 연속 피해](../../docs/scripting/events.mdx#measuring-lethal-damage-in-one-hit) · [생성기](fortitude.mjs) · [기록 및 필드 설명](results/fortitude.json) · [네이티브](../../native-notes/addon-runtime/fortitude.md)
+
+- Windows 정식판 1.26.71.1, 새 로컬 평지, 크리에이티브 1명, 보통 난이도, 실험 및 멀티플레이 끔. 이 BP와 RP만 사용했다. 안정판 `@minecraft/server` 2.12.0. 엔티티 형식과 최소 엔진은 1.26.70이다.
+- **시연**. `node trials/addon-runtime/fortitude.mjs Fortitude.mcaddon demo`로 만든 두 팩을 켠다. 눈앞 7칸 지점에 좌우 4칸과 높이 3칸을 비워 둔다. `/scriptevent aw:fortitude start`는 입력 10을, `/scriptevent aw:fortitude low`는 4를 취소하고 관측값을 표시한다. `/scriptevent aw:fortitude clear`로 지우거나 900틱 기다린다. [시연 코드](fortitude.js)는 플레이어나 기존 몹에 피해를 주지 않는다.
+- **실측**. `node trials/addon-runtime/fortitude.mjs fortitude-lab lab`으로 만든 팩을 콘텐츠 로그를 켠 폐기용 평지에서만 쓴다. [실험 스크립트](fortitude-lab.js)의 `start`는 게임 규칙을 바꾸고 Y=63에 바닥, Z=-5에 벽을 만든다. 명령 앞에 `/scriptevent aw:fortitude `를 붙인다. `start` 뒤 기록의 `primary`에서 `begin`의 네 번째 원소를 차례로 실행하고 매번 `done`까지 기다린다. `edges`에서 각 경계 양쪽에 새 표적을 세 번씩 쓰고 `repeat`에서는 한 표적에 10틱 간격으로 10을 최대 8회 가한다. 둘의 사망 기준은 `entityDie`다.
+- `sample none all 1 3 4 5 10 20`과 `edges` 뒤에 `board bare absorb cut`, `board iron diamond armorres`, `board low resist both`로 표를 확인한다. 판독용 표적이 측정 대상은 아니다. `clear`는 지형이나 규칙을 복원하지 않는다. 장비 컴포넌트가 없는 표적은 명령으로 장착했고, 최종 월드의 각 장비 조건에서 첫 표적은 `hasitem`으로 확인했다.
+- B2의 570건과 예비 A3의 446건, B1의 88건은 서로 다른 실행이다. A1·A2는 엔티티 형식 오류로 제외했다. `node --test scripts/fortitude.test.mjs scripts/fortitude-guide.test.mjs`로 로그, 화면, 예제, 양쪽 언어의 표와 방어식 대조를 재검사한다.
+
+## plectrum
+
+[한국어](../../docs/scripting/events.mdx#playing-a-sound-when-selecting-a-mace) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/scripting/events.mdx#playing-a-sound-when-selecting-a-mace) · [생성기](plectrum.mjs) · [신호음](plectrum.js) · [접속 처리](plectrum-main.js) · [진단](plectrum-lab.js) · [출력 측정](plectrum-meter.py) · [로그·수신 패킷·피크](results/plectrum.json) · [네이티브](../../native-notes/addon-runtime/plectrum.md)
+
+```sh
+node trials/addon-runtime/plectrum.mjs notes
+node --test scripts/plectrum.test.mjs
+```
+
+Windows 정식판 1.26.71.1, 새 로컬 평지 크리에이티브 월드 둘, 실험 기능 끔, 정식 `@minecraft/server` 2.12.0, 키보드와 휠. 팩은 월드마다 BP 한 개만 사용한다. 별도 RP가 필요 없다.
+
+1. 체험판은 `notes/Plectrum.mcpack`이다. `chord`와 동일한 BP를 담았다. 빈 핫바에서 1번을 선택하고 2번과 3번에 철퇴를 하나씩, 4번에 막대기를 넣는다. 2, 2, 3을 차례로 누른다. 처음과 마지막에만 소리가 난다. 3번을 든 채 월드를 닫고 다시 연다. 재접속 때는 요청이 없었다. 4번을 누르고 휠을 한 칸 올려 철퇴에 돌아오면 다시 소리가 났다.
+2. 다른 새 월드에서 `pluck`의 BP만 사용한다. 이 진단 팩은 생성 검사를 생략하고 선택 이벤트와 호출 결과를 액션 바와 AW-PLECTRUM 로그에 남긴다. 같은 3번을 복원할 때 첫 생성 전에 1→3으로 바뀌었다. 1번 칸에 철퇴를 넣고 그 칸을 선택한 채 다시 들어오는 경우와 비교한다. `/scriptevent aw:plectrum read`로 현재 상태를 읽는다.
+3. 진단 월드에서 제자리에 서서 `/scriptevent aw:plectrum reference`를 실행한다. 마지막 단어를 `muted`, `missing`으로 바꿔 음량 0과 정의 없는 소리를 대조한다. 셋 모두 반환값과 수신 패킷이 있었지만 뒤의 둘은 세션 피크가 0이었다. 재접속 중 짧은 피크는 메뉴 클릭과 구별할 수 없었다.
+4. 선택한 빈칸과 철퇴를 교대로 만들 때는 **비어 있는 시험 월드에서만** `/replaceitem entity @s slot.hotbar 0 keep minecraft:mace 1`을 실행한 뒤 방금 넣은 아이템만 제거한다. 핫바 키 번호에서 1을 빼면 명령 인덱스다. 내용 변경 이벤트와 선택 이벤트를 구분한다.
+5. 선택 사항으로 Windows용 Python 환경에 pycaw, comtypes와 psutil을 설치하고 `python trials/addon-runtime/plectrum-meter.py <PID> 5000`을 실행한다. 대상 클라이언트 PID를 지정하고 두 번째 인수의 밀리초 안에 한 가지 입력만 준다. 스크립트는 해당 클라이언트의 기본 출력 활성 세션 하나에서만 피크를 읽는다. 20 ms 단위의 최대값이며 마이크 녹음이나 음량 변경은 없다. 다른 환경음이 없는 구간에서 무음 대조군도 측정한다. 실제 음압이나 개별 음원의 파형은 알 수 없다.
+
+## sconce
+
+[조명 진단](../../docs/content/blocks-reports-definition.mdx#하위-폴더의-블록이-빛을-내는지-확인하기) · [기록](results/sconce.json) · [판독](../../native-notes/addon-runtime/sconce.md)
+
+`node trials/addon-runtime/sconce/build.mjs a out-a`로 생성한다. `b out-b`와 `guide out-guide`도 각각 새 경로에 만든다. Windows 정식 1.26.71.1, 실험 끔, 최소 엔진 1.26.70, 서버 모듈 2.12.0. 치트를 켠 새 로컬 평지 세 곳에 각각 한 BP만 적용한다.
+
+- a와 b는 폐기할 크리에이티브 월드 전용이다. 원점 근처에서 혼자 `/scriptevent sconce:lab start`를 한 번 실행한다. (-6,130,-6)부터 (6,137,6)까지 빈 공간에 석실을 만들고 카메라를 옮긴다. 9개 순서가 끝나면 `/scriptevent sconce:lab sconce:two` 등으로 다시 표시한다. `/scriptevent sconce:lab clear`는 카메라만 해제한다. a는 one이 루트, b는 two가 루트다.
+- guide의 Sconce.mcpack에는 측정 명령만 있다. 같은 석실을 `/fill -6 130 -6 6 137 6 smooth_stone hollow`로 만든 뒤 (0,132,0)에 발광석을 두고 실내에서 겨눈다. 정오에 지붕 위 (0,139,0)에 돌을 두고 밖에서도 측정한다. `/scriptevent sconce:read`의 각 쌍은 전체/하늘빛이다. 로드하지 못한 칸은 `-`로 표시한다.
+
+## roost
+
+[원점과 좌석을 고정한 보관함](../../docs/design/invui/entity-inventory-ui.mdx#roost-cargo) · [사용과 시험](roost/README.md) · [창과 폼](results/roost.json) · [이벤트와 수량](results/roost-content.txt) · [네이티브](../../native-notes/addon-runtime/roost.md)
+
+- `node trials/addon-runtime/roost/build.mjs guide roost-demo`로 예제 BP·RP를 만든다. 빈 시험 월드에서 `roost:fixed`를 한 대 소환해 `[0,5.3,2.3]`에 탄다. `roost:key`를 사용하면 사과나 빵 한 묶음을 실제 보관함의 빈칸으로 옮길 수 있다. 초기 설정용 `replaceitem`은 대상 첫 칸을 덮어쓴다.
+- Windows 정식판 1.26.71.1 로컬에서 원래 좌석의 기본 창은 생존 6회·크리에이티브 2회 모두 닫혔다. 원점 보정 대조 2회는 직접 닫았다. 별도 폼은 수량이 달라지거나 플레이어가 내렸을 때 이동하지 않았다. `lab`은 폐기할 월드만 쓴다. `node --test scripts/roost.test.mjs scripts/loft-box.test.mjs`로 두 시험을 확인한다.
+
+## elbow
+
+Discord #34528. [Rotated six-face pipe and exterior neighbor repair](elbow.md) · [Logs](results/elbow.json) · [Native](../../native-notes/addon-runtime/elbow.md). Run `node trials/addon-runtime/elbow.mjs Elbow.mcaddon demo` to build the single-player comparison pack or `node trials/addon-runtime/elbow.mjs ElbowLab lab` for a disposable test world. The demo places blocks. Use `/scriptevent aw:elbow start` and `/scriptevent aw:elbow clear` before leaving. The lab changes rules, blocks and the camera.
+
+## wickline
+
+[한국어](../../docs/content/blocks.mdx#switching-a-remote-lamp-by-hand-and-redstone) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/content/blocks.mdx#switching-a-remote-lamp-by-hand-and-redstone) · [Generator](wickline.mjs) · [Core](wickline.js) · [Observer](wickline-lab.js) · [Reader](wickline-read.py) · [Logs](results/wickline.json) · [Native](../../native-notes/addon-runtime/wickline.md)
+
+```sh
+node trials/addon-runtime/wickline.mjs hall
+node --test scripts/wickline.test.mjs
+python trials/addon-runtime/wickline-read.py
+```
+
+1. 새 폴더에 생성한 `hall/Wickline.mcaddon`을 열고 새 월드에 Wickline BP와 RP를 켠다. `hall/wicks`와 같은 일반판이다. 실험 기능은 끄고 두 위치가 모두 로드되도록 한다. Windows 정식판 1.26.71.1 로컬 평지에서 확인했다.
+2. `/give @s aw:wickline_switch 1`, `/give @s aw:wickline_lamp 1`, `/give @s amethyst_shard`, `/give @s lever`로 준비한다. 스위치와 등불은 8칸 이상 띄우고 레버는 스위치 바로 옆 바닥에 놓는다. 생존 시험에서는 18칸을 띄웠다.
+3. 자수정 조각을 들고 스위치와 등불을 차례로 우클릭한다. 1,200틱 안에 연결한 뒤 빈손으로 스위치를 누르고 레버를 켠다. 스위치를 다시 누르면 초록 표시만 사라진다. 레버까지 끄면 등불이 꺼진다. 같은 조합을 자수정 조각으로 다시 지정하면 연결이 풀린다. 이미 연결된 쪽은 먼저 해제해야 한다.
+4. 계측 전용 `hall/flick`은 새 크리에이티브 평지에 따로 적용한다. 오버월드의 `/tp @s 0.5 -47 0.5 0 18`에서 `/scriptevent aw:wickline check`를 보내 로그에 `air` 2,640칸이 찍혔을 때만 결과 JSON의 `chamber` 명령 19개를 순서대로 실행한다. 해당 영역을 교체하므로 기존 월드에서는 실행하지 않는다.
+5. 스위치·등불·레버를 볼 때 위 좌표에서 X를 각각 0.5, 8.5, -0.5로 바꾼다. 레버는 아래로 24° 기울인다. 조작 뒤 조명이 안정되면 `/scriptevent aw:wickline manual`처럼 표본명을 보낸다. 소문자·숫자·하이픈 1~24자를 쓴다. `manual → both → powered → power-off`에서 수동·전력·점등 상태와 등불 앞 세 칸의 [전체 밝기, 하늘빛]을 대조한다. 전력만 또는 수동만 켜고 월드를 다시 연 뒤 같은 값을 확인한다.
+6. 한 쌍은 `/tp @s 4.5 -47 -3.5 0 7`, 두 등불은 `/tp @s 6.5 -47 -4.5 0 7`에서 비교한다. Pillow를 설치하면 위 Python 명령으로 원본 JPG의 RGB 중앙값을 다시 읽을 수 있다. 클릭 패킷이 없던 두 번은 기록을 남기고 별도로 다시 눌렀다.
+
+## shift
+
+[기계의 생산량 정산](../../docs/content/blocks.mdx#settling-production-after-a-chunk-reload) · [시각과 로드](results/shift.json) · [상자별 틱](results/shift-pair.json) · [네이티브](../../native-notes/addon-runtime/shift.md)
+
+Windows 1.26.71.1 로컬 평지, 실험 끔, 치트 켠 크리에이티브, 한 명, BP 하나. `node trials/addon-runtime/shift/build.mjs guide out-guide`에서 각 모드와 새 경로를 지정한다. `node --test scripts/shift.test.mjs`로 상자 수량과 틱을 재계산한다.
+
+- guide의 Shift.mcpack을 켜고 `/give @s shift:press 1`로 받아 놓는다. 별도 RP가 없어 기본 외형과 번역 키가 보일 수 있다. 빈손으로 사용하면 가상 생산량을 읽고 웅크리고 사용하면 소모한다. 첫 기계는 (8,-60,8)에 명령으로 놓았다. 떠나기 전과 2,048칸 이동 후 복귀, 시각 1,200 추가, 소모, 재접속, 상한을 비교했다. 두 번째는 직접 설치하고 부순 뒤 다시 설치했다.
+- lab과 pair는 바닥 윗면이 Y=-60인 **폐기용** 새 월드만 쓴다. 플레이어를 옮기고 블록을 놓는다. lab은 낮밤 주기를 끄고 `/scriptevent shift:lab free` 실행 후 return을 기다린다. held, remote 순으로 바꿔 반복한다. 주기를 켜고 free, remote, held 순으로 반복한다. save는 시험용 생산량을 덮어쓴다. save, `/time add 1200`, check, save, 저장 후 나가기, 재접속, check 순으로 측정했다.
+- pair는 `/scriptevent shift:pair 120`, `127`, `flush`를 각각 별도 월드에서 한 번만 쓴다. x=8의 두 대와 틱 영역에 둔 x=40의 두 대를 비교한다. z=8과 11, y=-60이고 상자는 그 위다. 최초 두 회차 뒤 flush 분기를 추가했다. flush는 120틱 실행에서 콜백 수량을 읽은 직후 두 번 더 정산한다. 계측판은 한 세션에서만 작동하며 원료 소모나 가득 찬 상자를 구현하지 않는다.
+
+## routebox
+
+[한국어](../../docs/scripting/entities-and-components.mdx#routing-stacks-between-chests) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/scripting/entities-and-components.mdx#routing-stacks-between-chests) · [Route](routebox/route.js) · [Logs](results/routebox.json) · [Native](../../native-notes/addon-runtime/routebox.md)
+
+```sh
+node trials/addon-runtime/routebox/build.mjs guide route-guide
+node trials/addon-runtime/routebox/build.mjs lab route-lab
+node --test scripts/routebox.test.mjs
+```
+
+- Windows 정식 1.26.71.1, 키보드·마우스, 월드별 BP 하나, 최소 엔진 1.26.70, 안정 서버 모듈 2.12.0. 실험 꺼짐, 치트를 켠 1인 크리에이티브 평지에서 실행했다. 두 출력 폴더는 새 경로를 쓴다.
+- 체험판은 `route-guide/Routebox.mcpack`이다. BP를 새 월드에 넣어 시험했다. 외부 가져오기 화면은 확인하지 않았다. 철 블록 위에 단일 상자 하나, 에메랄드 블록 위에 단일 상자 두 개를 놓는다. [T자](../../static/img/rendering/routebox/path.png)처럼 상자 높이의 금 블록을 가로세로로 잇는다. 예제 좌표로 재현하려면 결과 JSON의 `guide.setup` 명령을 빈 시험 월드에서만 순서대로 실행한다. 영역과 상자 내용물을 덮어쓴다.
+- 6칸 안에서 입력 상자를 조준해 `/scriptevent routebox:send run`으로 시작한다. 전송 중 입력에서 8칸 안에 머문다. `/scriptevent routebox:send stop`으로 중지한다. 전체 27칸을 비우거나 27회 보내면 끝난다. 경로 단절·포화·64개 초과 시 중단한다. 복구 후 다시 시작하면 출구 순서도 초기화된다. 기존 장식과 연결된 금 블록은 구별하지 못한다. 멀티플레이 권한 검사가 없는 1인 시험용이다.
+- 사과 6묶음이 비워지면 0번과 1번 칸에 빵 4개와 7개를 두고 재시작한다. 첫 전송 직후 다음 20틱 이내에 `/setblock 0 80 -1 air destroy`로 공통 구간을 끊었다. `/setblock 0 80 -1 gold_block`으로 복구하고 다시 실행해 양쪽 상자를 연다.
+- 계측판 `route-lab`은 **폐기할 별도 월드**에서만 쓴다. 원점 근처에 서서 `/scriptevent routebox:lab start`를 한 번 실행한다. (-6,79,-5)부터 (6,80,3)까지 빈 영역에 플랫폼과 상자 세 개를 만들고 카메라를 이동한다. 채팅의 `RB` JSON을 수집한다. `occupied`와 `same`은 점유 칸을 직접 덮어쓰는 대조군이다. 이후 `start` 대신 `cut`, `loop`, `occupied`를 각각 보내 재측정했다. 반복 명령은 세 상자를 비우고 경로를 초기화한다. `/scriptevent routebox:lab clear`는 카메라만 해제한다.
+
+## kilnbox
+
+[한국어](../../docs/server-ui/inventory-menus.mdx#separate-work-and-heat-in-an-entity-kiln) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/server-ui/inventory-menus.mdx#separate-work-and-heat-in-an-entity-kiln) · [Processor](kilnbox/step.js) · [Live script](kilnbox/main.js) · [Raw observations](results/kilnbox.json) · [Native](../../native-notes/addon-runtime/kilnbox.md)
+
+```sh
+node trials/addon-runtime/kilnbox/build.mjs out-kiln
+node trials/addon-runtime/kilnbox/build.mjs out-control --unfiltered
+node --test scripts/kilnbox.test.mjs
+python trials/addon-runtime/kilnbox/pixels.py  # optional, requires Pillow
+```
+
+- Use the guide's Kilnbox.mcaddon in a fresh world with cheats, both packs, Classic UI and no experiments. Do not combine the two variants. Aim at the top of an empty floor with two clear cells above it within six blocks and run `/scriptevent aw:kilnbox place`. A nearby entity can block placement. Use `/scriptevent aw:kilnbox read` for the nearest machine within six blocks. Display slots are zero-based 7 and 8.
+- For the recorded controls use the setup array only on disposable Creative flats. It builds a platform at Y=61, moves the player, spawns the machine, grants supplies and changes game mode. In Survival open the window and move items by mouse. Read before and after each change. The snapshots in results are Script API observations recorded from incoming chat. For a live chamber use `/replaceitem entity @e[type=aw:kilnbox,c=1] slot.inventory 2 brick 64` to prepare a full stack. This replaces the target stack.
+- Unfiltered control, rows in order. Put dirt into output, clay into input and sticks into fuel. Remove dirt, then take out the clay partway and put it back. Let fuel expire and take the bricks. Set output to 64 bricks and fuel to one stick. Save and rejoin. Change output to 63 bricks. After completion remove the products and work meter. Put four sand in slot 0 and let heat run out. Return the meter, lift it again, put a wooden sword with damage 5 in its place and restore the meter. Add one stick. Open the adjacent vanilla chest for comparison.
+- Guide. Let three clay balls and two sticks finish, then manually take the three bricks. Compare the sword again and restore the meter. Add four sand and one stick, then repeat the sword control. Place a second machine from (-2.5,62,-2.5) facing yaw 0, pitch 28. Give that machine four clay balls and three sticks and read both machines separately. Changing active input resets work when the script samples the new type. Removing and replacing it between samples can go unnoticed.
+- Measurements used the generated directories directly. The pack archive contains those same files. Item, fuel and property writes are separate. This demonstration has no access controls, loss recovery or offline progress.
+
+## slotmark
+
+[한국어](../../docs/json-ui/renderers/item.mdx#badges-in-creative-search-and-inventory) · [English](../../i18n/en/docusaurus-plugin-content-docs/current/json-ui/renderers/item.mdx#badges-in-creative-search-and-inventory) · [Results](results/slotmark.json) · [Native](../../native-notes/addon-runtime/slotmark.md)
+
+```sh
+node trials/addon-runtime/slotmark.mjs hud MarkDemo
+node --test scripts/slotmark.test.mjs
+```
+
+1. Use a new output directory. Enable only `MarkDemo/Slotmark.mcpack` in a new local Creative world with commands on and experiments off. Windows 1.26.71.1, Classic UI, Korean, mouse and keyboard. No BP. The test installed the expanded RP in each world directly.
+2. Run `/give @s diamond_sword`, `/give @s stone 16` and `/give @s diamond_sword 1 35`. Hold a diamond sword and run `/enchant @s sharpness 2`. Open the search tab and search for a diamond sword, stone and an iron sword in the client language. Click a search result and an empty hotbar slot. Check badges with the inventory closed.
+3. For the exact layout, run the commands and key selections in [the log](results/slotmark.json) on an empty test world. These overwrite items. Search for `다이아몬드 검` and put the result in slot nine. Switch to Survival, hover the 64 stone in the third inventory cell and press 7. Inspect both the bag and HUD. For the chest control place a small chest with a diamond sword and 27 stone in the first and third cells.
+4. Generate `common`, `lab`, `guide` or `hud` separately. The first two show the number prefixed with n. Common patches only the base cell. Lab also patches the crafting cell. Guide removes labels. Hud adds the in-world hotbar. Check the IDs on the exact target pack set. Apply the full pack before world entry. Adding a new HUD file during play and requesting a UI reload did not show badges in the trial.
+5. The lab compared the expressions in the log by changing the gold image's view binding in both files and reloading UI. Its final files use integer division. [Original PNGs](../../static/img/design/addon-runtime/slotmark) include a tooltip occlusion and an unsuccessful reload.
+
+## tally
+
+Windows 1.26.71.1 정식 평지, 실험 끔. `node trials/addon-runtime/tally/build.mjs guide OUT`으로 만든 Tally.mcpack에서 `/scriptevent aw:tally sample` 두 번, 이어 read, clear를 실행한다. 이 BP의 시험 키 64개만 쓴다.
+
+대량 시험은 별도 폐기 월드에서만 guide 대신 lab을 쓴다. keys 실행 후 저장하고 클라이언트를 완전히 종료한 뒤 read로 비교한다. 별도 월드의 idle은 초기 검증 후 클라이언트를 종료하고 다시 열어 bigread로 대조했다. BDS는 접속자 없이 pause-when-empty-seconds=0으로 각 모드를 새 월드에서 한 번씩 실행한다. idle은 채운 뒤 유지, tiny는 숫자 갱신, half는 문자열 절반과 숫자 갱신, same은 같은 값 재기록, rewrite는 한 키에 384번 쓴다. save 접두사는 문서의 저장 명령을 병행한 실행이다. savetiny 재시작 후 bigread로 문자열을 확인한다.
+
+[선별 기록](results/tally.json)의 실험 행은 모드, 경과 틱, 단계, 키 수, API 바이트, 부가 값 순이다. verified 뒤의 부가 값은 일치 수, 기대 수, 길이다. demo는 명령과 전후 키 수·바이트다. hold, ready, resumed는 콘솔 응답, warning은 표시 MB다.
+
+## pindrop
+
+Windows 정식 1.26.71.1 평지. `node trials/addon-runtime/pindrop/build.mjs guide OUT`으로 Pindrop.mcpack을 만든다. 실험 기능 없이 플레이어가 탁 트인 곳을 수평으로 보며 `/scriptevent aw:pindrop self`, 끝난 뒤 all을 실행한다. 각 50틱 동안 좌우 5개 위치를 순환한다.
+
+별도 새 월드는 guide 대신 lab으로 만들고 Beta APIs만 켠다. setup으로 오른쪽 X+2에 모의 플레이어를 소환하고 시점을 그대로 두고 self, other, all, other 순서로 실행한다. [기록](results/pindrop.json)의 runs는 대상, 첫·끝 패킷 번호, 시작·끝 초, 송신·수신 수다. capture는 로컬 SpawnParticleEffect의 번호, 초, 방향, X다. demo는 실험을 끈 체험판의 명령별 마지막 100개 중 수신 수와 양 끝 번호다.
+
+## parcelblock
+
+From the repo root run `node trials/addon-runtime/parcel/build.mjs lab ParcelLab` or `node trials/addon-runtime/parcel/build.mjs guide ParcelDemo` using new output folders. Use one BP at a time in disposable flat Creative worlds with grass at Y=-61, cheats on and experiments off. Measured on Windows 1.26.71.1, local solo, Korean Classic UI, mouse and keyboard, server module 2.12.0. No RP is included.
+
+1. Lab only. This **teleports you and clears 7 -60 7 through 19 -57 9**. The power demo overwrites the middle slot. Use empty hands and run `/scriptevent parcel:lab list`. Each following word is a replacement for `list`. Inspect the chat log between runs and wait for the final row of each operation.
+2. Run `seal`, click once to break, then run `read`. Repeat with `deny`. Run `wipe` and `read` without clicking.
+3. Run `bottom`, `top`, `late`, `swap` and `both` individually. After `both` finishes save, quit, return and run `load` before resetting.
+4. Run `depot`, open it and issue `power` then `low` via the test client's direct chat command channel with the UI still open. Close it and open the result of `untitled`. Run `vanilla` and `hopper` separately, waiting over 100 ticks each.
+5. Guide only. Install `ParcelDemo/Parcel.mcpack` or enable the expanded BP as tested. Place `parcel:seal`, `parcel:mast` and `parcel:depot` separately with `/setblock 8 -60 8` followed by the ID. Use an empty hand to increment the seal then break it, toggle both parts of the mast twice, or open a plain titled container. No inventory writes, rewards or lab commands in guide mode.
+
+[Measurements](results/parcelblock.json) · [Screens](../../static/img/rendering/parcelblock) · [Native](../../native-notes/addon-runtime/parcelblock.md)
+
+## dialpad
+
+Build one variant per fresh disposable world with `node trials/addon-runtime/dialpad/build.mjs guide OUT`. Use a new directory for each. Guide includes FieldDial.mcaddon. The retail Windows 1.26.71.1 runs used the unpacked pair, checked byte for byte against the 11 entries of that archive for guide. Item format and engine minimum 1.26.70, server 2.12.0, server-ui 2.0.0 declared.
+
+1. In a flat test world with cheats, use `/give @s dial:reader 1`. Select it in slot 5 with apples and bread in 8 and 9. Right-click the air, try Inspect and Reload, then repeat Reload at capacity. Map spends one charge per entry. The state is shared by the player's readers.
+2. For `keys`, put another reader in slot 1 and start on it. This lab replaces global HUD mappings. Press 1, 2, 3, then right-click, press Esc and try 3, 2, 1, 4. Compare [screenshots](../../static/img/design/addon-runtime/dialpad) and [events](results/dialpad.json). The number keys probe the same target IDs as the HUD controls. Touch was not tested.
+3. For `trace` and guide, teleport with `/tp @s 0.5 -60 0.5 0 0` and apply the terrain commands from the results only in a disposable flat world. Open Map and select East then West. Repeat facing east (yaw −90). In trace, open the main menu with another reader in slot 2 and remove it before selecting Reload. Check the next scan balance.
+4. In the trace rows, tick and action precede payload. Inspect, load and scan show slot, charge, reserve and refill amount. Frames show center X/Z, player X/Z, heading and rows of color codes. See [native notes](../../native-notes/addon-runtime/dialpad.md).
+
+## aimline
+
+[Source](aimline/build.mjs) · [tick log](results/aimline.json) · [native notes](../../native-notes/addon-runtime/aimline.md). Windows release 1.26.71.1, local flat single player, no experiments, BP and RP alone. Use Node 22+ at the repository root. The two variants share IDs, so keep them separate.
+
+1. For the seven-shot demo use `node trials/addon-runtime/aimline/build.mjs guide ../AimlineGuide`. Import the generated `Aimline.mcaddon` in a fresh empty Creative flat world, cheats on, Normal difficulty. Face a cardinal direction with a clear lane nine blocks wide seven blocks ahead. Run `/scriptevent aw:aimline start`. Read the action bar and the final tick pairs. Use `/scriptevent aw:aimline clear` to stop early. Stay out of the line of fire.
+2. For measurements use `node trials/addon-runtime/aimline/build.mjs lab ../AimlineLab`. Use the BP and RP directories in a **disposable** new Creative flat world. This version changes game rules, blocks, difficulty, camera, location, effects, mode and slots 0 and 5. It fires at the player and removes all Aimline entities in the dimension. Do not bring items or other players. Use the Overworld and enable commands.
+3. Send `/scriptevent aw:aimline init`, then replace `init` with `range`, `test`, `tank`, `flow`, `clear` in order. Wait for each chat record (init, done, done, tank, done) before continuing. Stay still. The tank covers the firing range. Resistance V lasts ten minutes. If it expires, start again in a fresh test world.
+4. Compare the fixed and relay emitters, then the five player trials. Count projectile **spawn** ticks separately from target acquisition and hits. The gate is switched explicitly at the two slot changes. It does not test an automatic equipment listener. The tank source row at x=0 produces crossflow in +X. Compare displacements at the same tick in air and water. `steer` compensates only for the measured lane.
+5. For `pool` run `/fill 0 83 8 8 83 14 water` after the first flow and repeat `flow` after the water settles. Run `clear`, then `/fill -1 82 -3 9 84 15 air` and `/replaceitem entity @s slot.inventory 0 emerald 1`. Run `inventory` for `extraInventory`. Confirm the extra item with `/testfor @s[hasitem={item=emerald,location=slot.inventory}]`. Rebuild with `tank`, wait for depths and use `testshot` for `repeat`. End with `clear`.
+
+## fresh
+
+Windows 1.26.71.1, 안정 서버 모듈 2.12.0. `node trials/addon-runtime/fresh/build.mjs guide OUT`으로 만든 Fresh.mcpack을 새 실험 끔 월드에서 켠다. 네 칸을 비우고 `/scriptevent aw:fresh sample`, 한 개짜리 막대로 소 우클릭, `/scriptevent aw:fresh read`, sample 순으로 진행한다.
+
+랩은 지형과 인벤토리를 변경한다. 폐기할 빈 평지에서만 guide 대신 lab을 쓴다. `/scriptevent aw:fresh init`, 1번 칸 막대로 소 우클릭, drop 실행 후 stored를 기다린다. 게임 완전 종료 후 재접속하고 read를 실행한다. 서쪽 상자의 0 기준 4번 칸을 우클릭하고 2번에 놓은 뒤 다시 read를 실행한다. 별도 새 평지에서 pair 빌드와 Beta APIs로 pair를 실행한다. 두 랩은 같은 팩 ID이므로 함께 설치하지 않는다.
+
+[기록](results/fresh.json)의 probe는 종류, 최대 수량, 일반 쓰기 결과, 블록용 컴포넌트 유무, 값이다. merge는 종류, 두 번째 값, 병합 판정, 잔량과 슬롯 목록이다. bind는 쓰기 전후 일치 여부와 대상 종류다. 슬롯 기록은 칸, 종류, 수량, 초, 대상 키 유무다. guide는 칸, 수량, 초 또는 대상 종류다. 배열의 undefined는 null로 기록했다.
+
+## bag
+
+Windows 정식 1.26.71.1, RP 한 개, 실험 끔, 명령 허용 평지, Windows 클래식 HUD. [생성기](bag/build.mjs)와 [결과](results/bag.json). `node trials/addon-runtime/bag/build.mjs OUT sample -60129542142 create -68719476735`로 새 폴더에 만든다. 두 ID는 시험 월드에 있던 소와 돼지의 EntityUniqueID다. 다른 월드에서는 실제 음수 ID를 십진수로 넘긴다. 나온 resource_packs/bag을 적용한다. 제목 0과 1을 번갈아 전송한다. 아래 준비 명령은 해당 좌표를 바꾸므로 빈 시험 평지에서만 쓴다.
+
+```text
+/fill 3 -60 3 5 -60 5 gold_block
+/fill 4 -59 4 4 -57 4 redstone_block
+/fill 8 -60 3 10 -58 5 diamond_block
+/title @s times 0 600 0
+/title @s title 0
+/title @s title 1
+```
+
+sample 대신 actors, inherit, factory, region, regionB, vectors, arrays, index, numbers, strings, cast, floats, split, dynamic, switch를 별도 폴더에서 빌드한다. factory는 제목 clear 후 부제목에 해당 ID 문자열을 넣고 제목 apt를 보낸다. 부제목이 실제로 찍힌 화면만 판독했다. dynamic은 제목 9007199254740993과 2를 비교한다. switch는 제목 0, 1, 2를 순서대로 보낸다. 중간 재로딩에서 이전 값이 보이는 경우가 있어 페이지별 컨트롤 이름을 분리하고 sample을 클라이언트 재시작 후 재검증했다.
+
+기록은 화면별 전사다. A는 금판과 붉은 기둥, B는 다이아몬드 큐브다. region0과 region1은 직접 A, 직접 B, view B, 제목, 중간 키, 상속 순이다. regionB는 변수, 숫자 문자열 배열, JSON 텍스트, 다른 컨트롤, +0, 키 선택 순이다. vectors는 숫자, 변수 원소, 식 원소, # 키 원소, 변수 식 원소, 실수 순이다. null은 목표 그림이 보이지 않은 조건이다. offset은 제목별 네 라벨의 클라이언트 픽셀 좌표다. split은 미리 둘로 나눈 정수를 사용했다. 20자리 자동 분리 시험에서 UI 응답이 끊겨 원인과 결과를 확정하지 않았고 해당 분기를 재현 팩에서 뺐다.

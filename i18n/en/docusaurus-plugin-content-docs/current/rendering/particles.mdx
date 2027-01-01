@@ -1132,3 +1132,21 @@ Particle Jester consists of one skill that lets an AI (OpenAI Codex) create, fix
 The components the schema accepts are the 29 in the table above. The Windows 1.26.65.1 client registers 30: these plus `minecraft:particle_appearance_camera_distance_fade`, which reads no JSON keys `{code}`. The same effect can be made with `query.camera_distance_range_lerp` in the alpha ([discovered techniques, section 5](#particles-that-fade-by-camera-distance)). The example pack has the namespace `pm:`, 18 particles (`shockwave`, `portal_ring`, `portal_core`, `portal_motes`, `blizzard_snow`, `blizzard_gust`, `explosion_sparks`, `explosion_smoke`, `debris`, `cinematic`, `vortex`, `beam`, `lightning`, `trail`, `slash`, `flame`, `water`, `dust`) and 8 textures (`arc`, `flame`, `ring`, `rune`, `slash`, `snow`, `soft`, `streak`). Particle textures need no registration in the item or terrain atlas. The 4 sequences are portal (3 layers at once), blizzard (2 layers), explosion (4 layers in 0~0.15 seconds) and boss (7 stages in 0~1.85 seconds). `pm:cinematic` makes stages with timeline events of a root emitter that does not scatter particles itself. The beam, lightning and slash are only flat-picture examples and not arbitrary endpoint aiming or sword-attached effects. The analysis catalog of the user particle collection (856 definitions) was left out of the public version because its origin and license are unclear.
 
 Limit: Since the repository did not measure in the game, the particle facts and examples above are not verified in the game and are `{needs measurement}`. The preview is a browser reimplementation so there is no guarantee it matches the Bedrock renderer. Whether it was updated since is unknown.
+
+## Show a route to one player
+
+For a private quest marker, call `player.spawnParticle("minecraft:heart_particle", pos)` on the intended recipient. Compare a shared marker with `player.dimension.spawnParticle("minecraft:heart_particle", pos)`. The demo uses a world position three blocks ahead of the viewer.
+
+On Windows retail 1.26.71.1 in a local flat world, we used `@minecraft/server` 2.12.0 with Beta APIs and `@minecraft/server-gametest` 1.0.0-beta for a simulated player. We repeated the same pattern once per tick for 50 ticks and counted incoming `SpawnParticleEffect` packets at the local observer.
+
+| Run | Receiver | Incoming | Observer saw |
+| --- | --- | --- | --- |
+| 1 | Observer | 50 | Hearts |
+| 2 | Nearby simulated player | 0 | None |
+| 3 | Dimension | 50 | Hearts |
+| 4 | Nearby simulated player | 0 | None |
+
+![Hearts sent to the observer](/img/rendering/pindrop/self.png)
+![Same view while targeting the simulated player](/img/rendering/pindrop/other.png)
+
+Both simulated-player runs gave zero incoming packets at the observer. All four runs recorded 50 outgoing packets each. In a separate solo world with experiments off, the observer and dimension calls each yielded 50 incoming packets. We did not observe the simulated player's view or test a second real client, remote servers or mobile. Delivery to other viewers and broadcast range remain open.

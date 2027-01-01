@@ -293,11 +293,76 @@ import Azimuth from '@site/src/examples/Azimuth.mdx';
 - **`@minecraft/server-graphics`**: Vibrant Visuals(RTX 아님) 설정 일부를 스크립트로 동적 변경. 26.40 preview.20 beta(`BiomeWater.setWavesDepth/DirectionIncrement/Frequency/FrequencyScaling/Mix/Octaves/Pull/Shape/Speed/SpeedScaling`: 팩에서 파도가 켜져 있어야 효과; 바이옴별 커스텀 물은 파도를 켤 수 없으니 `RP/water/default_water.json`에서 `depth: 0`으로 켜고 커스텀 물 파일에서 depth 재정의, 매니페스트 PBR 필요, 내보내기는 게임 버전에 맞게), 이후 2026-08-11 프리뷰에서 beta 탈출. 값 조정은 Editor Mode "Vibrant Visuals" 버튼. 픽셀 단위 효과(DOF, 모션 블러)는 불가능(셰이더 필요). 물/풀 틴트는 바이옴 기반이라 동적 변경 불가. 그래픽 모드별 안개는 스크립트나 서브팩. 문서: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/minecraft-server-graphics?view=minecraft-bedrock-experimental` , changelog `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-graphics/changelog?view=minecraft-bedrock-stable` , `https://stirante.com/script/server-graphics/1.0.0-beta.1.26.40-preview.20/classes/BiomeWater.html` , `https://learn.microsoft.com/en-us/minecraft/creator/documents/vibrantvisuals/watercustomization?view=minecraft-bedrock-stable`
 - **안개**: stable엔 `/fog` push/pop만(제거는 push할 때의 사용자 문자열로 pop, 안개 ID 아님; 전환 시간 설정 불가), beta에 FogSettings(`https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/fogsettings?view=minecraft-bedrock-experimental`). 지역별 안개는 스크립트 + `/fog`.
 - **조준 보조(beta)**: `BP/aim_assist/presets/*.json`(`minecraft:aim_assist_preset`: `identifier`, `item_settings`, `default_item_settings`, `hand_settings`, `exclusion_list`, `liquid_targeting_list`; format 1.21.50~1.21.110)과 `BP/aim_assist/categories/categories.json`(`minecraft:aim_assist_categories`), 카메라 프리셋 `aim_assist.preset`. JSON으로는 새 카테고리를 만들 수 없음(`minecraft:bucket`, `empty_hand`, `default`만 덮어쓰기)이므로 빈 카테고리를 선언하고 스크립트에서 `new AimAssistCategorySettings("ns:name")`, `setBlockPriorities`, `world.getAimAssist().addCategory(...)`, 그다음 `new AimAssistPresetSettings(id)`, `setItemSettings`, `addPreset`(카테고리 먼저, `system.run` 안에서; 2.7.0-beta 테스트). 기본 프리셋 `minecraft:aim_assist_default`.
-- **로케이터 바**: `player.locatorBar.addWaypoint(...)`, `getAllWaypoints()`, `LocationWaypoint`, `WaypointTexture.Circle`, `CustomTexture`(0.0~1.0 단위, 작은 텍스처). 좌표를 가리키는 가장 성능 좋은 방법(액션바, 커스텀 나침반이 대안). 바닐라 플레이어 웨이포인트는 게임룰로만. `playerSpawn`에서 추가한 웨이포인트가 재입장 후 사라지는 문제(버그 의심, DP에 저장 후 재추가). 문서: `https://stirante.com/script/server/2.8.0-beta.1.26.20-preview.23/classes/LocatorBar.html`
+- **로케이터 바**에서 위치를 표시하려면 [`LocationWaypoint`를 등록한다](#hearthpin). 재입장 때는 저장한 좌표를 읽고 새 플레이어의 바에 다시 등록한다. 표식이 안 보일 때는 등록 수, 시선과 최근 경험치 획득을 따로 확인한다. [`CustomTexture`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/customtexture?view=minecraft-bedrock-stable)의 너비와 높이는 0~1의 상대값이다.
 
 Windows BDS 1.26.65.1에서 서로 다른 두 원격 좌표에 실행 중 ticking area를 추가했다. preload false/true 모두 추가 직후와 +2틱에 `getBlock`은 undefined, +40틱에는 공기였다. 로드된 최초 틱과 월드 시작 시 효과는 미측정이다. 스크립트 명령으로 영역 10개까지 추가됐고 11번째는 성공 수 0이었다. 하나를 제거하자 다음 추가가 성공했다. [공식 tickingarea 문서](https://learn.microsoft.com/en-us/minecraft/creator/documents/tickingareacommand?view=minecraft-bedrock-stable)
 
 같은 구조물을 로드된 목적지에 배치한 별도 두 시험에서 태그된 갑옷 거치대 수는 배치 전 모두 0이었다. `includeBlocks:false`에서 `includeEntities:false/true`를 비교하자 같은 틱·+1·+5틱 모두 각각 0/1대였고 금 블록은 유지됐다. 블록만 포함한 대조에서는 같은 틱에 돌로 바뀌고 거치대는 0대였다.
+
+## Hearthpin
+
+**좌표를 저장하고 플레이어가 들어올 때 표식을 다시 만든다.** [Hearthpin 행동 팩](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md)은 플레이어별로 세 곳을 기억한다. 리소스 팩과 실험 기능은 필요 없다. Windows 정식판 1.26.71.1, 안정판 `@minecraft/server` 2.12.0에서 확인했다.
+
+![왼쪽 청록 원, 가운데 분홍 별과 오른쪽 주황 네모가 가리키는 세 곳](/img/design/addon-runtime/hearthpin/finalThree.png)
+
+| 게임에서 입력 | 하는 일 |
+| --- | --- |
+| `/hp:pin 1 10 10` | 현재 차원의 X 10, Z 10을 첫 칸에 저장한다. 두 번째와 세 번째 칸은 2와 3을 쓴다. |
+| `/hp:here 2` | 지금 서 있는 블록을 두 번째 칸에 저장한다. |
+| `/hp:seek 1` | 표식을 갱신하고 방향, 수평 거리와 X·Z를 액션 바에 한 번 표시한다. |
+| `/hp:unpin 2` | 두 번째 칸만 지운다. |
+
+이 팩은 좌표와 차원을 플레이어의 동적 속성에 저장한다. 다른 차원에 있는 목표는 현재 바에서 빼고, 조회하면 차원과 좌표를 알려 준다. 거리는 한 블록을 1m로 계산한다. 길이나 지형 높이를 찾는 기능은 없다. 액션 바를 쓰는 다른 안내와 겹칠 수 있다.
+
+일반판 1.0.1에서 처음 두 곳은 유지하고 세 번째만 [X 100000, Z 750000으로 변경](/img/design/addon-runtime/hearthpin/farVisible.png)했다. 분홍 별이 왼쪽으로 움직이고 화면에는 왼쪽 8°, 756637m가 표시됐다. [뒤쪽 목표](/img/design/addon-runtime/hearthpin/finalTurn.png)는 방향 안내로 찾는다. X 또는 Z의 범위는 예제에서 정한 −29999999~29999999다. [범위 밖 좌표와 잘못된 칸 번호](/img/design/addon-runtime/hearthpin/badInput.png)는 기존 목적지를 덮어쓰지 않았다.
+
+좌표가 [−5, 24인 세 번째 목적지](/img/design/addon-runtime/hearthpin/moved.png)는 [재접속](/img/design/addon-runtime/hearthpin/restoredBar.png)과 [서버 재시작](/img/design/addon-runtime/hearthpin/readAfterRestart.png) 뒤에도 돌아왔다. 이때 팩을 같은 UUID로 유지했다. 바에 놓은 객체의 수명과 좌표를 저장한 동적 속성의 수명을 구별한다.
+
+### 재입장 직후 확인할 것
+
+첫 입장과 재접속은 같은 이벤트에 들어온다. [`initialSpawn`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerspawnafterevent?view=minecraft-bedrock-stable)은 이번 접속 뒤의 첫 스폰을 가리킨다. 아래 대조 코드는 스폰 40틱 뒤의 플레이어 위치를 기준으로 X·Z에 10씩 더한 지점에 원을 만든다. **매번 새 목표를 계산한다.** 집 위치를 기억하려면 등록과 별개로 목표를 저장해야 한다.
+
+import Hearthpin from '@site/src/examples/Hearthpin.mdx';
+
+<Hearthpin />
+
+한 클라이언트로 Windows 전용 서버 프로세스를 유지한 채 여덟 번 접속했다. 모두 등록 전의 개수는 0이었다. 아래는 [실측 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/hearthpin.json)의 일부다.
+
+| 회차 | 등록 방법 | 등록 직후와 100틱 뒤 | 화면 |
+| --- | --- | --- | --- |
+| 1~3 | 40틱 뒤 새 객체 | 각각 1 → 1 | [첫 접속](/img/design/addon-runtime/hearthpin/bdsStart.png)과 [재접속](/img/design/addon-runtime/hearthpin/bdsSecond.png)에서 보임 |
+| 4 | 생략 | 0 → 0 | [막대도 없음](/img/design/addon-runtime/hearthpin/bdsSkipped.png) |
+| 5 | 3회차 객체를 40틱 뒤 다시 등록 | 1 → 1 | [다시 보임](/img/design/addon-runtime/hearthpin/bdsReuse.png) |
+| 6 | 스폰 콜백에서 바로 등록 | 1 → 1 | [보임](/img/design/addon-runtime/hearthpin/bdsImmediate.png) |
+| 7~8 | 40틱 뒤 새 객체, 시선은 반대편 | 각각 1 → 1 | 8회차에 [뒤를 보다가](/img/design/addon-runtime/hearthpin/bdsAway.png) 같은 위치에서 [방향만 바꾸자 보임](/img/design/addon-runtime/hearthpin/bdsFacing.png) |
+
+로컬 월드도 저장하고 두 번 다시 열었을 때 원이 보였다. 40틱은 비교 조건이다. 6회차에는 지연 없이도 됐으나 다른 환경의 적절한 대기 시간은 확인하지 않았다. 매번 등록해도 재입장 후 계속 안 보인다는 제보의 원인은 확인하지 못했다.
+
+### 등록됐는데 보이지 않는 경우
+
+- **방향**을 먼저 맞춘다. 이 빌드의 렌더러는 두 방향의 각도 차를 한 바퀴 안으로 접고, 절댓값이 약 60° 이상이면 그리기를 건너뛴다. 정면에서 20블록 떨어진 원은 명령으로 [60°](/img/design/addon-runtime/hearthpin/at60.png) 돌렸을 때 남고 [60.01°](/img/design/addon-runtime/hearthpin/above60.png)에서 사라졌다. 반대 방향에서는 −59.99°에 보이고 −60°에 사라졌다. 명령에 입력한 각도와 렌더러가 계산한 실수에 경계 차이가 있다.
+- **경험치**를 얻었다면 잠시 기다린다. 서바이벌에서 경험치 1점을 받은 뒤 [약 4초](/img/design/addon-runtime/hearthpin/gain4.png)에는 경험치 막대가 보였고 [약 5.1초](/img/design/addon-runtime/hearthpin/gain5.png)에는 원이 돌아왔다. 정확한 지속 시간 측정은 아니다.
+- **등록한 객체**를 확인한다. 같은 바에 같은 객체를 두 번 넣으면 `WaypointAlreadyExists`였다. 같은 좌표에 새 객체를 넣으면 2개로 집계되지만 화면에서는 겹쳤다. 하나를 `isEnabled = false`로 바꿔도 개수는 2였다.
+- [`playerWaypoints`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/locatorbar?view=minecraft-bedrock-stable)는 바닐라 플레이어의 자동 표시를 제어한다. 직접 추가한 위치 표식은 [off](/img/design/addon-runtime/hearthpin/ruleOff.png)와 [everyone](/img/design/addon-runtime/hearthpin/ruleEveryone.png)에서 모두 보였다.
+
+### 처음부터 숨겨 둘 표식
+
+**표식을 보여 줄 때 등록하는 방법이 가장 단순하다.** 미리 보관해야 한다면 객체를 따로 두거나, 이 전용 서버에서 확인한 순서대로 기본값으로 등록한 뒤 같은 콜백에서 `pin.isEnabled = false`를 실행한다. 아래 대조의 흰 원은 시험 팩, 주황 네모는 다른 팩에서 그렸다. 각 순서를 새 객체로 세 번씩 확인했다.
+
+| 순서 | 추가 후 스크립트 | 처음 받은 표시 값 | 화면 |
+| --- | --- | --- | --- |
+| 끄고 등록 | `false` | `true` | [흰 원이 남음](/img/design/addon-runtime/hearthpin/preHidden.png) |
+| 등록하고 바로 끔 | `false` | `false` | [주황 네모만 보임](/img/design/addon-runtime/hearthpin/postHidden.png) |
+
+먼저 끈 객체에 다시 `false`를 써도 원이 남았다. 한 번 켰다가 끄면 사라졌다. 끈 객체를 제거한 뒤 그대로 다시 등록하면 흰 원이 다시 나타났다. 표시 상태가 중요한 기능에서는 객체를 재사용할 때도 등록 순서를 확인한다.
+
+두 번째 순서로 숨긴 다음 [위치를 바꾸고](/img/design/addon-runtime/hearthpin/silentMove.png) 다시 켜자 [새 위치에 표시됐다](/img/design/addon-runtime/hearthpin/showAfterMove.png). 짧은 순간의 깜박임까지 검사한 것은 아니다. [계측 방법과 재현 순서](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/hearthpin/README.md)를 참고한다.
+
+### 두 팩에서 같은 바를 쓸 때
+
+일반판의 주황 네모를 남겨 둔 채 다른 행동 팩에서 표식 256개를 등록했다. 이 팩의 `count`와 `getAllWaypoints().length`는 각각 256이었고 다음 등록은 `WaypointLimitExceeded`였다. 꺼 둔 객체도 자리를 썼다. 시험 팩에서 `removeAllWaypoints()`를 호출하면 [일반판의 네모가 남았다](/img/design/addon-runtime/hearthpin/afterBatchClear.png). 같은 팩 안에서 기능을 나눌 때는 개별 참조를 보관하고 `removeWaypoint(pin)`으로 지운다.
+
+이 결과는 Windows 정식판의 한 클라이언트로 확인했다. 동시 접속자, 차원 왕복, 모바일, Preview와 Realms는 실측하지 않았다.
 
 ## 저장한 틱 영역의 재시작 측정
 

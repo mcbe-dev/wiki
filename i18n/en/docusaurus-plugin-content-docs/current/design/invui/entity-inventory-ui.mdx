@@ -241,6 +241,54 @@ A variable inside a size array such as `[160, "$line_h"]` gave a height of 0 and
 
 On Windows 1.26.71.1, the [live progress bar in an open entity chest](../../server-ui/inventory-menus.mdx#live-progress-in-an-open-entity-chest) went from 0% to 100% and back `{measured}`. Remaining durability 1–101 set the length. A clipped tooltip showed the item name as the percentage on its first line. In the stock chest layout, `ItemLockMode.slot` still allowed taking the display item.
 
+#### Quarry
+
+**One sheet of paper in one slot updates nine quantity labels** while the window stays open. Run `/quarry:sample` and use the book in front of you. The two samples alternate every 100 ticks. The actual stack size stays at one.
+
+![Sample A showing all digits of the large counts](/img/design/addon-runtime/quarry/sample-a.png)
+
+![Sample B showing repeated values in the same window](/img/design/addon-runtime/quarry/sample-b.png)
+
+- The [encoder](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/codec.js) increments decimal strings one digit at a time. All nine values displayed intact, including `9007199254740993`, `18446744073709551615` and `99999999999999999999`. The counter stops at that last value by design.
+- The locked paper's name starts with `QL:`, followed by nine fields of 23 bytes each. Samples use `QA:` or `QB:`. Each field contains a three-byte color code `§e` and a 20-character number padded on the left with `~`. Read `#hover_text` from slot 0, remove `§o`, `§f` and `§r`, and store the result as `#line`. Reading only up to the last field excludes any lock notice that follows.
+- For zero-based field `i`, the [label expression](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/ui.mjs) removes the first `3 + 23 × i` bytes and takes the next 23. The prefix always begins with `Q`, which cannot occur inside a field. This keeps repeated values intact. Here is the **second** field.
+
+```text
+(('%.23s' * (#line - ('%.26s' * #line))) - '~')
+```
+
+Remove only `~` and keep `§e` through the final operation. An [earlier expression that removed a different marker](/img/design/addon-runtime/quarry/numeric.png) showed only four of the nine values. The [native code](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quarry.md) slices by bytes for `%.Ns` and classifies the resulting value again. This produces **display text**. We have no evidence here of passing a typed integer to `actor_id` or an array to a structure renderer.
+
+`/quarry:open` reads the player's ore block counts. We broke one diamond ore, one deepslate diamond ore, one emerald ore and one stone in Creative, then mined gold ore in Survival. [After rejoining](/img/design/addon-runtime/quarry/returned.png) the journal showed one gold, two diamond and one emerald. Placed ores also count. Check their origin separately before awarding currency. Use Esc to exit and `/quarry:close` to remove the book.
+
+Tested on Windows retail 1.26.71.1 in a local flat world with English Classic UI, keyboard and mouse, experiments off, one BP/RP pair and `@minecraft/server` 2.12.0. A [regular chest](/img/design/addon-runtime/quarry/chest.png) showed the standard slots and seven apples. Pocket UI, touch, controllers, competing packs and multiplayer are untested. Another UI pack might expose the paper.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/quarry) · [Readings and failed controls](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quarry.json)
+
+#### Slipway
+
+**A resource pack and an anvil are enough to add a folding detail panel to a normal chest.** Rename a chest to `Slipway` and place it as a single chest. Put a renamed piece of paper in the fifth slot of the top row. Hover over Route details to read the name. Click the button to move the inventory, hotbar and button down together while the chest slots stay put. Move an actual stack to the new position. Close and reopen the chest to reset the toggle.
+
+![Expanded destination with seven apples in the moved inventory](/img/design/addon-runtime/slipway/rpMoved.png)
+
+| Ninth slot in the top row | On opening | On click |
+| --- | --- | --- |
+| Empty or another name | Folded | Show a 32-unit detail panel |
+| Named `Auto` or `jamal` | Details visible | Fold |
+| 32 feathers named `Lift` | Band 16 units tall with a fill 64 units wide | Replace the band with the details |
+
+1. Gate the [chest panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chest_screen.json#L86-L115) by title and size. Only the matching chest hides its original root. The new root inherits the chest grid and the [inventory and hotbar templates](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5551-L5606) so only one set is visible.
+2. Read `#hover_text` from indices 4 and 8 of `container_items`. Strip the four formatting codes seen in the test. Keep the name on the paper short. Here `toggle_default_state: true` means folded. The ninth slot can reverse the visibility test. The button changes only the local layout.
+3. Put the detail panel before the inventory in a vertical `stack_panel`. Its visible height moves the following child. For `Lift`, remove formatting from the count text and bind `(#plain * .5)` to `#size_binding_y_absolute`. Bind `((#plain - 0) * 2)` to the child's `#size_binding_x_absolute`. With one item the count string is empty and the band collapses. A diagnostic version with `0.5` inside the expression also gave zero height. This observation concerns expression strings only.
+
+![Band resizing along both axes with the feather count](/img/design/addon-runtime/slipway/rpAgain2.png)
+
+**Test the gap between slots too.** With a plain panel as the root, clicking the gap dropped a name tag on the ground. After inheriting the entire [input panel](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5675-L5702), the tag followed the cursor after the click and returned to the hotbar on Escape. Check where the slots respond as well as where they render.
+
+Tested on Windows release 1.26.71.1 in local survival with experiments off, English Classic UI, mouse and keyboard. With just the RP, the inventory moved from client y 448 to 580, or 514 with 32 feathers. A separate lab BP provided a 27-slot entity. Large chests, Pocket UI, touch, competing chest packs and remote multiplayer remain untested.
+
+[Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/README.md) · [Layout](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/ui.mjs) · [Coordinates per frame](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/slipway.json)
+
 ### 2.5 A button that reaches the script
 
 In JSON UI, the only direct path to a script is a server form button. What reaches the server from a container screen is a slot action, so the visible button is mapped to a quick move of a hidden slot.
@@ -347,6 +395,32 @@ With `[5.58, 0.4, 0]` unchanged, moving only the entity's X to 0.9 made the scre
 </details>
 
 [Reproduction and generator](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loft-box) · [Positions, screens and counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loft-box.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loft-box.md)
+
+import RoostCargo from '@site/src/examples/RoostCargo.mdx';
+
+### Roost cargo
+
+**If one entity must keep its origin and seat at `[0, 5.3, 2.3]`, use a key to open a separate cargo menu.** While riding [one tower](/img/rendering/roost/lab-tower.png), we used the [key](/img/rendering/roost/guide-key.png) and chose [Take 7 apples](/img/rendering/roost/guide-take.png). They appeared in the [third hotbar slot](/img/rendering/roost/guide-carrying.png). Reopening the menu offered [Store](/img/rendering/roost/guide-store.png). We also moved three loaves and saw [both stacks in the tower](/img/rendering/roost/guide-both.png). `{measured}`
+
+| Input | Observation |
+| --- | --- |
+| Inventory key on the original seat | The screen closed after 477–527 ms in six Survival and two Creative attempts. Six attempts also logged both script events, 9–10 ticks apart. |
+| Control with the origin raised three blocks and seat Y reduced to 2.3 | It stayed open until we pressed Esc after 95 ticks in [Survival](/img/rendering/roost/lab-raised-survival.png) and 258 ticks in [Creative](/img/rendering/roost/lab-raised-creative.png). |
+| Cargo key on the original seat | In the first run we selected a button about 18.48 s after the request and the transfer succeeded. Apple totals in the tower and player inventories went from `[7, 0]` to `[0, 7]` and back to `[7, 0]`. |
+
+We found no setting that disabled the distance check on the built-in screen. The example uses [`ActionFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable) to present one button per stack. The mount's real 27-slot `minecraft:inventory` stores the items. The form has no drag-and-drop or split-stack controls.
+
+[Build and activate](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roost) the `guide` BP and RP. Use a fresh test world with cheats on, a floor at Y=63 and no other `roost:fixed` nearby. Run these commands once. The fourth command overwrites the tower's first slot.
+
+<RoostCargo />
+
+1. Hold the key and use it in the air. A player can also run `/scriptevent roost:open cargo`. Numbers count slots on the **sending side**, starting at one.
+2. After the response, the [menu](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/menu.js) rechecks `entityRidingOn.id` on `minecraft:riding`. The [transfer](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/cargo.js) rechecks type, count and stack compatibility in the original slot. It calls [`moveItem`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable) once, targeting an empty slot.
+3. Changing the apple count from seven to six or ejecting the player while the form was open prevented the move. Canceling or filling every destination slot also left the stacks alone. The example accepts apples and bread without a custom name, lore, dynamic properties, a lock or keep-on-death. For shared storage, check ownership or permissions again when the response arrives.
+
+Windows retail 1.26.71.1, Korean local world, keyboard and mouse, stationary mount, one BP/RP pair per world, experiments off. The pack requested `@minecraft/server` 2.12.0 and `@minecraft/server-ui` 2.0.0. The log shows the UI module promoted to 2.4.0. We tested form transfers in Survival. Moving vehicles, touch, controllers, remote servers and concurrent players remain untested.
+
+[Window and packet data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost.json) · [Ticks and counts](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost-content.txt) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roost.md)
 
 ## 4. Test summary (1.26.63 mobile, 2026-11-14)
 

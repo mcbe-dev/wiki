@@ -332,6 +332,26 @@ import SunKiln from '@site/src/examples/SunKiln.mdx';
 
 Windows 정식판 1.26.71.1, 로컬 평지 생존, 클래식 UI와 키보드·마우스, `@minecraft/server` 2.12.0, 행동·리소스 팩 한 쌍, 실험 기능과 멀티플레이 끔. 포켓 UI·터치, 컨트롤러, 복수 팩, 원격 서버와 동시 접속은 미검증이다. [재현 절차](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#sun-kiln) · [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/sun-kiln.json) · [네이티브 근거](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/sun-kiln.md)
 
+### 엔티티 화로에서 작업량과 잔열을 따로 관리하기
+
+**꺼내거나 교체할 수 있는 칸에는 표시값만 둔다.** [Kilnbox](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#kilnbox)는 한 엔티티의 동적 속성에 재료 종류, 작업량, 잔열을 저장한다. [실제 상자 창](/img/design/addon-runtime/kilnbox/guide.png)의 첫 줄에서 왼쪽부터 1번에 점토 덩이 또는 모래, 2번에 막대기를 놓고 3번에서 결과를 꺼낸다. 8번과 9번의 눈금은 각각 작업량과 잔열을 보여 준다.
+
+![점토가 벽돌로 바뀌는 동안 작업량은 늘고 잔열은 줄어드는 상자 화면](/img/design/addon-runtime/kilnbox/making.png)
+
+1. 치트를 켠 새 연습 월드에 두 팩을 적용한다. 2~4칸 앞의 빈 바닥 윗면을 겨누고 `/scriptevent aw:kilnbox place`를 실행한다. 위로 두 칸을 비운다.
+2. `/give @s clay_ball 3`, `/give @s stick 2`로 준비하고 [화로](/img/design/addon-runtime/kilnbox/demo.png)를 빈손으로 우클릭한다. 막대기 하나는 30단계분이다. 5틱마다 한 단계씩 진행해 20단계마다 점토 덩이 하나가 벽돌이 된다. [벽돌 3개](/img/design/addon-runtime/kilnbox/three.png)를 직접 꺼낸다.
+3. `/give @s sand 4`와 `/give @s stick 1`로 바꿔 본다. 모래 하나는 10단계라서 [유리 3개와 모래 1개](/img/design/addon-runtime/kilnbox/sand.png)가 남았다. 같은 막대를 쓰기 위해 모래 작업량은 두 배로 표시한다.
+
+| 열린 창에서 바꾼 것 | 측정 결과 |
+| --- | --- |
+| 결과 칸에 [흙](/img/design/addon-runtime/kilnbox/blocked.png)을 넣고 시작 | 막대기 2개를 쓰지 않았다. |
+| 작동 중 [재료를 꺼냄](/img/design/addon-runtime/kilnbox/removed.png) | 작업량은 0이 되고 잔열 17은 남았다. |
+| [연료 소진](/img/design/addon-runtime/kilnbox/cold.png) 후 결과 칸에 벽돌 64개, 연료 칸에 막대기 1개 | [재접속](/img/design/addon-runtime/kilnbox/rejoin.png) 후에도 7/20과 막대기 1개가 남았다. 63개로 줄이자 [64개가 되고 잔열 17](/img/design/addon-runtime/kilnbox/finished.png)이 남았다. |
+
+**나무 검 대조.** 첫 구현은 8번 칸에 손상 5인 나무 검을 두자 [54/59](/img/design/addon-runtime/kilnbox/foreign.png)를 표시했다. 실제 모래 작업량은 7/10이었다. 배포본은 최대 내구도 20과 30을 각각 확인해 다른 값이면 [숫자를 숨긴다](/img/design/addon-runtime/kilnbox/protect.png). 같은 최대치의 다른 도구나 같은 제목의 상자까지 구별하지는 못한다. [가공 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/kilnbox/step.js)는 눈금을 읽지 않는다.
+
+Windows 정식판 1.26.71.1 한국어 클래식 UI, 키보드·마우스, 로컬 평지 생존, 실험 끔, 월드마다 BP·RP 한 쌍, 안정판 `@minecraft/server` 2.12.0. 표는 필터 추가 전 대조군이다. 팩의 제작 규칙이며 바닐라 화로 레시피는 바꾸지 않는다. 슬롯은 직접 조작할 수 있고 쓰기 실패 시 자동 복구는 없다. 청크 언로드, 포켓 UI와 동시 접근은 미확인이다. [기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/kilnbox.json) · [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/kilnbox.md)
+
 ## 석재 절단기와 제작기에서 입력 읽기
 
 Windows 1.26.71.1에서 석재 절단기는 선택 번호를 패킷에 담았고, 제작기는 꺼진 칸의 개수를 비교기로 읽을 수 있었다. 각 블록의 화면을 열어야 한다. [시험 기록](../design/invui/block-buttons.mdx#measurements)

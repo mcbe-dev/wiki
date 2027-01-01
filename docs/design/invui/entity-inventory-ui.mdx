@@ -241,6 +241,54 @@ sources:
 
 Windows 1.26.71.1에서 [열어 둔 엔티티 상자의 진행 막대](../../server-ui/inventory-menus.mdx#live-progress-in-an-open-entity-chest)를 0%에서 100%까지 올렸다가 다시 내렸다 `{실측}`. 표시용 칸의 남은 내구도 1–101이 막대 길이를 정하고, 아이템 이름으로 붙인 백분율은 툴팁의 첫 줄만 보이게 잘랐다. 일반 상자 창에서는 `ItemLockMode.slot`도 표시 아이템을 꺼내는 동작을 막지 못했다.
 
+#### Quarry
+
+창을 열어 둔 채 **한 칸의 종이 한 장으로 아홉 개의 수량 라벨을 갱신**했다. `/quarry:sample`을 입력하고 정면에 나타나는 책을 우클릭한다. 같은 화면에서 100틱 간격으로 두 예시가 바뀐다. 실제 아이템의 개수는 계속 1이다.
+
+![정수의 모든 자릿수가 보이는 예시 A](/img/design/addon-runtime/quarry/sample-a.png)
+
+![같은 창에 반복값이 들어온 예시 B](/img/design/addon-runtime/quarry/sample-b.png)
+
+- [인코더](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/codec.js)는 십진 문자열을 한 자리씩 올린다. `9007199254740993`, `18446744073709551615`, `99999999999999999999`를 포함해 아홉 값이 그대로 보였다. 최댓값에서 멈추도록 정했다.
+- 잠긴 종이의 이름은 `QL:` 뒤에 23바이트 필드 아홉 개가 이어진다. 예시 모드에서는 `QA:` 또는 `QB:`로 시작한다. 각 필드는 색 코드 `§e` 3바이트와 왼쪽을 `~`로 채운 20자리 숫자 부분이다. 0번 칸의 `#hover_text`에서 `§o`, `§f`, `§r`을 빼고 `#line`에 넣는다. 잠금 안내가 뒤에 붙어도 마지막 필드까지만 읽는다.
+- [라벨 식](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/quarry/ui.mjs)에서 0부터 센 칸 번호를 `i`라 하면, 앞의 `3 + 23 × i`바이트를 빼고 다음 23바이트를 읽는다. 각 접두어는 필드에 없는 `Q`로 시작해 같은 수량이 반복돼도 한 번만 제거된다. 아래는 **두 번째** 값이다.
+
+```text
+(('%.23s' * (#line - ('%.26s' * #line))) - '~')
+```
+
+`~`만 지우고 `§e`를 끝까지 남긴다. [다른 표식을 지우던 판](/img/design/addon-runtime/quarry/numeric.png)에서는 아홉 개 중 네 개만 보였다. [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/quarry.md)에서 `%.Ns`가 바이트 단위로 자른 뒤 결과의 타입을 다시 판정한다. 이 방식의 출력은 **표시용 텍스트**다. `actor_id`에 정수를 넣거나 구조물 좌표 배열을 만드는 데에는 쓸 수 있다고 확인하지 않았다.
+
+`/quarry:open`은 직접 캔 광석 블록 수를 읽는다. 일반·심층암 다이아몬드 광석을 한 개씩, 에메랄드 광석과 돌을 한 개씩 캔 뒤 생존에서 금광석을 하나 캤다. [재입장 후](/img/design/addon-runtime/quarry/returned.png) 금 1, 다이아몬드 2, 에메랄드 1이었다. 설치한 광석도 집계하므로 경제 보상에 연결할 때는 출처를 따로 확인한다. Esc로 닫고 `/quarry:close`로 책을 치운다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 영어 클래식 UI, 키보드·마우스, 실험 기능 끔, BP·RP 한 쌍, `@minecraft/server` 2.12.0에서 측정했다. 일반 상자는 [기본 칸과 사과 7개](/img/design/addon-runtime/quarry/chest.png)를 표시했다. 포켓 UI·터치·컨트롤러·다른 팩 조합·멀티플레이는 미검증이다. 화면을 바꾸는 다른 팩이 실제 종이를 노출할 수 있다.
+
+[예제 생성과 실험 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/quarry) · [표시값과 실패 대조](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/quarry.json)
+
+#### Slipway
+
+**모루와 리소스 팩만으로 일반 상자에 접이식 설명란을 넣을 수 있다.** 상자를 `Slipway`로 개명한 뒤 하나만 설치한다. 맨 윗줄 다섯 번째 칸에 이름을 바꾼 종이를 놓고 오른쪽 배송 정보 버튼에 마우스를 올리면 그 이름이 보인다. 버튼을 누르면 상자 칸은 그대로 있고 소지품, 단축바, 버튼이 함께 내려간다. 열린 상태에서 실제 아이템을 옮길 수 있다. 창을 닫았다 다시 열면 접힌 상태에서 시작한다.
+
+![펼쳐진 목적지와 옮겨진 소지품의 사과 일곱 개](/img/design/addon-runtime/slipway/rpMoved.png)
+
+| 맨 윗줄 아홉 번째 칸 | 처음 열었을 때 | 버튼을 누르면 |
+| --- | --- | --- |
+| 비어 있거나 다른 이름 | 접힘 | 32 UI 단위의 설명란 표시 |
+| 이름이 `Auto` 또는 `jamal` | 설명란 표시 | 접힘 |
+| 이름이 `Lift`인 깃털 32개 | 높이 16, 채운 너비 64의 띠 | 띠를 설명란으로 교체 |
+
+1. [상자 패널](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/chest_screen.json#L86-L115)에 제목과 크기 조건을 걸었다. 대상일 때만 기존 루트를 감추고 새 루트에서 상자 격자와 [기본 소지품·단축바](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5551-L5606)를 상속한다. 한 세트만 보인다.
+2. `container_items`의 인덱스 4와 8에서 `#hover_text`를 읽고 이 예제에서 관찰한 서식 코드 네 종류를 뺀다. 종이는 짧은 이름을 쓴다. `toggle_default_state: true`를 접힌 상태로 정하고 아홉 번째 칸의 이름으로 표시 조건을 반전한다. 이 버튼은 로컬 배치만 바꾼다.
+3. 세로 `stack_panel`에서 설명란을 소지품 앞에 놓는다. 보이는 자식의 높이만큼 뒤가 밀린다. `Lift`라면 수량 글자에서 서식을 제거한 뒤 `(#plain * .5)`를 `#size_binding_y_absolute`에, `((#plain - 0) * 2)`를 자식의 `#size_binding_x_absolute`에 보낸다. 1개일 때 수량 문자열은 비어 있어 띠가 사라진다. 식 안에서 `0.5`로 바꾼 진단판도 높이가 0이었다. 일반 JSON 숫자 표기와 구분한다.
+
+![깃털 수에 맞춰 너비와 높이가 바뀌는 띠](/img/design/addon-runtime/slipway/rpAgain2.png)
+
+**칸 사이 여백도 검사한다.** 초기판에서 일반 패널을 루트로 쓰자 여백을 클릭할 때 이름표가 바닥에 떨어졌다. [기본 입력 패널](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/ui_common.json#L5675-L5702) 전체를 상속한 뒤에는 클릭 후에도 이름표가 커서를 따라왔고 Escape로 닫으면 단축바로 돌아왔다. 화면에 그리는 위치와 클릭 위치를 함께 확인한다.
+
+Windows 정식판 1.26.71.1, 로컬 서바이벌, 실험 끔, 영문 클래식 UI, 마우스와 키보드로 확인했다. RP만 적용한 상자에서 소지품 시작점은 화면 y 448에서 580으로 옮겨졌고, 깃털 32개일 때는 514였다. 27칸 엔티티 대조에는 별도의 실험용 BP를 사용했다. 큰 상자, 포켓 UI, 터치, 다른 상자 팩과의 결합, 원격 멀티플레이는 미검증이다.
+
+[만들기와 재현](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/README.md) · [배치 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/slipway/ui.mjs) · [화면별 좌표](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/slipway.json)
+
 ### 2.5 스크립트로 가는 버튼
 
 JSON UI에서 스크립트로 바로 가는 통로는 서버 폼 버튼뿐이다. 컨테이너 화면에서 서버까지 가는 것은 칸 조작이므로, 보이는 버튼을 숨긴 칸의 빠른 이동으로 바꾼다.
@@ -347,6 +395,32 @@ C3처럼 타고 인벤토리 키를 누르면 창은 열려도 거리에 따라 
 </details>
 
 [시험 절차와 예제 생성](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime#loft-box) · [좌표·창·수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/loft-box.json) · [코드 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/loft-box.md)
+
+import RoostCargo from '@site/src/examples/RoostCargo.mdx';
+
+### 원점과 좌석을 고정한 보관함
+
+**한 엔티티에서 원점과 좌석 `[0, 5.3, 2.3]`을 모두 지켜야 한다면, 물건을 옮길 때만 열쇠로 별도 메뉴를 연다.** [전망대 한 대](/img/rendering/roost/lab-tower.png)에 그대로 탄 채 [열쇠](/img/rendering/roost/guide-key.png)를 사용했다. [사과 7개 꺼내기](/img/rendering/roost/guide-take.png)를 누르자 [단축바 세 번째 칸](/img/rendering/roost/guide-carrying.png)에 들어왔다. 다시 열면 [넣기](/img/rendering/roost/guide-store.png)가 뜬다. 빵 3개도 같은 방법으로 옮겨 [둘 다 보관함에 있는 상태](/img/rendering/roost/guide-both.png)를 확인했다. `{실측}`
+
+| 조작 | 관측 |
+| --- | --- |
+| 원래 좌석에서 인벤토리 키 | 생존 6회와 크리에이티브 2회 모두 477–527ms 후 닫혔다. 그중 스크립트로 열림·닫힘을 함께 기록한 6회는 9–10틱 차이였다. |
+| 원점을 3블록 올리고 좌석 Y를 2.3으로 줄인 대조군 | [생존](/img/rendering/roost/lab-raised-survival.png) 95틱, [크리에이티브](/img/rendering/roost/lab-raised-creative.png) 258틱 후 직접 Esc를 누를 때까지 열려 있었다. |
+| 원래 좌석에서 열쇠 사용 | 첫 시험은 메뉴 요청 후 약 18.48초 뒤에 눌러도 옮겨졌다. 열기 전 → 꺼낸 뒤 → 다시 넣은 뒤의 사과 수는 보관함과 플레이어 순으로 `[7, 0] → [0, 7] → [7, 0]`이었다. |
+
+인벤토리 키로 여는 기본 창의 거리 제한을 끄는 설정은 확인하지 못했다. 이 예제에서는 [`ActionFormData`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-ui/actionformdata?view=minecraft-bedrock-stable)로 묶음별 버튼을 만든다. 보관 장소는 탑승물의 실제 `minecraft:inventory` 27칸이다. 기본 창의 끌어서 놓기나 묶음 나누기는 제공하지 않는다.
+
+[예제 생성 절차](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/roost)에서 `guide` BP와 RP를 적용한다. 치트를 켠 빈 시험 월드에서 Y=63에 바닥을 준비하고, 근처에 다른 `roost:fixed`가 없는 상태로 한 번만 실행한다. 네 번째 명령이 보관함 첫 칸을 덮어쓴다.
+
+<RoostCargo />
+
+1. 열쇠를 들고 공중에 사용한다. 플레이어 명령 `/scriptevent roost:open cargo`로도 열 수 있다. 번호는 **보내는 쪽**의 칸을 1부터 센다.
+2. [메뉴 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/menu.js)는 응답을 받은 뒤 `minecraft:riding`의 `entityRidingOn.id`를 다시 비교한다. [이동 코드](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/roost/cargo.js)는 원래 칸의 종류·수량·겹치기 가능 여부를 재검사하고 빈칸에만 [`moveItem`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/container?view=minecraft-bedrock-stable)을 한 번 호출한다.
+3. 창을 연 사이 사과를 7개에서 6개로 바꾸거나 플레이어를 내렸을 때는 이동하지 않았다. 취소하거나 받는 쪽에 빈칸이 없어도 마찬가지였다. 예제는 이름·설명·동적 속성·잠금·사망 시 유지 표시가 없는 사과와 빵만 다룬다. 공유 창고라면 응답 시점에도 소유자나 권한을 검사한다.
+
+Windows 정식판 1.26.71.1 한국어 로컬, 키보드·마우스, 정지한 탑승물, 월드별 BP·RP 한 쌍, 실험 기능 꺼짐. `@minecraft/server` 2.12.0을 썼고 `@minecraft/server-ui`는 2.0.0을 선언했으나 로그에는 2.4.0으로 올라갔다. 폼 이동은 생존에서 시험했다. 움직이는 탈것, 터치, 패드, 원격 서버와 여러 플레이어의 동시 접근은 미측정이다.
+
+[입력별 창과 패킷](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost.json) · [틱과 수량](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/roost-content.txt) · [네이티브 대조](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/roost.md)
 
 ## 4. 실측 요약 (1.26.63 모바일, 2026-11-14)
 

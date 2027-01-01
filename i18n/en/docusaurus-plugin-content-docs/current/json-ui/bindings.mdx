@@ -366,6 +366,25 @@ Cell instances pass only the position. `$cost_on` is set to `true` on the parent
 
 No unresolved conflict is attached to this chapter's rules now. Settled items were folded into their rules.
 
+## Numbers, strings and arrays in property_bag
+
+Windows retail 1.26.71.1, local flat Creative world, experiments off, one RP. **Choose the type required by the consumer.** The same digits gave different results by path.
+
+| Goal | Input and result |
+| --- | --- |
+| Long IDs or balances | A label preserved `"9007199254740993"`. Comparing the title to the same string worked. `"00731"` retained both leading zeros. |
+| Integer arithmetic | In `('V' + #v)`, 2147483648 became -2147483648, 4294967296 became 0 and 9007199254740993 became 1. Adding one to 2147483647 gave -2147483648. |
+| Floats and conversion | 16777217.0 compared equal to 16777216. `(#v - 0)` read the string `00731` as 731 and even `42x` as 42. Out-of-range strings gave no visible numeric result. Avoid this for validation. |
+| Portrait | [Select integer candidates](../design/hidden-elements/actor-portrait-renderer.mdx). Cow ID -60129542142 drew directly but an expression read 2. |
+| Position and structures | [Select keys of predefined arrays](./renderers/other.mdx#switch-hud-regions-by-title). Neither `#v[0]` nor `#v.0` returned the first string. A literal `"#flat[0]": "B"` key returned B. |
+
+![Direct integer display, conversion and addition](/img/rendering/bag/numbers.png)
+![Long strings and leading zeros](/img/rendering/bag/strings.png)
+
+**Incrementing a large number.** The pack split decimal input into two integers before loading, reserving seven low digits. Compute carry as `((#lo + 1) / 10000000)`. Add it to the high part and subtract ten million times the carry from the low sum. Extract each low digit by integer division and subtraction and concatenate all seven. 9007199254740993 became 9007199254740994 and 9007199259999999 became 9007199260000000. All intermediates fit signed 32-bit integers in the six positive cases. The output is display text. An automatic 20-digit parsing trial stopped responding and remains inconclusive.
+
+![R marks HUD output and E the expected value](/img/rendering/bag/split.png)
+
 ## Items that need measurement
 
 - Why `#safezone_inner_top` concatenates as `false` instead of a number. It was the same in a server form.

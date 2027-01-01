@@ -4,6 +4,7 @@
 
 | 폴더 | 설명 |
 | --- | --- |
+| [play-menu/](./play-menu/README.md) | 기존 시작 화면용 전역 서버 단축키와 월드 정렬 대조 시험 (Windows 1.26.71.1·Preview 1.27.0.22) |
 | [addon-runtime/](./addon-runtime/README.md) | 동적 속성과 업데이트, 기계 회수, 상태별 블록 훅, 이벤트 취소와 구독, 서버 폼, 아이템 아이콘, 피처 룰과 청크의 비교 팩과 게임 기록(Windows 1.26.71.1) |
 | [inventory-extension/](./inventory-extension/README.md) | `common.inventory_panel`에 `ext.root` 확장 패널을 붙이는 리소스 팩 실험 |
 | [meridian-vault/](./meridian-vault/README.md) | Meridian Vault 필드 실측 관찰 스크립트(`observer.js`) 및 재현 절차 (Windows 1.26.71.1) |
