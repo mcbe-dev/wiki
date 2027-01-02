@@ -1711,8 +1711,55 @@ The last line cleans up. [Tick log](https://github.com/mcbe-dev/wiki/blob/main/t
 - The hit position/direction is detected with a hitbox entity (expensive), the relative position of `projectileHitEntity`, or entityHurt + position comparison. The gaze direction method fails with touch players, and the vector between the attacker and victim positions works.
 - For floating text, use the Script API TextPrimitive (entities have collision/push problems). Click detection is `world.afterEvents.entityHitEntity` (`entityHitBlock` for blocks; there is no `playerAttack` signal in the typings `{code}`), hotbar slot change is `world.afterEvents.playerHotbarSelectedSlotChange`, and explosion detection is `world.afterEvents.explosion` (the event class is `ExplosionAfterEvent`).
 - The duration of `Entity.addEffect(effect, duration, {amplifier})` is in ticks, while JSON components (cooldown and so on) are in seconds.
-- Breaking vanilla armor stands/paintings/boats/minecarts is forced by the runtime ID and cannot be blocked even by canceling EntityBeforeHurt. Use custom entities or adventure mode.
+- Some vanilla exhibits disappeared without a hurt event. See the [direct attack and TNT comparison](#vitrine) for each target.
 - For custom skins by player name or property, use entity properties or `q.variant`. Target-locked markers or glow cannot be done with scripts alone, and a glow material controlled by properties is used on the client.
+
+import Vitrine from '@site/src/examples/Vitrine.mdx';
+
+### Vitrine
+
+**To exhibit a vanilla entity, intercept the attack with a block.** Cover the exposed sides. The sample's display glass resists mining in Survival. Switching to Adventure still allowed the painting, boat and minecart to break.
+
+![A player placed glass in front of three hanging paintings](/img/rendering/vitrine/v-gallery.jpg)
+
+**Place and retrieve a panel**
+
+1. Apply the [Vitrine behavior pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vitrine). Combine glass with one iron nugget in the [2×2 inventory grid](/img/rendering/vitrine/v-craft.jpg) and place the resulting `Display Glass` by hand. You can also use `/give @s vitrine:case` and place the item. One panel in front leaves the sides, back and support exposed. Glass also blocks access to mounts and equipment. Leave a way to open the case.
+2. In the Overworld the placer can use an amethyst shard on the glass to [mark one display](/img/rendering/vitrine/v-mark.jpg). Use it again to unmark. Clear the existing mark before [choosing another panel](/img/rendering/vitrine/v-second.jpg).
+3. In Survival the placer can use an iron nugget on the glass to clear the mark and remove the panel. With tile drops on, [one display glass returns](/img/rendering/vitrine/v-reclaim.jpg). The tool nugget stays in hand. A [command-placed block](/img/rendering/vitrine/v-unowned.jpg) had no placement record and stayed in place.
+
+**Why cancellation missed the exhibits.** A diamond sword reduced a cow's health from 10 to 2. Cancelling `world.beforeEvents.entityHurt` kept it at 10. The following four removals produced no before-hurt row to cancel. Each had a removal record and one dropped item.
+
+| Sword target | Cancel hurt | Adventure | Display glass in front |
+| --- | --- | --- | --- |
+| Painting | Broke | Broke | Stayed |
+| Armor stand | Broke | Stayed | Stayed |
+| Boat | Broke | Broke | Stayed |
+| Minecart | Broke | Broke | Stayed |
+
+- The stand received a short burst. Four bare-hand hits spaced 7–8 ticks apart left it standing. A faster bare-hand burst removed it four ticks after the first hit in one run. The exact threshold is unknown. The other three targets received a single sword attack. All four also broke over a deny floor in Survival.
+- A separate `applyDamage(4)` call with the player as attacker returned true on every target. The painting and boat disappeared. The stand and cart stayed. Check removal separately.
+- After about 2.12 seconds of holding attack bare-handed, ordinary glass had broken. The next attack took the painting. A barrier and display glass both kept it in place under the same inputs.
+
+**Treat blasts separately.** Even when the barrier or glass survived, TNT knocked the painting down. We primed TNT at the same position in front of a three-block column of display glass.
+
+| Before the explosion | Floor | Painting |
+| --- | --- | --- |
+| [No intervention](/img/rendering/vitrine/blast-case.jpg) | Crater | Dropped |
+| [Change the affected list from 11 to 0](/img/rendering/vitrine/blast-filterblast.jpg) | Intact | Dropped |
+| [Cancel the explosion](/img/rendering/vitrine/blast-cancelblast.jpg) | Intact | Stayed |
+
+This is the playable pack's explosion handler. `marker()` reads the stored glass position. `inGallery` checks whether **any impacted block** falls within four blocks of it on each axis.
+
+<Vitrine />
+
+![TNT in front of the three displays with the middle panel marked](/img/rendering/vitrine/v-hall-fuse.jpg)
+
+[All three exhibits survived](/img/rendering/vitrine/v-hall-after.jpg). The separate single-panel display also survived [after rejoining](/img/rendering/vitrine/v-return.jpg). The floor broke [16 blocks away](/img/rendering/vitrine/v-far.jpg) and [at the original position after unmarking](/img/rendering/vitrine/v-unprotected.jpg).
+
+**Limits.** This is an intersection with a 9×9×9 box. A single match cancels the entire explosion, including effects beyond the box. An empty affected list or an unloaded marker chunk bypasses the check. Forcibly replacing marked glass can leave a stale marker. Tested on Windows release 1.26.71.1 in a local world, experiments off, stable `@minecraft/server` 2.12.0. Other blast sources, mobile devices, independent multiplayer and permission boundaries remain untested.
+
+[Inputs and events](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vitrine.json) · [Cancellation fields and coordinate list](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vitrine.md)
 
 ## 16. Block helper entities, dummy entities, holograms
 

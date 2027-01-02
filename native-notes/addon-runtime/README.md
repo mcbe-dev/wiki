@@ -153,6 +153,10 @@
 
 [Spur](spur.md) follows the neighboring face test, strong face and power byte of a redstone producer.
 
+## vitrine
+
+[Vitrine](vitrine.md) separates hurt and explosion cancellation fields from the vector of affected block positions.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.

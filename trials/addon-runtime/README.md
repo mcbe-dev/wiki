@@ -2,6 +2,10 @@
 
 2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
 
+## vitrine
+
+[Vitrine](vitrine/README.md) · 바닐라 전시물에 검을 쓰고 취소 이벤트와 제거를 따로 기록했다. 전시용 유리를 직접 조합해 설치하고 폭발 범위, 재입장과 회수를 대조했다. [측정값](results/vitrine.json) · [판독](../../native-notes/addon-runtime/vitrine.md)
+
 ## spur
 
 [Spur](spur/README.md) · 동쪽 가루의 갈래, 소비자 입력과 돌 너머 출력을 비교했다. 방향 전환 뒤 1·10·60틱 상태와 일반판 제작 및 램프 화면을 기록했다. [측정값](results/spur.json) · [판독](../../native-notes/addon-runtime/spur.md)
