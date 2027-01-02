@@ -56,6 +56,17 @@ async function openRetry(container, player, limit = 60) {
   log(`open "${container.title.slice(0, 20)}": ${answers.map(([a, n]) => `${a} x${n}`).join(", ")}; viewers=${container.getViewers().length}`);
 }
 
+async function hurt(player, options) {
+  const c = track(create("Hurt", 9));
+  await openRetry(c, player);
+  await wait(20);
+  const health = player.getComponent("minecraft:health");
+  const before = health.currentValue;
+  log(`applyDamage(1, ${JSON.stringify(options)}) ${player.applyDamage(1, options)} health ${before} -> ${health.currentValue}`);
+  await wait(20);
+  log(`after damage viewers=${c.getViewers().length}`);
+}
+
 const tests = {
   help: () => log(Object.keys(tests).join(" ")),
 
@@ -130,13 +141,16 @@ const tests = {
     player.kill();
   },
   // A tooltip with 40 lore lines, one with a resource pack tooltip key.
-  tooltip(player) {
-    const c = track(create("VCL:tooltip"));
+  // tooltip shows the slot text on the canvas, tooltipplain the vanilla hover tooltip.
+  tooltip(player, title = "VCL:tooltip") {
+    const c = track(create(title));
     lab = c;
     c.setItem(6, item("bread", "BREAD"));
+    c.setItem(7, item("bread"));
     c.setItem(8, item("paper", "40 lines", 1, Array.from({ length: 40 }, (_, i) => `line ${i + 1}`)));
     openRetry(c, player);
   },
+  tooltipplain: (player) => tests.tooltip(player, "Tooltip"),
   // close() and open() of another container, first in the same tick.
   async swap(player) {
     const a = track(create("A", 9)), b = track(create("B", 9));
@@ -153,6 +167,19 @@ const tests = {
     log("open in 100 ticks");
     await wait(100);
     openRetry(track(create("Busy", 9)), player);
+  },
+  // Opens a container while a server form is on screen. Close the form by hand.
+  async busyform(player) {
+    new ActionFormData().title("Blocking form").button("ok").show(player).then((form) => log(`blocking form canceled=${form.canceled} reason=${form.cancelationReason}`));
+    await wait(20);
+    openRetry(track(create("Busy", 9)), player);
+  },
+  // From now on, dropped items are removed inside the entitySpawn event.
+  dropremove() {
+    world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+      if (entity.typeId === "minecraft:item") entity.remove();
+    });
+    log("dropped items are removed in entitySpawn");
   },
   // Container closed by script, form shown right away, and the reverse.
   async form(player) {
@@ -183,14 +210,8 @@ const tests = {
     await wait(20);
     player.teleport(home);
   },
-  async hurt(player) {
-    const c = track(create("Hurt", 9));
-    await openRetry(c, player);
-    await wait(20);
-    log(`applyDamage ${player.applyDamage(1)}`);
-    await wait(20);
-    log(`after damage viewers=${c.getViewers().length}`);
-  },
+  hurt: (player) => hurt(player),
+  hurtcause: (player) => hurt(player, { cause: "entityAttack" }),
   lock(player) {
     const c = track(create("Lock", 9));
     for (const [i, mode] of ["slot", "inventory", "none"].entries()) {
