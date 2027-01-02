@@ -1,0 +1,80 @@
+---
+title: Skipstone
+description: A 3D stone skipping game where you set the direction and power, then ride behind the stone as it skips across the sea. Spend coins on the slingshot and unlock a golf ball and the boss.
+sidebar_position: 3
+sources: [private-research, repo-guide]
+---
+
+Launch a pebble from a slingshot and see how far it skips across the sea. Three inputs are all you need: set the direction, set the power, and press just before the stone touches the water. It supports Korean and English.
+
+<ProjectDownload id="skipstone" />
+
+<video controls preload="none" width="100%" aria-label="Setting the direction and power, launching the pebble and reading the result screen" poster={require('@site/static/img/projects/skipstone/flight.jpg').default} src={require('@site/static/video/projects/skipstone/play.mp4').default} />
+
+The video comes from a test world with a few upgrades, with the game in Korean. Test code made the presses just before the water.
+
+![The power gauge, a stone in flight, the result screen and the upgrade screen](/img/projects/skipstone/flow.jpg)
+
+## Getting started
+
+1. Download the **world** and open it with Minecraft. It uses no experiments.
+2. When the dotted line meets the row of golden rings, right-click on PC, press the use button on a gamepad, or tap **Pull** at the bottom of the screen on mobile.
+3. Press again while the gauge is in the green zone to launch.
+4. In flight, press anywhere when the target under the stone is at its smallest. A good press keeps more speed and bounces higher.
+5. On the result screen, choose **Upgrade** to spend coins and **Throw again** to continue. To stop, choose **Rest**, then save and quit as usual.
+
+**To use it in your own world**, get the add-on and turn on its behavior pack and resource pack. Stand at a shore with open sea toward +Z and run `/scriptevent skipstone:here`. A dock appears where you stand, and islands appear on both sides of the flight path. This route has not been tested, so try it in a copy of your world first.
+
+:::caution[One player at a time]
+One person in a world can throw at a time. Anyone else who joins is asked to wait. The time of day changes during play, and the player’s movement and camera are locked.
+:::
+
+## What you do
+
+![Choosing between five upgrades and three things to throw](/img/projects/skipstone/shop.jpg)
+
+| Part | Contents |
+| --- | --- |
+| Coins | Earned for distance, skips, golden rings and streaks. A new record adds 25% |
+| Upgrades | Rubber (launch speed), Spin (less speed lost per skip), Polish (air drag), Magnet (reaches rings farther away), Fortune (coins) |
+| Things to throw | You start with the pebble. The golf ball unlocks at 300 m and the boss at 1,000 m. They look different and fly the same |
+| Record flag | A flag line stands where you set your best distance |
+| Scenery | Farther out, the islands change from palms to cherry trees, ice and crystal, and the sun goes down |
+
+## Techniques used
+
+During one throw, the same invisible entity serves as **the button, the screen, the vehicle and the flying stone**.
+
+| Screen or behavior | Method | Pages and source |
+| --- | --- | --- |
+| The second right-click launches and opens the screen | The player right-clicks a 2x2 block entity that surrounds the eyes. `beforeEvents.playerInteractWithEntity` cancels the first click and only sets the direction. The second is not cancelled, so the entity’s container opens, and `entityContainerOpened` launches the stone | [Ways to open the screen](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| No movement pad or HUD in flight | The game does not show its controls while a container screen is open. The screen hides the container and draws only the numbers | [Hiding vanilla](../design/invui/entity-inventory-ui.mdx#222-hiding-vanilla-shared-by-the-examples) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| Esc, E and B do not close it | One invisible button maps every input related to closing to a button name the game does not know. Only `menu_select` and `menu_ok` stay, because the buttons use them | [Input interception](../design/invui/input-interception.mdx) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| The screen stays open far from the start | The player rides the entity that owns the container. The distance between them stays small, and chunks load around the player along the way | [Distance between seat and screen](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| The camera follows the stone every frame | One camera preset inherits from `minecraft:follow_orbit`. The script turns it on once | [build.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/build.mjs) |
+| The world in flight is not darkened | The background that darkens the world behind a container is left out only when the container title belongs to this game | [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| The trip back to the start is never seen | The player is carried back after the opaque result screen has covered everything. If you throw again on the way, a camera fade covers the rest | [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| Text in newly created screens appears at once | An unused slot changes every half second, which wakes inner factories and bindings | COL-51, BND-07 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| Coins and records are kept | They are stored in a player dynamic property and checked when read | [Dynamic properties](../scripting/dynamic-properties-and-storage.mdx) · [rules.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/rules.js) |
+
+## Found while building it
+
+All of this was seen in local worlds on Windows 1.26.71.1 `{measured}`.
+
+- **A rider is one tick behind its vehicle.** When the box moved about 6 blocks in one tick, the gap to the player closed the screen. A teleport did the same. The trip home at 4 blocks per tick usually kept the screen but lost it once, so it now moves 2.5 blocks. Even the fastest flight stays below 4 blocks.
+- **The yaw in `starting_rot` gets 90 degrees added.** With `[16, 0]` in a `follow_orbit` preset, the first use after joining the world looked toward 90 degrees. With `[14, -90]` it looked toward 0. Later uses in the same session followed the player’s rotation. The field was read with `format_version` 1.26.70, while 1.21.100 reported an unknown field.
+- **A new camera fade does not shorten one that is running.** With a short fade applied over a long one, the screen stayed covered for the time of the first.
+- **A `uv` animation on a tiled picture squashes its pixels.** The waves went flat while moving by less than one pixel of the picture. Widening the picture by one tile and moving it with `offset` keeps its shape.
+
+## Tested environments and limits
+
+- The game was played from the start with a mouse in a local world on Windows 1.26.71.1 `{measured}`. This covers launching, presses in flight, upgrades and choices, a 1,219 m flight and throwing again from the result screen.
+- Esc and E in flight, and Esc, E, Q and the number key 1 in the shop, left the screen open. With a virtual gamepad, B, X, Y, LB, RB, View and Menu were checked in the shop, and A bought an upgrade `{measured}`.
+- With the pocket UI profile, a flight, Esc and the result screen were checked with a mouse `{measured}`.
+- **It has not been tested on a real touch device yet.**
+- Physical gamepads, consoles, iOS, worlds with several players and dedicated servers have not been tested.
+- If the screen closes for any reason, a chat message reports the distance and coins so far, and the game restarts at the dock.
+
+## License
+
+The code, models and pictures use the [MIT License](https://github.com/mcbe-dev/wiki/blob/main/LICENSE). The build draws the pictures in code. Sounds and blocks come from the game.

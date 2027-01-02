@@ -13,7 +13,7 @@
 
 ## 쇼케이스 애드온 즐기기
 
-**[STARWELL · 별의 우물](https://wiki.mcbe.dev/showcase/starwell/)** 은 JSON UI로 화면 전체를 그린 1인용 방치형 게임입니다. 월드를 받아 바로 플레이하고, 화면마다 쓰인 기술의 문서와 [소스](projects/starwell/)를 표에서 찾아볼 수 있습니다. **[포켓 2048](https://wiki.mcbe.dev/showcase/pocket-2048/)** 은 휴대폰에서 손가락으로 판을 밀어 즐기는 2048입니다([소스](projects/pocket-2048/)). [쇼케이스](https://wiki.mcbe.dev/showcase/)는 기술 하나를 배우거나 측정하는 예제 팩과 나누어 배포합니다.
+**[STARWELL · 별의 우물](https://wiki.mcbe.dev/showcase/starwell/)** 은 JSON UI로 화면 전체를 그린 1인용 방치형 게임입니다. 월드를 받아 바로 플레이하고, 화면마다 쓰인 기술의 문서와 [소스](projects/starwell/)를 표에서 찾아볼 수 있습니다. **[포켓 2048](https://wiki.mcbe.dev/showcase/pocket-2048/)** 은 휴대폰에서 손가락으로 판을 밀어 즐기는 2048입니다([소스](projects/pocket-2048/)). **[퐁당 · 물수제비](https://wiki.mcbe.dev/showcase/skipstone/)** 는 새총으로 날린 돌을 타고 물 위를 튕겨 가는 3D 게임입니다([소스](projects/skipstone/)). [쇼케이스](https://wiki.mcbe.dev/showcase/)는 기술 하나를 배우거나 측정하는 예제 팩과 나누어 배포합니다.
 
 [![STARWELL의 네 행성](static/img/projects/starwell/planets.jpg)](https://wiki.mcbe.dev/showcase/starwell/)
 

@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 25쪽 중 본문 11쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 26쪽 중 본문 12쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -18,7 +18,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 39 |
+| 실측 표기 | 43 |
 | 네이티브 참조 | 509 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 23 |
@@ -27,10 +27,10 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | 문서 표기 | 0 |
 | 커뮤니티 언급 | 4 |
 | 추론 표기 | 3 |
-| 실측과 버전 언급 | 11 |
-| 실측과 환경 언급 | 13 |
-| 재현 자료 경로 | 29 |
-| 추가 확인 후보 | 40 |
+| 실측과 버전 언급 | 13 |
+| 실측과 환경 언급 | 15 |
+| 재현 자료 경로 | 33 |
+| 추가 확인 후보 | 43 |
 | 충돌 표시 후보 | 0 |
 
 ## 본문별 대조
@@ -47,6 +47,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | [guides/tile-motion](../../docs/guides/tile-motion.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [internals/findings-index](../../docs/internals/findings-index.mdx) | 0 | 0 | 499 | 0 | 0 | 0 |
 | [showcase/pocket-2048](../../docs/showcase/pocket-2048.mdx) | 0 | 3 | 0 | 1 | 0 | 0 |
+| [showcase/skipstone](../../docs/showcase/skipstone.mdx) | 0 | 4 | 0 | 3 | 0 | 0 |
 | [showcase/starwell](../../docs/showcase/starwell.mdx) | 0 | 1 | 0 | 3 | 0 | 0 |
 
 ## 원문에서 다시 읽을 위치
@@ -62,4 +63,5 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 - guides/swipe-gesture ([183](../../docs/guides/swipe-gesture.mdx#L183))
 - guides/tile-motion ([106](../../docs/guides/tile-motion.mdx#L106))
 - showcase/pocket-2048 ([112](../../docs/showcase/pocket-2048.mdx#L112))
+- showcase/skipstone ([26](../../docs/showcase/skipstone.mdx#L26), [74](../../docs/showcase/skipstone.mdx#L74), [75](../../docs/showcase/skipstone.mdx#L75))
 - showcase/starwell ([70](../../docs/showcase/starwell.mdx#L70), [71](../../docs/showcase/starwell.mdx#L71), [73](../../docs/showcase/starwell.mdx#L73))

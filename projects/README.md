@@ -6,6 +6,7 @@
 | --- | --- |
 | [starwell/](./starwell/README.md) | [STARWELL · 별의 우물](../docs/showcase/starwell.mdx) |
 | [pocket-2048/](./pocket-2048/README.md) | [포켓 2048](../docs/showcase/pocket-2048.mdx) |
+| [skipstone/](./skipstone/README.md) | [퐁당 · 물수제비](../docs/showcase/skipstone.mdx) |
 
 ## 새 애드온 등록
 
@@ -20,6 +21,7 @@
 2. `releases.json`과 두 언어 페이지의 버전, 확인한 환경을 고친다.
 3. STARWELL은 기본판을 `build/`에서, Lite를 `build/lite/`에서 각각 복사한다. 기본판의 파일 이름은 `Starwell-<version>`, Lite는 `Starwell-<version>-lite`로 시작한다. 자동 시작 월드는 `-beta.mcworld`, 실험 기능 없는 월드는 `-stable.mcworld`, 애드온은 `.mcaddon`을 붙인다. 여섯 파일의 크기와 `releases.json`의 `size`를 바이트 단위로 대조한다.
    포켓 2048은 `npm ci`, `npm run build`, `npm test`를 실행하고 `build/`의 `Pocket2048-<version>-beta.mcworld`, `-stable.mcworld`, `.mcaddon`을 그대로 올린다.
+   물수제비도 같은 명령을 실행하고 `Skipstone-<version>.mcworld`와 `.mcaddon`을 올린다.
 4. `main`에 합친 뒤 같은 커밋에 `<id>-v<version>` 태그로 릴리스를 만들고 파일을 올린다. 페이지의 다운로드 주소는 이 태그와 파일 이름으로 정해진다.
 
 ```sh

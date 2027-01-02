@@ -1,0 +1,80 @@
+---
+title: 퐁당 · 물수제비
+description: 방향과 힘을 맞춰 조약돌을 날리는 3D 물수제비 게임이다. 날아가는 돌에 플레이어가 타고 카메라가 뒤를 따라가며, 코인으로 새총을 강화하고 골프공과 사장님까지 날린다.
+sidebar_position: 3
+sources: [private-research, repo-guide]
+---
+
+새총으로 조약돌을 날려 물 위를 튕기며 얼마나 멀리 가는지 겨룬다. 입력은 세 번이면 된다. 방향을 맞추고, 힘을 맞추고, 돌이 물에 닿기 직전에 누른다. 한국어와 영어를 지원한다.
+
+<ProjectDownload id="skipstone" />
+
+<video controls preload="none" width="100%" aria-label="방향과 힘을 맞춰 조약돌을 날리고 결과창을 보는 영상" poster={require('@site/static/img/projects/skipstone/flight.jpg').default} src={require('@site/static/video/projects/skipstone/play.mp4').default} />
+
+영상은 강화를 몇 단계 올린 시험용 월드다. 물에 닿기 직전의 누르기는 시험용 코드가 대신했다.
+
+![힘 게이지, 날아가는 돌, 결과창, 강화 화면](/img/projects/skipstone/flow.jpg)
+
+## 시작하기
+
+1. **월드**를 받아 Minecraft로 연다. 실험 기능은 쓰지 않는다.
+2. 점선이 금빛 고리 줄과 겹칠 때 PC는 우클릭, 게임패드는 사용 버튼, 모바일은 화면 아래의 **당기기**를 누른다.
+3. 게이지가 초록 칸에 들어올 때 한 번 더 누르면 날아간다.
+4. 날아가는 동안에는 돌 아래의 과녁이 가장 작아질 때 화면 아무 곳이나 누른다. 맞추면 속도를 덜 잃고 더 높이 튄다.
+5. 결과창에서 **강화하기**로 코인을 쓰고 **다시 날리기**를 누른다. 그만하려면 **쉬기**를 누른 뒤 평소처럼 저장하고 나간다.
+
+**내 월드에 넣으려면** 애드온을 받아 행동 팩과 리소스 팩을 켜고, +Z 방향으로 바다가 길게 트인 물가에서 `/scriptevent skipstone:here`를 실행한다. 선 자리에 선착장이 놓이고 비행 길 양옆에 섬이 생긴다. 이 방법은 시험하지 않았으니 사본 월드에서 먼저 해 본다.
+
+:::caution[한 번에 한 명]
+한 월드에서 한 사람씩 날린다. 다른 사람이 들어오면 차례를 기다리라는 안내가 나온다. 게임하는 동안 시각이 바뀌고 플레이어의 이동과 시점이 잠긴다.
+:::
+
+## 할 일
+
+![강화 다섯 가지와 날릴 것 세 가지를 고르는 화면](/img/projects/skipstone/shop.jpg)
+
+| 요소 | 내용 |
+| --- | --- |
+| 코인 | 거리, 튕긴 횟수, 금빛 고리, 연속 성공으로 받는다. 새 기록이면 25%를 더 받는다 |
+| 강화 | 고무줄(출발 속도), 회전(튕길 때 덜 느려짐), 광택(공기 저항), 자석(고리를 더 멀리서 얻음), 행운(코인) |
+| 날릴 것 | 조약돌로 시작해 300 m에서 골프공, 1,000 m에서 사장님이 열린다. 모양만 다르고 성능은 같다 |
+| 기록 깃발 | 최고 기록을 세운 자리에 깃발이 서 있다 |
+| 풍경 | 멀리 갈수록 섬이 야자수, 벚나무, 얼음, 수정으로 바뀌고 해가 기운다 |
+
+## 쓰인 기술
+
+한 번 던지는 동안 같은 보이지 않는 엔티티가 **버튼, 화면, 탈것, 날아가는 돌**을 차례로 맡는다.
+
+| 화면이나 동작 | 방법 | 문서와 소스 |
+| --- | --- | --- |
+| 두 번째 우클릭이 발사이면서 화면을 연다 | 눈을 감싸는 2x2칸 엔티티를 우클릭하게 한다. 첫 우클릭은 `beforeEvents.playerInteractWithEntity`에서 취소하고 방향만 정한다. 두 번째는 취소하지 않아 엔티티의 상자가 열리고, `entityContainerOpened`에서 발사한다 | [화면을 여는 방법](../design/invui/entity-inventory-ui.mdx#3-ways-to-open-the-screen) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| 비행 중 이동 패드와 HUD가 없다 | 상자 화면이 떠 있는 동안에는 게임의 조작 UI가 나오지 않는다. 상자의 내용은 숨기고 숫자만 그린다 | [바닐라 숨기기](../design/invui/entity-inventory-ui.mdx#222-hiding-vanilla-shared-by-the-examples) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| Esc, E, B를 눌러도 닫히지 않는다 | 보이지 않는 버튼 하나가 닫기와 관련된 입력을 모두 게임이 모르는 버튼 이름으로 바꾼다. 버튼에 쓰는 `menu_select`와 `menu_ok`만 남긴다 | [입력 가로채기](../design/invui/input-interception.mdx) · [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| 멀리 날아가도 화면이 유지된다 | 상자를 가진 엔티티에 플레이어를 태우고 함께 움직인다. 거리가 벌어지지 않고, 지나는 곳의 청크도 플레이어를 따라 로드된다 | [좌석과 창의 거리](../design/invui/entity-inventory-ui.mdx#keeping-a-riders-inventory-open) · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| 카메라가 돌 뒤를 매 프레임 따라간다 | `minecraft:follow_orbit`을 물려받은 카메라 프리셋 하나를 쓴다. 스크립트는 한 번만 켠다 | [build.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/build.mjs) |
+| 날아가는 세계가 어둡지 않다 | 상자 화면이 뒤를 어둡게 칠하는 배경을, 컨테이너 제목이 이 게임일 때만 뺀다 | [ui.mjs](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/ui.mjs) |
+| 출발점으로 돌아오는 모습이 보이지 않는다 | 불투명한 결과창이 덮인 뒤에 플레이어를 태운 채 되돌아간다. 도중에 다시 날리면 카메라 페이드가 나머지를 가린다 | [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| 새로 만든 화면의 글자가 바로 보인다 | 0.5초마다 쓰지 않는 칸 하나를 바꿔 안쪽 팩토리와 바인딩을 깨운다 | COL-51, BND-07 · [main.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/main.js) |
+| 코인과 기록이 남는다 | 플레이어 동적 속성에 저장하고 읽을 때 검사한다 | [동적 속성](../scripting/dynamic-properties-and-storage.mdx) · [rules.js](https://github.com/mcbe-dev/wiki/blob/main/projects/skipstone/scripts/rules.js) |
+
+## 만들면서 확인한 것
+
+모두 Windows 1.26.71.1의 로컬 월드에서 본 결과다 `{실측}`.
+
+- **탑승자는 탈것보다 한 틱 늦다.** 상자가 한 틱에 6블록쯤 움직이면 플레이어와 벌어진 거리 때문에 화면이 닫혔다. 순간 이동도 마찬가지다. 한 틱에 4블록인 되돌아오기는 대체로 유지됐지만 한 번 닫혀서 2.5블록으로 낮췄다. 비행 속도는 가장 빠를 때도 4블록 아래다.
+- **`starting_rot`의 좌우 각도에는 90도가 더해진다.** `follow_orbit` 프리셋에 `[16, 0]`을 주면 월드에 들어온 뒤 처음 켤 때 90도를 봤고, `[14, -90]`을 주면 0도를 봤다. 같은 접속에서 다시 켜면 플레이어의 회전을 따랐다. 이 필드는 `format_version` 1.26.70에서 읽혔고 1.21.100에서는 알 수 없는 필드라는 오류가 났다.
+- **진행 중인 카메라 페이드는 새 페이드로 줄어들지 않는다.** 길게 걸어 둔 페이드 위에 짧은 페이드를 다시 걸어도 처음 시간만큼 가려졌다.
+- **반복 타일 그림에 `uv` 애니메이션을 걸면 픽셀이 뭉개진다.** 한 칸보다 작은 단위로 움직이는 동안 물결이 납작해졌다. 타일 한 장만큼 넓힌 그림을 `offset`으로 밀면 모양이 유지된다.
+
+## 확인한 환경과 한계
+
+- Windows 1.26.71.1의 로컬 월드에서 마우스로 처음부터 플레이했다 `{실측}`. 발사, 비행 중 누르기, 강화와 선택, 1,219 m 비행, 결과창에서 다시 날리기를 포함한다.
+- 비행 중 Esc와 E, 상점에서 Esc, E, Q, 숫자 키 1을 눌러도 화면이 유지됐다. 가상 게임패드의 B, X, Y, LB, RB, 보기, 메뉴 버튼은 상점에서 확인했고, A로 강화를 샀다 `{실측}`.
+- 포켓 UI 프로필에서는 비행과 Esc, 결과창까지 마우스로 확인했다 `{실측}`.
+- **실제 터치 기기에서는 아직 시험하지 않았다.**
+- 실제 게임패드, 콘솔, iOS, 여러 명이 있는 월드와 전용 서버는 시험하지 않았다.
+- 화면이 어떤 이유로든 닫히면 그때까지의 거리와 코인을 채팅으로 알리고 출발점에서 다시 시작한다.
+
+## 라이선스
+
+코드, 모델, 그림은 [MIT 라이선스](https://github.com/mcbe-dev/wiki/blob/main/LICENSE)다. 그림은 빌드할 때 코드로 그린다. 소리와 블록은 게임에 들어 있는 것을 쓴다.

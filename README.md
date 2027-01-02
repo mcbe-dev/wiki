@@ -13,7 +13,7 @@ Build Minecraft Bedrock add-ons and servers with examples you can run. Follow a 
 
 ## Play a showcase add-on
 
-**[STARWELL](https://wiki.mcbe.dev/en/showcase/starwell/)** is a solo idle game drawn with JSON UI. Download a world and play it, then use the technique table to find the page and [source](projects/starwell/) behind each part of the screen. **[Pocket 2048](https://wiki.mcbe.dev/en/showcase/pocket-2048/)** puts 2048 on a console item you can craft in a survival world, and you swipe the board with a finger on a phone ([source](projects/pocket-2048/)). The [showcase](https://wiki.mcbe.dev/en/showcase/) is kept apart from the example packs that teach or measure one technique.
+**[STARWELL](https://wiki.mcbe.dev/en/showcase/starwell/)** is a solo idle game drawn with JSON UI. Download a world and play it, then use the technique table to find the page and [source](projects/starwell/) behind each part of the screen. **[Pocket 2048](https://wiki.mcbe.dev/en/showcase/pocket-2048/)** puts 2048 on a console item you can craft in a survival world, and you swipe the board with a finger on a phone ([source](projects/pocket-2048/)). **[Skipstone](https://wiki.mcbe.dev/en/showcase/skipstone/)** lets you launch a stone and ride behind it as it skips across the sea ([source](projects/skipstone/)). The [showcase](https://wiki.mcbe.dev/en/showcase/) is kept apart from the example packs that teach or measure one technique.
 
 [![Four planets in STARWELL](static/img/projects/starwell/planets.jpg)](https://wiki.mcbe.dev/en/showcase/starwell/)
 
