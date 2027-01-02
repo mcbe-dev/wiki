@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 29쪽 중 본문 27쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 30쪽 중 본문 28쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -22,18 +22,18 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 93 |
+| 실측 표기 | 117 |
 | 네이티브 참조 | 28 |
 | 두 신호가 같은 행 | 3 |
-| 코드 표기 | 35 |
+| 코드 표기 | 34 |
 | 바닐라 표기 | 3 |
 | 작동팩 표기 | 1 |
-| 문서 표기 | 8 |
+| 문서 표기 | 9 |
 | 커뮤니티 언급 | 14 |
 | 추론 표기 | 29 |
-| 실측과 버전 언급 | 28 |
-| 실측과 환경 언급 | 35 |
-| 재현 자료 경로 | 284 |
+| 실측과 버전 언급 | 29 |
+| 실측과 환경 언급 | 41 |
+| 재현 자료 경로 | 289 |
 | 추가 확인 후보 | 115 |
 | 충돌 표시 후보 | 3 |
 
@@ -56,13 +56,14 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 | [design/invui/menu-press-probes](../../docs/design/invui/menu-press-probes.mdx) | 0 | 0 | 0 | 4 | 1 | 1 |
 | [design/invui/player-inventory-slot-count](../../docs/design/invui/player-inventory-slot-count.mdx) | 1 | 4 | 4 | 3 | 0 | 1 |
 | [design/invui/slot-dock](../../docs/design/invui/slot-dock.mdx) | 1 | 0 | 1 | 1 | 1 | 2 |
+| [design/invui/virtual-container-ui](../../docs/design/invui/virtual-container-ui.mdx) | 0 | 23 | 0 | 1 | 1 | 1 |
 | [design/json-ui-performance/hud-queue](../../docs/design/json-ui-performance/hud-queue.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
 | [design/json-ui-performance/hud-sampling](../../docs/design/json-ui-performance/hud-sampling.mdx) | 0 | 0 | 0 | 0 | 1 | 1 |
 | [design/server-form-research-screen](../../docs/design/server-form-research-screen.mdx) | 1 | 0 | 0 | 2 | 2 | 2 |
 | [guides/chest-and-inventory-menus](../../docs/guides/chest-and-inventory-menus.mdx) | 1 | 3 | 0 | 3 | 1 | 0 |
 | [guides/hud-server-data](../../docs/guides/hud-server-data.mdx) | 2 | 8 | 1 | 2 | 0 | 0 |
 | [guides/reskin-server-form](../../docs/guides/reskin-server-form.mdx) | 2 | 4 | 1 | 2 | 0 | 0 |
-| [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 7 | 4 | 6 | 0 | 0 |
+| [server-ui/chest-ui](../../docs/server-ui/chest-ui.mdx) | 1 | 8 | 4 | 5 | 0 | 0 |
 | [server-ui/hud-and-titles](../../docs/server-ui/hud-and-titles.mdx) | 2 | 14 | 3 | 15 | 1 | 2 |
 | [server-ui/inventory-menus](../../docs/server-ui/inventory-menus.mdx) | 1 | 25 | 3 | 8 | 0 | 0 |
 | [server-ui/modal-forms](../../docs/server-ui/modal-forms.mdx) | 3 | 5 | 3 | 4 | 0 | 0 |
@@ -87,11 +88,12 @@ Slot Dock의 패널 배치 검사로 J 버튼의 서버 이벤트까지 판단�
 - design/invui/menu-press-probes ([83](../../docs/design/invui/menu-press-probes.mdx#L83), [171](../../docs/design/invui/menu-press-probes.mdx#L171), [172](../../docs/design/invui/menu-press-probes.mdx#L172), [174](../../docs/design/invui/menu-press-probes.mdx#L174))
 - design/invui/player-inventory-slot-count ([12](../../docs/design/invui/player-inventory-slot-count.mdx#L12), [56](../../docs/design/invui/player-inventory-slot-count.mdx#L56), [106](../../docs/design/invui/player-inventory-slot-count.mdx#L106))
 - design/invui/slot-dock ([20](../../docs/design/invui/slot-dock.mdx#L20))
+- design/invui/virtual-container-ui ([55](../../docs/design/invui/virtual-container-ui.mdx#L55))
 - design/server-form-research-screen ([130](../../docs/design/server-form-research-screen.mdx#L130), [139](../../docs/design/server-form-research-screen.mdx#L139))
 - guides/chest-and-inventory-menus ([360](../../docs/guides/chest-and-inventory-menus.mdx#L360), [402](../../docs/guides/chest-and-inventory-menus.mdx#L402), [406](../../docs/guides/chest-and-inventory-menus.mdx#L406))
 - guides/hud-server-data ([124](../../docs/guides/hud-server-data.mdx#L124), [177](../../docs/guides/hud-server-data.mdx#L177))
 - guides/reskin-server-form ([360](../../docs/guides/reskin-server-form.mdx#L360), [402](../../docs/guides/reskin-server-form.mdx#L402), [407](../../docs/guides/reskin-server-form.mdx#L407))
-- server-ui/chest-ui ([83](../../docs/server-ui/chest-ui.mdx#L83), [157](../../docs/server-ui/chest-ui.mdx#L157), [171](../../docs/server-ui/chest-ui.mdx#L171), [188](../../docs/server-ui/chest-ui.mdx#L188), [202](../../docs/server-ui/chest-ui.mdx#L202), [246](../../docs/server-ui/chest-ui.mdx#L246))
+- server-ui/chest-ui ([83](../../docs/server-ui/chest-ui.mdx#L83), [157](../../docs/server-ui/chest-ui.mdx#L157), [171](../../docs/server-ui/chest-ui.mdx#L171), [188](../../docs/server-ui/chest-ui.mdx#L188), [202](../../docs/server-ui/chest-ui.mdx#L202))
 - server-ui/hud-and-titles ([312](../../docs/server-ui/hud-and-titles.mdx#L312), [334](../../docs/server-ui/hud-and-titles.mdx#L334), [351](../../docs/server-ui/hud-and-titles.mdx#L351), [382](../../docs/server-ui/hud-and-titles.mdx#L382), [541](../../docs/server-ui/hud-and-titles.mdx#L541), [552](../../docs/server-ui/hud-and-titles.mdx#L552), [561](../../docs/server-ui/hud-and-titles.mdx#L561), [577](../../docs/server-ui/hud-and-titles.mdx#L577), [604](../../docs/server-ui/hud-and-titles.mdx#L604), [654](../../docs/server-ui/hud-and-titles.mdx#L654), [664](../../docs/server-ui/hud-and-titles.mdx#L664), [772](../../docs/server-ui/hud-and-titles.mdx#L772), [796](../../docs/server-ui/hud-and-titles.mdx#L796), [810](../../docs/server-ui/hud-and-titles.mdx#L810), [830](../../docs/server-ui/hud-and-titles.mdx#L830))
 - server-ui/inventory-menus ([134](../../docs/server-ui/inventory-menus.mdx#L134), [241](../../docs/server-ui/inventory-menus.mdx#L241), [243](../../docs/server-ui/inventory-menus.mdx#L243), [333](../../docs/server-ui/inventory-menus.mdx#L333), [353](../../docs/server-ui/inventory-menus.mdx#L353), [382](../../docs/server-ui/inventory-menus.mdx#L382), [435](../../docs/server-ui/inventory-menus.mdx#L435), [478](../../docs/server-ui/inventory-menus.mdx#L478))
 - server-ui/modal-forms ([115](../../docs/server-ui/modal-forms.mdx#L115), [174](../../docs/server-ui/modal-forms.mdx#L174), [176](../../docs/server-ui/modal-forms.mdx#L176), [282](../../docs/server-ui/modal-forms.mdx#L282))
