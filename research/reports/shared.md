@@ -2,7 +2,7 @@
 
 [전체 현황](../summary.md) · [집계 기준](../README.md)
 
-한국어 25쪽 중 본문 11쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
+한국어 26쪽 중 본문 12쪽을 행 단위로 조사했다. 열 사이에 중복이 있다. 0은 해당 신호를 찾지 못했다는 뜻이다.
 
 ## 검토한 질문
 
@@ -18,7 +18,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 39 |
+| 실측 표기 | 52 |
 | 네이티브 참조 | 509 |
 | 두 신호가 같은 행 | 0 |
 | 코드 표기 | 23 |
@@ -29,7 +29,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | 추론 표기 | 3 |
 | 실측과 버전 언급 | 11 |
 | 실측과 환경 언급 | 13 |
-| 재현 자료 경로 | 29 |
+| 재현 자료 경로 | 32 |
 | 추가 확인 후보 | 40 |
 | 충돌 표시 후보 | 0 |
 
@@ -43,6 +43,7 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 | [design/content-rendering-claims](../../docs/design/content-rendering-claims.mdx) | 1 | 1 | 0 | 16 | 0 | 1 |
 | [design/discovered-techniques](../../docs/design/discovered-techniques.mdx) | 0 | 5 | 0 | 1 | 0 | 0 |
 | [design/trail-journal](../../docs/design/trail-journal.mdx) | 0 | 0 | 0 | 1 | 1 | 1 |
+| [design/ui-control-measurements](../../docs/design/ui-control-measurements.mdx) | 0 | 13 | 0 | 0 | 1 | 1 |
 | [guides/swipe-gesture](../../docs/guides/swipe-gesture.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [guides/tile-motion](../../docs/guides/tile-motion.mdx) | 0 | 1 | 0 | 1 | 0 | 0 |
 | [internals/findings-index](../../docs/internals/findings-index.mdx) | 0 | 0 | 499 | 0 | 0 | 0 |

@@ -1,0 +1,142 @@
+---
+title: Measured JSON UI control and focus behavior
+description: "Measurements of animation durations set per title, entities drawn on the HUD, focus movement, selection wheels, cyclers, dropdowns, tooltip controls and the Molang expression depth limit"
+sidebar_position: 7
+sources:
+  - repo-guide
+---
+
+These are measurements of JSON UI properties that vanilla files rarely use or whose form was known but not their effect. They were made in a Windows 1.26.71.1 single-player world with a 480x259 GUI (2027-01-02). Gamepad results come from a virtual gamepad. Touch and physical gamepads were not used. Many results without a run count were measured once.
+
+## 1. Setting an animation duration from a title
+
+In a control made by the title factory, the `duration` of an animation accepts an expression that uses `$title_text` `{measured}`. A server can send a cooldown time in one title, and the client fills the bar over that time.
+
+```json title="Animation definition"
+{
+  "grow": {
+    "anim_type": "size",
+    "duration": "(($title_text - 'T:') * 1)",
+    "from": [0, 12],
+    "to": [200, 12]
+  }
+}
+```
+
+| Title | Time until the bar was full |
+| --- | --- |
+| `T:02` (3 runs) | 1.95 to 2.00 s |
+| `T:05` | 4.93 s |
+| `T:10` | 9.95 s |
+
+Number literals 2 and 10 on the same screen took about 2 and 10 seconds whatever the title was. Putting the expression in a variable on the title control and reading that variable in `duration` gave the same result.
+
+## 2. Drawing an entity on the HUD
+
+Give `live_horse_renderer` inside a title factory control the `entity.id` received as the subtitle, and that entity is drawn on the HUD `{measured}`. It worked for horses and a cow.
+
+```json title="Inside the title control"
+{
+  "entity": {
+    "type": "custom",
+    "renderer": "live_horse_renderer",
+    "size": [40, 40],
+    "property_bag": { "#entity_id": "$subtitle_text" }
+  }
+}
+```
+
+A global binding that overrides `#hud_subtitle_text_string` to `#entity_id` worked too. With no ID or an ID that does not exist, nothing was drawn.
+
+![Two horses drawn on the HUD from an ID in the subtitle, and an empty place without an ID](/img/design/hud-entity-by-title.png)
+
+The entity looked toward the mouse position in the window, not the camera direction. Opening a server form or chat hid it together with the HUD.
+
+## 3. Focus
+
+Arrow keys and the d-pad of a virtual gamepad gave the same results `{measured}`.
+
+### Moving between containers
+
+Four `focus_container` controls with three stacked buttons each were placed 2x2, and only the top left one had `focus_navigation_mode_<direction>`.
+
+| Value | Pressing that direction at the edge of the container |
+| --- | --- |
+| Missing, `none` | Goes to the neighboring container in that direction |
+| `stop`, `contained` | Stays. The two did not differ in this layout |
+| `custom` | Goes to the container named in `focus_container_custom_<direction>` |
+
+For `custom`, `focus_id_inside` takes **the control name, not the `focus_identifier`**. With a `focus_identifier` value it behaved like `none` and logged nothing.
+
+### First focus and memory
+
+| Property | Result |
+| --- | --- |
+| `use_last_focus: true` | Returning to the container goes to the last focused button |
+| `use_last_focus: false` | Goes to the button at the same height |
+| `focus_wrap_enabled: true` | Wraps from one end to the other |
+| `focus_wrap_enabled: false` | Stops at the end |
+| `default_focus_precedence` 1, 3, 2 | The button with 3 gets the first focus |
+| `default_focus_precedence` negative on every button | No first focus, and arrow keys and the d-pad do nothing |
+
+In a scroll view, moving focus to a button outside the view scrolled to it. In a view 100 high, 20 GUI px remained past the focused button, and the last button aligned with the end of the content.
+
+## 4. Selection wheel
+
+A `selection_wheel` with size 160, `slice_count` 4, `inner_radius` 0.3 and `outer_radius` 0.8 was measured with a mouse `{measured}`.
+
+- The first control in `state_controls` is the state with no slice selected. Slice n is control n+1. Four slices need five controls.
+- Slice 0 is centered at the top and numbers increase clockwise. Slice borders were near 45 degrees.
+- A radius is a fraction of half the control size. Inside 0.3 or outside 0.8 it returns to the first control.
+- With `initial_button_slice` 2 the first screen still showed the first control.
+
+## 5. Turning pages inside a form with cyclers
+
+`label_cycler` and `image_cycler` step through text and images without a script. When they share `next_sub_page_button_name` and `prev_sub_page_button_name`, they step together even without `target_cycler_to_compare` `{measured}`.
+
+- The mapping of the pressed button needs `"scope": "global"`. With `"scope": "view"` nothing changed.
+- A button ID you make up works too.
+- They wrap from the end to the start. Cyclers of different lengths wrap separately, so after four presses one with 3 items shows its second and one with 4 shows its first.
+- The form did not close.
+
+## 6. Dropdown and tooltip positions
+
+A dropdown list opens aligned with the top of its toggle and covers the toggle `{measured}`. When it would overflow the bottom of `dropdown_area`, it moves up only by the overflow. It does not flip above the toggle.
+
+![Dropdown lists opened at four positions in dropdown_area. Only the lowest one is pushed up](/img/design/dropdown-area-positions.png)
+
+`tooltip_trigger` uses the top popup (`tooltip_top_content_control`) by default. When the top popup would leave the top of `tooltip_area`, the bottom popup appears `{measured}`. It switches even with room left on the screen, so the reference is `tooltip_area` and not the screen.
+
+## 7. Sliders and text fields
+
+- **The engine clips the progress image** `{measured}`: an image named by `progress_control` of a `slider` was clipped to the value without any binding. With `clip_direction` `left`, `right`, `up` and `down` it filled from that side, and with `center` it grew from the middle to both sides.
+- **`slider_steps` is one more than the number of intervals** `{measured}`: 5 gives four intervals. Pressing at 10, 40, 60 and 90% moved the handle to 0, 50, 50 and 100%.
+- **Reading whether a text field is selected** `{measured}`: read `#text_edit_selected` with `source_control_name` from the text label of the `edit_box` (the name set by `$text_edit_text_control`, `display_text` in vanilla), not from the `edit_box`. It is true after a click and false after a click outside, Enter or Esc. It has no value before the first click, so define the look for that state separately.
+- **9-slice values** `{measured}`: with `nineslice_size` 2 in the `.json` next to the texture and 8 in the UI JSON, it was drawn with 8 ([ANI-04](../json-ui/images-and-animation.mdx)).
+
+## 8. Molang expression depth limit
+
+Expressions in resource pack animations were made longer while reading the content log `{measured}`.
+
+| Expression | Largest accepted | Smallest rejected |
+| --- | --- | --- |
+| `(cond ? a : (cond ? b : ...))` | 126 levels | 127 levels |
+| `cond ? a : cond ? b : ...` | 253 levels | 254 levels |
+| `(cond && cond && ...) ? 16 : 4` | 252 conditions | 253 |
+| `0 + 0 + ... + 16` | 256 terms | 257 |
+
+Beyond that the log shows `Expression could not be parsed due to stack depth overflow (too many sub-expressions)`. The limit is on depth and not on character count. When one expression is rejected, **every animation in the same file disappears**. When you build a long table as an expression, split the files. Without parentheses on each level you can stack twice as many.
+
+## 9. Reading coordinates on the HUD player
+
+With a plane added to the player geometry and `q.position(0)` read in the render controller `uv_anim`, the plane drawn by `live_player_renderer` on the HUD followed the player's world x `{measured}`. At x 3.5 it showed cell 3 and at 12.5 cell 12. This can show coordinates on the HUD without a server.
+
+- The material needs `USE_UV_ANIM`. `entity_alphatest` drew the whole strip and `player_animated` drew one cell.
+- At a negative coordinate the cell number made with `math.mod` was off.
+- While swimming or gliding the body lies down and the plane could not be read.
+
+## Example add-on
+
+Turn on the "Beta APIs" experiment and run `/scriptevent utc:help` for the list of tests. Open a form with `/scriptevent utc:form B8` and a title with `/scriptevent utc:title T:05`.
+
+<AddonDownload id="ui-tool-claims-lab" />

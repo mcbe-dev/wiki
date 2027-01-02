@@ -39,6 +39,7 @@ const topics = [
     'json-ui/checklist',
     'json-ui/conflicts',
     'design/json-ui-claims',
+    'design/ui-control-measurements',
     'design/json-ui-performance/field-suite',
   ]],
   ['server-ui/forms', '폼과 재스킨', 2, [
