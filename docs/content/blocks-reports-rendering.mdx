@@ -122,10 +122,10 @@ sources:
 
 #### 채굴 속도
 
-- **도구 태그**: `destructible_by_mining` 밖에 `"tag:minecraft:is_pickaxe_item_destructible": {}`(또는 axe/shovel/hoe)를 컴포넌트로 두면 바닐라 도구가 빠르게 캐고 효율 인챈트도 자동 적용된다. 태그는 경도(hardness)에 비례해 조정되므로 도끼는 `item_specific_speeds`보다 `tag:minecraft:is_axe_item_destructible`이 낫고, `<material>_tier` 태그는 등급을 잠글 때만 쓴다. 커스텀 곡괭이는 digger 컴포넌트에서 이 태그를 확인해야 한다. `tag:stone`은 알려진 효과가 없다. 문서: https://wiki.bedrock.dev/blocks/tool-based-destruction(루트 테이블 절과 채굴 페널티 포함).
+- **도구 태그** 블록 format 1.26.20부터는 `"minecraft:tags": ["minecraft:is_pickaxe_item_destructible"]`를 `components`에 둔다. 그보다 이전에는 `"tag:minecraft:is_pickaxe_item_destructible": {}`를 쓴다. 도구 종류에 따라 `axe`, `shovel`, `hoe`로 바꿀 수 있다. 도구에 맞는 태그를 쓰면 바닐라 채굴 속도와 효율 인챈트를 적용할 수 있다. 태그는 경도(hardness)에 비례해 조정되므로 도끼는 `item_specific_speeds`보다 `minecraft:is_axe_item_destructible`이 낫고, `<material>_tier` 태그는 등급을 잠글 때만 쓴다. 커스텀 곡괭이는 digger 컴포넌트에서 이 태그를 확인해야 한다. `tag:stone`은 알려진 효과가 없다. 문서: https://wiki.bedrock.dev/blocks/tool-based-destruction(루트 테이블 절과 채굴 페널티 포함).
 - **`item_specific_speeds`**: `minecraft:destructible_by_mining`의 `{item, destroy_speed}` 배열이며 item은 `{"tags": "q.all_tags('minecraft:is_pickaxe','minecraft:stone_tier')"}`처럼 쓴다. 등급 태그 `minecraft:wooden_tier` 등은 있지만 `minecraft:is_wooden_pickaxe`는 없다. 바닐라 곡괭이 태그는 `minecraft:digger`, `is_pickaxe`, `is_tool`, `<tier>_tier`다. format 1.21.30 미만에서는 경고 없이 실패한다(1.20.60에서 안 된 보고도 있음). 도구 항목별 지정이 Efficiency를 덮는지는 논란이다. `item_specific_speeds`는 Efficiency를 무시하니 digger(`use_efficiency: true`) + 블록 태그를 쓰라는 의견이 있다. 특정 도구로만 캐는 블록 패턴은 `seconds_to_destroy: 999`, `q.all_tags(...) && q.any_tag(...)` 항목에 `destroy_speed: 1`, 루트 조건에도 같은 태그를 둔다. destroy_speed가 seconds_to_destroy보다 크면 dev 팩 검증 오류가 난다.
 - **바닐라 속도 맞추기**: (26.70에서 필드 이름이 `base_time_to_destroy`로 바뀌었다.) `seconds_to_destroy`는 실제 초가 아니며, 기본적으로 실제 시간은 값의 1.5배다. 바닐라는 틀린 도구로 캘 때 3.33배 느리지만 커스텀 블록은 그렇지 않으니 직접 곱한다. 방법: `seconds_to_destroy` = 바닐라 경도 x 3.33(맨손), `item_specific_speeds[].destroy_speed` = 경도(예 벽돌 6.66과 `q.any_tag('minecraft:is_pickaxe')`에 2) + 곡괭이 태그. 다른 공식은 위키 기본값 x 2/3이다. 위키 페널티 공식: 맞는 도구 경도 x 1.5, 틀린 도구 x 5인데 Bedrock은 1.5를 항상 적용하므로 틀린 도구 = H x 5/1.5, 맞는 도구 = H. 참고값: 통나무식 도끼 1.975, 돌식 6.63에 도구별 약 1.9.
-- **동작하지 않는 태그**: 등급 파괴 태그(`minecraft:iron_tier_destructible`), 검/철퇴 태그(`is_sword_item_destructible`)는 커스텀 블록의 드롭과 페널티에 아무 영향이 없다(MCPE-189586). `minecraft:is_shears_item_destructible`은 2026-08쯤 수정됐다. "맞는 도구일 때만 드롭" 옵션은 없다. 블록 태그(`is_pickaxe_item_destructible`, 등급)는 채굴 속도용, 아이템 태그(`minecraft:is_pickaxe`, `minecraft:diamond_tier`, 아이템 `minecraft:tags`의 커스텀 태그)는 루트 조건/레시피용이다. 드롭 여부는 루트 테이블만이 결정한다.
+- **동작하지 않는 태그**: 등급 파괴 태그(`minecraft:iron_tier_destructible`), 검/철퇴 태그(`is_sword_item_destructible`)는 커스텀 블록의 드롭과 페널티에 아무 영향이 없다(MCPE-189586). `minecraft:is_shears_item_destructible`은 2026-08쯤 수정됐다. "맞는 도구일 때만 드롭" 옵션은 없다. 블록 태그(`is_pickaxe_item_destructible`, 등급)는 채굴 속도용, 아이템 태그(`minecraft:is_pickaxe`, `minecraft:diamond_tier`, 아이템 `minecraft:tags`의 커스텀 태그)는 루트 조건/레시피용이다. [섬세한 손길](./blocks.mdx#splitstone)은 예외다.
 - **`minecraft:digger` 한계(2026-02 기준)**: digger가 있는 커스텀 아이템은 바닐라 블록에 대해 항상 맞는 도구로 취급되어(커스텀 검이 돌을 더 빨리 캠) 등급과 무관하게 드롭한다. 내구도를 깎지 않고 정수 속도만 지원하며(바닐라 검 속도 불가), `sword_efficient` 블록 태그나 커스텀 등급은 없다. 1인칭 도구 애니메이션도 깨져 있다. 스크립트로 내구도를 깎을 수 있지만 API 호출이 10회 넘게 들고 즉시 파괴 블록을 거를 수 없다. `use_efficiency`는 1.20.30부터 동작한다. 커스텀 블록에서 도구 내구도 감소는 스크립트로 해야 한다.
 - **부술 수 있는지 판정**: API가 없으니 목록을 직접 관리한다. 바닐라 파괴 불가 블록: command_block, chain_command_block, repeating_command_block, end_portal_frame, bedrock, structure_block, barrier, allow/deny.
 
@@ -135,11 +135,11 @@ sources:
 
 #### 루트 테이블
 
-- **기본**: `"minecraft:loot": "loot_tables/..."`로 지정한다. 커스텀 테이블을 쓰면 직접 나열하지 않는 한 블록 자신이 떨어지지 않으며, 아이템과 블록을 둘 다 떨구려면 풀을 두 개 쓴다. 퍼뮤테이션 안의 루트 테이블도 동작한다. 엔트리 이름은 실제 아이템 ID여야 한다(`item:xyz` 형식이 됐다는 보고와 네임스페이스 문제라는 의견이 있어 미해결). `set_data` 함수와 `count {min,max}`로 데이터 값 드롭(예 눈덩이 data 2)을 만든다.
+- **기본**: `"minecraft:loot": "loot_tables/..."`로 지정한다. 일반 곡괭이로 캘 때 커스텀 테이블을 쓰면 직접 나열하지 않는 한 블록 자신이 떨어지지 않으며, 아이템과 블록을 둘 다 떨구려면 풀을 두 개 쓴다. 퍼뮤테이션 안의 루트 테이블도 동작한다. 엔트리 이름은 실제 아이템 ID여야 한다(`item:xyz` 형식이 됐다는 보고와 네임스페이스 문제라는 의견이 있어 미해결). `set_data` 함수와 `count {min,max}`로 데이터 값 드롭(예 눈덩이 data 2)을 만든다.
 - **`match_tool`**: `minecraft:match_tool_filter_all/any/none`에 아이템 태그(예 `["minecraft:is_shears"]`)를 준다. `"count": 1`이 없으면 빈손도 매칭된다. 들고 있는 아이템이 필요하므로 잎 루트는 재현할 수 없다. 등급 전용 드롭은 허용 곡괭이를 `items` 목록에 나열한다. 26.30부터(사용자 보고) match_tool 때문에 광석이 폭발이나 빈손으로 떨어지지 않고, `match_tool_filter_none`으로 "빈손" 조건을 더는 표현할 수 없으니 스크립트를 쓴다. Count 1 드롭은 폭발을 무시하며, 피스톤이나 지지 상실은 두 풀을 모두 떨굴 수 있으니 정확히 제어하려면 onBreak를 쓴다.
-- **실크터치**: 하드코딩되어 루트 테이블을 무시하고, 빈 루트 테이블로도 막을 수 없다. 우회법은 `world.beforeEvents.playerBreakBlock`을 취소하고 `system.run`에서 `block.setType("minecraft:air")`와 소리 재생, 기본 드롭을 없애고 실크터치를 확인하는 스크립트로 아이템 생성, 또는 `onBreak`에서 공기로 교체다. 위키: https://wiki.bedrock.dev/meta/blocks-items-qna#disabling-silk-touch.
-- **루트 테이블 없음과 빈 테이블**: 루트 테이블을 지정하지 않은 블록은 자신을 떨어뜨리고, 아무것도 떨어뜨리지 않으려면 빈 루트 테이블을 쓴다.
-- **포춘**: 루트 테이블로 바닐라 포춘 공식을 재현하거나 확실하게 너프할 수 없으니 스크립트를 권한다. 위키의 인챈트 매칭은 레벨 2까지만 된다. 블록용 포춘 루트 함수는 없고(몹용 looting만 있음) 인챈트 레벨별 풀이나 포춘 조건을 단 `set_count` 여러 개로 근사한다.
+- [**섬세한 손길**](./blocks.mdx#splitstone)로 캐면 빈 표에서도 원래 블록 하나가 떨어졌다. `onBreak`에서 읽은 자리는 이미 공기였다. 파괴 후 아이템을 추가하면 둘 다 떨어졌고, 파괴 전 취소 후 `system.run`으로 교체하면 새 아이템만 남았다. `{실측}` (Windows 1.26.71.1)
+- **일반 곡괭이**로 채굴할 때 루트 테이블을 생략하면 블록 하나가 떨어지고 빈 표를 지정하면 아무것도 떨어지지 않았다.
+- **포춘**: 루트 테이블로 바닐라 포춘 공식을 재현하거나 확실하게 너프할 수 없으니 스크립트를 권한다. [행운 III 곡괭이](./blocks.mdx#splitstone)로 `levels.min = 1` 조건을 통과했다. 레벨 3만 골라내는 조건은 시험하지 않았다. 블록용 포춘 루트 함수는 없고(몹용 looting만 있음) 인챈트 레벨별 풀이나 포춘 조건을 단 `set_count` 여러 개로 근사한다.
 - **광석 XP**: XP는 루트로 못 주므로, `onPlayerBreak`에서 실크터치가 아니면 `minecraft:xp_orb`를 생성하는 스크립트를 쓴다(https://wiki.bedrock.dev/blocks/ore-loot-tables#xp-reward-script). 합의안은 아이템은 루트 테이블, XP만 스크립트다. 스크립트에서는 `getLootTableManager()`로 블록 + 도구 루트를 읽을 수 있다(https://stirante.com/script/server/2.10.0/classes/LootItemCondition.html).
 - **바닐라 루트 변경 불가**: 바닐라 블록 드롭은 26.50의 새 "데이터 드리븐" 바닐라 블록 외에는 바꿀 수 없다. 드롭을 지우고 스크립트로 생성하는 방식만 있다. 묘목 확률도 잎 파괴 스크립트로 바꾼다. 조각된 책장 루트는 간접적으로만 된다. 2026-10-24에도 바닐라 블록 루트는 덮어쓸 수 없어 스크립트로 드롭한다는 답이 나왔다. Poplar 업데이트의 새 블록은 데이터 드리븐이 아니라는 보고가 있고 `{단일 보고}`, 바닐라 블록 정의는 게임의 바닐라 BP에도 없다.
 - **상태별 드롭**: 떨어진 아이템 텍스처는 상태별로 바뀌지 않으니 별도 아이템이 필요하다. 낙엽 더미식 블록은 상태마다 루트 테이블을 두는 것이 스크립트보다 쉽다.
@@ -205,6 +205,8 @@ Windows 정식판 1.26.71.1 로컬 평지, 실험 기능 끔, 블록 형식 1.26
 - **버그**: 스크립트는 추가 레이어에 접근할 수 없다(onPlace는 눈 레이어에 대해 발생). 한 축만 0인 크기나 빈 배열은 충돌 0 검증을 통과하고(MCPE-240708 "invalid"), 퍼뮤테이션에서는 임의 충돌이 허용된다. 눈에 묻히면 컨테이너는 아이템을 떨구고, 정적 색 `light_emission`이 실패할 수 있으며, 텍스처 변형이 첫 값으로 돌아간다. random_offset이 중앙으로 돌아가던 버그는 26.30 프리뷰에서 수정됐다. 눈 레이어가 눈 묻힘 가능 블록 위로 갱신되지 않을 수 있다(MCPE-237495). 월드젠에서 커스텀 블록 위의 눈 레이어는 막을 수 없다.
 
 ### 레드스톤
+
+> **정식판 대조.** 아래는 과거 제보다. [Windows 1.26.71.1의 Spur 측정](./blocks.mdx#spur)에서 세기 0인 동쪽 면에도 연결 갈래가 생겼고, 소비자에 전도체를 추가한 것만으로는 평행한 가루가 꺾이지 않았다. 같은 블록의 출력 방향과 세기도 바뀌었다. 회전과 돌 너머 출력은 따로 시험했다.
 
 - **`minecraft:redstone_producer`**: 버튼에 쓰던 "블록 교체 + 아래 레드스톤 블록" 핵을 대체한다. 퍼뮤테이션별로 power(0 또는 15)를 준다. `strongly_powered_face`는 방향 하나(문자열, "all"이나 배열 불가)이고 생략하면 경고가 난다. 레드스톤 가루가 블록에 연결되게 하려면 `connected_faces`를 쓴다. `transform_relative: true`면 면은 블록 자체 기준이다(뒤집힌 모델은 south가 아닌 north가 필요했다). `connected_faces`는 transform을 따르지만 `strongly_powered_face`는 모든 퍼뮤테이션에 항목이 있어야 한다. 출력이 바뀌는 모든 퍼뮤테이션에 정의해야 갱신된다는 보고도 있다. 1.26.20부터 base `components`에도 있어야 퍼뮤테이션에 둘 수 있다. 같은 블록이 main components에서 producer이면서 consumer일 수는 없다.
   ```json

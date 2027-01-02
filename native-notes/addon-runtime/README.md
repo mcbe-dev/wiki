@@ -137,6 +137,26 @@
 
 [Camp List](camp-list.md) follows custom_toggle responses and tooltips in mixed forms.
 
+## outpost
+
+[Outpost](outpost.md) follows participant names and scores into a shared sidebar row.
+
+## splitstone
+
+[Splitstone](splitstone.md) traces the Silk Touch branch that bypasses the block loot table.
+
+## giltwing
+
+[Giltwing](giltwing.md) distinguishes the chest flag from the open and close events that move the lid.
+
+## spur
+
+[Spur](spur.md) follows the neighboring face test, strong face and power byte of a redstone producer.
+
+## vitrine
+
+[Vitrine](vitrine.md) separates hurt and explosion cancellation fields from the vector of affected block positions.
+
 ## finial
 
 [Finial](finial.md) traces the older rotation component name, 90-degree rounding and body display after a turn.

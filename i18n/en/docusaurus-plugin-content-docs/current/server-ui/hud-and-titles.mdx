@@ -653,6 +653,34 @@ A pre-existing objective with the same ID and labels lacked the creation flag. T
 
 Tested locally with `@minecraft/server` 2.12.0 on Windows Classic UI. Touch, other UI scales, independent multiplayer accounts and multiple UI pack orders remain untested. [Trial data](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/harbor-light.json) · [Native notes](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/harbor-light.md)
 
+import Outpost from '@site/src/examples/Outpost.mdx';
+
+### Outpost
+
+Use one free sidebar for **three public values**, such as a team's water, power and food. Other features can keep using titles, subtitles and the action bar. Keep private player values off this shared display.
+
+![Water 66, power 73 and food 25 alongside an independent title, subtitle and action bar](/img/rendering/outpost/titles.png)
+
+1. Run `node trials/addon-runtime/outpost/build.mjs outpost-demo` at the repository root. Import `Outpost.mcaddon` from the new directory and enable both packs in a practice world with commands on. No experiments are required.
+2. As an operator, run `/scriptevent aw:outpost show` followed by `/scriptevent aw:outpost set 91 54 18`. The order is water, power and food. `/scriptevent aw:outpost power 75` changes just the middle value. One invalid entry leaves the entire set unchanged. Use whole numbers from 0 through 100.
+3. Run `/scriptevent aw:outpost demo` to cycle through rank changes, ties and endpoints every 40 ticks. `/scriptevent aw:outpost off` clears only this pack's own display. Updates made while hidden are stored until you run `show` again.
+
+**Why look up the name?** [The first stock row](/img/rendering/outpost/stock-start.png) changed from food 91 to [water 91](/img/rendering/outpost/stock-reverse.png). Hard-coding index 0 as water would already be wrong on the first screen. Pair the name and score at **the same current index** in the [vanilla UI](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/resource_pack/ui/scoreboards.json) collections `scoreboard_players` and `scoreboard_scores`. Sum only scores whose name equals `+Water` to recover water. Separately check for all three keys so a missing row cannot pass for zero.
+
+Call `setSupplies` during a writable event in the same behavior pack. The JSON below is an excerpt from the generated `outpost_state.bindings`. Repeat the index 0 calculation for 1 and 2 before adding them. The number uses `#water` and the bar uses `1 - #water × 0.01` for `#clip_ratio`.
+
+<Outpost />
+
+| Check | Observed on Windows release 1.26.71.1 in a local world |
+| --- | --- |
+| Reordering and ties | All six assignments of 18, 54 and 91 kept water, power and food in place. The [first](/img/rendering/outpost/start.png) and [reversed](/img/rendering/outpost/reverse.png) bars had 72/216/365 and 365/216/72 solid pixels. [Three 50s](/img/rendering/outpost/three-tied.png) gave 200 pixels each. [0/100/0](/img/rendering/outpost/ends.png) gave 0/401/0. |
+| Hiding and re-entry | Changing power while hidden with F1 showed the new value [on restore](/img/rendering/outpost/restore.png). [Re-entering the world](/img/rendering/outpost/rejoin.png) showed 27/84/46 before any command. Ranks also changed in the Windows [Pocket profile](/img/rendering/outpost/pocket-swap.png). |
+| Sharing with another pack | [Another objective's 42](/img/rendering/outpost/relay.png) stayed in place. `busy` means the slot is occupied. `reserved` means the objective ID is in use. Adding [a fourth row](/img/rendering/outpost/fourth.png) restored the stock list and stopped score writes. |
+
+Before changing the [slot](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/scoreboard?view=minecraft-bedrock-stable), check the objective ID `aw_outpost`, its title, the creation flag in the world and all three [fake participants](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/scoreboardidentitytype?view=minecraft-bedrock-stable). A different ID with the same title and three names [also drew the card](/img/rendering/outpost/mirror.png), but the script refused to change or hide that objective. Once claimed, an objective deleted and recreated with the same ID and matching fields can be indistinguishable. Coordinate objective IDs across packs.
+
+Tested with `@minecraft/server` 2.12.0. Physical touch devices, independent multiplayer clients, other UI pack orders and atomic updates of all three scores within a frame remain unverified. [Pack and procedure](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/outpost) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/outpost.json) · [Client code analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/outpost.md)
+
 ## 7. Touch pocket layout `{record}`
 
 On a touch screen, when the UI profile is pocket, the vanilla HUD draws hearts at the top left and hunger at the top right with `not_centered_gui_elements`. If those places overlap the server's lines, redefine that version in `hud_screen.json` and place hearts, armor, hunger, air bubbles and mount hearts above the hotbar (the classic touch layout, the same place as vanilla `centered_gui_elements_at_bottom_middle_touch`). The hotbar is drawn separately by the pocket layout, so it is not put in, and only the paper doll is left at the top left (Source: private research).
