@@ -1,0 +1,130 @@
+---
+title: Building menus with virtual containers
+description: "Measured behavior of script-opened virtual containers (VirtualContainer) used as menus: the open and close order, name and lore limits, slot change events and packets"
+sidebar_position: 12
+sources:
+  - repo-guide
+---
+
+A virtual container is a chest screen that a script opens without a block or an entity. The API is listed in [26.70 preview](../../basics/preview-26-70.mdx#virtualcontainer-267024). This page records measured behavior that matters when you use it as a menu. It needs `@minecraft/server` `2.13.0-beta` and the "Beta APIs" experiment.
+
+Screens and input were measured with a mouse in a Windows 1.26.71.1 single-player world (2027-01-02, desktop UI, default GUI scale). Results marked "BDS" come from Linux BDS 1.26.71.1 with a test client attached (2027-01-01). The tests on this page did not use touch or a gamepad.
+
+## 1. Open and close order
+
+- **A successful `open()` does not mean the screen is visible** `{measured}`: when chat or a server form is on screen, `open()` throws nothing and `getViewers()` returns one player, but `virtualContainerClose` arrives with `UserBusy` 1 tick later. When the player has their own inventory open, `open()` throws `ContainerScreenOpen`.
+- **Changing screens takes about 10 ticks** `{measured}`: while a container was open, `open()` threw `ContainerScreenOpen` for the same container and for another one. After `close()`, `PreviousScreenClosing` lasted 10 ticks in all five runs. With screen animations turned off in the game settings it lasted 2 to 4 ticks. Opening worked in the tick the close event arrived.
+- **A form can follow sooner** `{measured}`: a form sent in the same tick as `close()` was rejected with `UserBusy`, and a form sent 2 ticks later opened in all five runs. In the other direction, a container opened at once in the tick the form response arrived.
+- **A client that does not answer stays blocked** `{measured}` (BDS): when the client did not answer the close request with `Closed`, `PreviousScreenClosing` continued past 120 ticks. Put a limit on retries.
+- While a new dimension loaded, `open()` threw `PlayerNotReady` `{measured}` (BDS).
+- `items` in the close event is an array as long as the slot count, and empty slots keep their place `{measured}`.
+- Stopping the server or reloading scripts closes the screen without a close event and loses the contents. Save what you need in `system.beforeEvents.shutdown` `{docs}`.
+
+What closes an open container `{measured}`:
+
+| Event | Result |
+| --- | --- |
+| Teleporting 1, 8, 20 or 200 blocks | Stays open |
+| Teleporting to the Nether | `ServerClosed` |
+| `entityAttack` damage | `PlayerClosed` after 10 ticks |
+| `applyDamage(1)` without a cause, `/damage @s 1` | Stays open |
+| Death in survival | `PlayerDied` after 10 ticks |
+| Esc | `PlayerClosed` |
+
+An attack and the Esc key give the same reason, so the event alone cannot tell them apart. A vanilla chest closed on the same attack damage too.
+
+When only the contents change and the slot count stays the same, replace them with `setItem` instead of closing and reopening, and this wait goes away.
+
+## 2. How much names and lore can hold
+
+The item name and lore of a slot are a way to send data to JSON UI.
+
+| Value | Limit | When exceeded |
+| --- | --- | --- |
+| `nameTag` | 255 bytes of UTF-8, or 85 Korean characters | `Name tag length (256) is longer than maximum length (255)` |
+| `setLore` | 100 lines of 1000 characters each | `ArgumentOutOfBoundsError` |
+| `title` | 256 bytes of UTF-8 | `PropertyOutOfBoundsError` |
+| `size` | 1 to 54 | `PropertyOutOfBoundsError` |
+
+One item accepted 100 lines of 1000 characters `{measured}`. Put short markers in the name and long text in the lore. A newline character inside one lore line was unchanged when read back with `getItem`.
+
+## 3. Slot changes and packets
+
+- **Slots changed by a script raise no event** `{measured}`: `setItem` and `swapItems` did not raise `virtualContainerItemChange`. Restoring the pressed slot inside the event does not loop.
+- **A changed slot is sent twice** `{measured}` (BDS): `setItem` with a different item sent one `InventorySlot` in that tick and one in the next. Writing the same item again sent one. Skip writes that change nothing in the script to cut traffic.
+- **Rewriting 54 slots every tick** `{measured}`: on BDS about 2,160 `InventorySlot` packets per second (108 per tick) were sent, and the script took 0.34 to 0.66 ms per tick on average. In Windows single-player it took 2.9 to 3.9 ms on average and 5 ms at worst. Frame time on that PC did not differ from an idle screen. Slow devices were not measured.
+- **Movement steps once per tick** `{measured}`: with coordinates in the slot name and a 1 px move every tick, the element moved 1 px about every 50 ms with no positions in between. For smooth movement use JSON UI animations as in [Moving tiles on a board](../../guides/tile-motion.mdx).
+- **Packet order** `{measured}` (BDS): `VirtualContainerOpen` (366) carried every slot, and one `InventoryContent` with the same window ID followed within 50 ms. Closing goes `Request` from the server, `Closed` from the client, then `Confirmed` from the server. The session ID and the window ID each grew by 1 on every opening.
+
+## 4. Receiving presses
+
+With vanilla slots left as they are, one action can raise several events `{measured}`.
+
+| Action | What the script receives |
+| --- | --- |
+| Left click | One `virtualContainerItemChange`. The item is on the cursor |
+| Shift+click | `playerInventoryItemChange`, then `virtualContainerItemChange` in the same tick |
+| Q, Ctrl+Q | The item entity spawns, then `virtualContainerItemChange` in the same tick |
+| Splitting by dragging | Every intermediate split arrives as events each time a slot is added |
+| Esc while holding an item | The item goes to the inventory, then `PlayerClosed`. No container change event |
+
+`itemStack` in the event can be an intermediate state. The value read with `container.getItem` inside the event is the last state of that tick.
+
+For a slot used as a button, map `button.menu_select` to one of these. The results are for pressing a slot with 8 stone `{measured}`.
+
+| Mapping | Result |
+| --- | --- |
+| `button.container_take_all_place_all` | Goes to the cursor |
+| `button.container_auto_place` | Goes to the inventory. With a full inventory there is no event at all |
+| `button.drop_all`, `button.drop_one` | Dropped |
+| No mapping, or a button ID that does not exist | No event. Over a vanilla slot it blocks presses on the slot below |
+
+The last row lets you cover a slot with an empty button so it cannot be pressed. With a drop mapping, `remove()` the dropped item in `entitySpawn`. The item was not visible on screen in any of five runs. Setups that also work on touch are in [Comparing chest slot press methods](./menu-press-probes.mdx).
+
+**`lockMode` does not lock a slot** `{measured}`: items locked with `slot` and with `inventory` could both be taken out with a left click and with Shift+click. Once taken, they could not be put back into any slot of the container. Dropping from the slot with Q was blocked.
+
+## 5. Drawing the screen from slot data
+
+You can pick the screen by title and read slot names as coordinates or text to draw anywhere. In the screen below, six grid cells move their squares to the coordinates in their item names, and the slot text is printed as is.
+
+![A virtual container screen with squares moved by coordinates in slot names, slot text and eight buttons](/img/design/virtual-container-canvas.png)
+
+Hide the vanilla window only when the title starts with a marker. The title must pass through `property_bag` before an expression can read it.
+
+```json title="ui/virtual_container_screen.json"
+{
+  "namespace": "virtual_container",
+  "desktop_panel/root_panel": {
+    "$container_title|default": "",
+    "property_bag": { "#ct": "$container_title" },
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_property_name": "(('%.5s' * (';' + #ct)) = ';VCL:')",
+        "target_property_name": "#is_canvas"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not #is_canvas)",
+        "target_property_name": "#visible"
+      }
+    ]
+  }
+}
+```
+
+The comparison and `not` in one expression gave the opposite result, so they are split in two (EXP-29).
+
+- **Name and lore arrive in one `#hover_text`** `{measured}`: a name alone is `§o§fname§r§r§r`. Each lore line starts with `§5§o`, and a line made by a newline inside one lore entry does not. A 60-character line arrived without wrapping.
+- **Some items add lines** `{measured}`: a diamond sword put an attack damage line between the name and the lore. With `tile.bread.tooltip` in the lang file, bread got that line too. To read data by line number, use an item that adds no lines, such as paper.
+- **Empty slots** `{measured}`: `#hover_text` is empty text and `#item_id_aux` is -1. After another container opened, no text from the earlier screen remained.
+- **Keeping text while the slot is empty** `{measured}`: when the name is stored separately with `binding_condition: "visibility_changed"` ([BND-18](../../json-ui/bindings.mdx)), the old text stays while the slot is empty and changes when a new name arrives. Opening a new container clears it.
+- **Join text without nested parentheses** `{measured}`: when an intermediate result started with `-`, as in `('-' + #q)`, it turned into 0 or the whole text went blank. Joining from left to right in one level, as in `('flat ' + ('%.2s' * #q) + '-' + #q)`, was correct (EXP-30).
+- **First frame** `{measured}`: text and squares all appeared during the opening animation without moving the mouse.
+- **Tooltips of long lore** `{measured}`: 40 lore lines were all drawn without being cut. When taller than the screen, the tooltip lined up with the bottom and the name and first lines went off the top.
+
+## Test pack
+
+`/scriptevent vcl:help` lists the tests. The world needs the "Beta APIs" experiment.
+
+<AddonDownload id="virtual-container-lab" />

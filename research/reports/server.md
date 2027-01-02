@@ -33,7 +33,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 
 | 항목 | 해당 행 |
 |---|---|
-| 실측 표기 | 157 |
+| 실측 표기 | 158 |
 | 네이티브 참조 | 80 |
 | 두 신호가 같은 행 | 10 |
 | 코드 표기 | 462 |
@@ -42,8 +42,8 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | 문서 표기 | 7 |
 | 커뮤니티 언급 | 30 |
 | 추론 표기 | 67 |
-| 실측과 버전 언급 | 43 |
-| 실측과 환경 언급 | 54 |
+| 실측과 버전 언급 | 44 |
+| 실측과 환경 언급 | 55 |
 | 재현 자료 경로 | 44 |
 | 추가 확인 후보 | 69 |
 | 충돌 표시 후보 | 1 |
@@ -64,7 +64,7 @@ texturepack-required의 전송 필드, 거절 시 연결 종료, 글로벌 팩�
 | [server/movement-and-fluid-physics](../../docs/server/movement-and-fluid-physics.mdx) | 0 | 0 | 8 | 14 | 0 | 5 |
 | [server/packet-lifecycle-and-limits](../../docs/server/packet-lifecycle-and-limits.mdx) | 0 | 7 | 7 | 15 | 0 | 4 |
 | [server/performance](../../docs/server/performance.mdx) | 1 | 11 | 2 | 5 | 0 | 4 |
-| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 9 | 6 | 7 | 0 | 5 |
+| [server/protocol-basics](../../docs/server/protocol-basics.mdx) | 3 | 10 | 6 | 7 | 0 | 5 |
 | [server/resource-pack-delivery](../../docs/server/resource-pack-delivery.mdx) | 1 | 7 | 6 | 4 | 0 | 6 |
 | [server/server-software](../../docs/server/server-software.mdx) | 2 | 8 | 1 | 6 | 0 | 3 |
 

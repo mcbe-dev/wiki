@@ -35,9 +35,11 @@
 | [item-aux-probe-extra/](./item-aux-probe-extra/) | `docs/design/item-aux-id.mdx` |
 | [item-icon-slots/](./item-icon-slots/) | `docs/design/item-aux-id.mdx` · `docs/design/hud-item-icons.mdx` |
 | [json-ui-claims/](./json-ui-claims/) | `docs/design/json-ui-claims.mdx` · `docs/design/content-rendering-claims.mdx` · `docs/design/invui/input-interception.mdx` |
+| [ui-tool-claims-lab/](./ui-tool-claims-lab/) | `docs/design/ui-control-measurements.mdx` |
 | [json-ui-performance/](./json-ui-performance/) | `docs/design/json-ui-performance/grid-button-list.mdx` |
 | [map-hud/](./map-hud/) | `docs/rendering/attachables-and-items.mdx` |
 | [menu-press-probes/](./menu-press-probes/) | `docs/design/invui/menu-press-probes.mdx` |
+| [virtual-container-lab/](./virtual-container-lab/) | `docs/design/invui/virtual-container-ui.mdx` |
 | [motion-blade/](./motion-blade/) | `docs/guides/motion-blade.mdx` |
 | [motion-kart/](./motion-kart/) | `docs/guides/motion-kart.mdx` |
 | [motion-lab/](./motion-lab/) | `docs/design/json-ui-performance/motion-lab.mdx` |

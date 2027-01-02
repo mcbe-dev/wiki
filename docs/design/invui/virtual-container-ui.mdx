@@ -1,0 +1,130 @@
+---
+title: 가상 컨테이너로 메뉴 만들기
+description: 엔티티 없이 스크립트로 여는 가상 컨테이너(VirtualContainer)를 메뉴로 쓸 때의 열고 닫는 순서, 이름과 설명의 한도, 칸 변경 이벤트와 패킷을 잰 결과
+sidebar_position: 12
+sources:
+  - repo-guide
+---
+
+가상 컨테이너는 블록이나 엔티티 없이 스크립트로 여는 상자 화면이다. API 목록은 [26.70 프리뷰](../../basics/preview-26-70.mdx#virtualcontainer-267024)에 있다. 이 문서는 그것을 메뉴로 쓸 때 부딪히는 동작을 잰 기록이다. `@minecraft/server` `2.13.0-beta`와 "Beta APIs" 실험이 필요하다.
+
+화면과 입력은 Windows 1.26.71.1 싱글플레이 월드에서 마우스로 쟀다(2027-01-02, 데스크톱 UI, 기본 GUI 배율). "BDS"라고 적은 것은 Linux BDS 1.26.71.1에 시험용 클라이언트를 붙여 잰 값이다(2027-01-01). 이 문서의 시험에서는 터치와 게임패드를 쓰지 않았다.
+
+## 1. 열고 닫는 순서
+
+- **`open()`이 성공해도 화면이 보인다는 뜻은 아니다** `{실측}`: 채팅이나 서버 폼이 떠 있을 때 열면 `open()`은 예외를 던지지 않고 `getViewers()`도 1명을 돌려주지만, 1틱 뒤 `virtualContainerClose`가 `UserBusy`로 온다. 플레이어가 자기 인벤토리를 열고 있으면 `open()`이 `ContainerScreenOpen`을 던진다.
+- **화면을 바꾸려면 약 10틱이 든다** `{실측}`: 열려 있는 동안 같은 컨테이너든 다른 컨테이너든 `open()`은 `ContainerScreenOpen`을 던졌다. `close()` 뒤에는 `PreviousScreenClosing`이 5회 모두 10틱 이어졌다. 게임 설정에서 화면 애니메이션을 끄면 2~4틱이다. 닫힘 이벤트가 온 틱에는 바로 열렸다.
+- **폼은 더 빨리 이어진다** `{실측}`: `close()`와 같은 틱에 보낸 폼은 `UserBusy`로 거절됐고, 2틱 뒤에 보낸 폼은 5회 모두 열렸다. 반대로 폼 버튼 응답을 받은 틱에 컨테이너를 열면 바로 열렸다.
+- **답이 없는 클라이언트는 계속 막힌다** `{실측}`(BDS): 클라이언트가 닫기 요청에 `Closed`로 답하지 않자 120틱이 지나도 `PreviousScreenClosing`이 이어졌다. 그래서 재시도에는 횟수 한도를 둔다.
+- 새 차원을 불러오는 동안 `open()`은 `PlayerNotReady`를 던졌다 `{실측}`(BDS).
+- 닫힘 이벤트의 `items`는 길이가 칸 수와 같은 배열이고 빈 칸도 자리를 차지한다 `{실측}`.
+- 서버를 끄거나 스크립트를 다시 읽으면 닫힘 이벤트 없이 화면이 닫히고 내용도 사라진다. 남길 내용은 `system.beforeEvents.shutdown`에서 저장한다 `{문서}`.
+
+열린 동안 일어난 일에 따라 닫히는지는 다음과 같다 `{실측}`.
+
+| 일 | 결과 |
+| --- | --- |
+| 1, 8, 20, 200블록 순간이동 | 열린 채 남음 |
+| 네더로 순간이동 | `ServerClosed` |
+| `entityAttack` 피해 | 10틱 뒤 `PlayerClosed` |
+| 원인 없는 `applyDamage(1)`, `/damage @s 1` | 열린 채 남음 |
+| 서바이벌에서 사망 | 10틱 뒤 `PlayerDied` |
+| Esc | `PlayerClosed` |
+
+공격을 받아 닫힌 것과 플레이어가 Esc로 닫은 것은 이유가 같아 이벤트만으로 구분할 수 없다. 바닐라 상자도 같은 공격 피해에 닫혔다.
+
+같은 칸 수로 화면만 바꿀 때는 닫고 다시 열지 않고 `setItem`으로 내용을 바꾸면 이 대기가 없다.
+
+## 2. 이름과 설명에 담을 수 있는 양
+
+칸의 아이템 이름과 설명은 JSON UI로 데이터를 보내는 통로다.
+
+| 값 | 한도 | 넘겼을 때 |
+| --- | --- | --- |
+| `nameTag` | UTF-8 255바이트. 한글은 85자 | `Name tag length (256) is longer than maximum length (255)` |
+| `setLore` | 100줄, 줄마다 1000자 | `ArgumentOutOfBoundsError` |
+| 제목(`title`) | UTF-8 256바이트 | `PropertyOutOfBoundsError` |
+| 칸 수(`size`) | 1~54 | `PropertyOutOfBoundsError` |
+
+1000자짜리 100줄을 한 아이템에 넣을 수 있었다 `{실측}`. 이름은 짧은 표식에, 긴 글은 설명에 담는다. 설명 한 줄 안의 줄바꿈 문자는 `getItem`으로 읽어도 그대로였다.
+
+## 3. 칸 변경과 패킷
+
+- **스크립트가 바꾼 칸은 이벤트를 내지 않는다** `{실측}`: `setItem`과 `swapItems`는 `virtualContainerItemChange`를 일으키지 않았다. 누른 칸을 이벤트 안에서 되돌려도 되풀이되지 않는다.
+- **바꾼 칸은 두 번 전송된다** `{실측}`(BDS): 내용이 다른 아이템을 `setItem`하면 그 틱과 다음 틱에 `InventorySlot`이 하나씩 갔다. 같은 아이템을 다시 쓰면 한 번 갔다. 내용이 같으면 쓰지 않도록 스크립트에서 걸러야 전송이 준다.
+- **54칸을 매 틱 다시 쓸 때** `{실측}`: BDS에서 `InventorySlot`이 초당 약 2,160개(틱마다 108개) 갔고, 스크립트는 틱마다 평균 0.34~0.66ms를 썼다. Windows 싱글플레이에서는 평균 2.9~3.9ms, 가장 길 때 5ms였다. 그 PC의 프레임 시간은 가만히 있을 때와 차이가 없었다. 느린 기기에서는 재지 않았다.
+- **움직임은 틱마다 끊긴다** `{실측}`: 칸 이름에 좌표를 넣고 매 틱 1px씩 옮기자 화면에서도 약 50ms마다 1px씩 움직였고 중간 위치는 없었다. 부드럽게 하려면 [판 위의 타일 움직임 만들기](../../guides/tile-motion.mdx)처럼 JSON UI 애니메이션을 쓴다.
+- **여는 순서** `{실측}`(BDS): `VirtualContainerOpen`(366)이 모든 칸을 싣고 간 뒤 50ms 안에 같은 창 ID의 `InventoryContent`가 한 번 더 갔다. 닫을 때는 서버의 `Request`, 클라이언트의 `Closed`, 서버의 `Confirmed` 순서다. 세션 ID와 창 ID는 열 때마다 1씩 늘었다.
+
+## 4. 누름 받기
+
+바닐라 칸을 그대로 두면 한 동작이 이벤트를 여러 번 낸다 `{실측}`.
+
+| 동작 | 스크립트가 받는 것 |
+| --- | --- |
+| 왼클릭 | `virtualContainerItemChange` 한 번. 아이템은 커서에 있다 |
+| Shift+클릭 | 같은 틱에 `playerInventoryItemChange`, 이어 `virtualContainerItemChange` |
+| Q, Ctrl+Q | 같은 틱에 아이템 엔티티 생성, 이어 `virtualContainerItemChange` |
+| 드래그로 나누기 | 칸이 늘 때마다 다시 나눈 중간 상태가 모두 이벤트로 온다 |
+| 집은 채 Esc | 아이템이 인벤토리로 가고, 그 뒤 `PlayerClosed`. 컨테이너 변경 이벤트는 없다 |
+
+이벤트의 `itemStack`은 중간 상태일 수 있고, 이벤트 안에서 `container.getItem`으로 읽은 값은 그 틱의 마지막 상태다.
+
+버튼으로 쓸 칸은 `button.menu_select`를 다음 동작에 매핑한다. 돌 8개가 든 칸을 눌렀을 때의 결과다 `{실측}`.
+
+| 매핑 | 결과 |
+| --- | --- |
+| `button.container_take_all_place_all` | 커서로 감 |
+| `button.container_auto_place` | 인벤토리로 감. 인벤토리가 가득 차면 아무 이벤트도 없다 |
+| `button.drop_all`, `button.drop_one` | 버려짐 |
+| 매핑 없음, 없는 버튼 ID | 아무 이벤트도 없다. 바닐라 칸 위에 두면 아래 칸의 누름을 막는다 |
+
+마지막 줄을 이용하면 막아 둘 칸 위에 빈 버튼을 덮어 누르지 못하게 할 수 있다. 버리기 매핑을 쓰면 `entitySpawn`에서 떨어진 아이템을 바로 `remove()`한다. 5회 모두 화면에 아이템이 보이지 않았다. 터치까지 받는 구성은 [상자 칸 누름 방식 비교](./menu-press-probes.mdx)에 있다.
+
+**`lockMode`로는 칸을 잠글 수 없다** `{실측}`: `slot`과 `inventory` 잠금 아이템 모두 왼클릭과 Shift+클릭으로 꺼낼 수 있었다. 꺼낸 아이템은 컨테이너의 어느 칸에도 되돌려 놓을 수 없었다. 제자리에서 Q로 버리기는 막혔다.
+
+## 5. 칸 데이터로 화면 그리기
+
+제목으로 화면을 고르고, 칸의 이름을 좌표나 글로 읽어 원하는 자리에 그릴 수 있다. 아래 화면은 격자 칸 6개가 이름에 적힌 좌표로 네모를 옮긴 것과, 칸 글을 그대로 찍은 것이다.
+
+![칸 이름의 좌표로 옮긴 네모, 칸 글과 버튼 8개를 그린 가상 컨테이너 화면](/img/design/virtual-container-canvas.png)
+
+바닐라 창은 제목이 표식으로 시작할 때만 숨긴다. 제목은 `property_bag`에 한 번 담아야 식에서 읽힌다.
+
+```json title="ui/virtual_container_screen.json"
+{
+  "namespace": "virtual_container",
+  "desktop_panel/root_panel": {
+    "$container_title|default": "",
+    "property_bag": { "#ct": "$container_title" },
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_property_name": "(('%.5s' * (';' + #ct)) = ';VCL:')",
+        "target_property_name": "#is_canvas"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not #is_canvas)",
+        "target_property_name": "#visible"
+      }
+    ]
+  }
+}
+```
+
+비교와 `not`을 한 식에 넣자 결과가 거꾸로 나와 둘로 나눴다(EXP-29).
+
+- **이름과 설명은 `#hover_text` 하나로 온다** `{실측}`: 이름만 있으면 `§o§f이름§r§r§r`다. 설명은 줄마다 앞에 `§5§o`가 붙고, 한 줄 안의 줄바꿈으로 생긴 줄에는 붙지 않는다. 60자 줄도 줄바꿈 없이 그대로 왔다.
+- **아이템 종류에 따라 줄이 끼어든다** `{실측}`: 다이아몬드 검은 이름과 설명 사이에 공격 피해 줄이 들어갔다. lang 파일에 `tile.bread.tooltip`이 있으면 빵에도 그 줄이 들어갔다. 줄 번호로 데이터를 읽으려면 종이처럼 덧붙는 줄이 없는 아이템을 쓴다.
+- **빈 칸** `{실측}`: `#hover_text`는 빈 글, `#item_id_aux`는 -1이다. 다른 컨테이너를 열면 앞 화면의 글은 남지 않았다.
+- **칸을 비워도 글을 남기려면** `{실측}`: `binding_condition: "visibility_changed"`로 이름을 따로 담아 두면([BND-18](../../json-ui/bindings.mdx)) 칸이 빈 동안에도 이전 글이 남고, 새 이름이 오면 바뀐다. 컨테이너를 새로 열면 지워진다.
+- **글을 이어 붙일 때는 괄호를 겹치지 않는다** `{실측}`: `('-' + #q)`처럼 중간 결과가 `-`로 시작하면 0으로 바뀌거나 글 전체가 비었다. `('flat ' + ('%.2s' * #q) + '-' + #q)`처럼 왼쪽부터 한 줄로 이으면 맞았다(EXP-30).
+- **첫 화면** `{실측}`: 마우스를 움직이지 않아도 여는 애니메이션 안에서 글과 네모가 모두 나타났다.
+- **긴 설명의 툴팁** `{실측}`: 설명 40줄은 잘리지 않고 모두 그려졌다. 화면보다 길면 아래 끝이 화면에 맞춰지고 이름과 앞쪽 줄이 화면 위로 나갔다.
+
+## 시험 팩
+
+`/scriptevent vcl:help`가 시험 목록을 보여 준다. 월드에서 "Beta APIs" 실험을 켜야 한다.
+
+<AddonDownload id="virtual-container-lab" />

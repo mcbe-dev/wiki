@@ -1,0 +1,142 @@
+---
+title: JSON UI 컨트롤과 포커스 동작 실측
+description: 타이틀마다 바뀌는 애니메이션 길이, HUD에 엔티티 그리기, 포커스 이동, 선택 휠, 사이클러, 드롭다운, 툴팁 컨트롤, Molang 식 깊이 한도를 잰 기록
+sidebar_position: 7
+sources:
+  - repo-guide
+---
+
+바닐라 파일에 예가 적거나 형식만 알려져 있던 JSON UI 속성의 실제 동작을 쟀다. 대상은 Windows 1.26.71.1 싱글플레이 월드이고 GUI는 480x259다(2027-01-02). 게임패드는 가상 게임패드로 쟀고, 터치와 실제 게임패드는 쓰지 않았다. 횟수를 적지 않은 결과는 한 번만 잰 것이 많다.
+
+## 1. 타이틀로 애니메이션 길이 정하기
+
+타이틀 팩토리가 만드는 컨트롤에서는 애니메이션의 `duration`에 `$title_text`를 쓴 식을 넣을 수 있다 `{실측}`. 서버가 쿨다운 시간을 타이틀 한 번으로 보내면 클라이언트가 그 시간 동안 막대를 채운다.
+
+```json title="애니메이션 정의"
+{
+  "grow": {
+    "anim_type": "size",
+    "duration": "(($title_text - 'T:') * 1)",
+    "from": [0, 12],
+    "to": [200, 12]
+  }
+}
+```
+
+| 타이틀 | 막대가 다 찬 시간 |
+| --- | --- |
+| `T:02` (3회) | 1.95~2.00초 |
+| `T:05` | 4.93초 |
+| `T:10` | 9.95초 |
+
+같은 화면의 숫자 리터럴 2와 10은 타이틀과 상관없이 약 2초와 10초였다. 식을 타이틀 컨트롤의 변수에 두고 `duration`에서 그 변수를 읽어도 결과가 같았다.
+
+## 2. HUD에 엔티티 그리기
+
+타이틀 팩토리 컨트롤 안의 `live_horse_renderer`에 부제목으로 받은 `entity.id`를 주면 그 엔티티가 HUD에 그려진다 `{실측}`. 말과 소에서 됐다.
+
+```json title="타이틀 컨트롤 안"
+{
+  "entity": {
+    "type": "custom",
+    "renderer": "live_horse_renderer",
+    "size": [40, 40],
+    "property_bag": { "#entity_id": "$subtitle_text" }
+  }
+}
+```
+
+`#hud_subtitle_text_string`을 `#entity_id`로 바꿔 받는 전역 바인딩도 됐다. ID를 주지 않거나 없는 ID를 주면 아무것도 그려지지 않았다.
+
+![부제목으로 받은 ID로 HUD에 그린 말 두 마리와 ID를 주지 않은 빈 자리](/img/design/hud-entity-by-title.png)
+
+엔티티의 시선은 카메라 방향이 아니라 창 안의 마우스 위치를 따라갔다. 서버 폼이나 채팅을 열면 HUD와 함께 사라졌다.
+
+## 3. 포커스
+
+방향키와 가상 게임패드 십자키의 결과는 같았다 `{실측}`.
+
+### 컨테이너 사이 이동
+
+세로 버튼 3개를 담은 `focus_container` 네 개를 2x2로 놓고, 왼쪽 위 컨테이너에만 `focus_navigation_mode_<방향>`을 줬다.
+
+| 값 | 컨테이너 끝에서 그 방향으로 누르면 |
+| --- | --- |
+| 없음, `none` | 그 방향의 이웃 컨테이너로 감 |
+| `stop`, `contained` | 머무름. 이 배치에서는 둘의 차이가 없었다 |
+| `custom` | `focus_container_custom_<방향>`에 적은 컨테이너로 감 |
+
+`custom`의 `focus_id_inside`에는 **`focus_identifier`가 아니라 컨트롤 이름**을 적는다. `focus_identifier` 값을 적으면 로그 없이 `none`처럼 움직였다.
+
+### 처음 포커스와 기억
+
+| 속성 | 결과 |
+| --- | --- |
+| `use_last_focus: true` | 컨테이너로 돌아오면 마지막에 있던 버튼으로 감 |
+| `use_last_focus: false` | 같은 높이의 버튼으로 감 |
+| `focus_wrap_enabled: true` | 끝에서 반대쪽 끝으로 돎 |
+| `focus_wrap_enabled: false` | 끝에서 멈춤 |
+| `default_focus_precedence` 1, 3, 2 | 3인 버튼이 처음 포커스를 받음 |
+| `default_focus_precedence`가 모두 음수 | 처음 포커스가 없고 방향키와 십자키도 듣지 않음 |
+
+스크롤 뷰에서는 화면 밖 버튼으로 포커스가 가면 스크롤이 따라왔다. 높이 100인 뷰에서 포커스된 버튼 바깥쪽에 20 GUI px이 남았고, 맨 끝 버튼에서는 내용 끝에 맞았다.
+
+## 4. 선택 휠
+
+크기 160, `slice_count` 4, `inner_radius` 0.3, `outer_radius` 0.8인 `selection_wheel`을 마우스로 쟀다 `{실측}`.
+
+- `state_controls`의 첫 컨트롤은 아무 조각도 고르지 않은 상태다. 조각 n은 n+1번째 컨트롤이다. 그래서 조각이 4개면 컨트롤을 5개 둔다.
+- 0번 조각의 가운데가 위쪽이고 번호는 시계 방향으로 늘어난다. 조각 경계는 45도 부근이었다.
+- 반지름은 컨트롤 크기 절반에 대한 비율이다. 0.3보다 안쪽이나 0.8보다 바깥으로 나가면 첫 컨트롤로 돌아간다.
+- `initial_button_slice`를 2로 줘도 처음 화면은 첫 컨트롤이었다.
+
+## 5. 사이클러로 폼 안에서 페이지 넘기기
+
+`label_cycler`와 `image_cycler`는 스크립트 없이 글과 그림을 넘긴다. 같은 `next_sub_page_button_name`, `prev_sub_page_button_name`을 쓰면 `target_cycler_to_compare` 없이도 함께 넘어간다 `{실측}`.
+
+- 누르는 버튼의 매핑에 `"scope": "global"`이 있어야 한다. `"scope": "view"`로는 넘어가지 않았다.
+- 버튼 ID는 직접 지은 이름도 된다.
+- 끝에서 처음으로 돈다. 개수가 다르면 각자 돌아서, 네 번 누르면 3개짜리는 2번째, 4개짜리는 1번째다.
+- 폼은 닫히지 않았다.
+
+## 6. 드롭다운과 툴팁의 위치
+
+드롭다운 목록은 토글의 위쪽에 맞춰 토글을 덮으며 열린다 `{실측}`. `dropdown_area`의 아래로 넘치면 넘치는 만큼만 위로 올라간다. 토글 위로 뒤집히지는 않는다.
+
+![dropdown_area 안의 네 자리에서 펼친 드롭다운 목록. 맨 아래 것만 위로 밀려 올라감](/img/design/dropdown-area-positions.png)
+
+`tooltip_trigger`는 위쪽 팝업(`tooltip_top_content_control`)이 기본이다. 위쪽 팝업이 `tooltip_area`의 위로 나가게 되면 아래쪽 팝업이 나온다 `{실측}`. 화면에 자리가 남아 있어도 바뀌므로 기준은 화면이 아니라 `tooltip_area`다.
+
+## 7. 슬라이더와 입력칸
+
+- **진행 그림은 엔진이 자른다** `{실측}`: `slider`의 `progress_control`로 지정한 그림은 바인딩이 하나도 없어도 값에 맞춰 잘렸다. `clip_direction`의 `left`, `right`, `up`, `down`은 그쪽에서부터 채워졌고 `center`는 가운데에서 좌우로 늘었다.
+- **`slider_steps`는 구간 수보다 1 크다** `{실측}`: 5를 주면 네 구간이 된다. 10, 40, 60, 90% 자리를 누르자 손잡이가 0, 50, 50, 100%로 갔다.
+- **입력칸이 선택됐는지 읽기** `{실측}`: `#text_edit_selected`는 `edit_box`가 아니라 그 글 라벨(`$text_edit_text_control`로 정한 이름, 바닐라 기본은 `display_text`)에서 `source_control_name`으로 읽는다. 클릭하면 참, 바깥 클릭과 Enter와 Esc에는 거짓이다. 처음 클릭하기 전에는 값이 없으므로 그때의 모양을 따로 정한다.
+- **9-slice 값** `{실측}`: 텍스처 옆 `.json`의 `nineslice_size`가 2, UI JSON의 값이 8이면 8로 그려졌다([ANI-04](../json-ui/images-and-animation.mdx)).
+
+## 8. Molang 식의 깊이 한도
+
+리소스 팩 애니메이션의 식을 늘려 가며 콘텐츠 로그를 읽었다 `{실측}`.
+
+| 식 | 되는 최대 | 거절되는 최소 |
+| --- | --- | --- |
+| `(조건 ? a : (조건 ? b : ...))` | 126층 | 127층 |
+| `조건 ? a : 조건 ? b : ...` | 253층 | 254층 |
+| `(조건 && 조건 && ...) ? 16 : 4` | 조건 252개 | 253개 |
+| `0 + 0 + ... + 16` | 항 256개 | 257개 |
+
+넘으면 로그에 `Expression could not be parsed due to stack depth overflow (too many sub-expressions)`가 나온다. 글자 수가 아니라 식의 깊이에 걸린다. 한 식이 거절되면 **같은 파일의 애니메이션이 모두 사라진다**. 긴 표를 식으로 만들 때는 파일을 나누고, 층마다 괄호를 쓰지 않으면 두 배까지 쌓을 수 있다.
+
+## 9. HUD 플레이어에서 좌표 읽기
+
+플레이어 지오메트리에 평면을 더하고 렌더 컨트롤러 `uv_anim`에서 `q.position(0)`을 읽으면, HUD의 `live_player_renderer`에 그려진 평면도 내 월드 x 좌표를 따라 바뀌었다 `{실측}`. x가 3.5면 3, 12.5면 12인 칸이 나왔다. 서버 없이 좌표를 HUD에 표시하는 데 쓸 수 있다.
+
+- 머티리얼에 `USE_UV_ANIM`이 있어야 한다. `entity_alphatest`에서는 그림 띠 전체가 그려졌고 `player_animated`에서는 한 칸만 그려졌다.
+- 음수 좌표에서는 `math.mod`로 만든 칸 번호가 어긋났다.
+- 수영하거나 활공하면 몸이 누워 평면을 읽을 수 없었다.
+
+## 예제 애드온
+
+"Beta APIs" 실험을 켜고 `/scriptevent utc:help`로 시험 목록을 본다. 폼은 `/scriptevent utc:form B8`처럼, 타이틀은 `/scriptevent utc:title T:05`처럼 연다.
+
+<AddonDownload id="ui-tool-claims-lab" />
