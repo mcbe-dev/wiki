@@ -1,0 +1,98 @@
+```json
+{
+  "description": {
+    "identifier": "aw:giltwing",
+    "is_summonable": true,
+    "is_spawnable": true,
+    "properties": {
+      "aw:lid_open": { "type": "bool", "default": false, "client_sync": true }
+    }
+  },
+  "components": {
+    "minecraft:inventory": {
+      "inventory_size": 27,
+      "container_type": "container",
+      "can_be_siphoned_from": false,
+      "private": false
+    }
+  }
+}
+```
+
+**BP · `scripts/main.js`**
+
+```js
+import { world } from '@minecraft/server';
+
+const kind = 'aw:giltwing';
+const lid = 'aw:lid_open';
+const active = new Map();
+
+// A close can arrive before getProperty reflects the preceding write.
+// Track the openers, then write the desired state without reading it back.
+function signal(box, player, opening) {
+  if (!box?.isValid || box.typeId !== kind || player?.typeId !== 'minecraft:player') return;
+  const key = box.id;
+  let session = active.get(key);
+  if (opening) {
+    if (!session) {
+      session = { box, viewers: new Set() };
+      active.set(key, session);
+    }
+    if (!session.viewers.size) box.setProperty(lid, true);
+    session.viewers.add(player.id);
+  } else {
+    if (!session || !session.viewers.delete(player.id)) return;
+    if (!session.viewers.size) {
+      active.delete(key);
+      box.setProperty(lid, false);
+    }
+  }
+}
+
+world.afterEvents.entityContainerOpened.subscribe(e => signal(e.entity, e.openSource.entity, true));
+world.afterEvents.entityContainerClosed.subscribe(e => signal(e.entity, e.closeSource.entity, false));
+world.afterEvents.entityRemove.subscribe(e => active.delete(e.removedEntityId));
+world.afterEvents.playerLeave.subscribe(({playerId}) => {
+  for (const [key, {box, viewers}] of active) {
+    if (viewers.delete(playerId) && !viewers.size) {
+      active.delete(key);
+      if (box.isValid) box.setProperty(lid, false);
+    }
+  }
+});
+```
+
+**RP · `minecraft:client_entity.description`**
+
+```json
+{
+  "animations": { "hinge": "animation.aw_giltwing.hinge" },
+  "scripts": {
+    "pre_animation": [
+      "v.gw_target = q.property('aw:lid_open');",
+      "v.gw_dt = math.min(0.05, q.delta_time);",
+      "v.gw_p = math.clamp((v.gw_p ?? 0) + v.gw_dt * (v.gw_target ? 2.5 : -3.2), 0, 1);",
+      "v.gw_e = v.gw_p * v.gw_p * (3 - 2 * v.gw_p);"
+    ],
+    "animate": ["hinge"]
+  }
+}
+```
+
+**RP · `animations/giltwing.animation.json`**
+
+```json
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.aw_giltwing.hinge": {
+      "loop": true,
+      "bones": {
+        "lid": { "rotation": ["-102 * v.gw_e", 0, 0] },
+        "clasp": { "rotation": ["-24 * math.clamp(v.gw_p * 4, 0, 1)", 0, 0] }
+      }
+    }
+  }
+}
+```

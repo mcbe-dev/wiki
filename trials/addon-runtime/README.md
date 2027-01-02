@@ -2,6 +2,26 @@
 
 2026-12-28, Minecraft for Windows 정식판 1.26.71.1 로컬 월드. [네이티브 판독](../../native-notes/addon-runtime/README.md)과 같은 빌드에서 관찰했다. 재실행해도 아래 `results/`의 기록은 자동으로 바뀌지 않는다. 공개 전에 개인 식별 정보가 없는 실험 행만 별도 파일로 정리한다.
 
+## vitrine
+
+[Vitrine](vitrine/README.md) · 바닐라 전시물에 검을 쓰고 취소 이벤트와 제거를 따로 기록했다. 전시용 유리를 직접 조합해 설치하고 폭발 범위, 재입장과 회수를 대조했다. [측정값](results/vitrine.json) · [판독](../../native-notes/addon-runtime/vitrine.md)
+
+## spur
+
+[Spur](spur/README.md) · 동쪽 가루의 갈래, 소비자 입력과 돌 너머 출력을 비교했다. 방향 전환 뒤 1·10·60틱 상태와 일반판 제작 및 램프 화면을 기록했다. [측정값](results/spur.json) · [판독](../../native-notes/addon-runtime/spur.md)
+
+## giltwing
+
+[Giltwing](giltwing/README.md) · 컨테이너가 실제로 열렸을 때 경첩을 올리고 닫히면 내렸다. 열기 취소, 빠른 재열기, 재접속 뒤 내용물 회수를 대조했다. [측정값](results/giltwing.json) · [판독](../../native-notes/addon-runtime/giltwing.md)
+
+## splitstone
+
+[Splitstone](splitstone/README.md) · 금테 자수정 타일을 직접 조합하고 섬세한 손길과 일반 곡괭이로 캤다. 파괴 전후의 드롭, 옆 물건, 마모와 마지막 사용을 대조했다. [측정값](results/splitstone.json) · [판독](../../native-notes/addon-runtime/splitstone.md)
+
+## outpost
+
+[Outpost](outpost/README.md) · 사이드바에서 세 이름과 점수를 짝지어 순위가 바뀌거나 동점일 때에도 HUD 막대가 원래 자리에 남는지 확인했다. [측정값](results/outpost.json) · [판독](../../native-notes/addon-runtime/outpost.md)
+
 ## sift
 
 [Sift](sift/README.md) · `/sift:filter`로 습득 종류를 정하고 일부만 들어가는 칸과 가득 찬 칸, 블록 드롭과 직접 버린 물건을 비교했다. [수량](results/sift.json) · [필드](../../native-notes/addon-runtime/sift.md)

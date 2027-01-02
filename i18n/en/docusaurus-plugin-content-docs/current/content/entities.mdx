@@ -1396,14 +1396,14 @@ Sand still qualified when `target_blocks` specified only clay. With `["minecraft
 
 ### Inventory
 
-- Size: `inventory_size` is an integer and defaults to 5 when left out. The component parser of the 1.26.65 client has no code that clamps it to a maximum `{code (binary)}` (1.26.65.1 decompiled). The report of a maximum of 256 is not backed by this parser. With `inventory_size: 54` in `container_type: container` only 27 cells showed, which is a UI limit. The entity inventory UI shows at most 27 cells, and a chest UI needs a custom screen. To exceed 27, raise `inventory_size` and add cells to the JSON UI. The player inventory size cannot be changed.
+- Size: `inventory_size` is an integer and defaults to 5 when left out. The component parser of the 1.26.65 client has no code that clamps it to a maximum `{code (binary)}` (1.26.65.1 decompiled). The report of a maximum of 256 is not backed by this parser. With `inventory_size: 54` in `container_type: container` only 27 cells showed, which is a UI limit. The stock small chest screen shows up to 27 slots under these conditions. To exceed 27, raise `inventory_size` and add cells to the JSON UI. The player inventory size cannot be changed.
 - An entity used as script storage spawns more slowly the more slots it has. An `inventory_size` of 10,000 was fine and 1,000,000 froze the game for about a second at spawn. It depends on the device, and the slots are used through `container.size` and `addItem` (2026-03) `{single report}`.
 - `container_type` is required. `behavior.pickup_items` works only with a type other than "none" (for example `inventory`) and otherwise fails silently. `behavior.equip_item` and `minecraft:shareables` also need `inventory`. Flying-pattern mobs such as bees/bats/ghasts cannot pick up items well.
 - `private: true` makes the inventory not viewable.
 - For picking up items, configure the options of `behavior.pickup_items`, inventory and `behavior.equip_item` together, and decide items to exclude with `excluded_items` (query filters possible).
 - Using inventory and equippable slots together broke the display and duplicated items. To lock a slot, put a placeholder item with an item lock. `"*"` in `accepted_items` is invalid.
 - For backpack/chest UIs the common pattern is to use a transparent container entity.
-- Opening/closing the inventory cannot be detected (no event). A matching `interact` action can take precedence over inventory opening. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
+- Stable `@minecraft/server` 2.12.0 can detect when an [entity container opens or closes](#giltwing). In this example the player opens it and the script observes the result. A matching `interact` action can take precedence over inventory opening.
 - Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
 - For entity inventory titles, **check how the name was set**. The name tag test on Windows 1.26.70.3 (2026-12-10) showed the name only with both `minecraft:nameable` and a name tag `{measured}`. Other cases showed `Unknown`. Item names in the same lang file appeared but `entity.<id>.name` did not supply a title. In a local Windows 1.26.71.1 world, names passed to `/summon` matched the title and name selector only after adding `nameable`. Setting `Entity.nameTag` in script produced a visible title even without that component. [Gift box layout](../json-ui/collections-and-factory.mdx#show-just-one-or-three-usable-slots-in-a-gift-box) · [Compare both methods](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#present)
 
@@ -1440,6 +1440,37 @@ The RP changes the lid color using `aw:marked`. The stick remains in hand. Savin
 Windows release 1.26.71.1, local flat worlds, Classic UI, mouse, experiments off. We tested player input in Survival and hoppers and death in Creative. One BP/RP pair used stable `@minecraft/server` 2.12.0 for instrumentation only. Both script-free example crates also allowed transfers. Other players, remote servers and mobile remain untested. `{measured}`
 
 [Build the pack and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/README.md#caddy) · [Records](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/caddy.json) · [Flags and opening checks](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/caddy.md)
+
+import Giltwing from '@site/src/examples/Giltwing.mdx';
+
+#### Giltwing
+
+**To raise the lid while someone has the container open**, change `aw:lid_open` on the chest in [`entityContainerOpened`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitycontaineropenedafterevent?view=minecraft-bedrock-stable) and [`entityContainerClosed`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/entitycontainerclosedafterevent?view=minecraft-bedrock-stable). The chest is `event.entity`. Check `openSource.entity` and `closeSource.entity` for the viewer. The example tracks player IDs per chest, raising the lid for the first viewer and lowering it after the last one leaves. It skips events without an identifiable player.
+
+Enable the BP and RP together. Run `/summon aw:giltwing ~ ~ ~` on level ground and use the chest with an empty hand to open its 27-slot [inventory](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_inventory?view=minecraft-bedrock-stable). We moved three emeralds from hotbar slot 4 to slot 13 and closed the window. After saving and rejoining, we [reopened the chest](/img/design/addon-runtime/giltwing/rReopen.png) and [took them back](/img/design/addon-runtime/giltwing/rTaken.png). Slots start at zero. We moved the camera to one side for the picture below. The release keeps the normal view, so [the window can cover most of the chest at close range](/img/design/addon-runtime/giltwing/rStoredNear.png).
+
+![Side view of the raised lid and three emeralds in the center slot of the stock chest screen](/img/design/addon-runtime/giltwing/rShow.png)
+
+| Just after Escape | Closing | Clasp seated |
+| --- | --- | --- |
+| ![Inlay visible inside the raised lid](/img/design/addon-runtime/giltwing/rUnlatched.png) | ![Lid tilting on the rear hinge](/img/design/addon-runtime/giltwing/rGap.png) | ![Clasp over the front of the shut case](/img/design/addon-runtime/giltwing/rShut.png) |
+
+**Which signal works?** In the lab, both a [cancelled interaction](/img/design/addon-runtime/giltwing/hDenied.png) and a [private chest](/img/design/addon-runtime/giltwing/hLock.png) registered an attempt without an open event. [`q.is_chested`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_is_chested?view=minecraft-bedrock-stable) reports the chest attachment flag. With that flag set, [the pink light stayed on after closing](/img/design/addon-runtime/giltwing/hX4.png). With it cleared, [only the cyan light came on while open](/img/design/addon-runtime/giltwing/hAgain.png). Cyan reads the lid property sent through `client_sync`. The executable also uses separate paths for the flag and the property lookup. `{code (binary)}`
+
+**Reversing partway through.** Put the pivot of `lid` on the rear hinge and parent `clasp` to it. Each frame the RP advances or reverses from the current position and eases at both ends. The formula targets 102 degrees, about 0.40 seconds to open and 0.31 seconds to close. It limits the step to 0.05 seconds, so low frame rates can lengthen the motion.
+
+<details>
+<summary>Relevant behavior and client entity fields, event handling and hinge animation</summary>
+
+**BP · `minecraft:entity`**
+
+<Giltwing />
+
+</details>
+
+Windows release 1.26.71.1, local Survival, Classic UI, keyboard and mouse, experiments off. Each world used one BP/RP pair and stable `@minecraft/server` 2.12.0. Four opens in the release included closures with Escape, X and the inventory key. The lab registered six opens and six closes, including a distance exit. Immediate reads in the callbacks gave the previous value, and the next tick gave the new one. A close at tick 27273 and a reopen at 27280 left the chest open at 27285. A timer from the previous close could overwrite this state. `{measured}`
+
+Simultaneous viewers, abrupt exit or chunk unload with the window open, and mobile remain untested. The entity can take damage and the example allows public access. [Build and reproduce](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/giltwing/README.md) · [Measurements](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/giltwing.json) · [Native analysis](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/giltwing.md)
 
 import Quiver from '@site/src/examples/Quiver.mdx';
 
@@ -1680,8 +1711,55 @@ The last line cleans up. [Tick log](https://github.com/mcbe-dev/wiki/blob/main/t
 - The hit position/direction is detected with a hitbox entity (expensive), the relative position of `projectileHitEntity`, or entityHurt + position comparison. The gaze direction method fails with touch players, and the vector between the attacker and victim positions works.
 - For floating text, use the Script API TextPrimitive (entities have collision/push problems). Click detection is `world.afterEvents.entityHitEntity` (`entityHitBlock` for blocks; there is no `playerAttack` signal in the typings `{code}`), hotbar slot change is `world.afterEvents.playerHotbarSelectedSlotChange`, and explosion detection is `world.afterEvents.explosion` (the event class is `ExplosionAfterEvent`).
 - The duration of `Entity.addEffect(effect, duration, {amplifier})` is in ticks, while JSON components (cooldown and so on) are in seconds.
-- Breaking vanilla armor stands/paintings/boats/minecarts is forced by the runtime ID and cannot be blocked even by canceling EntityBeforeHurt. Use custom entities or adventure mode.
+- Some vanilla exhibits disappeared without a hurt event. See the [direct attack and TNT comparison](#vitrine) for each target.
 - For custom skins by player name or property, use entity properties or `q.variant`. Target-locked markers or glow cannot be done with scripts alone, and a glow material controlled by properties is used on the client.
+
+import Vitrine from '@site/src/examples/Vitrine.mdx';
+
+### Vitrine
+
+**To exhibit a vanilla entity, intercept the attack with a block.** Cover the exposed sides. The sample's display glass resists mining in Survival. Switching to Adventure still allowed the painting, boat and minecart to break.
+
+![A player placed glass in front of three hanging paintings](/img/rendering/vitrine/v-gallery.jpg)
+
+**Place and retrieve a panel**
+
+1. Apply the [Vitrine behavior pack](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/vitrine). Combine glass with one iron nugget in the [2×2 inventory grid](/img/rendering/vitrine/v-craft.jpg) and place the resulting `Display Glass` by hand. You can also use `/give @s vitrine:case` and place the item. One panel in front leaves the sides, back and support exposed. Glass also blocks access to mounts and equipment. Leave a way to open the case.
+2. In the Overworld the placer can use an amethyst shard on the glass to [mark one display](/img/rendering/vitrine/v-mark.jpg). Use it again to unmark. Clear the existing mark before [choosing another panel](/img/rendering/vitrine/v-second.jpg).
+3. In Survival the placer can use an iron nugget on the glass to clear the mark and remove the panel. With tile drops on, [one display glass returns](/img/rendering/vitrine/v-reclaim.jpg). The tool nugget stays in hand. A [command-placed block](/img/rendering/vitrine/v-unowned.jpg) had no placement record and stayed in place.
+
+**Why cancellation missed the exhibits.** A diamond sword reduced a cow's health from 10 to 2. Cancelling `world.beforeEvents.entityHurt` kept it at 10. The following four removals produced no before-hurt row to cancel. Each had a removal record and one dropped item.
+
+| Sword target | Cancel hurt | Adventure | Display glass in front |
+| --- | --- | --- | --- |
+| Painting | Broke | Broke | Stayed |
+| Armor stand | Broke | Stayed | Stayed |
+| Boat | Broke | Broke | Stayed |
+| Minecart | Broke | Broke | Stayed |
+
+- The stand received a short burst. Four bare-hand hits spaced 7–8 ticks apart left it standing. A faster bare-hand burst removed it four ticks after the first hit in one run. The exact threshold is unknown. The other three targets received a single sword attack. All four also broke over a deny floor in Survival.
+- A separate `applyDamage(4)` call with the player as attacker returned true on every target. The painting and boat disappeared. The stand and cart stayed. Check removal separately.
+- After about 2.12 seconds of holding attack bare-handed, ordinary glass had broken. The next attack took the painting. A barrier and display glass both kept it in place under the same inputs.
+
+**Treat blasts separately.** Even when the barrier or glass survived, TNT knocked the painting down. We primed TNT at the same position in front of a three-block column of display glass.
+
+| Before the explosion | Floor | Painting |
+| --- | --- | --- |
+| [No intervention](/img/rendering/vitrine/blast-case.jpg) | Crater | Dropped |
+| [Change the affected list from 11 to 0](/img/rendering/vitrine/blast-filterblast.jpg) | Intact | Dropped |
+| [Cancel the explosion](/img/rendering/vitrine/blast-cancelblast.jpg) | Intact | Stayed |
+
+This is the playable pack's explosion handler. `marker()` reads the stored glass position. `inGallery` checks whether **any impacted block** falls within four blocks of it on each axis.
+
+<Vitrine />
+
+![TNT in front of the three displays with the middle panel marked](/img/rendering/vitrine/v-hall-fuse.jpg)
+
+[All three exhibits survived](/img/rendering/vitrine/v-hall-after.jpg). The separate single-panel display also survived [after rejoining](/img/rendering/vitrine/v-return.jpg). The floor broke [16 blocks away](/img/rendering/vitrine/v-far.jpg) and [at the original position after unmarking](/img/rendering/vitrine/v-unprotected.jpg).
+
+**Limits.** This is an intersection with a 9×9×9 box. A single match cancels the entire explosion, including effects beyond the box. An empty affected list or an unloaded marker chunk bypasses the check. Forcibly replacing marked glass can leave a stale marker. Tested on Windows release 1.26.71.1 in a local world, experiments off, stable `@minecraft/server` 2.12.0. Other blast sources, mobile devices, independent multiplayer and permission boundaries remain untested.
+
+[Inputs and events](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/vitrine.json) · [Cancellation fields and coordinate list](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/vitrine.md)
 
 ## 16. Block helper entities, dummy entities, holograms
 

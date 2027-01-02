@@ -15,6 +15,7 @@ sources:
 
 import ToggleLayoutExample from '@site/src/examples/ToggleLayout.mdx';
 import Signalbox from '@site/src/examples/Signalbox.mdx';
+import Splitstone from '@site/src/examples/Splitstone.mdx';
 import ToggleBehaviorManifestExample from '@site/src/examples/ToggleBehaviorManifest.mdx';
 import ToggleResourceManifestExample from '@site/src/examples/ToggleResourceManifest.mdx';
 import ToggleBlockExample from '@site/src/examples/ToggleBlock.mdx';
@@ -41,7 +42,7 @@ MS Learn 블록 컴포넌트 전체 목록은 [블록 컴포넌트 색인](./ref
 3. 특정 상태에서만 클릭이 멈추면 [상태별 훅 실측](#custom-component-dispatch)에서 마지막으로 일치한 커스텀 컴포넌트 목록을 확인한다(MCPE-234714).
 4. 블록 모델은 축마다 약 30px(블록 밖으로 최대 14px), 큐브만 허용된다. 너무 크거나 잘못된 지오메트리는 그 서브청크의 모든 커스텀 블록을 보이지 않게 만든다(1.26.71.1에서 크기 한도를 넘긴 모델로 확인, [실측 기록](../design/content-rendering-claims.mdx#18-block-models-culling-and-block-items)) `{실측}`.
 5. `minecraft:collision_box`는 여러 박스 배열을 받는다(1.21.130에서 실험, 26.0에서 안정). 선택 박스는 하나뿐이다. format 1.26.70부터는 `min`/`max` 박스가 실험 없이 표준이 되고 `origin`/`size`는 지원 중단이며 박스는 최대 32개다([26.70 정식판 변경점](../basics/release-26-70.mdx)).
-6. 바닐라 블록의 JSON, 루트 테이블, 동작은 애드온으로 수정할 수 없다. 실크터치와 포춘은 하드코딩이라 스크립트로 처리한다.
+6. 바닐라 블록 자체를 애드온에서 다시 정의하는 데에는 제약이 있다. 커스텀 블록은 `match_tool`로 행운 보상을 추가할 수 있다. [섬세한 손길의 드롭을 바꾸려면](#splitstone) 파괴 전에 처리한다.
 7. 월드젠으로 놓인 커스텀 블록은 `onTick`/`onPlace`가 실행되지 않는 경우가 많다.
 
 ## 1. 개념과 최소 예제
@@ -756,11 +757,11 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 
 ### 채굴 속도
 
-- `destructible_by_mining` 밖에 `"tag:minecraft:is_pickaxe_item_destructible": {}`(또는 axe/shovel/hoe)를 컴포넌트로 두면 바닐라 도구가 빠르게 캐고 효율 인챈트도 자동 적용된다. 태그는 경도에 비례해 조정되므로 도끼는 `item_specific_speeds`보다 `tag:minecraft:is_axe_item_destructible`이 낫고 `<material>_tier` 태그는 등급을 잠글 때만 쓴다. 커스텀 곡괭이는 digger 컴포넌트에서 이 태그를 확인해야 한다.
+- 블록 format 1.26.20부터는 `"minecraft:tags": ["minecraft:is_pickaxe_item_destructible"]`를 `components`에 둔다. 그보다 이전에는 `"tag:minecraft:is_pickaxe_item_destructible": {}`를 쓴다. 도구 종류에 따라 `axe`, `shovel`, `hoe`로 바꿀 수 있다. 도구에 맞는 태그를 쓰면 바닐라 채굴 속도와 효율 인챈트를 적용할 수 있다. 태그는 경도에 비례해 조정되므로 도끼는 `item_specific_speeds`보다 `minecraft:is_axe_item_destructible`이 낫고 `<material>_tier` 태그는 등급을 잠글 때만 쓴다. 커스텀 곡괭이는 digger 컴포넌트에서 이 태그를 확인해야 한다.
 - `item_specific_speeds`는 `minecraft:destructible_by_mining`의 `{item, destroy_speed}` 배열이며 item은 `{"tags": "q.all_tags('minecraft:is_pickaxe','minecraft:stone_tier')"}`처럼 쓴다. 등급 태그 `minecraft:wooden_tier` 등은 있지만 `minecraft:is_wooden_pickaxe`는 없다. 바닐라 곡괭이 태그는 `minecraft:digger`, `is_pickaxe`, `is_tool`, `<tier>_tier`다. format 1.21.30 미만에서는 경고 없이 실패한다.
 - 26.70에서 `minecraft:destructible_by_mining`의 `seconds_to_destroy` 필드 이름이 `base_time_to_destroy`로 바뀌었다(변경 로그). Bedrock Wiki는 이 값이 초가 아니라 기본 파괴 시간(경도)이라고 고쳐 적었다 `{문서}`(출처: minecraft-changelog-26-70, bedrock-wiki). 필드 이름은 format에 묶여 있다. format 1.26.60은 `seconds_to_destroy`만, format 1.26.70은 `base_time_to_destroy`만 받고, 다른 이름을 쓰면 `missing required field`, 둘을 함께 쓰면 `not present in the Schema`로 거부된다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09). 1.26.70.3 인게임 문서는 이 값을 "기본 장비로 캐는 데 걸리는 서버 시뮬레이션 틱 수"라 하고 음수면 캘 수 없다고 적지만 `{문서}`(출처: bedrock-dot-dev-docs) 둘 다 실제와 다르다. 서바이벌 SimulatedPlayer가 맨손으로 캐는 데 걸린 틱은 값 0.5가 16, 1이 31, 2가 61, 5가 151, 20이 601이었다(약 30 x 값 틱, 곧 1.5 x 값 초). 바닐라 흙(경도 0.5) 16틱, 참나무 판자(경도 2) 61틱, 돌 151틱과 같은 비율이므로 이 값은 틱이 아니라 경도다. 음수(-1)는 `the input must be a number >= 0`으로 블록 정의 전체가 거부된다. 캘 수 없게 하려면 `"minecraft:destructible_by_mining": false`를 쓴다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09).
 - 바닐라 속도 맞추기: `seconds_to_destroy`는 실제 초가 아니며 기본적으로 실제 시간은 값의 1.5배다. 바닐라는 틀린 도구로 캘 때 3.33배 느리지만 커스텀 블록은 그렇지 않으니 직접 곱한다. 방법은 `seconds_to_destroy` = 바닐라 경도 x 3.33(맨손), `item_specific_speeds[].destroy_speed` = 경도 + 곡괭이 태그다. 위키 페널티 공식은 맞는 도구 경도 x 1.5, 틀린 도구 x 5인데 Bedrock은 1.5를 항상 적용하므로 틀린 도구 = H x 5/1.5, 맞는 도구 = H다.
-- 동작하지 않는 태그: 등급 파괴 태그(`minecraft:iron_tier_destructible`), 검/철퇴 태그(`is_sword_item_destructible`)는 커스텀 블록의 드롭과 페널티에 영향이 없다(MCPE-189586). `minecraft:is_shears_item_destructible`은 2026-08쯤 수정됐다. "맞는 도구일 때만 드롭" 옵션은 없다. 블록 태그는 채굴 속도용, 아이템 태그는 루트 조건/레시피용이며 드롭 여부는 루트 테이블만 결정한다.
+- 동작하지 않는 태그: 등급 파괴 태그(`minecraft:iron_tier_destructible`), 검/철퇴 태그(`is_sword_item_destructible`)는 커스텀 블록의 드롭과 페널티에 영향이 없다(MCPE-189586). `minecraft:is_shears_item_destructible`은 2026-08쯤 수정됐다. "맞는 도구일 때만 드롭" 옵션은 없다. 블록 태그는 채굴 속도용, 아이템 태그는 루트 조건/레시피용이다. [섬세한 손길](#splitstone)로 캐면 루트 테이블에 없는 블록이 떨어질 수 있다.
 - `minecraft:digger` 한계(2026-02 기준): digger가 있는 커스텀 아이템은 바닐라 블록에 대해 항상 맞는 도구로 취급되어 등급과 무관하게 드롭한다. 내구도를 깎지 않고 정수 속도만 지원하며 `sword_efficient` 블록 태그나 커스텀 등급은 없다. 1인칭 도구 애니메이션도 깨져 있다.
 - 부술 수 있는지 판정하는 API가 없으니 목록을 직접 관리한다. 바닐라 파괴 불가 블록: command_block, chain_command_block, repeating_command_block, end_portal_frame, bedrock, structure_block, barrier, allow/deny.
 
@@ -770,13 +771,49 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 
 ### 루트 테이블
 
-- `"minecraft:loot": "loot_tables/..."`로 지정한다. 커스텀 테이블을 쓰면 직접 나열하지 않는 한 블록 자신이 떨어지지 않으며 아이템과 블록을 둘 다 떨구려면 풀을 두 개 쓴다. 퍼뮤테이션 안의 루트 테이블도 동작한다. `set_data` 함수와 `count {min,max}`로 데이터 값 드롭을 만든다.
+- `"minecraft:loot": "loot_tables/..."`로 지정한다. 섬세한 손길 없이 일반 곡괭이로 캘 때 커스텀 테이블을 쓰면 직접 나열하지 않는 한 블록 자신이 떨어지지 않으며 아이템과 블록을 둘 다 떨구려면 풀을 두 개 쓴다. 퍼뮤테이션 안의 루트 테이블도 동작한다. `set_data` 함수와 `count {min,max}`로 데이터 값 드롭을 만든다.
 - `match_tool`은 `minecraft:match_tool_filter_all/any/none`에 아이템 태그(예 `["minecraft:is_shears"]`)를 준다. `"count": 1`이 없으면 빈손도 매칭된다. 등급 전용 드롭은 허용 곡괭이를 `items` 목록에 나열한다. 26.30부터(사용자 보고) `match_tool_filter_none`으로 "빈손" 조건을 더는 표현할 수 없으니 스크립트를 쓴다. Count 1 드롭은 폭발을 무시하며 피스톤이나 지지 상실은 두 풀을 모두 떨굴 수 있으니 정확히 제어하려면 `onBreak`를 쓴다.
-- 실크터치는 하드코딩되어 루트 테이블을 무시하고 빈 루트 테이블로도 막을 수 없다. 우회법은 `world.beforeEvents.playerBreakBlock`을 취소하고 `system.run`에서 `block.setType("minecraft:air")`와 소리 재생, 기본 드롭 제거, 실크터치 확인 후 아이템 생성, 또는 `onBreak`에서 공기로 교체다. 포춘은 루트 테이블로 바닐라 공식을 재현할 수 없으니 스크립트를 쓴다.
+- [섬세한 손길(실크터치)](#splitstone)로 캔 커스텀 블록은 빈 루트 테이블에서도 원래 블록이 떨어졌다. 행운 보너스는 조건부 풀로 줄 수 있다. 광석별 확률 분포를 직접 정하려면 스크립트를 쓴다.
 - 루트 함수 `explosion_decay`는 폭발로 부서질 때 스택 전체를 떨굴지를 정하는 오래된 함수다(콘크리트, 양털 계단과 반 블록에서 처음 쓰였다). 맞지 않는 도구로 캐면 아무것도 떨어지지 않는 동작은 `internal_vanilla_data`에서 `requires_correct_tool_for_drops`가 빠진 뒤에도 하드코딩으로 남아 있고 커스텀 블록은 쓸 수 없다. `{단일 보고}`
 - 광석 XP는 루트로 줄 수 없으니 `onPlayerBreak`에서 실크터치가 아니면 `minecraft:xp_orb`를 생성한다. 합의안은 아이템은 루트 테이블, XP만 스크립트다. 스크립트에서는 `getLootTableManager()`로 블록 + 도구 루트를 읽을 수 있다.
 - 바닐라 블록 드롭은 26.50의 새 "데이터 드리븐" 바닐라 블록 외에는 바꿀 수 없다. 데이터 드리븐 블록도 행동 팩에서 `minecraft:` 식별자로 다시 정의하면 `string has invalid namespace (minecraft)`로 거부됐다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). 드롭을 지우고 스크립트로 생성하는 방식만 있다. 떨어진 아이템 텍스처는 상태별로 바뀌지 않으니 별도 아이템이 필요하고, 낙엽 더미식 블록은 상태마다 루트 테이블을 두는 것이 쉽다.
 - 행동 팩이 있어도 업적을 유지하려면 manifest에 `"metadata": {"product_type": "addon"}`를 둔다.
+
+### Splitstone
+
+**섬세한 손길로 캤을 때만 다른 아이템을 주려면** 해당 블록의 파괴를 [파괴 전 이벤트](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/playerbreakblockbeforeevent?view=minecraft-bedrock-stable#cancel)에서 취소한다. `system.run`에서 블록과 도구를 다시 확인하고 공기로 바꾼 뒤 아이템을 한 번 생성한다. 일반 채광은 [`minecraft:loot`](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_loot?view=minecraft-bedrock-stable)에 맡긴다. [Splitstone 일반판](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/splitstone)은 바닥의 아이템을 검색하거나 지우지 않는다.
+
+돌, 자수정 조각, 금 조각을 하나씩 2×2 제작 칸에 넣어 금테 자수정 타일을 만든다. 설치 후 일반 곡괭이로 캐면 자수정 조각 1개, 섬세한 손길 곡괭이로 캐면 금테 자수정 1개를 얻는다. 회수한 금테 자수정에 돌 하나를 더해 타일을 다시 만든다. 복원 조합이 제작법 목록에 보이지 않으면 두 재료를 직접 놓는다.
+
+![금테 자수정 타일의 최초 조합](/img/design/addon-runtime/splitstone/ssCraft.png)
+
+![섬세한 손길 곡괭이로 겨눈 타일](/img/design/addon-runtime/splitstone/ssGemAim.png)
+
+![회수한 금테 자수정과 돌을 직접 넣은 복원 조합](/img/design/addon-runtime/splitstone/ssRestoreAgain.png)
+
+**빈 표의 한계**
+
+Windows 정식판 1.26.71.1 로컬 서바이벌에서 실험을 모두 끄고 다이아몬드 도구로 직접 캤다. 아래 값은 바닥에 생긴 개수와 인벤토리 증가량을 대조한 결과다. `{실측}`
+
+| 커스텀 블록 설정 | 일반 곡괭이 | 섬세한 손길 I 곡괭이 |
+| --- | --- | --- |
+| 표 생략 | 원래 블록 1 | 원래 블록 1 |
+| 빈 표, 곡괭이 채굴 태그 유무 각각 | 없음 | 원래 블록 1 |
+| 석영 1개를 주는 고정 풀 | 석영 1 | 원래 블록 1 |
+| 곡괭이·섬세한 손길·행운 조건 3개를 독립 풀로 지정 | 자수정 조각 1 | 원래 블록 1 |
+| 일반판 | [자수정 조각 1](/img/design/addon-runtime/splitstone/ssShardHeld.png) | [금테 자수정 1](/img/design/addon-runtime/splitstone/ssGemHeld.png) |
+
+세 풀을 둔 대조군에서 행운 III은 곡괭이 풀의 자수정 조각과 행운 풀의 금 조각을 하나씩 냈다. 섬세한 손길 풀의 에메랄드는 나오지 않았다. 일반 도끼는 빈 결과였고 섬세한 손길 도끼는 블록 1개를 냈다. [네이티브 판독](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/splitstone.md)에서도 섬세한 손길 판정 후 표 처리를 건너뛰고 블록 하나를 만드는 분기가 보인다. 이 결과를 모든 바닐라 블록에 적용할 근거는 없다.
+
+**처리 시점과 비용**
+
+`onBreak` 시점의 `block.typeId`는 이미 `minecraft:air`였다. `afterEvents.playerBreakBlock`에서 보상만 추가하면 원래 블록과 보상을 모두 회수했다. 취소만 하면 블록이 남고 도구가 닳지 않았다. 한 번 누르는 동안 파괴 전 알림이 두 번 오기도 했다.
+
+<Splitstone />
+
+일반판은 대기 중인 작업을 차원과 좌표별로 하나만 둔다. 취소한 채광에서는 [`getDamageChance`](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/itemdurabilitycomponent?view=minecraft-bedrock-stable#getdamagechance)에 내구성 레벨을 넘겨 도구 마모를 직접 처리한다. 내구성 인챈트가 없는 새 곡괭이의 `damage`는 0에서 1로, 1561인 곡괭이는 마지막 한 번에 사라졌다. `doTileDrops=false`에서는 마모만 남았다. 같은 종류의 이름 붙인 타일을 옆에 떨어뜨린 대조에서는 타일과 새 보석을 하나씩 회수했다.
+
+일반판의 서바이벌 규칙상 일반 도끼는 타일을 깨도 보상이 없다. 섬세한 손길이 붙은 도구 중 바닐라 곡괭이만 채광할 수 있고, 나머지는 파괴가 취소된다. `setType`은 일반 파괴 후 이벤트를 보내지 않으므로 그 이벤트로 처리하던 경험치·통계·보호 로직은 별도 검토한다. 같은 종류·마모도의 도구로 바꿔치기하거나 같은 위치에 같은 블록을 다시 놓는 경우까지 식별하지 못한다. [27개 조건의 기록](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/splitstone.json)은 블록 format 1.26.70, `@minecraft/server` 2.12.0 기준이다. 모바일, 원격 멀티플레이, 내구성 인챈트의 장기 확률은 미확인이다.
 
 ## 12. 배치, 지지, 액체
 
@@ -844,18 +881,51 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 
 ## 13. 레드스톤
 
-- `minecraft:redstone_producer`는 버튼에 쓰던 "블록 교체 + 아래 레드스톤 블록" 핵을 대체한다. 퍼뮤테이션별로 power(0 또는 15)를 준다. `strongly_powered_face`는 방향 하나(문자열)이고 생략하면 경고가 난다. 레드스톤 가루가 블록에 연결되게 하려면 `connected_faces`를 쓴다. `transform_relative: true`면 면은 블록 자체 기준이다. 1.26.20부터 base `components`에도 있어야 퍼뮤테이션에 둘 수 있다. 같은 블록이 main components에서 producer이면서 consumer일 수는 없다.
+- `minecraft:redstone_producer`로 퍼뮤테이션별 출력 세기와 연결 면을 정한다. 강한 출력은 `strongly_powered_face`에 방향 하나를 쓴다. 생략 시 경고가 있었다는 제보와 달리 [Spur](#spur)에서는 생략한 세기 9도 동작했다. `transform_relative: true`면 면이 블록 회전을 따른다. 1.26.20부터 기본 `components`에도 생산자를 선언한다. 한 블록의 기본 컴포넌트에 생산자와 소비자를 함께 두지 않는다.
 
 ```json
 "minecraft:transformation": { "rotation": [ 0, 180, 0 ] },
 "minecraft:redstone_producer": { "power": 15, "connected_faces": [ "east", "south" ], "strongly_powered_face": "east", "transform_relative": true }
 ```
 
-- producer 버그: 퍼뮤테이션이 바뀌어도 출력 방향이 갱신되지 않고(MCPE-242205) 인접 가루를 제대로 향하지 않는다(MCPE-242204).
+- 방향이 갱신되지 않거나(MCPE-242205) 이웃 가루를 향하지 않는다는 제보(MCPE-242204)가 있었다. 아래 시험에서는 변경 다음 틱과 회로가 안정된 뒤의 결과가 달랐다.
 - 레드스톤 컴포넌트를 main `components`에만 두면 갱신이나 전환이 제대로 되지 않아 퍼뮤테이션 안에 두라는 보고가 있다. `minecraft:redstone_conductivity`는 퍼뮤테이션 사이에서 갱신되지 않는다는 보고도 있다 `{단일 보고}`([블록 커뮤니티 보고](./blocks-reports-rendering.mdx#redstone)).
-- `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 측면 가루가 연결되려면 `redstone_conductivity.redstone_conductor`가 필요하다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
+- `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 소비자에 평행한 줄을 꺾으려면 전도체가 필요하다는 제보는 [Spur 대조](#spur)에서 재현되지 않았다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
 - `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
 - 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
+
+import Spur from '@site/src/examples/Spur.mdx';
+
+### Spur
+
+**블록 옆을 지나는 가루를 T자로 이으려면 가루를 마주 보는 면을 `connected_faces`에 넣는다.** 전원 없이 모양만 이을 때는 생산자에 `power: 0`을 준다. 입력을 받아야 하는 소비자라면 가루 줄의 끝을 블록 쪽으로 돌린다. 그림과 회로 세기는 따로 확인한다.
+
+![북쪽이 위다. 윗줄 네 곳의 가루가 곧고 아랫줄 첫째·둘째·넷째에는 왼쪽으로 가지가 뻗었다](/img/rendering/spur/rack.png)
+
+각 파란 블록의 **동쪽**에 가루를 남북으로 세 칸 놓았다. [줄에 전원을 넣은 화면](/img/rendering/spur/rack-on.png)에서도 갈래 위치는 같았다.
+
+| 왼쪽부터 | 위쪽 네 블록 | 아래쪽 네 생산자 | 아래쪽 결과 |
+| --- | --- | --- | --- |
+| 1 | 컴포넌트 없는 대조군 | 동쪽 0 | T자, 꺼짐 |
+| 2 | 소비자 | 동쪽 15 | T자, 켜짐 |
+| 3 | 소비자와 전도체 | 서쪽 15 | 직선, 꺼짐 |
+| 4 | 전파를 켠 소비자와 전도체 | 동쪽 9, 강한 면 생략 | T자, 켜짐 |
+
+위쪽은 모두 직선이었다. 소비자 5종에서 바로 옆 가루의 세기를 14로 맞췄다. 평행한 줄은 최종 `onRedstoneUpdate` 값이 **0**, 동쪽에서 서쪽으로 블록을 향해 끝나는 줄은 모두 **14**였다. 이때 `propagates_power`를 켜거나 `redstone_conductor`를 추가해도 평행한 줄이 꺾이지 않았다.
+
+**돌 너머로 출력을 보내려면** 강하게 구동할 면도 정한다. 아래 예제는 `minecraft:block.components`에 넣는 항목이다.
+
+<Spur />
+
+이 구성은 동쪽과 북쪽 가루에 모두 8을 보냈다. 읽어 온 연결 면에도 두 방향이 있었다. 바로 옆 가루를 돌로 바꾸자 돌 건너 가루는 북쪽 8, 동쪽 0이었다. 강한 면을 생략한 동쪽 9는 가루에 직접 9를 보냈지만 돌 건너는 0이었다. Y축 90° 회전 시험에서 `transform_relative`가 참이면 동쪽으로 지정한 두 면이 모두 북쪽, 거짓이면 그대로 동쪽이었다.
+
+**직접 만들기.** [Spur 행동 팩](https://github.com/mcbe-dev/wiki/tree/main/trials/addon-runtime/spur)을 적용해 레버, 레드스톤 블록, 철괴를 하나씩 [2×2 칸에서 조합한다](/img/rendering/spur/craft.png). 선택기의 동서남북에 각각 가루 두 칸과 램프 한 개를 일렬로 놓고 빈손으로 사용한다. 윗면이 [파랑](/img/rendering/spur/off.png)에서 [빨강·동](/img/rendering/spur/east.png) → [금·남](/img/rendering/spur/south.png) → [초록·서](/img/rendering/spur/west.png) → [하늘·북](/img/rendering/spur/north.png) → [꺼짐](/img/rendering/spur/reset.png) 순서로 바뀐다. 출력 면은 발광석 무늬다.
+
+![북쪽을 고른 상태다. 첫 칸을 돌로 바꿔도 위쪽 램프 하나만 켜졌다](/img/rendering/spur/solid-north.png)
+
+**전환 직후에 검사하면 틀릴 수 있다.** 같은 ID에서 동쪽 15를 서쪽 15로 바꾼 뒤 1틱에는 API가 서쪽을 반환했지만 동쪽 램프가 켜져 있었다. 10틱과 60틱에는 서쪽 램프만 켜졌다. 서쪽 0 → 7로 바꾼 직후에는 두 번의 시험에서 두 번째 가루 값이 달랐다. 두 번 모두 10틱과 60틱에 첫 가루 7, 다음 가루 6이었다. 이 표본이 고정 지연 시간을 정해 주지는 않는다.
+
+Windows 정식판 1.26.71.1, 로컬 평지, 실험 끔, 형식 1.26.70, `@minecraft/server` 2.12.0. 계측판에서 재입장 뒤 서쪽 출력을 확인했고 일반판은 서바이벌에서 조합과 두 배선을 시험했다. 실제 모바일, 원격 멀티플레이, 초고속 펄스는 미확인이다. [측정값](https://github.com/mcbe-dev/wiki/blob/main/trials/addon-runtime/results/spur.json) · [면 판정 경로](https://github.com/mcbe-dev/wiki/blob/main/native-notes/addon-runtime/spur.md)
 
 import Wickline from '@site/src/examples/Wickline.mdx';
 
