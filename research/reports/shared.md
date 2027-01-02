@@ -63,5 +63,5 @@ Catalog의 대형 폼 한계와 Motion의 휠·터치는 미확인이다. Radar�
 - guides/swipe-gesture ([183](../../docs/guides/swipe-gesture.mdx#L183))
 - guides/tile-motion ([106](../../docs/guides/tile-motion.mdx#L106))
 - showcase/pocket-2048 ([112](../../docs/showcase/pocket-2048.mdx#L112))
-- showcase/skipstone ([26](../../docs/showcase/skipstone.mdx#L26), [74](../../docs/showcase/skipstone.mdx#L74), [75](../../docs/showcase/skipstone.mdx#L75))
+- showcase/skipstone ([26](../../docs/showcase/skipstone.mdx#L26), [75](../../docs/showcase/skipstone.mdx#L75), [76](../../docs/showcase/skipstone.mdx#L76))
 - showcase/starwell ([70](../../docs/showcase/starwell.mdx#L70), [71](../../docs/showcase/starwell.mdx#L71), [73](../../docs/showcase/starwell.mdx#L73))

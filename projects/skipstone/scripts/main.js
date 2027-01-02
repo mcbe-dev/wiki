@@ -67,7 +67,8 @@ function begin(player) {
   s.sling.setProperty("skipstone:phase",1);
   s.deck=deck(s.box);
   paint(s,{view:"wait"});
-  for(s.nextRing=ringGap;s.nextRing<=ringGap*3;s.nextRing+=ringGap) ring(s,s.nextRing);
+  s.nextRing=ringGap;
+  placeRings(s,0);
   if(data.best>=20) {
     s.flag=null;
     s.flagAt=data.best;
@@ -91,9 +92,13 @@ function rest(s) {
   player.teleport(at(0,1,-5),{rotation:{x:8,y:0}});
   player.sendMessage(s.t("again"));
 }
-function ring(s,z) {
-  const x=s.lane*(1-Math.exp(-z/34));
-  try { s.rings.push({z,x,entity:spawn(s.dimension,ringType,at(x,1.5,z))}); } catch {}
+// A spot that has not loaded yet is tried again on the next tick, until the stone is almost there.
+function placeRings(s,from) {
+  for(;s.nextRing<from+64+ringGap/3;s.nextRing+=ringGap) {
+    const z=s.nextRing,x=s.lane*(1-Math.exp(-z/34));
+    try { s.rings.push({z,x,entity:spawn(s.dimension,ringType,at(x,1.5,z))}); }
+    catch { if(z>from+6) return; }
+  }
 }
 
 const number=value=>String(value).replace(/\B(?=(\d{3})+$)/g,",");
@@ -178,7 +183,7 @@ function fly(s) {
     drop(item.entity);
     return false;
   });
-  while(s.nextRing<flight.z+64 && !flight.done) { ring(s,s.nextRing); s.nextRing+=ringGap; }
+  if(!flight.done) placeRings(s,flight.z);
   if(s.flagAt && !s.flag && s.flagAt<flight.z+64 && flight.z<s.flagAt) {
     try { s.flag=spawn(s.dimension,flagType,at(0,waterline,s.flagAt)); } catch {}
   }
